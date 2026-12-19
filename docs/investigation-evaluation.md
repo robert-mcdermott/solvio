@@ -1219,4 +1219,28 @@ The direct Anthropic API reported Haiku 5.5 for all 58 investigation calls and t
 
 **Focused recovery check after changes.** We held the failing first query fixed and reran only the first knee round with live PubMed and 12 Haiku calls. The disclosed shorter query returned eight matches. Solvio retained the original paper, checked both linked correction notices and withheld its estimate because only notice metadata was available. The report reproduced offline. The answer misstated the retained count as three when the log showed four. A subsequent check grounds this wording in the search log. This run did not test the revised planner or the second question.
 
-The composer now recognizes the benchmark questions as investigations. Tests cover carrying reciprocal update links into the next round, checking separate dose definitions against the correct subgroup and inspecting historical excerpts in chat. These changes still need a fresh end-to-end assessment.
+The composer now recognizes the benchmark questions as investigations. Tests cover carrying reciprocal update links into the next round, checking separate dose definitions against the correct subgroup and inspecting historical excerpts in chat.
+
+### Complete investigations through chat
+
+We repeated the same four questions on revision `6a8d3ca` in Chromium. The test typed each question into the chat composer, checked and approved each PubMed plan, continued the same investigation and opened the report in chat. It compared the displayed report package with an offline replay. Both reports reproduced byte for byte. The [chat scores](../benchmarks/update_chat_scores.json) record 73 investigation calls to Haiku 5.5 through Anthropic and one separate grading call per report.
+
+| Investigation | Searches | Unique records | Reference papers retained | Cited statements accepted | Uncited statements | Reader checks passed |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Pediatric review and dose subgroups | 5 | 20 | 2/2 | 6/13 | 8 | Numbers |
+| Knee function at two and five years | 5 | 17 | 2/2 | 5/10 | 5 | None |
+
+The earlier trial had two correction notices. Its results were withheld, but the draft incorrectly described its abstract as missing. For the pediatric review, the draft borrowed an older estimate from a comment. One subgroup estimate had its citation attached only to the following interpretation. Retaining the reference papers did not ensure accurate attribution. The same model graded the answers against a separate key. These two repeated cases cannot establish general accuracy.
+
+**Focused repeat during development.** After filtering commentary and adding dose checks, we repeated the pediatric investigation in chat. The run retained both reference papers across four searches, used 39 Haiku calls and reproduced offline. Four of 11 cited statements passed the checks. The first answer distinguished a withheld result from a failed lookup. In the follow-up, the model applied a publication hold to the update because it shared the earlier title. The separate grading call failed all five checks.
+
+We then tied the hold to the earlier PMID and identified the numbered update explicitly. A single Haiku synthesis call using the saved public excerpts now distinguished the two editions and reported both subgroups. This check omitted screening annotations and did not repeat retrieval, citation review or grading. The final changes still need a fresh end-to-end evaluation.
+
+To repeat this paid check, build the frontend, configure the default route for direct Anthropic Haiku 5.5 and use a fresh output directory. The test uses a temporary account and database. Keep the raw run files private.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+SOLVIO_LIVE_CHAT=1 SOLVIO_CHAT_OUTPUT=output/update-chat uv run --group website pytest -q benchmarks/live_chat.py
+uv run -m benchmarks.followup_grading output/update-chat/knee --case knee --suite update --route default
+uv run -m benchmarks.followup_grading output/update-chat/diarrhea --case diarrhea --suite update --route default
+```

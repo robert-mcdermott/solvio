@@ -322,3 +322,23 @@ def test_paired_step_counts_must_keep_their_own_adjusted_estimates():
     assert statistical_checks(claim.replace("0.50", "0.60"), [passage])
     assert review.check_quantities(claim, [passage.replace(", respectively", "")])
     assert review.check_quantities(claim, [passage.replace("8,500", "8.500")])
+
+
+@pytest.mark.asyncio
+async def test_coverage_reserves_review_slot_for_a_detached_estimate(monkeypatch):
+    from solvio import completeness
+
+    turn = draft(BULLET + "\n" + "Another statement [1].\n" * 6)
+    turn.question = "How long was the randomized trial?"
+    turn.sources[0]["excerpt"] += " The median follow-up time was 18 months."
+
+    async def nominate(prompt, data, *args, **kwargs):
+        return dict.fromkeys(completeness.FIELDS, "covered") | {"follow_up": [1, 2]}
+
+    monkeypatch.setattr(completeness.orchestrator, "ask", nominate)
+    assert await completeness.audit(turn, None) == {
+        "status": "checked",
+        "missing": ["follow_up"],
+        "added": [],
+    }
+    assert review.adjacent_citation(turn)

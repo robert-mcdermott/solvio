@@ -46,6 +46,8 @@ Select zero to three sentences that most directly test the requested claim.
 Include the sentence that connects the measurement to the claim when it explicitly
 reports a finding. Look beyond numeric sentences for the direction and comparison.
 If results differ across groups, retain the overall result alongside the subgroup.
+For two requested dose groups, select each group's own result and the overall
+estimate. Keep the same analysis set. An interaction test cannot replace either group.
 Include both the unadjusted and adjusted result when the interpretation changes.
 For a negative claim, look for a positive counterexample and vice versa. Prefer primary and adjusted findings, including null results
 and evidence against the premise. Include uncertainty and adverse findings where relevant.
@@ -256,9 +258,9 @@ def publication_details(sources, papers):
 
 
 async def extract(question, sources, route, *, comparisons=True):
-    from .conclusion_check import packet
+    from .conclusion_check import result_packet
 
-    payload = packet(question, sources, comparisons=comparisons)
+    payload = result_packet(question, sources, comparisons=comparisons)
     if not payload["papers"]:
         return None
     try:
@@ -327,6 +329,9 @@ def comparison_gaps(question, sources, papers, existing):
     }
 
     def matches(text, signal):
+        if signal in {"high", "low"}:
+            group = study_updates.dose_group(text)
+            return bool(group and group[0] == signal and (not measures or group[1] in measures))
         if (
             signal != "interaction"
             and study_updates.OVERALL.search(question)
@@ -340,6 +345,7 @@ def comparison_gaps(question, sources, papers, existing):
         return re.search(signal, text, re.I) and re.search(r"\d", text)
 
     signals = sorted(measures) or [r"\b(?:CI|confidence interval|credible interval)s?\b"]
+    signals.extend(sorted(study_updates.dose_groups(question)))
     if re.search(r"\b(?:subgroups?|interaction|differ\w* by|heterogeneity)\b", question, re.I):
         signals.append("interaction")
     gaps = {}
@@ -380,7 +386,7 @@ async def recover(
     """One smaller result-only pass for missing or malformed paper entries."""
     from . import ratio_comparison
     from .checked_ratios import endpoint
-    from .conclusion_check import packet
+    from .conclusion_check import result_packet
     from .publications import pmid
 
     approved = {pmid(p) for p in comparators if pmid(p)}
@@ -393,7 +399,7 @@ async def recover(
     )
     if not comparisons and not findings.get("skipped") and not (requested and (approved or named)):
         return
-    data = packet(question, sources, comparisons=True)
+    data = result_packet(question, sources)
     outcome = endpoint(question)
     focus = ratio_comparison.requested(question)
 
@@ -438,6 +444,12 @@ async def recover(
     if not attempted:
         return
     data["papers"] = {n: data["papers"][n] for n in attempted}
+    if study_updates.dose_groups(question):
+        data["missingResultCandidates"] = {
+            n: [idx for idx, text in data["papers"][n].items() if text in omissions[n]]
+            for n in attempted
+            if n in omissions
+        }
     data["publications"] = publication_details(sources, attempted)
     recovery = {"attempted": attempted, "recovered": []}
     if any(n in omissions for n in attempted):
@@ -452,6 +464,8 @@ async def recover(
             "Return only a JSON object mapping paper numbers to lists of integer IDs from that "
             "paper. Use [] for no direct results."
             " Prioritize the overall estimate with its interval and any requested interaction."
+            " When missingResultCandidates is present, prioritize the missing dose groups"
+            " in the requested analysis set. Omit sensitivity estimates for a different set."
             " For pooled estimates select the review's own results. Exclude earlier estimates"
             " quoted as background. Keep null findings and avoid subgroup substitutions.",
             data,

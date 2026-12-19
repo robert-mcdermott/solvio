@@ -342,15 +342,23 @@ def dialogue(turn, history, *, include_findings=True):
             payload["comparisonUnderReview"] = held
         # The comparison need not specify an integer contrast. A corrected
         # review must not supply a numerical result through the raw records.
+        context_only = research_questions.commentary(turn.question, turn.sources)
         for n, record in enumerate(payload["records"], 1):
-            if n in (held or ()) or (
-                turn.plan.get("verifyDiscovery") and record.get("publicationAlerts")
+            if (
+                n in (held or ())
+                or (turn.plan.get("verifyDiscovery") and record.get("publicationAlerts"))
+                or n in context_only
             ):
                 payload["records"][n - 1] = {
                     k: record[k]
-                    for k in ("number", "key", "title", "kind", "publicationAlerts")
+                    for k in ("number", "key", "title", "kind", "type", "publicationAlerts")
                     if k in record
                 }
+                payload["records"][n - 1]["evidenceStatus"] = (
+                    "Retrieved. Findings withheld for publication review."
+                    if record.get("publicationAlerts") or n in (held or ())
+                    else "Commentary. Excluded from original results."
+                )
         if checks := turn.plan.get("corrections"):
             payload["correctionChecks"] = [
                 {
@@ -370,6 +378,9 @@ def dialogue(turn, history, *, include_findings=True):
                 payload["ratioRanges"] = ranges
         payload.update(study_map.guide(turn.plan.get("studyMap")))
         payload.update(abstract_batches.guide(turn.searches, turn.sources))
+        for screen in payload.get("abstractScreen", []):
+            for number in context_only:
+                screen["records"].pop(number, None)
         payload["adaptiveDecision"] = turn.plan.get("decision")
         if limits := turn.plan.get("discovery"):
             payload["priority"] = limits["priority"]
@@ -381,9 +392,13 @@ def dialogue(turn, history, *, include_findings=True):
                 if scope := turn.plan.get("comparisonScope"):
                     payload["savedComparators"] = turn.plan.get("savedComparators", [])
                     payload["refreshedComparators"] = turn.plan.get("refreshedComparators", [])
-                    payload["withheldTitles"] = scope["withheldTitles"]
+                    payload["withheldTitles"] = list(scope["withheldTitles"])
                     if editions := study_updates.confirmed_editions(scope, turn.sources):
                         payload["priorEditions"] = editions
+                        payload["editionStatus"] = study_updates.edition_status(scope, turn.sources)
+                        for edition in editions:
+                            if edition["title"] in payload["withheldTitles"]:
+                                payload["withheldTitles"].remove(edition["title"])
             payload["candidateDifferences"] = turn.plan.get("evidenceChecks", [])
         if turn.plan.get("claimRef"):
             payload["previouslyRetrieved"] = claim_audit.repeated(turn)
@@ -1401,6 +1416,11 @@ comparator, outcome or follow-up as conflicting results. If comparable evidence 
 is missing, acknowledge that gap in the limitations. Avoid descriptive prefixes before findings.
 Use separate bullets for design and numeric results. Omit incidental publication years and sample sizes from result bullets.
 Never infer an estimate from rounded rates or mix a later update into the original result.
+Respect evidenceStatus. A withheld result means we retrieved the paper and excluded
+its findings from synthesis. Never say its abstract was missing or the paper was
+not retrieved. Never recover a held result from another paper quoting it.
+Leave out unrelated studies even when the requested result is on hold.
+Put the source tag on the sentence containing the estimate itself. Keep limitations separate.
 When asked for a ratio and interval, give the measure name, estimate, confidence level
 and both bounds together with the specific outcome and a citation to the primary report.
 Never substitute an estimate for another endpoint if the requested value is missing.

@@ -91,3 +91,34 @@ async def test_coverage_excludes_alerts_and_unmatched_papers_but_keeps_saved_com
     assert turn.answer.endswith("” [4]")
     turn.plan["savedComparators"] = []
     assert await completeness.audit(turn, None) == {"status": "noPapers"}
+
+
+@pytest.mark.asyncio
+async def test_result_and_precision_take_priority_over_background_and_optional_context(monkeypatch):
+    excerpt = (
+        "BACKGROUND: The old estimate was 22%. An earlier cohort reported 14%. "
+        "METHODS: We included 20 adults. The trial compared two groups. "
+        "RESULTS: The estimated difference was 8 points. The 95% CI was 2 to 14 points."
+    )
+    turn = SimpleNamespace(
+        question="What was the estimate and interval?",
+        answer="Other evidence [1].\n" * 6,
+        plan={},
+        sources=[{"kind": PUBMED, "excerpt": excerpt}],
+    )
+
+    async def choose(prompt, data, *args, **kwargs):
+        parts = data["papers"][1]
+        assert not any("earlier" in t or "BACKGROUND" in t for t in parts.values())
+        population, comparison, outcome, precision = parts
+        return CHECK | {
+            "population": [1, population],
+            "comparison": [1, comparison],
+            "outcome": [1, outcome],
+            "precision": [1, precision],
+        }
+
+    monkeypatch.setattr(completeness.orchestrator, "ask", choose)
+    audit = await completeness.audit(turn, None)
+    assert [item["field"] for item in audit["added"]] == ["outcome", "precision"]
+    assert audit["missing"] == ["population", "comparison"]

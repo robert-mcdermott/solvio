@@ -751,6 +751,7 @@ export type Thread = {
   project_id: string | null
 }
 export type Turn = {
+  editionStatus?: { heldEarlierPmid: string; updatePmid: string; updateSource: number }[]
   claimAudit?: ClaimAudit
   trialComparison?: TrialEvidence
   project_origin?: string | null

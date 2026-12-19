@@ -211,6 +211,15 @@ export function checkParticipants(table: Dataset, key: string, plan: PythonPlan)
   return ''
 }
 
+function asksAboutUpdate(text: string) {
+  return (
+    /^(?:please )?(?:what|which|how|did|was|were|report|give|show)\b/i.test(text) &&
+    /\b(?:that updated (?:(?:cochrane|systematic) review|review|meta[- ]analysis)|the update (?:of|to) that review|that trial['’]s (?:[\w-]+ )?follow[- ]?up)\b/i.test(text) &&
+    /\b(?:estimate|result|effect|outcome|find|report|conclude|change|difference|margin|ratio)s?\b/i.test(text) &&
+    !/\b(?:my|our|protocol|draft|rewrite|edit|teach)\b/i.test(text)
+  )
+}
+
 // A request for comparison across papers deserves an investigation. Keep
 // simple lookups, editing, private data and teaching questions on their own paths.
 export function evidenceSynthesis(text: string) {
@@ -225,6 +234,7 @@ export function evidenceSynthesis(text: string) {
   )
     return false
   return (
+    asksAboutUpdate(q) ||
     (/\b(?:(?:cochrane|systematic) reviews?|meta[- ]analys[ie]s|pooled analys[ie]s)\b/i.test(q) &&
       /\b(?:find|found|report|reported|show|showed|compare|contrast|differ|sensitivity|specificity|relative risk|odds ratio|confidence intervals?|how consistent)\b/i.test(
         q,
@@ -269,13 +279,14 @@ export function automaticFollowup(q: string) {
 }
 
 // A link carries public queries and eligible cited papers into the next plan.
-// Only use the immediately preceding turn, and require explicit comparative intent.
+// Require an explicit comparison or a reference to the prior study's update.
 export function comparisonParent(
   question: string,
   previous: Turn | undefined,
   policy: string | undefined,
   project?: string,
 ) {
+  const q = question.trim().replace(/\s+/g, ' ')
   if (
     !previous ||
     !policy ||
@@ -293,9 +304,8 @@ export function comparisonParent(
     !previous.searches.length ||
     !previous.sources.length ||
     previous.searches.some((s) => s.kind !== 'PubMed') ||
-    !/^(?:please )?(?:(?:(?:can|could|would) you )?(?:compare|contrast|reconcile) (?:that(?: trial)?|this|these findings|those findings|the (?:previous|earlier) (?:findings|results|review))|how (?:does (?:that(?: trial)?|this)|do (?:these|those) findings) compare) (?:with|to|against)\b/i.test(
-      question.trim().replace(/\s+/g, ' '),
-    ) ||
+    (!asksAboutUpdate(q) &&
+      !/^(?:please )?(?:(?:(?:can|could|would) you )?(?:compare|contrast|reconcile) (?:that(?: trial)?|this|these findings|those findings|the (?:previous|earlier) (?:findings|results|review))|how (?:does (?:that(?: trial)?|this)|do (?:these|those) findings) compare) (?:with|to|against)\b/i.test(q)) ||
     !automaticFollowup(question)
   )
     return

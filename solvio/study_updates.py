@@ -3,7 +3,7 @@
 import re
 from collections import Counter, defaultdict
 
-from . import statistical_support
+from . import statistical_support, trial_context
 from .publications import PMID, conflicting_ids, doi, pmid
 from .sources import PUBMED
 from .study_comparison import TRIAL_MENTION
@@ -28,12 +28,47 @@ SUBSET = re.compile(
 INTERACTION = re.compile(
     r"\b(?:interaction|effect modification|test for subgroup differences)\b", re.I
 )
+DOSE_PAIR = re.compile(
+    r"\b(?:high(?:[ -]dose|-)?\s*(?:and|vs\.?|versus|/)\s*low|"
+    r"low(?:[ -]dose|-)?\s*(?:and|vs\.?|versus|/)\s*high)[ -]doses?\b",
+    re.I,
+)
+
+
+def dose_groups(question):
+    return {"high", "low"} if DOSE_PAIR.search(question) else set()
+
+
+def dose_group(text):
+    """A threshold definition or an interaction alone supplies neither arm's estimate."""
+    labels = trial_context.STRATUM.findall(text.lower())
+    if len(labels) != 1 or DOSE_PAIR.search(text) or INTERACTION.search(text):
+        return None
+    effects = statistical_support.trial_effects(statistical_support.normalize(text))
+    if len(effects) == 1:
+        (measure, point), bounds = next(iter(effects))
+        if bounds and 0 < bounds[0] < 100 and bounds[1] <= point <= bounds[2]:
+            return labels[0], measure
+
+
+def paired_doses(evidence):
+    by_source = defaultdict(set)
+    for part in evidence:
+        if result := dose_group(part["text"]):
+            label, measure = result
+            by_source[part["source"], measure].add(label)
+    return any(labels == {"high", "low"} for labels in by_source.values())
+
 
 GUIDE = """
 reportLinks uses local record numbers. priorEditions identifies reciprocal
 PubMed links from the last round. When current matches a numbered record's
 PMID, identify the earlier and updated editions as one review series. The
-earlier estimate remains withheld. Give the update's own results and explain
+earlier estimate remains withheld. editionStatus maps the withheld earlier
+PMID to the exact numbered update in this round. The earlier record was
+retrieved in the previous round. The update is available for review even
+when the titles are identical. Never transfer a hold by title. A reused
+update is still the update. Give the update's own results and explain
 that a different review series cannot replace the earlier edition.
 For a PubMed update, identify the two
 editions explicitly. An updatesPmid field identifies the earlier edition of
@@ -175,6 +210,18 @@ def confirmed_editions(scope, sources):
         ):
             result.append(edition)
     return result
+
+
+def edition_status(scope, sources):
+    """Bind a prior hold and its update by ID, without sharing historical findings."""
+    return [
+        dict(heldEarlierPmid=pair["earlier"], updatePmid=pair["current"], updateSource=n)
+        for pair in confirmed_editions(scope, sources)
+        for n, record in enumerate(sources, 1)
+        if record.get("kind") == PUBMED
+        and pmid(record) == pair["current"]
+        and record.get("excerpt")
+    ]
 
 
 def case_passage(text):

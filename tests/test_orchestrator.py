@@ -2882,6 +2882,13 @@ def test_edition_history_is_local_and_replay_checks_both_passages(client, start,
     assert approve(client, next_turn).status_code == 200
     finish(next_turn)
     assert state["answer"]["priorEditions"] == expected
+    assert state["answer"]["withheldTitles"] == []
+    assert state["answer"]["editionStatus"] == [
+        dict(heldEarlierPmid="1", updatePmid="2", updateSource=2)
+    ]
+    saved = client.get(f"/api/conversations/{turn.thread_id}").json()["turns"][-1]
+    assert saved["editionStatus"] == state["answer"]["editionStatus"]
+    assert saved["plan"]["comparisonScope"]["withheldTitles"] == [title]
     assert "0.85" not in json.dumps(state["answer"])
     report = client.get(report_url(next_turn)).json()
     assert "PMID 1 updated by PMID 2" in report["markdown"]

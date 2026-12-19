@@ -30,7 +30,7 @@ def django_db_modify_db_settings(tmp_path_factory, django_db_modify_db_settings_
 
 
 @pytest.fixture
-def chat(client, settings, tmp_path):
+def chat(client, settings, tmp_path, request):
     # Each journey uses the same loopback IP with a fresh database. Keep its
     # request counters isolated while exercising the normal rate limits.
     settings.CACHES = {
@@ -42,8 +42,9 @@ def chat(client, settings, tmp_path):
     settings.INLINE_WORKER = True
     settings.LOCAL = tmp_path
     settings.CLOUD_ONLY = True
-    settings.PROVIDER = "ollama"
-    settings.MODEL = "ergo:cloud"
+    if getattr(request, "param", None) != "live":
+        settings.PROVIDER = "ollama"
+        settings.MODEL = "ergo:cloud"
     settings.EXTRA_MODELS = {}
     settings.EXPRESSION_EXAMPLE = ""
     settings.NEXTFLOW_PILOT_USER_ID = ""
@@ -1589,7 +1590,11 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch, history):
     async def model(prompt, messages, *, stage="answer", **kwargs):
         stages.append(stage)
         if stage == "planning":
-            yield '{"terms":["exercise","sleep"]}'
+            yield (
+                '{"terms":["exercise","sleep meta-analysis"]}'
+                if stages.count("planning") > 1
+                else '{"terms":["exercise","sleep"]}'
+            )
         elif stage in ("followup", "gapSearch"):
             yield '{"action":"finish"}'
         elif stage == "findings":
@@ -1607,6 +1612,9 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch, history):
                 dict.fromkeys(conclusion_audit.FIELDS, "pass")
                 | {"missed": [], "evidence": {"1": [[[1, 1]], []]}}
             )
+        elif stage == "revision" and history:
+            # The held earlier estimate cannot fill the requested comparison.
+            yield '{"statements":[]}'
         else:
             raise AssertionError(stage)
 
@@ -1654,3 +1662,16 @@ def test_chat_recovers_missing_pooled_estimate(chat, monkeypatch, history):
     page.get_by_title("Close sources").click()
     panel.get_by_role("button", name="Update · [1] Exercise and sleep meta-analysis").click()
     page.get_by_text(result, exact=True).last.wait_for()
+    if history:
+        page.get_by_title("Close sources").click()
+        box.fill(
+            "What was the overall estimate in that updated meta-analysis of exercise and sleep?"
+        )
+        page.get_by_role("button", name="Start a separate report").wait_for()
+        box.press("Enter")
+        approve.click()
+        linked = page.get_by_role("region", name="Review editions")
+        linked.wait_for(timeout=15000)
+        assert "retrieved PMID 31" in linked.inner_text()
+        linked.get_by_role("button", name="[1] PMID 32", exact=True).click()
+        page.get_by_text(result, exact=True).last.wait_for()

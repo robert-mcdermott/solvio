@@ -216,7 +216,7 @@ def packet(turn, reading):
         or not any(p["result"] for p in reading["passages"])
     ):
         return None
-    data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
+    data = conclusion_check.result_packet(turn.question, turn.sources)
     excluded = study_map.unrelated(plan)
     papers = {n: parts for n, parts in data["papers"].items() if n not in excluded}
     if not papers:
@@ -277,6 +277,7 @@ def packet(turn, reading):
         data["reportLinks"] = links
     if editions := study_updates.confirmed_editions(plan.get("comparisonScope", {}), turn.sources):
         data["priorEditions"] = editions
+        data["editionStatus"] = study_updates.edition_status(plan["comparisonScope"], turn.sources)
     if changes:
         data["reattributed"] = changes
     if earlier := research_questions.earlier_papers(turn.question, plan):

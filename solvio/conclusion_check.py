@@ -113,6 +113,16 @@ def packet(question, sources, *, comparisons=False):
     return {"question": question, "papers": papers}
 
 
+def result_packet(question, sources, *, comparisons=True):
+    """Filter after assigning passage IDs so reports can replay the original numbering."""
+    from .research_questions import commentary
+
+    data = packet(question, sources, comparisons=comparisons)
+    for number in commentary(question, sources):
+        data["papers"].pop(number, None)
+    return data
+
+
 def validate(raw, papers):
     if not isinstance(raw, dict) or set(raw) != {"direction", "results", "caution", "basis"}:
         raise ValueError
@@ -192,7 +202,7 @@ async def request(payload, route):
 
 
 async def read(question, sources, route):
-    payload = packet(question, sources, comparisons=True)
+    payload = result_packet(question, sources)
     if not payload["papers"]:
         return None
     if details := study_findings.publication_details(sources, payload["papers"]):

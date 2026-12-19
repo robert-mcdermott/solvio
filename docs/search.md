@@ -539,13 +539,21 @@ If an outcome phrase includes extra statistical terms or an acronym absent from 
 
 Open **Review history** in chat to inspect excerpts from two editions. This section requires reciprocal PubMed update links, identical titles and a single matching type of estimate with an interval in each explicit available-case or complete-case passage. Check that the outcomes, analysis populations and follow-up times are comparable. Solvio keeps the older passage out of model synthesis and verified claims. The reproducible report checks each excerpt against its saved publication.
 
-For a follow-up such as “Compare that trial with its longer follow-up,” check the previous papers listed in the new plan. A plan that carries review editions forward shows the two linked PubMed IDs before approval. If a correction notice has only metadata, its effect on the result remains unresolved.
+After an approved PubMed investigation, try “What did the update to that review find?” or “Did the results change in that trial’s five-year follow-up?” When the previous investigation is eligible, chat offers to continue the same report. Select **Start a separate report** to keep the new question independent.
+
+For a follow-up such as “Compare that trial with its longer follow-up,” check the previous papers listed in the new plan. A plan that carries review editions forward shows the two linked PubMed IDs before approval. When the update is available, **Two editions of the same review** identifies the earlier record on hold and links to the update directly in chat. The titles can be identical. If a correction notice has only metadata, its effect on the result remains unresolved.
 
 In **Study findings**, expand **Related reports** and select a title to inspect the record. A **PubMed update** follows a direct publication link. A **Matching trial label** flags an earlier report with a correction. A **Shared registration** suggests possible overlap. Check the participants, time point and outcome before treating reports as independent. Earlier results under a publication alert stay out of verified findings.
 
 The labels beside passages call attention to population, restricted analyses and interaction tests. They use wording in the source and can miss implicit groups. An explicit subgroup result alone can trigger a reread for a missing overall estimate or leave an overall question partially answered. Check the analysis set and look for a direct test of a subgroup difference.
 
+When you ask for results from a randomized trial, systematic review or meta-analysis, Solvio keeps indexed comments and editorials in the search history but excludes their text from the original findings. You can ask specifically about a commentary to include it. A retrieved paper under publication review can still leave a numerical question open.
+
+If you ask for high and low dose results, Solvio can reread a paper for a missing group within the existing search and review limits. For a multipart question, the comparison can stay partial if the two groups lack separately supported estimates with intervals for the same measure in one paper. Check that both results also refer to the same outcome and analysis population.
+
 ### Inspect missing study findings
+
+When there is room for only a few additional quotations, Solvio prioritizes results and precision for questions about estimates or intervals. It reserves space to check a potentially misplaced citation before adding optional details. A full review budget can still leave an estimate uncited.
 
 If extraction still fails for a paper, Solvio looks for quantitative sentences under explicit Results or Findings headings. **Results sections to check** shows up to four matches across the skipped papers. The model can use them to locate evidence in the original excerpts. These text matches do not count as successful extraction or citation support.
 

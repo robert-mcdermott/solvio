@@ -164,6 +164,11 @@ def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
     """Use positional matches only. Never transfer a verdict to a different statement."""
     if turn["status"] != "complete" or not turn["plan"].get("multiStep") or not turn["sources"]:
         return
+    if scope := turn["plan"].get("comparisonScope"):
+        from .study_updates import edition_status
+
+        if editions := edition_status(scope, turn["sources"]):
+            turn["editionStatus"] = editions
     if finding := turn["plan"].get("findingRef"):
         turn["exactVariantMentions"] = finding_evidence.mentions(finding, turn["sources"])
         turn["findingChecks"] = finding_checks.comparisons(finding, turn["sources"])

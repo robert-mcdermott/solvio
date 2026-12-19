@@ -382,11 +382,17 @@ def review_inputs(turn):
     table = plan.get("studyTable")
     covered = {r["source"] for r in table["rows"] if r["quotes"]} if table else None
     sources = turn.sources
+    if plan.get("verifyDiscovery"):
+        from .research_questions import commentary
+
+        excluded = commentary(turn.question, sources)
+        if excluded:
+            sources = [
+                s if n not in excluded else {**s, "excerpt": ""} for n, s in enumerate(sources, 1)
+            ]
     if covered is not None:
         # Never validate a claim against a record excluded from synthesis.
-        sources = [
-            s if n in covered else {**s, "excerpt": ""} for n, s in enumerate(turn.sources, 1)
-        ]
+        sources = [s if n in covered else {**s, "excerpt": ""} for n, s in enumerate(sources, 1)]
     checks = []
     excerpts = {}
     for i, pair in enumerate(sample):

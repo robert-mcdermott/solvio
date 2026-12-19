@@ -1606,6 +1606,16 @@ export function Exchange({
           {progress || 'Response in progress'}
         </div>
       )}
+      {turn.editionStatus?.map(pair => (
+        <section key={pair.updatePmid} className="study-findings" aria-label="Review editions">
+          <strong>Two editions of the same review</strong>
+          <p>The previous round retrieved PMID {pair.heldEarlierPmid}. Solvio withheld that edition’s findings.
+            {' '}The update is available as{' '}
+            <button className="link" type="button" onClick={() => inspect(pair.updateSource - 1)}>
+              [{pair.updateSource}] PMID {pair.updatePmid}
+            </button>. Count this review once.</p>
+        </section>
+      ))}
       {turn.status === 'complete' && turn.plan.scatterCode && scatterPilot ? (
         <Suspense fallback={<p role="status">Loading 3D workspace…</p>}>
           <ScatterLab

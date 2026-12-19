@@ -196,6 +196,16 @@ test('public review questions and explicit comparisons use linked investigations
       discovery: { limit: 2, review: true, priority: 'gaps' },
     },
   }
+  for (const q of [
+    'What was the overall estimate in that updated meta-analysis of exercise and sleep?',
+    'What did the update to that review find?',
+    'Did the results change in that trial’s five-year follow-up?',
+  ]) {
+    assert.equal(investigationRequest(q, true), q)
+    assert.equal(comparisonParent(q, prior, 'current', 'project'), prior)
+    assert.equal(comparisonParent(q, prior, 'current', 'other'), undefined)
+    assert.equal(comparisonParent(q + ' Without searching.', prior, 'current', 'project'), undefined)
+  }
   for (const { questions } of cases) {
     for (const q of questions) {
       assert.equal(investigationRequest(q, true), q)

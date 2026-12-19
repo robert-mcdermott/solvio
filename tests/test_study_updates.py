@@ -254,3 +254,87 @@ def test_historical_case_excerpts_require_reciprocal_links_and_exact_result_pass
     assert not study_updates.confirmed_editions(
         scope, [dict(later, publicationAlerts=[dict(kind="correction")])]
     )
+
+
+def test_exclude_commentary_from_original_result_and_preserve_numbering():
+    from solvio import agent, conclusion_check, review
+
+    question = "What was the overall effect in the updated Cochrane review?"
+    comment = dict(
+        BASE, type="Journal Article, Comment", excerpt="Commentary quotes an old result."
+    )
+    sources = [comment, OLD, dict(NEW, excerpt=OVERALL)]
+    turn = SimpleNamespace(
+        question=question,
+        mode="investigation",
+        project_context=None,
+        attachment=None,
+        sources=sources,
+        searches=[],
+        answer="The overall result was favorable [1].",
+        plan={"adaptive": True, "verifyDiscovery": True, "orchestrated": True},
+    )
+    raw = conclusion_check.packet(question, sources, comparisons=True)
+    filtered = conclusion_check.result_packet(question, sources)
+    assert filtered["papers"] == {3: raw["papers"][3]}
+    assert review.review_inputs(turn)[-1] == {}
+    payload = json.loads(agent.dialogue(turn, [])[0]["content"])
+    assert "Commentary" in payload["records"][0]["evidenceStatus"]
+    assert "withheld" in payload["records"][1]["evidenceStatus"]
+    assert all("excerpt" not in r for r in payload["records"][:2])
+    assert payload["records"][2]["excerpt"] == OVERALL
+    assert comment["excerpt"] and OLD["excerpt"]
+    requested = "What did the commentary on the Cochrane review claim?"
+    assert conclusion_check.result_packet(requested, sources)["papers"] == raw["papers"]
+
+
+HIGH = "For the high dose studies the RR was 0.71 (95% CI 0.51 to 0.93)."
+LOW = "For the low dose studies the RR was 0.85 (95% CI 0.68 to 1.11)."
+INTERACTION = "The interaction P value for high dose versus low dose was 0.02."
+
+
+@pytest.mark.asyncio
+async def test_missing_dose_revisits_the_original_review_and_restores_the_interval(monkeypatch):
+    question = "What did the systematic review find overall and for high and low dose subgroups?"
+    paper = dict(NEW, type="Systematic Review", excerpt=" ".join([OVERALL, HIGH, LOW, INTERACTION]))
+    findings = {"papers": [{"source": 1, "results": [OVERALL, HIGH]}], "skipped": []}
+
+    async def select(prompt, data, *args, **kwargs):
+        candidates = data["missingResultCandidates"][1]
+        assert [data["papers"][1][i] for i in candidates] == [LOW, INTERACTION]
+        return {"1": [candidates[0]]}
+
+    monkeypatch.setattr(orchestrator, "ask", select)
+    await study_findings.recover(question, [paper], None, findings, comparisons=True)
+    assert findings["papers"][0]["results"] == [OVERALL, HIGH, LOW]
+    assert findings["recovery"]["recovered"] == [1]
+
+
+def test_paired_dose_check_needs_two_results_from_one_source():
+    from solvio import research_questions
+
+    request = "How do high and low dose results differ?"
+    for n, second, status in [
+        (1, INTERACTION, "partial"),
+        (2, LOW, "partial"),
+        (1, LOW.replace("RR", "HR"), "partial"),
+        (1, LOW.replace("0.68", "0.95"), "partial"),
+        (1, LOW, "answered"),
+    ]:
+        rows = []
+        checks = []
+        for source, text in [(1, HIGH), (n, second)]:
+            rows.append(
+                dict(
+                    statement=text,
+                    citations=[source],
+                    opposing=[],
+                    supporting=[dict(source=source, text=text)],
+                )
+            )
+            checks.append(dict(source=source, claim=text, verdict="support", quote=text))
+        audit = dict(claims=rows, scopeCheck=True, pairedDoseCheck=True)
+        response = research_questions.bind(
+            {"1": request}, {"1": ["answered", [1, 2]]}, audit, checks, [BASE, NEW]
+        )
+        assert response[0]["status"] == status

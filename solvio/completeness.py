@@ -97,12 +97,15 @@ def cited_detail(field, text, source):
     return f"- **{FIELDS[field]}** · “{text}” [{source}]"
 
 
-def additions(answer, papers, raw):
+def additions(answer, papers, raw, *, reserve=0, results_first=False):
     if not isinstance(raw, dict) or raw.keys() != FIELDS.keys():
         raise ValueError("Incomplete coverage check")
     state = {"missing": [], "added": []}
-    slots = min(3, claim_audit.LIMIT - len(claim_audit.pairs(answer)))
-    for field in FIELDS:
+    slots = min(3, claim_audit.LIMIT - len(claim_audit.pairs(answer)) - reserve)
+    # The three-detail budget can otherwise run out before reaching the
+    # estimate and its uncertainty, even when both were explicitly requested.
+    order = ("outcome", "precision", "follow_up", "population", "intervention", "comparison")
+    for field in order if results_first else FIELDS:
         value = raw[field]
         if value in ("covered", "outside"):
             continue
@@ -136,9 +139,21 @@ def additions(answer, papers, raw):
 
 async def audit(turn, route):
     """Repair the draft with source text only, before the regular citation audit."""
-    data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
+    data = conclusion_check.result_packet(turn.question, turn.sources)
     excluded = study_map.unrelated(turn.plan)
-    data["papers"] = {n: parts for n, parts in data["papers"].items() if n not in excluded}
+    eligible = {}
+    for n, parts in data["papers"].items():
+        if n in excluded:
+            continue
+        direct = {
+            k: text
+            for k, text in parts.items()
+            if not study_map.background_only(turn.sources[n - 1], text)
+            and not re.match(r"^(?:background|context|introduction|importance):", text, re.I)
+        }
+        if direct:
+            eligible[n] = direct
+    data["papers"] = eligible
     if not data["papers"]:
         return {"status": "noPapers"}
     data["publications"] = study_findings.publication_details(turn.sources, data["papers"])
@@ -146,7 +161,17 @@ async def audit(turn, route):
     data.update(research_questions.guide(turn.question))
     try:
         raw = await orchestrator.ask(AUDIT, data, route, "coverage", generate, passages=True)
-        turn.answer, state = additions(turn.answer, data["papers"], raw)
+        from .review import adjacent_citation
+
+        # Preserve a slot for checking a result before appending optional context.
+        reserve = int(adjacent_citation(turn) is not None)
+        quantitative = re.search(
+            r"\b(?:(?i:ratios?|estimates?|differences?|intervals?|margins?|precision)|CIs?|RR|HR|OR)\b",
+            turn.question,
+        )
+        turn.answer, state = additions(
+            turn.answer, data["papers"], raw, reserve=reserve, results_first=bool(quantitative)
+        )
         return {"status": "checked", **state}
     except (ProviderError, TimeoutError, ValueError, RecursionError, BudgetDenied):
         return {"status": "unavailable"}

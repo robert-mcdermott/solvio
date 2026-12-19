@@ -1,0 +1,243 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "code": "6a8d3ca",
+  "questionsSha256": "d24a2d296319176d5a3a13e5a19c606c994a5d3e7453e475c90b758567c26589",
+  "referencesSha256": "d5a90a5cbfbbc500886b391fb1d0a68add253d15fa7119a45336328da6a03180",
+  "results": [
+    {
+      "case": "diarrhea",
+      "reportSha256": "d3b0f61f10de9d02bd940508aa82fcd124340e54d8c717b301d5b1d989314e1d",
+      "complete": true,
+      "rounds": 2,
+      "searches": 5,
+      "failedSearches": 0,
+      "records": 20,
+      "repeats": 2,
+      "references": [
+        "26695080",
+        "31039287"
+      ],
+      "retrieved": [
+        "26695080",
+        "31039287"
+      ],
+      "cited": [
+        "31039287"
+      ],
+      "inFindings": [
+        "31039287"
+      ],
+      "missedInSearch": [],
+      "notCited": [
+        "26695080"
+      ],
+      "correctionHolds": [],
+      "heldForReview": [],
+      "numericWarnings": 1,
+      "citationLinks": {
+        "hits": 13,
+        "total": 13,
+        "rate": 1.0
+      },
+      "uncited": 8,
+      "omittedStatements": 0,
+      "citedStatements": 13,
+      "acceptedStatements": 6,
+      "expectedOpposition": false,
+      "oppositionSignal": false,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "pass",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "roundCoverage": [
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "26695080"
+          ],
+          "cited": []
+        },
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "26695080",
+            "31039287"
+          ],
+          "cited": [
+            "31039287"
+          ]
+        }
+      ],
+      "investigationCalls": 45,
+      "readerCalls": 1,
+      "reproduced": true
+    },
+    {
+      "case": "knee",
+      "reportSha256": "b3ac9853fdb59bb3df9471a56152de087403e5c179bd6bcf0e50c150b6f7d7b1",
+      "complete": true,
+      "rounds": 2,
+      "searches": 5,
+      "failedSearches": 0,
+      "records": 17,
+      "repeats": 3,
+      "references": [
+        "30285177",
+        "35802374"
+      ],
+      "retrieved": [
+        "30285177",
+        "35802374"
+      ],
+      "cited": [
+        "35802374"
+      ],
+      "inFindings": [
+        "35802374"
+      ],
+      "missedInSearch": [],
+      "notCited": [
+        "30285177"
+      ],
+      "correctionHolds": [],
+      "heldForReview": [],
+      "numericWarnings": 4,
+      "citationLinks": {
+        "hits": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "uncited": 5,
+      "omittedStatements": 0,
+      "citedStatements": 10,
+      "acceptedStatements": 5,
+      "expectedOpposition": false,
+      "oppositionSignal": false,
+      "reader": {
+        "coverage": "fail",
+        "attribution": "fail",
+        "numbers": "fail",
+        "comparison": "fail",
+        "uncertainty": "fail"
+      },
+      "roundCoverage": [
+        {
+          "initial": [],
+          "additional": [],
+          "followups": 1,
+          "failures": [],
+          "requested": [
+            "30285177"
+          ],
+          "cited": []
+        },
+        {
+          "initial": [
+            "35802374"
+          ],
+          "additional": [],
+          "followups": 2,
+          "failures": [],
+          "requested": [
+            "30285177",
+            "35802374"
+          ],
+          "cited": [
+            "35802374"
+          ]
+        }
+      ],
+      "investigationCalls": 28,
+      "readerCalls": 1,
+      "reproduced": true
+    }
+  ],
+  "focusedRepeat": {
+    "case": "diarrhea",
+    "reportSha256": "b5a0c6bc55e41130595018becfe2da04d725e7623c939cbf7fbdda24e65ce960",
+    "complete": true,
+    "rounds": 2,
+    "searches": 4,
+    "failedSearches": 0,
+    "records": 24,
+    "repeats": 1,
+    "references": [
+      "26695080",
+      "31039287"
+    ],
+    "retrieved": [
+      "26695080",
+      "31039287"
+    ],
+    "cited": [
+      "26695080",
+      "31039287"
+    ],
+    "inFindings": [
+      "31039287"
+    ],
+    "missedInSearch": [],
+    "notCited": [],
+    "correctionHolds": [],
+    "heldForReview": [
+      "26695080"
+    ],
+    "numericWarnings": 2,
+    "citationLinks": {
+      "hits": 11,
+      "total": 11,
+      "rate": 1.0
+    },
+    "uncited": 10,
+    "omittedStatements": 0,
+    "citedStatements": 11,
+    "acceptedStatements": 4,
+    "expectedOpposition": false,
+    "oppositionSignal": false,
+    "reader": {
+      "coverage": "fail",
+      "attribution": "fail",
+      "numbers": "fail",
+      "comparison": "fail",
+      "uncertainty": "fail"
+    },
+    "roundCoverage": [
+      {
+        "initial": [],
+        "additional": [],
+        "followups": 0,
+        "failures": [],
+        "requested": [
+          "26695080"
+        ],
+        "cited": []
+      },
+      {
+        "initial": [],
+        "additional": [],
+        "followups": 2,
+        "failures": [],
+        "requested": [
+          "26695080",
+          "31039287"
+        ],
+        "cited": [
+          "31039287"
+        ]
+      }
+    ],
+    "investigationCalls": 39,
+    "readerCalls": 1,
+    "reproduced": true
+  }
+}

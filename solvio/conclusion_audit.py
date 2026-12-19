@@ -246,7 +246,7 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
         unavailable["claims"] = []
     if turn.plan.get("recoverComparisons") or turn.plan.get("continuation"):
         prompt += research_questions.COMPARISON_GUIDE + study_updates.GUIDE
-    data = conclusion_check.packet(turn.question, turn.sources, comparisons=True)
+    data = conclusion_check.result_packet(turn.question, turn.sources)
     if not data["papers"]:
         return unavailable
     data.update(
@@ -256,6 +256,12 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
     )
     if links := study_updates.links(turn.sources):
         data["reportLinks"] = links
+    if editions := study_updates.edition_status(turn.plan.get("comparisonScope", {}), turn.sources):
+        data["editionStatus"] = editions
+        prompt += """
+Check attribution against editionStatus. The earlier PMID was retrieved in the
+previous round and its results are withheld. The numbered update is available.
+Flag any reversal of their status, even when both have the same title."""
     if check_claims:
         items = claim_parts.split(turn.answer, turn.plan.get("claimVersion", 1))
         data["claims"] = claim_parts.request(items)
@@ -322,6 +328,8 @@ in responses. A description of only one side can earn at most partial credit."""
                 if turn.plan.get("recoverComparisons") or turn.plan.get("continuation"):
                     result["directResults"] = True
                     result["scopeCheck"] = True
+                    if study_updates.dose_groups(turn.question):
+                        result["pairedDoseCheck"] = True
             try:
                 result["claims"] = claim_parts.bind(items, evidence, data["papers"])
             except ValueError:

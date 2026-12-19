@@ -80,6 +80,19 @@ def requested_designs(question):
     return [pattern for pattern in (POOLED, TRIAL) if pattern.search(question)]
 
 
+def commentary(question, sources):
+    """Keep explicitly indexed commentary out of original-result requests."""
+    if not requested_designs(question) or re.search(
+        r"\b(?:comments?|commentar(?:y|ies)|editorials?|critiques?)\b", question, re.I
+    ):
+        return set()
+    return {
+        n
+        for n, source in enumerate(sources, 1)
+        if re.search(r"\b(?:comment|commentary|editorial)\b", source.get("type", ""), re.I)
+    }
+
+
 _CONTRAST = re.compile(
     r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)\s+(?:vs\.?|versus|compared (?:with|to))\s+"
     r"(\d{1,3}(?:,\d{3})+|\d+)(?![\w%]|\.\d)",
@@ -251,6 +264,12 @@ def bind(requests, raw, audit, checks, sources, comparison=None):
                     dict(source=item["source"], text=item["text"]) for item in comparison["items"]
                 )
             if not study_updates.covers(text, evidence, sources):
+                status = "partial"
+            if (
+                audit.get("pairedDoseCheck")
+                and study_updates.dose_groups(text)
+                and not study_updates.paired_doses(evidence)
+            ):
                 status = "partial"
         results.append(dict(text=text, status=status, claims=ids))
     return results
