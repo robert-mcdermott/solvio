@@ -105,7 +105,7 @@ def calculations(item):
             " · ".join(f.select(i)) for i in range(2 * len(f.series[0].steps))
         ]
     if f.kind == "bootstrap":
-        return [" · ".join(f.select(i)) for i in (0, 1)]
+        return [" · ".join(f.select(i)) for i in range(3 if f.pairMissing else 2)]
     if f.kind == "scatter":
         pearson, spearman = verified_coefficients(f.pairs, (row.value for row in item.chart.rows))
         return [

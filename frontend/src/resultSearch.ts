@@ -81,7 +81,7 @@ function pointLabels({ figure: f, chart }: Snapshot) {
     case 'survival':
       return followupTimes(f).map((t) => t + ' ' + f.unit)
     case 'bootstrap':
-      return intervalLabels
+      return intervalLabels(f)
     case 'coverage':
       return coveragePoints(f).map(p => p.label)
     case 'grouped':

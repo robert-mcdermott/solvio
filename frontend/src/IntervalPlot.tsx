@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { intervalLabels, type IntervalFigure } from './intervalFigure'
+import { intervalFocus, intervalLabels, type IntervalFigure } from './intervalFigure'
 import { fit, PlotTools } from './PlotTools'
 import type { FigureSettings } from './replay'
 
@@ -18,6 +18,8 @@ export function IntervalPlot({
   const [style, change] = useState<FigureSettings>({ width: 175, palette: 'teal' })
   const w = (style.width * 72) / 25.4
   const ink = style.palette === 'mono' ? '#17212b' : '#006d70'
+  const split = f.pairMissing
+  const h = split ? 181 : 135
   const bounds = f.interval95
   const values = [f.estimate, ...(bounds ?? [])]
   const lo = Math.min(...values)
@@ -36,17 +38,24 @@ export function IntervalPlot({
       <svg
         ref={ref}
         xmlns="http://www.w3.org/2000/svg"
-        viewBox={'0 0 ' + w + ' 135'}
+        viewBox={'0 0 ' + w + ' ' + h}
         width={style.width + 'mm'}
-        height={(135 * 25.4) / 72 + 'mm'}
+        height={(h * 25.4) / 72 + 'mm'}
         role="img"
         style={{ maxWidth: '100%', height: 'auto' }}
         fontFamily="Arial, sans-serif"
         fill="#182938"
       >
         <title>{title}</title>
-        <desc>{f.estimate + ' · ' + interval + ' · ' + note}</desc>
-        <rect width={w} height={135} fill="white" />
+        <desc>
+          {f.estimate +
+            ' · ' +
+            interval +
+            ' · ' +
+            note +
+            (split ? ' · ' + intervalFocus(f, 2).detail : '')}
+        </desc>
+        <rect width={w} height={h} fill="white" />
         <text x={10} y={16} fontSize={10} fontWeight="bold">
           {fit(title, w - 20, 10)}
         </text>
@@ -101,12 +110,36 @@ export function IntervalPlot({
             {note}
           </text>
         </g>
+        {split && (
+          <g fontSize={8}>
+            <text x={10} y={139} fontWeight="bold">
+              Complete pairs · {f.included} of {f.included + f.excluded}
+            </text>
+            <rect x={10} y={145} width={w - 20} height={5} fill="#dce3e8" />
+            <rect
+              x={10}
+              y={145}
+              width={((w - 20) * f.included) / (f.included + f.excluded)}
+              height={5}
+              fill={ink}
+            />
+            <text x={10} y={163}>
+              Missing baseline only · {split.missingBaseline}
+            </text>
+            <text x={10} y={174}>
+              Missing follow-up only · {split.missingFollowup}
+            </text>
+            <text x={w - 10} y={174} textAnchor="end">
+              Missing both · {split.missingBoth}
+            </text>
+          </g>
+        )}
       </svg>
       {select && (
         <>
           <PlotTools figure={style} onFigure={change} svgRef={ref} filename="bootstrap-interval" />
           <div className="chart-controls">
-            {intervalLabels.map((label, i) => (
+            {intervalLabels(f).map((label, i) => (
               <button
                 type="button"
                 className="subtle"

@@ -358,6 +358,12 @@ class CoverageFigure(Data):
         )
 
 
+class MissingPairs(Data):
+    missingBaseline: Count
+    missingFollowup: Count
+    missingBoth: Count
+
+
 class BootstrapFigure(Data):
     kind: Literal["bootstrap"]
     statistic: Literal["Mean", "Median", "Mean paired change"]
@@ -368,6 +374,7 @@ class BootstrapFigure(Data):
     missing: Literal["common", "blank"]
     included: Annotated[int, Field(strict=True, ge=2, le=2000)]
     excluded: Count
+    pairMissing: MissingPairs | None = None
     estimate: Number
     interval95: tuple[Number, Number] | None
 
@@ -375,6 +382,12 @@ class BootstrapFigure(Data):
     def check_result(self):
         if self.included + self.excluded > 10000:
             raise ValueError("Invalid bootstrap row counts.")
+        p = self.pairMissing
+        if p and (
+            self.statistic != "Mean paired change"
+            or p.missingBaseline + p.missingFollowup + p.missingBoth != self.excluded
+        ):
+            raise ValueError("Missing visit counts disagree with the paired change result.")
         # Percentile intervals need not contain the point estimate.
         if self.interval95 and self.interval95[0] >= self.interval95[1]:
             raise ValueError("Use null for a collapsed interval.")
@@ -392,6 +405,13 @@ class BootstrapFigure(Data):
             return "Sample and method", (
                 f"{self.included} complete · {self.excluded} excluded · {rule} · "
                 f"2,000 resamples · seed {self.seed} · {self.engine}"
+            )
+        if index == 2 and (p := self.pairMissing):
+            return "Missing pairs", (
+                f"{self.measure} · {self.included} of {self.included + self.excluded} complete pairs · "
+                f"{p.missingBaseline} missing baseline only · "
+                f"{p.missingFollowup} missing follow-up only · {p.missingBoth} missing both · "
+                "Change describes complete pairs only. Reasons for missing visits are unknown."
             )
         raise IndexError
 

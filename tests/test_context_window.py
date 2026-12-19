@@ -775,3 +775,50 @@ def test_coverage_comparison_validates_denominators_and_projects_focus(client, m
     assert "figure" not in context
     assert context["selection"]["label"] == "Step 2 · This run"
     assert "3/6 observed · 3 missing" in context["selection"]["detail"]
+
+
+def test_paired_missing_breakdown_is_optional_and_checked(client, messages):
+    figure = dict(
+        kind="bootstrap",
+        statistic="Mean paired change",
+        measure="Week 4 − baseline",
+        unit="m",
+        engine="pyodide",
+        seed=42,
+        missing="common",
+        included=30,
+        excluded=6,
+        estimate=2,
+        interval95=[1.5, 3.1],
+    )
+    item = saved_chart(figure)
+    item["chart"].update(title=figure["statistic"], axis="m")
+    legacy = done(client, attachment=item)
+    assert (
+        post(
+            client, thread=str(legacy.thread_id), analysisRef=str(legacy.pk), analysisFocus=2
+        ).status_code
+        == 400
+    )
+    counts = dict(missingBaseline=1, missingFollowup=3, missingBoth=2)
+    for wrong in [
+        counts | dict(missingBaseline=2),
+        counts | dict(missingFollowup=-1, missingBoth=6),
+        counts | dict(missingBoth=2.0),
+        counts | dict(ids=[1]),
+        dict(missingBoth=6),
+    ]:
+        bad = item | dict(figure=figure | dict(pairMissing=wrong))
+        assert post(client, attachment=bad).status_code == 400
+    single = item | dict(
+        figure=figure | dict(statistic="Mean", pairMissing=counts),
+        chart=item["chart"] | dict(title="Mean"),
+    )
+    assert post(client, attachment=single).status_code == 400
+    snap = done(client, attachment=item | dict(figure=figure | dict(pairMissing=counts)))
+    done(client, thread=str(snap.thread_id), analysisRef=str(snap.pk), analysisFocus=2)
+    attachment = json.loads(messages[-1][-1]["content"])["attachment"]
+    assert "figure" not in attachment
+    assert attachment["selection"]["label"] == "Missing pairs"
+    assert "30 of 36 complete pairs" in attachment["selection"]["detail"]
+    assert "3 missing follow-up only" in attachment["selection"]["detail"]

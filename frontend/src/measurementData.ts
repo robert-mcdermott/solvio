@@ -1,3 +1,4 @@
+import { isMissing, type MissingRule } from './descriptive.ts'
 import { longitudinalRequest, type LongitudinalData } from './longitudinal.ts'
 import { id } from './dataPlans.ts'
 import { checkParticipants } from './skillCatalog.ts'
@@ -67,6 +68,17 @@ export function pairCounts(pairs: (Pair | null)[]) {
     missingFollowup: pairs.filter((p) => p === 'missingFollowup').length,
     missingBoth: pairs.filter((p) => p === 'missingBoth').length,
   }
+}
+
+// Derive the split from the original table. Exported incomplete pairs are
+// deliberately masked as [null, null], so they cannot recover the missing visit.
+export function missingPairs(table: Dataset, before: number, after: number, rule: MissingRule) {
+  const { missingBaseline, missingFollowup, missingBoth } = pairCounts(
+    table.rows.map((row) =>
+      missingVisit(isMissing(row[before].trim(), rule), isMissing(row[after].trim(), rule)),
+    ),
+  )
+  return { missingBaseline, missingFollowup, missingBoth }
 }
 
 export function pairedRequest(text: string) {

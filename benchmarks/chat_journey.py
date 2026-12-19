@@ -2084,3 +2084,75 @@ def test_direct_workflow_from_chat_to_project(chat, reuse):
         page.locator(".chat-figure").first.wait_for()
         assert not calls and len(posts) == 2 and len(saves) == 2
         assert posts[1]["attachment"]["run"]["input"] == saves[1]["snapshot"]["input"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_public_paired_change_against_r(chat):
+    """Match a long-table R calculation to the wide CSV browser workflow."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Rscript is needed for the independent paired benchmark")
+    table = subprocess.check_output(["Rscript", "--vanilla", "benchmarks/cohort.R", "--example"])
+    # Share only the random draws. R independently joins visits by chick, computes
+    # complete changes and takes type-7 quantiles of the 2,000 resampled means.
+    rng = random.Random(42)
+    indices = " ".join(str(1 + int(rng.random() * 45)) for _ in range(2000 * 45))
+    reference = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+            d <- datasets::ChickWeight
+            start <- subset(d, Time == 0)
+            end <- subset(d, Time == 21)
+            change <- end$weight - start$weight[match(end$Chick, start$Chick)]
+            stopifnot(nrow(start) == 50, length(change) == 45, !anyNA(change))
+            idx <- scan(file("stdin"), what=integer(), quiet=TRUE)
+            stopifnot(length(idx) == 2000 * length(change))
+            draws <- matrix(change[idx], nrow=length(change))
+            options(digits=16)
+            cat(mean(change), quantile(colMeans(draws), c(.025,.975), type=7))
+            """,
+        ],
+        text=True,
+        input=indices,
+    )
+    expected = list(map(float, reference.split()))
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Estimate mean change from BaselineWeight to Day21 with a 95% bootstrap CI")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(name="chick-weight.csv", mimeType="text/csv", buffer=table)
+    )
+    page.get_by_role("combobox", name="Participant ID").select_option("c1")
+    page.get_by_placeholder("e.g. points").fill("g")
+    page.get_by_text("5 missing follow-up only", exact=False).wait_for()
+    page.get_by_label("I checked the participant IDs", exact=False).check()
+    page.get_by_role("button", name="Review browser run").click()
+    page.get_by_role("button", name="Approve & run in browser").click()
+    page.locator(".boot-result svg").first.wait_for(timeout=30000)
+    page.get_by_role("button", name="Save chart to chat").click()
+    page.locator(".chat-figure").first.wait_for()
+    assert len(posts) == 1
+    f = posts[0]["attachment"]["figure"]
+    assert [f["estimate"], *f["interval95"]] == pytest.approx(expected, rel=1e-12)
+    assert f["pairMissing"] == dict(missingBaseline=0, missingFollowup=5, missingBoth=0)
+    assert f["included"] == 45 and f["excluded"] == 5
+    page.reload()
+    page.get_by_role("button", name="Missing pairs", exact=True).first.click()
+    page.locator(".chart-choice").get_by_text("45 of 50 complete pairs", exact=False).wait_for()
+    svg = download(page, "Figure SVG")
+    assert "Missing follow-up only · 5" in svg
+    assert "chick-weight.csv" not in svg
+    box.fill("Prepare a report with methods and figures from my analyses.")
+    page.get_by_title("Preview report from saved results").wait_for()
+    box.press("Enter")
+    preview = page.get_by_role("region", name="Report preview")
+    preview.locator(".sr-paper svg").first.wait_for()
+    html = download(page, "HTML")
+    assert "45 of 50 complete pairs" in html and "Missing follow-up only · 5" in html
+    assert "Reasons for missing visits are unknown" in html

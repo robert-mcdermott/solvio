@@ -1,3 +1,4 @@
+import type { PairCoverage } from './api'
 import type { Run } from './bootstrap'
 
 export type IntervalFigure = {
@@ -10,12 +11,17 @@ export type IntervalFigure = {
   missing: 'blank' | 'common'
   included: number
   excluded: number
+  pairMissing?: PairCoverage
   estimate: number
   interval95: [number, number] | null
 }
 
 // The original plot includes individual measurements. Only project the aggregates.
-export function intervalFigure(run: Run, measure: string): IntervalFigure {
+export function intervalFigure(
+  run: Run,
+  measure: string,
+  pairMissing?: PairCoverage,
+): IntervalFigure {
   const { seed, unit, missing, operation } = run.selection
   const { included, excluded, estimate, interval95 } = run.output
   return {
@@ -33,13 +39,29 @@ export function intervalFigure(run: Run, measure: string): IntervalFigure {
     missing,
     included,
     excluded,
+    ...(pairMissing && operation === 'paired_change' ? { pairMissing } : {}),
     estimate,
     interval95,
   }
 }
 
-export const intervalLabels = ['Estimate and interval', 'Sample and method']
+export function intervalLabels(f: IntervalFigure) {
+  const labels = ['Estimate and interval', 'Sample and method']
+  return f.pairMissing ? [...labels, 'Missing pairs'] : labels
+}
 export function intervalFocus(f: IntervalFigure, index: number) {
+  if (index === 2 && f.pairMissing) {
+    const { missingBaseline, missingFollowup, missingBoth } = f.pairMissing
+    const detail = [
+      f.measure,
+      f.included + ' of ' + (f.included + f.excluded) + ' complete pairs',
+      missingBaseline + ' missing baseline only',
+      missingFollowup + ' missing follow-up only',
+      missingBoth + ' missing both',
+      'Change describes complete pairs only. Reasons for missing visits are unknown.',
+    ].join(' · ')
+    return { index, label: intervalLabels(f)[index], detail }
+  }
   const detail =
     index === 0
       ? f.statistic +
@@ -60,5 +82,5 @@ export function intervalFocus(f: IntervalFigure, index: number) {
         f.seed +
         ' · ' +
         f.engine
-  return { index, label: intervalLabels[index], detail }
+  return { index, label: intervalLabels(f)[index], detail }
 }

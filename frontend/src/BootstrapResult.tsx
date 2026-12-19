@@ -11,8 +11,7 @@ import { Download, Trash2 } from 'lucide-react'
 import figureSource from '../../deploy/analysis/histogram.py?raw'
 import template from '../../deploy/analysis/bootstrap.py?raw'
 import { api, download, exclusions } from './api'
-import { isMissing } from './descriptive'
-import { missingVisit, pairCounts } from './measurementData'
+import { missingPairs } from './measurementData'
 import {
   endpoint,
   stageLabel,
@@ -260,20 +259,8 @@ export function BootstrapFigure({
   const { selection: s, output: o } = run
   const label = s.y === null ? table.columns[s.x] : table.columns[s.y] + ' − ' + table.columns[s.x]
   const interval = o.interval95
-  const after = s.y
-  const missingReport =
-    after === null
-      ? null
-      : exclusions(
-          pairCounts(
-            table.rows.map((row) =>
-              missingVisit(
-                isMissing(row[s.x].trim(), s.missing),
-                isMissing(row[after].trim(), s.missing),
-              ),
-            ),
-          ),
-        )
+  const split = s.y === null ? undefined : missingPairs(table, s.x, s.y, s.missing)
+  const missingReport = split && exclusions(split)
   const estimateLabel = s.y === null ? format : pairedFormat(interval)
   const nums = values.map((p) => p.value)
   const lo = Math.min(...nums),
@@ -322,7 +309,7 @@ export function BootstrapFigure({
       )}
       {verified.saved && <ReplayComparison saved={verified.saved} run={run} />}
       <BringToChat
-        plot={() => intervalFigure(run, label)}
+        plot={() => intervalFigure(run, label, split)}
         build={() =>
           snapshot(
             tools[s.operation],

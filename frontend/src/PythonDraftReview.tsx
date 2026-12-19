@@ -19,7 +19,8 @@ import {
 } from './bootstrap'
 import { hash } from './visits'
 import { useEffect, useMemo, useState, useRef } from 'react'
-import { api, download } from './api'
+import { api, download, exclusions } from './api'
+import { missingPairs } from './measurementData'
 import { index, type Field } from './dataPlans'
 import type { Dataset } from './dataset'
 import { Modal } from './Dialogs'
@@ -148,7 +149,13 @@ export function PythonDraft({
   const input = useMemo(() => {
     if (!plan.x || (paired && !plan.y)) return
     try {
-      return draftInput(table, suggestion?.fields ?? fields, plan)
+      const draft = draftInput(table, suggestion?.fields ?? fields, plan)
+      return {
+        ...draft,
+        missingPairs: plan.y
+          ? missingPairs(table, index(plan.x), index(plan.y), plan.missing)
+          : undefined,
+      }
     } catch (e) {
       return { problem: (e as Error).message }
     }
@@ -539,6 +546,11 @@ export function PythonDraft({
                 {input.included} complete · {input.excluded} excluded · {table.rows.length} in data
                 export
               </strong>
+              {input.missingPairs && (
+                <div>
+                  {exclusions(input.missingPairs)}. Only complete pairs contribute to mean change.
+                </div>
+              )}
               <div>
                 JSON input · {paired ? '[before, after]' : '[value]'} per row · null for missing
               </div>
