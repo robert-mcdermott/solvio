@@ -29,10 +29,10 @@ class Incomplete(ValueError):
 # infer an institution or to invent a second search term.
 RECIPIENT = re.compile(
     r"(?:ok,? )?(?:please )?(?:(?:can|could) you )?"
-    r"(?:(?:what|which|how many|list|show|find|graph|chart|plot|create) (?:are |does |me )?)?"
+    r"(?:(?:what|which|(?:how|who) many|list|show|find|graph|chart|plot|create) (?:are |does |me )?)?"
     r"(?:a (?:(?:count|funding amount|total|and) )*(?:graph|chart|plot) of )?(?:all )?(?:the )?"
-    r"(?:(?:active|current) )?(?:nih )?(?:grants|awards|funding) "
-    r"(?:(?:that|does|at|for|to|held by) )?(?:the )?(?P<name>[\w][\w \-]{1,53}?)"
+    r"(?:(?:active|current|ongoing) )?(?:nih )?(?:research )?(?:grants|awards|funding) "
+    r"(?:(?:that|does|are there at|are at|at|for|to|held by) )?(?:the )?(?P<name>[\w][\w \-]{1,53}?)"
     r"(?: (?:currently )?(?:has|holds?|have|received)(?: had)?)?"
     r"(?: (?:over |in |for )?(?:the )?" + PERIOD.pattern + r")?[?.!]?",
     re.I,
@@ -46,12 +46,45 @@ def direct_recipient(question):
     name = match["name"]
     if re.search(
         r"\b(?:grants?|awards?|funding|at|for|in|on|has|have|does|and|or|with|from|"
-        r"except|without|current|currently|active|all|only|by|to|researchers?)\b|\d",
+        r"except|without|current|currently|active|all|only|by|to|my|our|your|private|researchers?)\b|\d",
         name,
         re.I,
-    ) or not INSTITUTION.fullmatch(name.split()[-1]):
+    ) or not NAME.fullmatch(name):
         return None
-    return scope(question, [], [name])
+    # A present-tense inventory question implies active awards. Never drop
+    # historical or topical filters to force a complete count.
+    count = re.search(r"\b(?:how|who) many\b", question, re.I)
+    if not INSTITUTION.fullmatch(name.split()[-1]):
+        if not (count or re.search(r"\b(?:does|holds?|active|currently)\b", question, re.I)):
+            return None
+        if re.search(
+            r"\b(?:study|studying|related|since|during|past|last|over|before|after|excluding|received|between|about|sponsored|awarded|focused|supporting|among|covering|including|historical|years?|today|now)\b",
+            name,
+            re.I,
+        ):
+            return None
+        if not (2 <= len(name.split()) <= 4 or (name.isupper() and len(name) >= 3)):
+            return None
+        if not re.search(r"\b(?:does|holds?|has|have|at|held by)\b", question, re.I):
+            return None
+        period = PERIOD.search(question)
+        if period and re.search(r"\b(?:active|current|currently|ongoing)\b", question, re.I):
+            return None
+        if not period and re.search(r"\b(?:received|had)\b", question, re.I):
+            return None
+        return {
+            "recipient": name,
+            "years": _completed_years(period[1], date.today()) if period else [],
+            "resolve": True,
+        }
+    result = scope(question, [], [name])
+    if (
+        not result
+        and (count or re.search(r"\b(?:has|have|holds?)\b", question, re.I))
+        and not re.search(r"\b(?:years?|received|had)\b", question, re.I)
+    ):
+        return {"recipient": name, "years": []}
+    return result
 
 
 def _completed_years(length, today):
@@ -101,7 +134,7 @@ def scope(question, previous, terms, today=None):
     return None
 
 
-def followup(question, prior):
+def followup(question, prior, resolved=None):
     """Change the period only when the last verified portfolio supplies the recipient."""
     match = re.fullmatch(
         r"(?:please )?(?:graph|plot|chart|show|count|break down) "
@@ -112,16 +145,25 @@ def followup(question, prior):
     )
     if not match:
         return None
-    (name,) = validate(prior)
-    return {"recipient": name, "years": _completed_years(match[1], date.today())}
+    validate(prior)
+    years = _completed_years(match[1], date.today())
+    if prior.get("resolve") and resolved:
+        if not NAME.fullmatch(resolved) or not resolved.casefold().startswith(
+            prior["recipient"].casefold()
+        ):
+            return None
+        if INSTITUTION.search(resolved):
+            return {"recipient": resolved, "years": years}
+    return {**prior, "years": years}
 
 
 def validate(spec):
     name, years = spec["recipient"], spec["years"]
     if (
-        set(spec) != {"recipient", "years"}
+        set(spec) - {"recipient", "years", "resolve"}
+        or ("resolve" in spec and spec["resolve"] is not True)
         or not NAME.fullmatch(name)
-        or not INSTITUTION.search(name)
+        or (not spec.get("resolve") and not INSTITUTION.search(name))
         or not isinstance(years, list)
         or len(years) > 5
         or any(type(y) is not int or not 1985 <= y <= 2099 for y in years)
@@ -135,7 +177,8 @@ def describe(spec):
     (name,) = validate(spec)
     years = spec["years"]
     period = "FY " + ", ".join(map(str, years)) if years else "active projects"
-    return f"Exact recipient {name} · {period} · exclude subprojects"
+    label = "Unique recipient starting with" if spec.get("resolve") else "Exact recipient"
+    return f"{label} {name} · {period} · exclude subprojects"
 
 
 def request(spec, offset):
@@ -143,7 +186,7 @@ def request(spec, offset):
     period = {"fiscal_years": spec["years"]} if spec["years"] else {"include_active_projects": True}
     return {
         "criteria": {
-            "org_names_exact_match": [spec["recipient"]],
+            ("org_names" if spec.get("resolve") else "org_names_exact_match"): [spec["recipient"]],
             "exclude_subprojects": True,
             **period,
         },
@@ -228,6 +271,22 @@ def application(item, spec):
 def summarize(spec, items):
     if len({item["appl_id"] for item in items}) != len(items):
         raise Incomplete("RePORTER repeated application IDs. Retry before calculating totals.")
+    if spec.get("resolve") and items:
+        names = {item["organization"]["org_name"] for item in items}
+        if len(names) != 1:
+            raise Incomplete(
+                "Several recipients matched. Provide the full recipient name to count one organization. No totals were combined."
+            )
+        name = names.pop()
+        if (
+            not isinstance(name, str)
+            or not name.casefold().startswith(spec["recipient"].casefold())
+            or not NAME.fullmatch(name)
+        ):
+            raise Incomplete(
+                "RePORTER could not confirm one matching organization. Provide the full recipient name."
+            )
+        spec = {**spec, "recipient": name}
     rows = [row for item in items if (row := application(item, spec))]
     years = []
     for year in spec["years"]:

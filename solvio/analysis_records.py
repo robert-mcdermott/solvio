@@ -192,6 +192,17 @@ class Regression(Settings):
     kind: Literal["regression"]
     plan: RegressionPlan
 
+    def extends_table(self, original):
+        plan = original.get("plan", {})
+        return (
+            original.get("method") == "welch"
+            and plan.get("operation") == "groups"
+            and plan.get("missing") == "common"
+            and self.plan.event is None
+            and self.plan.outcome == plan.get("x")
+            and self.plan.exposure == plan.get("y")
+        )
+
 
 class WorkflowPlan(Settings):
     steps: list[TablePlan] = Field(min_length=2, max_length=4)

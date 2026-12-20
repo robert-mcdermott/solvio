@@ -1,0 +1,28 @@
+# Can a researcher finish the task from chat?
+
+Start in a fresh browser session with default settings. Give the tester the research goal and a public file if needed. Leave the choice of words, file attachment order and follow-up to the tester. Avoid hints about menus, modes, slash commands, column names or databases. Use a new topic or dataset each round.
+
+Record the original question and first outcome before debugging. Mark the task **completed**, **partial**, **blocked** or **incorrect**. Count repeated requests, unnecessary approvals and help needed. Record any recovery separately. Check the actual result against the source or an independent calculation. For reports and figures, inspect the downloaded artifact and reopen the chat. A convincing explanation of how to do the work does not complete an execution request.
+
+## Developer browser check
+
+These observations come from a developer testing the chat with public inputs and live services. Independent first-time users still need to try their own tasks. Registry counts and search results can change.
+
+| Task | First outcome | What was checked |
+| --- | --- | --- |
+| Chart three years of NIH funding for Brown University | Completed | NIH RePORTER search on Send, fiscal years, separate project counts and dollar figures. The display was checked. Totals were not independently re-audited. |
+| Compare tooth length between supplements in R’s `datasets::ToothGrowth`, then adjust for dose | Partial | The first comparison required extra planning. The follow-up asked for the file again. After repair, the question and attachment led to a Welch comparison and HTML report. The saved result supported an adjusted revision with the same input. Both figures survived reload. |
+| List breast cancer trials open at Massachusetts General Hospital with registry links | Incorrect scope | The first answer sampled five studies without checking site status. After repair, the registry inventory checked the named location and flagged differences in overall status. This checks registry reporting only. |
+| Find official NIH grant application deadline pages | Completed | The web search led to the [NIH Standard Due Dates page](https://grants.nih.gov/grants-process/submit/submission-policies/standard-due-dates). The answer identified the limits of snippets for verifying current dates. |
+
+## Repeat the regression checks
+
+With Chromium for Playwright and R installed, run in a test environment.
+
+```sh
+npm run build --prefix frontend
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'first_use_adjust or direct_grant or plan_recruiting'
+SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py
+```
+
+The automated search checks use fixtures. The adjustment check uses the 60 public observations and compares the saved estimate and both confidence limits with R’s `lm(len ~ supp + dose)`, taking VC as the reference. The estimated OJ minus VC difference is 3.70 with a 95% interval of 1.51 to 5.89. Check for a skipped test if R is missing. Future first attempts should use different questions from these regression cases.

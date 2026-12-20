@@ -234,7 +234,7 @@ def test_direct_recipients_and_period_followups():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_suggested_portfolio_and_followup_need_separate_approval(client, monkeypatch):
+def test_optional_review_for_portfolio_and_followup(client, monkeypatch):
     from solvio.search_policy import signature
 
     calls = []
@@ -253,7 +253,6 @@ def test_suggested_portfolio_and_followup_need_separate_approval(client, monkeyp
         "searchPolicy": signature(),
     }
     for override in (
-        {"reviewSearch": False},
         {"tools": []},
         {"searchPolicy": None},
         {"tools": [REPORTER, "PubMed"]},
@@ -326,3 +325,68 @@ def test_unresolved_suggestion_never_uses_sample(client, monkeypatch):
     assert turn.status == "failed" and not turn.searches
     assert "No public search" in turn.notice
     assert "full name" in turn.answer
+
+
+@pytest.mark.django_db(transaction=True)
+def test_grant_count_from_short_name_runs_on_send(client, monkeypatch):
+    from solvio.search_policy import signature
+
+    calls = []
+
+    async def respond(self, request):
+        calls.append(json.loads(request.content)["criteria"])
+        return httpx.Response(200, json={"meta": {"offset": 0, "total": 1}, "results": [ROW]})
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr(evidence, "plan", lambda *args: pytest.fail("No model needed"))
+    response = client.post(
+        "/api/chat",
+        {
+            "tools": [REPORTER],
+            "inventoryFrom": "research",
+            "reviewSearch": False,
+            "question": "who many research grants does the Sample Research have?",
+            "searchPolicy": signature(),
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 202
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    turn = Turn.objects.get(pk=response.json()["id"])
+    assert calls == [
+        {
+            "org_names": ["Sample Research"],
+            "exclude_subprojects": True,
+            "include_active_projects": True,
+        }
+    ]
+    assert turn.status == "complete" and NAME.upper() in turn.answer
+    assert "1 distinct core project" in turn.answer
+    response = client.post(
+        "/api/chat",
+        {
+            "thread": str(turn.thread_id),
+            "tools": [REPORTER],
+            "inventoryFrom": "research",
+            "searchPolicy": signature(),
+            "reviewSearch": True,
+            "question": "Graph those for the past five years.",
+        },
+        content_type="application/json",
+    )
+    async_to_sync(worker.execute)(async_to_sync(worker.claim)())
+    followup = Turn.objects.get(pk=response.json()["id"])
+    assert followup.status == "awaiting" and len(calls) == 1
+    assert followup.plan["portfolio"]["recipient"] == NAME.upper()
+    assert not followup.plan["portfolio"].get("resolve")
+
+
+def test_grant_nickname_never_combines_recipients():
+    spec = funding.direct_recipient("How many grants does Sample Research have?")
+    assert funding.direct_recipient(f"How many research grants does {NAME} have?") == {
+        "recipient": NAME,
+        "years": [],
+    }
+    other = ROW | {"appl_id": 111, "organization": {"org_name": "Sample Research Institute"}}
+    with pytest.raises(funding.Incomplete, match="Several recipients"):
+        funding.summarize(spec, [ROW, other])

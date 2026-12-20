@@ -84,7 +84,7 @@ export function pipelineDestination(text: string): string | null | undefined {
   const q = text.trim().toLowerCase()
   if (
     q.length > 400 ||
-    !/^(?:please )?(?:(?:can|could|would|will) you )?(?:run|execute|launch|try|test|start|propose)\b/.test(
+    !/^(?:please )?(?:(?:can|could|would|will) you )?(?:run|execute|launch|try|test|start|submit|propose)\b/.test(
       q,
     ) ||
     /\b(?:not|never|without|literature|papers?|commands?|tutorial|instructions?|script|explain|how)\b|don['’]t/.test(
@@ -94,7 +94,7 @@ export function pipelineDestination(text: string): string | null | undefined {
     return
   const named = q.match(/\bnf[ -]?core\/([a-z0-9][a-z0-9-]*)\b/)
   if (named) return named[1]
-  if (/\bnextflow\b/.test(q)) return null
+  if (/\b(?:nextflow|slurm|nf-core)\b/.test(q)) return null
 }
 
 // Only route requests to review fixed examples. The prompt is never a command,

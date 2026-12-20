@@ -573,6 +573,7 @@ export function NfCoreInventory({
   close,
   save,
   open,
+  measurement,
   table,
   ...actions
 }: Omit<Controls, 'runner' | 'refresh'> & {
@@ -580,6 +581,7 @@ export function NfCoreInventory({
   labRevision?: number
   close: () => void
   open: (query: string | null) => void
+  measurement?: () => void
   table?: () => void
   save?: SaveExample
 }) {
@@ -633,7 +635,7 @@ export function NfCoreInventory({
     >
       <div className="nf-header">
         <GitBranch size={22} />
-        <h2>{initial === null ? 'Analyze in this chat' : 'nf-core reference catalog'}</h2>
+        <h2>{initial === null ? 'Pipelines and workflows' : 'nf-core reference catalog'}</h2>
         <button className="link" onClick={close}>
           <X size={16} />
           Close
@@ -641,12 +643,19 @@ export function NfCoreInventory({
       </div>
       {initial === null ? (
         <>
-          <BrowserAnalysis choose analyze={actions.analyze} />
-          {table && (
-            <button className="link" onClick={table}>
-              Explore other table analyses
-            </button>
-          )}
+          <section className="nf-example">
+            <strong>Run a workflow on your data</strong>
+            {measurement ? (
+              <>
+                <p>Use a project table for a cohort mean, paired change or repeated visits. Review inputs and authorize each run in chat.</p>
+                <button className="primary" onClick={measurement}>Choose project data</button>
+              </>
+            ) : (
+              <p>Table workflows require an editable project and an enabled measurement runner.
+                Solvio cannot submit custom pipelines to Slurm or run arbitrary nf-core releases on your files.</p>
+            )}
+            {table && <button className="subtle" onClick={table}>Analyze a table in this browser</button>}
+          </section>
           <Nextflow {...controls} />
           <div className="nf-example">
             <strong>nf-core · Reference catalog</strong>
@@ -663,6 +672,10 @@ export function NfCoreInventory({
               </button>
             </div>
           </div>
+          <details>
+            <summary>Choose a browser analysis instead</summary>
+            <BrowserAnalysis choose analyze={actions.analyze} />
+          </details>
         </>
       ) : (
         <>

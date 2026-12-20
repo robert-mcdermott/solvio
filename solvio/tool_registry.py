@@ -383,7 +383,7 @@ def search_manifest(name, service, review):
         ),
         **({"registrySearch": registry_disclosure()} if name == TRIALS else {}),
         **({"recipientSearch": portfolio_disclosure()} if name == REPORTER else {}),
-        "reviewRequired": name in review or name == WEB,
+        "reviewRequired": name in review,
         "service": service,
         "description": tool.description + (f" via {service}" if name in (PMC, PUBMED, WEB) else ""),
         "transfer": "first term" if tool.single else "search terms",
@@ -396,7 +396,7 @@ def contracts(available, review=frozenset()):
         if service := available.get(name):
             yield {
                 **search_manifest(name, service, review),
-                "access": "review" if name in review or name == WEB else "read",
+                "access": "review" if name in review else "read",
                 "terms": "Provider terms and individual record licenses apply.",
                 "failures": [
                     "disabled",

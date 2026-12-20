@@ -18,6 +18,7 @@ test('lookup requests work without a slash command or planner click', () => {
   ])
     assert.equal(route(question).mode, 'papers', question)
   assert.equal(route('Which studies are enrolling in Seattle?').mode, 'trials')
+  assert.equal(route('Which breast cancer trials are open at Example Hospital? Give me a list with registry links.').mode, 'trials')
   assert.deepEqual(route('Show me NIH grants for imaging').tools, ['NIH RePORTER'])
   assert.deepEqual(route('Find papers and clinical trials on melanoma').tools, [
     'PubMed',
@@ -68,4 +69,33 @@ test('open results uses the same PubMed query and ignores linked ID and failed l
     { focus: 'Paper #1' },
   ])
     assert.equal(fullPubMedSearch([{ ...search, ...patch }]), undefined)
+})
+
+test('distinguish award inventories, open calls, web discovery and publications', () => {
+  for (const q of [
+    'who many research grants does the Sample Research have?',
+    'List grants for imaging',
+    'How many grants does Example University have?',
+  ])
+    assert.deepEqual(route(q).tools, ['NIH RePORTER'])
+  for (const q of [
+    'Search the web for NIH grants',
+    'Find funding opportunities for stroke research',
+    'Check the latest guidelines',
+    'Look up online conference dates',
+  ])
+    assert.deepEqual(route(q).tools, ['Web search'], q)
+  assert.deepEqual(route('Search for public health informatics').tools, ['PubMed', 'Web search'])
+  assert.equal(route('Search for published articles about grant funding').mode, 'papers')
+  assert.equal(
+    conversationRoute('Browse the internet for conference deadlines', ['PubMed']).unavailable,
+    'Web search',
+  )
+  for (const q of [
+    'Search for my patient records',
+    'Search for the attached data',
+    'Search for imaging using PubMed only',
+    'No web search for vitamins',
+  ])
+    assert.ok(!route(q).tools.includes('Web search'), q)
 })

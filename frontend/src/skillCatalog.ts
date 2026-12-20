@@ -105,7 +105,7 @@ export function chatMenu(
     ...(auto ? [['/investigate', 'Plan and adapt a research investigation']] : []),
     ...(workflow ? [['/workflow', 'Project workflow · Cohort mean, paired or longitudinal']] : []),
     ...(inventory ? [['/nfcore', 'Compare releases in the nf-core reference catalog']] : []),
-    ...(pipeline ? [['/pipeline', 'Analyze a table or check Nextflow availability']] : []),
+    ...(pipeline ? [['/pipeline', 'Nextflow runners and project workflows']] : []),
     ['/context', 'What the model can see'],
     ['/compact', 'Review a shorter history'],
   ].filter(([cmd]) => cmd.startsWith(text.trim().toLowerCase()))

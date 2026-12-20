@@ -129,7 +129,7 @@ export const prompts: {
 
 export const pipelinePrompts: Record<'personal' | 'project', (typeof prompts)[number]> = {
   personal: {
-    label: 'Analysis options',
+    label: 'Pipeline availability',
     icon: GitBranch,
     topic: 'blue',
     mode: 'chat',

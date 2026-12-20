@@ -345,3 +345,21 @@ def test_registry_failure_has_one_actionable_reply(client, monkeypatch):
     assert turn.status == "failed" and not turn.searches
     assert "ClinicalTrials.gov" in turn.answer and "Fast chat" not in turn.answer
     assert "No registry search was sent" in turn.notice
+
+
+@pytest.mark.parametrize("status", ["open", "enrolling", "recruiting"])
+def test_open_facility_lookup_preserves_disease_and_facility(status):
+    assert (
+        registry.direct_site(f"Show me all clinical trials {status} at Example University.") == SITE
+    )
+    question = f"Which breast cancer trials are {status} at Example University? Give me a list with registry links."
+    data = {"condition": "breast cancer", "role": "site", "organization": ORG}
+    assert registry.site_request(question)
+    spec = registry.scope(data, question, [])
+    assert spec == dict(SITE, condition="breast cancer")
+    assert registry.params(spec)["query.cond"] == '"breast cancer"'
+    for patch in ({"condition": ""}, {"organization": "University"}, {"role": "lead"}):
+        with pytest.raises(ValueError):
+            registry.scope(data | patch, question, [])
+    with pytest.raises(ValueError):
+        registry.status_in("Which trials are not open at Example Hospital?")

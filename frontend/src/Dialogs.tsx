@@ -408,13 +408,13 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           {pubmed &&
             'Investigation lets you compare PubMed searches or choose Adaptive to review one model-proposed follow-up after the first search. '}
           {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
-            'For active grants or annual funding, name one institution. Review the suggested NIH RePORTER search or choose it in Sources. '}
+            'For active grants or annual funding, name one institution. Solvio checks NIH RePORTER for the matching recipient. '}
           {pubmed === 'NCBI' && ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
             'Use Find papers on an award or Compare projects to check shared papers and build a cited report. '}
           {pubmed && trials &&
             'If a saved abstract mentions one trial ID, choose Review next to that ID to compare registered and published outcomes. '}
           {ws.tools.some((t) => t.toolId === 'search_web') &&
-            'For current announcements, choose General web search in the search menu and approve the generated query. Verify snippets on the original sites. '}
+            'Ask for current announcements or request a web search in chat. Verify snippets on the original sites. '}
           Ask directly for papers, trials or grants. Search options lets you limit sources,
           review queries or choose No search. Use the plus button to attach a public, text-based PDF.
         </p>
@@ -495,9 +495,9 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         {trials &&
           'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}
         {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&
-          'NIH RePORTER receives terms when selected or a recipient and period when you approve a suggested funding search. '}
+          'NIH RePORTER receives terms when selected or a recipient and period for a funding inventory. '}
         {ws.tools.some((t) => t.toolId === 'search_web') &&
-          'General web search starts off. Enabling it sends approved search terms to the listed provider for this question. Result snippets go to the model. '}
+          'Solvio can select web search for public information and broad search requests. Sending the question sends generated terms to the listed provider. Web snippets go to the model and are labeled unverified. Lab review rules still apply. '}
         No search skips those lookups. The configured model still processes your request. Selecting
         project context turns off public searches for that question. Project materials and the
         answers that used them are excluded from automatic follow-up context.

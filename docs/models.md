@@ -68,6 +68,18 @@ See the [server evaluation plan](product.md#server-model-evaluation) for the pro
 
 ## Configure multiple providers
 
+The server reads `.env` at the repository root. Values already set in the process environment take precedence. `SOLVIO_PROVIDER` and `SOLVIO_MODEL` select the default. The picker lists that default plus routes enabled by the operator, subject to cloud and lab policy.
+
+To add Claude models at the Anthropic API endpoint, set `ANTHROPIC_API_KEY` as a server secret and add the model IDs your account can access to `.env`. For example
+
+```dotenv
+SOLVIO_ANTHROPIC_MODELS=claude-haiku-5-5,claude-sonnet-5-5
+```
+
+A key alone leaves the picker unchanged. These entries work alongside a TOML catalog and use the IDs `anthropic-<model>`. Keep paid routes limited to authorized users. Restart the app and any separate workers with the same environment, then reload the page. Check the provider and model shown above the chat.
+
+Use TOML for additional providers, custom endpoints, rates, context windows or reasoning settings.
+
 Retain the default route in `.env`. Copy [models.example.toml](../models.example.toml) to `.solvio/models.toml`, keep only supported routes and set `SOLVIO_MODELS_FILE=.solvio/models.toml` for both services. Use unique IDs. Set each requested `api_key_env` variable in the server environment. The sample model IDs are illustrative, and access depends on your account and region. Restart both processes together. Only expose a model after a successful test against its actual deployment.
 
 | Protocol | Wire setting | Policy |

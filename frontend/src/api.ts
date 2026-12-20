@@ -931,7 +931,7 @@ export type Turn = {
     publicationDates?: [string, string]
     topicScreen?: boolean
     inventoryFrom?: 'research' | 'deep' | 'chat'
-    portfolio?: { recipient: string; years: number[] }
+    portfolio?: { recipient: string; years: number[]; resolve?: boolean }
     bibliography?: { screen?: PublicationScreen; linkedIds?: string[] }
     fundingLinks?: import('./projectLinks').FundingLinks
     screenStudies?: boolean

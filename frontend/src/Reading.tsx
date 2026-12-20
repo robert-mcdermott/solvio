@@ -1041,7 +1041,9 @@ export function Exchange({
             </p>
           ) : turn.plan.portfolio ? (
             <p>
-              Check the exact recipient and period before searching NIH RePORTER. Solvio counts
+              {turn.plan.portfolio.resolve
+                ? 'The short name must match a single recipient in NIH RePORTER.'
+                : 'Check the exact recipient and period before searching NIH RePORTER.'} Solvio counts
               distinct core projects and separates award records. This covers RePORTER funding only.
               {turn.plan.portfolio.years.length > 0 &&
                 ' This is a new search for all matching awards in those fiscal years, including projects that may have ended.'}

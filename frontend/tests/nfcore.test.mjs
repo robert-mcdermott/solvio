@@ -171,6 +171,7 @@ test('repeating a verified personal sample starts at review only', () => {
 })
 
 test('chat opens options or the requested reference, never a substitute job', () => {
+  assert.equal(pipelineDestination('Submit my Nextflow workflow via Slurm'), null)
   assert.equal(pipelineDestination('Run nf-core/ampliseq'), 'ampliseq')
   assert.equal(pipelineDestination('Run a Nextflow demo with sample data'), null)
   assert.equal(

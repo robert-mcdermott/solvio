@@ -80,7 +80,9 @@ class SearchAccess(NamedTuple):
 def search_access(lab=None) -> SearchAccess:
     """Bind both direct and review-first permissions to the approved provider."""
     available = settings.SEARCH_SERVICES
-    if lab is None or lab.search_policy is None:
+    if lab is None:
+        return SearchAccess(available, frozenset())
+    if lab.search_policy is None:
         return SearchAccess(available, frozenset({WEB} & available.keys()))
     enabled, review = {}, set()
     for name, service in available.items():

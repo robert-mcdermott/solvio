@@ -1013,8 +1013,7 @@ def chat(request):
     if data.trace_trial and data.mode != "investigation":
         return error("Trial tracing requires Investigation mode.")
     if data.inventory_from and (
-        not data.review_search
-        or not data.search_policy
+        not data.search_policy
         or data.attachment
         or data.publication_screen is not None
         or data.pipeline
@@ -1026,7 +1025,7 @@ def chat(request):
             or (data.mode == "research" and data.tools == [REPORTER])
         )
     ):
-        return error("Review one inventory search with current settings and no attachments.")
+        return error("Choose one inventory search with current settings and no attachments.")
     if data.no_search and data.mode != "chat":
         return error("No search is incompatible with a public lookup.")
     if data.review_search and not search:
@@ -1373,7 +1372,7 @@ def chat(request):
                         prior["settings"]["kind"] != run_record.settings.kind
                         and not (
                             prior["settings"]["kind"] == "table"
-                            and run_record.settings.kind == "workflow"
+                            and run_record.settings.kind in ("workflow", "regression")
                             and run_record.settings.extends_table(prior["settings"])
                         )
                     )

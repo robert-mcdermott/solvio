@@ -1068,3 +1068,19 @@ def test_competing_risk_counts_and_summary_are_checked():
             )
     with pytest.raises(ValueError, match="saved summary"):
         Attachment.model_validate(item | dict(chart=chart | dict(rows=[dict(label="A", value=75)])))
+
+
+def test_adjusted_revision_preserves_group_outcome_and_exposure(client, messages):
+    record = recorded_table()
+    settings = record["run"]["settings"]
+    settings["method"] = "welch"
+    settings["plan"].update(operation="groups", yUnit="")
+    prior = done(client, attachment=record)
+    ref = dict(thread=str(prior.thread_id), replayOf=str(prior.pk))
+    plan = dict(outcome="c1", exposure="c2", adjust=["c3"])
+    for patch in (dict(exposure="c4"), dict(outcome="c4"), dict(event=1)):
+        record["run"]["settings"] = dict(kind="regression", plan=plan | patch)
+        assert post(client, attachment=record, **ref).status_code == 409
+    record["run"]["settings"] = dict(kind="regression", plan=plan)
+    assert done(client, attachment=record, **ref).plan["replayOf"] == str(prior.pk)
+    assert not messages

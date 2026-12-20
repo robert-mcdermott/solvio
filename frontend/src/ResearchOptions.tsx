@@ -166,7 +166,7 @@ export function SourcePicker({
         {automatic && !names.length &&
           'For counts or lists, Solvio can suggest a database and let you review the filters before searching. '}
         {names.includes('Web search') &&
-          'Review the web query before sending it. Solvio reads search snippets and leaves the linked pages for you to inspect.'}
+          'Web searches send generated terms to the configured provider. Solvio reads unverified snippets. Open the links to check the original pages.'}
       </p>
       <div className="row">
         <button className="link" onClick={() => set([])}>

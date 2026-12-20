@@ -14,7 +14,7 @@ For an institutional search, try “What research articles have been published b
 
 - **Past year** uses the same date one year earlier through the day the query is planned, in UTC. **Last year** uses the preceding calendar year. Solvio keeps both bounds on retries. PubMed uses the [publication date field](https://pubmed.ncbi.nlm.nih.gov/help/). Europe PMC uses the first publication date. Print and electronic dates can differ.
 - **Skip search** dismisses a suggestion for the current draft. **No search** keeps discussion with the model. Attachments and selected project context stay out of automatic public lookups.
-- **Search options → Sources** lets you constrain retrieval. Select **Search options → Review searches** to see the proposed query before it leaves Solvio. Required lab approvals still apply. Suggested inventories and investigations ask for approval before searching.
+- **Search options → Sources** lets you constrain retrieval. Select **Search options → Review searches** to see the proposed query before it leaves Solvio. Required lab approvals still apply. Ordinary inventory searches run on Send. Multi-step investigations still ask for approval.
 - For an earlier unsourced answer, clear the composer and look for **Review** with the database name below that answer. The new search appears in the same chat.
 - A narrower tool choice such as **Clinical trials** applies to the next request. Afterward the composer returns to **Auto**. [Check how site and overall status differ](#clinical-trial-inventories).
 
@@ -253,6 +253,8 @@ Stopping a search cancels it. A damaged checkpoint, policy change, exhausted ret
 
 Ask “What clinical trials are currently active and recruiting at Stanford University?” in **Auto**, **Deep research** or **Clinical trials**. With automatic source selection and registry access, Solvio recognizes a facility lookup and shows the count, searchable study list and CSV in chat. Lab review rules still apply. Explicit source selections take precedence.
 
+You can include a condition, as in “Which breast cancer trials are open at Example Hospital?” Solvio interprets “open at” and “enrolling at” as recruiting at that facility. Check the displayed condition, site and overall study status before using the list.
+
 Enable **Review searches** to check the site and status before choosing **Approve and search**. For an earlier unsourced answer or failed request, clear the composer and choose **Review ClinicalTrials.gov search** under the answer when available.
 
 For other inventories, choose **Clinical trials** or select only **ClinicalTrials.gov** in Auto or Deep research. Ask for a count, breakdown or export. For example, try “How many clinical trials has Stanford University sponsored? Graph the breakdown by status.” Then try “How many trials are recruiting at Stanford University?” These questions use different registry fields. Check the displayed filters before comparing counts.
@@ -268,7 +270,7 @@ Endpoint and eligibility comparisons still use the ordinary sample of registry d
 
 ### Recipient awards
 
-Ask for active grants using the institution’s full name. Review the suggested **NIH RePORTER** search or select it as the only source. After a completed recipient search, try “Graph those for the past five years.” Verify the recipient and years before approving. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Stanford University have?” or “Graph grant counts and funding at Stanford University for the past five years.” **Review searches** shows the exact recipient, period and limits before a search runs.
+Ask “How many research grants does Stanford University have?” Solvio interprets a present-tense count as active projects and searches NIH RePORTER. Prefer a full recipient name. For a short name Solvio can check an organization prefix, but will withhold totals if the records span several recipients or fail the name check. After a completed recipient search, try “Graph those for the past five years.” Check the recipient and fiscal years shown in the result. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Stanford University have?” or “Graph grant counts and funding at Stanford University for the past five years.” **Review searches** shows the exact recipient, period and limits before a search runs.
 
 - **Active projects** uses RePORTER’s active filter. An award can remain active after its last funded year. Search the table by project, investigator, year or application ID. Follow a title to the original record.
 - **Past one to five years** means completed US federal fiscal years ending September 30. Solvio counts distinct core project numbers within each year and adds the reported dollar amount once per application ID. A continuing award can appear in several years. Supplements can add funding without adding a new core project. A year with missing amounts has no dollar total. A year without records is labeled separately.
@@ -324,16 +326,18 @@ An ID mention alone cannot establish that a publication reports that trial or th
 
 ## General web search
 
-**Web starts off.** In **Auto** or **Deep research**, open the search menu and click **General web search · Off** to add discovery for one question. With automatic sources, this selects PubMed and, in Deep research, PubMed Central when available. To include a study registry or choose another combination, use **Sources**. You can choose **Web search** alone. The switch returns to off after submission and when you reopen a chat. No search, Literature, Clinical trials and Investigation never add a general web lookup.
+**Ask in chat.** Try “Search the web for the latest grant application deadlines.” Auto can use web search for public information such as funding opportunities and press releases. Broad requests such as “Search for public health informatics” can combine PubMed and web results. Requests for papers, registered studies or grant counts use the relevant database. Check the source suggestion as you type. Choose **Skip search** to dismiss it or select specific databases under **Search options → Sources**. Choose **No search** for a discussion without public retrieval.
+
+To include the web manually for one question, use **General web search**. This can also add web results alongside the literature sources in Deep research. Investigation excludes the general web.
 
 For example, ask “Where does the funding agency post changes to grant reporting requirements? Point me to the original notices and identify what I still need to check.” Use the resulting links to read the full notices and confirm their effective dates.
 
-1. The selected model sees the question first and proposes terms. Check the terms and destinations before approval. Cancel if they contain sensitive details. Approval covers the listed searches, including any biomedical sources you selected.
+1. The model generates search terms from the current question. The web query planner excludes earlier turns. Keep sensitive details out of your message. In a personal chat, Send starts the search. Enable **Review searches** for a preview. Lab web searches pause before sending terms.
 2. Solvio requests one page of results from the configured search provider. It retains up to five distinct HTTPS links with titles and snippets. Solvio never follows these links automatically. A listing count describes the returned page. Retrieval time records when Solvio searched. It cannot establish publication time or guarantee the newest result.
 3. **Web** citations are labeled in amber. Open one to see the domain, provider, retrieval date and unverified snippet. Select **Open original page** to visit that site in your browser. Check authorship, publication date and subsequent changes before relying on a claim. Even a link to a journal or agency remains a web snippet when found this way.
 4. **PubMed** marks an indexed abstract, **PMC** an article excerpt and **Trial registry** a registration. Review study quality and applicability separately. A registration describes planned work and does not establish results. Deep research leaves web citations for manual review. Publication timelines and study evidence tables exclude web snippets.
 
-Web-assisted answers remain visible in chat history. With Web off, Solvio excludes them from later answer context and does not silently reuse a mixed set of numbered sources. To revisit a specific source, open its citation in the original answer. Material you explicitly attach or select as project context can still include web content.
+Web-assisted answers remain visible in chat history. For questions without web search, Solvio excludes them from later answer context and does not silently reuse a mixed set of numbered sources. To revisit a specific source, open its citation in the original answer. Material you explicitly attach or select as project context can still include web content.
 
 ### Configure the web provider
 
@@ -346,7 +350,7 @@ SOLVIO_WEB_SEARCH_PROVIDER=serper
 SERPER_API_KEY=your-server-secret
 ```
 
-Use `SOLVIO_WEB_SEARCH_PROVIDER=off` to remove web search for the installation. An explicit [service allowlist](#allowed-services) must also include the selected provider for it to appear. Lab owners can disable **Web search** in **Workspaces → Limits → Only selected sources**. When enabled, web search always requires review. Changing providers invalidates a lab’s pinned selection until the owner approves the new service.
+Use `SOLVIO_WEB_SEARCH_PROVIDER=off` to remove web search for the installation. An explicit [service allowlist](#allowed-services) must also include the selected provider for it to appear. Lab owners can disable **Web search** in **Workspaces → Limits → Only selected sources**. Enabled web searches in lab workspaces still require review. Changing providers invalidates a lab’s pinned selection until the owner approves the new service.
 
 ## Monitor PubMed
 
@@ -1013,7 +1017,7 @@ The SVG embeds a JSON metadata block with original citation numbers grouped by y
 
 ## Review a search plan
 
-Turn on **Review searches** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first), general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
+Turn on **Review searches** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first) and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
 
 Solvio pauses before contacting any public search service. Review each destination, the query and the conditions for any shorter query. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. No search and project-only questions have no public search step.
 
@@ -1033,7 +1037,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | PubMed inventory via NCBI | One fielded query and up to 40 batches of 50 PMIDs. Up to 43 requests including one transient retry and an interrupted request. Retrieval budget of 120 seconds, carrying forward saved elapsed time on recovery |
 | Selected PubMed abstracts | One or two NCBI requests of up to five selected PMIDs each, with at most one transient retry per request |
 | NIH RePORTER topic | One topic query for up to five project records |
-| NIH RePORTER recipient | Exact recipient name and active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded |
+| NIH RePORTER recipient | One recipient by exact name or checked prefix, plus active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded |
 | ClinicalTrials.gov topic | One keyword query for up to five trial records and the matching registry count |
 | ClinicalTrials.gov inventory | Study type, optional condition, organization role and status. Up to 15 requests for 200 studies each, with registry page tokens for continuation |
 | Saved paper registration | One separately approved ClinicalTrials.gov lookup for the ID in the selected PubMed excerpt |

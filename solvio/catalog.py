@@ -187,13 +187,26 @@ def make_route(
     )
 
 
-def load_routes(path, region):
-    if not path:
-        return {}
-    with Path(path).open("rb") as f:
-        data = tomllib.load(f)
+def load_routes(path, region, *, anthropic_models=""):
+    """Add explicitly enabled Claude models to any operator-managed routes."""
+    items = []
+    if path:
+        with Path(path).open("rb") as f:
+            items.extend(tomllib.load(f)["models"])
+    for value in anthropic_models.split(",") if anthropic_models.strip() else ():
+        model = value.strip()
+        if not re.fullmatch(r"claude-[a-z0-9][a-z0-9.-]{0,46}", model):
+            raise ImproperlyConfigured("Check the model IDs in SOLVIO_ANTHROPIC_MODELS.")
+        items.append(
+            {
+                "id": f"anthropic-{model}",
+                "model": model,
+                "provider": "anthropic",
+                "api_key_env": "ANTHROPIC_API_KEY",
+            }
+        )
     routes = {}
-    for item in data["models"]:
+    for item in items:
         key_name = item.pop("api_key_env", None)
         if "api_key" in item:
             raise ImproperlyConfigured("Supply api_key_env instead of an inline secret.")

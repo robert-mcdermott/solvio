@@ -209,13 +209,23 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
       )
     }
   }
+  const adjust = q
+    .replace(/,? (?:and |then )(?:show|give|report|plot) (?:me )?(?:the )?(?:adjusted )?(?:difference|result|estimate|effect|odds ratio)$/, '')
+    .match(/^(?:also |now )?(adjust for|control for|account for|refit adding|refit without) (.{1,60})$/)
+  if (s.kind === 'table' && s.method === 'welch' && adjust && adjust[1] !== 'refit without')
+    return {
+      settings: s,
+      adjustment: { name: adjust[2], remove: false },
+      note: 'Fit an additive linear regression for the same outcome and groups, adjusting for ' +
+        adjust[2] + '. A numeric adjustment enters as a linear term. Compare adjusted and unadjusted differences on the same complete rows. Check the coding and independent-row assumption.',
+    }
   if (s.kind === 'regression') {
     if (s.plan.event !== undefined && /^reverse (?:the )?event$/.test(q))
       return {
         settings: { ...s, plan: { ...s.plan, event: s.plan.event === 0 ? 1 : 0 } },
         note: 'Recalculate with the other outcome level as the event. The odds ratios will be reciprocal.',
       }
-    const match = q.match(/^(refit without|also adjust for|refit adding) (.{1,60})$/)
+    const match = adjust
     if (match) {
       const remove = match[1] === 'refit without'
       const name = match[2]
@@ -282,6 +292,9 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     if (!study?.values) throw Error('Choose a valid study row in the original table.')
     detail = (s.omitted.includes(study.row) ? 'Excluded' : 'Restored') + ' · ' + study.study
   }
+  if (s.kind === 'table' && s.method === 'welch' && s.plan.y && proposal.adjustment) {
+    s = { kind: 'regression', plan: { outcome: s.plan.x, exposure: s.plan.y, adjust: [] } }
+  }
   if (s.kind === 'regression' && proposal.adjustment) {
     const { name, remove } = proposal.adjustment
     const originalKeys = s.plan.adjust
@@ -291,7 +304,7 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     const key = name === 'the last covariate' && remove
       ? originalKeys.at(-1)
       : candidates.length === 1 ? candidates[0] : undefined
-    if (!key || originalKeys.includes(key) !== remove)
+    if (!key || key === s.plan.outcome || key === s.plan.exposure || originalKeys.includes(key) !== remove)
       throw Error('Choose a single column by its exact name. Check the current adjustment set.')
     const adjust = remove ? originalKeys.filter((k) => k !== key) : [...originalKeys, key]
     s = { ...s, plan: { ...s.plan, adjust } }
@@ -302,6 +315,9 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
   const updated = recalculate(table, s, true, fit)
   if (original.kind === 'regression' && updated.kind === 'regression')
     detail = 'Complete rows · ' + original.report.figure.n + ' → ' + updated.report.figure.n
+  if (original.kind === 'table' && updated.kind === 'regression')
+    detail = 'Adjusted difference · ' + updated.report.figure.exposure + ' · ' +
+      updated.report.figure.n + ' of ' + table.rows.length + ' rows'
   if (proposal.pathways) await addPathways(updated)
   else if (original.kind === 'expression' && original.figure?.pathways) {
     try {

@@ -16,6 +16,7 @@ const period = 'Graph those for the past five years.'
 test('suggest the inventory provider only for supported scopes and automatic sources', () => {
   for (const [q, source] of [
     [funding, 'NIH RePORTER'],
+    ['who many research grants does the Sample Research have?', 'NIH RePORTER'],
     [bibliography, 'PubMed'],
     [count, 'ClinicalTrials.gov'],
   ]) {
@@ -32,7 +33,7 @@ test('suggest the inventory provider only for supported scopes and automatic sou
     undefined,
   )
   assert.equal(inventoryRoute(site, available, 'chat', [])?.mode, 'trials')
-  assert.equal(inventoryRoute(site, available, 'research', []), undefined)
+  assert.equal(inventoryRoute(site, available, 'research', [])?.mode, 'trials')
 })
 
 test('do not redirect general questions, mixed sources or patient counts', () => {

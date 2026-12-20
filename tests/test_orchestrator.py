@@ -770,7 +770,7 @@ def continue_plan(client, turn, **patch):
                 "mode": "investigation",
                 "thread": str(turn.thread_id),
                 "planFrom": str(turn.pk),
-                "searchPolicy": signature(),
+                "searchPolicy": signature(Lab.objects.get(pk=client.defaults["HTTP_X_SOLVIO_LAB"])),
                 "orchestrated": True,
                 "discovery": LIMITS,
             }

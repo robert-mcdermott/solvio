@@ -1,4 +1,5 @@
 import type { Mode, Turn } from './api'
+import { trialSiteRequest } from './trialInventoryData.ts'
 import type { SuggestedPlan } from './toolSuggestions'
 
 type Route = { mode: Mode; tools: string[]; unavailable?: string }
@@ -41,15 +42,60 @@ export function conversationRoute(
     /\b(?:clinicaltrials\.gov|registered trials?|trial registry|recruiting|enrolling|nct\d{8})\b/i.test(
       q,
     ) ||
+    trialSiteRequest(q) ||
     (!sources.has('PubMed') && /\bclinical trials?\b/i.test(q))
   )
     sources.add('ClinicalTrials.gov')
-  if (
-    /\b(?:nih (?:reporter|funding|grants?|awards?)|grants? (?:from|funded by) (?:the )?nih)\b/i.test(
+  const namedDatabase = /\b(?:pubmed|clinicaltrials\.gov|nih reporter)\b/i.test(q)
+  const publicInfo =
+    /\b(?:(?:funding|grants?|application) (?:announcements?|opportunit(?:y|ies)|deadlines?|cycles?|calls?|reporting requirements?)|calls? for proposals|official (?:website|site|guidance)|press releases?|latest (?:news|guidelines|release)|current (?:guidelines|policy|policies)|data sharing polic(?:y|ies))\b/i.test(
       q,
     )
-  )
-    sources.add('NIH RePORTER')
+  const webRequest =
+    /\b(?:(?:search|check|browse|look (?:up|on)|use|scan) (?:the )?(?:public )?(?:internet|web|online)|web search|online search|on the (?:web|internet)|look .+ up online|find .+ online)\b/i.test(
+      q,
+    )
+  const restricted =
+    /\b(?:(?:without|skip|exclude|avoid) (?:the )?(?:web|internet)|(?:pubmed|clinicaltrials\.gov|nih reporter|peer.reviewed (?:papers|studies)) only|only (?:use |search )?(?:pubmed|clinicaltrials\.gov|nih reporter))\b/i.test(
+      q,
+    )
+  const personal =
+    /\b(?:private|confidential|patient id|(?:my|our) (?:patients?|data|results|files?|cohort)|uploaded|attached|this file)\b/i.test(
+      q,
+    )
+  if (personal && !namedDatabase) return discussion
+  const publicLookup =
+    publicInfo &&
+    !namedDatabase &&
+    !/\b(?:papers?|articles?|literature|published|studies)\b/i.test(q)
+  if (!restricted && !personal && (webRequest || publicLookup)) {
+    if (!namedDatabase) sources.clear()
+    sources.add('Web search')
+  } else {
+    const award =
+      /\b(?:research grants?|grants|grant awards?|funded projects?|research funding)\b/i.test(q) &&
+      !/\b(?:proposal|application|writing|write|draft|apply)\b/i.test(q)
+    const nih =
+      /\b(?:nih (?:reporter|funding|grants?|awards?)|grants? (?:from|funded by) (?:the )?nih)\b/i.test(
+        q,
+      )
+    if (nih || (award && !publicInfo && !sources.has('PubMed'))) sources.add('NIH RePORTER')
+    // A broad discovery request can use both sources. A publication or
+    // registry request stays with its specialized source.
+    if (
+      !sources.size &&
+      !restricted &&
+      !personal &&
+      enabled.includes('Web search') &&
+      /\b(?:search|look up|find information (?:on|about))\b/i.test(q) &&
+      !/\b(?:evidence|studies|journals?|doi|pmid|peer.reviewed|search (?:strategy|terms|syntax|history|methods?|query))\b/i.test(
+        q,
+      )
+    ) {
+      if (enabled.includes('PubMed')) sources.add('PubMed')
+      sources.add('Web search')
+    }
+  }
   if (
     !sources.size &&
     previous?.status === 'complete' &&

@@ -125,10 +125,15 @@ def test_analysis_in_chat(chat):
     assert not button("Approve plan").count()
     assert "fatigue" not in body()
     button("Close").click()
-    submit("/pipeline")
+    submit("/pipelines ampliseq")
+    button("Shortlist ampliseq").wait_for()
+    button("Close").click()
+    submit("/pipelines")
     page.get_by_text("Nextflow launches are disabled", exact=False).wait_for()
     assert not button("Approve plan").count() and "fatigue" not in body()
     assert not posts
+    assert "Slurm" in body() and "Differential expression · Runs" not in body()
+    page.get_by_text("Choose a browser analysis instead").click()
     method = page.get_by_role("combobox", name="Analysis method")
     assert method.locator("option").count() >= 6
     method.select_option("proteomics")
@@ -3683,3 +3688,124 @@ def test_event_outcomes_in_chat(chat, monkeypatch, investigate):
     assert "Manuscript draft" in html and "with cohort alone" in html
     assert "Death before relapse" in html and "PH score checks" in html
     assert "different input files" in html and "private0" not in html
+
+
+@pytest.mark.django_db(transaction=True)
+def test_direct_grant_and_web_search_in_chat(chat, monkeypatch):
+    import httpx
+
+    page, posts = chat
+    calls = []
+
+    async def respond(self, request):
+        calls.append(request.url.host)
+        if request.url.host == "api.reporter.nih.gov":
+            assert json.loads(request.content)["criteria"] == {
+                "org_names": ["Sample Research"],
+                "include_active_projects": True,
+                "exclude_subprojects": True,
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "meta": {"total": 1, "offset": 0},
+                    "results": [
+                        {
+                            "appl_id": 110,
+                            "core_project_num": "R01XX012345",
+                            "project_num": "5R01XX012345-02",
+                            "organization": {"org_name": "SAMPLE RESEARCH CENTER"},
+                            "project_title": "Public project",
+                            "activity_code": "R01",
+                            "subproject_id": None,
+                            "fiscal_year": 2025,
+                            "award_amount": 50000,
+                        }
+                    ],
+                },
+            )
+        assert request.url.host == "html.duckduckgo.com"
+        return httpx.Response(
+            200,
+            text='<div class="result web-result"><a class="result__a" href="https://example.org/news">Current announcement</a><a class="result__snippet">New funding opportunity</a></div>',
+        )
+
+    async def plan(question, previous, route):
+        assert not previous and "web" in question
+        return ["funding", "opportunities"], False
+
+    async def reply(*args, **kwargs):
+        yield "Here is the announcement [1]."
+
+    def allow(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr("solvio.evidence.plan", plan)
+    monkeypatch.setattr("solvio.agent.generate", reply)
+    page.route("**/api/chat", allow)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("who many research grants does the Sample Research have?")
+    page.get_by_text("Search on send.", exact=False).wait_for()
+    assert not posts
+    box.press("Enter")
+    page.get_by_text("1 distinct core project", exact=False).first.wait_for()
+    box.fill("Search the web for new funding opportunities")
+    page.get_by_text("Web snippets are unverified", exact=False).first.wait_for()
+    assert len(posts) == 1
+    box.press("Enter")
+    page.get_by_text("Here is the announcement", exact=False).first.wait_for()
+    assert [post["tools"] for post in posts] == [["NIH RePORTER"], ["Web search"]]
+    assert not any(post["reviewSearch"] for post in posts)
+    assert calls == ["api.reporter.nih.gov", "html.duckduckgo.com"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_first_use_adjust_group_result(chat):
+    """Start with a plain-language question and a real file, then request a new model."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("The reference data and model require R")
+    public = subprocess.check_output(
+        ["Rscript", "--vanilla", "-e", "write.csv(datasets::ToothGrowth,row.names=FALSE)"]
+    )
+    expected = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            'd=ToothGrowth;d$supp=relevel(d$supp,"VC");m=lm(len~supp+dose,d);options(digits=15);cat(coef(m)[2],confint(m)[2,])',
+        ]
+    )
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "In this dataset, does tooth length (len) differ between OJ and VC (supp)? Show me the difference with a confidence interval and a figure."
+    )
+    with page.expect_file_chooser() as picker:
+        page.get_by_role("button", name="Attach a public", exact=False).click()
+    picker.value.set_files(dict(name="teeth.csv", mimeType="text/csv", buffer=public))
+    page.get_by_role("button", name="Confirm independent rows and run").click()
+    assert "mean difference 3.7" in download(page, "Study report HTML")
+    page.get_by_role("button", name="Save chart and settings").click()
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert box.input_value() == ""
+    box.fill("Can you adjust for dose and show me the adjusted difference?")
+    box.press("Enter")
+    page.get_by_role("button", name="Verify and preview change").click()
+    page.get_by_role("button", name="Save revision to chat").click()
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
+    assert len(posts) == 2 and posts[1]["replayOf"]
+    original, revised = [p["attachment"] for p in posts]
+    assert original["run"]["input"] == revised["run"]["input"]
+    assert revised["run"]["settings"]["plan"] == dict(outcome="c1", exposure="c2", adjust=["c3"])
+    effect = revised["figure"]["intervals"][0]
+    assert [effect[k] for k in ("estimate", "lower", "upper")] == pytest.approx(
+        [float(v) for v in expected.split()]
+    )
+    page.reload()
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
+    assert page.locator(".chat-figure").count() >= 2

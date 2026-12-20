@@ -27,8 +27,7 @@ const papers: InventoryRoute = {
   purpose: 'Publication inventory',
 }
 
-// Only suggest a reviewed lookup. No drafts leave the browser during classification.
-// The server validates the scope, access and approval before any public search.
+// Local preview only. The server validates scope and workspace policy on Send.
 export function inventoryRoute(
   question: string,
   available: Tool[],
@@ -40,6 +39,7 @@ export function inventoryRoute(
   const q = question.trim().replace(/\s+/g, ' ')
   if (
     !q ||
+    /\b(?:web|online|internet|deadlines?|opportunities|announcements?)\b/i.test(q) ||
     /\b(?:blood|cell|platelet|neutrophil|lymphocyte) counts?\b/i.test(q) ||
     /\b(?:do not|don't|never|without) (?:use|using|search|searching|look|looking|query|querying)\b/i.test(
       q,
@@ -60,8 +60,7 @@ export function inventoryRoute(
       q,
     )
   if (trial && available.some((t) => t.registrySearch)) {
-    // Research already handles site recruitment under its existing source policy.
-    if (site) return mode === 'chat' ? trials : undefined
+    if (site) return { ...trials, purpose: 'Recruiting at the named facility' }
     if (
       /\b(?:how many|count|inventory|export|download|breakdown|(?:list|show|find|get) (?:me )?(?:all|every))\b/i.test(
         q,
@@ -71,6 +70,13 @@ export function inventoryRoute(
   }
   if (publication && publicationTotals && available.some((t) => t.publicationSearch)) return papers
   if (!available.some((t) => t.recipientSearch)) return
+  if (
+    recipient &&
+    /\b(?:how|who) many (?:active |current |ongoing )?(?:nih )?(?:research )?(?:grants|awards)\b/i.test(
+      q,
+    )
+  )
+    return grants
   const period =
     /\b(?:past|last|previous) (?:one|two|three|four|five|[1-5]) (?:completed )?(?:fiscal )?years?\b/i.test(
       q,
@@ -83,7 +89,7 @@ export function inventoryRoute(
     (period || /\b(?:active|current|currently|ongoing)\b/i.test(q))
   )
     return grants
-  const name = previous?.plan.portfolio?.recipient
+  const name = previous?.searches[0]?.portfolio?.recipient ?? previous?.plan.portfolio?.recipient
   if (
     name &&
     previous?.status === 'complete' &&

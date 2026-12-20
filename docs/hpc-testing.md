@@ -24,11 +24,11 @@
 
 ## Try a sample in chat
 
-Start with `/pipeline` in a chat. Choose a method and a public CSV or TSV, or try synthetic data. Browser calculations work without a Nextflow installation. Review the settings before calculating. [Save the chart and settings](research.md#bring-a-result-to-chat) to revise it later.
+Use `/pipelines` or `/pipeline` to see the runner status. In an editable project with measurement access, **Choose project data** opens the local workflow for a mean, paired change or repeated visits. For browser calculations, describe the analysis in chat and attach a public CSV or TSV. Browser calculations work without a Nextflow installation. Review the settings before calculating. [Save the chart and settings](research.md#bring-a-result-to-chat) to revise it later.
 
 | Goal | Entry point | What happens |
 | --- | --- | --- |
-| Calculate a new volcano plot | `/pipeline` → **Differential expression** | Solvio calculates in this browser with a normalized table or a complete results table. |
+| Calculate a new volcano plot | `/expression` | Solvio calculates in this browser with a normalized table or a complete results table. |
 | Inspect a completed synthetic comparison | `/nfcore differentialabundance` → **Add precomputed plot to chat** | Opens a [verified example](#open-a-verified-result-in-chat) from 12 synthetic samples. No new job starts. |
 | Check a release | `/nfcore` followed by a release name | Compare references and open release documentation. Shortlisting cannot run a pipeline. |
 | Test a personal developer runner | `/pipeline` → **Review developer test** | Only offered outside a project with an [available personal runner](#launch-the-synthetic-workflow-from-chat). Review the fixed input before approving and authorizing the test separately. |

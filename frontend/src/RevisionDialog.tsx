@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useReplayInput, SettingsPreview } from './RunReplay'
 import { InteractiveOption, ResultCard } from './ChatResult'
-import { changes } from './chatReplay'
+import { changes, matchInput } from './chatReplay'
 import { previewRevision, type Proposal } from './chatRevisions'
 import type { Snapshot } from './resultSummary'
 
@@ -23,15 +23,20 @@ export function RevisionDialog({
   const { fields, input, error, fail, pending, wait } = useReplayInput(source, localFile)
   const [result, show] = useState<Awaited<ReturnType<typeof previewRevision>>>()
   const [interactive, include] = useState(!!proposal.pathways || !!source.figure || source.chart.synthetic)
-  if (!source.run) return null
+  const run = source.run
+  if (!run) return null
+  const currentFile = proposal.adjustment && !source.chart.synthetic ? localFile : undefined
   async function apply() {
-    if (!input || pending) return
+    if (!run || (!input && !currentFile) || pending) return
     fail('')
     wait(true)
     try {
       if (result)
         await save({ ...result.snapshot, figure: interactive ? result.snapshot.figure : undefined })
-      else show(await previewRevision(input.table, source, proposal))
+      else if (input || currentFile) {
+        const table = input?.table ?? await matchInput(currentFile!, run)
+        show(await previewRevision(table, source, proposal))
+      }
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -51,14 +56,16 @@ export function RevisionDialog({
       <div className="revision-dialog">
         <h3>{source.chart.title}</h3>
         <div className="run-revision">
-          <strong>{changes(source.run.settings, settings).join(' · ')}</strong>
+          <strong>{changes(run.settings, settings).join(' · ')}</strong>
           <div>{proposal.note}</div>
           {result?.detail && <strong>{result.detail}</strong>}
         </div>
         {!result ? (
           <div className="run-replay">
-            <SettingsPreview settings={proposal.settings} input={source.run.input} />
-            {fields}
+            <SettingsPreview settings={proposal.settings} input={run.input} />
+            {currentFile && !error ? (
+              <p>Verify {currentFile.name} from this tab and repeat the original calculation locally. No file upload or model call.</p>
+            ) : fields}
           </div>
         ) : (
           <>
@@ -93,7 +100,7 @@ export function RevisionDialog({
           key={result ? 'save' : 'verify'}
           className="primary"
           type="button"
-          disabled={!input || pending}
+          disabled={(!input && !currentFile) || pending}
           onClick={() => void apply()}
         >
           {result

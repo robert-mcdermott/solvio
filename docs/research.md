@@ -22,7 +22,7 @@ Use the same chat for the question, analysis and follow-up. These guides describ
 
 ## Plan a task in chat
 
-Type the question or drop a public, non-sensitive file into chat. Solvio chooses tools for each message. You can ask for papers, a figure or a comparison with published evidence in the same thread. **Search options** defaults to **Auto**. Use it to restrict sources, review searches or turn public lookup off. General web search starts off.
+Type the question or drop a public, non-sensitive file into chat. Solvio chooses tools for each message. You can ask for papers, a figure or a comparison with published evidence in the same thread. **Search options** defaults to **Auto**. Use it to restrict sources, review searches or turn public lookup off. Auto can use [web search](search.md#general-web-search) for public information and broad discovery. Web snippets carry a separate unverified label.
 
 A suggestion appears as you type when Solvio recognizes a task. Typing makes no network request. For a specific method, check the requested input and choose a table. If you see **Plan an analysis**, Send asks the selected model to suggest a method using just the goal and the available tools. You can edit the goal first. Solvio waits for your review before running calculations or searching from a proposed plan.
 
@@ -50,6 +50,12 @@ Drop a CSV or TSV into chat. Solvio checks column names, types, missing cells an
 - Ask “What can we learn from this table?” or choose a suggestion to review the method. A table with follow-up time and event status can open survival review. Repeated participant IDs prompt a warning before group comparisons. Repeated visits may need a paired or longitudinal method.
 - For a table with several numeric measurements, choose one or two to focus on. For example, select temperature and ozone to see how many days have both readings. **Summarize and plot both measurements** proposes two separate summaries and a scatter plot with Pearson and Spearman correlations. The summaries can use different numbers of days. Check seasonal effects and whether observations are independent.
 - Ask your own question or expand **All analysis methods and replay options** to change methods. If you choose **Ask model to plan**, review the proposed labels and question first. Some likely identifiers start blank. Automatic suggestions require no model call.
+
+### Adjust a group comparison in the same chat
+
+After a two-group Welch comparison, choose **Save chart and settings**. If your table has an `age` column, try “Can you adjust for age and show me the adjusted difference?” Use one exact column name. Choose **Verify and preview change** and check the group order, coding and complete-row count before saving the revision. After a reload, select the original file again to verify it.
+
+Solvio fits an additive linear regression with the same outcome and groups. A numeric age term assumes a linear relationship. Compare the adjusted and unadjusted differences on the same complete rows. Check whether adjustment is scientifically appropriate for your design. The model alone cannot establish causality.
 
 ### Resolve an unclear analysis request
 
@@ -114,7 +120,7 @@ In a new or existing chat, try “Create a volcano plot comparing basal-like and
 
 Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/gwas`, `/proteomics`, `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Tools → Research skills** for an optional model suggestion.
 
-Use `/pipeline` to choose a browser analysis, review what it needs and supply a public table or try synthetic data. The [Nextflow section](hpc-testing.md#try-a-sample-in-chat) checks runner availability separately. Only configured development runners can run fixed synthetic tests.
+Ask for a specific analysis or attach a public table and describe the research goal. Use [`/pipelines`](hpc-testing.md#try-a-sample-in-chat) to check Nextflow availability or open a configured project workflow. The nf-core reference catalog lists releases. It cannot execute arbitrary pipelines on uploaded files.
 
 Use [`/nfcore` to browse pipelines](hpc-testing.md#browse-nf-core-pipelines). Try `/nfcore differential expression` to find a published workflow for an abundance matrix. Search and comparison stay local. The catalog is read-only.
 

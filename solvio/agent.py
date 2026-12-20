@@ -1031,8 +1031,6 @@ async def search(
         if publication_screen and turn.mode != "papers":
             raise AccessChanged
         inventory_from = turn.plan.get("inventoryFrom")
-        if inventory_from and checkpoint != "requested":
-            raise AccessChanged
         if (
             turn.mode != "investigation"
             and not inventory_from
@@ -1047,6 +1045,7 @@ async def search(
         previous = [
             t.question
             for t in reversed(history[:2])
+            if WEB not in turn.tools
             if t.mode not in ("chat", "collection") and not t.attachment
         ]
         policy = turn.plan.get("policy")
@@ -1069,7 +1068,12 @@ async def search(
             if inventory_from and history and turn.tools == [REPORTER]
             else None
         )
-        if prior and (spec := funding.followup(turn.question, prior)):
+        resolved = (
+            history[0].searches[0].get("portfolio", {}).get("recipient")
+            if prior and history[0].searches
+            else None
+        )
+        if prior and (spec := funding.followup(turn.question, prior, resolved)):
             turn.plan = {"terms": [spec["recipient"]], "sources": [REPORTER], "portfolio": spec}
         else:
             turn.plan = await prepare(mode, turn.question, previous, turn.tools, route)

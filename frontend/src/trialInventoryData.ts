@@ -9,7 +9,7 @@ export function trialSiteRequest(question: string) {
       text,
     ) &&
     /\b(?:clinical )?(?:trials|studies)\b/i.test(text) &&
-    /\brecruiting (?:at|(?:clinical )?(?:trials|studies) at) \S/i.test(text) &&
+    /\b(?:recruiting|enrolling|open) (?:at|(?:clinical )?(?:trials|studies) at) \S/i.test(text) &&
     !/\b(?:outcomes?|eligibility|endpoints?|criteria|patients|participants|why|explain|write|translate)\b/i.test(
       text,
     )

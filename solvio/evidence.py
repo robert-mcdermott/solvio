@@ -1119,9 +1119,11 @@ async def prepare(mode, question, previous, tools, route):
         except ValueError:
             return {}
         return {"terms": trial_registry.validate(spec), "sources": [TRIALS], "registry": spec}
-    if tools == [REPORTER] and mode in ("research", "deep"):
+    if mode in ("research", "deep") and (tools == [REPORTER] or not tools):
         if spec := funding.direct_recipient(question):
-            return {"terms": [spec["recipient"]], "sources": tools, "portfolio": spec}
+            if REPORTER not in services():
+                return {}
+            return {"terms": [spec["recipient"]], "sources": [REPORTER], "portfolio": spec}
     terms, wants_trials = await plan(question, previous, route)
     if not terms:
         return {}

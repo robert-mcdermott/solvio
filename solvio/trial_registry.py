@@ -57,7 +57,7 @@ def requested(question):
         re.search(
             r"\b(?:how many|count|breakdown|graph|chart|plot|export|download|inventory|"
             r"(?:list|show|find|get) (?:me )?(?:all|every)|all (?:the )?(?:clinical )?(?:trials|studies)|"
-            r"(?:recruiting|sponsored|led) (?:at|by)|recruiting (?:clinical )?(?:trials|studies) at)\b",
+            r"(?:recruiting|open|enrolling|sponsored|led) (?:at|by)|(?:recruiting|open|enrolling) (?:clinical )?(?:trials|studies) at)\b",
             question,
             re.I,
         )
@@ -69,9 +69,9 @@ def requested(question):
 SITE_QUERY = re.compile(
     r"(?:please )?(?:(?:can|could) you )?"
     r"(?:what|which|how many|(?:list|show|find|get)(?: me)?(?: all)?)(?: the)? "
-    r"(?:currently )?(?:(?:active and |actively )?recruiting )?"
+    r"(?:currently )?(?:(?:(?:active and |actively )?recruiting|open|enrolling) )?"
     r"(?:clinical )?(?:trials|studies)(?: (?:are|that are))?"
-    r"(?: (?:currently )?(?:active and |actively )?recruiting)? at (?:the )?"
+    r"(?: (?:currently )?(?:(?:active and |actively )?recruiting|open|enrolling))? at (?:the )?"
     r"(?P<site>[\w][\w \-]{1,48} (?:cent(?:er|re)|hospital|institute|clinic|university|health|medicine))"
     r"[?.!]?",
     re.I,
@@ -82,7 +82,9 @@ def site_request(question):
     return bool(
         re.search(r"\b(?:clinical )?(?:trials|studies)\b", question, re.I)
         and re.search(
-            r"\brecruiting\s+(?:(?:clinical\s+)?(?:trials|studies)\s+)?at\s+\S", question, re.I
+            r"\b(?:recruiting|open|enrolling)\s+(?:(?:clinical\s+)?(?:trials|studies)\s+)?at\s+\S",
+            question,
+            re.I,
         )
         and not re.search(
             r"\b(?:explain|translate|write|compare|why|literature|pubmed)\b", question, re.I
@@ -112,6 +114,14 @@ def status_in(question):
     # "Active and recruiting" requests recruitment. Preserve the separate
     # registry status "active, not recruiting" and reject "active OR recruiting".
     words = re.sub(r"\b(?:active and |actively )recruiting\b", "recruiting", words)
+    # In a facility question "open at" asks about enrollment at that site.
+    # Keep "open-label", invitations, negations and multiple statuses distinct.
+    if site_request(question):
+        words = re.sub(
+            r"\b(?:open|enrolling) (?=(?:(?:clinical )?(?:trials|studies) )?at )",
+            "recruiting ",
+            words,
+        )
     found = []
     for state in sorted(STATES - {"UNKNOWN"}, key=len, reverse=True):
         words, n = re.subn(r"\b" + state.lower().replace("_", " ") + r"\b", " ", words)
@@ -160,6 +170,27 @@ def scope(data, question, previous):
             ),
             question,
         )
+    if role == "site" and site_request(question):
+        # Reject proposals that silently lose the condition or shorten the
+        # facility in the common "Which <condition> trials are open at …?" form.
+        match = re.fullmatch(
+            r"(?:please )?(?:(?:can|could) you )?(?:which|what|how many|list|show|find|get) "
+            r"(?:me )?(?:all )?(?:the )?"
+            r"(?:(?P<topic>[\w -]{2,65}?) )?(?:clinical )?(?:trials|studies) "
+            r"(?:are )?(?:currently )?(?:open|enrolling|recruiting) at (?:the )?"
+            r"(?P<site>[\w -]+)\.?",
+            re.split(r"[?!]", " ".join(question.split()), maxsplit=1)[0],
+            re.I,
+        )
+        if match:
+            topic = (match["topic"] or "").casefold()
+            if topic == "clinical":
+                topic = ""
+            if (
+                topic != data["condition"].casefold()
+                or match["site"].casefold() != data["organization"].casefold()
+            ):
+                raise ValueError
     status = status_in(question)
     status_source = question
     if context != question and not status and not re.search(r"\ball statuses\b", question, re.I):

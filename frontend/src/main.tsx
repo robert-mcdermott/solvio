@@ -620,7 +620,7 @@ function App() {
             : wantsPipeline
               ? pipelineIntent
                 ? 'Check nf-core availability in chat'
-                : 'Show analysis options in chat'
+                : 'Check pipeline and runner availability'
               : undefined
   const allowSkill =
     !wantsReport &&
@@ -745,6 +745,16 @@ function App() {
           submit: askForTable ? undefined : () => setPlanning({ submitGoal: true }),
           open: () => setPlanning({}),
         }
+      : offerTool && routeChoice && routeChoice.tools.length > 0 && !routeChoice.unavailable && (routeChoice.tools.includes(WEB) || !hint)
+        ? {
+            label: 'Search ' + routeChoice.tools.map((tool) => tool === WEB ? 'the web' : tool).join(' + ') +
+              (routeChoice.tools.includes(WEB) ? ' · Web snippets are unverified' : '') +
+              (ws.tools.some((t) => t.reviewRequired && routeChoice.tools.includes(t.name)) ? ' · Lab review required' : ''),
+            table: false,
+            search: true,
+            open: () => show('sources'),
+            action: 'Choose sources',
+          }
       : offerTool && hint && (hint.kind === 'table' || (routeChoice && routeChoice.mode !== 'chat'))
         ? {
             label:
@@ -1399,9 +1409,11 @@ function App() {
       result.run.input === prior.table.sha256
         ? prior.source
         : undefined
+    const settings = result.run?.settings
     const draftText =
-      !dataset.fromChat &&
-      (isAnnData(dataset.file) || dataset.tableSkill || dataset.initial.trim().startsWith('/'))
+      (settings?.kind === 'table' && settings.method) || settings?.kind === 'regression' ||
+      (!dataset.fromChat &&
+        (isAnnData(dataset.file) || dataset.tableSkill || dataset.initial.trim().startsWith('/')))
         ? ''
         : dataset.initial
     return persistResult(result, result.chart.title, draftText, replayOf).then(remember)
@@ -1925,7 +1937,6 @@ function App() {
       multiStep: !batch && submissionMode === 'investigation' && activeInvestigation === 'multi',
       inventoryFrom: !batch && inventoryPreview ? mode : undefined,
       reviewSearch:
-        (!batch && !!inventoryPreview) ||
         submissionMode === 'investigation' ||
         (reviewSearch && submissionMode !== 'chat' && submissionMode !== 'collection'),
       papers: selection?.papers.map((p) => p.id),
@@ -2085,8 +2096,14 @@ function App() {
       /\.(csv|tsv)(\.gz)?$/i.test(source.name)
     ) {
       setError('')
-      setPlanning({ initial: hint, source })
-      return
+      // The researcher has already supplied the goal and table. Go straight
+      // to the local method review, keeping separate plans for linked searches.
+      if (hint.id === 'plan_browser' && !hint.evidence && !source.name.endsWith('.gz'))
+        task = { columnPlan: 'browser' }
+      else {
+        setPlanning({ initial: hint, source })
+        return
+      }
     }
     if (typeof choosingData === 'object') {
       if (!/\.(csv|tsv)$/i.test(source.name))
@@ -2303,7 +2320,7 @@ function App() {
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
         autoQuestion={!!autoQuestion}
-        inventoryPreview={linkPreview ?? inventoryPreview}
+        inventoryPreview={linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
         warning={warning && requestMode === 'chat'}
@@ -3464,6 +3481,10 @@ function App() {
                       <NfCoreInventory
                         key={JSON.stringify([inventoryQuery, ws.lab?.revision])}
                         open={setInventoryQuery}
+                        measurement={canMeasure ? () => {
+                          setInventoryQuery(undefined)
+                          openMeasurement()
+                        } : undefined}
                         table={
                           tableBlocked
                             ? undefined

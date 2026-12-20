@@ -40,7 +40,7 @@ def test_provider_binding_and_review(settings):
     settings.SEARCH_SERVICES = load_search(SERPER_ENV)
     assert signature() != original
     assert not search_access(SimpleNamespace(search_policy={WEB: DUCK})).services
-    assert WEB in search_access().review and "private" not in str(public_tools())
+    assert WEB not in search_access().review and "private" not in str(public_tools())
 
 
 @pytest.mark.parametrize(
@@ -101,8 +101,8 @@ async def test_provider_failure_never_switches_or_follows(status):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("decision", ["approve", "cancel", "change"])
-def test_web_requires_explicit_approval(client, settings, monkeypatch, decision):
+@pytest.mark.parametrize("decision", ["approve", "cancel", "change", "direct"])
+def test_web_optional_review(client, settings, monkeypatch, decision):
     client.force_login(User.objects.create_user("researcher"))
     calls = []
 
@@ -128,10 +128,20 @@ def test_web_requires_explicit_approval(client, settings, monkeypatch, decision)
         async_to_sync(worker.execute)(async_to_sync(worker.claim)())
 
     assert post("chat", mode="chat", question="Updates?", tools=[WEB]).status_code == 400
-    job = post("chat", mode="research", question="Private request", tools=[WEB]).json()
+    job = post(
+        "chat",
+        mode="research",
+        question="Private request",
+        tools=[WEB],
+        reviewSearch=decision != "direct",
+    ).json()
     run()
     turn = Turn.objects.get(pk=job["id"])
-    assert not calls and turn.status == "awaiting" and turn.plan["reviewTools"] == [WEB]
+    if decision == "direct":
+        assert calls == ["html.duckduckgo.com"] and turn.status == "complete"
+        assert "snippets" in turn.notice
+        return
+    assert not calls and turn.status == "awaiting"
     (query,) = turn.plan["queries"]
     assert query["query"] == "NIH grant updates" and "retry" not in query
     if decision == "change":

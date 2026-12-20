@@ -124,7 +124,11 @@ if "SOLVIO_STREAM_USAGE" in os.environ:
     STREAM_USAGE = os.environ["SOLVIO_STREAM_USAGE"] == "1"
 
 CLOUD_ONLY = os.getenv("SOLVIO_CLOUD_ONLY", "0") == "1"
-EXTRA_MODELS = load_routes(os.getenv("SOLVIO_MODELS_FILE"), AWS_REGION)
+EXTRA_MODELS = load_routes(
+    os.getenv("SOLVIO_MODELS_FILE"),
+    AWS_REGION,
+    anthropic_models=os.getenv("SOLVIO_ANTHROPIC_MODELS", ""),
+)
 REASONING_LEVELS = None
 if "SOLVIO_REASONING_LEVELS" in os.environ:
     REASONING_LEVELS = [

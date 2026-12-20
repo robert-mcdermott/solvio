@@ -159,3 +159,22 @@ def test_bedrock_envelope(monkeypatch):
     assert (
         calls[0]["additionalModelRequestFields"]["reasoningConfig"]["maxReasoningEffort"] == "high"
     )
+
+
+def test_enable_claude_from_environment(tmp_path, monkeypatch):
+    ids = "claude-haiku-5-5, claude-sonnet-5-5"
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(ImproperlyConfigured, match="ANTHROPIC_API_KEY"):
+        load_routes(None, "", anthropic_models=ids)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "hidden-test-token")
+    assert not load_routes(None, "")
+    assert len(load_routes(None, "", anthropic_models=ids)) == 2
+    file = tmp_path / "routes.toml"
+    file.write_text('[[models]]\nid="other"\nprovider="ollama"\nmodel="ergo:cloud"\n')
+    options = load_routes(file, "", anthropic_models=ids)
+    assert set(options) == {"other", "anthropic-claude-haiku-5-5", "anthropic-claude-sonnet-5-5"}
+    assert "hidden-test-token" not in repr(options)
+    assert options["anthropic-claude-haiku-5-5"].provider == "anthropic"
+    for invalid in ("unrelated", "claude-a,claude-a", "claude-name,"):
+        with pytest.raises(ImproperlyConfigured):
+            load_routes(None, "", anthropic_models=invalid)

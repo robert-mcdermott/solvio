@@ -12,6 +12,15 @@ Updated December 19, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
 
+## Chat reliability and execution
+
+- [x] Route ordinary funding counts to NIH RePORTER, show the resolved recipient and distinguish project counts from award records. Route broad discovery and time-sensitive public information to labeled web results. Run personal searches on Send unless review is requested.
+- [x] Show runner availability, project workflows and catalog limits separately in chat.
+- [x] Run a [first-use check](../benchmarks/first-use.md) in a fresh browser session with public data. Check the adjusted estimate and confidence interval against R, then reopen both figures.
+- [ ] Observe researchers tackling their own unfamiliar questions without coaching. Record first-attempt completion, misrouting, unnecessary approvals and recovery separately.
+- [ ] Take a researcher’s public table and goal through a reviewed script, isolated container run, checked outputs and replay in the same conversation. Existing pilots cover selected calculations.
+- [ ] Validate one versioned Nextflow workflow with researcher inputs through institutional Slurm. Confirm authorization, cancellation, recovery without duplicate jobs and return of verified results to chat.
+
 ## Delivery plan
 
 Count a task as complete when a researcher can ask in ordinary language, supply data, review the method and permissions, run it, inspect the result, revise it and reproduce both versions after returning to the conversation. Measure this on a clean installation without developer assistance. Record trial data, failures and required services with each result. Track development pilots separately from capabilities available in production.
@@ -210,7 +219,7 @@ The [Slurm observer restart test](hpc-testing.md#restart-the-job-observer) check
 
 In the local pilot, an operator can [save the verified synthetic result to a project](hpc-testing.md#review-a-recovered-figure-in-a-project). Project members can inspect the estimate, interval and histogram in **Artifacts**. Members can [link the figure in a project chat](hpc-testing.md#ask-about-a-recovered-figure-in-chat) and ask follow-up questions about its statistics. Each preview, download and follow-up checks access and verifies the result.
 
-Use [`/pipeline` in chat](hpc-testing.md#try-a-sample-in-chat) for browser analyses and Nextflow availability. An idle, configured personal runner also offers the developer test. Approval alone does not launch a job.
+Use [`/pipeline` in chat](hpc-testing.md#try-a-sample-in-chat) for Nextflow availability and project workflows. An idle, configured personal runner also offers the developer test. Approval alone does not launch a job.
 
 The [single-user launch pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) adds a separate run confirmation for a named local account. It checks the plan, Podman images and resource limits, then runs the example once on a disposable Slurm node. Follow progress in chat, stop the run, download the verified histogram and run record, or draft a follow-up. Production clusters, uploaded data and custom workflows remain outside this pilot.
 
@@ -276,7 +285,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 [Screen publications across funded projects](search.md#screen-linked-publications-across-projects) in chat. Preview up to 2,000 linked PubMed records, filter by project, title and year, review optional AI suggestions, then combine saved decisions across batches. Reports trace supporting passages back to the core projects and count shared papers once.
 
-[Suggested database searches](search.md#suggested-database-searches) offer a reviewed PubMed, ClinicalTrials.gov or NIH RePORTER lookup in chat. A grant follow-up can reuse the last recipient for a new fiscal-year comparison.
+[Suggested database searches](search.md#suggested-database-searches) offer a PubMed, ClinicalTrials.gov or NIH RePORTER lookup with optional review in chat. A grant follow-up can reuse the last recipient for a new fiscal-year comparison.
 
 [Follow an award to a trial](search.md#find-papers-linked-to-a-project) in the same chat. Choose up to five projects from a recipient inventory or topic search. Review up to 2,000 RePORTER links per core project, export distinct PubMed IDs with shared associations and select up to ten abstracts for a cited Markdown report. A saved abstract with one distinct trial ID can start a [registered outcome comparison](search.md#check-a-registration-from-a-saved-paper). Each database transfer needs approval. The links preserve the original records without implying trial funding.
 

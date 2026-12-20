@@ -212,6 +212,7 @@ export function Composer({
   openSkills: () => void
   plan?: () => void
   suggestion?: {
+    action?: string
     label: string
     table: boolean
     search: boolean
@@ -230,7 +231,7 @@ export function Composer({
   shortcuts: boolean
   allowInvestigation: boolean
   autoQuestion: boolean
-  inventoryPreview?: { source: string; purpose: string }
+  inventoryPreview?: { source: string; purpose: string; review?: boolean }
   continuing: boolean
   startNewReport?: () => void
   initialTerms?: [string, string]
@@ -318,11 +319,11 @@ export function Composer({
           .trim(),
       )
     }
-    if (/^\/pipeline\b/i.test(text.trim())) {
-      if (previewPipeline && text.trim().toLowerCase() === '/pipeline') return previewPipeline()
-      return report(
-        'Use /pipeline on its own for analysis options, or /nfcore followed by a release name.',
-      )
+    if (/^\/pipelines?\b/i.test(text.trim())) {
+      const name = text.trim().replace(/^\/pipelines?\b\s*/i, '').replace(/^nf-?core\//i, '')
+      if (name && browsePipelines) return browsePipelines(name)
+      if (!name && previewPipeline) return previewPipeline()
+      return report('Finish the current request before checking pipeline availability.')
     }
     if (/^\/investigate\b/i.test(text.trim()) || autoQuestion || localAction) return send()
     if (!chooseResult && dismissed !== text && /(?:^|\s)@result$/i.test(text))
@@ -344,6 +345,8 @@ export function Composer({
   const study = investigation === 'study' || investigation === 'screen'
   const web = tools.find((t) => t.name === WEB)
   const webOn = selectedSources.includes(WEB)
+  const inventoryReview = inventoryPreview?.review || reviewSearch ||
+    tools.some((tool) => tool.name === inventoryPreview?.source && tool.reviewRequired)
   const mandatory = mode === 'investigation' || required.length > 0
   const extra = discovery?.databases ?? []
   const options = databases.filter((name) => tools.some((t) => t.name === name))
@@ -428,7 +431,7 @@ export function Composer({
             {suggestion.search ? 'Skip search' : 'Use regular chat'}
           </button>
           <button type="button" className="subtle" onClick={suggestion.open}>
-            {suggestion.submit ? 'Edit goal' : 'Preview plan'}
+            {suggestion.action ?? (suggestion.submit ? 'Edit goal' : 'Preview plan')}
           </button>
           {suggestion.submit && (
             <small>
@@ -486,8 +489,8 @@ export function Composer({
       )}
       {inventoryPreview && (
         <div className="plot-hint" role="status">
-          <strong>{inventoryPreview.source}</strong> · {inventoryPreview.purpose}. Send to review
-          filters before lookup.{' '}
+          <strong>{inventoryPreview.source}</strong> · {inventoryPreview.purpose}.{' '}
+          {inventoryReview ? 'Review filters before lookup.' : 'Search on send.'}{' '}
           <button type="button" className="link" onClick={regular}>
             Skip search
           </button>
@@ -741,7 +744,7 @@ export function Composer({
                 onClick={toggleWeb}
               >
                 <Globe size={16} />
-                <span>General web search · {webOn ? 'On' : 'Off'}</span>
+                <span>General web search · {webOn ? 'Included' : manual || mode !== 'research' ? 'Off' : 'Auto'}</span>
               </button>
             )}
             {!file && mode === 'papers' && tools.some((t) => t.publicationSearch) && (
@@ -760,7 +763,7 @@ export function Composer({
                 <span>Screen phrases</span>
               </button>
             )}
-            {mode !== 'chat' && !mandatory && !inventoryPreview && (
+            {mode !== 'chat' && !mandatory && !inventoryPreview?.review && (
               <button
                 type="button"
                 title="Review plan before public search"
@@ -815,7 +818,7 @@ export function Composer({
             type="submit"
             title={
               inventoryPreview
-                ? 'Preview ' + inventoryPreview.source + ' search'
+                ? (inventoryReview ? 'Preview ' : 'Search ') + inventoryPreview.source
                 : (localAction ??
                   (skill
                     ? 'Start ' + skills[skill].title

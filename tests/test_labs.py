@@ -411,7 +411,10 @@ def test_search_permissions_are_scoped_and_owner_only(team, settings, europe_pub
     editor.defaults.clear()
     assert len(workspace(editor)["tools"]) > 1
     assert limits(owner, [], access="inherit").status_code == 200
-    assert workspace(owner)["tools"] == workspace(editor)["tools"]
+    personal = workspace(editor)["tools"]
+    assert workspace(owner)["tools"] == [
+        {**tool, "reviewRequired": tool["name"] == "Web search"} for tool in personal
+    ]
 
 
 def test_search_change_stops_search_only(team):
@@ -869,7 +872,7 @@ def test_review_permissions_are_provider_bound_and_versioned(team, settings, eur
     for member in owner, editor, reader:
         assert {t["name"] for t in workspace(member)["tools"] if t["reviewRequired"]} == {"PubMed"}
     reader.defaults.clear()
-    assert {t["name"] for t in workspace(reader)["tools"] if t["reviewRequired"]} == {"Web search"}
+    assert not any(t["reviewRequired"] for t in workspace(reader)["tools"])
     settings.SEARCH_SERVICES = load_search({"SOLVIO_PUBMED_PROVIDER": "ncbi"})
     assert owner.get("/api/lab").json()["unavailableSources"] == ["PubMed"]
     assert post(editor, "chat", mode="papers", question="changed").status_code == 403
