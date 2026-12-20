@@ -1,3 +1,4 @@
+import { cohortDraft } from './expressionDiscussion'
 import { SearchRecovery, type Recovery } from './SearchRecovery'
 import { ProjectPublications } from './ProjectPublications'
 import type { FindPapers } from './GrantPicker'
@@ -248,6 +249,7 @@ export function Exchange({
   reportOptions: {
     preview?: () => void
     choices: import('./chartRecall').SavedResult[]
+    investigate?: import('./expressionDiscussion').DiscussionAction
     analyze?: () => void
     plan?: () => void
     destination?: string
@@ -300,6 +302,7 @@ export function Exchange({
   )
   const broaderResults = !turn.plan.reviewOf && expanded && fullPubMedSearch([expanded])
   const [reportOpen, setReportOpen] = useState<boolean | 'combined'>(false)
+  const draft = cohortDraft(turn)
   const linkedAnalysis = turn.plan.findingRef && reportOptions.choices.find(
     ({turn: source}) => source.id === turn.plan.findingRef?.turn && (source.plan.evidencePlan || turn.plan.findingRef?.kind === 'pathway'),
   )
@@ -309,6 +312,8 @@ export function Exchange({
         key={reportOptions.destination ?? turn.id}
         run={reportOptions.destination ?? turn.id}
         choices={reportOptions.choices}
+        investigate={reportOptions.investigate}
+        cohortIds={reportOpen === 'combined' ? turn.plan.findingRef?.cohort?.inputs.map(s => s.turn) : undefined}
         analyze={reportOptions.analyze}
         plan={reportOptions.plan}
         initial={reportOptions.destination ? turn.id : reportOpen === 'combined' ? linkedAnalysis?.turn.id : undefined}
@@ -564,7 +569,16 @@ export function Exchange({
             </div>
           )
         )}
-        {turn.plan.findingRef && (
+        {turn.plan.findingRef?.cohortReport ? (
+          <div>
+            {turn.plan.findingRef.cohort?.inputs.map((s,i) => (
+              <button key={s.turn} type="button" className="link" onClick={()=>jump(s.turn)}>
+                ↗ C{i+1} · {turn.plan.findingRef?.cohortReport?.inputs[i]}
+              </button>
+            ))}
+            {!draft && <p>{turn.plan.findingRef.cohortReport.results}</p>}
+          </div>
+        ) : turn.plan.findingRef && (
           <div>
             <button
               className="link"
@@ -1668,7 +1682,26 @@ export function Exchange({
               })}
             </section>
           )}
-          {!turn.plan.reviewOf && (turn.status === 'complete' && turn.plan.conclusionVersion ? (
+          {draft ? (
+            <section className="study-findings" aria-label="Cross-cohort results and discussion">
+              <h3>Results</h3>
+              {draft.results.map(line => <p key={line}>{line}</p>)}
+              <h3>Discussion</h3>
+              <p>{draft.discussion}</p>
+              {draft.findings.map((row,i) => (
+                <p key={i}>{row.claim}{' '}
+                  {row.refs.map(n => (
+                    <button className="cite" key={n} onClick={() => inspect(n-1)}>PubMed {n}</button>
+                  ))}
+                </p>
+              ))}
+              <p>{draft.limits}</p>
+              <details>
+                <summary>Full response for review</summary>
+                <Answer turn={turn} inspect={inspect} />
+              </details>
+            </section>
+          ) : !turn.plan.reviewOf && (turn.status === 'complete' && turn.plan.conclusionVersion ? (
             <section className="study-findings" aria-label="Conclusions from checked findings">
               <strong>{turn.checkedConclusion?.partial ? 'Partial findings' : turn.checkedConclusion
                 ? 'Checked findings' : 'Conclusion pending review'}</strong>

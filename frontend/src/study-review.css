@@ -732,3 +732,18 @@ dialog:has(.expression-comparison) .synthesis-preview {
   color: var(--strong-accent);
   margin-top: 3px;
 }
+.expression-investigation {
+  margin-block: 16px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+}
+.expression-investigation label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+.expression-investigation input[type='checkbox'] {
+  accent-color: var(--strong-accent);
+}

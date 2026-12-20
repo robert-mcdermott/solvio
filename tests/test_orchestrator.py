@@ -2911,7 +2911,8 @@ def test_zero_results_keep_study_name_and_preview_literal_outcome_retry(start, c
     assert len(turn.searches) == 2 and evidence.matches_review(turn, agent.services())
 
 
-def test_approved_pathway_set_rechecks_scope_and_query_order(saved_finding, client):
+@pytest.fixture
+def saved_pathways(saved_finding):
     from math import comb
 
     from solvio import genomic_evidence
@@ -2943,6 +2944,11 @@ def test_approved_pathway_set_rechecks_scope_and_query_order(saved_finding, clie
     params.update(
         initialTerms=["Glycolysis", "skin"], discovery=LIMITS | {"review": True, "limit": 2}
     )
+    return saved, params
+
+
+def test_approved_pathway_set_rechecks_scope_and_query_order(saved_pathways, client):
+    saved, params = saved_pathways
     ref = params["findingRef"] | {"pathway": True, "additional": [1]}
     for invalid in (
         {"additional": [0]},
@@ -2973,3 +2979,85 @@ def test_approved_pathway_set_rechecks_scope_and_query_order(saved_finding, clie
     assert approve(client, turn).status_code == 200
     finish(turn)
     assert len(turn.searches) == 2
+
+
+@pytest.mark.parametrize("topic_count", [1, 2])
+def test_cohort_investigation_binds_every_input_before_approval(
+    saved_pathways, client, topic_count
+):
+    from uuid import uuid4
+
+    from solvio import finding_evidence
+
+    saved, params = saved_pathways
+    saved.attachment["run"] = dict(
+        version="solvio.chat-run.v1",
+        input="a" * 64,
+        output="b" * 64,
+        settings=dict(
+            kind="expression",
+            selected=0,
+            filters=dict(alpha=0.05, minimum=1),
+            plan=dict(
+                method="import",
+                gene=0,
+                effect=1,
+                p=2,
+                reference=[],
+                comparison=[],
+                contrast="A",
+                baseline="B",
+                correction="BH",
+            ),
+        ),
+    )
+    saved.save(update_fields=["attachment"])
+    other = Turn.objects.get(pk=saved.pk)
+    other.pk = uuid4()
+    other.attachment["run"].update(input="c" * 64, output="d" * 64)
+    other.save(force_insert=True)
+    sources = [dict(turn=str(t.pk), output=t.attachment["run"]["output"]) for t in [saved, other]]
+    topics = [
+        dict(id=r["name"].split(" ")[0], passing=[True, True], shared=2, mixed=1)
+        for r in saved.attachment["figure"]["pathways"]["rows"]
+    ]
+    cohort = dict(
+        inputs=sources, topics=topics[:topic_count], tested=30, background=30, shared=2, mixed=1
+    )
+    ref = params["findingRef"] | dict(pathway=True, cohort=cohort)
+    for changed in (
+        dict(inputs=sources[:1] * 2),
+        dict(inputs=[sources[0], dict(sources[1], turn=str(uuid4()))]),
+        dict(inputs=[sources[0], dict(sources[1], output="e" * 64)]),
+        dict(topics=topics[:1] * 2),
+        dict(topics=[dict(topics[0], passing=[True, False]), topics[1]]),
+        dict(topics=[dict(topics[0], mixed=2), topics[1]]),
+        dict(tested=31),
+        dict(mixed=3),
+    ):
+        params["findingRef"] = dict(ref, cohort=cohort | changed)
+        assert post(client, "chat", **params).status_code >= 400
+    params["findingRef"] = ref
+    assert (
+        post(client, "chat", **(params | dict(initialTerms=["Unrelated", "skin"]))).status_code
+        >= 400
+    )
+    for key, value in [("chart", {"synthetic": True}), ("run", {"input": "a" * 64})]:
+        other.attachment[key].update(value)
+        other.save(update_fields=["attachment"])
+        assert post(client, "chat", **params).status_code == 409
+        other.attachment["chart"]["synthetic"] = False
+        other.attachment["run"]["input"] = "c" * 64
+    other.save(update_fields=["attachment"])
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert turn.status == "awaiting" and finding_evidence.current(turn.thread, turn)
+    brief = turn.plan["findingRef"]["cohortReport"]
+    assert ("pathwaySet" in turn.plan["findingRef"]) == (topic_count > 1)
+    assert "Opposite signs" in brief["discussion"]
+    assert "C2 · 10/10 hits" in brief["topics"][0]["detail"]
+    other.attachment["run"]["settings"]["filters"]["alpha"] = 0.01
+    other.save(update_fields=["attachment"])
+    assert not finding_evidence.current(turn.thread, turn)

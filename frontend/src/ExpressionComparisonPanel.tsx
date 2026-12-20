@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { ExpressionInvestigation } from './ExpressionInvestigation'
+import type { DiscussionAction } from './expressionDiscussion'
 import { direction } from './expression'
 import { download } from './api'
 import {
@@ -393,10 +395,12 @@ function Explorer({ data: c }: { data: Comparison }) {
 
 export function ExpressionComparison({
   items,
+  investigate,
   save,
   busy,
 }: {
   items: SavedExpressionInput[]
+  investigate?: DiscussionAction
   save: (c: Comparison) => void
   busy: boolean
 }) {
@@ -494,6 +498,7 @@ export function ExpressionComparison({
                 The combined HTML adds local results and leading gene IDs to the report. File names
                 stay here. The regular report and replay cover the saved preview only.
               </p>
+              <ExpressionInvestigation data={data} action={investigate} />
               <Explorer data={data} />
               <div className="investigation-plot">
                 <EffectPlot data={data} exportable />

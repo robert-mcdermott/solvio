@@ -2490,11 +2490,41 @@ function App() {
     !!selection ||
     !!memory
   const blockTable = tableBlocked || browsing || !!planning
+  const cohortInvestigation: import('./expressionDiscussion').DiscussionAction | undefined =
+    planReady && thread && target && pubmed && ws.searchPolicy
+      ? {
+          service: pubmed,
+          model: target.model,
+          submit: (cohort, initialTerms) =>
+            queueRelated('chat', {
+              thread,
+              project: project?.id,
+              route,
+              reasoning,
+              question: 'Interpret the cross-cohort expression findings in ' + initialTerms[1] +
+                '. Investigate disagreements using published evidence and draft Results and Discussion with limitations.',
+              mode: 'investigation',
+              orchestrated: true,
+              searchPolicy: ws.searchPolicy,
+              discovery: {
+                priority: 'conflicts',
+                limit: Math.max(2, cohort.topics.length),
+                review: reviewSearch,
+              },
+              initialTerms,
+              findingRef: {turn: cohort.inputs[0].turn, index: 0, version: target.version, pathway: true, cohort},
+            }).then(sent => {
+              if (sent) clearSelection()
+              return sent
+            }),
+        }
+      : undefined
   function reportOptions(turn: Turn) {
     const origin = reportOrigins.get(turn.id)
     const ready = origin && !blockTable && !choosingData
     return {
       choices: origin ? reportChoices : [],
+      investigate: cohortInvestigation,
       preview:
         !origin && !blockTable && turn.plan.savedAnalysis && reportChoices.some((r) => r.turn.id === turn.id)
           ? () => previewReport('Preview a report for this saved result', [turn.id])
@@ -3237,6 +3267,7 @@ function App() {
                         <InvestigationReport
                           run={reportDraft.run}
                           choices={reportChoices}
+                          investigate={cohortInvestigation}
                           inline={{ ...reportDraft, investigations }}
                           close={() => setReportDraft(undefined)}
                         />

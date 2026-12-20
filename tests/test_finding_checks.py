@@ -110,3 +110,63 @@ def test_analyte_identity_is_literal_and_cannot_verify_assay_equivalence(kind):
     )
     finding_checks.verify(ref, [row])
     assert row["verdict"] == "unclear"
+
+
+def test_cohort_discussion_requires_named_passages_and_keeps_uncertainty():
+    from solvio import claim_audit
+
+    topics = [dict(label="R-HSA-1 · Glycolysis"), dict(label="R-HSA-2 · Keratinization")]
+    brief = dict(topics=topics)
+    ref = dict(kind="pathway", observation=topics[0], cohortReport=brief)
+    quote = "Glycolysis was measured."
+    checks = [
+        dict(claim=claim, quote=quote, verdict="support")
+        for claim in [
+            quote,
+            "Keratinization was measured.",
+            "Glycolysis explains the cohort differences in our cohorts.",
+        ]
+    ]
+    finding_checks.verify(ref, checks)
+    assert [c["verdict"] for c in checks] == ["support", "unclear", "unclear"]
+    assert checks[1]["candidateQuote"] == quote and not checks[1]["quote"]
+    assert "explicitly name" in checks[1]["interpretationChecks"][0]
+    assert "cohort comparison" in checks[2]["interpretationChecks"][0]
+    turn = dict(
+        review=checks,
+        sources=[dict(kind="PubMed")],
+        searches=[
+            dict(abstractScreen=dict(attempted=53, screened=49, incomplete=4)),
+            dict(failure="timeout"),
+        ],
+    )
+    item = dict(claim=quote, status="support", omitted=0, citations=[dict(source=1, review=0)])
+    draft = claim_audit.cohort_discussion(turn, brief, [item, dict(item, status="partial")])
+    assert draft["findings"] == [dict(claim=quote, refs=[1])]
+    assert "Keratinization" in draft["limits"] and "Glycolysis" not in draft["limits"]
+    assert "49 of 53 assessments" in draft["limits"] and "searches failed" in draft["limits"]
+    turn["sources"][0]["publicationAlerts"] = ["Correction"]
+    assert not claim_audit.cohort_discussion(turn, brief, [item])["findings"]
+
+
+def test_cohort_follow_up_preserves_verified_context_only():
+    from solvio import agent
+
+    topic = dict(label="R-HSA-1 · Glycolysis", detail="Mixed signs · 1.")
+    brief = dict(topics=[topic], results="Ten shared hits.", discussion="Check the contrast.")
+    ref = dict(kind="pathway", observation=topic, cohortReport=brief)
+    source = dict(kind="PubMed", title="Study", excerpt="Glycolysis was measured.")
+    claim = "Glycolysis was measured [1]."
+    prior = SimpleNamespace(
+        answer=claim + "\nThis explains all disagreements.",
+        sources=[source],
+        review=[dict(source=1, claim=claim, verdict="support", quote=source["excerpt"])],
+        plan=dict(multiStep=True, findingRef=ref),
+    )
+    context = agent.prior_answer(prior, [source])
+    assert "Ten shared hits." in context and "Check the contrast." in context
+    assert "Glycolysis was measured." in context and "explains all" not in context
+    assert "was measured" not in agent.prior_answer(prior, [])
+    prior.review[0]["verdict"] = "unclear"
+    assert "was measured" not in agent.prior_answer(prior, [source])
+    assert "unresolved" in agent.prior_answer(prior, [source])

@@ -156,6 +156,27 @@ def prior_answer(prior, current_sources):
     """Avoid carrying a partially supported statement forward as settled evidence."""
     answer = prior.answer
     plan = getattr(prior, "plan", {})
+    if (brief := plan.get("findingRef", {}).get("cohortReport")) and not plan.get("reviewOf"):
+        prior_data = dict(
+            status="complete",
+            answer=answer,
+            sources=prior.sources,
+            plan=plan,
+            review=prior.review,
+            searches=getattr(prior, "searches", []),
+        )
+        claim_audit.attach(prior_data)
+        draft = prior_data.get("cohortDiscussion", {})
+        lines = [
+            brief["results"],
+            *(t["label"] + " · " + t["detail"] for t in brief["topics"]),
+            brief["discussion"],
+        ]
+        for item in draft.get("findings", []):
+            if all(prior.sources[n - 1] in current_sources for n in item["refs"]):
+                lines.append(item["claim"])
+        lines.append(draft.get("limits", "No verified literature finding available."))
+        return "\n".join(lines)[:5000]
     if plan.get("conclusionVersion"):
         saved = dict(
             status="complete", answer=answer, sources=prior.sources, plan=plan, review=prior.review
@@ -1533,6 +1554,17 @@ across papers before suggesting agreement or conflict. A shared paper counts onc
 Treat opposite directions in different tissues, species, exposures or contrasts as
 non-comparable, not as a conflict. Do not infer a direction for the saved enrichment.
 A query match or word match is not evidence that the paper tested the pathway."""
+                if "cohort" in turn.plan["findingRef"]:
+                    system += """
+Draft the published evidence for a cross-cohort discussion. Results and local
+interpretation are displayed separately. For each searched pathway, give concise
+individually cited findings in the paper's own population, tissue and comparison.
+Use the public pathway name only where the cited passage explicitly names it.
+Prioritize counterexamples, comparable null findings and methodological differences
+that could explain apparent discrepancies. Distinguish missing evidence from a null.
+Never claim that a paper explains these cohorts, replicates the upload, or establishes
+heterogeneity from different threshold calls. Mixed signs concern individual genes,
+never pathway direction. If unresolved, say what further comparison is needed."""
                 if turn.plan["findingRef"]["kind"] == "statistic":
                     system += """
 Only report findings that directly assess the relationship between the two

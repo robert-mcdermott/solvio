@@ -1,3 +1,4 @@
+import { cohortDraft } from './expressionDiscussion.ts'
 import { projectMethods, fundingMethods, type ProjectLink } from './projectLinks.ts'
 import { visitComparisonSummary } from './visitComparison.ts'
 import { coverageSummary, type Coverage } from './longitudinal.ts'
@@ -760,6 +761,7 @@ export type Turn = {
   }
   editionStatus?: { heldEarlierPmid: string; updatePmid: string; updateSource: number }[]
   claimAudit?: ClaimAudit
+  cohortDiscussion?: { findings: { claim: string; refs: number[] }[]; limits: string }
   trialComparison?: TrialEvidence
   project_origin?: string | null
   contextVersion?: string
@@ -840,6 +842,8 @@ export type Turn = {
       }[]
     }
     findingRef?: {
+      cohortReport?: import('./expressionDiscussion').CohortBrief
+      cohort?: { inputs: {turn: string; output: string}[] }
       pathwaySet?: {index: number; label: string; detail: string}[]
       validation?: {
         trait?: string
@@ -1252,6 +1256,12 @@ export function exportChat(title: string, turns: Turn[]) {
 export const coverageLabel = { answered: 'Addressed', partial: 'Partial', open: 'Open' }
 
 export function checkedAnswer(t: Turn) {
+  const draft = cohortDraft(t)
+  if (draft) return [
+    'Results', ...draft.results, 'Discussion', draft.discussion,
+    ...draft.findings.map(f => f.claim+' '+f.refs.map(n=>'['+n+']').join(' ')),
+    draft.limits,
+  ].join('\n\n')
   if (!t.plan.conclusionVersion) return t.answer
   const lead = t.checkedConclusion
   return [

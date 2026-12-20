@@ -155,7 +155,13 @@ def snapshot(chain, repeats):
                     {
                         "analysisOrigin": project_fields(plan["findingRef"], ("turn", "index"))
                         | ({"statistic": True} if plan["findingRef"]["kind"] == "statistic" else {})
-                        | ({"pathway": True} if plan["findingRef"]["kind"] == "pathway" else {})
+                        | (
+                            {"cohortReport": plan["findingRef"]["cohortReport"]}
+                            if "cohortReport" in plan["findingRef"]
+                            else {"pathway": True}
+                            if plan["findingRef"]["kind"] == "pathway"
+                            else {}
+                        )
                         | (
                             {
                                 "pathwayIndices": [
@@ -758,7 +764,13 @@ def history(rounds, mapping, entries):
                 "Earlier PubMed excerpts reused without a fresh lookup · "
                 + ", ".join(link(local[n]) for n in saved)
             )
-        if origin := r.get("analysisOrigin"):
+        if brief := r.get("analysisOrigin", {}).get("cohortReport"):
+            lines.append(
+                "Browser comparison · "
+                + ", ".join(f"C{i} · {md(digest)}" for i, digest in enumerate(brief["inputs"], 1))
+                + ". The server checks saved settings and retained overlaps. Reproduce the full comparison with the original files."
+            )
+        elif origin := r.get("analysisOrigin"):
             item = (
                 "pathway"
                 if origin.get("pathway")
@@ -1690,7 +1702,14 @@ def render(data):
     if genomic := rounds[0].get("genomicEvidence"):
         overview, genomic_details = genomic_report(genomic, entries)
         lines.extend(overview)
-    lines.append("## Evidence synthesis")
+    if brief := rounds[0].get("analysisOrigin", {}).get("cohortReport"):
+        lines.extend(["## Results", md(brief["results"])])
+        lines.extend(md(row["label"] + " · " + row["detail"]) for row in brief["topics"])
+        lines.extend(["## Discussion", md(brief["discussion"])])
+        lines.append(md(finding_checks.cohort_limits(brief, list(published.values()))))
+        lines.append("### Evidence synthesis")
+    else:
+        lines.append("## Evidence synthesis")
     lines.extend(checked_conclusions(rounds, mapping, entries))
     lines.extend(question_coverage(rounds, mapping, entries))
     screens = [

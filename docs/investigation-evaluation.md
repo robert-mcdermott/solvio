@@ -249,6 +249,14 @@ The offline test simulates two empty searches before a third retrieves a publica
 
 Two live Haiku 5.5 runs each retained 14 records. The first reported incomplete screening and described opposing directions in different contrasts as a conflict. After separating the screening questions and comparison tables by pathway, the second described these contrasts as non-comparable. This single case cannot measure general citation or interpretation accuracy. Both calculations use the same reference membership. Probe annotations, preprocessing, potential cohort overlap and confounding were not independently validated. The benchmark checks computation and reporting and supports no clinical inference.
 
+### From the comparison to a cited discussion
+
+The same offline journey now asks for a cross-cohort investigation in chat, verifies the original files, checks the aggregate submission and waits for approval before searching. It checks the linked draft after reload, the automatic selection of both figures, and exact Markdown replay. The literature responses in this check are simulated.
+
+To include the extra live investigation, set `SOLVIO_TEST_COHORT_DISCUSSION=1` alongside `SOLVIO_TEST_LIVE_COHORTS=1` in the live check above. This adds three public searches and further model calls. With `SOLVIO_TEST_COHORT_EXPORTS` set, the live test writes `cohort-investigation.html` alongside the data-only comparison. The server receives the aggregate comparison and saved run references. Search services receive the approved terms.
+
+Two live cross-cohort runs with Haiku 5.5 through the Anthropic API each retained 14 distinct PubMed records. The three topics included one pathway that passed the cutoff in both cohorts and two that passed only in VDX. All shared gene hits in these pathways had consistent signs. In the second run, Solvio completed 49 of 53 screening assessments, counted per search, and placed two statements under published evidence and four under review. The HTML included both volcano plots and both enrichment plots. The Markdown replay matched exactly. A pathway name can appear in a different word order in a paper, so a missing exact phrase is a prompt for review. These runs test the workflow. They do not independently establish the accuracy of the citation judgements or the cause of any difference.
+
 ## Public protein intensity check
 
 The input is the public [proDA example table](https://github.com/const-ae/proDA/blob/master/inst/extdata/proteinGroups.txt) described in the [Bioconductor import guide](https://bioconductor.org/packages/devel/bioc/vignettes/proDA/inst/doc/data-import.html). This is a numerical regression check on measured data. It does not reproduce the proDA model or establish biological differences. The 66 comparisons reuse samples and are not independent replications.

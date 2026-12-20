@@ -140,6 +140,8 @@ type Options = {
   }
   choices: SavedResult[]
   initial?: string
+  cohortIds?: string[]
+  investigate?: import('./expressionDiscussion').DiscussionAction
   close: () => void
   analyze?: () => void
   plan?: () => void
@@ -150,6 +152,8 @@ export default function InvestigationReport({
   inline,
   choices,
   initial,
+  investigate,
+  cohortIds,
   analyze,
   plan,
   close,
@@ -161,7 +165,9 @@ export default function InvestigationReport({
     container.current?.scrollIntoView({ block: 'start' })
   }, [])
   const [selected, choose] = useState<Record<string, Selection>>(() =>
-    inline
+    cohortIds
+      ? Object.fromEntries(cohortIds.map(id => [id, {level:'figure'} as Selection]))
+      : inline
       ? Object.fromEntries(
           inline.results.map((id) => [
             id,
@@ -449,6 +455,14 @@ export default function InvestigationReport({
         <ExpressionComparison
           key={data.replay.sha256}
           items={data.replay.snapshot.analyses}
+          investigate={investigate && {
+            ...investigate,
+            submit: async (brief, terms) => {
+              const sent = await investigate.submit(brief, terms)
+              if (sent) close()
+              return sent
+            },
+          }}
           busy={busy}
           save={(comparison) => save('html', comparison)}
         />

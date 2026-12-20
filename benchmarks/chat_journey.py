@@ -2737,7 +2737,16 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
         synthesis.append(json.loads(messages[0]["content"]))
         yield "Keratinization was measured in a breast cancer cohort {{source 1}}."
 
-    async def checks(*args):
+    async def checks(turn, *args):
+        if turn.plan.get("findingRef", {}).get("cohort"):
+            return [
+                dict(
+                    claim=turn.answer,
+                    source=1,
+                    verdict="support",
+                    quote="Keratinization was measured in a breast cancer cohort.",
+                )
+            ], ""
         return [], ""
 
     if live:
@@ -2753,7 +2762,11 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     def capture(route):
         data = route.request.post_data_json
         posts.append(data)
-        assert data.get("evidencePlan") or data.get("findingRef", {}).get("additional") == [1, 2]
+        assert (
+            data.get("evidencePlan")
+            or data.get("findingRef", {}).get("additional") == [1, 2]
+            or data.get("findingRef", {}).get("cohort")
+        )
         route.continue_()
 
     page.route("**/api/chat", capture)
@@ -2856,7 +2869,7 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     assert "202 in the same direction and 0 in mixed directions" in panel.inner_text()
     panel.get_by_label("Filter comparison").fill("keratinization")
     assert "5/82" in panel.locator("tbody").inner_text()
-    panel.get_by_role("button", name="View ", exact=False).click()
+    panel.get_by_role("button", name="View 11 gene hits · 5 shared", exact=True).click()
     panel.get_by_text("Genes passing both cutoffs", exact=False).wait_for()
     assert "log₂ fold change" in panel.locator("caption").inner_text()
     button("Back to pathways").click()
@@ -2876,12 +2889,15 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     button("Clear local comparison").click()
     assert not button("Genes by cohort CSV").count()
     page.get_by_role("dialog").get_by_title("Close", exact=True).click()
-    box.fill("Compare pathways across my saved expression results")
+    box.fill("Investigate disagreements across my expression cohorts using published evidence")
     page.get_by_title("Compare saved cohorts").wait_for()
     box.press("Enter")
     page.get_by_role("region", name="Report preview").get_by_label(
         "Original expression tables"
     ).wait_for()
+    button("Close preview").click()
+    button("Compare 2 expression cohorts").click()
+    originals.wait_for()
     originals.set_input_files(folder / "VDX.tsv")
     panel.get_by_text("VDX.tsv verified", exact=False).wait_for()
     originals.set_input_files(folder / "TRANSBIG.tsv")
@@ -2898,10 +2914,48 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
             ("cohort-effects.svg", "Gene effects SVG"),
         ]:
             (Path(output) / filename).write_text(download(page, label))
-    button("Close preview").click()
-    button("Compare 2 expression cohorts").click()
-    originals.wait_for()
     assert len(posts) == submitted
+    if live and os.environ.get("SOLVIO_TEST_COHORT_DISCUSSION") != "1":
+        return
+    proposals = page.get_by_role("region", name="Investigate cohort differences")
+    assert "Different threshold calls" in proposals.inner_text()
+    assert "Shared enrichment" in proposals.inner_text()
+    proposals.get_by_label("Public condition or tissue").fill("breast cancer")
+    before = len(lookups)
+    button("Review cohort investigation").click()
+    button("Approve investigation").wait_for()
+    assert len(lookups) == before
+    brief = posts[-1]["findingRef"]["cohort"]
+    assert len(brief["inputs"]) == 2 and len(brief["topics"]) == 3
+    assert brief["mixed"] == 0 and brief["shared"] == 202
+    assert not any(t in json.dumps(brief) for t in ["TFF1", "VDX", "TRANSBIG", "ER 1"])
+    button("Approve investigation").click()
+    discussion = page.get_by_role("region", name="Cross-cohort results and discussion")
+    discussion.wait_for(timeout=240000 if live else 30000)
+    assert "202 passed" in discussion.inner_text()
+    assert "separate test" in discussion.inner_text()
+    if live:
+        print(discussion.inner_text()[:1800])
+    else:
+        assert len(lookups) == before + 3
+        assert [q[0] for q in lookups[before:]] == [
+            "Formation of the cornified envelope",
+            "Metal sequestration by antimicrobial proteins",
+            "Keratinization",
+        ]
+        assert "ER 1" in synthesis[-1]["savedObservation"]["detail"]
+        assert "TFF1" not in str(synthesis[-1]) and "VDX" not in str(synthesis[-1])
+        assert "PubMed 1" in discussion.inner_text()
+    page.reload()
+    discussion.wait_for()
+    with page.expect_response("**/api/runs/*/report?analysis=*") as response:
+        button("Report with pathways and published evidence").last.click()
+    saved = response.value.json()
+    assert "## Results" in saved["markdown"] and "## Discussion" in saved["markdown"]
+    assert len(saved["replay"]["snapshot"]["analyses"]) == 2
+    assert investigation_report.render(saved["replay"]["snapshot"])[0] == saved["markdown"]
+    if live and (output := os.environ.get("SOLVIO_TEST_COHORT_EXPORTS")):
+        (Path(output) / "cohort-investigation.html").write_text(download(page, "HTML"))
 
 
 def check_expression_exports(folder, paths, genes):

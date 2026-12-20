@@ -116,6 +116,47 @@ def attribution(claim, passages):
     return "Check attribution. The selected variant and claimed statistics or allele order could not be matched unambiguously in one sentence."
 
 
+def pathway_name(name):
+    tokens = map(re.escape, re.split(r"[\s-]+", name))
+    return re.compile(r"(?<!\w)" + r"[\s-]+".join(tokens) + r"(?!\w)", re.I)
+
+
+def cohort_limits(brief, claims):
+    if not claims:
+        return (
+            "No published statement passed the citation checks. The comparison remains unresolved."
+        )
+    names = [t["label"].split(" · ")[-1] for t in brief["topics"]]
+    gaps = [name for name in names if not any(pathway_name(name).search(c) for c in claims)]
+    note = (
+        "These papers provide context. Their relevance to the cohort differences requires review."
+    )
+    if gaps:
+        labels = ", ".join(f"“{name}”" for name in gaps)
+        note += f" No checked finding used the exact wording {labels}. Related terms may still appear in the papers."
+    return note
+
+
+def cohort_checks(brief, row, quote):
+    """A search match alone cannot support a claim about the selected pathway."""
+    claim = row["claim"]
+    if re.search(
+        r"\b(?:C[1-4]|(?:these|our|your|selected|uploaded|saved) cohorts?|"
+        r"(?:explain|resolv|account for)\w* (?:the |this )?(?:cross[- ]cohort |observed )?"
+        r"(?:differences?|discrepanc\w*|disagreements?|divergence|mixed signs?))\b",
+        claim,
+        re.I,
+    ):
+        yield "Published findings alone cannot explain the observed cohort comparison."
+    for topic in brief["topics"]:
+        name = topic["label"].split(" · ")[-1]
+        pattern = pathway_name(name)
+        if pattern.search(claim) and not any(
+            pattern.search(part) for part in row.get("passages") or [quote]
+        ):
+            yield f"The cited text does not explicitly name {name}. Check pathway attribution."
+
+
 def verify(ref, rows):
     """Only downgrade verdicts. Contextual findings about other entities are allowed."""
     pattern = identifier(ref)
@@ -125,6 +166,8 @@ def verify(ref, rows):
             continue
         claim = row["claim"]
         notes = []
+        if brief := ref.get("cohortReport"):
+            notes.extend(cohort_checks(brief, row, quote))
         named = pattern and pattern.search(claim)
         if UPLOAD.search(claim) and (LINK.search(claim) or named):
             notes.append(

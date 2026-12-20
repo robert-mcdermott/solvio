@@ -5,7 +5,7 @@ import { direction, type ExpressionReport } from './expression.ts'
 import type { expressionPathways } from './expressionPathways.ts'
 import type { Snapshot } from './resultSummary.ts'
 
-export type SavedExpressionInput = Pick<Snapshot, 'chart' | 'text' | 'figure' | 'run'>
+export type SavedExpressionInput = Pick<Snapshot, 'chart' | 'text' | 'figure' | 'run'> & {id: string}
 
 export function cohortSources(items: SavedExpressionInput[]) {
   return items.flatMap((saved, i) => {
@@ -86,13 +86,15 @@ export async function verifyCohort(file: File, sources: Source[], seen: Map<stri
 export function compareExpression(sources: Source[], verified: Map<string, Verified>) {
   const issue = comparisonIssue(sources)
   if (issue) throw Error(issue)
-  const cohorts = sources.map(({ label, input }) => {
+  const cohorts = sources.map(({ label, input, saved }) => {
     const v = verified.get(label)
     if (!v || v.report.sha256 !== input) throw Error('Verify each original file before comparing.')
     const { report, pathways } = v
     return {
       label,
       input,
+      turn: saved.id,
+      output: saved.run!.output,
       summary: pathways.summary,
       genes: new Map(report.genes.map((g) => [g.name, g])),
       background: pathways.universe.background,

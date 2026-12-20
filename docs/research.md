@@ -326,6 +326,19 @@ After saving at least two expression results with pathways, ask **Compare pathwa
 
 The full calculation stays in this browser and clears when the report selection changes or you close the preview. Standard HTML, Markdown and replay JSON retain the saved report only. Keep the original files to regenerate the comparison. Check gene identifiers, preprocessing, sample overlap and contrast coding independently. Pathway tests retain each cohort's mapped background and adjust across the entire library, including sets without hits. No effects are pooled.
 
+### Investigate differences between expression cohorts
+
+Ask **Investigate disagreements across my expression cohorts using published evidence** after saving two to four expression analyses with Reactome pathways in one chat. Choose the original files in the comparison. Solvio repeats the calculations in the browser and proposes up to three public topics under **Investigate cohort differences**. It looks for shared hits with opposite signs, then differences in pathway cutoff calls, then shared enrichment. It requires mapped members in every cohort and a searchable public pathway name. Synthetic examples stay local to the comparison.
+
+1. Check the topics and enter a public tissue or condition. Keep sensitive information out of this field and the saved contrast labels. Select **Review cohort investigation** to save the aggregate comparison and inspect the public search plan.
+2. Select **Approve investigation** to start. For two or three pathways Solvio runs one PubMed search per topic. For one pathway it can pursue one additional search within the approved plan. If individual review is enabled, check each search before it runs.
+3. Read **Results** and **Discussion** in the conversation. C1 through C4 identify the linked analyses by input fingerprint. Adjusted pathway p-values and hit counts are shown where the original saved rows support them. Open the source buttons for the cited records. **Full response for review** can include statements that failed the citation checks.
+4. Open **Report with pathways and published evidence** for the combined figures, search history, references and passages. Keep the replay JSON and original files. The replay reconstructs the written report. Checking all genes and set memberships again requires the original files and matching library.
+
+The search service receives public terms. The model receives the condition, pathway labels, contrast labels, thresholds, aggregate results and retrieved literature. This investigation excludes the original files, filenames and per-gene rows from those requests. The server checks the analysis references, saved fingerprints, settings, library and available summary rows. The browser computes the full intersections.
+
+A pathway can meet the cutoff in one cohort while its shared gene hits point in the same direction in both. Check gene coverage, precision, preprocessing, sample overlap and the exact comparisons in cited studies. A difference in cutoff calls alone cannot establish heterogeneity. Missing literature leaves a question open.
+
 ### Choose the right input
 
 Open the skill first to use a public or synthetic UTF-8 CSV or TSV up to 16 MiB, 50,000 rows, 100 columns and one million data cells. Use one unique, nonempty feature ID per row. All calculations stay in this browser. For an already open Data Chat table, ask for a volcano plot.

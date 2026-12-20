@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import genomic_evidence, variant_review
+from . import expression_evidence, genomic_evidence, variant_review
 from .chat_figures import Volcano, question_attachment
 from .correlation import verified_coefficients
 
@@ -43,6 +43,7 @@ def mentions(ref, records):
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    cohort: expression_evidence.Comparison | None = None
     additional: list[Annotated[int, Field(strict=True, ge=0, lt=8)]] = Field(
         default_factory=list, max_length=2
     )
@@ -153,6 +154,15 @@ def resolve(
 def current(thread, turn):
     ref = turn.plan["findingRef"]
     try:
+        if "cohort" in ref:
+            data = expression_evidence.Comparison.model_validate(ref["cohort"])
+            return (
+                turn.mode == "investigation"
+                and turn.plan.get("orchestrated")
+                and turn.plan.get("discovery")
+                and thread.project_id == turn.project_origin
+                and expression_evidence.resolve(thread, turn.project_origin, data) == ref
+            )
         return (
             turn.mode == "investigation"
             and turn.plan.get("orchestrated")

@@ -23,6 +23,7 @@ from . import (
     cohort_evidence,
     conclusion_audit,
     datasets,
+    expression_evidence,
     expression_results,
     finding_evidence,
     measurement_comparisons,
@@ -677,6 +678,19 @@ def chat(request):
             or not data.initial_terms
             or not data.discovery
             or data.discovery.databases
+            or (
+                finding.cohort
+                and (
+                    not finding.pathway
+                    or finding.index != 0
+                    or finding.turn != finding.cohort.inputs[0].turn
+                    or finding.model_fields_set - {"turn", "version", "index", "pathway", "cohort"}
+                    or (
+                        len(finding.cohort.topics) > 1
+                        and data.discovery.limit != len(finding.cohort.topics)
+                    )
+                )
+            )
             or (finding.additional and data.discovery.limit != 1 + len(finding.additional))
             or len(data.question) > 600
             or data.model_fields_set
@@ -1085,18 +1099,22 @@ def chat(request):
                     )
             if finding:
                 try:
-                    finding_link = finding_evidence.resolve(
-                        thread,
-                        data.project,
-                        finding.turn,
-                        finding.index,
-                        statistic=finding.statistic,
-                        pathway=finding.pathway,
-                        additional=finding.additional,
-                        genomic=finding.genomic,
-                        reference=finding.reference,
-                        curated=finding.curated,
-                        trait=data.initial_terms[1] if finding.mechanism else None,
+                    finding_link = (
+                        expression_evidence.resolve(thread, data.project, finding.cohort)
+                        if finding.cohort
+                        else finding_evidence.resolve(
+                            thread,
+                            data.project,
+                            finding.turn,
+                            finding.index,
+                            statistic=finding.statistic,
+                            pathway=finding.pathway,
+                            additional=finding.additional,
+                            genomic=finding.genomic,
+                            reference=finding.reference,
+                            curated=finding.curated,
+                            trait=data.initial_terms[1] if finding.mechanism else None,
+                        )
                     )
                     if not set(variant_review.scope(finding_link)) <= enabled_services(lab).keys():
                         return error(
@@ -1111,6 +1129,11 @@ def chat(request):
                 except (OSError, EOFError, KeyError):
                     return error("Check the installed genome and pathway references.", 409)
                 except (ValueError, IndexError):
+                    if finding.cohort:
+                        return error(
+                            "Check the selected cohort results, cutoffs and reference. Reopen the comparison to verify both inputs.",
+                            409,
+                        )
                     return error("Select a completed, non-synthetic analysis in this chat.", 409)
             if data.investigation_ref:
                 get_object_or_404(

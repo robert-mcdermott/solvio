@@ -44,12 +44,17 @@ test('comparison intent keeps evidence and new analyses separate and uses the la
   for (const q of [
     'Compare pathways across my saved expression results',
     'Which genes are shared between these cohorts?',
+    'Investigate disagreements across my expression cohorts using published evidence',
+    'Why do these cohorts disagree on pathway enrichment?',
+    'Draft Results and Discussion for my cross-cohort expression analysis',
     'Can you compare gene effects in both datasets?',
   ])
     assert.ok(expressionComparisonRequest(q), q)
   for (const q of [
     'Compare my results with published gene studies',
     'Compare my cohorts',
+    'Interpret gene effects in published cohorts',
+    'Explain gene differences between our cohorts without using saved data',
     'Do not compare my pathway analyses',
     'How do I analyze expression?',
     'Investigate the pathways in both cohorts',

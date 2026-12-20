@@ -486,6 +486,10 @@ def proposed_seed(raw, parent):
 
 def pathway_queries(finding, terms):
     """Rebuild each query from the approved library labels and common public context."""
+    if (finding or {}).get("cohort") and (
+        len(terms) != 2 or terms[0] != finding["observation"]["label"].split(" · ", 1)[1]
+    ):
+        raise ValueError
     batch = (finding or {}).get("pathwaySet")
     if not batch:
         return []

@@ -209,6 +209,14 @@ export function expressionCohorts(choices: SavedResult[]) {
 // Only intercept a comparison when the user points back to their own results.
 export function expressionComparisonRequest(text: string) {
   const q = text.toLowerCase().trim().replace(/\s+/g, ' ')
+  if (/\b(?:new data|do not|don['’]t|except|excluding|without|instead of)\b/.test(q)) return false
+  if (
+    /^(?:(?:can|could|would) you )?(?:please )?(?:interpret|investigate|explain|reconcile|compare|draft|write|why)\b/.test(q) &&
+    /\b(?:my|our|these|both|saved|those|this chat)\b/.test(q) &&
+    /\b(?:cohorts|datasets|cross[- ]cohort)\b/.test(q) &&
+    /\b(?:expression|pathways?|enrichment|gene effects?|genes?)\b/.test(q) &&
+    /\b(?:interpret|disagree\w*|differences?|differ|discordan\w*|mixed signs|conflict\w*|discussion|reconcile)\b/.test(q)
+  ) return true
   return (
     /^(?:(?:can|could|would) you )?(?:please )?(?:compare|contrast|which|what|show|how do)\b/.test(
       q,
@@ -217,7 +225,7 @@ export function expressionComparisonRequest(text: string) {
     /\b(?:compare|contrast|shared|common|agree|differ|overlap|across|between)\b/.test(q) &&
     /\b(?:my|our|these|both|saved|those|this chat)\b/.test(q) &&
     /\b(?:cohorts|datasets|results|analyses|tables|plots|studies)\b/.test(q) &&
-    !/\b(?:papers?|literature|pubmed|published|publications?|search|investigate|new data|do not|don't|except|excluding)\b/.test(
+    !/\b(?:papers?|literature|pubmed|published|publications?|search|investigate)\b/.test(
       q,
     )
   )

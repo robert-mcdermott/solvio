@@ -160,6 +160,38 @@ def review_focus(part):
     return "Direct support is missing. Check whether this specific outcome was measured."
 
 
+def cohort_discussion(turn, brief, rows):
+    """Keep the same checked statements for display, copy and follow-up prompts."""
+    findings = []
+    for row in rows:
+        if row["status"] != "support" or row["omitted"] or not row["citations"]:
+            continue
+        if not all(
+            turn["sources"][c["source"] - 1]["kind"] == PUBMED
+            and not turn["sources"][c["source"] - 1].get("publicationAlerts")
+            and "review" in c
+            and turn["review"][c["review"]].get("quote")
+            for c in row["citations"]
+        ):
+            continue
+        claim = re.sub(r"\s+([.,;!?])", r"\1", CITATION.sub("", row["claim"])).strip()
+        findings.append(
+            dict(
+                claim=re.sub(r"^[-*+]\s+", "", claim), refs=[c["source"] for c in row["citations"]]
+            )
+        )
+    limits = finding_checks.cohort_limits(brief, [f["claim"] for f in findings])
+    searches = turn.get("searches", [])
+    if any(s.get("failure") or s.get("error") for s in searches):
+        limits += " Some searches failed. Check the search history for gaps."
+    screens = [s["abstractScreen"] for s in searches if s.get("abstractScreen")]
+    if any(s.get("incomplete") for s in screens):
+        done = sum(s["screened"] for s in screens)
+        total = sum(s["attempted"] for s in screens)
+        limits += f" Screening was incomplete. Solvio completed {done} of {total} assessments across searches. Eligible papers may have been missed."
+    return dict(findings=findings, limits=limits)
+
+
 def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
     """Use positional matches only. Never transfer a verdict to a different statement."""
     if turn["status"] != "complete" or not turn["plan"].get("multiStep") or not turn["sources"]:
@@ -251,6 +283,8 @@ def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
             rows[-1]["selection"] = digest(rows[-1])
     if rows and index >= len(reviews):
         turn["claimAudit"] = {"rows": rows, "omitted": skipped}
+        if finding and "cohortReport" in finding and not original_plan.get("reviewOf"):
+            turn["cohortDiscussion"] = cohort_discussion(turn, finding["cohortReport"], rows)
         if compare and turn["plan"].get("conclusionVersion"):
             from .verified_findings import derive
 
