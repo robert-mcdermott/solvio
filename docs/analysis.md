@@ -1,5 +1,7 @@
 # Explore a CSV or TSV
 
+For a statistical test or an illustrated report, [try the sample questions and tables](chat-analysis.md#try-statistics-in-chat). The guided analyses cover independent two-group mean comparisons, correlations and [adjusted linear regression](chat-analysis.md#adjust-for-multiple-variables). The manual tools below cover descriptive summaries and figure design.
+
 In a new or existing chat, select **Tools → Data** in chat, type `@data`, or drop a public, non-sensitive CSV or TSV into the conversation. The label above the table shows which chat will hold your results. [Ask a question](chat-analysis.md#1-ask-about-a-table) or select **Choose columns manually** to summarize a column, compare groups or plot two numeric measurements without a model call or file upload.
 
 Select [**Save summary only** or, for correlations and follow-up comparisons, **Save chart to chat**](research.md#bring-a-result-to-chat) to keep the result and ask follow-up questions. **Back to table** returns to the same file. **Close analysis** discards the working table and unsaved results. **Attach as text** sends table text and filename with a regular chat question.

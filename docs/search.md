@@ -278,7 +278,7 @@ Ask for active grants using the institution’s full name. Review the suggested 
 
 ### Topic discovery
 
-In **Auto** or **Deep research**, choose **Sources → NIH RePORTER → Apply sources**. Try “Which projects study cancer-related fatigue in survivorship? Compare the recipients, contact investigators and fiscal-year amounts.” To look for related publications as well, select **PubMed** alongside RePORTER. A shared topic does not prove that an award funded a paper.
+In **Auto** or **Deep research**, open the search menu beside the composer and choose **Sources → NIH RePORTER → Apply sources**. Try “Which projects study cancer-related fatigue in survivorship? Compare the recipients, contact investigators and fiscal-year amounts.” To look for related publications as well, select **PubMed** alongside RePORTER. A shared topic does not prove that an award funded a paper.
 
 Solvio sends the generated terms to the [RePORTER project API](https://api.reporter.nih.gov/) only when selected. It searches project titles, terms and descriptions with the AND operator and requests up to five records in descending order of award notice date. Use **Review searches** to inspect the generated query. Topic searches do not filter by investigator, recipient, activity status or fiscal year.
 

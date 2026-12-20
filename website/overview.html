@@ -2,6 +2,7 @@
 {% set notes = {
   'expression': 'Compare two groups of normalized log₂ profiles. Select a gene to see individual measurements, fold change and adjusted p-value.',
   'survival': 'Inspect censoring, confidence intervals and the number at risk at any follow-up time. Compare cohorts with a log-rank test or Cox regression.',
+  'regression': 'Compare adjusted and unadjusted estimates on the same rows. Check how much the result changes when you omit one variable or the most influential observation.',
   'forest': 'Plot reported estimates and confidence intervals side by side. Select a study to check its source and see which records were excluded.',
   'paired': 'Follow each participant from baseline to week 8. Estimate the mean change with a bootstrap interval and account for incomplete pairs.',
   'donorchat': 'Check donor coverage and paired changes across visits in a public .h5ad file. Inspection requires the optional Podman runner.',
@@ -56,7 +57,7 @@
 <div class="eyebrow">Plots and statistics</div>
 <div class="section-head">
 <h2>Explore the data behind a result</h2>
-<p>Drop a public CSV or TSV into chat and describe your question. Choose a <a href="research.html#choose-a-research-skill">research skill</a>, check the inputs, run the analysis and export a vector figure. Save an interactive chart in chat to revisit it with <a href="research.html#find-a-saved-result">@result</a>.</p>
+<p>Drop a public CSV or TSV into chat and ask a question. <a href="chat-analysis.html#try-statistics-in-chat">Try a group comparison or correlation</a>, then <a href="chat-analysis.html#adjust-for-multiple-variables">adjust for other variables</a>. Review the proposed method, inspect the plot and download an illustrated report and R script. Save the chart and settings to <a href="research.html#request-a-revision-in-chat">revise the analysis</a> in the conversation.</p>
 </div>
 <p class="sample-note">All examples use synthetic data and fictional studies. Select any screenshot to enlarge it.</p>
 {{collection('Plots',6,'plot examples')}}

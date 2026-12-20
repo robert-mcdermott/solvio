@@ -116,6 +116,11 @@ SCENES = {
         "Two box plots show the distributions of week 8 fatigue by enrollment site.",
         "The boxes cover the middle half of each group. The lines inside them mark the medians. Check the number of observed scores before comparing groups.",
     ),
+    "regression": (
+        "chat-analysis",
+        "Adjusted and unadjusted CRP differences with 95% confidence intervals in a synthetic cohort.",
+        "Compare treatment arms on 21 complete rows. Inspect the robust interval and see how each adjustment changes the estimate.",
+    ),
     "fit": (
         "chat-analysis",
         "A fitted line through 13 paired fatigue scores and the corresponding residuals below.",
@@ -299,6 +304,7 @@ def sources():
                 "--",
                 "solvio",
                 "deploy/analysis",
+                "docs/examples/synthetic-*.csv",
                 "LICENSE",
                 "manage.py",
                 "frontend/src",
@@ -323,7 +329,14 @@ def sources():
                 ("frontend/", "solvio/templates/", "solvio/examples/differentialabundance/")
             )
             or name.endswith(".py")
-            or name in ("LICENSE", "deploy/analysis/uv.lock", "solvio/nfcore.json")
+            or name.startswith("docs/examples/synthetic-")
+            or name
+            in (
+                "LICENSE",
+                "deploy/analysis/uv.lock",
+                "solvio/nfcore.json",
+                "solvio/chromosome_lengths.json",
+            )
         )
     ]
 
@@ -368,6 +381,7 @@ def check_table_manifest(page):
             page.get_by_role("button", name="Try sample data").click()
         else:
             page.get_by_label("Choose file", exact=True).set_input_files(followup_table())
+            page.get_by_text("All analysis methods and replay options", exact=True).click()
         with page.expect_file_chooser() as upload:
             button("Reuse workflow").click()
         upload.value.set_files(
@@ -426,7 +440,8 @@ def compare_workflow_runs(page, button, start):
     button("Save version").click()
     button("Save version 2").click()
     page.get_by_text("Saved · " + title + " · v2", exact=False).wait_for()
-    button("Back to project").click()
+    button("Oncology outcomes").click()
+    button("Artifacts").click()
     page.get_by_role("button", name=title + " v2").click()
     page.get_by_role("combobox", name="Compare with").select_option(index=1)
     page.get_by_text("Different files", exact=False).wait_for()
@@ -638,7 +653,7 @@ def scene(page, name):
         log = download.value.path().read_text()
         assert "Enrolled §1 · Analyzed §3" in log and "Missing data (no selection)" in log
         assert '"Analyzed","3"' in log and '"No passage selected","Planned endpoint"' in log
-        assert page.get_by_role("combobox", name="Extraction template").input_value() == "outcomes"
+        sample.get_by_text("Outcomes & follow-up", exact=True).wait_for()
         start(".outcome-fields")
     elif name == "studyreview":
         button("Fatigue study review").click()
@@ -818,6 +833,8 @@ def scene(page, name):
     elif name == "reviewer":
         button("Check clinic coverage").click()
         page.locator(".reviewer-detail").filter(has_text="claude-sonnet-4-6").wait_for()
+        button("Search options").click()
+        page.get_by_role("button", name="Deep research").click()
         reviewer = page.get_by_role("combobox", name="Citation reviewer")
         assert reviewer.input_value() == "default"
         reviewer.select_option("openai")
@@ -907,20 +924,39 @@ def scene(page, name):
         assert "R01XX000001" in csv and "DEMO-01" in csv and "285000" in csv and '"2025",""' in csv
         assert page.locator(".timeline:not(.funding)").count() == 0
         start(".question")
+    elif name == "regression":
+        button("Tools").click()
+        button("Data").click()
+        page.get_by_label("Choose file", exact=True).set_input_files(
+            ROOT / "docs/examples/synthetic-crp.csv"
+        )
+        field = page.get_by_label("Ask about this table")
+        field.fill("Regress CRP on treatment arm, adjusting for age and BMI.")
+        field.press("Enter")
+        page.get_by_text("21 of 24 complete rows", exact=False).wait_for()
+        button("Confirm independent rows and fit model").click()
+        page.get_by_label("Inspect fit").wait_for()
+        page.locator(".chart-choice").get_by_text("0.31903", exact=False).wait_for()
+        start(".result-card:has(.chat-figure)")
     elif name == "web":
         button("Check source types").click()
         page.get_by_role("button", name="Open PubMed source 1").wait_for()
         page.get_by_role("button", name="Open Web source 2").click()
         page.get_by_text("Unverified web snippet", exact=False).wait_for()
+        button("Search options").click()
         assert page.locator(".web-toggle").get_attribute("aria-pressed") == "false"
+        button("Search options").click()
     elif name == "sources":
+        button("Search options").click()
         toggle = page.locator(".web-toggle")
         assert toggle.get_attribute("aria-pressed") == "false"
         toggle.click()
         page.locator(".review-hint").filter(has_text="PubMed, Web search").wait_for()
+        button("Web on").click()
         toggle.click()
+        page.locator("button.mode").last.click()
         assert toggle.get_attribute("aria-pressed") == "false"
-        button("Sources").click()
+        page.get_by_title("Choose research sources").click()
         page.get_by_text("Searches send generated", exact=False).wait_for()
         choices = page.locator(".source-choices")
         choices.get_by_role("button", name="PubMed").first.click()
@@ -1299,8 +1335,7 @@ def check_expression(page):
     assert draft.input_value().startswith("Create a volcano plot")
     button("Use regular chat").click()
     button("Send message").wait_for()
-    draft.fill("/")
-    draft.press("ArrowDown")
+    draft.fill("/surv")
     draft.press("Enter")
     button("Start Kaplan–Meier survival").wait_for()
     draft.fill("/context")
@@ -1486,7 +1521,6 @@ def capture(names):
             cwd=root,
             env=env,
             check=True,
-            stdout=subprocess.DEVNULL,
         )
         process = subprocess.Popen(
             ["uv", "run", "--offline", "--no-project", "--python", sys.executable, "demo.py"],

@@ -931,3 +931,35 @@ def test_study_run_settings_require_compatible_columns_and_methods(client, messa
     settings["plan"]["y"] = "c1"
     assert post(client, attachment=record).status_code == 400
     assert not messages
+
+
+def test_regression_attachment_validates_aggregate_estimates_and_settings():
+    from solvio.access import Attachment
+
+    labels = ["Adjusted", "Unadjusted", "Adjusted · HC3", "Omit age"]
+    rows = [dict(label=k, value=1) for k in labels]
+    chart = dict(title="Adjusted linear regression", axis="Coefficient", synthetic=False, rows=rows)
+    terms = [dict(label=k, estimate=1, lower=-1, upper=2) for k in labels]
+    figure = dict(kind="regression", exposure="X", outcome="Y", n=12, intervals=terms)
+    plan = dict(outcome="c1", exposure="c2", adjust=["c3"])
+    run = dict(
+        version="solvio.chat-run.v1",
+        input="a" * 64,
+        output="b" * 64,
+        settings=dict(kind="regression", plan=plan),
+    )
+    item = dict(name="analysis.txt", text="Summary", chart=chart, figure=figure, run=run)
+    saved = Attachment.model_validate(item)
+    assert saved.figure.select(3) == ("Omit age", "X for Y · coefficient 1 (95% CI -1 to 2)")
+    for patch in [
+        dict(figure=figure | dict(pairs=[[1, 2]])),
+        dict(figure=figure | dict(intervals=[terms[0] | dict(lower=2), *terms[1:]])),
+        dict(figure=figure | dict(intervals=[*terms[:2], terms[2] | dict(estimate=0), terms[-1]])),
+        dict(chart=chart | dict(rows=[rows[0] | dict(value=0), *rows[1:]])),
+        *[
+            dict(run=run | dict(settings=dict(kind="regression", plan=plan | dict(adjust=adjust))))
+            for adjust in ([], ["c2"], ["c3", "c4"])
+        ],
+    ]:
+        with pytest.raises(ValueError):
+            Attachment.model_validate(item | patch)

@@ -1,4 +1,4 @@
-import { StudyDownloads } from './StudyDownloads'
+import { StudyDownloads, StudyText } from './StudyDownloads'
 import { proteinInterpretation } from './proteomics'
 import { FindingInvestigation, type FindingAction } from './FindingInvestigation'
 import { plotKind, plotNames } from './chartRecall'
@@ -271,9 +271,9 @@ export function ResultCard({
           Analyze another cohort
         </button>
       )}
-      <details open={preview || (result.run?.settings.kind === 'table' && !!result.run.settings.method)}>
-        <summary>Summary and values</summary>
-        <p>{text}</p>
+      <details open={preview || figure?.kind === 'regression' || (result.run?.settings.kind === 'table' && !!result.run.settings.method)}>
+        <summary>{figure?.kind === 'regression' ? 'Model results and methods' : 'Summary and values'}</summary>
+        {figure?.kind === 'regression' ? <StudyText snapshot={result} /> : <p>{text}</p>}
       </details>
       {ask && (
         <button type="button" className="subtle" onClick={() => ask()}>

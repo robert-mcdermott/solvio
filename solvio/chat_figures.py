@@ -625,6 +625,46 @@ class FollowupFigure(Data):
         return label, detail
 
 
+class RegressionInterval(Data):
+    label: Label
+    lower: Number
+    estimate: Number
+    upper: Number
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if not self.lower <= self.estimate <= self.upper:
+            raise ValueError("Invalid coefficient interval.")
+        return self
+
+
+class RegressionFigure(Data):
+    kind: Literal["regression"]
+    exposure: Label
+    outcome: Label
+    n: Annotated[int, Field(strict=True, ge=6, le=10000)]
+    intervals: list[RegressionInterval] = Field(min_length=4, max_length=8)
+
+    @model_validator(mode="after")
+    def check_models(self):
+        labels = [row.label for row in self.intervals]
+        if (
+            labels[:3] != ["Adjusted", "Unadjusted", "Adjusted · HC3"]
+            or self.intervals[0].estimate != self.intervals[2].estimate
+            or any(not label.startswith("Omit ") for label in labels[3:])
+            or len(set(labels)) != len(labels)
+        ):
+            raise ValueError("Inconsistent regression sensitivity estimates.")
+        return self
+
+    def select(self, index):
+        row = self.intervals[index]
+        return row.label, (
+            f"{self.exposure} for {self.outcome} · coefficient {row.estimate:.6g} "
+            f"(95% CI {row.lower:.6g} to {row.upper:.6g})"
+        )
+
+
 class Scatter(Data):
     kind: Literal["scatter"]
     x: Label
@@ -837,6 +877,7 @@ Figure = Annotated[
     | Forest
     | Survival
     | Scatter
+    | RegressionFigure
     | AnnDataFigure
     | CoverageFigure
     | BootstrapFigure

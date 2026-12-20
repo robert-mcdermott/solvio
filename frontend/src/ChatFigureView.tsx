@@ -1,3 +1,4 @@
+import { RegressionPlot } from './RegressionPlot'
 import { PathwayTable } from './PathwayTable'
 import { CoveragePlot } from './CoveragePlot'
 import { IntervalPlot } from './IntervalPlot'
@@ -40,6 +41,8 @@ export const ChatFigureView = memo(function ChatFigureView({
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
   )
+  if (figure.kind === 'regression')
+    return <RegressionPlot figure={figure} index={index} select={select} />
   if (figure.kind === 'coverage')
     return <CoveragePlot data={figure} index={index} select={select} />
   if (figure.kind === 'bootstrap')

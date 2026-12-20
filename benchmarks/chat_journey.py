@@ -3276,3 +3276,136 @@ def test_data_first_group_review(chat):
     page.get_by_role("button", name="Confirm independent rows and run").click()
     assert "mean difference 3.5" in download(page, "Study report HTML")
     assert not posts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_public_regression_in_chat(chat, tmp_path):
+    """Use the public MASS birthwt example for software verification only."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Rscript is required for this independent comparison")
+    source = subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+            if (!requireNamespace("MASS", quietly=TRUE)) quit(status=77)
+            d <- MASS::birthwt
+            write.csv(data.frame(birth_weight=d$bwt, smoking=ifelse(d$smoke,"yes","no"),
+                                 age=d$age, weight=d$lwt), row.names=FALSE)
+            """,
+        ],
+        capture_output=True,
+    )
+    if source.returncode == 77:
+        pytest.skip("MASS is unavailable")
+    source.check_returncode()
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/plan" in req.url else None)
+
+    def ask(q):
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill(q)
+        box.press("Enter")
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).click()
+
+    ask(
+        "Regress birth weight on smoking in my CSV, adjusting for age and weight. "
+        "Check for confounding and write the methods and results."
+    )
+    data = dict(name="input.csv", mimeType="text/csv", buffer=source.stdout)
+    page.get_by_label("Planned analysis table").set_input_files(data)
+    assert page.get_by_label("Continuous outcome").input_value() == "c1"
+    assert page.get_by_label("Primary predictor", exact=True).input_value() == "c2"
+    click("Confirm independent rows and fit model")
+    page.get_by_label("Inspect fit").select_option(label="Omit age")
+    page.locator(".chart-choice").get_by_text("Omit age").wait_for()
+    page.get_by_text("Residuals versus fitted values", exact=False).click()
+    page.get_by_label("Select complete pair").fill("25")
+    report = download(page, "Study report HTML")
+    assert "189 of 189" in report and "solvio.chat-run.v1" in report
+    assert "input.csv" not in report and "<script" not in report
+    assert "0.20757" in report and "0.10239" in report and "VIF 1.0349" in report
+    assert "Methods" in report and "Results" in report
+    svg = download(page, "Coefficient SVG")
+    assert svg.count("<circle") == 6 and "Adjusted · HC3" in svg
+    (tmp_path / "study.R").write_text(download(page, "Reproduce in R"))
+    (tmp_path / "input.csv").write_bytes(source.stdout)
+    output = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "input.csv"], cwd=tmp_path, text=True
+    )
+    assert "-476.8489" in output and "-254.864" in output
+    assert not posts and not calls
+    click("Save chart and settings")
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    assert "pairs" not in saved["figure"] and "input.csv" not in json.dumps(saved)
+    terms = saved["figure"]["intervals"]
+    # R lm, confint, HC3 via the sandwich covariance and cooks.distance
+    assert [t["estimate"] for t in terms] == pytest.approx(
+        [
+            -269.256978788,
+            -283.776733255,
+            -269.256978788,
+            -272.081151905,
+            -278.356129426,
+            -254.864220970,
+        ],
+        rel=1e-9,
+    )
+    assert [
+        terms[0]["lower"],
+        terms[0]["upper"],
+        terms[2]["lower"],
+        terms[2]["upper"],
+    ] == pytest.approx([-477.987803433, -60.5261541435, -476.848910935, -61.6650466413], rel=1e-9)
+    page.reload()
+    page.get_by_label("Inspect fit").wait_for()
+    ask("Refit without age")
+    page.get_by_label("Original table").set_input_files(data)
+    click("Verify and preview change")
+    page.get_by_text("Original result verified", exact=False).wait_for()
+    assert len(posts) == 1
+    click("Save revision to chat")
+    page.get_by_role("button", name="Reproduce analysis").nth(1).wait_for()
+    assert len(posts) == 2 and not calls
+    assert posts[1]["attachment"]["run"]["settings"]["plan"]["adjust"] == ["c4"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_data_first_regression_in_chat(chat):
+    """A named adjustment missing from the file must not silently disappear."""
+    page, posts = chat
+    page.get_by_role("button", name="Tools", exact=True).click()
+    page.get_by_role("button", name="Data", exact=True).click()
+    page.get_by_label("Choose file", exact=True).set_input_files(
+        dict(
+            name="markers.csv",
+            mimeType="text/csv",
+            buffer=(
+                b"arm,score,age\nA,9,33\nA,5,26\nA,7,48\nA,3,50\nB,4,29\nB,1,32\n"
+                b"B,5,19\nB,6,41\nB,3,NA\n"
+            ),
+        )
+    )
+    box = page.get_by_label("Ask about this table")
+    box.fill("Does arm predict score adjusting for age and BMI? Include an interactive plot.")
+    box.press("Enter")
+    page.get_by_text("I couldn’t match “bmi”", exact=False).wait_for()
+    fit = page.get_by_role("button", name="Confirm independent rows and fit model")
+    assert fit.is_disabled()
+    page.get_by_label("Use only the selected adjustments").check()
+    fit.click()
+    page.get_by_label("Inspect fit").wait_for()
+    html = download(page, "Study report HTML")
+    assert "Among 8 of 9 rows" in html and "excluded 1 row." in html
+    assert "<h2>Methods</h2>" in html and "<h2>Results</h2>" in html
+    assert "adjusting for age." in html and "BMI" not in html
+    assert not posts

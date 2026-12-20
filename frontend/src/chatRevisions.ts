@@ -14,7 +14,12 @@ import { validFilters } from './expression.ts'
 import { endTime } from './survival.ts'
 import { fitsChat } from './chatFigures.ts'
 
-export type Proposal = { settings: Settings; note: string; pathways?: boolean }
+export type Proposal = {
+  settings: Settings
+  note: string
+  pathways?: boolean
+  adjustment?: { name: string; remove: boolean }
+}
 type Request = Proposal | { error: string }
 
 // An explicit attachment wins. Never search older turns for a plausible match.
@@ -50,6 +55,8 @@ export function missingExpressionSettings(text: string) {
 
 export function exampleRevision(s: Settings) {
   switch (s.kind) {
+    case 'regression':
+      return s.plan.adjust.length > 1 ? 'Refit without the last covariate' : 'Also adjust for [column name]'
     case 'expression':
       return 'Set the log2 fold-change cutoff to ' + (s.filters.minimum === 2 ? 1 : 2)
     case 'survival':
@@ -201,6 +208,21 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
       )
     }
   }
+  if (s.kind === 'regression') {
+    const match = q.match(/^(refit without|also adjust for|refit adding) (.{1,60})$/)
+    if (match) {
+      const remove = match[1] === 'refit without'
+      const name = match[2]
+      if (remove && s.plan.adjust.length === 1)
+        return { error: 'The unadjusted fit on the same complete rows is already in the plot.' }
+      return {
+        settings: s,
+        adjustment: { name, remove },
+        note: 'Verify the original file and ' + match[1] + ' ' + name +
+          '. The complete rows can change. Check the new denominator before saving.',
+      }
+    }
+  }
   if (s.kind === 'table') {
     const p = s.plan
     if (
@@ -238,7 +260,7 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
 // Always reproduce before changing settings. The preview stays in the tab until explicit save.
 export async function previewRevision(table: Dataset, saved: Snapshot, proposal: Proposal) {
   const original = await reproduce(table, saved)
-  const s = proposal.settings
+  let s = proposal.settings
   if (original.kind !== s.kind) throw Error('Choose the original analysis type.')
   let detail = ''
   if (original.kind === 'survival' && s.kind === 'survival') {
@@ -247,13 +269,30 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
       throw Error('Choose a follow-up between 0 and ' + last + ' ' + s.plan.unit + '.')
   }
   if (original.kind === 'forest' && s.kind === 'forest') {
+    const omitted = s.omitted
     const study = original.report.studies.find(
-      (r) => s.omitted.includes(r.row) !== original.report.omitted.includes(r.row),
+      (r) => omitted.includes(r.row) !== original.report.omitted.includes(r.row),
     )
     if (!study?.values) throw Error('Choose a valid study row in the original table.')
     detail = (s.omitted.includes(study.row) ? 'Excluded' : 'Restored') + ' · ' + study.study
   }
+  if (s.kind === 'regression' && proposal.adjustment) {
+    const { name, remove } = proposal.adjustment
+    const originalKeys = s.plan.adjust
+    const candidates = table.columns.flatMap((label, i) =>
+      label.toLowerCase() === name ? ['c' + (i + 1)] : [],
+    )
+    const key = name === 'the last covariate' && remove
+      ? originalKeys.at(-1)
+      : candidates.length === 1 ? candidates[0] : undefined
+    if (!key || originalKeys.includes(key) !== remove)
+      throw Error('Choose a single column by its exact name. Check the current adjustment set.')
+    const adjust = remove ? originalKeys.filter((k) => k !== key) : [...originalKeys, key]
+    s = { ...s, plan: { ...s.plan, adjust } }
+  }
   const updated = recalculate(table, s, true)
+  if (original.kind === 'regression' && updated.kind === 'regression')
+    detail = 'Complete rows · ' + original.report.figure.n + ' → ' + updated.report.figure.n
   if (proposal.pathways) await addPathways(updated)
   else if (original.kind === 'expression' && original.figure?.pathways) {
     try {

@@ -1,10 +1,10 @@
 import { index, type Plan } from './dataPlans.ts'
+import type { RegressionPlan } from './regressionPlan.ts'
 import type { StudyMethod } from './studyAnalysis.ts'
 
 // Only validated column positions enter code. File names, labels and data never do.
 export function studyScript(plan: Plan, method: StudyMethod) {
   const cols = [index(plan.x) + 1, index(plan.y ?? '') + 1]
-  if (cols.some((n) => !Number.isInteger(n) || n < 1 || n > 100)) throw Error('Invalid columns.')
   const group = method !== 'correlation'
   const commands = group
     ? [
@@ -24,6 +24,17 @@ export function studyScript(plan: Plan, method: StudyMethod) {
         'plot(x,y,xlab=names(d)[1],ylab=names(d)[2])',
       ]
   return [
+    ...readScript(cols),
+    'x <- as.numeric(d[[1]][ok])',
+    group ? 'y <- d[[2]][ok]' : 'y <- as.numeric(d[[2]][ok])',
+    ...commands,
+    '',
+  ].join('\n')
+}
+
+function readScript(cols: number[]) {
+  if (cols.some((n) => !Number.isInteger(n) || n < 1 || n > 100)) throw Error('Invalid columns.')
+  return [
     '# Rscript study.R original.csv   (or original.tsv)',
     '# Recalculate estimates on complete rows. Graph styling and quartile conventions can differ.',
     'path <- commandArgs(trailingOnly=TRUE)[1]',
@@ -38,9 +49,39 @@ export function studyScript(plan: Plan, method: StudyMethod) {
     '})',
     'ok <- complete.cases(d)',
     'print(c(included=sum(ok), excluded=sum(!ok)))',
-    'x <- as.numeric(d[[1]][ok])',
-    group ? 'y <- d[[2]][ok]' : 'y <- as.numeric(d[[2]][ok])',
-    ...commands,
+  ]
+}
+
+export function regressionScript(plan: RegressionPlan) {
+  const cols = [plan.outcome, plan.exposure, ...plan.adjust].map((k) => index(k) + 1)
+  return [
+    ...readScript(cols),
+    '# First observed level is the reference for binary predictors.',
+    'print(names(d))',
+    'd[] <- lapply(d, function(v) {',
+    '  levels <- unique(v[!is.na(v)])',
+    '  if (length(levels) == 2) return(as.numeric(v == levels[2]))',
+    '  as.numeric(v)',
+    '})',
+    'names(d) <- c("outcome","primary",paste0("cov",seq_len(ncol(d)-2)))',
+    'd <- d[ok,,drop=FALSE]',
+    'stopifnot(all(complete.cases(d)))',
+    'fit <- lm(outcome ~ ., d)',
+    'print(summary(fit))',
+    'print(confint(fit))',
+    'print(diag(solve(cor(d[-1])))) # VIF',
+    'h <- hatvalues(fit)',
+    'cook <- cooks.distance(fit)',
+    'print(c(maxHat=max(h), maxCook=max(cook), flagged=sum(cook > 4/nrow(d))))',
+    'Q <- qr.Q(fit$qr)',
+    'W <- backsolve(qr.R(fit$qr), t(Q))',
+    'hc3 <- sqrt(sum((W[2,]*resid(fit)/(1-h))^2))',
+    'print(coef(fit)[2]+c(-1,1)*qt(.975,df.residual(fit))*hc3)',
+    'effect <- function(m) c(estimate=unname(coef(m)[2]),confint(m)[2,])',
+    'print(effect(lm(outcome ~ primary, d)))',
+    'for (i in 3:ncol(d)) print(effect(lm(outcome ~ ., d[-i])))',
+    'print(effect(lm(outcome ~ ., d[-which.max(cook),,drop=FALSE])))',
+    'plot(fit, which=c(1,2,4))',
     '',
   ].join('\n')
 }

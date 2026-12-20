@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for [guided comparisons and reports](#compare-measurements-in-chat), five descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. Once the table opens, you can [choose columns manually or replay a saved analysis](analysis.md) in the same thread. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
+**Preview.** Use [data chat](#1-ask-about-a-table) for [adjusted regression](#adjust-for-multiple-variables), [guided comparisons and reports](#compare-measurements-in-chat), five descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. Once the table opens, you can [choose columns manually or replay a saved analysis](analysis.md) in the same thread. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
 
 For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This opt-in pilot sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
 
@@ -30,6 +30,19 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 “Split this by cohort and use the same axes” creates a second version. The researcher can compare the two plots, inspect what changed and restore either one. A caption or palette edit should render immediately without another model call or statistical run. A changed cohort definition creates a new calculation with new denominators.
 
+## Try statistics in chat
+
+Start with a synthetic file below. On GitHub, open the CSV and choose **Download raw file**. Drop the file into chat and type a question in **Ask about this table**. Check the proposed columns before running the calculation. Each row in these examples represents a different fictional participant or monitoring station.
+
+| Download | Ask Solvio | Check the result |
+| --- | --- | --- |
+| [Treatment arms and CRP](examples/synthetic-crp.csv) | Does CRP differ by treatment arm? Include a plot and a reproducible report. | Choose **Confirm independent rows and run**. Of 24 participants, 23 have a measurement. The mean is 3.3 mg/L in A and 3.9 mg/L in B. The box plots show the distributions. |
+| [Air quality](examples/synthetic-air-quality.csv) | Is ozone concentration associated with temperature? | Choose **Run analysis**. Of 16 stations, 14 have both measurements. Pearson r is about 0.909 and Spearman ρ is about 0.921. Select a point to inspect ozone in parts per billion and temperature in °C. |
+| [Air quality](examples/synthetic-air-quality.csv) | Analyze my dataset and prepare a report. | This file has exactly two numeric measurements. Check that Solvio proposes a scatter plot and correlations. For a wider table, name the outcome and comparison you want. |
+| [Treatment arms and CRP](examples/synthetic-crp.csv) | Regress CRP on treatment arm, adjusting for age and BMI. | Review the reference arm and select **Confirm independent rows and fit model**. See [why the sample size changes](#adjust-for-multiple-variables). |
+
+Choose **Study report HTML** to keep a standalone report with a static figure. **Reproduce in R** downloads a script to run against the original file. The scatter plot and adjusted model also offer **Scatter SVG** and **Coefficient SVG**, respectively. To continue in the same conversation, [save the chart and settings](research.md#bring-a-result-to-chat) before closing the analysis. Keep the original CSV for replay.
+
 ## Compare measurements in chat
 
 Ask “Does CRP differ by arm in my CSV? Include a plot and a reproducible report.” Choose the table when prompted. You can also drop a public CSV or TSV into the conversation first and ask the question below the table. For an association, try “Is CRP associated with age?” Use the column names in your file.
@@ -45,6 +58,24 @@ These are single, unadjusted comparisons. Do not use them for subset-specific, p
 **Study report HTML** includes the figure, estimates, limitations, settings and, when available, SHA-256 fingerprints. **Reproduce in R** downloads a base R script. Run `Rscript --vanilla study.R original.csv` with your original CSV or TSV. The script recalculates the estimates. Figure styling and quartile conventions may differ.
 
 Choose **Save chart and settings** to keep the interactive result and enable **Reproduce analysis** after reloading the chat. The original file stays in the browser. Grouped plots store labels and aggregates. Scatter plots store the individual plotted pairs, up to 3,000 pairs within the chart size limit. Review the disclosure before saving. Keep the unchanged original file for verification.
+
+## Adjust for multiple variables
+
+In the [synthetic CRP example](examples/synthetic-crp.csv), age is in years and body mass index (BMI) is in kg/m². Three different participants lack CRP, age or BMI. The model uses 21 complete rows. On those same rows the mean difference between arms B and A is 0.593 mg/L before adjustment and 0.319 mg/L after adjustment. The adjusted 95% interval runs from −0.206 to 0.844 mg/L and includes zero.
+
+Select **Omit Age** in the plot. This sensitivity check keeps all 21 complete rows. After saving the chart and settings, ask “Refit without age” in chat. The new fit uses 22 rows because the participant missing age can now contribute. Check the sample size whenever you compare models.
+
+Ask “Regress birth weight on smoking in my CSV, adjusting for age and weight. Check for confounding and write the methods and results.” Use column names from your table. You can also drop a public CSV or TSV into chat first and type the question below it.
+
+1. Check the proposed continuous outcome, primary predictor and one to four adjustment variables. Use your study design to decide what belongs in the model. Solvio matches column names locally and flags unmatched terms in a named adjustment list. Check every selection, especially for ambiguous names and numeric categories.
+2. Review the complete row count and contrast direction. Numeric predictors with more than two values enter linearly. A two-level predictor uses the first observed label as the reference, even when the labels are numbers. Choose **Confirm independent rows and fit model** only if the rows represent independent observations. Some repeated identifiers and singular models are detected automatically.
+3. Inspect the coefficient plot. Select **Unadjusted** and compare it with **Adjusted**. Both use the same complete rows across all selected columns. Blanks, NA, N/A and NULL count as missing. The estimate change describes sensitivity to adjustment. Establishing whether a variable confounds the association requires subject knowledge and assumptions about the study design.
+4. Check the approximate [HC3 robust interval](https://www.statsmodels.org/stable/generated/statsmodels.regression.linear_model.OLSResults.HC3_se.html), then inspect the effects of omitting each adjustment variable and the observation with the largest Cook’s distance. The primary fit retains all complete rows. An unstable deletion fit is flagged. Review variance inflation factors, [leverage and influence](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/influence.measures.html) and **Residuals versus fitted values** for problems that warrant a different model.
+5. Download **Study report HTML**, **Coefficient SVG** or **Reproduce in R**. The results and methods drafts use the calculated estimates. Add study design, units, rationale for adjustment and any design-specific limitations before using the text. Run `Rscript --vanilla study.R original.csv` with the unchanged CSV or TSV for an independent calculation.
+
+**Save chart and settings** keeps the aggregate estimates, column and category labels, diagnostics, settings and fingerprints in chat. The original table, fitted values and individual residuals stay in the browser. Review labels before saving. Try “Refit without age” or “Also adjust for BMI” using an exact column name. Verify the original table and check the new sample size before saving a revision. A refit recomputes eligibility, so its denominator can differ from the fixed-sample sensitivity plot.
+
+This analysis fits an additive linear model with an intercept. It requires at least five complete rows plus one per adjustment variable. This computational minimum gives no assurance of adequate power or reliable inference. Binary outcomes, interactions, repeated measures, complex surveys and causal effects need different analyses.
 
 ## 1. Ask about a table
 
@@ -188,7 +219,7 @@ For a colleague who has their own copy of a table, you can share a small JSON fi
 
 1. In chat, choose **Tools → Data → Try sample data → Build workflow**. Check the three steps, approve them and choose **Run 3 steps**.
 2. Expand **Reuse this workflow · Run manifest** below the summaries. Review the counts and choose **Download workflow manifest**. Keep the original CSV or TSV separately.
-3. Open a table in chat. For the example, choose **Tools → Data → Try sample data** again. Select **Reuse workflow** and choose the JSON file. **Replay analysis** accepts a different format for individual analyses.
+3. Open a table in chat. For the example, choose **Tools → Data → Try sample data** again. For a file you supplied, expand **All analysis methods and replay options**. Select **Reuse workflow** and choose the JSON file. **Replay analysis** accepts a different format for individual analyses.
 4. Select **Review mapped steps**. Check each measurement, unit, missing-value rule and denominator. Approve the steps to calculate in the browser. Saving a chart or summary to chat remains a separate choice.
 
 **Same table.** Solvio locks the column mapping, recalculates every step and checks each report against its fingerprint. With the example, both week 8 summaries use 14 of 16 rows, while the scatter plot has 13 complete pairs. A mismatch stops the comparison and identifies the step. Successful verification confirms the calculations agree with the file. It cannot establish whether the study design or interpretation is sound.

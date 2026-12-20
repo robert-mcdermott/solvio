@@ -136,6 +136,24 @@ class Table(Settings):
         return self
 
 
+class RegressionPlan(Settings):
+    outcome: ColumnId
+    exposure: ColumnId
+    adjust: list[ColumnId] = Field(min_length=1, max_length=4)
+
+    @model_validator(mode="after")
+    def check_columns(self):
+        keys = [self.outcome, self.exposure, *self.adjust]
+        if len(set(keys)) != len(keys):
+            raise ValueError("The regression needs distinct variables.")
+        return self
+
+
+class Regression(Settings):
+    kind: Literal["regression"]
+    plan: RegressionPlan
+
+
 class WorkflowPlan(Settings):
     steps: list[TablePlan] = Field(min_length=2, max_length=4)
     focus: int = Field(ge=0, le=3)
@@ -240,5 +258,6 @@ class AnalysisRecord(Settings):
     input: Digest
     output: Digest
     settings: Annotated[
-        Expression | Survival | Forest | Table | Workflow | Cohort, Field(discriminator="kind")
+        Expression | Survival | Forest | Table | Workflow | Cohort | Regression,
+        Field(discriminator="kind"),
     ]

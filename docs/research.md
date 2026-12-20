@@ -4,6 +4,22 @@ How did fatigue change between enrollment and week 8? Prepare a figure and a sho
 
 The example records are fictional. The calculations run in your browser without an account, model or public search on a default local installation.
 
+## Choose a starting point
+
+Use the same chat for the question, analysis and follow-up. These guides describe the inputs and any approvals needed for each task. Use only public, non-sensitive data.
+
+| Research question | Start here |
+| --- | --- |
+| Do two groups differ, and does adjustment change the estimate? | [Download sample tables](chat-analysis.md#try-statistics-in-chat), run a comparison and [check model sensitivity](chat-analysis.md#adjust-for-multiple-variables). |
+| Which observations are missing at follow-up? | Review [baseline characteristics and visit coverage](chat-analysis.md#compare-baseline-characteristics-and-visit-coverage) or [paired measurements](chat-analysis.md#paired-measurements). |
+| How do outcomes vary over time? | For time to an event, [estimate survival](#estimate-survival-over-time) and [compare cohorts](#compare-survival-across-cohorts). For repeated scores, see [longitudinal workflows](hpc-testing.md#compare-longitudinal-cohorts). |
+| Do assay results agree across studies? | Check [protein abundance](#compare-protein-abundance), [GWAS summary statistics](#compare-two-gwas-studies) or [expression pathways across cohorts](#compare-pathways-and-cohorts-in-one-investigation). |
+| What could explain conflicting results? | [Compare an uploaded result with papers](#compare-an-uploaded-result-with-published-evidence), [inspect study estimates](search.md#compare-retained-studies-in-chat) and [check for corrections](search.md#check-a-publication-correction). |
+| How do I review a large body of evidence? | [Screen abstracts](search.md#screen-titles-and-abstracts), [compare independent reviews](search.md#independent-screening-in-a-lab-project) and [synthesize inclusions](search.md#synthesize-final-inclusions). |
+| Which trials or awards match my question? | Check the scope of a [trial inventory](search.md#clinical-trial-inventories) or [funding search](search.md#research-funding) before interpreting a count. |
+| Can I run a workflow again? | [Reuse a table workflow](chat-analysis.md#reuse-a-workflow-across-tables) or check [project pipeline requirements](hpc-testing.md#propose-a-run-in-project-chat) for a configured runner. |
+| How do I share the findings? | [Prepare a report from saved analyses](#prepare-a-report-in-chat), [export an investigation](search.md#investigation-report) or [share a project chat](search.md#shared-project-chats). |
+
 ## Plan a task in chat
 
 Type the question or drop a public, non-sensitive file into chat. Solvio chooses tools for each message. You can ask for papers, a figure or a comparison with published evidence in the same thread. **Search options** defaults to **Auto**. Use it to restrict sources, review searches or turn public lookup off. General web search starts off.
@@ -26,6 +42,8 @@ A proposed method is a draft. Edit the goal to clarify it or try another approac
 **Prepare searches for review** creates a research turn. Standard search planning can use prior questions in this chat. Inspect the queries before approving any public lookup. Decline if the proposed scope is wrong. The planner cannot launch pipelines or execute arbitrary code.
 
 ### Start with a table in chat
+
+[Try four statistical questions with downloadable CSV files](chat-analysis.md#try-statistics-in-chat). Compare treatment arms, explore the relationship between ozone and temperature, or check how a difference changes after adjusting for age and body mass index. Each example includes expected results so you can check your analysis.
 
 Drop a CSV or TSV into chat. Solvio checks column names, types, missing cells and repeated participant IDs in the browser. Use public, non-sensitive data. These checks can miss identifiers or misunderstand codes. Check the study design, units and missing-value rule before running anything. In particular, check whether “NA” is a category in your table.
 
@@ -125,6 +143,7 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 | Bootstrap interval | Measurement, unit, estimate, interval, counts, seed, missing rule and calculation engine | Select **Sample and method** and ask “How could these exclusions affect the estimate?” |
 | Grouped box plot | Measurement and group labels, counts, missing rule, quartiles and ranges. Small groups can reveal individual values. | Ask “Make a box plot of cholesterol by arm from my CSV.” Save the figure, select an arm and ask “How does missingness affect this comparison?” |
 | Correlation scatter | Both coordinates of every complete pair and the axis labels | Click a point or move the slider. Ask “What is the change between these two measurements? Can we tell whether this point drives the correlation?” |
+| [Adjusted linear regression](chat-analysis.md#adjust-for-multiple-variables) | Coefficient estimates and intervals, variable labels, coding, missing counts and diagnostics. Individual residuals and fitted values stay in the browser. | Select **Adjusted · HC3** and ask “How does the robust interval compare with the conventional interval?” |
 
 Saved interactive charts have a 200 KiB plotting data limit. Large [volcano plots](#explore-differential-expression) use a compact overview. Other limits include 1,200 follow-up steps, 100 studies, 81 AnnData groups or 3,000 pairs. Larger charts keep the summary option. Summary bars in older chats and other supported Data Chat analyses also offer selection by label. Summaries cover descriptive statistics, group comparisons, line fits, bootstrap estimates and survival comparisons. Use the download controls in each analysis to keep full results.
 
@@ -147,7 +166,7 @@ Try changing the fold-change cutoff in the synthetic breast cancer example. Star
 3. Choose **Open full analysis**. Change the minimum absolute log₂ fold change from 1 to 2, apply the cutoffs and review how many genes pass. This changes the display threshold while keeping the original statistical tests.
 4. Check **Save settings for replay** and save the result in chat again. The new result links to the previous one in the same chat and project when the input and analysis type match. Open **Compare summaries** to read them side by side.
 
-Replay supports differential expression, forest plots, survival estimates and comparisons, numeric summaries, counts, group comparisons and correlations. It requires HTTPS or localhost and a result saved with settings. Older results remain readable. Keep your original file and exports for long-term use.
+Replay supports differential expression, forest plots, survival estimates and comparisons, numeric summaries, counts, group comparisons, correlations and adjusted linear regression. It requires HTTPS or localhost and a result saved with settings. Older results remain readable. Keep your original file and exports for long-term use.
 
 The chat stores column positions, method settings, selections and SHA-256 fingerprints of the input bytes and the settings with the calculation report. Settings can contain sensitive labels, endpoint names and event codes. Review them before saving. Recalculation runs in the browser without an upload or a model call. Model follow-ups omit the replay record.
 
@@ -169,6 +188,7 @@ In **Auto**, Solvio can use the last saved result or the result referenced by th
 | Kaplan–Meier | Show survival at 6 months | Use the original time unit and check the risk set at that time. |
 | Forest plot | Exclude study row 2 | Count from the first data row in the original file. Confirm the study label and justify exclusions. Use “Restore study row 2” to undo this choice. |
 | Correlation | Swap the axes | Units move with the variables. Correlations use the same pairs. |
+| Adjusted linear regression | Refit without age | Check the new complete row count. To add a variable, try “Also adjust for age” using the original column name. |
 | [Table workflow](chat-analysis.md#plan-a-table-workflow) | Show step 2 | Verify the chart switches to the second calculation. All step summaries remain in the revision. |
 | Table summary | Use blank-only missing values | Text such as NA will remain in the data and can invalidate a numeric column. Use “Use common missing values” to also exclude NA, N/A and null. |
 

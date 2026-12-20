@@ -8,11 +8,13 @@ Solvio is an open-source, self-hosted AI assistant for biomedical research. Sear
 
 **Try the figure.** How did fatigue change by week 8? Choose **Tools → Data → Try sample data → Review paired change**. Inspect the Python, select **Review browser run** and approve it. Follow a participant across both panels and check which three rows lack a complete pair. The [oncology tutorial](docs/research.md) runs in your browser with synthetic data and needs no model or account.
 
+**Try statistics in chat.** [Download a synthetic table and follow the worked examples](docs/chat-analysis.md#try-statistics-in-chat). Ask “Does CRP differ by treatment arm?” or “Is ozone concentration associated with temperature?” Review the comparison, inspect the plot and download an illustrated report and R script. For [adjusted regression](docs/chat-analysis.md#adjust-for-multiple-variables), save the chart and settings and ask “Refit without age.”
+
 **Explore other studies.** In a local project chat, type `/workflow` to [compare lesion diameters, analyze lung function or track lymphocyte counts](docs/hpc-testing.md#try-three-synthetic-studies). Check the synthetic data, review the visit mapping and [replay the estimate](docs/hpc-testing.md#replay-a-project-measurement) from the saved methods and input.
 
 **Local research preview.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
 
-Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See [what shipped in alpha.3](docs/roadmap.md#released-in-alpha3).
+Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See [what shipped in alpha.4](docs/roadmap.md#released-in-alpha4) and [what has changed since](docs/roadmap.md#in-development-after-alpha4).
 
 Start with [installation and configuration](docs/system.md) or [your first analysis](docs/research.md). The [website guide](website/README.md) covers building the searchable documentation, refreshing desktop screenshots and publishing to GitHub Pages.
 

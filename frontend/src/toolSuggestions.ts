@@ -1,3 +1,4 @@
+import { regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import { requestsPathways, wantsExpression } from './expressionIntent.ts'
 import { bootstrapRequest } from './bootstrapRequest.ts'
@@ -26,6 +27,17 @@ const excludesTools = (q: string) =>
 // Advisory only. Keystrokes never trigger inference, uploads, or lookups.
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
+  if (
+    regressionRequest(q) && !excludesTools(q) &&
+    /\b(?:csv|tsv|spreadsheet|(?:my|our|this|attached|uploaded) (?:[\w-]+ ){0,4}(?:table|data|cohort|dataset|file))\b/i.test(q) &&
+    !/^(?:explain|define|teach|how (?:do|can|should) (?:i|we))\b/i.test(q)
+  )
+    return {
+      kind: 'table',
+      id: 'plan_browser',
+      name: 'Adjusted regression and sensitivity analysis',
+      requires: 'An independent sample, a continuous outcome and numeric or two-level predictors',
+    }
   if (
     !q ||
     q.startsWith('/') ||

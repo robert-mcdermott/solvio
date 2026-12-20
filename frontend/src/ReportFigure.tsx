@@ -1,3 +1,4 @@
+import { RegressionPlot } from './RegressionPlot'
 import { PathwayPlot } from './PathwayPlot'
 import { CoveragePlot } from './CoveragePlot'
 import { IntervalPlot } from './IntervalPlot'
@@ -54,6 +55,8 @@ function Estimates({ axis, rows }: { axis: string; rows: Row[] }) {
 
 export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; synthetic: boolean }) {
   switch (f.kind) {
+    case 'regression':
+      return <RegressionPlot figure={f} />
     case 'coverage':
       return <CoveragePlot data={f} />
     case 'bootstrap':

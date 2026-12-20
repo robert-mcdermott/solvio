@@ -58,6 +58,9 @@ FEATURES = {
         "Differential expression volcano plot", "explore-differential-expression", "Plots"
     ),
     "survival": Feature("Kaplan–Meier curves", "estimate-survival-over-time", "Plots"),
+    "regression": Feature(
+        "Adjusted estimates and sensitivity", "adjust-for-multiple-variables", "Plots"
+    ),
     "forest": Feature("Forest plot of study estimates", "compare-reported-estimates", "Plots"),
     "paired": Feature("Paired fatigue scores", "measure-within-person-change", "Plots"),
     "donorchat": Feature("AnnData donor comparisons", "discuss-an-anndata-result", "Plots"),
@@ -129,6 +132,8 @@ MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 
 EXAMPLES = (
+    "synthetic-crp.csv",
+    "synthetic-air-quality.csv",
     "synthetic-visits.csv",
     "synthetic-imaging.csv",
     "synthetic-spirometry.csv",

@@ -7,6 +7,7 @@ import type { Snapshot } from './resultSummary.ts'
 
 export function plotKind(source: Snapshot) {
   if (source.figure) return source.figure.kind
+  if (source.run?.settings.kind === 'regression') return 'regression'
   if (source.run?.settings.kind === 'table' && source.run.settings.method)
     return source.run.settings.method === 'correlation' ? 'scatter' : 'grouped'
   if (source.chart.title === 'Cohort review' && source.run?.settings.kind === 'cohort')
@@ -39,6 +40,7 @@ export function plotKind(source: Snapshot) {
 }
 
 export const plotNames = {
+  regression: 'regression sensitivity plot',
   cohort: 'cohort review',
   anndata: 'AnnData chart',
   association: 'Manhattan and Q–Q plots',
@@ -92,6 +94,7 @@ export function plotRequest(text: string) {
     )
   )
     return 'anndata'
+  if (/^(?:regression|coefficient|sensitivity|regression sensitivity) (?:plot|chart|figure)$/.test(noun)) return 'regression'
   if (/^forest[ -]?plot$/.test(noun)) return 'forest'
   if (/^group(?:ed)? box[ -]?plot$/.test(noun)) return 'grouped'
   if (/^box[ -]?plot$/.test(noun)) return 'box'

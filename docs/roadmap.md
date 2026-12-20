@@ -31,6 +31,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 **In progress.** Start in the chat composer. Send a question to retrieve evidence or open a calculation plan. Choose [Tools → Plan a task](research.md#plan-a-task-in-chat) in any chat mode for model-assisted routing.
 
+- [x] [Fit adjusted linear models in chat](chat-analysis.md#adjust-for-multiple-variables). Review a continuous outcome, primary predictor and up to four adjustments. Compare estimates on common rows, inspect residuals, variance inflation, robust intervals and influence, then export results, methods, SVG and an R script. Verify the original table to revise the model in chat. Browser checks compare the estimates with R on 189 public observations.
 - [x] [Compare researcher-provided measurements in chat](chat-analysis.md#compare-measurements-in-chat). Match a question to columns, check complete rows and study design, calculate a Welch mean difference or descriptive correlations, and export an illustrated report with R code. Browser checks cover both upload orders, saved replay and the public airquality table. Independent review of method selection remains open.
 - [x] Open local review for explicit two-column scatter and grouped box plot requests when the table headers match. Researchers can still request model review. Chromium checks cover local rendering and reopening a saved scatter plot.
 - [x] Preserve grouped box plots in the transcript and analysis reports with group labels, summary statistics and optional replay settings. Chromium verifies reopening and group selection. Small groups and extremes can reveal individual values.
@@ -336,6 +337,8 @@ Repeat these checks on the revision selected for release.
 | Before institutional use | [Deployment and scientific review](product.md#release-waves-and-exit-criteria), including live identity and provider checks, isolation, auditing, recovery drills and accessibility. | Complete a prospective public-data pilot with independent scientific and operational review. |
 
 ## How progress is tracked
+
+Document each new researcher workflow in the linked user guide alongside the implementation. Include a question a researcher can try, the input format, what requires confirmation, how to check the result, what leaves the browser and how to save or reproduce the work. For calculations, include a public or synthetic example with expected values where practical. Update the [website examples](../website/README.md#refresh-screenshots) when the interface changes.
 
 Update this page with each feature wave. Plan a prerelease when a researcher can complete a new workflow end to end and the release checks pass. Move completed work to **Done on main** with a link to the user guide. At publication, link the GitHub release, reset the checklist for the next candidate and update the comparison link. [Product design](product.md#capabilities-and-verification) holds the detailed scope and verification criteria.
 

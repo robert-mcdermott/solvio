@@ -27,9 +27,12 @@ The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides re
 ```sh
 uv run --locked --group website website/capture.py evidence
 uv run --locked --group website website/capture.py paired fit groups
+uv run --locked --group website website/capture.py regression
 uv run --locked --group website website/capture.py --readme
 uv run --locked --group website website/build.py
 ```
+
+The regression scene uses the same [synthetic CRP file](../docs/examples/synthetic-crp.csv) as the [statistics walkthrough](../docs/chat-analysis.md#try-statistics-in-chat). The capture checks the complete row count and adjusted estimate. To offer a new example for download, put it in `docs/examples/`, register its filename in `EXAMPLES` in `build.py` and link it from the guide.
 
 Use `--readme` alone to render the paired fatigue analysis and copy the desktop capture to `docs/images/solvio.png`. Omit scene names and flags to refresh all website captures. The cache at `output/website-captures/` records the source fingerprint, destination page and image digest for each scene. A normal build regenerates stale or missing scenes. The check command reports them without changing the cache.
 

@@ -130,7 +130,7 @@ export function studyColumns(
   return { outcomes, partners, plan }
 }
 
-function independentRisk(table: Dataset, cols: Profile) {
+export function independentRisk(table: Dataset, cols: Profile) {
   for (const c of cols) {
     const label = c.name.replace(/[ _-]/g, '')
     if (/^(?:visit|visitnumber|timepoint|pairid|familyid|clusterid|householdid)$/i.test(label))
@@ -146,6 +146,17 @@ function independentRisk(table: Dataset, cols: Profile) {
   return ''
 }
 
+export function critical95(df: number) {
+  let lo = 0,
+    hi = 16 // df >= 1, so the 97.5th percentile is at most 12.707
+  for (let i = 0; i < 55; i++) {
+    const mid = (lo + hi) / 2
+    if (twoSidedT(mid, df) > 0.05) lo = mid
+    else hi = mid
+  }
+  return hi
+}
+
 function contrast(r: GroupReport) {
   const [reference, target] = r.groups.filter((g) => g.value !== null)
   if (!reference?.statistics?.sampleSD || !target?.statistics?.sampleSD)
@@ -157,13 +168,7 @@ function contrast(r: GroupReport) {
     1 / ((a / (a + b)) ** 2 / (reference.observed - 1) + (b / (a + b)) ** 2 / (target.observed - 1))
   const difference = target.statistics.mean - reference.statistics.mean
   const t = difference / se
-  let lo = 0,
-    hi = 16 // df >= 1, so the 97.5th percentile is at most 12.707
-  for (let i = 0; i < 55; i++) {
-    const mid = (lo + hi) / 2
-    if (twoSidedT(mid, df) > 0.05) lo = mid
-    else hi = mid
-  }
+  const hi = critical95(df)
   return {
     difference,
     se,

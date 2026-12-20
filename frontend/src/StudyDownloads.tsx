@@ -3,14 +3,42 @@ import { download } from './api'
 import { makeRecord, type RunSource } from './chatReplay'
 import type { Snapshot } from './resultSummary'
 import { ReportFigure } from './ReportFigure'
-import { studyScript } from './studyScript'
+import { regressionScript, studyScript } from './studyScript'
+
+export function StudyText({ snapshot, article = false }: { snapshot: Snapshot; article?: boolean }) {
+  const { text, chart, figure } = snapshot
+  if (figure?.kind !== 'regression') return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
+  const lines = text.split('\n')
+  const tail = lines.length - chart.rows.length - 1
+  if (lines[tail] !== chart.axis || lines[1] !== 'Results') return <p>{text}</p>
+  const Heading = article ? 'h2' : 'h4'
+  return (
+    <>
+      {article && chart.synthetic && <strong>Synthetic example</strong>}
+      {lines
+        .slice(1, tail)
+        .map((line, i) =>
+          ['Results', 'Sensitivity', 'Diagnostics', 'Methods'].includes(line) ? (
+            <Heading key={i}>{line}</Heading>
+          ) : (
+            <p key={i}>{line}</p>
+          ),
+        )}
+    </>
+  )
+}
 
 export function StudyDownloads({ snapshot, source }: { snapshot: Snapshot; source?: RunSource }) {
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
-  if (settings?.kind !== 'table' || !settings.method) return null
-  const script = studyScript(settings.plan, settings.method)
+  const script =
+    settings?.kind === 'regression'
+      ? regressionScript(settings.plan)
+      : settings?.kind === 'table' && settings.method
+        ? studyScript(settings.plan, settings.method)
+        : undefined
+  if (!script) return null
   async function save(svg = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
@@ -36,7 +64,7 @@ export function StudyDownloads({ snapshot, source }: { snapshot: Snapshot; sourc
           <body>
             <small>SOLVIO · BROWSER ANALYSIS</small>
             <h1>{chart.title}</h1>
-            <p style={{ whiteSpace: 'pre-line' }}>{snapshot.text}</p>
+            <StudyText snapshot={snapshot} article />
             {figure && <ReportFigure figure={figure} synthetic={chart.synthetic} />}
             <h2>Reproduce the analysis</h2>
             <p>
@@ -58,9 +86,9 @@ export function StudyDownloads({ snapshot, source }: { snapshot: Snapshot; sourc
       <button type="button" className="subtle" onClick={() => save()}>
         Study report HTML
       </button>
-      {figure?.kind === 'scatter' && (
+      {(figure?.kind === 'scatter' || figure?.kind === 'regression') && (
         <button type="button" className="subtle" onClick={() => save(true)}>
-          Scatter SVG
+          {figure.kind === 'regression' ? 'Coefficient SVG' : 'Scatter SVG'}
         </button>
       )}
       <button type="button" className="subtle" onClick={() => download('study.R', script)}>

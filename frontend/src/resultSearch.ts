@@ -56,6 +56,8 @@ export function resultDescription({ source, kind }: SavedResult) {
       return 'Grouped box plot · ' + f.measure + ' by ' + f.groupBy
     case 'followup':
       return 'Follow-up box plot · ' + f.baseline + ' by availability of ' + f.followup
+    case 'regression':
+      return 'Adjusted regression · ' + f.outcome + ' on ' + f.exposure
     case 'scatter':
       return 'Scatter plot · ' + f.pairs.length + ' pairs · ' + f.x + ' vs ' + f.y
   }
@@ -88,6 +90,8 @@ function pointLabels({ figure: f, chart }: Snapshot) {
       return f.groups.map((g) => g.value ?? 'Missing label')
     case 'followup':
       return followupLabels
+    case 'regression':
+      return f.intervals.map((i) => i.label)
     case 'scatter':
       return f.pairs.map((_, i) => 'Point ' + (i + 1))
   }

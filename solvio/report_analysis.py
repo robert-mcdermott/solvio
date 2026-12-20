@@ -117,6 +117,8 @@ def calculations(item):
         ]
     if f.kind == "bootstrap":
         return [" · ".join(f.select(i)) for i in range(3 if f.pairMissing else 2)]
+    if f.kind == "regression":
+        return [" · ".join(f.select(i)) for i in range(len(f.intervals))]
     if f.kind == "scatter":
         pearson, spearman = verified_coefficients(f.pairs, (row.value for row in item.chart.rows))
         return [
@@ -346,6 +348,7 @@ def standalone(raw, escape):
         "grouped": "Boxes show the middle 50% of observed values. Whiskers span the minimum to maximum. Check the saved summary for any separate test of means.",
         "followup": "Baseline measurements are grouped by whether follow-up was recorded. This cannot identify the cause of missingness.",
         "anndata": "The report uses saved aggregate values. Check the aggregation unit before treating groups as independent observations.",
+        "regression": "Ordinary least squares with a continuous outcome. Each interval concerns the same primary predictor. Review complete-case counts, adjustment choices and influence before interpreting these associations.",
         "scatter": "Pearson correlation and Spearman rank correlation on complete pairs. Associations are unadjusted.",
         "proteomics": "Two-sided Welch tests compare observed normalized log₂ intensities in B versus A. "
         "Benjamini–Hochberg adjustment covers all tested proteins. Missing values were not imputed.",

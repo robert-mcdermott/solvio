@@ -201,6 +201,29 @@ class Attachment(BaseModel):
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
         f = self.figure
+        if f and f.kind == "regression":
+            if (
+                not self.chart
+                or len(self.chart.rows) != len(f.intervals)
+                or any(
+                    row.label != term.label or row.value != term.estimate
+                    for row, term in zip(self.chart.rows, f.intervals, strict=True)
+                )
+                or (
+                    self.run
+                    and (
+                        self.run.settings.kind != "regression"
+                        or f.n < len(self.run.settings.plan.adjust) + 5
+                        or len(f.intervals)
+                        != 3
+                        + len(self.run.settings.plan.adjust)
+                        + int(f.intervals[-1].label == "Omit highest Cook’s D")
+                    )
+                )
+            ):
+                raise ValueError("Regression estimates differ from the saved summary.")
+        if self.run and self.run.settings.kind == "regression" and f and f.kind != "regression":
+            raise ValueError("Expected a regression figure.")
         if f and f.kind == "coverage":
             chart = self.chart
             if (

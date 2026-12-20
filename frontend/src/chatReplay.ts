@@ -1,3 +1,5 @@
+import { runRegression } from './regression.ts'
+import type { RegressionPlan } from './regressionPlan.ts'
 import { runStudy, type StudyMethod } from './studyAnalysis.ts'
 import { expressionPathways, installedPathways } from './expressionPathways.ts'
 import { cohortReview, cohortSummary, isCohortExample, type CohortPlan } from './cohort.ts'
@@ -30,6 +32,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
+  | { kind: 'regression'; plan: RegressionPlan }
   | { kind: 'cohort'; plan: CohortPlan }
   | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[]; rowCoverage?: boolean }
   | { kind: 'table'; plan: TablePlan; method?: StudyMethod }
@@ -79,6 +82,10 @@ export async function makeRecord({ input, settings, report }: RunSource): Promis
 export function recalculate(table: Dataset, settings: Settings, interactive: boolean) {
   const kind = settings.kind
   switch (kind) {
+    case 'regression': {
+      const { report, snapshot, figure } = runRegression(table, settings.plan)
+      return { kind, plan: settings.plan, report, snapshot, figure: interactive ? figure : undefined }
+    }
     case 'cohort': {
       const report = cohortReview(table, settings.plan)
       return {
@@ -272,6 +279,8 @@ export function changes(before: Settings, after: Settings) {
     columns: 'Column mapping',
     comparison: 'Comparison',
     method: 'Method',
+    adjust: 'Adjustment variables',
+    exposure: 'Primary predictor',
     correction: 'Correction',
   }
   const display = (v: unknown) =>
