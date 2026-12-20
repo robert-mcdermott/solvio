@@ -129,7 +129,7 @@ def gene_mention(pattern, text):
     return False
 
 
-def reconcile(brief, links):
+def reconcile(brief, links, *, compare=False, followup=None):
     result = []
     for row in context(brief):
         name = row["pathway"]
@@ -193,7 +193,196 @@ def reconcile(brief, links):
                     )
                     break
                 seen.update(keys)
-        result.append(
-            dict(name=name, text=text, refs=sorted(process_refs), geneRefs=sorted(gene_refs))
-        )
+        item = dict(name=name, text=text, refs=sorted(process_refs), geneRefs=sorted(gene_refs))
+        if compare and process_refs:
+            rows = [methods(n, refs[n]) for n in sorted(process_refs)]
+            item.update(methods=rows, comparison=compare_methods(rows))
+        if followup and (
+            note := update_note(name, followup, process_refs, gene_refs, refs, signals)
+        ):
+            item["revision"] = note
+        result.append(item)
     return result
+
+
+# Extract wording for comparison, not study classifications. A methods sentence
+# can mention more than one population. Never infer a sample from a title.
+POPULATIONS = {
+    "patients or participants": r"patients?|participants?|volunteers?|adults?|children|women|men",
+    "patient specimens": r"patient[- ]derived|human (?:tumou?rs?|tissues?|samples?|specimens?)|biops(?:y|ies)",
+    "cultured cells": r"cell lines?|cultured cells?",
+    "epithelial cells": r"epithelial cells?",
+    "animal models": r"mice|mouse|murine|rats?|animal models?",
+    "organoids": r"organoids?",
+}
+DESIGNS = {
+    "prospective": r"prospective(?:ly)?",
+    "retrospective": r"retrospective(?:ly)?",
+    "cohort": r"cohorts?",
+    "case–control": r"case[-– ]control",
+    "cross-sectional": r"cross[- ]sectional",
+    "randomized": r"randomi[zs]ed",
+    "expression profiling": r"gene expression profil\w*|RNA[- ]seq(?:uencing)?|microarrays?|transcriptom\w*",
+    "laboratory models": r"cell lines?|organoids?|in vitro|xenografts?",
+}
+METHOD = re.compile(
+    r"\b(?:enrolled|assessed|collected|measured|recruited|included|analy[sz]ed|sampled|"
+    r"examined|evaluated|profiled|compared|obtained|performed|studied|used)\b",
+    re.I,
+)
+UNCERTAIN = re.compile(
+    r"\b(?:no|not|without|previous(?:ly)?|other studies|hypothe\w*|planned|will|may|could|would|non[- ]?randomi[zs]ed)\b",
+    re.I,
+)
+
+
+def cues(sentence, patterns):
+    return [
+        label
+        for label, pattern in patterns.items()
+        if re.search(r"\b(?:" + pattern + r")\b", sentence, re.I)
+    ]
+
+
+def methods(n, source):
+    from . import study_map
+
+    text = source["excerpt"]
+    headers = list(study_map.BACKGROUND_HEADERS.finditer(text))
+    passages = []
+    for i, header in enumerate(headers):
+        if study_map.LABELS.get(header["label"].casefold()) not in ("population", "methods"):
+            continue
+        end = headers[i + 1].start() if i + 1 < len(headers) else len(text)
+        passages.extend(
+            p
+            for p in study_map.BOUNDARY.split(text[header.end() : end].strip())
+            if p.endswith(".") and len(p) <= 480
+        )
+    if not headers:
+        passages = [
+            p
+            for p in study_map.BOUNDARY.split(text)
+            if METHOD.search(p) and p.endswith(".") and len(p) <= 480
+        ]
+    result = {"ref": n, "population": [], "design": [], "quotes": []}
+    for sentence in dict.fromkeys(passages):
+        if UNCERTAIN.search(sentence):
+            continue
+        population = cues(sentence, POPULATIONS)
+        design = cues(sentence, DESIGNS)
+        if (population and not result["population"]) or (design and not result["design"]):
+            result["quotes"].append(sentence)
+            result["population"] = sorted(set(result["population"] + population))
+            result["design"] = sorted(set(result["design"] + design))
+    return result
+
+
+def compare_methods(rows):
+    differences = []
+    missing = []
+    for field, name in (
+        ("population", "populations or model systems"),
+        ("design", "study designs or assays"),
+    ):
+        if len({tuple(r[field]) for r in rows if r[field]}) > 1:
+            differences.append(name)
+        if any(not r[field] for r in rows):
+            missing.append(name)
+    notes = []
+    if differences:
+        notes.append(
+            "The excerpts use different terms for "
+            + " and ".join(differences)
+            + ". Check comparability before interpreting differences in direction."
+        )
+    elif len(rows) > 1:
+        notes.append(
+            "Shared terminology alone cannot establish comparable groups or independent samples."
+        )
+    if missing:
+        notes.append("Some excerpts lack clear wording for " + " and ".join(missing) + ".")
+    return " ".join(notes)
+
+
+def update_note(name, followup, refs, gene_refs, sources, signals):
+    """Attribute new information only to the first appearance of a distinct checked paper."""
+    query = followup["query"]
+    if query["topic"] != name:
+        return
+    reason = query["reason"] + ". "
+    if followup["failed"]:
+        return reason + "The follow-up failed. The gap remains open."
+    if query["target"] == "context":
+        reason += f"The search broadened to “{query['terms'][0]}” for context. "
+    seen = set(followup["seen"])
+    fresh = []
+    for n in sorted(followup["new"] & set(refs)):
+        source = sources[n]
+        keys = overlap_keys(source)
+        if not keys & seen and phrase(query["terms"][1]).search(source["excerpt"]):
+            fresh.append(n)
+            seen.update(keys)
+    if fresh:
+        reason += (
+            "The follow-up added "
+            + str(len(fresh))
+            + " checked process "
+            + ("reference" if len(fresh) == 1 else "references")
+            + " with the public context in the abstract. "
+        )
+        previous = {sign for sign, numbers in signals.items() if numbers & followup["earlier"]}
+        current = {sign for sign, numbers in signals.items() if numbers.intersection(fresh)}
+        if len(current) == 2:
+            return (
+                reason + "The new evidence includes both directions. Keep the comparisons separate."
+            )
+        if current:
+            direction = "upregulation" if "up" in current else "downregulation"
+            if previous and previous.isdisjoint(current):
+                return (
+                    reason
+                    + f"The new report of {direction} challenges the earlier direction. Check the reference groups before drawing a combined conclusion."
+                )
+            if current == previous:
+                return (
+                    reason
+                    + f"The new evidence also reports {direction}. Agreement in wording does not establish replication."
+                )
+            return (
+                reason
+                + f"The new evidence reports {direction}. The uploaded enrichment test alone cannot establish direction."
+            )
+        return reason + "A comparable direction of effect remains unverified."
+    if not followup["new"]:
+        return (
+            reason
+            + "No additional records were retained. The comparison still depends on the original papers."
+        )
+    if followup["new"] & set(gene_refs) and not followup["new"] & set(refs):
+        return (
+            reason
+            + "New checked matches concerned genes or markers only. The process question remains open."
+        )
+    return (
+        reason
+        + "No distinct new checked process reference with explicit context was established. The gap remains open."
+    )
+
+
+def followup_scope(searches, sources, numbers):
+    seen = set()
+    earlier = set()
+    for search in searches:
+        ids = search.get("citations", [])
+        if gap := search.get("pathwayFollowup"):
+            return {
+                "query": gap,
+                "failed": bool(search.get("failure") or search.get("error")),
+                "seen": seen,
+                "earlier": earlier,
+                "new": {numbers[n] for n in ids} - earlier,
+            }
+        for n in ids:
+            earlier.add(numbers[n])
+            seen.update(overlap_keys(sources[n - 1]))

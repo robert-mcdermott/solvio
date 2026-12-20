@@ -369,3 +369,42 @@ def test_dose_definition_can_only_qualify_its_own_subgroup(label, estimate, vali
     claim = f"{label}: RR {estimate} (95% CI 0.50 to 0.90) [1]."
     assert bool(review.check_quantities(claim, [definition, result])) != valid
     assert review.check_quantities(claim, [definition, result.replace("0.90", "0.99")])
+
+
+@pytest.mark.parametrize(
+    "first,second,expected",
+    [
+        ('{"1":{"support":[1]}}', '{"0":{"support":[1]}}', "support"),
+        ('{"0":{"support":[42]}}', '{"0":{"support":[42]}}', "unclear"),
+        ('{"0":null}', None, "unclear"),
+        ('{"0":{"conflict":[1]}}', None, "conflict"),
+    ],
+)
+def test_pathway_review_retries_only_unusable_output(monkeypatch, first, second, expected):
+    from asgiref.sync import async_to_sync
+
+    calls = []
+
+    async def generate(system, messages, *, stage, **kwargs):
+        calls.append((stage, messages))
+        yield first if stage == "review" else second
+
+    monkeypatch.setattr(review, "generate", generate)
+    turn = SimpleNamespace(
+        status="running",
+        plan=dict(
+            orchestrated=True,
+            checkpoint="approved",
+            queries=[dict(pathwayFollowup=["approved"], retryResponse=True)],
+        ),
+        sources=[dict(kind="PubMed", excerpt="Keratinization was assessed in this study.")],
+        answer="Keratinization was assessed in this study [1].",
+    )
+    rows, warning = async_to_sync(review.assess_citations)(turn, None)
+    assert rows[0]["verdict"] == expected
+    if second:
+        assert [s for s, _ in calls] == ["review", "reviewRetry"]
+        assert calls[0][1] == calls[1][1]
+        assert "retried" in warning
+    else:
+        assert len(calls) == 1

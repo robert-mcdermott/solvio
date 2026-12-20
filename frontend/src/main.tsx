@@ -111,6 +111,7 @@ import {
   exportChat,
   labQuery,
   investigationType,
+  nextRoundLimits,
   retryWithTerms,
   type Discovery,
   type Investigation,
@@ -431,7 +432,7 @@ function App() {
     automatic && thread && autoQuestion && !fixedPlan && !startFresh && !planFrom && !initialTerms
       ? comparisonParent(autoQuestion, turns.at(-1), ws.searchPolicy, project?.id)
       : undefined
-  const priorLimits = parent?.plan.discovery
+  const priorLimits = nextRoundLimits(parent?.plan.discovery)
   const investigationLimits: Discovery | undefined =
     discovery ??
     (priorLimits ? { ...priorLimits, review: priorLimits.review || reviewSearch } : undefined) ??
@@ -2509,6 +2510,7 @@ function App() {
               discovery: {
                 priority: 'conflicts',
                 limit: Math.max(2, cohort.topics.length),
+                ...(cohort.topics.length > 1 && !reviewSearch ? {pathwayFollowup: true} : {}),
                 review: reviewSearch,
               },
               initialTerms,
@@ -3013,7 +3015,7 @@ function App() {
                               setInvestigation('auto')
                               setInitialTerms(undefined)
                               setPlanFrom(t.id)
-                              const limits = t.plan.discovery ?? { limit: 3, priority: 'gaps', review: false }
+                              const limits = nextRoundLimits(t.plan.discovery) ?? { limit: 3, priority: 'gaps', review: false }
                               setDiscovery(draft ? {
                                 ...limits,
                                 priority: 'gaps',
@@ -3209,7 +3211,7 @@ function App() {
                         setPlanFrom(manual ? t.plan.continuation?.turn : undefined)
                         setInitialTerms(manual ? ['', ''] : undefined)
                         setDiscovery(
-                          t.plan.discovery ??
+                          nextRoundLimits(t.plan.discovery) ??
                             (manual ? { limit: 3, priority: 'gaps', review: true } : undefined),
                         )
                         setStudyTemplate(t.plan.studyTemplate ?? 'general')

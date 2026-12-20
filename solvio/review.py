@@ -429,7 +429,17 @@ def can_recheck(turn):
     ]
 
 
-async def review_text(turn, system, messages, **options):
+async def review_text(turn, system, messages, *, numbered=None, **options):
+    plan = getattr(turn, "plan", {})
+    cohort = (plan.get("queries") or [{}])[0].get("pathwayFollowup")
+    if numbered and cohort:
+        # Check indices, source numbers and passage IDs are three different namespaces.
+        indices = [str(c["index"]) for c in numbered[0]]
+        system += (
+            "\nThe required JSON keys in this batch are exactly "
+            + json.dumps(indices)
+            + ". Keep every key. Use null for uncertainty."
+        )
     for stage in (
         ("revisionReview",) if options.pop("revision", False) else ("review", "reviewRetry")
     ):
@@ -441,9 +451,18 @@ async def review_text(turn, system, messages, **options):
                     raise ProviderError("Citation review exceeded the response limit.")
             if not raw.strip():
                 raise IncompleteResponse()
-            return raw
+            if not numbered:
+                return raw, None, []
+            invalid = []
+            try:
+                selections = resolve_passages(raw, *numbered, invalid=invalid)
+            except (ValueError, RecursionError) as exc:
+                message = "The selected passages could not be verified."
+                if cohort and stage == "review":
+                    raise IncompleteResponse(message) from exc
+                raise ProviderError(message) from exc
+            return raw, selections, invalid
         except IncompleteResponse:
-            plan = getattr(turn, "plan", {})
             if (
                 stage != "review"
                 or getattr(turn, "status", None) != "running"
@@ -575,7 +594,7 @@ async def assess_citations(turn, route, *, revision=False):
     if checks:
         try:
             async with asyncio.timeout(75):
-                raw = await review_text(
+                raw, selections, invalid = await review_text(
                     turn,
                     (PASSAGE_RUBRIC if auto else RUBRIC)
                     + (
@@ -603,16 +622,13 @@ async def assess_citations(turn, route, *, revision=False):
                     route=route,
                     effort=effort,
                     revision=revision,
+                    numbered=(checks, excerpts) if auto else None,
                     **({"passages": True} if table or auto else {}),
                 )
-                if auto:
-                    try:
-                        invalid = []
-                        selections = resolve_passages(raw, checks, excerpts, invalid=invalid)
-                        if invalid:
-                            warning = "Some citation selections were invalid. Inspect the unchecked statements."
-                    except (ValueError, RecursionError) as exc:
-                        raise ProviderError("The selected passages could not be verified.") from exc
+                if invalid:
+                    warning = (
+                        "Some citation selections were invalid. Inspect the unchecked statements."
+                    )
         except BudgetDenied as exc:
             raw = ""
             warning = f"Citation review skipped. {exc}"
@@ -627,7 +643,7 @@ async def assess_citations(turn, route, *, revision=False):
         and not revision
         and getattr(turn, "plan", {}).get("retried") == "review"
     ):
-        warning = "Citation review was interrupted and retried. " + warning
+        warning = "Citation review was incomplete and retried. " + warning
     if any(
         1 <= p["source"] <= len(turn.sources)
         and turn.sources[p["source"] - 1].get("publicationAlerts")

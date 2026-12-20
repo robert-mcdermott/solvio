@@ -201,13 +201,24 @@ def cohort_discussion(turn, brief, rows):
         limits += f" Screening was incomplete. Solvio completed {done} of {total} assessments across searches. Eligible papers may have been missed."
     result = dict(findings=findings, limits=limits)
     if "comparisons" in brief:
-        result["pathways"] = pathway_review.reconcile(brief, links)
+        result["pathways"] = pathway_review.reconcile(
+            brief,
+            links,
+            compare=True,
+            followup=pathway_review.followup_scope(searches, turn["sources"], numbers),
+        )
     return result
 
 
 def attach(turn, *, compare=True, qualified=True, trial_recovery=True):
     """Use positional matches only. Never transfer a verdict to a different statement."""
-    if turn["status"] != "complete" or not turn["plan"].get("multiStep") or not turn["sources"]:
+    if turn["status"] != "complete" or not turn["plan"].get("multiStep"):
+        return
+    if (brief := turn["plan"].get("findingRef", {}).get("cohortReport")) and not turn["plan"].get(
+        "reviewOf"
+    ):
+        turn["cohortDiscussion"] = cohort_discussion(turn, brief, [])
+    if not turn["sources"]:
         return
     if scope := turn["plan"].get("comparisonScope"):
         from .study_updates import edition_status

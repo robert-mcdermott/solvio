@@ -672,6 +672,17 @@ def chat(request):
             return error("Use one verified comparison in its project chat with PubMed only.")
         if target.fingerprint != cohort.modelVersion:
             return error("The model changed. Review the destination again.", 409)
+    if (
+        data.discovery
+        and data.discovery.pathwayFollowup
+        and (
+            data.discovery.review
+            or not data.finding_ref
+            or not data.finding_ref.cohort
+            or len(data.finding_ref.cohort.topics) < 2
+        )
+    ):
+        return error("A delegated pathway check requires a multi-pathway cohort comparison.")
     if finding := data.finding_ref:
         if (
             not data.thread

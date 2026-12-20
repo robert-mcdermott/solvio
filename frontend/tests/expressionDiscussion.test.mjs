@@ -73,3 +73,30 @@ test('the displayed draft never falls back to unchecked answer text', () => {
   assert.equal(cohortDraft({ ...turn, status: 'running' }), undefined)
   assert.equal(cohortDraft({ ...turn, plan: { ...turn.plan, reviewOf: 'turn' } }), undefined)
 })
+
+test('copied text preserves cited comparison context and the follow-up decision', async () => {
+  globalThis.window = { location: { search: '' } }
+  const { checkedAnswer, discoveryLabel, nextRoundLimits } = await import('../src/api.ts')
+  delete globalThis.window
+  const limits = {limit: 3, priority: 'conflicts', pathwayFollowup: true, review: false}
+  assert.match(discoveryLabel(limits), /Up to 4 PubMed searches/)
+  assert.match(discoveryLabel({...limits, review: true}), /Up to 3 PubMed searches/)
+  assert.deepEqual(nextRoundLimits(limits), {limit: 3, priority: 'conflicts', review: false})
+  const text = checkedAnswer({
+    status: 'complete',
+    plan: {findingRef: {cohortReport: {results: 'Results', topics: [], discussion: 'Discussion'}}},
+    answer: 'unsupported sentence',
+    cohortDiscussion: {
+      pathways: [{
+        name: 'Example', text: 'Signals differ.', refs: [4], revision: 'More context.',
+        comparison: 'Check study design.',
+        methods: [{ref: 4, population: [], design: ['prospective'], quotes: ['We ran a prospective study.']}],
+      }],
+      limits: 'Limited coverage.', findings: [],
+    },
+  })
+  assert.match(text, /Targeted follow-up · More context/)
+  assert.match(text, /\[4\] Population and design wording · Population unclear · prospective/)
+  assert.match(text, /We ran a prospective study/)
+  assert.doesNotMatch(text, /unsupported/)
+})

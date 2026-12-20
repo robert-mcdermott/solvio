@@ -20,6 +20,7 @@ from . import (
     inventory_review,
     named_studies,
     orchestrator,
+    pathway_followup,
     project_papers,
     publication_dates,
     pubmed_inventory,
@@ -902,6 +903,12 @@ def preview_search(plan, available):
             preview["candidateLimit"] = topic_screen.LIMIT
             preview["screeningLimit"] = topic_screen.LIMIT
             preview["screeningBatches"] = abstract_batches.MAX_CALLS
+            if not index and (choices := pathway_followup.options(plan)):
+                preview["retryResponse"] = True
+                preview["pathwayFollowup"] = [
+                    query_for(kind, terminology.expand(c["terms"]), service=service)
+                    for c in choices
+                ]
             if not index and discovery.can_check(plan):
                 preview["allowDesignCheck"] = True
         if preview.get("candidateLimit"):
@@ -967,6 +974,22 @@ def preview_search(plan, available):
             preview["retryResponse"] = True
         queries.append(preview)
     return queries
+
+
+async def check_pathway(plan, gap, sources, fetch):
+    """One locked search, locally ranked. Reuse the ordinary citation and notice checks."""
+    terms = gap["terms"]
+    approved = plan["queries"][0]
+    query = query_for(PUBMED, terminology.expand(terms), service=approved["service"])
+    if query not in approved["pathwayFollowup"]:
+        raise ValueError("Follow-up query was not approved")
+    attempts, records = await (fetch or retrieve)(
+        PUBMED, terms, screen=True, prior={s["key"] for s in sources}, optional=""
+    )
+    (trace,) = attempts
+    trace["focus"] = next(s["focus"] for s in plan["steps"] if s["terms"][0] == gap["topic"])
+    trace["pathwayFollowup"] = gap
+    return attempts, records
 
 
 async def retrieve_link(kind, terms, *, strict_ids=False, project_inventory=False):

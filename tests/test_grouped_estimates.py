@@ -108,9 +108,9 @@ async def test_invalid_selection_cannot_erase_or_borrow_another_papers_support(m
     )
 
     async def propose(*args, **kwargs):
-        return '{"0":{"support":[1]},"1":{"support":[1]}}'
+        yield '{"0":{"support":[1]},"1":{"support":[1]}}'
 
-    monkeypatch.setattr(review, "review_text", propose)
+    monkeypatch.setattr(review, "generate", propose)
     checks, warning = await review.assess_citations(turn, None)
     assert [c["verdict"] for c in checks] == ["support", "unclear"]
     assert "invalid" in warning and checks[1]["quote"] == ""

@@ -118,6 +118,7 @@ GAPS = {
 
 
 class Limits(Contract):
+    pathwayFollowup: bool = False
     limit: int = Field(ge=2, le=3)
     priority: Literal["gaps", "conflicts"]
     review: bool
@@ -250,7 +251,9 @@ def continuation(previous, *, track_failures=True):
             attempts = [
                 s
                 for s in previous.searches
-                if s.get("focus") == current["focus"] and s["kind"] == PUBMED
+                if s.get("focus") == current["focus"]
+                and s["kind"] == PUBMED
+                and not s.get("pathwayFollowup")
             ]
             if attempts and all(
                 s.get("failure") in ("timeout", "unavailable", "rate_limited")
@@ -260,6 +263,12 @@ def continuation(previous, *, track_failures=True):
             ):
                 row["failed"] = True
         searches.append(row)
+    for search in previous.searches:
+        if gap := search.get("pathwayFollowup"):
+            row = {"kind": PUBMED, "terms": gap["terms"]}
+            if track_failures and search.get("failure"):
+                row["failed"] = True
+            searches.append(row)
     keys = [*parent.get("keys", []), *(row["key"] for row in previous.sources)]
     return {
         "turn": str(previous.pk),

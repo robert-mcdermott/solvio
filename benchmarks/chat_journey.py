@@ -2712,6 +2712,16 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     page, posts = chat
     live = request.node.callspec.params["chat"] == "live"
     lookups, synthesis = [], []
+    extra = [
+        (
+            "We enrolled 32 patients in a prospective breast cancer cohort.",
+            "Cornified envelope formation was upregulated.",
+        ),
+        (
+            "We examined breast cancer cell lines in vitro.",
+            "Cornified envelope formation was downregulated.",
+        ),
+    ]
 
     async def records(kind, terms, **kwargs):
         assert kind == "PubMed"
@@ -2731,20 +2741,46 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
                 }
             ]
         )
+        if terms[0] == "cornified envelope":
+            assert kwargs["optional"] == "" and kwargs["prior"] == {"PMID 1234"}
+            papers = [
+                dict(
+                    papers[0],
+                    key=f"PMID {n}",
+                    title=f"Example comparison {n}",
+                    url=f"https://pubmed.ncbi.nlm.nih.gov/{n}/",
+                    excerpt=f"METHODS: {method} RESULTS: {result}",
+                )
+                for n, (method, result) in enumerate(extra, 1235)
+            ]
         return [{"kind": kind, "count": len(papers), "query": " AND ".join(terms)}], papers
 
     async def answer(system, messages, **kwargs):
         synthesis.append(json.loads(messages[0]["content"]))
         yield "Keratinization was measured in a breast cancer cohort {{source 1}}."
+        if synthesis[-1]["searches"][-1].get("pathwayFollowup"):
+            for i, (_, result) in enumerate(extra, 2):
+                yield "\n\n" + result[:-1] + " {{source " + str(i) + "}}."
 
     async def checks(turn, *args):
         if turn.plan.get("findingRef", {}).get("cohort"):
             return [
                 dict(
-                    claim=turn.answer,
-                    source=1,
+                    claim=line,
+                    source=i,
                     verdict="support",
-                    quote="Keratinization was measured in a breast cancer cohort.",
+                    quote=quote,
+                )
+                for i, (line, quote) in enumerate(
+                    zip(
+                        turn.answer.split("\n\n"),
+                        [
+                            "Keratinization was measured in a breast cancer cohort.",
+                            *(r for _, r in extra),
+                        ],
+                        strict=True,
+                    ),
+                    1,
                 )
             ], ""
         return [], ""
@@ -2925,6 +2961,7 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     button("Review cohort investigation").click()
     button("Approve investigation").wait_for()
     assert len(lookups) == before
+    page.get_by_text("Possible follow-up queries").wait_for()
     brief = posts[-1]["findingRef"]["cohort"]
     assert len(brief["inputs"]) == 2 and len(brief["topics"]) == 3
     assert brief["mixed"] == 0 and brief["shared"] == 202
@@ -2937,8 +2974,13 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     if live:
         print(discussion.inner_text()[:1800])
     else:
-        assert len(lookups) == before + 3
-        assert [q[0] for q in lookups[before:]] == [
+        assert len(lookups) == before + 4
+        assert lookups[-1] == ["cornified envelope", "breast cancer"]
+        assert "added 2 checked process references" in discussion.inner_text()
+        assert "both upregulation and downregulation" in discussion.inner_text()
+        discussion.get_by_text("Compare populations and designs · 2").click()
+        assert all(method in discussion.inner_text() for method, _ in extra)
+        assert [q[0] for q in lookups[before:-1]] == [
             "Formation of the cornified envelope",
             "Metal sequestration by antimicrobial proteins",
             "Keratinization",
@@ -2960,6 +3002,8 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     assert "Only some cohorts met the enrichment cutoff" in saved["markdown"]
     if not live:
         assert "Only one checked record" in saved["markdown"]
+        assert "added 2 checked process references" in saved["markdown"]
+        assert all(method in saved["markdown"] for method, _ in extra)
     assert len(saved["replay"]["snapshot"]["analyses"]) == 2
     assert investigation_report.render(saved["replay"]["snapshot"])[0] == saved["markdown"]
     if live and (output := os.environ.get("SOLVIO_TEST_COHORT_EXPORTS")):

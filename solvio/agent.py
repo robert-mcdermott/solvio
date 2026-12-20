@@ -26,6 +26,7 @@ from . import (
     genomic_evidence,
     inventory_review,
     orchestrator,
+    pathway_followup,
     pathway_review,
     project_papers,
     pubmed_inventory,
@@ -49,6 +50,7 @@ from .evidence import (
     PUBMED,
     TRIAL_FOCUS,
     TRIALS,
+    check_pathway,
     collect,
     combine,
     inventory_key,
@@ -178,6 +180,9 @@ def prior_answer(prior, current_sources):
                 prior.sources[n - 1] in current_sources for n in topic["refs"] + topic["geneRefs"]
             ):
                 lines.append(topic["name"] + " · " + topic["text"])
+                for field in ("revision", "comparison"):
+                    if topic.get(field):
+                        lines.append(topic[field])
         for item in draft.get("findings", []):
             if all(prior.sources[n - 1] in current_sources for n in item["refs"]):
                 lines.append(item["claim"])
@@ -369,7 +374,8 @@ def dialogue(turn, history, *, include_findings=True):
             if (mentions := finding_evidence.mentions(finding, turn.sources)) is not None:
                 payload["exactVariantMentions"] = mentions
         payload["searches"] = [
-            {k: s[k] for k in ("focus", "citations", "error") if k in s} | topic_screen.coverage(s)
+            {k: s[k] for k in ("focus", "citations", "error", "pathwayFollowup") if k in s}
+            | topic_screen.coverage(s)
             for s in turn.searches
             if "citations" in s
         ]
@@ -1228,6 +1234,16 @@ async def search(
         (completed[kind] for kind in order),
         retained=turn.sources if "paperTrial" in turn.plan else (),
     )
+    if gap := pathway_followup.choose(turn.plan, turn.searches, turn.sources):
+        verify_approval(turn)
+        turn.plan["gapAttempted"] = True
+        turn.stage = f"Looking for additional evidence · {gap['topic']}"
+        yield turn
+        verify_approval(turn)
+        extra = await check_pathway(turn.plan, gap, turn.sources, fetch)
+        turn.searches, turn.sources, turn.notice = combine([*(completed[k] for k in order), extra])
+    elif turn.plan.get("gapAttempted"):
+        turn.notice = (turn.notice + " The interrupted pathway follow-up was not repeated.").strip()
     # The next yield must persist this boundary before any answer model call.
     turn.retrieval = None
     if "inventoryReview" in turn.plan:
@@ -1602,7 +1618,11 @@ Prioritize counterexamples, comparable null findings and methodological differen
 that could explain apparent discrepancies. Distinguish missing evidence from a null.
 Never claim that a paper explains these cohorts, replicates the upload, or establishes
 heterogeneity from different threshold calls. Mixed signs concern individual genes,
-never pathway direction. If unresolved, say what further comparison is needed."""
+never pathway direction. If unresolved, say what further comparison is needed.
+When a search has pathwayFollowup, check its new records against the earlier ones.
+The gap reason is a retrieval cue only. A broader context term cannot stand in for
+the pathway. Prioritize an explicit result from a comparable sample. State opposing
+results separately with their own citations. Preserve uncertainty where comparisons differ."""
                 if turn.plan["findingRef"]["kind"] == "statistic":
                     system += """
 Only report findings that directly assess the relationship between the two

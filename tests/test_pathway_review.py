@@ -95,3 +95,77 @@ def test_gene_description_and_pathway_assessment_cannot_form_a_contradiction():
     assert "both upregulation" not in row["text"]
     (row,) = pathway_review.reconcile(brief, links[:1])
     assert not row["refs"] and "remains open" in row["text"]
+
+
+def test_compare_extracts_real_methods_and_leaves_background_and_negations_out():
+    brief = comparison()
+    claim = "Cornified envelope formation was measured."
+
+    def link(n, text):
+        return claim, n, dict(excerpt=text, key=f"PMID {n}"), [[claim]]
+
+    a = "We enrolled 41 patients in a prospective cohort."
+    b = "We studied cultured cells using RNA sequencing."
+    links = [
+        link(1, f"BACKGROUND: Other studies used mice. METHODS: {a} RESULTS: {claim}"),
+        link(2, f"{b} {claim}"),
+        link(3, f"We did not include patients. {claim}"),
+    ]
+    (row,) = pathway_review.reconcile(brief, links, compare=True)
+    first, second, unknown = row["methods"]
+    assert first["quotes"] == [a] and second["quotes"] == [b]
+    assert first["design"] == ["cohort", "prospective"]
+    assert second["population"] == ["cultured cells"]
+    assert unknown == dict(ref=3, quotes=[], population=[], design=[])
+    assert "different terms" in row["comparison"] and "designs or assays" in row["comparison"]
+
+
+def test_revision_uses_new_checked_records_only_and_preserves_global_numbers():
+    claim = "Cornified envelope formation was upregulated."
+    name = "Formation of the cornified envelope"
+    gap = dict(
+        topic=name, terms=["cornified envelope", "skin"], target="context", reason="Few leads"
+    )
+    searches = [dict(citations=[1]), dict(pathwayFollowup=gap, citations=[1, 2])]
+    original = dict(key="PMID 20", doi="common", excerpt="Other paper.")
+    paper = dict(key="PMID 21", excerpt="We studied skin. " + claim)
+
+    def check(source, claim=claim):
+        info = pathway_review.followup_scope(searches, [original, source], {1: 7, 2: 11})
+        (item,) = pathway_review.reconcile(
+            comparison(), [(claim, 11, source, [[claim]])], followup=info
+        )
+        return item["revision"]
+
+    assert "added 1 checked process reference" in check(paper)
+    for altered in (dict(paper, doi="common"), dict(paper, excerpt=claim)):
+        assert "No distinct new" in check(altered)
+    assert "No distinct new" in check(paper, "Cornified envelope genes were elevated.")
+    assert "genes or markers only" in check(
+        paper, "Cornified envelope formation genes were elevated."
+    )
+    searches[-1].update(citations=[1])
+    assert "No additional records" in check(paper)
+    searches[-1].update(failure="timeout")
+    assert "failed" in check(paper)
+
+
+def test_new_checked_direction_changes_interpretation_only_with_matching_passages():
+    name = "Formation of the cornified envelope"
+    gap = dict(topic=name, terms=[name, "skin", "cohort"], target="cohort", reason="Few leads")
+    searches = [dict(citations=[1]), dict(pathwayFollowup=gap, citations=[2])]
+    up = name + " was upregulated."
+    down = name + " was downregulated."
+    sources = [
+        dict(key=f"PMID {i}", excerpt="We analyzed skin. " + text)
+        for i, text in enumerate([up, down], 1)
+    ]
+    scope = pathway_review.followup_scope(searches, sources, {1: 10, 2: 20})
+
+    def check(claim):
+        links = [(up, 10, sources[0], [[up]]), (claim, 20, sources[1], [[down]])]
+        (item,) = pathway_review.reconcile(comparison(), links, followup=scope)
+        return item["revision"]
+
+    assert "challenges the earlier direction" in check(down)
+    assert "remains unverified" in check(up)

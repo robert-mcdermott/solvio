@@ -56,6 +56,7 @@ SEARCH = (
     "time",
     "count",
     "kept",
+    "pathwayFollowup",
     "abstractsRanked",
     "abstractScreen",
     "duplicates",
@@ -231,6 +232,11 @@ def snapshot(chain, repeats):
         "estimateRecoveryVersion": 2,
         "checkedRatioVersion": 2,
         "studyMapVersion": 2,
+        **(
+            {"pathwayReviewVersion": 1}
+            if rounds[0].get("analysisOrigin", {}).get("cohortReport")
+            else {}
+        ),
         "reviewLeads": review_leads(chain),
     }
 
@@ -804,6 +810,11 @@ def history(rounds, mapping, entries):
         if settings:
             lines.append(
                 f"Follow evidence · {md(settings['priority'])} · Up to {settings['limit']} searches · "
+                + (
+                    "One additional targeted PubMed search allowed · "
+                    if settings.get("pathwayFollowup") and not settings["review"]
+                    else ""
+                )
                 + ("Review each query" if settings["review"] else "Automatic follow-ups")
                 + " · "
                 + md(", ".join(discovery.destinations(settings)))
@@ -865,6 +876,9 @@ def history(rounds, mapping, entries):
                             md(search.get("service", "")),
                             md(search.get("time", "")),
                             md(search.get("focus", "")),
+                            "Targeted follow-up · " + md(search["pathwayFollowup"]["reason"])
+                            if search.get("pathwayFollowup")
+                            else "",
                             md(search.get("query", "")),
                             md(summary),
                             f"{search['abstractsRanked']} abstracts ranked by topic words"
@@ -1680,6 +1694,7 @@ def render(data):
         (not combined and data["schema"] != SCHEMA)
         or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
+        or data.get("pathwayReviewVersion", 1) != 1
         or data.get("estimateRecoveryVersion", 0) not in (0, 1, 2)
         or data.get("checkedRatioVersion", 0) not in (0, 1, 2)
         or not rounds
@@ -1734,13 +1749,27 @@ def render(data):
         lines.extend(md(row["label"] + " · " + row["detail"]) for row in brief["topics"])
         lines.extend(["## Discussion", md(brief["discussion"])])
         if pathway_links is not None:
-            for topic in pathway_review.reconcile(brief, pathway_links):
+            scope = pathway_review.followup_scope(
+                rounds[0]["searches"], rounds[0]["sources"], mapping[0]
+            )
+            for topic in pathway_review.reconcile(
+                brief, pathway_links, compare=data.get("pathwayReviewVersion") == 1, followup=scope
+            ):
                 labels = " ".join(link(n) for n in topic["refs"])
                 if topic["geneRefs"]:
                     labels += " · Gene or marker context " + " ".join(
                         link(n) for n in topic["geneRefs"]
                     )
                 lines.append(f"**{md(topic['name'])}** · {md(topic['text'])} {labels}".rstrip())
+                if note := topic.get("revision"):
+                    lines.append("**Targeted follow-up** · " + md(note))
+                if methods := topic.get("methods"):
+                    lines.append("**Population and design wording** · " + md(topic["comparison"]))
+                    for row in methods:
+                        population = ", ".join(row["population"]) or "Population unclear"
+                        design = ", ".join(row["design"]) or "Design unclear"
+                        lines.append(f"- {link(row['ref'])} · {md(population)} · {md(design)}")
+                        lines.extend("> " + md(q) for q in row["quotes"])
         lines.append(md(finding_checks.cohort_limits(brief, list(published.values()))))
         lines.append("### Evidence synthesis")
     else:

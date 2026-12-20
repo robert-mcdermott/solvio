@@ -3048,6 +3048,13 @@ def test_cohort_investigation_binds_every_input_before_approval(
         params["findingRef"] = dict(ref, cohort=cohort | changed)
         assert post(client, "chat", **params).status_code >= 400
     params["findingRef"] = ref
+    delegated = params["discovery"] | {"pathwayFollowup": True}
+    assert post(client, "chat", **(params | dict(discovery=delegated))).status_code == 400
+    delegated["review"] = False
+    if topic_count == 1:
+        assert post(client, "chat", **(params | dict(discovery=delegated))).status_code == 400
+    else:
+        params["discovery"] = delegated
     assert (
         post(client, "chat", **(params | dict(initialTerms=["Unrelated", "skin"]))).status_code
         >= 400
@@ -3066,6 +3073,11 @@ def test_cohort_investigation_binds_every_input_before_approval(
     assert turn.status == "awaiting" and finding_evidence.current(turn.thread, turn)
     brief = turn.plan["findingRef"]["cohortReport"]
     assert ("pathwaySet" in turn.plan["findingRef"]) == (topic_count > 1)
+    if topic_count == 2:
+        assert evidence.matches_review(turn, agent.services())
+        turn.plan["queries"][0]["pathwayFollowup"][0] = "unapproved"
+        assert not evidence.matches_review(turn, agent.services())
+        turn.refresh_from_db()
     assert "Opposite signs" in brief["discussion"]
     assert "C2 · 10/10 hits" in brief["topics"][0]["detail"]
     other.attachment["run"]["settings"]["filters"]["alpha"] = 0.01

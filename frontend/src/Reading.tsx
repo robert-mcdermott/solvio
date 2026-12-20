@@ -921,6 +921,15 @@ export function Exchange({
                       <li key={r.index}>{r.label.split(' · ')[1]} AND {turn.plan.steps?.[0].terms[1]}</li>
                     ))}
                   </ol>
+                  {turn.plan.queries?.[0]?.pathwayFollowup && <>
+                    <p>Approval includes one extra PubMed search if a comparison remains unclear.
+                      Solvio ranks up to 48 abstracts locally and can include six more excerpts
+                      in the same synthesis and citation review. One extra model call can retry an interrupted draft or an incomplete citation review using the same evidence.</p>
+                    <details>
+                      <summary>Possible follow-up queries</summary>
+                      <ul>{turn.plan.queries[0].pathwayFollowup.map(q => <li key={q}>{q}</li>)}</ul>
+                    </details>
+                  </>}
                 </div>
               ) : decision ? (
                 <p>
@@ -955,7 +964,8 @@ export function Exchange({
                 )}
                 The model reads retrieved excerpts and checks citations. Up to{' '}
                 {investigationCalls} model
-                calls, including planning. Search {turn.plan.queries?.length} of {discovery.limit}.
+                calls, including planning. {!turn.plan.queries?.[0]?.pathwayFollowup &&
+                  <>Search {turn.plan.queries?.length} of {discovery.limit}.</>}
               </p>
               {!!turn.plan.comparisonScope?.papers.length && (
                 <div>
@@ -1091,7 +1101,7 @@ export function Exchange({
               {turn.plan.queries.some((q) => q.screeningLimit) && (
                 <>
                   {' '}
-                  Your model screens up to 24 abstracts per PubMed search. If findings are sparse
+                  Your model screens up to 24 abstracts per {turn.plan.queries[0].pathwayFollowup ? 'initial pathway' : 'PubMed search'}. If findings are sparse
                   or similar, it may screen up to 48 per search in batches of eight. One additional
                   model call per search can retry up to eight missing assessments. Assessments
                   are provisional.
@@ -1690,20 +1700,37 @@ export function Exchange({
               <h3>Discussion</h3>
               <p>{draft.discussion}</p>
               {draft.pathways.map((topic) => (
-                <p key={topic.name}>
-                  <strong>{topic.name}</strong> · {topic.text}{' '}
-                  {topic.refs.map(n => (
-                    <button className="cite" key={n} onClick={() => inspect(n - 1)}>PubMed {n}</button>
-                  ))}
-                  {!!topic.geneRefs?.length && (
-                    <span>
-                      {' '}Gene or marker context{' '}
-                      {topic.geneRefs.map(n => (
-                        <button className="cite" key={n} onClick={() => inspect(n - 1)}>PubMed {n}</button>
+                <div key={topic.name}>
+                  <p>
+                    <strong>{topic.name}</strong> · {topic.text}{' '}
+                    {topic.refs.map(n => (
+                      <button className="cite" key={n} onClick={() => inspect(n - 1)}>PubMed {n}</button>
+                    ))}
+                    {!!topic.geneRefs?.length && (
+                      <span>
+                        {' '}Gene or marker context{' '}
+                        {topic.geneRefs.map(n => (
+                          <button className="cite" key={n} onClick={() => inspect(n - 1)}>PubMed {n}</button>
+                        ))}
+                      </span>
+                    )}
+                  </p>
+                  {topic.revision && <p><strong>Targeted follow-up</strong> · {topic.revision}</p>}
+                  {topic.comparison && <p>{topic.comparison}</p>}
+                  {!!topic.methods?.length && (
+                    <details>
+                      <summary>Compare populations and designs · {topic.methods.length}</summary>
+                      <p>Wording from the abstracts. Check the passages before comparing studies.</p>
+                      {topic.methods.map(row => (
+                        <div key={row.ref}>
+                          <button className="cite" onClick={() => inspect(row.ref - 1)}>PubMed {row.ref}</button>{' '}
+                          {row.population.join(', ') || 'Population unclear'} · {row.design.join(', ') || 'Design unclear'}
+                          {row.quotes.map(q => <blockquote key={q}>{q}</blockquote>)}
+                        </div>
                       ))}
-                    </span>
+                    </details>
                   )}
-                </p>
+                </div>
               ))}
               {draft.findings.map((row,i) => (
                 <p key={i}>{row.claim}{' '}

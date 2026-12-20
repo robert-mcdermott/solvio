@@ -37,17 +37,24 @@ import { turnCallLabel, type CallUsage } from './usage.ts'
 export type Investigation = 'auto' | 'compare' | 'trial' | 'adaptive' | 'multi' | 'study' | 'screen'
 export const databases = ['PubMed Central', 'ClinicalTrials.gov', 'NIH RePORTER', 'GEO']
 export type Discovery = {
+  pathwayFollowup?: boolean
   databases?: string[]
   limit: 2 | 3
   priority: 'gaps' | 'conflicts'
   review: boolean
+}
+// The extra query belongs to one approved comparison, never to its next round.
+export function nextRoundLimits(d?: Discovery): Discovery | undefined {
+  if (!d) return
+  const { limit, priority, review, databases } = d
+  return { limit, priority, review, ...(databases ? { databases } : {}) }
 }
 export function discoveryLabel(d: Discovery) {
   return [
     d.priority === 'conflicts' ? 'Check conflicting findings' : 'Pursue open questions',
     d.databases?.length
       ? 'Up to ' + d.limit + ' searches · ' + ['PubMed', ...d.databases].join(', ')
-      : 'Up to ' + d.limit + ' PubMed searches',
+      : 'Up to ' + (d.limit + (d.pathwayFollowup && !d.review ? 1 : 0)) + ' PubMed searches',
     d.review ? 'Approve each query' : 'Automatic follow-ups',
   ].join(' · ')
 }
@@ -573,6 +580,7 @@ type SearchPolicy = ToolVersion & {
   retryResponse?: boolean
   allowDesignCheck?: boolean
   emptyRetry?: string
+  pathwayFollowup?: string[]
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
   destination?: string
@@ -765,7 +773,12 @@ export type Turn = {
   claimAudit?: ClaimAudit
   cohortDiscussion?: {
     findings: { claim: string; refs: number[] }[]
-    pathways?: { name: string; text: string; refs: number[]; geneRefs?: number[] }[]
+    pathways?: {
+      name: string; text: string; refs: number[]; geneRefs?: number[]
+      revision?: string
+      comparison?: string
+      methods?: { ref: number; population: string[]; design: string[]; quotes: string[] }[]
+    }[]
     limits: string
   }
   trialComparison?: TrialEvidence
@@ -1269,6 +1282,11 @@ export function checkedAnswer(t: Turn) {
       p.name + ' · ' + p.text,
       ...p.refs.map(n => '[' + n + ']'),
       ...(p.geneRefs?.length ? ['Gene or marker context', ...p.geneRefs.map(n => '[' + n + ']')] : []),
+      ...(p.revision ? ['\nTargeted follow-up · ' + p.revision] : []),
+      ...(p.comparison ? ['\n' + p.comparison] : []),
+      ...(p.methods ?? []).map(r => '\n[' + r.ref + '] Population and design wording · ' +
+        (r.population.join(', ') || 'Population unclear') + ' · ' + (r.design.join(', ') || 'Design unclear') +
+        r.quotes.map(q => '\n“' + q + '”').join('')),
     ].join(' ')),
     ...draft.findings.map(f => f.claim+' '+f.refs.map(n=>'['+n+']').join(' ')),
     draft.limits,
