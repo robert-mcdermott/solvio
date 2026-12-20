@@ -209,6 +209,14 @@ class Attachment(BaseModel):
                 or (s.plan.competing.name if s.plan.competing else None) != f.competing
             ):
                 raise ValueError("Survival settings differ from chart.")
+            if f.adjusted and not (s.plan.risks and s.plan.risks.fineGray):
+                raise ValueError("Standardized curves require Fine–Gray settings.")
+            if r := s.plan.risks:
+                names = [c.name for c in f.curves]
+                if len(names) + len(r.covariates) > 7 or (
+                    r.reference not in names if len(names) > 1 else bool(r.reference)
+                ):
+                    raise ValueError("Check the reference and coefficient count.")
             if f.competing and (
                 s.time != f.initial
                 or f.endpoint != s.plan.endpoint

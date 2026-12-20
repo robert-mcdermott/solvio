@@ -1,3 +1,4 @@
+import { adjustedAt, type Adjusted } from './competingModels'
 import { memo, useMemo } from 'react'
 import {
   atTime,
@@ -46,12 +47,14 @@ type Props = {
   report: Pick<SurvivalReport, 'curves' | 'synthetic'> & {
     plan: Pick<SurvivalReport['plan'], 'endpoint' | 'origin' | 'unit'>
   }
+  adjusted?: Adjusted
   bands: boolean
   time?: number
   inspect?: (t: number) => void
 }
 export const SurvivalFigure = memo(function SurvivalFigure({
   report,
+  adjusted,
   bands,
   time,
   inspect,
@@ -61,7 +64,22 @@ export const SurvivalFigure = memo(function SurvivalFigure({
   const max = endTime(curves)
   const ticks = riskTicks(max)
   const height = 492 + curves.length * 26
-  const plots = useMemo(() => curves.map((c) => paths(c, max)), [curves, max])
+  const plots = useMemo(
+    () =>
+      curves.map((c, i) => {
+        if (!adjusted) return paths(c, max)
+        const line =
+          'M' +
+          left +
+          ' ' +
+          bottom +
+          adjusted.values[i].map((v, j) => 'H' + x(adjusted.times[j], max) + 'V' + y(v)).join('') +
+          'H' +
+          x(c.steps[c.steps.length - 1].time, max)
+        return { line, marks: '', band: '' }
+      }),
+    [curves, max, adjusted],
+  )
   const title = plan.endpoint + ' · ' + plan.unit + ' from ' + plan.origin
   return (
     <svg
@@ -73,7 +91,13 @@ export const SurvivalFigure = memo(function SurvivalFigure({
       fill="#1b3649"
       fontSize="15"
       role="img"
-      aria-label={(aj ? 'Cumulative incidence for ' : 'Kaplan–Meier curves for ') + title}
+      aria-label={
+        (adjusted
+          ? 'Standardized cumulative incidence for '
+          : aj
+            ? 'Cumulative incidence for '
+            : 'Kaplan–Meier curves for ') + title
+      }
       onClick={
         inspect
           ? (e) => {
@@ -88,7 +112,9 @@ export const SurvivalFigure = memo(function SurvivalFigure({
     >
       <title>{title}</title>
       <desc>
-        {aj ? (
+        {adjusted ? (
+          'Fine–Gray predictions averaged over the pooled baseline profiles.'
+        ) : aj ? (
           'Aalen–Johansen estimates of target cumulative incidence.'
         ) : (
           <>
@@ -115,7 +141,7 @@ export const SurvivalFigure = memo(function SurvivalFigure({
       <rect width="900" height={height} fill="white" />
       <text x="26" y="25" fill="#067266" fontWeight="bold" letterSpacing="1.4" fontSize="13">
         {report.synthetic ? 'SYNTHETIC EXAMPLE  /  ' : ''}
-        {aj ? 'AALEN–JOHANSEN' : 'KAPLAN–MEIER'}
+        {adjusted ? 'FINE–GRAY  /  STANDARDIZED INCIDENCE' : aj ? 'AALEN–JOHANSEN' : 'KAPLAN–MEIER'}
       </text>
       <text x="26" y="54" fontSize={Math.min(23, 840 / plan.endpoint.length)} fontWeight="bold">
         {plan.endpoint}
@@ -127,7 +153,9 @@ export const SurvivalFigure = memo(function SurvivalFigure({
         {aj ? 'Cumulative incidence' : 'Survival'}
       </text>
       <text x="849" y="110" textAnchor="end" fill="#506576" fontSize="14">
-        {bands ? 'Shading = pointwise 95% CI     ·     ' : ''}+ Censored
+        {adjusted
+          ? 'Pooled baseline profiles · point estimates only'
+          : (bands ? 'Shading = pointwise 95% CI     ·     ' : '') + '+ Censored'}
       </text>
       {[1, 0.75, 0.5, 0.25, 0].map((s) => (
         <g key={s}>
@@ -177,7 +205,11 @@ export const SurvivalFigure = memo(function SurvivalFigure({
               <circle
                 key={i}
                 cx={x(time, max)}
-                cy={y(point.incidence?.target ?? point.survival)}
+                cy={y(
+                  adjusted
+                    ? adjustedAt(adjusted, i, time)
+                    : (point.incidence?.target ?? point.survival),
+                )}
                 r="5"
                 stroke="white"
                 strokeWidth="2"
@@ -191,7 +223,7 @@ export const SurvivalFigure = memo(function SurvivalFigure({
         {'Follow-up (' + plan.unit + ')'}
       </text>
       <text x="26" y="437" fontSize="14" fontWeight="bold">
-        Number at risk
+        {adjusted ? 'Observed at risk' : 'Number at risk'}
       </text>
       {curves.map((c, i) => (
         <g key={c.name}>

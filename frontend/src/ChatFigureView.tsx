@@ -67,7 +67,13 @@ export const ChatFigureView = memo(function ChatFigureView({
             select(g.row)
           }}
         />
-        {figure.pathways && <PathwayTable data={figure.pathways} title={figure.contrast + " vs " + figure.baseline} synthetic={synthetic} />}
+        {figure.pathways && (
+          <PathwayTable
+            data={figure.pathways}
+            title={figure.contrast + ' vs ' + figure.baseline}
+            synthetic={synthetic}
+          />
+        )}
         {figure.overview && (
           <p>
             Search covers {genes.length} of {figure.overview.tested} tested features. Open the
@@ -134,6 +140,15 @@ export const ChatFigureView = memo(function ChatFigureView({
           time={times[index]}
           inspect={inspect}
         />
+        {figure.adjusted && (
+          <SurvivalFigure
+            report={{ curves: figure.curves, plan: figure, synthetic }}
+            adjusted={figure.adjusted}
+            bands={false}
+            time={times[index]}
+            inspect={inspect}
+          />
+        )}
         <div className="chart-controls">
           <input
             aria-label="Inspect follow-up"

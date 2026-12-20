@@ -33,6 +33,14 @@ import {
   type SurvivalPlan,
   type SurvivalReport,
 } from './survival'
+import {
+  adjustedAt,
+  modelEntries,
+  checkRisks,
+  modelsCSV,
+  modelNotes,
+  predictionsCSV,
+} from './competingModels'
 import { ComparisonOptions, InferenceResults } from './SurvivalComparison'
 import { checkComparison } from './survivalInference'
 import { SurvivalFigure } from './SurvivalFigure'
@@ -86,12 +94,23 @@ function Results({
       ),
     )
   }
-  async function exportFigure() {
+  const adjusted = report.models?.gray?.result?.adjusted
+  async function exportFigure(standardized = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
       download(
-        aj ? 'solvio-incidence.svg' : 'solvio-kaplan-meier.svg',
-        renderToStaticMarkup(<SurvivalFigure report={report} bands={bands} />),
+        standardized
+          ? 'solvio-standardized-incidence.svg'
+          : aj
+            ? 'solvio-incidence.svg'
+            : 'solvio-kaplan-meier.svg',
+        renderToStaticMarkup(
+          <SurvivalFigure
+            report={report}
+            adjusted={standardized ? adjusted : undefined}
+            bands={!standardized && bands}
+          />,
+        ),
         'image/svg+xml',
       )
     } catch {
@@ -103,6 +122,17 @@ function Results({
       <div className="study-scroll">
         <SurvivalFigure report={report} bands={bands} time={time} inspect={inspect} />
       </div>
+      {adjusted && (
+        <div className="study-scroll">
+          <SurvivalFigure
+            report={report}
+            adjusted={adjusted}
+            bands={false}
+            time={time}
+            inspect={inspect}
+          />
+        </div>
+      )}
       {time !== undefined && (
         <BringToChat
           source={() => ({
@@ -158,11 +188,12 @@ function Results({
                 <th>Censored</th>
                 <th>{aj ? 'Cumulative incidence' : 'Survival'}</th>
                 {aj && <th>Competing incidence</th>}
-                <th>{aj ? 'Target 95% interval' : '95% interval'}</th>
+                <th>{aj ? 'Observed target 95% interval' : '95% interval'}</th>
+                {adjusted && <th>Standardized target</th>}
               </tr>
             </thead>
             <tbody>
-              {curves.map((c) => {
+              {curves.map((c, i) => {
                 const s = atTime(c, time)
                 return (
                   <tr key={c.name}>
@@ -173,6 +204,9 @@ function Results({
                     <td>{percent(aj ? (s.incidence?.target ?? null) : s.survival)}</td>
                     {aj && <td>{percent(s.incidence?.other ?? null)}</td>}
                     <td>{s.lower === null ? '—' : percent(s.lower) + ' – ' + percent(s.upper)}</td>
+                    {adjusted && (
+                      <td>{s.incidence ? percent(adjustedAt(adjusted, i, time)) : '—'}</td>
+                    )}
                   </tr>
                 )
               })}
@@ -206,6 +240,72 @@ function Results({
           </button>
         )}
       </div>
+      {report.models && (
+        <>
+          <h3>Competing-risk models</h3>
+          <div className="study-scroll">
+            <table aria-label="Competing-risk model estimates">
+              <thead>
+                <tr>
+                  <th>Model and event</th>
+                  <th>Term</th>
+                  <th>Ratio</th>
+                  <th>95% interval</th>
+                  <th>Wald p</th>
+                </tr>
+              </thead>
+              <tbody>
+                {modelEntries(report.models, plan).map(({ title, fit, measure }) =>
+                  fit?.result?.coefficients.map((term, i) => (
+                    <tr key={title + i}>
+                      <td>{title}</td>
+                      <td>{term.name}</td>
+                      <td>
+                        {measure} {+term.hr.toPrecision(4)}
+                      </td>
+                      <td>
+                        {+term.lower.toPrecision(4)} – {+term.upper.toPrecision(4)}
+                      </td>
+                      <td>{term.p < 0.001 ? '<0.001' : term.p.toFixed(3)}</td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          </div>
+          {time !== undefined &&
+            modelNotes(report.models, plan, curves, time, true).map((note, i) => (
+              <p key={i}>{note}</p>
+            ))}
+          <button
+            className="subtle"
+            onClick={() =>
+              download('solvio-risk-models.csv', modelsCSV(report.models!, plan), 'text/csv')
+            }
+          >
+            Model estimates CSV
+          </button>
+          {adjusted && (
+            <>
+              <button className="subtle" onClick={() => exportFigure(true)}>
+                Standardized SVG
+              </button>
+              <button
+                className="subtle"
+                onClick={() =>
+                  download(
+                    'solvio-standardized.csv',
+                    predictionsCSV(adjusted, curves, plan),
+                    'text/csv',
+                  )
+                }
+              >
+                Standardized curves CSV
+              </button>
+            </>
+          )}
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
       <h3>Follow-up summary</h3>
       <div className="study-scroll">
@@ -285,32 +385,27 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
   const unsupported =
     !replay &&
     !project &&
-    /\b(?:fine[ –-](?:and[ –-])?gray|gray['’]?s? test|subdistribution|cause[ -]specific|delayed entry|recurrent events?|interval[ -]censored|time[ -]varying|left truncation)\b/i.test(
+    /\b(?:gray['’]?s? test|delayed entry|recurrent events?|interval[ -]censored|time[ -]varying|left truncation)\b/i.test(
       goal ?? '',
     )
-  const incompatible =
-    aj &&
-    !replay &&
-    !reopened &&
-    /\b(?:cox|log[ -]?rank|hazard ratios?|adjust(?:ed|ing)? for)\b/i.test(goal ?? '')
+  const incompatible = aj && !replay && !reopened && /\b(?:log[ -]?rank)\b/i.test(goal ?? '')
   const omitted =
     !project &&
     !replay &&
     !reopened &&
-    !aj &&
     unmatchedTerms(
       goal ?? '',
-      plan.comparison?.cox
-        ? [plan.columns.group, ...plan.comparison.covariates]
+      plan.risks || plan.comparison?.cox
+        ? [plan.columns.group, ...(plan.risks ?? plan.comparison!).covariates]
             .filter((i) => i >= 0)
             .map((i) => table.columns[i])
         : [],
     )
   const preview = useMemo(() => {
     if (incompatible)
-      return 'A competing event requires a separate analysis. Request cumulative incidence without adjustment or group tests. Cox and log-rank comparisons here require a single event type.'
+      return 'The ordinary log-rank comparison needs a single event type. Review a competing-risk model instead.'
     if (unsupported)
-      return 'This request needs a different method. Supported designs use a common time origin, one first event per participant and fixed baseline predictors. Competing risks support descriptive incidence only.'
+      return 'This request needs a different method. Supported designs use a common time origin, one first event per participant and fixed baseline predictors. Gray’s test is unavailable.'
     try {
       return checkSurvival(table, plan)
     } catch (e) {
@@ -321,6 +416,18 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
     !!replay?.report.inference && replay.time === undefined,
   )
   let comparisonIssue = ''
+  if (plan.risks && typeof preview !== 'string') {
+    try {
+      checkRisks(
+        table,
+        plan,
+        preview.map((g) => g.name),
+        plan.risks,
+      )
+    } catch (e) {
+      comparisonIssue = (e as Error).message
+    }
+  }
   if (plan.comparison && typeof preview !== 'string') {
     try {
       checkComparison(
@@ -335,11 +442,25 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
   }
   function update(patch: Partial<SurvivalPlan>) {
     setReopened(false)
-    setPlan({
-      ...plan,
-      ...patch,
-      ...(patch.columns && !patch.comparison ? { comparison: undefined } : {}),
-    })
+    const next = { ...plan, ...patch }
+    if (patch.columns) {
+      next.comparison = undefined
+      if (next.risks && next.competing) {
+        const group = next.columns.group
+        const values = group >= 0 ? [...new Set(table.rows.map((r) => r[group]))] : []
+        next.risks = {
+          ...next.risks,
+          reference:
+            values.length > 1
+              ? values.includes(next.risks.reference)
+                ? next.risks.reference
+                : values[0]
+              : '',
+          covariates: next.risks.covariates.filter((i) => !Object.values(next.columns).includes(i)),
+        }
+      } else next.risks = undefined
+    }
+    setPlan(next)
     confirm(false)
     notify('')
   }
@@ -534,7 +655,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                                   event: '',
                                   censored: '',
                                   competing:
-                                    statusCodes(table, Number(e.target.value)).length === 3
+                                    aj || statusCodes(table, Number(e.target.value)).length === 3
                                       ? { code: '', name: '' }
                                       : undefined,
                                 }
@@ -570,6 +691,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                       update({
                         competing: e.target.checked ? { code: '', name: '' } : undefined,
                         comparison: undefined,
+                        risks: undefined,
                       })
                     }
                   />{' '}
@@ -705,21 +827,23 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                     Participant IDs are used only to check uniqueness. This workflow does not
                     support delayed entry, recurrent events or interval censoring.
                   </p>
-                  {aj ? (
+                  {aj && (
                     <p>
-                      Aalen–Johansen estimates the probability of each first event. No
-                      cause-specific regression or between-group test will be run.
+                      Aalen–Johansen estimates the observed probability of each first event. Review
+                      any additional models below.
                     </p>
-                  ) : (
+                  )}
+                  {
                     <fieldset className="workflow-controls" disabled={!!project || running}>
                       <ComparisonOptions
                         table={table}
                         plan={plan}
                         names={preview.map((g) => g.name)}
+                        changeRisks={(risks) => update({ risks })}
                         change={(comparison) => update({ comparison })}
                       />
                     </fieldset>
-                  )}
+                  }
                   {omitted && (
                     <p role="alert" className="km-caution">
                       I couldn't match “{omitted}” to the selected model terms. Check the cohort and
@@ -737,7 +861,8 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                     checked the time origin, units, status codes and cohort counts. Independent
                     participants and non-informative right censoring are reasonable assumptions
                     within each cohort.
-                    {plan.comparison && ' I reviewed the selected comparison and its assumptions.'}
+                    {(plan.comparison || plan.risks) &&
+                      ' I reviewed the selected comparison and its assumptions.'}
                   </label>
                   <button
                     className="primary"

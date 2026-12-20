@@ -1033,6 +1033,17 @@ def test_competing_risk_counts_and_summary_are_checked():
     item = dict(name="analysis.txt", text="Results", chart=chart, figure=fig)
     saved = Attachment.model_validate(item)
     assert "competing incidence 0.25" in saved.figure.select(1)[1]
+    adjusted = dict(times=[2], values=[[0.42]])
+    model = Attachment.model_validate(item | dict(figure=fig | dict(adjusted=adjusted)))
+    assert "standardized target incidence 0.42" in model.figure.select(1)[1]
+    for change in [
+        dict(times=[1]),
+        dict(values=[[1.1]]),
+        dict(values=[[0.5, 0.2]]),
+        dict(values=[[]]),
+    ]:
+        with pytest.raises(ValueError):
+            Attachment.model_validate(item | dict(figure=fig | dict(adjusted=adjusted | change)))
     for patch in [
         dict(incidence=None),
         dict(incidence=dict(target=0.75, other=0, competing=1)),

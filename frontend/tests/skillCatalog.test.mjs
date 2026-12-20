@@ -54,6 +54,8 @@ test('ordinary chat offers a single clear local analysis or an explicit shortcut
     ['Plot survival by cohort with numbers at risk', 'kaplan_meier'],
     ['Plot survival by cohort with competing risks', 'kaplan_meier'],
     ['Fit a Cox model', 'kaplan_meier'],
+    ['Fit Fine-Gray regression by arm', 'kaplan_meier'],
+    ['Compare cause-specific hazards', 'kaplan_meier'],
     ['Draw a forest plot', 'forest_plot'],
     ['Compare my saved publications', 'compare_studies'],
     ['Check paired outcomes', 'paired_outcomes'],

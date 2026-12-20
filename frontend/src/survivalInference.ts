@@ -49,14 +49,14 @@ export function chiTail(statistic: number, df: number) {
   }
   throw Error('Chi-square tail failed to converge.')
 }
-const zeros = (n: number): number[] => Array(n).fill(0)
-const matrix = (n: number) => Array.from({ length: n }, () => zeros(n))
-const dot = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0)
+export const zeros = (n: number): number[] => Array(n).fill(0)
+export const matrix = (n: number) => Array.from({ length: n }, () => zeros(n))
+export const dot = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0)
 const product = (a: number[][], v: number[]) => a.map((r) => dot(r, v))
 
 // Cholesky solves for positive definite information matrices. Do not silently
 // drop a coefficient or regularize a singular comparison.
-function factor(a: number[][]) {
+export function factor(a: number[][]) {
   const n = a.length,
     l = matrix(n)
   const max = Math.max(...a.map((r, i) => r[i]))
@@ -173,10 +173,10 @@ export function checkComparison(t: Dataset, plan: SurvivalPlan, names: string[],
 }
 
 type Row = { time: number; event: boolean; x: number[] }
-function moments(n: number) {
+export function moments(n: number) {
   return { weight: 0, first: zeros(n), second: matrix(n) }
 }
-function accumulate(dest: ReturnType<typeof moments>, x: number[], weight: number) {
+export function accumulate(dest: ReturnType<typeof moments>, x: number[], weight: number) {
   dest.weight += weight
   for (let j = 0; j < x.length; j++) {
     const wx = weight * x[j]
@@ -284,7 +284,7 @@ function failureClock(rows: Row[]) {
   return clock
 }
 
-function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: Comparison) {
+export function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: Comparison) {
   const contrasts = curves.length === 1 ? [] : curves.filter((c) => c.name !== spec.reference)
   const names = [
     ...contrasts.map((c) => c.name + ' vs ' + spec.reference),
@@ -380,7 +380,7 @@ function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: Comparis
   throw Error('Cox fit did not converge. Check separation and the chosen predictors.')
 }
 
-function attempt<T>(run: () => T) {
+export function attempt<T>(run: () => T) {
   try {
     return { result: run(), error: '' }
   } catch (e) {

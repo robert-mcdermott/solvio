@@ -3533,7 +3533,7 @@ def test_event_outcomes_in_chat(chat):
     def setup(goal, outcome, competing):
         box.fill(goal)
         data = "id,time,status,arm,age\n" + "\n".join(
-            f"private{i},{1 + (i * 7 + i % 11) % 23},{2 if competing and i % 4 == 0 else int(i % 5 != 0)},"
+            f"private{i},{1 + (i * 7 + i % 11) % 23},{2 if competing and i % 7 < 2 else int(i % 5 != 0)},"
             f"{'AB'[i % 2]},{40 + (i * 19) % 37}"
             for i in range(100)
         )
@@ -3551,18 +3551,24 @@ def test_event_outcomes_in_chat(chat):
         page.get_by_role("checkbox", name="I checked the time origin").check()
 
     setup(
-        "Plot cumulative incidence of relapse by arm at 12 months with competing risks in my CSV.",
+        "Plot cumulative incidence of relapse by arm at 12 months with competing risks in my CSV. Fit Fine–Gray and cause-specific models adjusting for age.",
         "Relapse",
         True,
     )
     click("Estimate cumulative incidence")
     assert page.get_by_label("Follow-up time", exact=True).input_value() == "12"
     assert "AALEN" in download(page, "Export SVG")
+    assert "FINE–GRAY" in download(page, "Standardized SVG")
+    assert "sHR" in download(page, "Model estimates CSV")
+    assert "Standardized probability" in download(page, "Standardized curves CSV")
     assert "Competing count" in download(page, "Event table CSV")
     click("Save chart and settings")
     page.get_by_role("button", name="Reproduce analysis").wait_for()
     page.reload()
-    page.get_by_role("img", name="Cumulative incidence for", exact=False).wait_for()
+    page.get_by_role(
+        "img", name="Cumulative incidence for Relapse · months from Enrollment", exact=True
+    ).wait_for()
+    page.get_by_role("img", name="Standardized cumulative incidence for", exact=False).wait_for()
     assert "private0" not in json.dumps(posts)
     setup(
         "Fit a Cox model by arm adjusting for age in my CSV and check proportional hazards.",
@@ -3581,7 +3587,8 @@ def test_event_outcomes_in_chat(chat):
     box.press("Enter")
     preview = page.get_by_role("region", name="Report preview")
     preview.get_by_text("Outcomes at a glance").wait_for()
-    assert preview.locator(".sr-paper svg").count() == 2
+    assert preview.locator(".sr-paper svg").count() == 3
     html = download(page, "HTML")
+    assert "after standardization" in html and "Interpreting the endpoints" in html
     assert "Death before relapse" in html and "PH score checks" in html
     assert "different input files" in html and "private0" not in html

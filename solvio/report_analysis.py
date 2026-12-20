@@ -265,6 +265,61 @@ def compare_pathways(items, escape):
     ]
 
 
+def endpoint_reading(item):
+    """Use saved estimates at the reviewed time. Never infer a joint effect."""
+    f = item.figure
+    if not f:
+        return None
+    if f.kind == "regression":
+        term = f.intervals[0]
+        null = 1 if f.odds else 0
+        measure = "odds ratio" if f.odds else "coefficient"
+        if term.lower <= null <= term.upper:
+            direction = f"the interval includes {null}, leaving the direction uncertain"
+        else:
+            direction = f"the interval lies {'above' if term.lower > null else 'below'} {null}"
+        return f"{f.outcome} · {f.exposure} {measure} {term.estimate:.4g}. For this model, {direction}."
+    if f.kind != "survival":
+        return None
+    label = "cumulative incidence" if f.competing else "event-free probability"
+    horizon = f"{f.initial:g} {f.unit} from {f.origin}"
+    points = [curve.point(f.initial) for curve in f.curves]
+    prefix = f"{f.endpoint} · {label} at {horizon}."
+    if not all(points):
+        return prefix + " At least one cohort lacks follow-up to this time. No comparison shown."
+    caution = ""
+    if any(point[0].risk < 10 for point in points):
+        caution = " Fewer than ten participants remain at risk in at least one cohort."
+    if len(points) == 1:
+        return prefix + f" Observed estimate {points[0][2]:.2%}." + caution
+    names = [c.name for c in f.curves]
+    reference = 0
+    if item.run and item.run.settings.kind == "survival":
+        p = item.run.settings.plan
+        model = p.risks or p.comparison
+        if model and model.reference in names:
+            reference = names.index(model.reference)
+    contrasts = []
+    for i, name in enumerate(names):
+        if i == reference:
+            continue
+        raw = 100 * (points[i][2] - points[reference][2])
+        text = f"{name} minus {names[reference]} {raw:+.2f} percentage points observed"
+        if f.adjusted:
+            standardized = 100 * (f.adjusted.at(i, f.initial) - f.adjusted.at(reference, f.initial))
+            text += f", {standardized:+.2f} after standardization"
+            if raw * standardized < 0:
+                text += " (direction changes, review covariate balance and model assumptions)"
+        contrasts.append(text)
+    return (
+        prefix
+        + " "
+        + ". ".join(contrasts)
+        + ". Differences are descriptive point estimates."
+        + caution
+    )
+
+
 def outcome_overview(items, escape):
     """Summarize selected outcomes without treating different effect scales as commensurate."""
     if len(items) < 2 or not any(
@@ -301,6 +356,8 @@ def outcome_overview(items, escape):
         if f and f.kind == "survival":
             n = sum(c.n for c in f.curves)
             method = "Aalen–Johansen" if f.competing else "Kaplan–Meier"
+            if f.adjusted:
+                method += " · Fine–Gray"
             if item.run and item.run.settings.kind == "survival":
                 spec = item.run.settings.plan.comparison
                 if spec and spec.cox:
@@ -320,7 +377,10 @@ def outcome_overview(items, escape):
                     if step and step.lower is not None
                     else ""
                 )
-                entries.append(f"{curve.name} {prob:.4%}{interval}, {row.risk} at risk")
+                entry = f"{curve.name} {prob:.4%}{interval}, {row.risk} at risk"
+                if f.adjusted:
+                    entry += f", standardized {f.adjusted.at(len(entries), f.initial):.4%}"
+                entries.append(entry)
             estimates = " · ".join(entries)
         elif f and f.kind == "regression":
             n = f.n
@@ -349,7 +409,28 @@ def outcome_overview(items, escape):
         )
     if len(populations) > 1:
         cautions.append("Observed sample sizes differ across analyses.")
-    return ["## Outcomes at a glance", "\n".join(rows), " ".join(cautions)]
+    sections = ["## Outcomes at a glance", "\n".join(rows), " ".join(cautions)]
+    readings = [
+        f"- A{i} · {cell(note)}"
+        for i, item in enumerate(items, 1)
+        if (note := endpoint_reading(item))
+    ]
+    if readings:
+        sections.extend(["### Interpreting the endpoints", "\n".join(readings)])
+        if (
+            len(
+                {
+                    (f.origin, f.initial, f.unit)
+                    for item in items
+                    if (f := item.figure) and f.kind == "survival"
+                }
+            )
+            > 1
+        ):
+            sections.append(
+                "Follow-up times, units or origins differ. Align them before comparing absolute probabilities across endpoints."
+            )
+    return sections
 
 
 def section(raw, escape, comparisons, rounds):

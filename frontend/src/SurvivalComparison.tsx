@@ -1,3 +1,4 @@
+import type { RiskSettings } from './competingModels'
 import { useState } from 'react'
 import { download } from './api'
 import type { Dataset } from './dataset'
@@ -13,16 +14,22 @@ type Options = {
   table: Dataset
   plan: SurvivalPlan
   names: string[]
+  changeRisks: (settings: RiskSettings | undefined) => void
   change: (settings: Comparison | undefined) => void
 }
-export function ComparisonOptions({ table, plan, names, change }: Options) {
-  const spec = plan.comparison ?? { logRank: false, cox: false, reference: '', covariates: [] }
+export function ComparisonOptions({ table, plan, names, change, changeRisks }: Options) {
+  const settings = plan.risks
+  const spec = settings
+    ? { cox: true, logRank: false, reference: settings.reference, covariates: settings.covariates }
+    : (plan.comparison ?? { logRank: false, cox: false, reference: '', covariates: [] })
   function update(patch: Partial<Comparison>) {
     const next = { ...spec, ...patch }
     if (!next.cox) {
       next.reference = ''
       next.covariates = []
     }
+    if (settings)
+      return changeRisks({ ...settings, reference: next.reference, covariates: next.covariates })
     change(next.logRank || next.cox ? next : undefined)
   }
   const available = table.columns
@@ -31,39 +38,80 @@ export function ComparisonOptions({ table, plan, names, change }: Options) {
   return (
     <section className="km-options">
       <h3>
-        Compare survival <small>Optional</small>
+        {plan.competing ? 'Model competing events' : 'Compare survival'} <small>Optional</small>
       </h3>
-      <div className="km-methods">
-        <label>
-          <input
-            type="checkbox"
-            checked={spec.logRank}
-            disabled={names.length < 2}
-            onChange={(e) => update({ logRank: e.target.checked })}
-          />
-          <span>
-            Global log-rank test
-            <small>
-              {names.length > 1
-                ? 'Compare unadjusted curves across all cohorts.'
-                : 'Choose a cohort column with at least two groups.'}
-            </small>
-          </span>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={spec.cox}
-            onChange={(e) =>
-              update({ cox: e.target.checked, reference: names.length > 1 ? names[0] : '' })
-            }
-          />
-          <span>
-            Cox proportional hazards
-            <small>Estimate hazard ratios and check for changes over time.</small>
-          </span>
-        </label>
-      </div>
+      {plan.competing ? (
+        <div className="km-methods">
+          {(['fineGray', 'causeSpecific'] as const).map((k) => (
+            <label key={k}>
+              <input
+                type="checkbox"
+                checked={!!settings?.[k]}
+                onChange={(e) => {
+                  const next = {
+                    ...(settings ?? {
+                      fineGray: false,
+                      causeSpecific: false,
+                      reference: names.length > 1 ? names[0] : '',
+                      covariates: [],
+                    }),
+                    [k]: e.target.checked,
+                  }
+                  changeRisks(next.fineGray || next.causeSpecific ? next : undefined)
+                }}
+              />
+              {k === 'fineGray' ? (
+                <span>
+                  Fine–Gray regression
+                  <small>
+                    Estimate target incidence standardized to the pooled baseline profiles. Check
+                    that a common censoring distribution is reasonable.
+                  </small>
+                </span>
+              ) : (
+                <span>
+                  Cause-specific Cox models
+                  <small>
+                    Estimate the rate of each first event among participants still event-free.
+                  </small>
+                </span>
+              )}
+            </label>
+          ))}
+        </div>
+      ) : (
+        <div className="km-methods">
+          <label>
+            <input
+              type="checkbox"
+              checked={spec.logRank}
+              disabled={names.length < 2}
+              onChange={(e) => update({ logRank: e.target.checked })}
+            />
+            <span>
+              Global log-rank test
+              <small>
+                {names.length > 1
+                  ? 'Compare unadjusted curves across all cohorts.'
+                  : 'Choose a cohort column with at least two groups.'}
+              </small>
+            </span>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={spec.cox}
+              onChange={(e) =>
+                update({ cox: e.target.checked, reference: names.length > 1 ? names[0] : '' })
+              }
+            />
+            <span>
+              Cox proportional hazards
+              <small>Estimate hazard ratios and check for changes over time.</small>
+            </span>
+          </label>
+        </div>
+      )}
       {spec.cox && (
         <>
           {names.length > 1 && (
@@ -112,7 +160,7 @@ export function ComparisonOptions({ table, plan, names, change }: Options) {
           </p>
         </>
       )}
-      {(spec.logRank || spec.cox) && (
+      {!plan.competing && (spec.logRank || spec.cox) && (
         <p>
           Use a prespecified comparison. Check independent follow-up and censoring within groups.
           Crossing curves can make a log-rank test less informative and a constant hazard ratio

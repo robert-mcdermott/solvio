@@ -86,7 +86,21 @@ export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; syn
     }
     case 'survival':
       return (
-        <SurvivalFigure report={{ curves: f.curves, plan: f, synthetic }} bands time={f.initial} />
+        <>
+          <SurvivalFigure
+            report={{ curves: f.curves, plan: f, synthetic }}
+            bands
+            time={f.initial}
+          />
+          {f.adjusted && (
+            <SurvivalFigure
+              report={{ curves: f.curves, plan: f, synthetic }}
+              adjusted={f.adjusted}
+              bands={false}
+              time={f.initial}
+            />
+          )}
+        </>
       )
     case 'forest':
       return <ForestFigure report={{ data: f, synthetic }} />

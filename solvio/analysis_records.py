@@ -57,6 +57,13 @@ class Comparison(Settings):
     kmCheck: bool | None = None
 
 
+class RiskSettings(Settings):
+    fineGray: bool
+    causeSpecific: bool
+    reference: Label
+    covariates: list[Column] = Field(max_length=6)
+
+
 class CompetingEvent(Settings):
     code: Annotated[str, Field(min_length=1, max_length=32)]
     name: Annotated[str, Field(min_length=1, max_length=64)]
@@ -71,9 +78,19 @@ class SurvivalPlan(Settings):
     endpoint: Label
     comparison: Comparison | None = None
     competing: CompetingEvent | None = None
+    risks: RiskSettings | None = None
 
     @model_validator(mode="after")
     def check_causes(self):
+        if r := self.risks:
+            if (
+                not self.competing
+                or not (r.fineGray or r.causeSpecific)
+                or len(set(r.covariates)) != len(r.covariates)
+                or set(r.covariates).intersection(self.columns.model_dump().values())
+                or not (r.reference or r.covariates)
+            ):
+                raise ValueError("Invalid competing-risk predictors.")
         if self.competing and (
             self.comparison
             or not self.event

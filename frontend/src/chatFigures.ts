@@ -12,6 +12,7 @@ import { groupDetail, type AnnDataFigure } from './anndataChart.ts'
 import type { Attachment, ChartSummary } from './api'
 import type { ExpressionReport, Filters, Gene } from './expression'
 import { included, type ForestReport, type ForestPlan } from './forest.ts'
+import { adjustedAt, type Adjusted } from './competingModels.ts'
 import { atTime, type Curve, type SurvivalReport } from './survival.ts'
 import type { Correlation } from './correlation'
 
@@ -30,7 +31,8 @@ type Forest = Pick<ForestPlan, 'measure' | 'units' | 'level' | 'outcome' | 'comp
 }
 type Survival = {
   kind: 'survival'
-  competing?:string
+  competing?: string
+  adjusted?: Adjusted
   unit: string
   origin: string
   endpoint: string
@@ -112,7 +114,17 @@ export function forestData(report: ForestReport): Forest {
 }
 export function survivalData(report: SurvivalReport, initial: number): Survival {
   const { unit, origin, endpoint } = report.plan
-  return { kind: 'survival', unit, origin, endpoint,...(report.plan.competing?{competing:report.plan.competing.name}:{}), curves: report.curves, initial }
+  const adjusted = report.models?.gray?.result?.adjusted
+  return {
+    kind: 'survival',
+    ...(adjusted ? { adjusted } : {}),
+    unit,
+    origin,
+    endpoint,
+    ...(report.plan.competing ? { competing: report.plan.competing.name } : {}),
+    curves: report.curves,
+    initial,
+  }
 }
 export function scatterData(report: Correlation): Scatter {
   const axis = (a: Correlation['report']['column']) => a.name + (a.unit ? ' (' + a.unit + ')' : '')
@@ -221,7 +233,8 @@ export function disclosure(fig: ChatFigure) {
         ' gene labels, fold changes, raw and adjusted p-values and display cutoffs.'
       )
     case 'survival':
-      if(fig.competing) return 'Stores cohort labels, both event names, times, counts, risk sets and incidence estimates. Small risk sets may identify individuals.'
+      if (fig.competing)
+        return 'Stores cohort labels, both event names, times, counts, risk sets and incidence estimates. Small risk sets may identify individuals.'
       return 'Cohort labels, follow-up times, risk sets, event and censor counts, survival estimates and intervals. Small risk sets may identify individuals.'
     case 'forest':
       return (
@@ -278,7 +291,13 @@ export function selectedValue(
   switch (fig.kind) {
     case 'regression': {
       const term = fig.intervals[index]
-      return { index, label: term.label, detail: fig.odds ? fig.outcome + ' · odds ratio ' + intervalText(term) : fig.exposure + ' for ' + fig.outcome + ' · ' + intervalText(term) }
+      return {
+        index,
+        label: term.label,
+        detail: fig.odds
+          ? fig.outcome + ' · odds ratio ' + intervalText(term)
+          : fig.exposure + ' for ' + fig.outcome + ' · ' + intervalText(term),
+      }
     }
     case 'coverage': {
       const { label, detail } = coveragePoints(fig)[index]
@@ -375,9 +394,23 @@ export function selectedValue(
     case 'survival': {
       const time = followupTimes(fig)[index]
       const detail = fig.curves
-        .map((c) => {
+        .map((c, i) => {
           const point = atTime(c, time)
-          if(point.incidence) return c.name+' at risk '+point.risk+', cumulative incidence '+percent(point.incidence.target)+', competing incidence ('+fig.competing+') '+percent(point.incidence.other)
+          if (point.incidence)
+            return (
+              c.name +
+              ' at risk ' +
+              point.risk +
+              ', cumulative incidence ' +
+              percent(point.incidence.target) +
+              ', competing incidence (' +
+              fig.competing +
+              ') ' +
+              percent(point.incidence.other) +
+              (fig.adjusted
+                ? ', standardized target incidence ' + percent(adjustedAt(fig.adjusted, i, time))
+                : '')
+            )
           if (point.survival === null) return c.name + ' beyond follow-up'
           return (
             c.name +

@@ -1,6 +1,7 @@
 import { parseTable, type Dataset } from './dataset.ts'
 import { isMissing, measurement } from './descriptive.ts'
 import { comparisons, type Comparison } from './survivalInference.ts'
+import { riskModels, type RiskSettings } from './competingModels.ts'
 import { csvCell } from './csv.ts'
 
 // A negative time here denotes censoring in the fictional fixture only.
@@ -30,7 +31,9 @@ export const survivalExample =
     .join('\n') + '\n'
 const examples = [survivalExample, legacySurvivalExample].map((csv) => parseTable(csv, ','))
 export const wantsIncidence = (q: string) =>
-  /\b(?:competing[ -](?:risks?|events?)|cumulative incidence|aalen[ –-]johansen)\b/i.test(q)
+  /\b(?:fine[ –-]?(?:and[ –-])?gray|subdistribution|cause[ -]specific|competing[ -](?:risks?|events?)|cumulative incidence|aalen[ –-]johansen)\b/i.test(
+    q,
+  )
 export const wantsSurvival = (s: string) =>
   wantsIncidence(s) ||
   /\b(time[ -]to[ -](?:event|relapse|death|recurrence|progression)|hazard ratios?|proportional hazards?|kaplan[\s–—-]*meier|km[ -](?:curve|plot|estimate)s?|survival[ -](?:curves?|plots?|analysis|estimates?|probability|probabilities|at|by|across|over)|(?:estimate|plot|graph|compare) (?:overall |progression[- ]free )?survival|numbers? at risk|log[ -]?rank|cox(?:['’]s)?[ -](?:models?|regression|ph|proportional[ -]hazards?))\b/i.test(
@@ -73,6 +76,7 @@ export type SurvivalPlan = {
   endpoint: string
   competing?: { code: string; name: string }
   comparison?: Comparison
+  risks?: RiskSettings
 }
 const aliases = {
   id: ['id', 'participant', 'participantid', 'patientid', 'subjectid', 'subject'],
@@ -126,13 +130,19 @@ export function initialSurvival(t: Dataset, goal = ''): SurvivalPlan {
       }
     : { columns, event: '', censored: '', unit: '', origin: '', endpoint: '' }
   const groups = columns.group < 0 ? [] : [...new Set(t.rows.map((r) => r[columns.group]))]
-  if (wantsIncidence(goal) || statusCodes(t, columns.status).length === 3)
-    return { ...base, competing: { code: '', name: '' } }
-  if (
-    !/\b(?:no|not|without|avoid|skip|omit|exclude|don['’]t)\b/i.test(goal) &&
-    /\b(?:cox|hazard ratios?|proportional hazards?|adjust(?:ed|ing)? (?:for|by)|control(?:ling|led)? for|account(?:ing)? for|with covariates?)\b/i.test(
+  const aj = wantsIncidence(goal) || statusCodes(t, columns.status).length === 3
+  const causeSpecific = /\b(?:cause[ -]specific|cox)\b/i.test(goal)
+  const fineGray =
+    /\b(?:fine[ –-]?(?:and[ –-])?gray|subdistribution|adjusted (?:cumulative )?incidence)\b/i.test(
       goal,
     )
+  if (
+    !/\b(?:no|not|without|avoid|skip|omit|exclude|don['’]t)\b/i.test(goal) &&
+    (causeSpecific ||
+      fineGray ||
+      /\b(?:cox|hazard ratios?|proportional hazards?|adjust(?:ed|ing)? (?:for|by)|control(?:ling|led)? for|account(?:ing)? for|with covariates?)\b/i.test(
+        goal,
+      ))
   ) {
     const words = ' ' + goal.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' '
     const covariates = t.columns.flatMap((name, i) => {
@@ -148,6 +158,17 @@ export function initialSurvival(t: Dataset, goal = ''): SurvivalPlan {
         ? [i]
         : []
     })
+    if (aj)
+      return {
+        ...base,
+        competing: { code: '', name: '' },
+        risks: {
+          fineGray: fineGray || !causeSpecific,
+          causeSpecific,
+          reference: groups.length > 1 ? groups[0] : '',
+          covariates,
+        },
+      }
     return {
       ...base,
       comparison: {
@@ -158,6 +179,7 @@ export function initialSurvival(t: Dataset, goal = ''): SurvivalPlan {
       },
     }
   }
+  if (aj) return { ...base, competing: { code: '', name: '' } }
   return { ...options, ...base }
 }
 const label = (s: string, max: number) =>
@@ -435,15 +457,18 @@ export function riskTicks(max: number) {
 export function survivalReport(table: Dataset, plan: SurvivalPlan) {
   const curves = checkSurvival(table, plan).map(plan.competing ? aalenJohansen : kaplanMeier)
   return {
-    schema: plan.competing
-      ? 'solvio.incidence.v1'
-      : plan.comparison
-        ? 'solvio.survival.v2'
-        : 'solvio.kaplan-meier.v1',
+    schema: plan.risks
+      ? 'solvio.incidence.v2'
+      : plan.competing
+        ? 'solvio.incidence.v1'
+        : plan.comparison
+          ? 'solvio.survival.v2'
+          : 'solvio.kaplan-meier.v1',
     sha256: table.sha256,
     synthetic: isSurvivalExample(table),
     plan,
     curves,
+    ...(plan.risks ? { models: riskModels(table, plan, curves, plan.risks) } : {}),
     inference: plan.comparison ? comparisons(table, plan, curves, plan.comparison) : undefined,
   }
 }
@@ -518,6 +543,10 @@ export function readSurvival(table: Dataset, text: string) {
   ) as SurvivalPlan['columns']
   const plan: SurvivalPlan = { columns, event, censored, unit, origin, endpoint }
   if (p.competing) plan.competing = { code: p.competing.code, name: p.competing.name }
+  if (p.risks) {
+    const { fineGray, causeSpecific, reference, covariates } = p.risks
+    plan.risks = { fineGray, causeSpecific, reference, covariates }
+  }
   if (p.comparison) {
     const { logRank, cox, reference, covariates } = p.comparison
     plan.comparison = {
@@ -529,7 +558,7 @@ export function readSurvival(table: Dataset, text: string) {
     }
   }
   const result = survivalReport(table, plan)
-  if (result.inference && raw.inference) {
+  if (result.models || (result.inference && raw.inference)) {
     // Recompute the fit. Permit floating-point drift only for derived test and
     // model quantities. Counts, times, settings and degrees of freedom stay exact.
     const normalize = (expected: unknown, saved: unknown) => {
@@ -548,6 +577,7 @@ export function readSurvival(table: Dataset, text: string) {
       }
     }
     normalize(result.inference, raw.inference)
+    normalize(result.models, raw.models)
   }
   // Math.exp and Math.log1p can round differently across JS engines. Normalize
   // only recalculated probabilities within tolerance, never counts or times.
@@ -568,7 +598,13 @@ export function readSurvival(table: Dataset, text: string) {
       }
     }),
   )
-  if (JSON.stringify(result) !== JSON.stringify(raw))
+  const stable = (data: unknown) =>
+    JSON.stringify(data, (_, v) =>
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+        : v,
+    )
+  if (stable(result) !== stable(raw))
     throw Error('Saved run differs from the recalculation. Use the original JSON.')
   return result.plan
 }

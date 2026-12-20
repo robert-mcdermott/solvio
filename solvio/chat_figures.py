@@ -1,7 +1,7 @@
 """Validated, inert chart data. Only the explicitly selected estimate enters chat."""
 
 import json
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from math import exp, fsum, isclose, lgamma, sqrt
 from pathlib import Path
 from typing import Annotated, Literal
@@ -472,7 +472,19 @@ class Curve(Data):
         return f"{self.name} at risk {row.risk}, events {row.events if exact else 0}, censored {row.censored if exact else 0}, survival {prob} (95% CI {interval})"
 
 
+class StandardizedIncidence(Data):
+    times: list[Number] = Field(min_length=1, max_length=1200)
+    values: list[Annotated[list[Probability], Field(min_length=1, max_length=1200)]] = Field(
+        min_length=1, max_length=4
+    )
+
+    def at(self, i, time):
+        idx = bisect_right(self.times, time)
+        return self.values[i][idx - 1] if idx else 0.0
+
+
 class Survival(Data):
+    adjusted: StandardizedIncidence | None = None
     competing: Label | None = None
     kind: Literal["survival"]
     endpoint: Label
@@ -483,6 +495,17 @@ class Survival(Data):
 
     @model_validator(mode="after")
     def validate_followup(self):
+        if a := self.adjusted:
+            targets = sorted({s.time for c in self.curves for s in c.steps if s.events})
+            if not self.competing or a.times != targets or len(a.values) != len(self.curves):
+                raise ValueError("Standardized estimates need every target event time.")
+            for curve, values in zip(self.curves, a.values, strict=True):
+                if (
+                    not curve.events
+                    or len(values) != bisect_right(targets, curve.steps[-1].time)
+                    or values != sorted(values)
+                ):
+                    raise ValueError("Invalid standardized incidence curve.")
         if any(bool(c.steps[0].incidence) != bool(self.competing) for c in self.curves):
             raise ValueError("Inconsistent competing event labels.")
         end = max(c.steps[-1].time for c in self.curves)
@@ -493,9 +516,13 @@ class Survival(Data):
     def select(self, index):
         times = {s.time for c in self.curves for s in c.steps}
         time = sorted(times | {0.0, self.initial})[index]
-        return f"{int(time) if time.is_integer() else time} {self.unit}", " · ".join(
-            c.describe(time) for c in self.curves
-        )
+        details = []
+        for i, curve in enumerate(self.curves):
+            text = curve.describe(time)
+            if self.adjusted and time <= curve.steps[-1].time:
+                text += f", standardized target incidence {self.adjusted.at(i, time):.6g}"
+            details.append(text)
+        return f"{int(time) if time.is_integer() else time} {self.unit}", " · ".join(details)
 
 
 class CoverageStep(Data):

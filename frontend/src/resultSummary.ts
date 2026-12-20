@@ -1,3 +1,4 @@
+import { modelNotes } from './competingModels.ts'
 import { phInterpretation } from './survivalInference.ts'
 import { followupStats } from './comparison.ts'
 import type { Attachment, ChartSummary } from './api'
@@ -211,7 +212,9 @@ export function survivalSummary(report: SurvivalReport, time?: number) {
     if (time === undefined) throw Error('Choose a time for cumulative incidence.')
     const notes = [
       plan.endpoint + ' from ' + plan.origin + ' · competing event ' + plan.competing.name,
-      'Aalen–Johansen first-event probabilities, approximate pointwise 95% intervals. Competing events reduce the event-free risk set. No extrapolation or between-group test.',
+      report.models
+        ? 'Aalen–Johansen first-event probabilities with approximate pointwise 95% intervals. Model estimates are reported separately.'
+        : 'Aalen–Johansen first-event probabilities, approximate pointwise 95% intervals. Competing events reduce the event-free risk set. No extrapolation or between-group test.',
     ]
     const rows = curves.flatMap((c) => {
       const p = atTime(c, time)
@@ -243,6 +246,7 @@ export function survivalSummary(report: SurvivalReport, time?: number) {
       )
       return [{ label: c.name, value: 100 * p.incidence.target }]
     })
+    if (report.models) notes.push(...modelNotes(report.models, plan, curves, time))
     return snapshot(
       'Cumulative incidence',
       plan.endpoint + ' (%) at ' + time + ' ' + plan.unit,
