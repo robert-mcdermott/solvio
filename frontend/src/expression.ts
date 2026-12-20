@@ -1,3 +1,4 @@
+import { contrastRequest } from './expressionIntent.ts'
 import { samplePrefix } from './samplePrefix.ts'
 import { parseTable, type Dataset } from './dataset.ts'
 import { isMissing } from './descriptive.ts'
@@ -56,10 +57,6 @@ function syntheticMatrix() {
   return rows.join('\n') + '\n'
 }
 export const expressionExample = syntheticMatrix()
-export const wantsExpression = (s: string) =>
-  /\b(volcano[ -]?plots?|differential (?:gene )?expression|differentially expressed(?: genes)?)\b/i.test(
-    s,
-  ) || /^\/expression\b/i.test(s.trim())
 export type Plan = {
   method: 'moderated' | 'welch' | 'import'
   gene: number
@@ -136,7 +133,7 @@ export function expressionDraft(table: Dataset, question: string): { plan: Plan;
     .trim()
     .replace(/\s+/g, ' ')
     .replace(/[?.!]$/, '')
-  const request = q.match(
+  const request = contrastRequest(q).match(
     /^(?:(?:can|could|would) you )?(?:please )?(?:make|create|plot|show|generate|run|compare|draw|perform) (?:me )?(?:a |the )?(?:volcano[ -]?plot|differential (?:gene )?expression)(?: (?:for|in|of|between))?[: ]+(.+)$/i,
   )
   if (!request || !/\b(?:vs|versus|against|compared to|compared with)\b/i.test(request[1]))

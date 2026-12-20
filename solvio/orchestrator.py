@@ -383,6 +383,11 @@ async def decide(turn, route, stage, model):
     if "discovery" in p:
         try:
             prompt = discovery.FOLLOW + guidance
+            if p.get("findingRef", {}).get("kind") == "pathway":
+                prompt += """
+Both search terms stay fixed. Choose a third phrase from the records that helps
+distinguish evidence about the pathway from individual gene mentions. Seek a
+comparable study or conflicting result. Finish if no useful phrase remains."""
             if p.get("findingRef", {}).get("kind") == "statistic":
                 prompt += """
 For a correlation comparison BOTH terms of the initial query stay fixed.

@@ -2,7 +2,7 @@
 
 import json
 from bisect import bisect_left
-from math import sqrt
+from math import exp, fsum, isclose, lgamma, sqrt
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -53,6 +53,64 @@ class VolcanoOverview(Data):
         return self
 
 
+class PathwayLibrary(Data):
+    source: str = Field(pattern=r"^Reactome v[0-9]+$")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    count: Annotated[int, Field(strict=True, ge=1, le=5000)]
+
+
+class PathwayRow(Data):
+    name: Annotated[Label, Field(pattern=r"^R-HSA-[0-9]+ · .+")]
+    size: BinCount
+    overlap: BinCount
+    p: Probability
+    q: Probability
+
+
+class ExpressionPathways(Data):
+    library: PathwayLibrary
+    tested: BinCount
+    totalHits: BinCount
+    background: BinCount
+    hits: BinCount
+    rows: list[PathwayRow] = Field(min_length=1, max_length=8)
+
+    @model_validator(mode="after")
+    def check_counts(self):
+        n, h = self.background, self.hits
+        if not (
+            0 < h < n <= self.tested
+            and h <= self.totalHits <= self.tested - n + h
+            and len({r.name for r in self.rows}) == len(self.rows) <= self.library.count
+        ):
+            raise ValueError("Inconsistent enrichment background.")
+
+        def choose(a, b):
+            return lgamma(a + 1) - lgamma(b + 1) - lgamma(a - b + 1)
+
+        # Recheck the upper tail from saved margins. The full membership and
+        # adjustment across all sets require replay with the original input.
+        previous_p = previous_q = 0
+        for rank, row in enumerate(self.rows, 1):
+            k, m = row.overlap, row.size
+            if not (1 <= k <= min(m, h) and m - k <= n - h):
+                raise ValueError("Impossible pathway overlap.")
+            p = fsum(
+                exp(choose(m, i) + choose(n - m, h - i) - choose(n, h))
+                for i in range(k, min(h, m) + 1)
+            )
+            if (
+                not 0 < row.p <= row.q
+                or not isclose(p, row.p, rel_tol=1e-7)
+                or row.p < previous_p
+                or row.q < previous_q
+                or row.q > row.p * self.library.count / rank * (1 + 1e-10)
+            ):
+                raise ValueError("Check pathway probabilities and ranking.")
+            previous_p, previous_q = row.p, row.q
+        return self
+
+
 class Volcano(Data):
     kind: Literal["volcano"]
     contrast: Label
@@ -63,6 +121,7 @@ class Volcano(Data):
     genes: list[Gene] = Field(min_length=1, max_length=2000)
     initial: Count
     overview: VolcanoOverview | None = None
+    pathways: ExpressionPathways | None = None
 
     @model_validator(mode="after")
     def validate_genes(self):
@@ -83,7 +142,35 @@ class Volcano(Data):
                 or any(abs(g.effect) > self.overview.extent for g in self.genes)
             ):
                 raise ValueError("Invalid volcano overview.")
+        if self.pathways:
+            hits = sum(
+                g.adjusted <= self.alpha and abs(g.effect) >= self.minimum and g.effect != 0
+                for g in self.genes
+            )
+            if self.overview:
+                hits += sum(lower + higher for _, _, lower, higher in self.overview.bins)
+            tested = self.overview.tested if self.overview else len(self.genes)
+            if self.pathways.tested != tested or self.pathways.totalHits != hits:
+                raise ValueError("Enrichment counts differ from the expression result.")
         return self
+
+    def pathway(self, index):
+        data = self.pathways
+        if not data:
+            raise ValueError("No pathways saved.")
+        row = data.rows[index]
+        return {
+            "label": row.name,
+            "detail": (
+                f"{self.contrast} vs {self.baseline} · {data.library.source} · "
+                f"{data.background} of {data.tested} tested symbols mapped. "
+                f"{data.hits} of {data.totalHits} hits mapped at {self.correction} adjusted p ≤ "
+                f"{self.alpha:g} and |log₂ fold change| ≥ {self.minimum:g}, both directions pooled. "
+                f"{row.overlap} hits among {row.size} matched pathway genes. "
+                f"Upper-tail hypergeometric p {row.p:.6g}, BH adjusted p {row.q:.6g} "
+                f"across {data.library.count} pathways. Exploratory overlap cannot establish activity."
+            ),
+        }
 
     def select(self, index):
         g = self.genes[index]

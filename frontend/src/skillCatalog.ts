@@ -1,3 +1,4 @@
+import { wantsExpression } from './expressionIntent.ts'
 import type { Paper, Turn } from './api'
 import type { Dataset } from './dataset'
 import { isMissing } from './descriptive.ts'
@@ -148,12 +149,7 @@ export function matchSkill(q: string): Skill | undefined {
     !/\b(paired|raw spectra|peptides?|mass spectra|counts|longitudinal)\b/.test(q)
   )
     matches.push('proteomics')
-  if (
-    /\b(volcano[ -]?plots?|differential (?:gene )?expression|differentially expressed(?: genes)?)\b/.test(
-      q,
-    )
-  )
-    matches.push('differential_expression')
+  if (wantsExpression(q)) matches.push('differential_expression')
   if (
     /\b(kaplan[\s–—-]*meier|km curves?|survival (?:analysis|curves?|by|across|plots?|probabilities)|(?:plot|estimate|graph) (?:overall |progression[- ]free )?survival|log[ -]?rank|cox (?:regression|model|proportional hazards))\b/.test(
       q,

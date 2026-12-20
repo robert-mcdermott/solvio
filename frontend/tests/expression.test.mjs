@@ -203,12 +203,17 @@ test('explicit contrasts propose numbered sets in the requested direction and st
   assert.equal(draft.plan.baseline, 'Control')
   assert.equal(draft.plan.contrast, 'Case')
   assert.deepEqual(
+    expressionDraft(data, 'Make a volcano plot for Case vs Control in my TSV, run pathway enrichment.').plan,
+    draft.plan,
+  )
+  assert.deepEqual(
     expressionDraft(data, 'Compare differential expression in Control versus Case').plan.reference,
     [1, 2, 4],
   )
   for (const text of [
     'Case vs Case',
     'Case vs Control excluding Control1',
+    'Case vs Control and run pathway enrichment excluding Control1',
     'Control vs Other',
     'Case vs Control and plot',
     'Case vs Control vs Case',

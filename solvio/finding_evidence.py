@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import genomic_evidence, variant_review
-from .chat_figures import question_attachment
+from .chat_figures import Volcano, question_attachment
 from .correlation import verified_coefficients
 
 GUIDANCE = """
@@ -43,6 +43,7 @@ def mentions(ref, records):
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    pathway: bool = Field(default=False, strict=True)
     statistic: bool = Field(default=False, strict=True)
     genomic: bool = Field(default=False, strict=True)
     mechanism: bool = Field(default=False, strict=True)
@@ -60,6 +61,7 @@ def resolve(
     index,
     *,
     statistic=False,
+    pathway=False,
     genomic=False,
     reference=False,
     curated=(),
@@ -81,7 +83,17 @@ def resolve(
     figure = saved.attachment.get("figure", {})
     if saved.plan.get("evidencePlan") and figure.get("kind") == "scatter" and not statistic:
         raise ValueError
-    if statistic:
+    if pathway:
+        if statistic or genomic or figure.get("kind") != "volcano":
+            raise ValueError
+        volcano = Volcano.model_validate(figure)
+        selected = volcano.pathway(index)
+        library, sets = genomic_evidence.reference("pathways")
+        if volcano.pathways.library.model_dump() != library or not any(
+            name == selected["label"] for name, _, _ in sets
+        ):
+            raise ValueError("Pathway reference changed.")
+    elif statistic:
         # A scatter point is a single row. Compare the saved coefficient instead.
         if genomic or figure.get("kind") != "scatter":
             raise ValueError
@@ -111,7 +123,11 @@ def resolve(
         **options,
         "turn": str(saved.pk),
         "index": index,
-        "kind": "statistic" if statistic else figure.get("kind", "summary"),
+        "kind": "pathway"
+        if pathway
+        else "statistic"
+        if statistic
+        else figure.get("kind", "summary"),
         "observation": {
             "analysis": saved.attachment["chart"]["title"],
             "label": selected["label"],
@@ -133,6 +149,7 @@ def current(thread, turn):
                 turn.project_origin,
                 UUID(ref["turn"]),
                 ref["index"],
+                pathway=ref["kind"] == "pathway",
                 statistic=ref["kind"] == "statistic",
                 genomic="genomic" in ref,
                 reference="validation" in ref,

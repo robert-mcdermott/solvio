@@ -31,7 +31,7 @@ import { ExpressionPanel } from './ExpressionPanel'
 import { AssociationFilePanel } from './AssociationFilePanel'
 import { ProteinPanel } from './ProteinPanel'
 import { chatSkill } from './skillCatalog'
-import { wantsExpression } from './expression'
+import { wantsExpression } from './expressionIntent'
 import type { TableSkill } from './skillCatalog'
 import { Survival } from './SurvivalPanel'
 import { wantsSurvival } from './survival'
@@ -774,6 +774,7 @@ function Conversation({
   if (skillView === 'differential_expression')
     return (
       <ExpressionPanel
+        question={question}
         saveOptions={publicSession ? undefined : saveOptions}
         table={table}
         exit={exit}

@@ -301,7 +301,7 @@ export function Exchange({
   const broaderResults = !turn.plan.reviewOf && expanded && fullPubMedSearch([expanded])
   const [reportOpen, setReportOpen] = useState<boolean | 'combined'>(false)
   const linkedAnalysis = turn.plan.findingRef && reportOptions.choices.find(
-    ({turn: source}) => source.id === turn.plan.findingRef?.turn && source.plan.evidencePlan,
+    ({turn: source}) => source.id === turn.plan.findingRef?.turn && (source.plan.evidencePlan || turn.plan.findingRef?.kind === 'pathway'),
   )
   const investigationReport = reportOpen && (
     <Suspense fallback={<span role="status">Opening report…</span>}>
@@ -568,7 +568,7 @@ export function Exchange({
           <div>
             <button
               className="link"
-              onClick={() => jump(turn.plan.findingRef!.turn, turn.plan.findingRef!.kind === 'statistic' ? undefined : turn.plan.findingRef!.index)}
+              onClick={() => jump(turn.plan.findingRef!.turn, ['statistic', 'pathway'].includes(turn.plan.findingRef!.kind) ? undefined : turn.plan.findingRef!.index)}
             >
               ↗ {turn.plan.findingRef.observation.analysis} ·{' '}
               {turn.plan.findingRef.observation.label}
@@ -902,7 +902,7 @@ export function Exchange({
                 <p>
                   Check the query for sensitive information. Each follow-up keeps the topic{' '}
                   <strong>
-                    {turn.plan.findingRef?.kind === 'statistic'
+                    {['statistic', 'pathway'].includes(turn.plan.findingRef?.kind ?? '')
                       ? turn.plan.steps?.[0].terms.join(' AND ')
                       : turn.plan.steps?.[0].terms[0]}
                   </strong>{' '}
@@ -1903,7 +1903,7 @@ export function Exchange({
               </button>
               {linkedAnalysis && (
                 <button className="subtle" onClick={() => setReportOpen('combined')}>
-                  <FileText /> Report with goal and analysis summary
+                  <FileText /> {turn.plan.findingRef?.kind === 'pathway' ? 'Report with pathways and published evidence' : 'Report with goal and analysis summary'}
                 </button>
               )}
               {reportOptions.plan && (

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BookOpenCheck } from 'lucide-react'
 import { conceptError } from './followup'
 import type { Turn } from './api'
+import type { PathwaySummary } from './expressionPathways'
 import type { Focus } from './chatFigures'
 
 export type FindingAction = {
@@ -23,6 +24,7 @@ export type FindingAction = {
     curated: string[],
     mechanism: boolean,
     statistic: boolean,
+    pathway: boolean,
   ) => Promise<boolean>
 }
 
@@ -30,11 +32,13 @@ export function FindingInvestigation({
   action,
   point: selection,
   statistics,
+  pathways,
   variant,
 }: {
   action: FindingAction
   point: Focus
   statistics?: Focus[]
+  pathways?: PathwaySummary
   variant: boolean
 }) {
   const [coefficient, chooseCoefficient] = useState(() => {
@@ -50,14 +54,32 @@ export function FindingInvestigation({
       statistics.findIndex((s) => s.label === 'Spearman ρ'),
     )
   })
-  const point = statistics?.[coefficient] ?? selection
+  const [pathway, choosePathway] = useState(pathways ? 0 : -1)
+  const row = pathways?.rows[pathway]
+  const point = row
+    ? {
+        index: pathway,
+        label: row.name,
+        detail:
+          row.overlap +
+          ' of ' +
+          row.size +
+          ' matched members passed both cutoffs · BH adjusted p ' +
+          +row.q.toPrecision(5) +
+          ' · Pooled directions, exploratory only.',
+      }
+    : (statistics?.[coefficient] ?? selection)
+  function publicTopic(name?: string) {
+    const label = name?.split(' · ')[1] ?? ''
+    return /^[\p{L}\p{N}_ +\-]{1,55}$/u.test(label) && !/\b(and|or|not)\b/i.test(label) ? label : ''
+  }
   const id = variant && /^rs[1-9]\d{0,11}$/i.test(point.label) ? point.label : ''
   const [mechanism, compare] = useState(false)
   const [genomic, include] = useState(false)
   const [reference, check] = useState(false)
   const [curated, choose] = useState<string[]>([])
   const available = ['NCBI Gene', 'UniProt'].filter((name) => action.databases.includes(name))
-  const [topic, setTopic] = useState(id)
+  const [topic, setTopic] = useState(id || publicTopic(row?.name))
   const [trait, setTrait] = useState('')
   const [context, setContext] = useState('')
   const [limit, budget] = useState(3)
@@ -81,6 +103,26 @@ export function FindingInvestigation({
         <BookOpenCheck size={16} />{' '}
         {action.planned ? 'Compare with published evidence' : 'Investigate in PubMed'}
       </summary>
+      {pathways && (
+        <label>
+          Expression finding
+          <select
+            value={pathway}
+            onChange={(e) => {
+              const next = Number(e.target.value)
+              choosePathway(next)
+              setTopic(publicTopic(pathways.rows[next]?.name))
+            }}
+          >
+            <option value={-1}>Selected gene · {selection.label}</option>
+            {pathways.rows.map((item, i) => (
+              <option key={item.name} value={i}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {statistics && (
         <label>
           Statistic for comparison
@@ -100,9 +142,11 @@ export function FindingInvestigation({
         <b>{point.label}</b> · {point.detail}
       </p>
       <p>
-        {statistics
-          ? 'Choose public terms for both variables. Solvio keeps both in every search.'
-          : 'Choose two public search terms.'}{' '}
+        {row
+          ? 'Review the public pathway term and enter a condition or tissue. Both terms stay in every search.'
+          : statistics
+            ? 'Choose public terms for both variables. Solvio keeps both in every search.'
+            : 'Choose two public search terms.'}{' '}
         Solvio can follow leads in abstracts and look for conflicting evidence. After approval,{' '}
         {action.model} can use this selection and the analysis title to interpret the papers. The
         table stays out of the search.
@@ -282,6 +326,7 @@ export function FindingInvestigation({
             curated,
             mechanism,
             !!statistics,
+            !!row,
           )
         }
       >

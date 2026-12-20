@@ -2436,3 +2436,249 @@ def test_public_expression_revision_against_limma(chat, tmp_path):
     html = download(page, "HTML")
     assert "12625 tests" in html and "Remaining tests binned" in html and "129 exact points" in html
     assert len(posts) == 2
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "chat",
+    [
+        "offline",
+        pytest.param(
+            "live",
+            marks=pytest.mark.skipif(
+                os.environ.get("SOLVIO_TEST_LIVE_PATHWAYS") != "1",
+                reason="live PubMed and cloud model",
+            ),
+        ),
+    ],
+    indirect=True,
+)
+def test_expression_pathway_investigation(chat, monkeypatch, tmp_path, request, settings):
+    """Generated measurements and optional live literature. Real installed human pathway library."""
+    import shutil
+    import subprocess
+
+    from solvio import genomic_evidence, investigation_report
+    from solvio.catalog import routes
+
+    page, posts = chat
+    live = request.node.callspec.params["chat"] == "live"
+    if live:
+        settings.API_KEY = os.environ.get("ANTHROPIC_API_KEY", settings.API_KEY)
+        target = routes()["default"]
+        assert target.cloud and target.model == "claude-haiku-5-5"
+        assert target.base_url == "https://api.anthropic.com/v1" and bool(target.api_key)
+    lookups, synthesis = [], []
+    library, sets = genomic_evidence.reference("pathways")
+    members = next(ids for _, code, ids in sets if code == "R-HSA-70171")
+    background = sorted(set.union(set(), *(ids for _, _, ids in sets)) - members)[:2400]
+    genes = sorted(members) + background + ["unmatched_probe"]
+    matrix = tmp_path / "example.tsv"
+    with matrix.open("w") as f:
+        f.write("gene\tCase_1\tControl_1\tCase_2\tControl_2\tCase_3\tControl_3\n")
+        for i, gene in enumerate(genes):
+            d = (-2 if i % 2 else 2) if gene in members else 0
+            f.write(f"{gene}\t{5 + d}\t5\t{5.1 + d}\t5.1\t{4.9 + d}\t4.9\n")
+
+    async def records(kind, terms, **kwargs):
+        assert kind == "PubMed"
+        lookups.append(terms)
+        return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
+            {
+                "kind": kind,
+                "key": "PMID 1234",
+                "detail": "Example journal · 2024",
+                "title": "Example study of glycolysis in muscle",
+                "excerpt": "METHODS: Glycolysis in muscle was assessed in a small cohort. RESULTS: The association was uncertain.",
+                "url": "https://pubmed.ncbi.nlm.nih.gov/1234/",
+            }
+        ]
+
+    async def follow(system, messages, **kwargs):
+        assert "savedObservation" not in str(messages)
+        yield (
+            '{"action":"search","basis":1,"gap":"population","concept":"small cohort"}'
+            if len(lookups) == 1
+            else '{"action":"finish"}'
+        )
+
+    async def answer(system, messages, **kwargs):
+        assert "over-representation" in system
+        synthesis.append(json.loads(messages[0]["content"]))
+        yield "Glycolysis in muscle was assessed in a small cohort {{source 1}}."
+
+    async def checks(*args):
+        return [], ""
+
+    if not live:
+        monkeypatch.setattr("solvio.evidence.retrieve", records)
+        monkeypatch.setattr("solvio.agent.generate", answer)
+        monkeypatch.setattr("solvio.orchestrator.generate", follow)
+        monkeypatch.setattr("solvio.agent.assess", checks)
+
+    def guard(route):
+        data = route.request.post_data_json
+        if not data.get("evidencePlan"):
+            assert data["findingRef"]["pathway"] and not data.get("attachment")
+        posts.append(data)
+        route.continue_()
+
+    page.route("**/api/chat", guard)
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    goal = "Make a volcano plot for Case vs Control in my TSV, run pathway enrichment and compare with published studies."
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(goal)
+    button("Preview plan").wait_for()
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(matrix)
+    page.get_by_text("3 reference · 3 comparison", exact=False).wait_for()
+    page.get_by_text("I checked independent", exact=False).click()
+    button("Analyze expression").click()
+    csv_text = download(page, "All pathways CSV")
+    rows = list(csv.DictReader(csv_text.splitlines()))
+    assert len(rows) == library["count"]
+    pathway = "R-HSA-70171 · Glycolysis"
+    assert pathway in [r["Set"] for r in rows[:8]]
+    if shutil.which("Rscript"):
+        (tmp_path / "pathways.csv").write_text(csv_text)
+        subprocess.run(
+            ["Rscript", "--vanilla", "benchmarks/check_pathways.R", str(tmp_path)], check=True
+        )
+    assert not posts
+    button("Save chart and settings").click()
+    page.get_by_label("Expression finding").wait_for()
+    figure = posts[0]["attachment"]["figure"]
+    assert figure["overview"]["tested"] == len(genes)
+    assert figure["pathways"]["background"] == len(genes) - 1
+    assert figure["pathways"]["hits"] == len(members)
+    assert "example.tsv" not in str(posts)
+    page.reload()
+    page.get_by_label("Expression finding").select_option(label=pathway)
+    assert page.get_by_label("Fixed topic").input_value() == "Glycolysis"
+    page.get_by_label("Initial search term").fill("muscle")
+    if live:
+        page.get_by_label("Study context for the model").fill(
+            "Simulated measurements for software testing. Assess published muscle studies separately. No biological inference from the simulated data."
+        )
+        page.get_by_label("Search limit").select_option("2")
+    button("Review investigation").click()
+    approve = button("Approve investigation")
+    approve.wait_for()
+    assert not lookups and not synthesis
+    approve.click()
+    combined = button("Report with pathways and published evidence")
+    combined.wait_for(timeout=240000 if live else 15000)
+    if live:
+        response = page.request.get(
+            page.url.split("#")[0] + "api/conversations/" + page.url.split("#")[1]
+        )
+        turn = response.json()["turns"][-1]
+        print(
+            turn["status"],
+            turn["notice"],
+            [s["key"] for s in turn["sources"]],
+            turn["answer"][:800],
+        )
+        assert turn["status"] == "complete" and turn["sources"]
+        page.locator(".markdown .cite").first.wait_for()
+    else:
+        assert lookups == [["Glycolysis", "muscle"], ["Glycolysis", "muscle", "small cohort"]]
+        assert synthesis[0]["savedObservation"]["label"] == pathway
+        assert "unmatched_probe" not in str(synthesis)
+    with page.expect_response("**/api/runs/*/report?analysis=*") as response:
+        combined.click()
+    report = response.value.json()
+    assert "Glycolysis" in report["markdown"] and "PMID " in report["markdown"]
+    assert "Pathway selected for literature comparison" in report["markdown"]
+    assert library["sha256"] in report["markdown"]
+    assert "figure" not in report["replay"]["snapshot"]["analyses"][0]
+    with page.expect_response("**/api/runs/*/report?analysis=*") as response:
+        page.locator(".investigation-data select").first.select_option("figure")
+    report = response.value.json()
+    assert investigation_report.render(report["replay"]["snapshot"])[0] == report["markdown"]
+    assert "Leading overlaps" in report["markdown"]
+    assert "Glycolysis" in download(page, "HTML")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_expression_pathway_from_imported_results(chat):
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Which pathways are enriched in my gene expression results and how do they compare with the literature?"
+    )
+    page.get_by_role("button", name="Preview plan", exact=True).wait_for()
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="results.tsv",
+            mimeType="text/tab-separated-values",
+            buffer=(
+                "gene\tlogFC\tP.Value\nGAPDH\t2\t0.0001\nALDOA\t-2\t0.0002\n"
+                + "".join(
+                    f"{name}\t0.1\t0.7\n"
+                    for name in "ENO1 TP53 RPL5 ACTB EGFR AKT1 MYC SRC ESR1 CASP3".split()
+                )
+            ).encode(),
+        )
+    )
+    page.get_by_placeholder("Reference", exact=True).fill("Control")
+    page.get_by_placeholder("Comparison", exact=True).fill("Case")
+    page.get_by_text("I checked the contrast direction", exact=False).click()
+    page.get_by_role("button", name="Review volcano plot").click()
+    page.locator(".expression-pathways").get_by_text(
+        "2 of 2 cutoff hits matched", exact=False
+    ).wait_for()
+    assert not posts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_add_pathways_to_saved_expression_in_chat(chat):
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).click()
+
+    box.fill("Make a volcano plot for Case vs Control")
+    table = dict(
+        name="contrast.tsv",
+        mimeType="text/tab-separated-values",
+        buffer=(
+            "gene\tCase_1\tCase_2\tCase_3\tControl_1\tControl_2\tControl_3\n"
+            + "".join(
+                f"{gene}\t{8 if i < 3 else 5}\t{8.1 if i < 3 else 5.1}\t{7.9 if i < 3 else 4.9}\t5\t5.1\t4.9\n"
+                for i, gene in enumerate(
+                    "GAPDH ALDOA ENO1 TP53 RPL5 ACTB EGFR AKT1 MYC SRC ESR1 CASP3".split()
+                )
+            )
+        ).encode(),
+    )
+    page.get_by_label("Choose a skill table").set_input_files(table)
+    page.get_by_text("I checked independent", exact=False).click()
+    click("Analyze expression")
+    click("Save chart and settings")
+    page.get_by_text("Saved in chat · No model call", exact=True).wait_for()
+    assert "pathways" not in posts[0]["attachment"]["figure"]
+    box.fill("Run pathway enrichment on this result.")
+    box.press("Enter")
+    click("Use table from this tab")
+    click("Verify and preview change")
+    page.locator(".revision-dialog .expression-pathways").wait_for()
+    click("Save revision to chat")
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
+    assert posts[1]["attachment"]["figure"]["pathways"]["hits"] == 3
+    page.reload()
+    box.fill("Set the log2 fold change cutoff to 4")
+    box.press("Enter")
+    page.locator(".revision-dialog").get_by_label("Original table").set_input_files(table)
+    click("Verify and preview change")
+    page.get_by_text("Pathway results omitted", exact=False).wait_for()
+    assert not page.locator(".revision-dialog .expression-pathways").count()
+    click("Save revision to chat")
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(2).wait_for()
+    assert "pathways" not in posts[2]["attachment"]["figure"]
+    assert len(posts) == 3

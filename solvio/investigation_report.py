@@ -155,6 +155,7 @@ def snapshot(chain, repeats):
                     {
                         "analysisOrigin": project_fields(plan["findingRef"], ("turn", "index"))
                         | ({"statistic": True} if plan["findingRef"]["kind"] == "statistic" else {})
+                        | ({"pathway": True} if plan["findingRef"]["kind"] == "pathway" else {})
                     }
                     if "findingRef" in plan
                     else {}
@@ -749,7 +750,13 @@ def history(rounds, mapping, entries):
                 + ", ".join(link(local[n]) for n in saved)
             )
         if origin := r.get("analysisOrigin"):
-            item = "summary statistic" if origin.get("statistic") else "saved item"
+            item = (
+                "pathway"
+                if origin.get("pathway")
+                else "summary statistic"
+                if origin.get("statistic")
+                else "saved item"
+            )
             lines.append(
                 f"Researcher-selected result · {md(origin['turn'])} · {item} {int(origin['index']) + 1}. The selection informed interpretation only. Include the analysis separately to document its values."
             )

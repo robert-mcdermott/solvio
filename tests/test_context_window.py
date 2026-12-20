@@ -856,3 +856,48 @@ def test_compact_volcano_limits_and_report():
     ):
         with pytest.raises(ValidationError):
             Volcano.model_validate({**data, "overview": dict(tested=138, extent=3, bins=bins)})
+
+
+def test_volcano_pathways_check_counts_tail_and_adjustment():
+    from pydantic import ValidationError
+
+    from solvio.chat_figures import Volcano
+
+    genes = [
+        dict(name=name, effect=effect, p=0.01, adjusted=0.02)
+        for name, effect in zip("ABCD", [-2, 1, 0, 0.2], strict=True)
+    ]
+    row = dict(name="R-HSA-1 · Test", size=2, overlap=2, p=1 / 6, q=0.5)
+    data = dict(
+        kind="volcano",
+        contrast="A",
+        baseline="B",
+        alpha=0.05,
+        minimum=1,
+        correction="BH",
+        initial=0,
+        genes=genes,
+        pathways=dict(
+            library=dict(source="Reactome v98", sha256="a" * 64, count=3),
+            tested=4,
+            totalHits=2,
+            hits=2,
+            background=4,
+            rows=[row],
+        ),
+    )
+    figure = Volcano.model_validate(data)
+    assert "2 hits among 2" in figure.pathway(0)["detail"]
+    for bad in [
+        dict(hits=3),
+        dict(tested=5),
+        dict(totalHits=3),
+        dict(background=1),
+        dict(rows=[row, row]),
+        dict(rows=[row | {"p": 0.1}]),
+        dict(rows=[row | {"overlap": 3}]),
+        dict(rows=[row | {"q": 0.15}]),
+        dict(rows=[row | {"q": 0.51}]),
+    ]:
+        with pytest.raises(ValidationError):
+            Volcano.model_validate(data | {"pathways": data["pathways"] | bad})

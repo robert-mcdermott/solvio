@@ -1,3 +1,4 @@
+import type { PathwaySummary } from './expressionPathways.ts'
 import { compactVolcano, type Overview } from './volcanoOverview.ts'
 import { coveragePoints, type CoverageFigure } from './workflowCoverage.ts'
 import { intervalFocus, type IntervalFigure } from './intervalFigure.ts'
@@ -17,6 +18,7 @@ type Volcano = Pick<ExpressionReport['plan'], 'contrast' | 'baseline' | 'correct
   Filters & {
     kind: 'volcano'
     overview?: Overview
+    pathways?: PathwaySummary
     initial: number
     genes: Pick<Gene, 'name' | 'effect' | 'p' | 'adjusted'>[]
   }
@@ -65,11 +67,17 @@ export type ChatFigure =
 export type Focus = { index: number; label: string; detail: string }
 
 // Project only fields needed for display. No source columns, sample IDs or filenames.
-export function volcanoData(report: ExpressionReport, filters: Filters, selected: Gene): Volcano {
+export function volcanoData(
+  report: ExpressionReport,
+  filters: Filters,
+  selected: Gene,
+  pathways?: PathwaySummary,
+): Volcano {
   const { contrast, baseline, correction } = report.plan
   function view(genes: Gene[]): Volcano {
     return {
       kind: 'volcano',
+      ...(pathways ? { pathways } : {}),
       contrast,
       baseline,
       correction,
@@ -192,12 +200,17 @@ export function disclosure(fig: ChatFigure) {
         '. Small groups may identify individuals.'
       )
     case 'volcano':
+      const extra = fig.pathways
+        ? 'Includes pathway names, counts, p-values and library fingerprint. '
+        : ''
       if (fig.overview)
         return (
+          extra +
           fig.genes.length +
           ' selectable gene labels with exact estimates (leading 128 plus your selection if different). Other tests are grouped into bins. Download the full CSV before saving.'
         )
       return (
+        extra +
         'All ' +
         fig.genes.length +
         ' gene labels, fold changes, raw and adjusted p-values and display cutoffs.'

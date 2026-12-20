@@ -158,3 +158,25 @@
 .de-focus h3 {
   overflow-wrap: anywhere;
 }
+
+.expression-pathways {
+  overflow-x: auto;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.expression-pathways table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.expression-pathways :is(th, td) {
+  padding: 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+.expression-pathways th:first-child,
+.expression-pathways caption {
+  text-align: left;
+  overflow-wrap: anywhere;
+}

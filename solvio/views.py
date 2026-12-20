@@ -1090,6 +1090,7 @@ def chat(request):
                         finding.turn,
                         finding.index,
                         statistic=finding.statistic,
+                        pathway=finding.pathway,
                         genomic=finding.genomic,
                         reference=finding.reference,
                         curated=finding.curated,

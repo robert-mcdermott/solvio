@@ -1,4 +1,11 @@
-import { changes, makeRecord, recalculate, reproduce, type Settings } from './chatReplay.ts'
+import {
+  addPathways,
+  changes,
+  makeRecord,
+  recalculate,
+  reproduce,
+  type Settings,
+} from './chatReplay.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { measurement } from './descriptive.ts'
 import type { Turn } from './api'
@@ -7,7 +14,7 @@ import { validFilters } from './expression.ts'
 import { endTime } from './survival.ts'
 import { fitsChat } from './chatFigures.ts'
 
-export type Proposal = { settings: Settings; note: string }
+export type Proposal = { settings: Settings; note: string; pathways?: boolean }
 type Request = Proposal | { error: string }
 
 // An explicit attachment wins. Never search older turns for a plausible match.
@@ -81,6 +88,17 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
           ? ''
           : suffix,
     )
+  if (
+    s.kind === 'expression' &&
+    /^(?:run|add|perform|check|test|show)(?: me)? (?:for )?(?:reactome (?:pathway )?enrichment|pathway enrichment|enriched pathways)(?: (?:on|for|in|to) (?:my |the |these |this )?(?:results?|analysis|genes|comparison|volcano plot))?$/.test(
+      q,
+    )
+  )
+    return {
+      settings: s,
+      pathways: true,
+      note: 'Use the complete expression result and current cutoffs. Check that the IDs are unique human gene symbols. Higher and lower expression are pooled.',
+    }
   const change = (settings: Settings, note: string): Request =>
     changes(s, settings).length
       ? { settings, note }
@@ -236,6 +254,14 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     detail = (s.omitted.includes(study.row) ? 'Excluded' : 'Restored') + ' · ' + study.study
   }
   const updated = recalculate(table, s, true)
+  if (proposal.pathways) await addPathways(updated)
+  else if (original.kind === 'expression' && original.figure?.pathways) {
+    try {
+      await addPathways(updated, original.figure.pathways.library.sha256)
+    } catch (error) {
+      detail = 'Revised chart only. Pathway results omitted. ' + (error as Error).message
+    }
+  }
   const run = await makeRecord({ input: table.sha256, settings: s, report: updated.report })
   const figure = updated.figure && fitsChat(updated.figure) ? updated.figure : undefined
   return {

@@ -1,3 +1,4 @@
+import { requestsPathways } from './expressionIntent'
 import { useEffect, useRef, useState } from 'react'
 import { Route, X } from 'lucide-react'
 import { request, type ResearchModel } from './api'
@@ -272,6 +273,12 @@ export function ChatPlanner({
                   </div>
                 )}
               </li>
+              {plan.id === 'differential_expression' && requestsPathways(goal) && (
+                <li>
+                  Test Reactome pathways against all matched human gene symbols. Review coverage and
+                  adjusted p-values.
+                </li>
+              )}
               {plan.evidence && (
                 <li>
                   Save the result and goal to this chat. Pick one finding, review two public search

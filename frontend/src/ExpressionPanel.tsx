@@ -1,3 +1,5 @@
+import { usePathways } from './PathwayTable'
+import { requestsPathways } from './expressionIntent'
 import { SkillSave } from './SkillSave'
 import {
   expressionRecord,
@@ -189,6 +191,7 @@ function Mapping({
 }
 const pageSize = 10
 function Explore({
+  pathways,
   initial = 0,
   table,
   report,
@@ -198,10 +201,12 @@ function Explore({
   table: Dataset
   report: ExpressionReport
   filters: Filters
+  pathways: boolean
   initial?: number
   setFilters: (f: Filters) => void
 }) {
   const { genes, skipped, plan } = report
+  const pathway = usePathways(report, filters, pathways)
   const [selected, pick] = useState(genes[initial] ?? genes[0])
   const [query, search] = useState('')
   const [subset, filter] = useState('All')
@@ -365,23 +370,31 @@ function Explore({
             Run JSON
           </button>
         )}
-        <BringToChat
-          source={() => ({
-            input: report.sha256,
-            report,
-            settings: {
-              kind: 'expression',
-              plan: report.plan,
-              filters,
-              selected: genes.indexOf(selected),
-            },
-          })}
-          plot={() => volcanoData(report, filters, selected)}
-          build={() => expressionSummary(report, filters, selected)}
-        />
+        {!pathway.pending && (
+          <BringToChat
+            note={
+              pathway.summary
+                ? 'Save the chart to keep enrichment. Summary only omits pathways. The file stays local.'
+                : undefined
+            }
+            source={() => ({
+              input: report.sha256,
+              report,
+              settings: {
+                kind: 'expression',
+                plan: report.plan,
+                filters,
+                selected: genes.indexOf(selected),
+              },
+            })}
+            plot={() => volcanoData(report, filters, selected, pathway.summary)}
+            build={() => expressionSummary(report, filters, selected)}
+          />
+        )}
         <span>{methods[plan.method]}</span>
       </div>
       {error && <p role="alert">{error}</p>}
+      {pathway.panel}
       <h3>Explore genes</h3>
       <div className="de-controls">
         <label>
@@ -516,6 +529,7 @@ export function ExpressionPanel({
   replay?: Extract<Recalculated, { kind: 'expression' }>
   back?: () => void
 }) {
+  const pathways = replay ? !!replay.figure?.pathways : !project && requestsPathways(question)
   const [draft] = useState(() => expressionDraft(table, project || replay ? '' : question))
   const [plan, setPlan] = useState(project?.plan ?? replay?.report.plan ?? draft.plan)
   const [filters, setFilters] = useState<Filters>(
@@ -664,6 +678,7 @@ export function ExpressionPanel({
                 prepare={() => expressionRecord(table, report, filters)}
               />
               <Explore
+                pathways={pathways}
                 initial={replay?.report === report ? replay.selected : 0}
                 report={report}
                 table={table}
@@ -687,6 +702,12 @@ export function ExpressionPanel({
               <fieldset className="workflow-controls" disabled={running || (!!project && same)}>
                 <Mapping locked={!!project} table={table} plan={plan} update={update} />
               </fieldset>
+              {pathways && (
+                <p>
+                  Next · Reactome enrichment across both directions. Confirm that each row
+                  represents a unique human gene symbol.
+                </p>
+              )}
               {issue && <p role="status">{issue}</p>}
               <label className="study-confirm">
                 <input

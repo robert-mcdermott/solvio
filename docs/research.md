@@ -117,7 +117,7 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 
 | Figure | Additional data saved on the server | Try in chat |
 | --- | --- | --- |
-| Volcano | Selectable feature labels, log₂ fold changes, raw and adjusted p-values, display cutoffs and counts by position and direction for remaining tests | Ask “What is the adjusted p-value for gene ESR1?” in the synthetic example. |
+| Volcano | Selectable feature labels, log₂ fold changes, raw and adjusted p-values, display cutoffs and counts by position and direction for remaining tests. Optional enrichment adds up to eight pathway names, counts, probabilities and library metadata. | Ask “What is the adjusted p-value for gene ESR1?” in the synthetic example. |
 | Kaplan–Meier | Cohort names, follow-up times, risk sets, events, censoring, survival and intervals | Move the slider to month 12 and ask “How many participants remained at risk in each cohort? What limits the comparison?” |
 | Forest | Included study labels, sample sizes, effects and confidence intervals | Select a study and ask “Does this interval include the null value for this effect measure?” |
 | [AnnData](anndata.md#discuss-an-anndata-result) | Group labels and counts for the displayed metric, with medians and quartiles where available | Select a cohort and ask “How many donors contributed to the paired change? Which visit was the baseline?” |
@@ -289,6 +289,20 @@ Type `/expression` in chat, then choose **Try synthetic data**. The fictional ex
 Download **All results CSV** and **Volcano SVG** from the analysis for full detail. Select a feature of interest and choose **Save chart and settings**. Above 2,000 tested features or 200 KiB of plotting data, the saved chart keeps the first 128 features ranked by adjusted p-value plus your selection if different. Each remaining test contributes once to a 96 × 48 grid. Darker cells contain more tests. Hover over a cell to inspect counts by direction. Solvio applies the cutoffs to individual tests before grouping them.
 
 Ask **Show KRT5 on the volcano plot** using an ID from your table. If the ID is outside the saved labels, choose **Search full table** for the result you want and supply the unchanged table. Solvio checks the file and repeats the calculation in your browser before showing the estimate. The table stays in the browser. To try a different cutoff, ask **Tighten the FDR to 1% and redraw the plot**. Verify the preview and save the revision to keep both versions in chat.
+
+### Investigate expression pathways and published evidence
+
+If you have a complete table of gene-level results with raw p-values, ask **Which pathways are enriched in my gene expression results and how do they compare with the literature?**
+
+For a matrix of normalized log₂ values, try **Make a volcano plot for Case vs Control in my TSV, run pathway enrichment and compare with published studies.** Use public, non-sensitive data with one row per human gene symbol. Solvio does not convert probe IDs, transcript IDs or synonyms to gene symbols.
+
+1. Review the proposed analysis and choose your table. Check the comparison direction, sample assignments or imported columns and test family. Run the analysis. For an existing expression plot saved with settings, ask **Run pathway enrichment on this result** and verify the unchanged input. You can also choose **Run Reactome enrichment** under an open volcano plot.
+2. Check how many tested genes and cutoff hits matched the installed [Reactome](https://reactome.org/download/) library. Matching is exact and case-sensitive. The background contains every tested symbol present in at least one pathway. A hit has a nonzero effect and passes both applied cutoffs. Higher and lower expression are pooled. Both hits and non-hits must be represented. Check unmapped IDs and the original test family before interpreting the ranking.
+3. **All pathways CSV** includes every pathway and its overlapping hit symbols. Download it before leaving the analysis. The preview ranks up to eight pathways with hits by raw p-value. **Save chart and settings** keeps these rows with the volcano plot. Saving the summary alone omits the pathway table.
+4. Under **Compare with published evidence** or **Investigate in PubMed**, select a pathway or the selected gene. Check the public search terms and enter a condition, tissue or other comparison term. Long pathway names may need a shorter public description. Review the investigation before approving. For pathways, both terms stay fixed across follow-ups. The model receives the selected overlap, contrast, cutoffs and population counts for interpretation. Public queries omit the original table and its measurements.
+5. Choose **Report with pathways and published evidence** after the investigation. The summary includes the selected overlap and library fingerprint. Choose **Summary and figure** to add the volcano plot and leading pathway results. Alternatively, ask **Make a cited report with my latest plot**. Export HTML, Markdown or replay JSON. Replay JSON reproduces the report text. Repeating the calculation requires the original table, saved settings and matching installed library.
+
+Solvio uses the [upper hypergeometric tail](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Hypergeometric.html) for the observed overlap or more and [Benjamini–Hochberg adjustment](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html) across all 2,841 installed sets, including zero overlaps. This adjustment is separate from gene-level correction. Changing the cutoffs changes the hit list and reruns enrichment. Correlated genes, overlapping sets, incomplete annotation and repeated cutoff choices limit interpretation. Over-representation alone cannot establish pathway activity, direction or mechanism. Check the tissue, study design, contrast and measured outcomes in each cited paper.
 
 ### Choose the right input
 

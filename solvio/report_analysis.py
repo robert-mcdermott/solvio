@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .access import ChartSummary
 from .analysis_records import AnalysisRecord
-from .chat_figures import Figure
+from .chat_figures import Figure, Volcano
 from .correlation import verified_coefficients
 
 SCHEMA = "solvio.investigation.v2"
@@ -23,6 +23,7 @@ class Result(BaseModel):
     id: UUID
     created: str
     text: str = Field(min_length=1, max_length=4000)
+    pathway: str | None = Field(default=None, max_length=1500)
     goal: str | None = Field(default=None, min_length=1, max_length=2000)
     chart: ChartSummary
     figure: Figure | None = None
@@ -87,6 +88,16 @@ def collect(runs, selected, rounds):
             r.get("analysisOrigin", {}).get("turn") == str(pk) for r in rounds
         ):
             item.goal = turn.question
+        for research in rounds:
+            ref = research.get("analysisOrigin", {})
+            if ref.get("turn") == str(pk) and ref.get("pathway"):
+                volcano = Volcano.model_validate(saved["figure"])
+                entry = volcano.pathway(ref["index"])
+                item.pathway = (
+                    f"{entry['label']} · {entry['detail']} "
+                    f"Library SHA-256 · {volcano.pathways.library.sha256}"
+                )
+                break
         origin = turn.plan.get("investigationRef")
         if origin and any(r["id"] == origin for r in rounds):
             item.round_id = UUID(origin)
@@ -149,15 +160,29 @@ def calculations(item):
             g.effect for g in f.genes if g.adjusted <= f.alpha and abs(g.effect) >= f.minimum
         ]
         up, down = sum(x > 0 for x in selected), sum(x < 0 for x in selected)
+        pathway_lines = []
+        if f.pathways:
+            data = f.pathways
+            pathway_lines = [
+                f"{data.library.source} · {data.background} of {data.tested} tested symbols and {data.hits} of {data.totalHits} hits matched exactly. Both directions pooled.",
+                f"Upper-tail hypergeometric test against matched genes. BH adjustment over all {data.library.count} pathways. Leading overlaps by raw p. Gene correlation and shared membership limit interpretation. No inference of activation.",
+                f"Library SHA-256 · {data.library.sha256}",
+                *[
+                    f"{r.name} · {r.overlap}/{r.size} matched members passed both cutoffs · p {r.p:.6g} · BH adjusted p {r.q:.6g}"
+                    for r in data.rows
+                ],
+            ]
         if f.overview:
             up += sum(cell[3] for cell in f.overview.bins)
             down += sum(cell[2] for cell in f.overview.bins)
             return [
                 f"{f.overview.tested} tests · {up} higher and {down} lower at {f.correction} adjusted p ≤ {f.alpha:g} and |log₂ fold change| ≥ {f.minimum:g}. These are display filters.",
                 f"{len(f.genes)} exact points. Remaining tests are grouped into bins by position and direction. Counts include saved bin totals. Replay with the original input to verify individual estimates.",
+                *pathway_lines,
             ]
         return [
-            f"Recounted across {len(f.genes)} displayed genes · {up} higher and {down} lower at {f.correction} adjusted p ≤ {f.alpha:g} and |log₂ fold change| ≥ {f.minimum:g}. These are display filters."
+            f"Recounted across {len(f.genes)} displayed genes · {up} higher and {down} lower at {f.correction} adjusted p ≤ {f.alpha:g} and |log₂ fold change| ≥ {f.minimum:g}. These are display filters.",
+            *pathway_lines,
         ]
     if f.kind == "cohort":
         return [" · ".join(f.select(i)) for i in range(len(f.visits) + len(f.balance))]
@@ -196,6 +221,8 @@ def section(raw, escape, comparisons, rounds):
                 ).rstrip(),
             ]
         )
+        if item.pathway:
+            lines.extend(["**Pathway selected for literature comparison**", escape(item.pathway)])
         if item.figure:
             lines.append("**From the saved figure**")
             lines.extend(escape(line) for line in calculations(item))

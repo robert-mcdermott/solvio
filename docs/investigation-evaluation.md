@@ -207,6 +207,20 @@ For a probe outside the selectable labels, the test requests its adjusted p-valu
 
 This checks numerical agreement for one unweighted two-group model and the browser workflow. Probe sets can refer to the same gene. The test does not establish biological validity, generalization to other designs or usability with independent researchers.
 
+## Expression pathway investigation
+
+After the frontend build, run the following with Chromium and Rscript installed.
+
+```sh
+uv run --group website pytest benchmarks/chat_journey.py -k 'expression_pathway or add_pathways'
+```
+
+The offline investigation constructs a matrix with deliberately shifted genes from a known Reactome set, 2,400 other mapped symbols and one unmapped ID. The known set is selected explicitly because related pathways can tie on the observed background. When Rscript is available, [the independent calculation](../benchmarks/check_pathways.R) derives membership from the installed library and the known contrast, then checks each exported overlap, raw upper-tail probability and BH adjusted p-value against R at relative tolerance 10⁻⁷. Without Rscript the browser check runs without the numerical comparison.
+
+The offline test supplies simulated literature and model responses. It checks that the follow-up keeps both search terms, the selected finding reaches synthesis and the combined report replays. The optional live test requires a direct Anthropic configuration for `claude-haiku-5-5`, an `ANTHROPIC_API_KEY` supplied by the environment, `SOLVIO_CLOUD_ONLY=1` and `SOLVIO_TEST_LIVE_PATHWAYS=1`. It allows up to two PubMed searches and incurs model charges.
+
+In one live development run, PubMed returned 12 retained records for the glycolysis and muscle investigation. The model distinguished studies of metabolism or individual genes from directly comparable pathway enrichment. The combined HTML export and Markdown replay passed. This was a software check using simulated measurements. It does not establish biological validity, citation accuracy or independent researcher usability.
+
 ## Public protein intensity check
 
 The input is the public [proDA example table](https://github.com/const-ae/proDA/blob/master/inst/extdata/proteinGroups.txt) described in the [Bioconductor import guide](https://bioconductor.org/packages/devel/bioc/vignettes/proDA/inst/doc/data-import.html). This is a numerical regression check on measured data. It does not reproduce the proDA model or establish biological differences. The 66 comparisons reuse samples and are not independent replications.

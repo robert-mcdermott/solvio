@@ -22,7 +22,7 @@ export function RevisionDialog({
 }) {
   const { fields, input, error, fail, pending, wait } = useReplayInput(source, localFile)
   const [result, show] = useState<Awaited<ReturnType<typeof previewRevision>>>()
-  const [interactive, include] = useState(!!source.figure || source.chart.synthetic)
+  const [interactive, include] = useState(!!proposal.pathways || !!source.figure || source.chart.synthetic)
   if (!source.run) return null
   async function apply() {
     if (!input || pending) return

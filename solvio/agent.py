@@ -1488,6 +1488,14 @@ If too few trials match, state this in limitations. Do not substitute a nonrando
             system += discovery.GUIDANCE
             if "findingRef" in turn.plan:
                 system += finding_evidence.GUIDANCE
+                if turn.plan["findingRef"]["kind"] == "pathway":
+                    system += """
+The observation is exploratory over-representation of human gene symbols, pooling
+both directions. Separate evidence testing the named pathway in comparable samples
+from mentions of individual genes or related processes. Never infer activation,
+inhibition or causal mechanism from enrichment. Do not describe an overlap as
+significant without checking its pathway-level adjusted p-value. Explain differences
+in background genes, tissue, phenotype and comparison where available."""
                 if turn.plan["findingRef"]["kind"] == "statistic":
                     system += """
 Only report findings that directly assess the relationship between the two

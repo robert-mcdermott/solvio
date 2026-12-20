@@ -126,7 +126,8 @@ export function readSets(text: string) {
 
 // Upper tail of a hypergeometric draw without replacement. Accumulate
 // log probabilities to avoid computing enormous binomial coefficients.
-export function enrich(a: Annotation, sets: ReturnType<typeof readSets>) {
+type Universe = Pick<Annotation, 'background' | 'hits' | 'regional'>
+export function enrich(a: Universe, sets: ReturnType<typeof readSets>) {
   const N = a.background.size,
     n = a.hits.size
   if (a.regional) throw Error('Enrichment requires the full test set.')
@@ -174,7 +175,7 @@ export function geneCSV(f: AssociationFigure, a: Annotation, start = 0, end = f.
     .map((row) => row.map(csvCell).join(','))
     .join('\r\n')
 }
-export function pathwayCSV(a: Annotation, rows: Pathways) {
+export function pathwayCSV(a: Universe, rows: Pathways) {
   return [
     [
       'Set',

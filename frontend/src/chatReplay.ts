@@ -1,3 +1,4 @@
+import { expressionPathways, installedPathways } from './expressionPathways.ts'
 import { cohortReview, cohortSummary, isCohortExample, type CohortPlan } from './cohort.ts'
 import type { Diagnostic } from './adaptiveAnalysis.ts'
 import { runWorkflow, workflowSummary, workflowFigure, type WorkflowPlan } from './tableWorkflow.ts'
@@ -167,11 +168,23 @@ export async function matchInput(file: File, run: AnalysisRecord) {
   return input
 }
 
+export async function addPathways(result: Recalculated, digest?: string) {
+  if (result.kind !== 'expression' || !result.figure) throw Error('Choose a volcano plot.')
+  const { library, sets } = await installedPathways()
+  if (digest && digest !== library.sha256)
+    throw Error('The installed pathway library changed. Start a new analysis to use this version.')
+  const { report, filters, selected } = result
+  const { summary } = expressionPathways(report, filters, library, sets)
+  result.figure = volcanoData(report, filters, report.genes[selected], summary)
+}
+
 export async function reproduce(table: Dataset, saved: Snapshot): Promise<Recalculated> {
   const run = saved.run
   if (!run || run.version !== 'solvio.chat-run.v1' || table.sha256 !== run.input)
     throw Error('Check the run version and original file.')
   const rebuilt = recalculate(table, run.settings, !!saved.figure)
+  if (saved.figure?.kind === 'volcano' && saved.figure.pathways)
+    await addPathways(rebuilt, saved.figure.pathways.library.sha256)
   const check = await makeRecord({
     input: table.sha256,
     settings: run.settings,

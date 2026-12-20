@@ -4,6 +4,7 @@ import type { PaperRequest } from './projectLinks'
 import { composerOrigin, evidenceLink, type GrantChoice, type PaperChoice } from './evidenceLinks'
 import { conversationRoute, noLookup, resumeMode } from './conversationRoute'
 import { inventoryRoute } from './inventoryRouting'
+import { requestsPathways } from './expressionIntent'
 import { investigationOrigins, reportRequest } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
 import { walkingFile, type Dataset } from './dataset'
@@ -3012,6 +3013,7 @@ function App() {
                                 curated,
                                 mechanism,
                                 statistic,
+                                pathway,
                               ) =>
                                 queueRelated('chat', {
                                   thread,
@@ -3032,6 +3034,7 @@ function App() {
                                     turn: t.id,
                                     index,
                                     statistic,
+                                    ...(pathway ? { pathway } : {}),
                                     version: target.version,
                                     genomic,
                                     reference,
@@ -3648,7 +3651,8 @@ function App() {
                     {restore?.question && <div className="question">{restore.question}</div>}
                     {dataset?.evidenceGoal && (
                       <div className="task-progress">
-                        <strong>Table analysis → PubMed</strong>
+                        <strong>{dataset.tableSkill === 'differential_expression' && requestsPathways(dataset.evidenceGoal)
+                          ? 'Expression → Reactome pathways → PubMed' : 'Table analysis → PubMed'}</strong>
                         <span>{dataset.evidenceGoal}</span>
                         <button className="link" onClick={() => setDataset({ ...dataset, evidenceGoal: undefined })}>
                           Remove evidence step

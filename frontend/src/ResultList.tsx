@@ -46,7 +46,7 @@ function FindFeature({
       setMatch({
         ...rebuilt,
         selected: report.genes.indexOf(gene),
-        figure: volcanoData(report, filters, gene),
+        figure: volcanoData(report, filters, gene, rebuilt.figure?.pathways),
         snapshot: expressionSummary(report, filters, gene),
       })
     } catch (e) {

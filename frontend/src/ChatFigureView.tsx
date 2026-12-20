@@ -1,3 +1,4 @@
+import { PathwayTable } from './PathwayTable'
 import { CoveragePlot } from './CoveragePlot'
 import { IntervalPlot } from './IntervalPlot'
 import { AssociationPlots } from './AssociationPlots'
@@ -63,6 +64,7 @@ export const ChatFigureView = memo(function ChatFigureView({
             select(g.row)
           }}
         />
+        {figure.pathways && <PathwayTable data={figure.pathways} />}
         {figure.overview && (
           <p>
             Search covers {genes.length} of {figure.overview.tested} tested features. Open the

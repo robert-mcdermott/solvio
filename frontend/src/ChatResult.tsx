@@ -260,6 +260,7 @@ export function ResultCard({
             key={coefficients ? 'coefficients' : index}
             action={investigate}
             statistics={coefficients}
+            pathways={figure?.kind === 'volcano' ? figure.pathways : undefined}
             point={point}
             variant={figure?.kind === 'association'}
           />
