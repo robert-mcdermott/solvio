@@ -20,6 +20,7 @@ from . import (
     inventory_review,
     named_studies,
     orchestrator,
+    pathway_articles,
     pathway_followup,
     project_papers,
     publication_dates,
@@ -201,6 +202,7 @@ def publication(row):
     year = publication_year(row.get("pubYear"))
     return {
         "key": f"PMID {pmid}",
+        **({"pmcid": row["pmcid"]} if pathway_articles.valid_id(row.get("pmcid")) else {}),
         **({"updatesPmid": previous} if (previous := study_updates.previous_pmid(row)) else {}),
         **({"publicationAlerts": alerts} if alerts else {}),
         "publicationYear": year,
@@ -904,6 +906,8 @@ def preview_search(plan, available):
             preview["screeningLimit"] = topic_screen.LIMIT
             preview["screeningBatches"] = abstract_batches.MAX_CALLS
             if not index and (choices := pathway_followup.options(plan)):
+                if plan["discovery"].get("pathwayFullText"):
+                    preview["pathwayArchive"] = pathway_articles.disclosure(available)
                 preview["retryResponse"] = True
                 preview["pathwayFollowup"] = [
                     query_for(kind, terminology.expand(c["terms"]), service=service)

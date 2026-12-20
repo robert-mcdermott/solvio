@@ -73,6 +73,7 @@ class EvidenceRecord(Contract):
     primaryOutcomes: list[PrimaryOutcome] | None = Field(default=None, max_length=4)
     primaryOutcomeCount: int | None = Field(default=None, ge=0)
     award: Award | None = None
+    pmcid: str | None = Field(default=None, pattern=r"^PMC[1-9][0-9]{0,10}$")
     updatesPmid: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,10}$")
     publicationAlerts: list[PublicationAlert] = Field(default_factory=list, max_length=9)
     kind: str

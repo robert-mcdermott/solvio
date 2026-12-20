@@ -171,6 +171,12 @@ def unrelated(plan):
 def pathway_sources(sources, searches, step):
     """Mask other pathways' records without changing the shared citation numbers."""
     ids = {n for s in searches if s.get("focus") == step["focus"] for n in s.get("citations", [])}
+    ids.update(
+        link["article"]
+        for s in searches
+        for link in s.get("archiveLinks", [])
+        if link["abstract"] in ids
+    )
     return [s if n in ids else {} for n, s in enumerate(sources, 1)]
 
 

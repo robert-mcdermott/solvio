@@ -411,7 +411,7 @@ class PublicSearch:
             raise ValueError("No article could be loaded")
         return count, [r for r in results if isinstance(r, dict)]
 
-    async def correction_xml(self):
+    async def archive_xml(self):
         """One NCBI archive batch, requiring both PubMed and PMC access."""
         ids = self.query.split(",")
         if (

@@ -294,6 +294,8 @@ export function Exchange({
   saveNote?: () => void
   busy: boolean
 }) {
+  const publicationLabel = (n: number) =>
+    (turn.sources[n - 1]?.kind === 'PubMed Central' ? 'PMC ' : 'PubMed ') + n
   useVisibleRead(turn, visible && !!turn.unread, acknowledge)
   const [copied, setCopied] = useState(false)
   const expanded = turn.searches.find((s) => s.expandedWithout)
@@ -925,6 +927,11 @@ export function Exchange({
                     <p>Approval includes one extra PubMed search if a comparison remains unclear.
                       Solvio ranks up to 48 abstracts locally and can include six more excerpts
                       in the same synthesis and citation review. One extra model call can retry an interrupted draft or an incomplete citation review using the same evidence.</p>
+                    {turn.plan.queries[0].pathwayArchive && (
+                      <p>Solvio can send up to {turn.plan.queries[0].pathwayArchive.limit} linked article IDs in one
+                        PubMed Central request to {turn.plan.queries[0].pathwayArchive.destination}. The model receives
+                        selected Methods and Results passages alongside the abstracts.</p>
+                    )}
                     <details>
                       <summary>Possible follow-up queries</summary>
                       <ul>{turn.plan.queries[0].pathwayFollowup.map(q => <li key={q}>{q}</li>)}</ul>
@@ -1704,26 +1711,47 @@ export function Exchange({
                   <p>
                     <strong>{topic.name}</strong> · {topic.text}{' '}
                     {topic.refs.map(n => (
-                      <button className="cite" key={n} onClick={() => inspect(n - 1)}>PubMed {n}</button>
+                      <button className="cite" key={n} onClick={() => inspect(n - 1)}>{publicationLabel(n)}</button>
                     ))}
                     {!!topic.geneRefs?.length && (
                       <span>
                         {' '}Gene or marker context{' '}
                         {topic.geneRefs.map(n => (
-                          <button className="cite" key={n} onClick={() => inspect(n - 1)}>PubMed {n}</button>
+                          <button className="cite" key={n} onClick={() => inspect(n - 1)}>{publicationLabel(n)}</button>
                         ))}
                       </span>
                     )}
                   </p>
                   {topic.revision && <p><strong>Targeted follow-up</strong> · {topic.revision}</p>}
                   {topic.comparison && <p>{topic.comparison}</p>}
+                  {topic.contrasts?.map(pair => (
+                    <details key={pair.ref}>
+                      <summary>Check reference groups · Opposing wording in {publicationLabel(pair.ref)}</summary>
+                      <p>These passages come from one article and are for inspection only. Check the comparators before inferring a conflict.</p>
+                      {pair.quotes.map(q => <blockquote key={q}>{q}</blockquote>)}
+                      <button className="cite" onClick={() => inspect(pair.ref - 1)}>Inspect {publicationLabel(pair.ref)}</button>
+                    </details>
+                  ))}
+                  {!!topic.estimates?.length && (
+                    <div>
+                      <strong>Reported estimates</strong>
+                      {topic.estimates.map(e => (
+                        <details key={e.ref + e.quote}>
+                          <summary>{e.label} · {publicationLabel(e.ref)}</summary>
+                          <blockquote>{e.quote}</blockquote>
+                          <button className="cite" onClick={() => inspect(e.ref - 1)}>Inspect {publicationLabel(e.ref)}</button>
+                        </details>
+                      ))}
+                      <p>{topic.interpretation}</p>
+                    </div>
+                  )}
                   {!!topic.methods?.length && (
                     <details>
                       <summary>Compare populations and designs · {topic.methods.length}</summary>
-                      <p>Wording from the abstracts. Check the passages before comparing studies.</p>
+                      <p>Wording from the cited excerpts. Check the passages before comparing studies.</p>
                       {topic.methods.map(row => (
                         <div key={row.ref}>
-                          <button className="cite" onClick={() => inspect(row.ref - 1)}>PubMed {row.ref}</button>{' '}
+                          <button className="cite" onClick={() => inspect(row.ref - 1)}>{publicationLabel(row.ref)}</button>{' '}
                           {row.population.join(', ') || 'Population unclear'} · {row.design.join(', ') || 'Design unclear'}
                           {row.quotes.map(q => <blockquote key={q}>{q}</blockquote>)}
                         </div>
@@ -1735,7 +1763,7 @@ export function Exchange({
               {draft.findings.map((row,i) => (
                 <p key={i}>{row.claim}{' '}
                   {row.refs.map(n => (
-                    <button className="cite" key={n} onClick={() => inspect(n-1)}>PubMed {n}</button>
+                    <button className="cite" key={n} onClick={() => inspect(n-1)}>{publicationLabel(n)}</button>
                   ))}
                 </p>
               ))}

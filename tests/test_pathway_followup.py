@@ -62,3 +62,26 @@ def test_more_informative_gaps_take_priority_and_complete_coverage_stops():
     assert not pathway_followup.choose(p, [], both)
     p["findingRef"]["cohortReport"]["comparisons"][0]["mixed"] = 1
     assert pathway_followup.choose(p, [], both)["terms"] == [A, "skin", "gene expression"]
+
+
+def test_archive_disclosed_only_for_delegated_both_service_plan():
+    import pytest
+
+    from solvio import discovery
+    from solvio.search_http import EUROPE
+    from solvio.sources import PMC, PUBMED
+
+    p = plan()
+    services = {PUBMED: NCBI, PMC: EUROPE}
+    assert "pathwayArchive" not in evidence.preview_search(p, services)[0]
+    p["discovery"]["pathwayFullText"] = True
+    assert discovery.destinations(p["discovery"]) == [PUBMED, PMC]
+    with pytest.raises(ValueError):
+        evidence.preview_search(p, {PUBMED: NCBI})
+    first, second = evidence.preview_search(p, services)
+    assert "pathwayArchive" not in second
+    policy = first["pathwayArchive"]
+    assert policy["destination"] == "eutils.ncbi.nlm.nih.gov"
+    assert policy["limit"] == 2 and policy["requestLimit"] == 1
+    p["discovery"]["review"] = True
+    assert "pathwayArchive" not in evidence.preview_search(p, services)[0]

@@ -79,7 +79,7 @@ async def open_notices(expected):
     ids = ",".join(dict.fromkeys(expected.values()))
     try:
         async with asyncio.timeout(10), httpx.AsyncClient(timeout=8) as client:
-            raw = await PublicSearch(client, PUBMED, NCBI, ids, linked=True).correction_xml()
+            raw = await PublicSearch(client, PUBMED, NCBI, ids, linked=True).archive_xml()
             return notice_texts(raw, expected)
     except (httpx.HTTPError, TimeoutError, ValueError, ParseError, DefusedXmlException):
         return {}

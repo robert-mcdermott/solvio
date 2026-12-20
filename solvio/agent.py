@@ -26,6 +26,7 @@ from . import (
     genomic_evidence,
     inventory_review,
     orchestrator,
+    pathway_articles,
     pathway_followup,
     pathway_review,
     project_papers,
@@ -180,7 +181,8 @@ def prior_answer(prior, current_sources):
                 prior.sources[n - 1] in current_sources for n in topic["refs"] + topic["geneRefs"]
             ):
                 lines.append(topic["name"] + " · " + topic["text"])
-                for field in ("revision", "comparison"):
+                lines.extend(e["quote"] for e in topic.get("estimates", []))
+                for field in ("revision", "comparison", "interpretation"):
                     if topic.get(field):
                         lines.append(topic[field])
         for item in draft.get("findings", []):
@@ -374,7 +376,11 @@ def dialogue(turn, history, *, include_findings=True):
             if (mentions := finding_evidence.mentions(finding, turn.sources)) is not None:
                 payload["exactVariantMentions"] = mentions
         payload["searches"] = [
-            {k: s[k] for k in ("focus", "citations", "error", "pathwayFollowup") if k in s}
+            {
+                k: s[k]
+                for k in ("focus", "citations", "error", "pathwayFollowup", "archiveLinks")
+                if k in s
+            }
             | topic_screen.coverage(s)
             for s in turn.searches
             if "citations" in s
@@ -1246,6 +1252,21 @@ async def search(
         turn.notice = (turn.notice + " The interrupted pathway follow-up was not repeated.").strip()
     # The next yield must persist this boundary before any answer model call.
     turn.retrieval = None
+    policy = (turn.plan.get("queries") or [{}])[0].get("pathwayArchive")
+    if policy and len(turn.plan["steps"]) == turn.plan["discovery"]["limit"]:
+        brief = turn.plan["findingRef"]["cohortReport"]
+        if selected := pathway_articles.candidates(brief, turn.sources):
+            verify_approval(turn)
+            turn.stage = "Checking Methods and Results in PubMed Central"
+            yield turn
+            verify_approval(turn)
+            trace, articles = await pathway_articles.read(selected, turn.sources, brief, policy)
+            turn.searches.append(trace)
+            turn.sources.extend(articles)
+            if trace.get("failure"):
+                turn.notice = (
+                    turn.notice + " Full text unavailable. Continuing with abstracts."
+                ).strip()
     if "inventoryReview" in turn.plan:
         expected = ["PMID " + uid for uid in turn.plan["inventoryReview"]["pmids"]]
         if [r["key"] for r in turn.sources] != expected:
@@ -1619,6 +1640,13 @@ that could explain apparent discrepancies. Distinguish missing evidence from a n
 Never claim that a paper explains these cohorts, replicates the upload, or establishes
 heterogeneity from different threshold calls. Mixed signs concern individual genes,
 never pathway direction. If unresolved, say what further comparison is needed.
+Each archiveLinks pair identifies one publication. Cite the article number for
+its Results and the abstract number only for abstract wording. Prefer a full
+Results sentence naming the pathway and reporting the ordered comparison,
+normalized enrichment score and FDR or an effect and its confidence interval.
+Keep each estimate with its endpoint and population. Compare the designs,
+reference groups and assays. Never equate a published enrichment score with
+the uploaded hit counts, or assume independent replication from linked sources.
 When a search has pathwayFollowup, check its new records against the earlier ones.
 The gap reason is a retrieval cue only. A broader context term cannot stand in for
 the pathway. Prioritize an explicit result from a comparable sample. State opposing

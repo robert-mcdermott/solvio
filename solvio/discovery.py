@@ -119,6 +119,7 @@ GAPS = {
 
 class Limits(Contract):
     pathwayFollowup: bool = False
+    pathwayFullText: bool = False
     limit: int = Field(ge=2, le=3)
     priority: Literal["gaps", "conflicts"]
     review: bool
@@ -133,7 +134,7 @@ class Limits(Contract):
 
 
 def destinations(limits):
-    return [PUBMED, *limits.get("databases", [])]
+    return [PUBMED, *limits.get("databases", []), *([PMC] if limits.get("pathwayFullText") else [])]
 
 
 def routes(limits, available):
@@ -155,6 +156,9 @@ def search_scope(turn):
     for search in turn.searches:
         if search.get("error") or search.get("failure"):
             failed += 1
+        if search.get("archiveLinks") is not None:
+            # These are additional passages for existing studies.
+            continue
         ids = {n for n in search.get("citations", []) if 1 <= n <= len(turn.sources)}
         added.append(len(ids - seen))
         seen.update(ids)

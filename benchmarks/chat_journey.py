@@ -2723,6 +2723,20 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
         ),
     ]
 
+    measured = "In cases versus controls, keratinization was enriched (NES = 1.83, FDR = 0.031)."
+    archive_queries = []
+
+    async def archive(self):
+        archive_queries.append(self.query)
+        return f"""<pmc-articleset><article article-type="research-article">
+            <front><article-meta><article-id pub-id-type="pmid">1234</article-id>
+            <article-id pub-id-type="pmcid">PMC300</article-id></article-meta></front>
+            <body><sec><title>Methods</title><p>We enrolled patients in a prospective cohort.</p></sec>
+            <sec><title>Results</title><p>{measured}</p>
+            <p>Keratinization was upregulated in cases versus healthy controls.</p>
+            <p>Keratinization was downregulated in cases compared with treated controls.</p>
+            </sec></body></article></pmc-articleset>""".encode()
+
     async def records(kind, terms, **kwargs):
         assert kind == "PubMed"
         lookups.append(terms)
@@ -2735,6 +2749,7 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
                     "kind": kind,
                     "key": "PMID 1234",
                     "url": "https://pubmed.ncbi.nlm.nih.gov/1234/",
+                    "pmcid": "PMC300",
                     "title": "Example study of keratinization in breast cancer",
                     "detail": "Example journal · 2024",
                     "excerpt": "Keratinization was measured in a breast cancer cohort. The association was uncertain.",
@@ -2747,6 +2762,7 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
                 dict(
                     papers[0],
                     key=f"PMID {n}",
+                    pmcid=None,
                     title=f"Example comparison {n}",
                     url=f"https://pubmed.ncbi.nlm.nih.gov/{n}/",
                     excerpt=f"METHODS: {method} RESULTS: {result}",
@@ -2758,9 +2774,10 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     async def answer(system, messages, **kwargs):
         synthesis.append(json.loads(messages[0]["content"]))
         yield "Keratinization was measured in a breast cancer cohort {{source 1}}."
-        if synthesis[-1]["searches"][-1].get("pathwayFollowup"):
+        if any(s.get("pathwayFollowup") for s in synthesis[-1]["searches"]):
             for i, (_, result) in enumerate(extra, 2):
                 yield "\n\n" + result[:-1] + " {{source " + str(i) + "}}."
+            yield "\n\nKeratinization was enriched in cases versus controls {{source 4}}."
 
     async def checks(turn, *args):
         if turn.plan.get("findingRef", {}).get("cohort"):
@@ -2777,6 +2794,7 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
                         [
                             "Keratinization was measured in a breast cancer cohort.",
                             *(r for _, r in extra),
+                            measured,
                         ],
                         strict=True,
                     ),
@@ -2792,6 +2810,7 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
         assert target.base_url == "https://api.anthropic.com/v1" and target.api_key
     else:
         monkeypatch.setattr("solvio.evidence.retrieve", records)
+        monkeypatch.setattr("solvio.search_http.PublicSearch.archive_xml", archive)
         monkeypatch.setattr("solvio.agent.generate", answer)
         monkeypatch.setattr("solvio.agent.assess", checks)
 
@@ -2962,6 +2981,8 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     button("Approve investigation").wait_for()
     assert len(lookups) == before
     page.get_by_text("Possible follow-up queries").wait_for()
+    assert posts[-1]["discovery"].get("pathwayFullText") and not archive_queries
+    page.get_by_text("linked article IDs", exact=False).wait_for()
     brief = posts[-1]["findingRef"]["cohort"]
     assert len(brief["inputs"]) == 2 and len(brief["topics"]) == 3
     assert brief["mixed"] == 0 and brief["shared"] == 202
@@ -2974,6 +2995,13 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     if live:
         print(discussion.inner_text()[:1800])
     else:
+        assert archive_queries == ["PMC300"]
+        assert synthesis[-1]["searches"][-1]["archiveLinks"] == [{"abstract": 1, "article": 4}]
+        assert "NES 1.83 · FDR = 0.031 · PMC 4" in discussion.inner_text()
+        discussion.get_by_text("Check reference groups · Opposing wording in PMC 4").click()
+        assert "compared with treated controls" in discussion.inner_text()
+        discussion.get_by_text("NES 1.83", exact=False).click()
+        assert measured in discussion.inner_text()
         assert len(lookups) == before + 4
         assert lookups[-1] == ["cornified envelope", "breast cancer"]
         assert "added 2 checked process references" in discussion.inner_text()
@@ -3002,12 +3030,27 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     assert "Only some cohorts met the enrichment cutoff" in saved["markdown"]
     if not live:
         assert "Only one checked record" in saved["markdown"]
+        assert (
+            "NES 1.83 · FDR = 0.031" in saved["markdown"]
+            and investigation_report.md(measured) in saved["markdown"]
+        )
+        assert "PMC300" in saved["markdown"]
+        assert "Check reference groups" in saved["markdown"]
+        assert "compared with treated controls" in saved["markdown"]
         assert "added 2 checked process references" in saved["markdown"]
         assert all(method in saved["markdown"] for method, _ in extra)
     assert len(saved["replay"]["snapshot"]["analyses"]) == 2
     assert investigation_report.render(saved["replay"]["snapshot"])[0] == saved["markdown"]
     if live and (output := os.environ.get("SOLVIO_TEST_COHORT_EXPORTS")):
         (Path(output) / "cohort-investigation.html").write_text(download(page, "HTML"))
+        for search in saved["replay"]["snapshot"]["rounds"][0]["searches"]:
+            if "archiveLinks" in search:
+                print(
+                    "Linked articles",
+                    search["query"],
+                    search["archiveLinks"],
+                    search.get("failure"),
+                )
         print(
             "Screening outcomes",
             [s.get("abstractScreen") for s in saved["replay"]["snapshot"]["rounds"][0]["searches"]],

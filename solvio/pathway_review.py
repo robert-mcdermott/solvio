@@ -3,6 +3,9 @@
 import re
 from functools import lru_cache
 
+from . import pathway_estimates
+from .publications import doi, pmid
+from .sources import PMC, PUBMED
 from .study_comparison import overlap_keys
 from .terminology import PATHWAY_NAMES
 
@@ -129,7 +132,75 @@ def gene_mention(pattern, text):
     return False
 
 
-def reconcile(brief, links, *, compare=False, followup=None):
+def archive_note(searches):
+    for search in searches:
+        if "archiveLinks" in search:
+            if search.get("failure"):
+                return "PubMed Central lookup failed. Only abstracts were available."
+            if not search["archiveLinks"]:
+                return "No matching full-text Results passage could be verified."
+            return (
+                f"Linked PubMed Central articles with matching Results passages · {len(search['archiveLinks'])}. "
+                "Each article and its abstract count as one publication."
+            )
+    return "No eligible linked full text was retrieved. The review used abstracts only."
+
+
+def linked_context(searches, sources, numbers):
+    """Bind supplemental context to both identifiers again on replay."""
+    articles = {}
+    for search in searches:
+        for pair in search.get("archiveLinks", []):
+            a, b = pair["abstract"], pair["article"]
+            if not 1 <= a < b <= len(sources) or b not in search["citations"]:
+                raise ValueError("Invalid linked citation")
+            paper, article = sources[a - 1], sources[b - 1]
+            uid = pmid(paper)
+            if (
+                not uid
+                or uid in articles
+                or paper["kind"] != PUBMED
+                or article["kind"] != PMC
+                or pmid(article) != uid
+                or article["key"] != paper.get("pmcid")
+                or doi(article) != doi(paper)
+            ):
+                raise ValueError("Article identity mismatch")
+            if not paper.get("publicationAlerts") and not article.get("publicationAlerts"):
+                articles[uid] = (numbers[b], article)
+    return articles
+
+
+GROUPS = re.compile(
+    r"\b(?:vs\.?|versus|compared (?:to|with)|relative to)\s+(\S+(?: \S+){0,4})", re.I
+)
+
+
+def opposite_passages(pattern, article):
+    """Show the reader possible changes of comparator without scoring them as findings."""
+    matches = {}
+    for text in pathway_estimates.results(article["excerpt"]):
+        groups = list(GROUPS.finditer(text))
+        if (
+            len(groups) != 1
+            or not pattern.search(text)
+            or UNCERTAIN.search(text.removeprefix("As hypothesized, "))
+        ):
+            continue
+        up, down = bool(UP.search(text)), bool(DOWN.search(text))
+        if up == down:
+            continue
+        reference = groups[0][1].split(" (")[0].rstrip(".,").casefold()
+        if not reference:
+            continue
+        for label, other in matches.get(not up, {}).items():
+            if label != reference:
+                return [other, text]
+        matches.setdefault(up, {})[reference] = text
+    return []
+
+
+def reconcile(brief, links, *, compare=False, followup=None, quantitative=False, articles=None):
     result = []
     for row in context(brief):
         name = row["pathway"]
@@ -139,13 +210,19 @@ def reconcile(brief, links, *, compare=False, followup=None):
         signals = {"up": set(), "down": set()}
         gene_refs = set()
         process_refs = set()
+        estimates = {}
+        papers = {}
         for claim, n, source, reviews in links:
             if not pattern.search(claim):
                 continue
             matches = [[p for p in parts if pattern.search(p)] for parts in reviews]
             if not all(matches):
                 continue
-            refs[n] = source
+            # Keep real citation numbers. In report replay both appearances
+            # share one reference number, so prefer the body for Methods.
+            if n not in refs or source.get("kind") == PMC:
+                refs[n] = source
+            papers[n] = (pmid(source) or n) if quantitative and source.get("key") else n
             for parts in matches:
                 for text in parts:
                     aliases.update(
@@ -157,6 +234,11 @@ def reconcile(brief, links, *, compare=False, followup=None):
                 gene_refs.add(n)
                 continue
             process_refs.add(n)
+            if quantitative:
+                for estimate in pathway_estimates.extract(n, source, pattern, matches):
+                    k = (papers[n], estimate["quote"])
+                    if k not in estimates or source.get("kind") == PMC:
+                        estimates[k] = estimate
             direction = wording(pattern, claim)
             if direction and all(
                 any(wording(pattern, p) == direction for p in parts) for parts in matches
@@ -176,16 +258,17 @@ def reconcile(brief, links, *, compare=False, followup=None):
                 text += " Gene or marker findings alone cannot establish a pathway effect."
             if not process_refs:
                 text += " Only gene or marker descriptions matched. The pathway comparison remains open."
-            elif any(a != b for a in signals["up"] for b in signals["down"]):
+            elif any(papers[a] != papers[b] for a in signals["up"] for b in signals["down"]):
                 text += " Checked publications report both upregulation and downregulation. Compare tissue, exposure, endpoint and reference groups before calling this a conflict."
-            elif gene_refs and len(process_refs) == 1:
+            elif gene_refs and len({papers[i] for i in process_refs}) == 1:
                 text += " Only one record also has a match beyond gene or marker descriptions. The measurements may differ."
-            elif len(refs) == 1:
+            elif len(set(papers.values())) == 1:
                 text += " Only one checked record names this process. Independent confirmation remains open."
             else:
                 text += " Several checked records name this process. Verify the populations and comparisons before combining findings."
             seen = set()
-            for source in refs.values():
+            by_paper = {papers[n]: source for n, source in refs.items()}
+            for source in by_paper.values():
                 keys = overlap_keys(source)
                 if keys & seen:
                     text += (
@@ -194,9 +277,40 @@ def reconcile(brief, links, *, compare=False, followup=None):
                     break
                 seen.update(keys)
         item = dict(name=name, text=text, refs=sorted(process_refs), geneRefs=sorted(gene_refs))
+        linked = {
+            uid: articles[uid]
+            for uid in dict.fromkeys(papers.values())
+            if articles and uid in articles
+        }
+        for ref, article in linked.values():
+            if passages := opposite_passages(pattern, article):
+                item.setdefault("contrasts", []).append(dict(ref=ref, quotes=passages))
+        if linked and not estimates:
+            item["text"] += " No comparable estimate was verified in the checked passages."
         if compare and process_refs:
-            rows = [methods(n, refs[n]) for n in sorted(process_refs)]
+            chosen = {}
+            for n in sorted(process_refs):
+                if papers[n] not in chosen or refs[n].get("kind") == PMC:
+                    chosen[papers[n]] = n
+            rows = []
+            for uid, n in chosen.items():
+                detail = methods(n, refs[n])
+                if uid in linked:
+                    body = methods(*linked[uid])
+                    if body["quotes"]:
+                        detail = body
+                        papers[body["ref"]] = uid
+                rows.append(detail)
+            rows.sort(key=lambda r: r["ref"])
             item.update(methods=rows, comparison=compare_methods(rows))
+            if estimates:
+                values = list(estimates.values())
+                item.update(
+                    estimates=values,
+                    interpretation=pathway_estimates.interpret(
+                        values, rows, refs, papers, row["mixedSigns"]
+                    ),
+                )
         if followup and (
             note := update_note(name, followup, process_refs, gene_refs, refs, signals)
         ):
@@ -323,13 +437,21 @@ def update_note(name, followup, refs, gene_refs, sources, signals):
         if not keys & seen and phrase(query["terms"][1]).search(source["excerpt"]):
             fresh.append(n)
             seen.update(keys)
+            if source.get("pmid"):
+                seen.add(("record identifier", "pmid " + source["pmid"]))
+            elif source.get("key", "").startswith("PMID "):
+                seen.add(("PMID", source["key"][5:]))
     if fresh:
         reason += (
             "The follow-up added "
             + str(len(fresh))
             + " checked process "
             + ("reference" if len(fresh) == 1 else "references")
-            + " with the public context in the abstract. "
+            + (
+                " with the public context in the cited excerpts. "
+                if any(sources[n].get("kind") == PMC for n in fresh)
+                else " with the public context in the abstract. "
+            )
         )
         previous = {sign for sign, numbers in signals.items() if numbers & followup["earlier"]}
         current = {sign for sign, numbers in signals.items() if numbers.intersection(fresh)}
@@ -373,8 +495,12 @@ def update_note(name, followup, refs, gene_refs, sources, signals):
 def followup_scope(searches, sources, numbers):
     seen = set()
     earlier = set()
+    linked = {
+        link["abstract"]: link["article"] for s in searches for link in s.get("archiveLinks", [])
+    }
     for search in searches:
         ids = search.get("citations", [])
+        ids = [*ids, *(linked[n] for n in ids if n in linked)]
         if gap := search.get("pathwayFollowup"):
             return {
                 "query": gap,

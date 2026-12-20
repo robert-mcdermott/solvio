@@ -47,7 +47,7 @@ SCHEMA = "solvio.investigation.v1"
 PAPERS = (PUBMED, PMC)
 KINDS = (*PAPERS, TRIALS, REPORTER, GEO)
 MODEL = ("provider", "model", "reasoning", "route")
-SOURCE = discovery.COMPARISON_FIELDS
+SOURCE = (*discovery.COMPARISON_FIELDS, "pmcid")
 SEARCH = (
     "focus",
     "kind",
@@ -57,6 +57,7 @@ SEARCH = (
     "count",
     "kept",
     "pathwayFollowup",
+    "archiveLinks",
     "abstractsRanked",
     "abstractScreen",
     "duplicates",
@@ -233,7 +234,7 @@ def snapshot(chain, repeats):
         "checkedRatioVersion": 2,
         "studyMapVersion": 2,
         **(
-            {"pathwayReviewVersion": 1}
+            {"pathwayReviewVersion": 2}
             if rounds[0].get("analysisOrigin", {}).get("cohortReport")
             else {}
         ),
@@ -813,6 +814,11 @@ def history(rounds, mapping, entries):
                 + (
                     "One additional targeted PubMed search allowed · "
                     if settings.get("pathwayFollowup") and not settings["review"]
+                    else ""
+                )
+                + (
+                    "One NCBI archive request for up to two linked articles allowed · "
+                    if settings.get("pathwayFullText")
                     else ""
                 )
                 + ("Review each query" if settings["review"] else "Automatic follow-ups")
@@ -1694,7 +1700,7 @@ def render(data):
         (not combined and data["schema"] != SCHEMA)
         or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
-        or data.get("pathwayReviewVersion", 1) != 1
+        or data.get("pathwayReviewVersion", 1) not in (1, 2)
         or data.get("estimateRecoveryVersion", 0) not in (0, 1, 2)
         or data.get("checkedRatioVersion", 0) not in (0, 1, 2)
         or not rounds
@@ -1752,8 +1758,18 @@ def render(data):
             scope = pathway_review.followup_scope(
                 rounds[0]["searches"], rounds[0]["sources"], mapping[0]
             )
+            articles = pathway_review.linked_context(
+                rounds[0]["searches"], rounds[0]["sources"], mapping[0]
+            )
+            if (rounds[0]["plan"].get("discovery") or {}).get("pathwayFullText"):
+                lines.append(md(pathway_review.archive_note(rounds[0]["searches"])))
             for topic in pathway_review.reconcile(
-                brief, pathway_links, compare=data.get("pathwayReviewVersion") == 1, followup=scope
+                brief,
+                pathway_links,
+                compare=data.get("pathwayReviewVersion") in (1, 2),
+                quantitative=data.get("pathwayReviewVersion") == 2,
+                articles=articles,
+                followup=scope,
             ):
                 labels = " ".join(link(n) for n in topic["refs"])
                 if topic["geneRefs"]:
@@ -1763,6 +1779,18 @@ def render(data):
                 lines.append(f"**{md(topic['name'])}** · {md(topic['text'])} {labels}".rstrip())
                 if note := topic.get("revision"):
                     lines.append("**Targeted follow-up** · " + md(note))
+                for pair in topic.get("contrasts", []):
+                    lines.append(
+                        "**Check reference groups** · "
+                        + link(pair["ref"])
+                        + " · Opposing wording in one article. Check the comparators before inferring a conflict. These passages are for inspection only."
+                    )
+                    lines.extend("> " + md(q) for q in pair["quotes"])
+                if pathway_values := topic.get("estimates"):
+                    lines.append("**Reported estimates** · " + md(topic["interpretation"]))
+                    for e in pathway_values:
+                        lines.append(f"- {link(e['ref'])} · {md(e['label'])}")
+                        lines.append("> " + md(e["quote"]))
                 if methods := topic.get("methods"):
                     lines.append("**Population and design wording** · " + md(topic["comparison"]))
                     for row in methods:

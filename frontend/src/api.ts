@@ -38,6 +38,7 @@ export type Investigation = 'auto' | 'compare' | 'trial' | 'adaptive' | 'multi' 
 export const databases = ['PubMed Central', 'ClinicalTrials.gov', 'NIH RePORTER', 'GEO']
 export type Discovery = {
   pathwayFollowup?: boolean
+  pathwayFullText?: boolean
   databases?: string[]
   limit: 2 | 3
   priority: 'gaps' | 'conflicts'
@@ -581,6 +582,7 @@ type SearchPolicy = ToolVersion & {
   allowDesignCheck?: boolean
   emptyRetry?: string
   pathwayFollowup?: string[]
+  pathwayArchive?: {limit: number; destination: string}
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
   destination?: string
@@ -777,6 +779,9 @@ export type Turn = {
       name: string; text: string; refs: number[]; geneRefs?: number[]
       revision?: string
       comparison?: string
+      interpretation?: string
+      contrasts?: {ref: number; quotes: string[]}[]
+      estimates?: {ref: number; label: string; quote: string}[]
       methods?: { ref: number; population: string[]; design: string[]; quotes: string[] }[]
     }[]
     limits: string
@@ -1284,6 +1289,10 @@ export function checkedAnswer(t: Turn) {
       ...(p.geneRefs?.length ? ['Gene or marker context', ...p.geneRefs.map(n => '[' + n + ']')] : []),
       ...(p.revision ? ['\nTargeted follow-up · ' + p.revision] : []),
       ...(p.comparison ? ['\n' + p.comparison] : []),
+      ...(p.contrasts ?? []).map(c => '\n[' + c.ref + '] Check reference groups · Opposing wording in one article. For inspection only.' +
+        c.quotes.map(q => '\n“' + q + '”').join('')),
+      ...(p.interpretation ? ['\nReported estimates · ' + p.interpretation] : []),
+      ...(p.estimates ?? []).map(e => '\n[' + e.ref + '] ' + e.label + '\n“' + e.quote + '”'),
       ...(p.methods ?? []).map(r => '\n[' + r.ref + '] Population and design wording · ' +
         (r.population.join(', ') || 'Population unclear') + ' · ' + (r.design.join(', ') || 'Design unclear') +
         r.quotes.map(q => '\n“' + q + '”').join('')),

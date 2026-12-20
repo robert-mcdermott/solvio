@@ -275,6 +275,14 @@ The [review tests](../tests/test_review.py) simulate a wrong check index, a repe
 
 A third live run with Haiku 5.5 via the Anthropic API retained 20 distinct records, including six from the broader query. All 53 model screening assessments completed. Three statements passed the citation checks and two stayed under review. The reviewer answered on its first attempt, so this run did not exercise the retry. The additional records did not establish a checked link to the specific metal sequestration pathway. Solvio kept that gap open. The export contained two volcano plots and two enrichment figures. Markdown replay matched exactly. These checks establish workflow behavior on one comparison. Independent assessment of scientific accuracy remains open.
 
+### Linked full text in cross-cohort investigations
+
+A live Haiku 5.5 comparison using the Anthropic API, TRANSBIG and VDX completed 53 abstract assessments and retained 20 publications. Solvio fetched two linked articles in one NCBI request. Both supplied Results passages. Two statements passed citation review and two stayed unclear. The four-figure HTML report retained 20 distinct PubMed identifiers and the Markdown replay matched exactly. Neither paper yielded a checked quantitative comparison under the extraction rules. This run demonstrates retrieval and abstention. It does not measure estimate accuracy.
+
+A second run linked the same two articles despite a change in screening order. The report surfaced two passages from one of the articles with opposite wording and different reference groups. It kept them separate from checked findings, preserved both original excerpts in the export and again withheld a numerical comparison. Identical replay of a saved run does not imply that a fresh model run will produce the same assessment.
+
+The [offline chat test](../benchmarks/chat_journey.py) keeps the public expression tables and substitutes controlled article text, screening and citation responses. It checks the disclosure before approval, the article citation, a quoted NES and FDR, differing comparator wording, reload and report replay. [Article tests](../tests/test_pathway_articles.py) exercise identifier mismatches, incomplete passages, lost permissions, network failure, incompatible comparisons, ratio intervals and sign comparisons. The synthetic numbers serve only as test inputs.
+
 ## Public protein intensity check
 
 The input is the public [proDA example table](https://github.com/const-ae/proDA/blob/master/inst/extdata/proteinGroups.txt) described in the [Bioconductor import guide](https://bioconductor.org/packages/devel/bioc/vignettes/proDA/inst/doc/data-import.html). This is a numerical regression check on measured data. It does not reproduce the proDA model or establish biological differences. The 66 comparisons reuse samples and are not independent replications.

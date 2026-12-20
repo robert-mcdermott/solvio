@@ -2510,7 +2510,11 @@ function App() {
               discovery: {
                 priority: 'conflicts',
                 limit: Math.max(2, cohort.topics.length),
-                ...(cohort.topics.length > 1 && !reviewSearch ? {pathwayFollowup: true} : {}),
+                ...(cohort.topics.length > 1 && !reviewSearch ? {
+                  pathwayFollowup: true,
+                  ...(pubmed === 'NCBI' && ws.tools.some(t => t.name === 'PubMed Central' && !t.reviewRequired)
+                    ? {pathwayFullText: true} : {}),
+                } : {}),
                 review: reviewSearch,
               },
               initialTerms,

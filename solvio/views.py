@@ -80,7 +80,7 @@ from .oidc import providers
 from .outbound import AccessChanged
 from .review import can_recheck
 from .search_policy import enabled_services, permitted_search, public_tools, signature
-from .sources import PUBMED, REPORTER, TRIALS
+from .sources import PMC, PUBMED, REPORTER, TRIALS
 from .tool_registry import SearchArguments
 
 
@@ -672,6 +672,8 @@ def chat(request):
             return error("Use one verified comparison in its project chat with PubMed only.")
         if target.fingerprint != cohort.modelVersion:
             return error("The model changed. Review the destination again.", 409)
+    if data.discovery and data.discovery.pathwayFullText and not data.discovery.pathwayFollowup:
+        return error("Full-text comparison requires a reviewed multi-pathway plan.")
     if (
         data.discovery
         and data.discovery.pathwayFollowup
@@ -1064,6 +1066,14 @@ def chat(request):
                 review = reviewer_snapshot(reviewer, level)
             if not permitted_search(data.mode, data.tools, lab):
                 return error("This search is disabled for the lab. Review available sources.", 403)
+            if (
+                data.discovery
+                and data.discovery.pathwayFullText
+                and (enabled_services(lab).get(PUBMED) != NCBI or PMC not in enabled_services(lab))
+            ):
+                return error(
+                    "The full-text comparison requires NCBI PubMed and PubMed Central.", 409
+                )
             if data.discovery and not set(data.discovery.databases) <= enabled_services(lab).keys():
                 return error("A selected database is disabled. Review the search scope.", 403)
             if data.trace_trial and not permitted_search("trials", [], lab):

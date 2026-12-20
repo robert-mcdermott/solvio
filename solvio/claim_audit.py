@@ -169,7 +169,7 @@ def cohort_discussion(turn, brief, rows):
         if row["status"] != "support" or row["omitted"] or not row["citations"]:
             continue
         if not all(
-            turn["sources"][c["source"] - 1]["kind"] == PUBMED
+            turn["sources"][c["source"] - 1]["kind"] in (PUBMED, PMC)
             and not turn["sources"][c["source"] - 1].get("publicationAlerts")
             and "review" in c
             and turn["review"][c["review"]].get("quote")
@@ -199,12 +199,16 @@ def cohort_discussion(turn, brief, rows):
         done = sum(s["screened"] for s in screens)
         total = sum(s["attempted"] for s in screens)
         limits += f" Screening was incomplete. Solvio completed {done} of {total} assessments across searches. Eligible papers may have been missed."
+    if (turn.get("plan", {}).get("discovery") or {}).get("pathwayFullText"):
+        limits += " " + pathway_review.archive_note(searches)
     result = dict(findings=findings, limits=limits)
     if "comparisons" in brief:
         result["pathways"] = pathway_review.reconcile(
             brief,
             links,
             compare=True,
+            quantitative=True,
+            articles=pathway_review.linked_context(searches, turn["sources"], numbers),
             followup=pathway_review.followup_scope(searches, turn["sources"], numbers),
         )
     return result

@@ -282,10 +282,10 @@ async def test_correction_archive_only_follows_authorized_verified_notice(
     if status != "unverified":
         assert found["doi"] == "10.1234/notice"
     with pytest.raises(AccessChanged):
-        await PublicSearch(None, PUBMED, NCBI, "PMC45?other", linked=True).correction_xml()
+        await PublicSearch(None, PUBMED, NCBI, "PMC45?other", linked=True).archive_xml()
     settings.SEARCH_SERVICES = {PUBMED: NCBI}
     with pytest.raises(AccessChanged):
-        await PublicSearch(None, PUBMED, NCBI, "PMC45", linked=True).correction_xml()
+        await PublicSearch(None, PUBMED, NCBI, "PMC45", linked=True).archive_xml()
 
 
 @pytest.mark.asyncio
