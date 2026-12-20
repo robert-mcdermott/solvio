@@ -354,6 +354,9 @@ export default function InvestigationReport({
             Choose up to four results. Selections clear when you close this report. The summary
             includes saved labels and estimates. Replay JSON also includes saved settings and any
             figure data you select. No model call.
+            {choices.filter(c => c.source.figure?.kind === 'volcano' && c.source.figure.pathways).length > 1 && (
+              <strong> Choose Summary and figure for two or more expression results to compare their saved pathways.</strong>
+            )}
           </p>
           {[...choices].reverse().map(({ turn, source }) => (
             <div key={turn.id}>
@@ -363,6 +366,9 @@ export default function InvestigationReport({
                   {source.chart.title}
                   {turn.plan.evidencePlan && (
                     <small>Linked summaries include the saved research goal.</small>
+                  )}
+                  {source.figure?.kind === 'volcano' && source.figure.pathways && source.run && (
+                    <small>{source.figure.contrast} vs {source.figure.baseline} · {source.figure.pathways.hits} mapped hits · Input {source.run.input.slice(0, 8)}</small>
                   )}
                   <small>
                     {source.figure?.kind === 'scatter'

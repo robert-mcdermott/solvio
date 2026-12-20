@@ -36,11 +36,12 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
   )
     return
 
+  const expressionPathways = wantsExpression(q) && requestsPathways(q)
   const literature =
+    (expressionPathways && /\b(?:evidence report|published evidence|cited report)\b/i.test(q)) ||
     /\b(?:pubmed|literature|papers|published (?:studies|research|findings|evidence|results)|publications|prior studies|peer-reviewed studies)\b/i.test(
       q,
     )
-  const expressionPathways = wantsExpression(q) && requestsPathways(q)
   const input =
     (/\b(?:volcano plot|differential (?:gene )?expression)\b/i.test(q) &&
       /\b(?:reactome|pathway enrichment|enriched pathways)\b/i.test(q)) ||
@@ -49,7 +50,7 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
       q,
     )
   const action =
-    (expressionPathways && /\b(?:run|perform|find|which|what)\b/i.test(q)) ||
+    (expressionPathways && /\b(?:run|perform|find|which|what|investigate)\b/i.test(q)) ||
     /\b(?:analy[sz]e|generate|visuali[sz]e|plot|draw|summari[sz]e|test|compare|calculate|estimate|correlate|check|compute|make|create|fit|count|show|build|assess|explore)\b/i.test(
       q,
     )

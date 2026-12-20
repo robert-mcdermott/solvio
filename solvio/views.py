@@ -677,6 +677,7 @@ def chat(request):
             or not data.initial_terms
             or not data.discovery
             or data.discovery.databases
+            or (finding.additional and data.discovery.limit != 1 + len(finding.additional))
             or len(data.question) > 600
             or data.model_fields_set
             - {
@@ -1091,6 +1092,7 @@ def chat(request):
                         finding.index,
                         statistic=finding.statistic,
                         pathway=finding.pathway,
+                        additional=finding.additional,
                         genomic=finding.genomic,
                         reference=finding.reference,
                         curated=finding.curated,

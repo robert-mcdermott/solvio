@@ -23,7 +23,7 @@ class Result(BaseModel):
     id: UUID
     created: str
     text: str = Field(min_length=1, max_length=4000)
-    pathway: str | None = Field(default=None, max_length=1500)
+    pathway: str | None = Field(default=None, max_length=3000)
     goal: str | None = Field(default=None, min_length=1, max_length=2000)
     chart: ChartSummary
     figure: Figure | None = None
@@ -92,10 +92,10 @@ def collect(runs, selected, rounds):
             ref = research.get("analysisOrigin", {})
             if ref.get("turn") == str(pk) and ref.get("pathway"):
                 volcano = Volcano.model_validate(saved["figure"])
-                entry = volcano.pathway(ref["index"])
-                item.pathway = (
-                    f"{entry['label']} · {entry['detail']} "
-                    f"Library SHA-256 · {volcano.pathways.library.sha256}"
+                entries = [volcano.pathway(i) for i in ref.get("pathwayIndices", [ref["index"]])]
+                item.pathway = " · ".join(
+                    [f"{entry['label']} · {entry['detail']}" for entry in entries]
+                    + [f"Library SHA-256 · {volcano.pathways.library.sha256}"]
                 )
                 break
         origin = turn.plan.get("investigationRef")
@@ -195,6 +195,68 @@ def calculations(item):
     raise ValueError
 
 
+def compare_pathways(items, escape):
+    """Align retained estimates only. Missing ranks are not null results."""
+    figures = [
+        (f"A{i}", item)
+        for i, item in enumerate(items, 1)
+        if isinstance(item.figure, Volcano) and item.figure.pathways
+    ]
+    if len(figures) < 2:
+        return []
+    lines = ["### Pathways across saved contrasts"]
+
+    def design(item):
+        f = item.figure
+        return (
+            f.pathways.library,
+            f.baseline,
+            f.contrast,
+            f.alpha,
+            f.minimum,
+            f.correction,
+            item.chart.synthetic,
+            item.run.settings.plan.method
+            if item.run and item.run.settings.kind == "expression"
+            else None,
+        )
+
+    if any(design(item) != design(figures[0][1]) for _, item in figures[1:]):
+        return lines + [
+            "Comparison withheld. Match the pathway reference, contrast labels and direction, analysis method, correction, cutoffs and example status."
+        ]
+    if any(not item.run or item.run.settings.kind != "expression" for _, item in figures) or len(
+        {item.run.input for _, item in figures}
+    ) != len(figures):
+        return lines + [
+            "Comparison withheld. Include saved settings and distinct input files for every contrast."
+        ]
+    rows = [{r.name: r for r in item.figure.pathways.rows} for _, item in figures]
+    lines += [
+        "Descriptive comparison of saved leading overlaps. Each cell gives hits / mapped members and the within-analysis BH adjusted p-value. An omitted row has unknown significance. Confirm sample independence, gene backgrounds and study designs separately. For imported statistics, check the original modeling methods.",
+        "| Human pathway | "
+        + " | ".join(f"{name} · {item.run.input[:8]}" for name, item in figures)
+        + " |",
+        "| --- |" + " --- |" * len(figures),
+    ]
+    for key in dict.fromkeys(name for group in rows for name in group):
+        cells = [
+            f"{r.overlap}/{r.size} · {r.q:.4g}" if (r := group.get(key)) else "Outside saved rows"
+            for group in rows
+        ]
+        lines.append("| " + escape(key) + " | " + " | ".join(cells) + " |")
+    shared = set.intersection(
+        *[{name for name, r in group.items() if r.q <= 0.05} for group in rows]
+    )
+    return [
+        *lines[:2],
+        "\n".join(lines[2:]),
+        "Saved overlaps at BH ≤ 0.05 in every contrast · "
+        + (", ".join(map(escape, sorted(shared))) or "None observed among retained rows")
+        + ". Differences in significance do not test for between-study differences.",
+    ]
+
+
 def section(raw, escape, comparisons, rounds):
     items = [Result.model_validate(r) for r in raw]
     if not 1 <= len(items) <= LIMIT or len({item.id for item in items}) != len(items):
@@ -250,6 +312,7 @@ def section(raw, escape, comparisons, rounds):
             )
         else:
             lines.append("Original calculation settings unavailable.")
+    lines.extend(compare_pathways(items, escape))
     lines.append(
         "Report replay uses the saved results. Recheck the original input separately in chat. The report does not contain the original table."
     )

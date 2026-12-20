@@ -484,10 +484,37 @@ def proposed_seed(raw, parent):
     return seed(raw, parent)
 
 
+def pathway_queries(finding, terms):
+    """Rebuild each query from the approved library labels and common public context."""
+    batch = (finding or {}).get("pathwaySet")
+    if not batch:
+        return []
+    topics = [row["label"].split(" · ", 1)[1] for row in batch]
+    if (
+        len(terms) != 2
+        or terms[0] != topics[0]
+        or not 2 <= len(topics) <= 3
+        or len(adaptive.normalized(topics)) != len(topics)
+    ):
+        raise ValueError
+    queries = []
+    for n, topic in enumerate(topics, 1):
+        query = step([topic, terms[1]], 1, finding=finding)
+        if n > 1:
+            query["focus"] = f"Pathway {n} · {topic}"
+        queries.append(query)
+    return queries
+
+
+def pathway_decision(n):
+    return {"action": "search", "gap": "pathway", "option": n, "basisKey": None}
+
+
 def seed(raw, parent, *, finding=None):
     terms = SearchArguments.model_validate(raw).terms
     if terms != raw["terms"] or duplicate(parent, PUBMED, terms, initial=True):
         raise ValueError
+    pathway_queries(finding, terms)
     return {"sources": [PUBMED], "steps": [step(terms, 1, finding=finding)]}
 
 
@@ -928,6 +955,17 @@ def matches(turn):
         or (count > 1 and not limits.review and p["checkpoint"] != "approved")
     ):
         return False
+    if expected := pathway_queries(p.get("findingRef"), steps[0]["terms"]):
+        return (
+            limits.limit == len(expected)
+            and not limits.databases
+            and p["sources"] == [PUBMED] * count
+            and steps == expected[:count]
+            and all(
+                p.get(field) == (pathway_decision(n) if n <= count else None)
+                for n, field in enumerate(("decision", "nextDecision"), 2)
+            )
+        )
     keys = {r["key"]: i for i, r in enumerate(turn.sources, 1)}
     for idx, field in enumerate(("decision", "nextDecision"), 1):
         decision = p.get(field, {})

@@ -13,8 +13,23 @@ export function wantsExpression(text: string) {
       text,
     ) ||
     (requestsPathways(text) &&
-      /\b(?:gene[ -]expression|expression (?:matrix|results|table|data)|limma results)\b/i.test(text))
+      /\b(?:gene[ -]expression|expression (?:matrix|results|table|data)|limma results)\b/i.test(
+        text,
+      ))
   )
+}
+
+// Suggest a bounded comparison for plural requests. The user reviews the
+// exact pathways and public context before searches can start.
+export function pathwayLimit(text: string) {
+  if (
+    !requestsPathways(text) ||
+    !/\bpathways\b/i.test(text) ||
+    /\b(?:one|single|only|either|separately|individual)\b/i.test(text)
+  )
+    return 1
+  if (/\b(?:two|2) (?:enriched |reactome )?pathways\b/i.test(text)) return 2
+  return 3
 }
 
 // Remove only a complete, supported follow-up. Unrecognized qualifiers

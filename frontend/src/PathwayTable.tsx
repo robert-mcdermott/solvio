@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { PathwayPlot } from './PathwayPlot'
 import { download } from './api'
 import type { ExpressionReport, Filters } from './expression'
 import { expressionPathways, installedPathways, type PathwaySummary } from './expressionPathways'
@@ -62,16 +63,32 @@ export function usePathways(report: ExpressionReport, filters: Filters, requeste
           Use a complete comparison with one row per human gene symbol. Both directions are pooled.
         </p>
       ) : data ? (
-        <PathwayTable data={data.summary} />
+        <PathwayTable
+          data={data.summary}
+          title={report.plan.contrast + ' vs ' + report.plan.baseline}
+          synthetic={report.synthetic}
+        />
       ) : (
         <p role="status">{issue || 'Verifying the installed library…'}</p>
       )}
     </section>
   )
-  return { panel, summary: data?.summary, pending: enabled && !error && !reference }
+  return {
+    panel,
+    summary: data?.summary,
+    pending: enabled && !error && !reference,
+  }
 }
 
-export function PathwayTable({ data }: { data: PathwaySummary }) {
+export function PathwayTable({
+  data,
+  title,
+  synthetic,
+}: {
+  data: PathwaySummary
+  title: string
+  synthetic: boolean
+}) {
   const { library, tested, totalHits, background, hits, rows } = data
   return (
     <div className="expression-pathways">
@@ -85,6 +102,7 @@ export function PathwayTable({ data }: { data: PathwaySummary }) {
         activity.
       </p>
       {rows.every((r) => r.q > 0.05) && <p>No pathway meets BH ≤ 0.05.</p>}
+      <PathwayPlot data={data} title={title} synthetic={synthetic} save />
       <table>
         <caption>Leading overlaps ranked by raw p-value</caption>
         <thead>

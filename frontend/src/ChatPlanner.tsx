@@ -281,8 +281,10 @@ export function ChatPlanner({
               )}
               {plan.evidence && (
                 <li>
-                  Save the result and goal to this chat. Pick one finding, review two public search
-                  terms and approve a PubMed comparison. The file stays in this browser.
+                  {plan.id === 'differential_expression' && requestsPathways(goal)
+                    ? 'Save the chart and settings. Review one finding or up to three enriched pathways, then approve the PubMed searches.'
+                    : 'Save the result and goal to this chat. Pick one finding, review two public search terms and approve a PubMed comparison.'}{' '}
+                  The file stays in this browser.
                 </li>
               )}
             </ol>

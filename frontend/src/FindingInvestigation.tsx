@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BookOpenCheck } from 'lucide-react'
+import { pathwayLimit } from './expressionIntent'
 import { conceptError } from './followup'
 import type { Turn } from './api'
 import type { PathwaySummary } from './expressionPathways'
@@ -8,6 +9,7 @@ import type { Focus } from './chatFigures'
 export type FindingAction = {
   planned?: boolean
   goal?: string
+  anotherCohort?: () => void
   linked?: Turn
   jump: (id: string) => void
   databases: string[]
@@ -25,6 +27,7 @@ export type FindingAction = {
     mechanism: boolean,
     statistic: boolean,
     pathway: boolean,
+    additional: number[],
   ) => Promise<boolean>
 }
 
@@ -54,7 +57,15 @@ export function FindingInvestigation({
       statistics.findIndex((s) => s.label === 'Spearman ρ'),
     )
   })
-  const [pathway, choosePathway] = useState(pathways ? 0 : -1)
+  const eligible = (pathways?.rows ?? []).flatMap((item, i) => {
+    const name = publicTopic(item.name)
+    return item.q <= 0.05 && name && !/\b(?:pmid|doi|https?|www|nct\d*)\b|\d{6}/i.test(name)
+      ? [i]
+      : []
+  })
+  const proposed = eligible.slice(0, pathwayLimit(action.goal ?? ''))
+  const [additional, add] = useState(proposed.slice(1))
+  const [pathway, choosePathway] = useState(proposed.length > 1 ? proposed[0] : pathways ? 0 : -1)
   const row = pathways?.rows[pathway]
   const point = row
     ? {
@@ -85,7 +96,13 @@ export function FindingInvestigation({
   const [limit, budget] = useState(3)
   const [review, setReview] = useState(false)
   const terms = [topic.trim(), trait.trim()]
+  const batch = additional.length > 0
+  const selected = [pathway, ...additional]
   const issue =
+    (batch &&
+    additional.some((i) => conceptError([publicTopic(pathways?.rows[i].name), terms[1]], []))
+      ? 'Enter a distinct condition or tissue for all selected pathways.'
+      : '') ||
     (genomic && terms[0] !== id
       ? 'Keep the selected rsID as the fixed topic for a genomic report.'
       : '') ||
@@ -110,6 +127,7 @@ export function FindingInvestigation({
             value={pathway}
             onChange={(e) => {
               const next = Number(e.target.value)
+              add([])
               choosePathway(next)
               setTopic(publicTopic(pathways.rows[next]?.name))
             }}
@@ -122,6 +140,40 @@ export function FindingInvestigation({
             ))}
           </select>
         </label>
+      )}
+      {pathways && eligible.length >= 2 && (
+        <div className="pathway-options">
+          <button
+            type="button"
+            className="subtle"
+            onClick={() => {
+              if (batch) return add([])
+              choosePathway(eligible[0])
+              setTopic(publicTopic(pathways.rows[eligible[0]].name))
+              add(eligible.slice(1, 3))
+            }}
+          >
+            {batch ? 'Use selected pathway only' : 'Compare leading pathways'}
+          </button>
+          <p>Choose up to three saved overlaps with BH adjusted p ≤ 0.05 and a searchable name.</p>
+          {eligible.includes(pathway) &&
+            eligible
+              .filter((i) => i !== pathway)
+              .map((i) => (
+                <label key={i}>
+                  <input
+                    type="checkbox"
+                    checked={additional.includes(i)}
+                    disabled={additional.length === 2 && !additional.includes(i)}
+                    onChange={(e) => {
+                      setTopic(publicTopic(row?.name))
+                      add(e.target.checked ? [...additional, i] : additional.filter((n) => n !== i))
+                    }}
+                  />{' '}
+                  {publicTopic(pathways.rows[i].name)}
+                </label>
+              ))}
+        </div>
       )}
       {statistics && (
         <label>
@@ -142,13 +194,20 @@ export function FindingInvestigation({
         <b>{point.label}</b> · {point.detail}
       </p>
       <p>
-        {row
-          ? 'Review the public pathway term and enter a condition or tissue. Both terms stay in every search.'
-          : statistics
-            ? 'Choose public terms for both variables. Solvio keeps both in every search.'
-            : 'Choose two public search terms.'}{' '}
-        Solvio can follow leads in abstracts and look for conflicting evidence. After approval,{' '}
-        {action.model} can use this selection and the analysis title to interpret the papers. The
+        {batch ? (
+          'Each pathway gets a separate PubMed search with the same condition or tissue. After approval, '
+        ) : (
+          <>
+            {row
+              ? 'Review the public pathway term and enter a condition or tissue. Both terms stay in every search.'
+              : statistics
+                ? 'Choose public terms for both variables. Solvio keeps both in every search.'
+                : 'Choose two public search terms.'}{' '}
+            Solvio can follow leads in abstracts and look for conflicting evidence. After
+            approval,{' '}
+          </>
+        )}
+        {action.model} can use your selections and the analysis title to interpret the papers. The
         table stays out of the search.
       </p>
       {id && (
@@ -258,6 +317,7 @@ export function FindingInvestigation({
         <label>
           Fixed topic
           <input
+            readOnly={batch}
             value={topic}
             maxLength={55}
             placeholder="Gene, exposure or condition"
@@ -265,7 +325,11 @@ export function FindingInvestigation({
           />
         </label>
         <label>
-          {mechanism ? 'Initial search term · trait or phenotype' : 'Initial search term'}
+          {batch
+            ? 'Shared condition or tissue'
+            : mechanism
+              ? 'Initial search term · trait or phenotype'
+              : 'Initial search term'}
           <input
             value={trait}
             maxLength={55}
@@ -284,13 +348,17 @@ export function FindingInvestigation({
         />
       </label>
       <div className="study-actions">
-        <label>
-          Search limit{' '}
-          <select value={limit} onChange={(e) => budget(+e.target.value)}>
-            <option>2</option>
-            <option>3</option>
-          </select>
-        </label>
+        {batch ? (
+          <strong>{selected.length} PubMed searches</strong>
+        ) : (
+          <label>
+            Search limit{' '}
+            <select value={limit} onChange={(e) => budget(+e.target.value)}>
+              <option>2</option>
+              <option>3</option>
+            </select>
+          </label>
+        )}
         <label>
           <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />{' '}
           Review every follow-up
@@ -310,23 +378,30 @@ export function FindingInvestigation({
         onClick={() =>
           void action.submit(
             point.index,
-            'What published evidence supports or challenges the relationship between ' +
-              terms[0] +
-              ' and ' +
-              terms[1] +
-              '? Assess comparability with the selected result.' +
+            (batch
+              ? 'Compare published findings on ' +
+                selected.map((i) => publicTopic(pathways?.rows[i].name)).join(', ') +
+                ' in ' +
+                terms[1] +
+                '. Address each pathway, conflicts and limitations.'
+              : 'What published evidence supports or challenges the relationship between ' +
+                terms[0] +
+                ' and ' +
+                terms[1] +
+                '? Assess comparability with the selected result.') +
               (context.trim()
                 ? ' Study context provided by the researcher — ' + context.trim()
                 : ''),
             terms,
             review,
-            limit,
+            batch ? selected.length : limit,
             genomic,
             reference,
             curated,
             mechanism,
             !!statistics,
             !!row,
+            additional,
           )
         }
       >

@@ -2909,3 +2909,67 @@ def test_zero_results_keep_study_name_and_preview_literal_outcome_retry(start, c
     finish(turn)
     assert turn.plan["steps"][1]["terms"] == [name, "diabetes incidence"]
     assert len(turn.searches) == 2 and evidence.matches_review(turn, agent.services())
+
+
+def test_approved_pathway_set_rechecks_scope_and_query_order(saved_finding, client):
+    from math import comb
+
+    from solvio import genomic_evidence
+
+    saved, params = saved_finding
+    library, sets = genomic_evidence.reference("pathways")
+    names = [
+        next(name for name, _, _ in sets if name.endswith(" · " + topic))
+        for topic in ["Glycolysis", "Keratinization"]
+    ]
+    p = 1 / comb(30, 10)
+    rows = [dict(name=name, size=10, overlap=10, p=p, q=p * library["count"] / 2) for name in names]
+    genes = [
+        dict(name=f"Feature{i}", effect=2 if i < 10 else 0, p=0.001, adjusted=0.01)
+        for i in range(30)
+    ]
+    saved.attachment["figure"] = dict(
+        kind="volcano",
+        contrast="A",
+        baseline="B",
+        alpha=0.05,
+        minimum=1,
+        correction="BH",
+        initial=0,
+        genes=genes,
+        pathways=dict(library=library, tested=30, totalHits=10, background=30, hits=10, rows=rows),
+    )
+    saved.save(update_fields=["attachment"])
+    params.update(
+        initialTerms=["Glycolysis", "skin"], discovery=LIMITS | {"review": True, "limit": 2}
+    )
+    ref = params["findingRef"] | {"pathway": True, "additional": [1]}
+    for invalid in (
+        {"additional": [0]},
+        {"additional": [2]},
+        {"additional": [True]},
+        {"pathway": False},
+    ):
+        params["findingRef"] = ref | invalid
+        assert post(client, "chat", **params).status_code >= 400
+    params["findingRef"] = ref
+    assert post(client, "chat", **(params | {"initialTerms": ["other", "skin"]})).status_code >= 400
+    assert post(client, "chat", **(params | {"discovery": LIMITS})).status_code >= 400
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert turn.status == "awaiting"
+    first = turn.plan["reviewId"]
+    assert approve(client, turn).status_code == 200
+    advance(turn)
+    advance(turn)
+    assert turn.status == "awaiting" and turn.plan["reviewId"] != first
+    assert turn.plan["steps"][1]["terms"] == ["Keratinization", "skin"]
+    assert approve(client, turn, reviewId=first).status_code == 409
+    turn.plan["steps"][1]["terms"][1] = "another tissue"
+    assert not evidence.matches_review(turn, agent.services())
+    turn.refresh_from_db()
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert len(turn.searches) == 2

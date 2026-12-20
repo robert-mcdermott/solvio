@@ -2682,3 +2682,165 @@ def test_add_pathways_to_saved_expression_in_chat(chat):
     page.get_by_text("Saved in chat · No model call", exact=True).nth(2).wait_for()
     assert "pathways" not in posts[2]["attachment"]["figure"]
     assert len(posts) == 3
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "chat",
+    [
+        "offline",
+        pytest.param(
+            "live",
+            marks=pytest.mark.skipif(
+                os.environ.get("SOLVIO_TEST_LIVE_COHORTS") != "1",
+                reason="live PubMed and cloud model",
+            ),
+        ),
+    ],
+    indirect=True,
+)
+def test_public_expression_cohorts(chat, monkeypatch, request, settings):
+    """Use the two pinned archives prepared by benchmarks/expression_cohorts.R."""
+    from pathlib import Path
+
+    from solvio import investigation_report
+    from solvio.catalog import routes
+
+    if not os.environ.get("SOLVIO_TEST_COHORTS"):
+        pytest.skip("Prepare public expression cohorts first")
+    folder = Path(os.environ["SOLVIO_TEST_COHORTS"])
+    page, posts = chat
+    live = request.node.callspec.params["chat"] == "live"
+    lookups, synthesis = [], []
+
+    async def records(kind, terms, **kwargs):
+        assert kind == "PubMed"
+        lookups.append(terms)
+        # Lack of new evidence in the first two reads must not skip the third.
+        papers = (
+            []
+            if len(lookups) < 3
+            else [
+                {
+                    "kind": kind,
+                    "key": "PMID 1234",
+                    "url": "https://pubmed.ncbi.nlm.nih.gov/1234/",
+                    "title": "Example study of keratinization in breast cancer",
+                    "detail": "Example journal · 2024",
+                    "excerpt": "Keratinization was measured in a breast cancer cohort. The association was uncertain.",
+                }
+            ]
+        )
+        return [{"kind": kind, "count": len(papers), "query": " AND ".join(terms)}], papers
+
+    async def answer(system, messages, **kwargs):
+        synthesis.append(json.loads(messages[0]["content"]))
+        yield "Keratinization was measured in a breast cancer cohort {{source 1}}."
+
+    async def checks(*args):
+        return [], ""
+
+    if live:
+        settings.API_KEY = os.environ.get("ANTHROPIC_API_KEY", settings.API_KEY)
+        target = routes()["default"]
+        assert target.cloud and target.model == "claude-haiku-5-5"
+        assert target.base_url == "https://api.anthropic.com/v1" and target.api_key
+    else:
+        monkeypatch.setattr("solvio.evidence.retrieve", records)
+        monkeypatch.setattr("solvio.agent.generate", answer)
+        monkeypatch.setattr("solvio.agent.assess", checks)
+
+    def capture(route):
+        data = route.request.post_data_json
+        posts.append(data)
+        assert data.get("evidencePlan") or data.get("findingRef", {}).get("additional") == [1, 2]
+        route.continue_()
+
+    page.route("**/api/chat", capture)
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    for number, name in enumerate(["TRANSBIG", "VDX"]):
+        if number:
+            button("Analyze another cohort").click()
+        else:
+            box.fill(
+                "Which pathways are enriched in my gene expression results and how do they compare with the literature?"
+            )
+            button("Preview plan").wait_for()
+            box.press("Enter")
+        page.get_by_label("Planned analysis table").set_input_files(folder / (name + ".tsv"))
+        page.get_by_placeholder("Reference", exact=True).fill("ER 0")
+        page.get_by_placeholder("Comparison", exact=True).fill("ER 1")
+        page.get_by_text("I checked the contrast direction", exact=False).click()
+        button("Review volcano plot").click()
+        with page.expect_download() as exported:
+            page.get_by_role("region", name="Expression pathway analysis").get_by_role(
+                "button", name="Download pathway SVG"
+            ).click()
+        svg = exported.value.path().read_text(encoding="utf-8-sig")
+        assert 'width="175mm"' in svg and name not in svg
+        raw = download(page, "All pathways CSV")
+        ref = {
+            r["name"]: r
+            for r in csv.DictReader(
+                (folder / (name + "-reference.tsv")).read_text().splitlines(), delimiter="\t"
+            )
+        }
+        rows = list(csv.DictReader(raw.splitlines()))
+        assert len(rows) == len(ref) == 2841
+        for r in rows:
+            expected = ref.pop(r["Set"])
+            assert int(r["Mapped size"]) == int(expected["size"])
+            assert int(r["Overlap"]) == int(expected["overlap"])
+            for field, key in [("Upper tail p", "p"), ("BH adjusted p", "q")]:
+                assert float(r[field]) == pytest.approx(float(expected[key]), rel=1e-7, abs=0)
+        if output := os.environ.get("SOLVIO_TEST_COHORT_EXPORTS"):
+            Path(output).mkdir(parents=True, exist_ok=True)
+            (Path(output) / f"{name}-pathways.svg").write_text(svg)
+            (Path(output) / f"{name}-pathways.csv").write_text(raw)
+        button("Save chart and settings").click()
+        page.get_by_text("Saved in chat · No model call", exact=True).nth(number).wait_for()
+        assert posts[-1]["attachment"]["figure"]["pathways"]["background"] == 7960
+    button("Use selected pathway only").wait_for()
+    page.get_by_label("Shared condition or tissue").fill("breast cancer")
+    button("Review investigation").last.click()
+    button("Approve investigation").wait_for()
+    assert not lookups
+    button("Approve investigation").click()
+    report_button = button("Report with pathways and published evidence")
+    report_button.wait_for(timeout=240000 if live else 16000)
+    if not live:
+        assert lookups == [[r["Set"].split(" · ")[1], "breast cancer"] for r in rows[:3]]
+        comparisons = synthesis[0]["pathwayComparisons"]
+        assert len(comparisons) == 3
+        assert "studyMap" not in comparisons[0] and "studyMap" not in comparisons[1]
+        assert comparisons[2]["studyMap"]["papers"][0]["number"] == 1
+    report_button.click()
+    controls = page.locator(".investigation-data select").filter(
+        has=page.locator('option[value="figure"]')
+    )
+    for i in range(2):
+        with page.expect_response("**/api/runs/*/report?analysis=*") as response:
+            controls.nth(i).select_option("figure")
+        report = response.value.json()
+    text = report["markdown"]
+    assert "Pathways across saved contrasts" in text and "Outside saved rows" in text
+    assert "Evidence by pathway" in text and "Keratinization" in text
+    assert investigation_report.render(report["replay"]["snapshot"])[0] == text
+    assert "PMID " in text
+    html = download(page, "HTML")
+    assert html.count('aria-label="Reactome pathway enrichment"') == 2
+    plots = page.locator('.investigation-plot svg[aria-label="Reactome pathway enrichment"]')
+    assert plots.count() == 2
+    for svg in plots.all():
+        assert svg.evaluate("""svg => Array.from(svg.querySelectorAll('text')).every(t => {
+            const b=t.getBoundingClientRect(), frame=svg.getBoundingClientRect()
+            return b.left>=frame.left && b.right<=frame.right &&
+              b.top>=frame.top && b.bottom<=frame.bottom
+        })""")
+    if live:
+        research = report["replay"]["snapshot"]["rounds"][0]
+        print(len(research["sources"]), research["answer"][:1200])

@@ -156,6 +156,15 @@ def snapshot(chain, repeats):
                         "analysisOrigin": project_fields(plan["findingRef"], ("turn", "index"))
                         | ({"statistic": True} if plan["findingRef"]["kind"] == "statistic" else {})
                         | ({"pathway": True} if plan["findingRef"]["kind"] == "pathway" else {})
+                        | (
+                            {
+                                "pathwayIndices": [
+                                    r["index"] for r in plan["findingRef"]["pathwaySet"]
+                                ]
+                            }
+                            if "pathwaySet" in plan["findingRef"]
+                            else {}
+                        )
                     }
                     if "findingRef" in plan
                     else {}
@@ -1466,18 +1475,25 @@ def screening_flow(rounds, mapping):
     ]
 
 
+def reading_scopes(rounds, mapping):
+    for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        steps = r["plan"]["steps"]
+        if r.get("analysisOrigin", {}).get("pathwayIndices"):
+            for step in steps:
+                sources = study_map.pathway_sources(r["sources"], r["searches"], step)
+                yield i, r, local, step, sources
+        elif steps:
+            yield i, r, local, steps[0], r["sources"]
+
+
 def reading_guide(rounds, entries, mapping, *, tables=False):
     """Regenerate the map from saved text, applying later notices across all rounds."""
     lines = []
-    for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
-        steps = r["plan"]["steps"]
-        if not steps:
-            continue
+    for i, r, local, step, sources in reading_scopes(rounds, mapping):
         safe = [
-            {} if entries[local[n] - 1]["flags"] else source
-            for n, source in enumerate(r["sources"], 1)
+            {} if entries[local[n] - 1]["flags"] else source for n, source in enumerate(sources, 1)
         ]
-        index = study_map.build(safe, steps[0]["terms"], r["plan"].get("namedStudy"))
+        index = study_map.build(safe, step["terms"], r["plan"].get("namedStudy"))
         if not index:
             continue
         lines.append(f"### Round {i} · " + " · ".join(map(md, index["terms"])))
@@ -1569,6 +1585,50 @@ def reading_guide(rounds, entries, mapping, *, tables=False):
         ),
         *lines,
     ]
+
+
+def pathway_evidence(rounds, entries, mapping):
+    lines = []
+    for number, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        indices = r.get("analysisOrigin", {}).get("pathwayIndices")
+        if not indices:
+            continue
+        steps = r["plan"]["steps"]
+        if not 2 <= len(indices) == len(steps) <= 3 or len(set(indices)) != len(indices):
+            raise ValueError("Incomplete pathway comparison")
+        lines.extend(
+            [
+                f"## Evidence by pathway · Round {number}",
+                "Each search uses the same context. A retained paper may discuss a related process without testing enrichment. Shared citations do not provide independent replication. Records with publication alerts or identifier conflicts are excluded here.",
+            ]
+        )
+        seen = set()
+        for step in steps:
+            topic, context = step["terms"]
+            queries = [s for s in r["searches"] if s.get("focus") == step["focus"]]
+            refs = {
+                local[n]
+                for s in queries
+                for n in s.get("citations", [])
+                if not entries[local[n] - 1]["flags"]
+            }
+            lines.append(f"### {md(topic)} · {md(context)}")
+            if not queries or any(s.get("failure") or s.get("error") for s in queries):
+                lines.append(
+                    "Incomplete search. Check the search history before drawing conclusions."
+                )
+            if any(s.get("abstractScreen", {}).get("incomplete") for s in queries):
+                lines.append(
+                    "Abstract screening was incomplete. Eligible papers may have been missed."
+                )
+            if not refs:
+                lines.append("No usable retained records. This leaves the question open.")
+            for ref in sorted(refs):
+                paper = next(s for i, _, s in entries[ref - 1]["occurrences"] if i == number)
+                repeat = " · Shared record" if ref in seen else ""
+                lines.append(f"- {link(ref)} {md(paper['title'])}{repeat}")
+            seen.update(refs)
+    return lines
 
 
 def render(data):
@@ -1750,6 +1810,7 @@ def render(data):
     if data.get("studyMapVersion"):
         lines.extend(reading_guide(rounds, entries, mapping, tables=data["studyMapVersion"] == 2))
     lines.extend(trial_links(entries))
+    lines.extend(pathway_evidence(rounds, entries, mapping))
     if combined:
         lines.extend(
             report_analysis.section(

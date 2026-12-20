@@ -168,7 +168,17 @@ def unrelated(plan):
     return set(plan.get("studyMap", {}).get("missingAcronym", [])) - comparators(plan)
 
 
+def pathway_sources(sources, searches, step):
+    """Mask other pathways' records without changing the shared citation numbers."""
+    ids = {n for s in searches if s.get("focus") == step["focus"] for n in s.get("citations", [])}
+    return [s if n in ids else {} for n, s in enumerate(sources, 1)]
+
+
 def for_turn(turn):
+    if turn.plan.get("findingRef", {}).get("pathwaySet"):
+        # Each search has its own topic. A global map would score every paper
+        # against the first pathway only.
+        return {}
     return build(turn.sources, turn.plan["steps"][0]["terms"], turn.plan.get("namedStudy"))
 
 

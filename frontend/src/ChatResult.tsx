@@ -265,6 +265,11 @@ export function ResultCard({
             variant={figure?.kind === 'association'}
           />
         )}
+      {figure?.kind === 'volcano' && figure.pathways && investigate?.anotherCohort && (
+        <button type="button" className="subtle" onClick={investigate.anotherCohort}>
+          Analyze another cohort
+        </button>
+      )}
       <details open={preview}>
         <summary>Summary and values</summary>
         <p>{text}</p>

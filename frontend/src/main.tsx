@@ -2996,6 +2996,14 @@ function App() {
                         t.status === 'complete'
                           ? {
                               planned: t.plan.evidencePlan,
+                              anotherCohort: !blockTable && !text.trim() && !scatter
+                                ? () => {
+                                    const goal = 'Which pathways are enriched in my gene expression results and how do they compare with the literature?'
+                                    clearSelection()
+                                    setText(goal)
+                                    setPlanning({ initial: suggestTool(goal, ['PubMed']) })
+                                  }
+                                : undefined,
                               goal: t.plan.evidencePlan ? t.question : undefined,
                               linked: linkedInvestigations.get(t.id),
                               jump: jumpToResult,
@@ -3014,6 +3022,7 @@ function App() {
                                 mechanism,
                                 statistic,
                                 pathway,
+                                additional,
                               ) =>
                                 queueRelated('chat', {
                                   thread,
@@ -3034,7 +3043,7 @@ function App() {
                                     turn: t.id,
                                     index,
                                     statistic,
-                                    ...(pathway ? { pathway } : {}),
+                                    ...(pathway ? { pathway, additional } : {}),
                                     version: target.version,
                                     genomic,
                                     reference,

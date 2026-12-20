@@ -180,3 +180,14 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+.expression-pathways > svg {
+  display: block;
+  width: 100%;
+  min-width: 570px;
+  height: auto;
+  margin: 12px 0;
+}
+.pathway-options label {
+  display: block;
+  margin: 6px 0;
+}

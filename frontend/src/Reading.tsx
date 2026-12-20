@@ -574,9 +574,11 @@ export function Exchange({
               {turn.plan.findingRef.observation.label}
             </button>
             <p>{turn.plan.findingRef.observation.detail}</p>
+            {turn.plan.findingRef.pathwaySet?.slice(1).map((r) => (
+              <p key={r.index}><strong>{r.label}</strong> · {r.detail}</p>
+            ))}
             <small>
-              Researcher-supplied result · Used for comparison only. The model receives this
-              observation at synthesis.
+              Researcher-supplied results · Used for comparison only. The model receives the selection at synthesis.
             </small>
           </div>
         )}
@@ -893,7 +895,20 @@ export function Exchange({
               <p>
                 <strong>{discoveryLabel(discovery)}</strong>
               </p>
-              {decision ? (
+              {turn.plan.findingRef?.pathwaySet ? (
+                <div>
+                  <p>
+                    One PubMed search per pathway. {discovery.review
+                      ? 'Approve each search separately.'
+                      : 'Approval covers all searches below, even if an earlier search returns no papers.'}
+                  </p>
+                  <ol>
+                    {turn.plan.findingRef.pathwaySet.map((r) => (
+                      <li key={r.index}>{r.label.split(' · ')[1]} AND {turn.plan.steps?.[0].terms[1]}</li>
+                    ))}
+                  </ol>
+                </div>
+              ) : decision ? (
                 <p>
                   {decisionLabel(decision)} Review the next query before sending it.{' '}
                   <LeadPapers decision={decision} sources={turn.sources} inspect={inspect} />

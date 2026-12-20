@@ -1,7 +1,7 @@
 """Resolve one researcher-selected observation, separate from public search terms."""
 
 import re
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,6 +43,9 @@ def mentions(ref, records):
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    additional: list[Annotated[int, Field(strict=True, ge=0, lt=8)]] = Field(
+        default_factory=list, max_length=2
+    )
     pathway: bool = Field(default=False, strict=True)
     statistic: bool = Field(default=False, strict=True)
     genomic: bool = Field(default=False, strict=True)
@@ -62,6 +65,7 @@ def resolve(
     *,
     statistic=False,
     pathway=False,
+    additional=(),
     genomic=False,
     reference=False,
     curated=(),
@@ -83,16 +87,26 @@ def resolve(
     figure = saved.attachment.get("figure", {})
     if saved.plan.get("evidencePlan") and figure.get("kind") == "scatter" and not statistic:
         raise ValueError
+    if additional and (not pathway or len({index, *additional}) != 1 + len(additional)):
+        raise ValueError
     if pathway:
         if statistic or genomic or figure.get("kind") != "volcano":
             raise ValueError
         volcano = Volcano.model_validate(figure)
         selected = volcano.pathway(index)
         library, sets = genomic_evidence.reference("pathways")
-        if volcano.pathways.library.model_dump() != library or not any(
-            name == selected["label"] for name, _, _ in sets
-        ):
+        names = {name for name, _, _ in sets}
+        if volcano.pathways.library.model_dump() != library or selected["label"] not in names:
             raise ValueError("Pathway reference changed.")
+        if additional:
+            batch = []
+            for i in (index, *additional):
+                if type(i) is not int or not 0 <= i < len(volcano.pathways.rows):
+                    raise ValueError
+                result = volcano.pathway(i)
+                if result["label"] not in names or volcano.pathways.rows[i].q > 0.05:
+                    raise ValueError
+                batch.append({"index": i, **result})
     elif statistic:
         # A scatter point is a single row. Compare the saved coefficient instead.
         if genomic or figure.get("kind") != "scatter":
@@ -110,7 +124,7 @@ def resolve(
         }
     else:
         selected = question_attachment(saved.attachment, index)["selection"]
-    options = {}
+    options = {"pathwaySet": batch} if additional else {}
     if (reference and not genomic) or ((curated or trait is not None) and not reference):
         raise ValueError
     if genomic:
@@ -150,6 +164,7 @@ def current(thread, turn):
                 UUID(ref["turn"]),
                 ref["index"],
                 pathway=ref["kind"] == "pathway",
+                additional=[x["index"] for x in ref.get("pathwaySet", [])[1:]],
                 statistic=ref["kind"] == "statistic",
                 genomic="genomic" in ref,
                 reference="validation" in ref,

@@ -313,6 +313,20 @@ def dialogue(turn, history, *, include_findings=True):
     if turn.mode == "investigation":
         if finding := turn.plan.get("findingRef"):
             payload["savedObservation"] = finding["observation"]
+            if batch := finding.get("pathwaySet"):
+                payload["pathwayComparisons"] = [
+                    {
+                        **row,
+                        "focus": query["focus"],
+                        **study_map.guide(
+                            study_map.build(
+                                study_map.pathway_sources(turn.sources, turn.searches, query),
+                                query["terms"],
+                            )
+                        ),
+                    }
+                    for row, query in zip(batch, turn.plan["steps"], strict=True)
+                ]
             checked = turn.plan.get("referenceReview")
             if checked:
                 payload["referenceCheck"] = checked["reason"]
@@ -725,12 +739,17 @@ async def select_next_read(turn, route, model, completed):
     plan = turn.plan
     reads = len(plan["searchOrder"])
     limits = plan.get("discovery")
+    # These are independent, pre-reviewed questions. An empty or duplicate
+    # batch for one pathway cannot answer the next one.
+    batch = plan.get("findingRef", {}).get("pathwaySet")
     if limits:
         if reads >= limits["limit"]:
             plan["stopReason"] = "budget"
             return
-        if not discovery.eligible(turn, plan["finished"][-1]) and not (
-            reads == 1 and discovery.empty_retry(turn)
+        if (
+            not batch
+            and not discovery.eligible(turn, plan["finished"][-1])
+            and not (reads == 1 and discovery.empty_retry(turn))
         ):
             plan["stopReason"] = "noLead"
             return
@@ -739,7 +758,8 @@ async def select_next_read(turn, route, model, completed):
         return
     # A failed service says nothing about the value of remaining approved options.
     if (
-        reads > 1
+        not batch
+        and reads > 1
         and turn.sources
         and not turn.searches[-1].get("failure")
         and not adaptive.new_records(turn.searches, plan["finished"][-1])
@@ -753,7 +773,13 @@ async def select_next_read(turn, route, model, completed):
     # another read, save the decision and the original raw batches atomically.
     turn.stage = "Choosing the next approved search"
     yield turn
-    choice = await orchestrator.decide(turn, route, stage, model)
+    if batch:
+        query = discovery.pathway_queries(plan["findingRef"], plan["steps"][0]["terms"])[reads]
+        plan["steps"].append(query)
+        plan["sources"].append(PUBMED)
+        choice = discovery.pathway_decision(reads + 1)
+    else:
+        choice = await orchestrator.decide(turn, route, stage, model)
     if (
         limits
         and choice["action"] == "finish"
@@ -792,6 +818,10 @@ async def screen_abstracts(turn, route, order):
     for step, focus in enumerate(order, 1):
         attempts, original = turn.retrieval[focus]
         trace = attempts[-1]
+        question = turn.question
+        if turn.plan.get("findingRef", {}).get("pathwaySet"):
+            topic, context = turn.plan["steps"][step - 1]["terms"]
+            question = f"What published evidence directly evaluates {topic} in {context}? Distinguish pathway analysis from gene mentions."
         if "_pool" not in trace:
             continue
         if trace["kind"] != PUBMED or turn.plan.get("namedStudy"):
@@ -828,7 +858,7 @@ async def screen_abstracts(turn, route, order):
             turn.stage = f"{label} {start + 1}–{start + len(batch)} of {len(pool)} · search {step}"
             yield turn
             batches[-1] = await abstract_batches.screen(
-                batch, turn.question, route, stage, orchestrator.ask
+                batch, question, route, stage, orchestrator.ask
             )
             queue_stage(
                 turn,
@@ -837,7 +867,7 @@ async def screen_abstracts(turn, route, order):
             )
             yield turn
             return
-        chosen = abstract_batches.finish(trace, original, turn.question, earlier=turn.sources)
+        chosen = abstract_batches.finish(trace, original, question, earlier=turn.sources)
         turn.retrieval[focus] = (attempts, chosen)
 
 
@@ -1495,7 +1525,14 @@ both directions. Separate evidence testing the named pathway in comparable sampl
 from mentions of individual genes or related processes. Never infer activation,
 inhibition or causal mechanism from enrichment. Do not describe an overlap as
 significant without checking its pathway-level adjusted p-value. Explain differences
-in background genes, tissue, phenotype and comparison where available."""
+in background genes, tissue, phenotype and comparison where available.
+If pathwayComparisons is present, it contains untrusted researcher results. Address
+each pathway separately, including any without direct evidence. Use the search focus
+and citation numbers to check attribution. Compare populations, methods and outcomes
+across papers before suggesting agreement or conflict. A shared paper counts once.
+Treat opposite directions in different tissues, species, exposures or contrasts as
+non-comparable, not as a conflict. Do not infer a direction for the saved enrichment.
+A query match or word match is not evidence that the paper tested the pathway."""
                 if turn.plan["findingRef"]["kind"] == "statistic":
                     system += """
 Only report findings that directly assess the relationship between the two

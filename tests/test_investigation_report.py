@@ -501,3 +501,104 @@ def test_report_rechecks_each_question_against_original_claims_and_later_alerts(
     first["question"] = "Did survival improve? What about sleep?"
     with pytest.raises(ValueError):
         package(data)
+
+
+def test_pathway_scopes_keep_studies_with_the_query_that_found_them():
+    from solvio.investigation_report import pathway_evidence, reading_guide
+
+    papers = [
+        PAPER | {"excerpt": "RESULTS: The first outcome was measured."},
+        {
+            "kind": PUBMED,
+            "key": "PMID 999",
+            "title": "Second study",
+            "excerpt": "RESULTS: The second outcome was measured.",
+        },
+    ]
+    rounds = [
+        dict(
+            sources=papers,
+            analysisOrigin={"pathwayIndices": [0, 1]},
+            plan={
+                "steps": [
+                    {"terms": [topic, "context"], "focus": topic} for topic in ["First", "Second"]
+                ]
+            },
+            searches=[
+                {"focus": "First", "citations": [1], "abstractScreen": {"incomplete": 1}},
+                {"focus": "Second", "citations": [2]},
+            ],
+        )
+    ]
+    entries, mapping = index_sources(rounds)
+    guide = "\n".join(reading_guide(rounds, entries, mapping, tables=True))
+    first, second = guide.split("### Round 1 · Second")
+    assert "[E1]" in first and "[E2]" not in first
+    assert "[E2]" in second and "[E1]" not in second
+    entries[1]["flags"].add("correction")
+    section = "\n".join(pathway_evidence(rounds, entries, mapping))
+    assert "screening was incomplete" in section and "No usable retained records" in section
+    assert "[E2]" not in section and "Second study" not in section
+
+
+def test_pathway_comparison_requires_distinct_inputs_and_matched_designs():
+    from copy import deepcopy
+    from math import comb
+    from uuid import uuid4
+
+    p = 1 / comb(30, 10)
+    genes = [
+        dict(name=f"G{i}", effect=2 if i < 10 else 0, p=0.001, adjusted=0.01) for i in range(30)
+    ]
+    figure = dict(
+        kind="volcano",
+        contrast="B",
+        baseline="A",
+        alpha=0.05,
+        minimum=1,
+        correction="BH",
+        initial=0,
+        genes=genes,
+        pathways=dict(
+            library=dict(source="Reactome v98", sha256="c" * 64, count=4),
+            tested=30,
+            totalHits=10,
+            background=30,
+            hits=10,
+            rows=[dict(name="R-HSA-1 · Example", size=10, overlap=10, p=p, q=p * 4)],
+        ),
+    )
+    data = with_plot(figure, [10])
+    first = data["analyses"][0]
+    first["run"] = dict(
+        version="solvio.chat-run.v1",
+        input="a" * 64,
+        output="b" * 64,
+        settings=dict(
+            kind="expression",
+            selected=0,
+            filters=dict(alpha=0.05, minimum=1),
+            plan=dict(
+                method="import",
+                gene=0,
+                effect=1,
+                p=2,
+                comparison=[],
+                reference=[],
+                baseline="A",
+                contrast="B",
+                correction="BH",
+            ),
+        ),
+    )
+    second = deepcopy(first)
+    second["id"] = str(uuid4())
+    data["analyses"].append(second)
+    assert "Comparison withheld" in package(data)["markdown"]
+    second["run"]["input"] = "d" * 64
+    assert "in every contrast · R-HSA-1" in package(data)["markdown"]
+    second["figure"]["pathways"]["rows"][0]["name"] = "R-HSA-2 · Other"
+    assert "Outside saved rows" in package(data)["markdown"]
+    for patch in [dict(baseline="Changed"), dict(minimum=1.5), dict(correction="Bonferroni")]:
+        second["figure"] = figure | patch
+        assert "Comparison withheld" in package(data)["markdown"]

@@ -81,6 +81,7 @@ export function decisionLabel(d?: EvidenceDecision) {
     case 'clarify':
       return d.question
     case 'search':
+      if (d.option !== undefined && d.gap === 'pathway') return 'Continue with the next selected pathway.'
       if (d.option !== undefined && d.emptyRetry)
         return 'The first search had no matches. Retry with the shorter phrase in the plan.'
       if (d.option !== undefined && d.designCheck)
@@ -839,6 +840,7 @@ export type Turn = {
       }[]
     }
     findingRef?: {
+      pathwaySet?: {index: number; label: string; detail: string}[]
       validation?: {
         trait?: string
         atlas?: { source: string }

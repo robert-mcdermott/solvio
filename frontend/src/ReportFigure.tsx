@@ -1,3 +1,4 @@
+import { PathwayPlot } from './PathwayPlot'
 import { CoveragePlot } from './CoveragePlot'
 import { IntervalPlot } from './IntervalPlot'
 import { AssociationPlots } from './AssociationPlots'
@@ -64,11 +65,20 @@ export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; syn
     case 'volcano': {
       const genes = f.genes.map((g, row) => ({ ...g, row }))
       return (
-        <VolcanoPlot
-          report={{ plan: f, genes, synthetic, overview: f.overview }}
-          filters={f}
-          selected={genes[f.initial]}
-        />
+        <>
+          <VolcanoPlot
+            report={{ plan: f, genes, synthetic, overview: f.overview }}
+            filters={f}
+            selected={genes[f.initial]}
+          />
+          {f.pathways && (
+            <PathwayPlot
+              data={f.pathways}
+              title={f.contrast + ' vs ' + f.baseline}
+              synthetic={synthetic}
+            />
+          )}
+        </>
       )
     }
     case 'survival':
@@ -88,7 +98,10 @@ export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; syn
           {!!f.visits.length && (
             <Estimates
               axis={'Missing measurements · out of ' + f.total + ' participants'}
-              rows={visitCounts(f).rows.map((v) => ({ label: v.label, value: v.missing }))}
+              rows={visitCounts(f).rows.map((v) => ({
+                label: v.label,
+                value: v.missing,
+              }))}
             />
           )}
           {!!f.balance.length && (
@@ -96,7 +109,10 @@ export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; syn
               axis={
                 'Standardized difference · ' + f.groups!.names[1] + ' minus ' + f.groups!.names[0]
               }
-              rows={f.balance.map((r) => ({ label: rowName(r), value: smd(r) }))}
+              rows={f.balance.map((r) => ({
+                label: rowName(r),
+                value: smd(r),
+              }))}
             />
           )}
         </>

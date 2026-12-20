@@ -221,6 +221,32 @@ The offline test supplies simulated literature and model responses. It checks th
 
 In one live development run, PubMed returned 12 retained records for the glycolysis and muscle investigation. The model distinguished studies of metabolism or individual genes from directly comparable pathway enrichment. The combined HTML export and Markdown replay passed. This was a software check using simulated measurements. It does not establish biological validity, citation accuracy or independent researcher usability.
 
+## Public expression cohorts
+
+The [R benchmark](../benchmarks/expression_cohorts.R) uses the Bioconductor [TRANSBIG](https://bioconductor.org/packages/release/data/experiment/html/breastCancerTRANSBIG.html) and [VDX](https://bioconductor.org/packages/release/data/experiment/html/breastCancerVDX.html) packages. Use R with Biobase, limma and digest, a built frontend and Chromium. The two archives stay outside Git. Their SHA-256 checksums are pinned in the script.
+
+```sh
+export SOLVIO_TEST_COHORTS="$(mktemp -d)"
+for package in breastCancerTRANSBIG breastCancerVDX; do
+  curl -fLsS "https://bioconductor.org/packages/3.23/data/experiment/src/contrib/${package}_1.50.0.tar.gz" -o "$SOLVIO_TEST_COHORTS/$package.tar.gz"
+done
+Rscript --vanilla benchmarks/expression_cohorts.R "$SOLVIO_TEST_COHORTS"
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'public_expression_cohorts and offline'
+```
+
+The script averages probes grouped by single gene-symbol annotations, fits an unadjusted limma model for the supplied ER indicator (1 minus 0) and writes a full contrast per dataset. Chromium imports the gene-level results. The browser selects hits at gene BH ≤ 0.05 and |log₂ fold change| ≥ 1 and tests all 2,841 installed Reactome v98 pathways. R independently checks the mapped sizes, overlap counts, upper-tail probabilities and pathway BH adjustments. All 5,682 rows agreed within 10⁻⁷ relative tolerance for probabilities, with exact counts.
+
+| Dataset | Samples | Tested genes | Matched genes | Matched hits | Pathways at BH ≤ 0.05 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TRANSBIG | 198 | 12,685 | 7,960 | 214 | 1 |
+| VDX | 344 | 12,685 | 7,960 | 205 | 5 |
+
+Set `SOLVIO_TEST_COHORT_EXPORTS` to a local directory to keep the two editable SVGs and the full pathway CSVs after numerical verification. The exports use the public cohort names.
+
+The offline test simulates two empty searches before a third retrieves a publication. It checks the saved comparison, vector figures and report replay. To repeat the separate live check, configure direct Anthropic access as above, set `SOLVIO_TEST_LIVE_COHORTS=1` and select `-k 'public_expression_cohorts and live'`. This sends three public pathway searches and incurs screening and synthesis charges. Original measurements and sample identifiers stay out of the queries.
+
+Two live Haiku 5.5 runs each retained 14 records. The first reported incomplete screening and described opposing directions in different contrasts as a conflict. After separating the screening questions and comparison tables by pathway, the second described these contrasts as non-comparable. This single case cannot measure general citation or interpretation accuracy. Both calculations use the same reference membership. Probe annotations, preprocessing, potential cohort overlap and confounding were not independently validated. The benchmark checks computation and reporting and supports no clinical inference.
+
 ## Public protein intensity check
 
 The input is the public [proDA example table](https://github.com/const-ae/proDA/blob/master/inst/extdata/proteinGroups.txt) described in the [Bioconductor import guide](https://bioconductor.org/packages/devel/bioc/vignettes/proDA/inst/doc/data-import.html). This is a numerical regression check on measured data. It does not reproduce the proDA model or establish biological differences. The 66 comparisons reuse samples and are not independent replications.

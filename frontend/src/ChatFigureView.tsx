@@ -64,7 +64,7 @@ export const ChatFigureView = memo(function ChatFigureView({
             select(g.row)
           }}
         />
-        {figure.pathways && <PathwayTable data={figure.pathways} />}
+        {figure.pathways && <PathwayTable data={figure.pathways} title={figure.contrast + " vs " + figure.baseline} synthetic={synthetic} />}
         {figure.overview && (
           <p>
             Search covers {genes.length} of {figure.overview.tested} tested features. Open the

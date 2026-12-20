@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { requestsPathways, wantsExpression } from '../src/expressionIntent.ts'
+import { pathwayLimit, requestsPathways, wantsExpression } from '../src/expressionIntent.ts'
 import { expressionPathways } from '../src/expressionPathways.ts'
 import { readSets } from '../src/locus.ts'
 import { proposeRevision } from '../src/chatRevisions.ts'
@@ -66,6 +66,13 @@ test('researchers can start from an expression question without naming a plot', 
     assert.equal(plan?.id, 'differential_expression')
     assert.equal(plan.evidence, true)
   }
+  const goal =
+    'Investigate the top two enriched pathways in my expression results and prepare a cited report.'
+  assert.equal(suggestTool(goal, ['PubMed']).evidence, true)
+  assert.equal(pathwayLimit(goal), 2)
+  assert.equal(pathwayLimit('Which pathways are enriched?'), 3)
+  assert.equal(pathwayLimit('Review only one of the pathways'), 1)
+  assert.equal(pathwayLimit('Run pathway enrichment'), 1)
   assert.equal(wantsExpression('Run GSEA on my gene expression results'), false)
   assert.equal(wantsExpression('Which pathways are enriched in my GWAS results?'), false)
   assert.notEqual(
