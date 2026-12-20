@@ -2060,6 +2060,16 @@ def test_direct_workflow_from_chat_to_project(chat, reuse):
         button("Continue in Cohort pilot").click()
         review.get_by_text("Lipid review · v2", exact=True).wait_for()
         review.get_by_role("button", name="Back to chat").click()
+        box.fill('Compare the last two versions of my saved workflow "Lipid review"')
+        box.press("Enter")
+        steps = review.get_by_role("region", name="Saved analysis steps")
+        steps.wait_for()
+        assert steps.get_by_role("listitem").count() == 3
+        assert "total_cholesterol" in steps.inner_text() and "4 of 6 observed" in steps.inner_text()
+        review.get_by_role("row", name="Complete pairs 6 4", exact=True).wait_for()
+        review.get_by_text("Different files.", exact=False).wait_for()
+        assert len(saves) == 2 and len(posts) == 1 and not calls
+        review.get_by_role("button", name="Back to chat").click()
         box.fill("Show saved table workflows")
         box.press("Enter")
         review.get_by_role("button", name="Lipid review · v2", exact=False).click()

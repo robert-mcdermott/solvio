@@ -146,6 +146,8 @@ To reproduce the first case in chat, run `Rscript --vanilla benchmarks/cohort.R 
 
 Ask **“Apply my saved workflow Lipid review to another table”** or **“Show saved table workflows”** in chat. Outside a project, choose a project to start a new chat there. The previous transcript stays separate. Solvio checks only that project's table workflows. An exact, unique title opens the latest version for review. Otherwise choose from the list. The lookup uses no model and starts no job. Select your public file, check mappings and approve the steps again. To inspect an older version, open project Artifacts.
 
+Ask **“Show the steps for my saved workflow Lipid review”** to check required columns, units and observed counts before choosing a file. Expand **Inspect saved results and compare versions** for the saved estimates and fingerprints. **“Compare the last two versions of my saved workflow Lipid review”** opens the comparison directly. You can choose a different version of the same workflow under **Compare with**. This reads saved browser estimates without a new calculation, upload or model request. Verify the figures by replaying with the source files before relying on them.
+
 Suppose a second site sends a table with a different column order and calls the week 8 measurement “Follow-up score”. Check that the visit, instrument, scale and unit of observation agree before comparing the two runs.
 
 1. Sign in and run a [table workflow](#plan-a-table-workflow). Choose **Save workflow to project**, select or create a project and name the workflow. Review the selected headers, units, settings, fingerprints, counts, category labels and estimates. Even an aggregate can reveal an individual in a small group. Only save public, non-sensitive information.

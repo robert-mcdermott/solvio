@@ -6,6 +6,7 @@ import type { ReusedWorkflow, SavedWorkflow, WorkflowItem, WorkflowRecord } from
 
 export function ChatWorkflow({
   name,
+  compare,
   project,
   projects,
   startProject,
@@ -13,6 +14,7 @@ export function ChatWorkflow({
   close,
 }: {
   name: string
+  compare: boolean
   project?: Project
   projects: Project[]
   startProject: (id: string) => void
@@ -20,6 +22,7 @@ export function ChatWorkflow({
   close: () => void
 }) {
   const heading = useRef<HTMLElement>(null)
+  const [versions, setVersions] = useState<WorkflowItem[]>([])
   const [items, setItems] = useState<WorkflowItem[]>()
   const [choice, choose] = useState<string>()
   const [saved, setSaved] = useState<SavedWorkflow>()
@@ -35,6 +38,7 @@ export function ChatWorkflow({
       .then((data) => {
         if (!live) return
         const latest = latestTableWorkflows(data.items)
+        setVersions(data.items.filter((item) => item.operation === 'workflow'))
         setItems(latest)
         const exact = latest.filter((item) => item.title.toLowerCase() === name.toLowerCase())
         if (name && exact.length === 1) choose(exact[0].id)
@@ -125,7 +129,11 @@ export function ChatWorkflow({
           </button>
           <WorkflowReview
             saved={saved}
-            items={[saved.item]}
+            inlineHistory
+            compareLatest={compare}
+            items={versions
+              .filter((v) => v.series === saved.item.series)
+              .sort((a, b) => b.version - a.version)}
             open={({ file, projectWorkflow }) => {
               if (projectWorkflow) open(file, projectWorkflow)
             }}
@@ -140,8 +148,8 @@ export function ChatWorkflow({
         <>
           <p>
             {name
-              ? 'Choose the intended workflow before attaching a file.'
-              : 'Select a workflow to review its latest version with a public table.'}
+              ? 'Choose the workflow to review its saved steps and estimates.'
+              : 'Choose a workflow to inspect results or reuse its steps.'}
           </p>
           {items.map((item) => (
             <button key={item.id} className="subtle" onClick={() => choose(item.id)}>

@@ -1,5 +1,11 @@
 import type { WorkflowItem } from './workflowHistory.ts'
 
+export function compareSavedVersions(text: string) {
+  return /^(?:(?:can|could|would) you )?(?:please )?compare (?:the )?(?:last two )?versions of (?:my |our |the )?saved (?:table )?workflow\b/i.test(
+    text.trim(),
+  )
+}
+
 // Only explicit requests for saved table workflows. Leave pipeline launches,
 // general method questions and requests to create new plans to their own routes.
 export function savedTableRequest(text: string): string | undefined {
@@ -13,9 +19,13 @@ export function savedTableRequest(text: string): string | undefined {
     )
   )
     return ''
+  const request = q.replace(
+    /^(?:compare (?:the )?(?:last two )?versions of|show (?:the )?(?:steps|results) (?:for|of)) /i,
+    'open ',
+  )
   const match =
     /^(?:apply|reuse|run|open|repeat|use) (?:my |our |the )?saved (?:table )?workflow\b(.*)$/i.exec(
-      q,
+      request,
     )
   if (!match) return
   return match[1]

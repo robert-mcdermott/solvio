@@ -53,7 +53,7 @@ import {
 } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { ChatWorkflow } from './ChatWorkflow'
-import { savedTableRequest } from './savedTableRequest'
+import { compareSavedVersions, savedTableRequest } from './savedTableRequest'
 import { bootstrapRequest } from './bootstrapRequest'
 import { ChatPlanner } from './ChatPlanner'
 import {
@@ -271,7 +271,7 @@ function App() {
     projectWorkflow?: ReusedWorkflow
     projectSkill?: ReusedSkill
   }>()
-  const [workflowName, setWorkflowName] = useState<string>()
+  const [workflowName, setWorkflowName] = useState<{ name: string; compare: boolean }>()
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [startSkill, setStartSkill] = useState<Skill>()
@@ -1698,7 +1698,7 @@ function App() {
   async function send(batch?: ReviewSelection) {
     if (!batch && savedTable !== undefined) {
       setError('')
-      setWorkflowName(savedTable)
+      setWorkflowName({ name: savedTable, compare: compareSavedVersions(text) })
       return
     }
     if (!batch && wantsReport) {
@@ -3261,7 +3261,8 @@ function App() {
                     {workflowName !== undefined && (
                       <ChatWorkflow
                         key={project?.id}
-                        name={workflowName}
+                        name={workflowName.name}
+                        compare={workflowName.compare}
                         project={project}
                         projects={ws.projects}
                         startProject={(id) => {

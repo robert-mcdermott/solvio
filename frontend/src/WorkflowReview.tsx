@@ -9,7 +9,7 @@ import {
   type SkillRecord,
   type ProjectRecord,
 } from './skillHistory'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Modal } from './Dialogs'
 import { operations, id, type Plan } from './dataPlans'
@@ -71,7 +71,9 @@ export function WorkflowEstimates({
         </p>
       )}
       {prior && prior.input !== current.input && (
-        <CoveragePlot data={coverageFigure(prior, current, 'v' + previous!.item.version, currentLabel)} />
+        <CoveragePlot
+          data={coverageFigure(prior, current, 'v' + previous!.item.version, currentLabel)}
+        />
       )}
       {current.plan.steps.map((step, i) => {
         const title = description(step, current.labels)
@@ -167,11 +169,15 @@ export function WorkflowReview({
   items,
   open,
   close,
+  inlineHistory,
+  compareLatest,
 }: {
   saved: SavedWorkflow<ProjectRecord>
   items: WorkflowItem[]
   open: OpenArtifact
   close?: () => void
+  inlineHistory?: boolean
+  compareLatest?: boolean
 }) {
   const { item, project, snapshot } = saved
   const [previous, setPrevious] = useState<SavedWorkflow<ProjectRecord>>()
@@ -179,21 +185,40 @@ export function WorkflowReview({
   const [mapping, setMapping] = useState<Mapping>({})
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
-  async function compare(key: string) {
-    const other = items.find((x) => x.id === key)
+  const [compareId, compare] = useState(compareLatest ? (items[1]?.id ?? '') : '')
+  const other = items.find(
+    (x) =>
+      x.id === compareId &&
+      x.series === item.series &&
+      x.operation === item.operation &&
+      x.id !== item.id,
+  )
+  useEffect(() => {
     setPrevious(undefined)
-    fail('')
     if (!other) return
+    let live = true
+    fail('')
     wait(true)
-    try {
-      const info = await api<ProjectRecord>('projects/' + project + '/artifacts/' + other.id)
-      setPrevious({ item: other, project, snapshot: info })
-    } catch (e) {
-      fail((e as Error).message)
-    } finally {
-      wait(false)
+    api<ProjectRecord>('projects/' + project + '/artifacts/' + other.id)
+      .then((info) => {
+        if (!live) return
+        if (info.schemaVersion !== snapshot.schemaVersion)
+          throw Error('Incompatible workflow version.')
+        setPrevious({ item: other, project, snapshot: info })
+      })
+      .catch((e) => {
+        if (live) {
+          fail(e.message)
+          compare('')
+        }
+      })
+      .finally(() => {
+        if (live) wait(false)
+      })
+    return () => {
+      live = false
     }
-  }
+  }, [other, project, snapshot.schemaVersion])
   async function choose(file: File, builtIn = false) {
     wait(true)
     fail('')
@@ -321,41 +346,69 @@ export function WorkflowReview({
       )}
     </div>
   )
-  if (!close) return inputReview
+  const history = (
+    <div className="data-analysis workflow-review">
+      <h3>Saved estimates</h3>
+      <p>
+        These aggregates were saved from a browser. Recalculate with the original file to verify
+        them.
+      </p>
+      {items.length > 1 && (
+        <label>
+          Compare with
+          <select value={compareId} disabled={busy} onChange={(e) => compare(e.target.value)}>
+            <option value="">Choose another version</option>
+            {items
+              .filter((i) => i.id !== item.id)
+              .map((i) => (
+                <option key={i.id} value={i.id}>
+                  v{i.version} · {i.rows} rows · {new Date(i.created).toLocaleString()}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {compareLatest && items.length === 1 && (
+        <p>Only one version is saved. Reuse the workflow and save a new version to compare runs.</p>
+      )}
+      {other && !previous && <p role="status">Loading comparison…</p>}
+      {previous && (
+        <p>
+          Compare the observed counts before interpreting differences. These estimates do not test
+          for differences between cohorts.
+        </p>
+      )}
+      <WorkflowEstimates current={snapshot} currentLabel={'v' + item.version} previous={previous} />
+    </div>
+  )
+  if (!close) {
+    if (!inlineHistory || snapshot.schemaVersion !== 'solvio.table-workflow.v1') return inputReview
+    return (
+      <>
+        <section className="data-analysis workflow-review" aria-label="Saved analysis steps">
+          <h3>Steps to review</h3>
+          <ol>
+            {snapshot.plan.steps.map((step, i) => (
+              <li key={i}>
+                {operations[step.operation]} · {description(step, snapshot.labels)} ·{' '}
+                {snapshot.estimates[i].n} of {snapshot.rows} observed
+              </li>
+            ))}
+          </ol>
+          <p>Required columns · {Object.values(snapshot.labels).join(', ')}</p>
+        </section>
+        <details className="workflow-comparison" open={compareLatest || undefined}>
+          <summary>Inspect saved results and compare versions</summary>
+          {history}
+        </details>
+        {inputReview}
+      </>
+    )
+  }
   return (
     <Modal title={item.title + ' · v' + item.version} close={close}>
       {inputReview}
-      <div className="data-analysis workflow-review">
-        <h3>Saved estimates</h3>
-        <p>
-          These aggregates were saved from a browser. Recalculate with the original file to verify
-          them.
-        </p>
-        {items.length > 1 && (
-          <label>
-            Compare with
-            <select
-              value={previous?.item.id ?? ''}
-              disabled={busy}
-              onChange={(e) => void compare(e.target.value)}
-            >
-              <option value="">Choose another version</option>
-              {items
-                .filter((i) => i.id !== item.id)
-                .map((i) => (
-                  <option key={i.id} value={i.id}>
-                    v{i.version} · {i.rows} rows · {new Date(i.created).toLocaleString()}
-                  </option>
-                ))}
-            </select>
-          </label>
-        )}
-        <WorkflowEstimates
-          current={snapshot}
-          currentLabel={'v' + item.version}
-          previous={previous}
-        />
-      </div>
+      {history}
     </Modal>
   )
 }
