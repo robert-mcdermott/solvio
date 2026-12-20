@@ -3,7 +3,7 @@
 import re
 from decimal import Decimal
 
-from . import estimate_recovery, study_map
+from . import estimate_recovery, pathway_tables, study_map
 from .statistical_support import VALUE
 from .study_comparison import overlap_keys
 
@@ -54,7 +54,7 @@ def results(excerpt):
 def extract(n, source, pattern, reviews):
     # A substring can drop a qualifier or merge a score with a different comparison.
     # Require the entire sentence in a checked passage from every saved review.
-    for text in results(source.get("excerpt", "")):
+    for text in results(pathway_tables.prose(source)):
         if not 12 <= len(text) <= 480 or AMBIGUOUS.search(text) or not reviews:
             continue
         if not all(any(text in " ".join(p.split()) for p in parts) for parts in reviews):
@@ -68,6 +68,7 @@ def extract(n, source, pattern, reviews):
             continue
         tail = text[match.end() :].replace("−", "-")
         contrast = prefix["contrast"] or ""
+        interval = {}
         if score := SCORE.fullmatch(tail):
             point, op, fdr = score.groups()
             if not 0 <= Decimal(fdr) <= 1:
@@ -86,6 +87,13 @@ def extract(n, source, pattern, reviews):
             if "(adjusted " in tail.lower():
                 label = "Adjusted " + label[0].lower() + label[1:]
             label = ratio["endpoint"] + " · " + label
+            interval = dict(
+                adjusted="(adjusted " in tail.lower(),
+                endpoint=ratio["endpoint"],
+                low=str(low),
+                high=str(high),
+                level=str(level),
+            )
         else:
             continue
         yield dict(
@@ -95,6 +103,7 @@ def extract(n, source, pattern, reviews):
             value=str(point),
             contrast=contrast,
             quote=text,
+            **interval,
         )
 
 

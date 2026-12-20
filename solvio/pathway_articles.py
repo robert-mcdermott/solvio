@@ -9,7 +9,7 @@ import httpx
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
-from . import pathway_review, study_map
+from . import pathway_review, pathway_tables, study_map
 from .ncbi import NCBI
 from .publications import doi, pmid
 from .search_http import EUROPE, PublicSearch, linked_route
@@ -31,6 +31,7 @@ def disclosure(available):
         service=NCBI,
         destination=policy["destination"],
         limit=LIMIT,
+        tableRowLimit=pathway_tables.LIMIT,
         toolId=TOOLS[PMC].id,
         toolVersion=TOOLS[PMC].version,
         requestLimit=1,
@@ -53,6 +54,9 @@ def candidates(brief, sources):
             or not valid_id(source.get("pmcid"))
         ):
             continue
+        # A retained GSEA abstract may name its pathways only in a table.
+        if re.search(r"\b(?:GSEA|gene[- ]set enrichment analysis)\b", source["excerpt"], re.I):
+            ranked.append((True, len(priorities), n))
         for rank, topic in enumerate(priorities):
             pattern = pathway_review.phrase(topic["pathway"])
             passages = [s for s in study_map.BOUNDARY.split(source["excerpt"]) if pattern.search(s)]
@@ -69,7 +73,7 @@ def candidates(brief, sources):
     return selected
 
 
-def sections(article, patterns):
+def sections(article, patterns, budget=3500):
     """Only complete body sentences. Never use citations, captions or adjacent table cells."""
     methods, results = [], []
 
@@ -139,7 +143,14 @@ def sections(article, patterns):
         ),
     )
     text = "METHODS: " + " ".join(dict.fromkeys(methods[:2])) + " " if methods else ""
-    return text + "RESULTS: " + " ".join(results[:5])
+    for prefix in (text, ""):
+        kept = []
+        for sentence in results[:5]:
+            if len(prefix + "RESULTS: " + " ".join([*kept, sentence])) <= budget:
+                kept.append(sentence)
+        if kept:
+            return prefix + "RESULTS: " + " ".join(kept)
+    return ""
 
 
 def parse(raw, selected, sources, brief):
@@ -168,7 +179,20 @@ def parse(raw, selected, sources, brief):
         dois = [doi({"doi": el.text}) for el in ids if el.get("pub-id-type") == "doi"]
         if dois and (len(dois) != 1 or not dois[0] or (doi(original) and doi(original) != dois[0])):
             continue
-        if not (text := sections(article, patterns)):
+        rows = []
+        table_text = ""
+        for row in pathway_tables.collect(article, patterns):
+            line = pathway_tables.line(row)
+            candidate = (
+                table_text + " " + line + "." if table_text else pathway_tables.MARKER + line + "."
+            )
+            if len(candidate) > 2400:
+                break
+            rows.append(row)
+            table_text = candidate
+        prose = sections(article, patterns, 3500 - len(table_text) - bool(table_text))
+        text = " ".join(filter(None, [prose, table_text]))
+        if not text:
             continue
         item = record(
             PMC,
@@ -185,6 +209,8 @@ def parse(raw, selected, sources, brief):
         # Avoid clipping passages or silently changing scientific notation.
         if item["excerpt"] == text:
             found[uid] = dict(item, pmid=pmid(original), service=NCBI)
+            if rows:
+                found[uid]["pathwayRows"] = rows
     return [found[uid] for uid in selected if uid in found]
 
 

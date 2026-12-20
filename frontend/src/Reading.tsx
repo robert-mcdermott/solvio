@@ -10,6 +10,7 @@ import { ScreeningFlow } from './ScreeningFlow'
 import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
+import { PathwayFigures } from './PathwayFigures'
 import { EstimatePlot } from './EstimatePlot'
 import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
@@ -930,7 +931,8 @@ export function Exchange({
                     {turn.plan.queries[0].pathwayArchive && (
                       <p>Solvio can send up to {turn.plan.queries[0].pathwayArchive.limit} linked article IDs in one
                         PubMed Central request to {turn.plan.queries[0].pathwayArchive.destination}. The model receives
-                        selected Methods and Results passages alongside the abstracts.</p>
+                        selected Methods and Results passages alongside the abstracts.
+                        {turn.plan.queries[0].pathwayArchive.tableRowLimit && ' Up to ' + turn.plan.queries[0].pathwayArchive.tableRowLimit + ' matching enrichment table rows per article can also be included.'}</p>
                     )}
                     <details>
                       <summary>Possible follow-up queries</summary>
@@ -1732,6 +1734,7 @@ export function Exchange({
                       <button className="cite" onClick={() => inspect(pair.ref - 1)}>Inspect {publicationLabel(pair.ref)}</button>
                     </details>
                   ))}
+                  <PathwayFigures topic={topic} sources={turn.sources} inspect={inspect} />
                   {!!topic.estimates?.length && (
                     <div>
                       <strong>Reported estimates</strong>

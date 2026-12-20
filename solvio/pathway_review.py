@@ -3,7 +3,7 @@
 import re
 from functools import lru_cache
 
-from . import pathway_estimates
+from . import pathway_estimates, pathway_tables
 from .publications import doi, pmid
 from .sources import PMC, PUBMED
 from .study_comparison import overlap_keys
@@ -138,9 +138,14 @@ def archive_note(searches):
             if search.get("failure"):
                 return "PubMed Central lookup failed. Only abstracts were available."
             if not search["archiveLinks"]:
-                return "No matching full-text Results passage could be verified."
+                return (
+                    "No matching result or table row could be verified."
+                    if search.get("tableRowLimit")
+                    else "No matching full-text Results passage could be verified."
+                )
+            label = "results or table rows" if search.get("tableRowLimit") else "Results passages"
             return (
-                f"Linked PubMed Central articles with matching Results passages · {len(search['archiveLinks'])}. "
+                f"Linked PubMed Central articles with matching {label} · {len(search['archiveLinks'])}. "
                 "Each article and its abstract count as one publication."
             )
     return "No eligible linked full text was retrieved. The review used abstracts only."
@@ -179,7 +184,7 @@ GROUPS = re.compile(
 def opposite_passages(pattern, article):
     """Show the reader possible changes of comparator without scoring them as findings."""
     matches = {}
-    for text in pathway_estimates.results(article["excerpt"]):
+    for text in pathway_estimates.results(pathway_tables.prose(article)):
         groups = list(GROUPS.finditer(text))
         if (
             len(groups) != 1
@@ -277,6 +282,8 @@ def reconcile(brief, links, *, compare=False, followup=None, quantitative=False,
                     break
                 seen.update(keys)
         item = dict(name=name, text=text, refs=sorted(process_refs), geneRefs=sorted(gene_refs))
+        if articles and (rows_from_tables := pathway_tables.for_topic(articles, pattern)):
+            item["tableRows"] = rows_from_tables
         linked = {
             uid: articles[uid]
             for uid in dict.fromkeys(papers.values())
@@ -361,7 +368,7 @@ def cues(sentence, patterns):
 def methods(n, source):
     from . import study_map
 
-    text = source["excerpt"]
+    text = pathway_tables.prose(source)
     headers = list(study_map.BACKGROUND_HEADERS.finditer(text))
     passages = []
     for i, header in enumerate(headers):

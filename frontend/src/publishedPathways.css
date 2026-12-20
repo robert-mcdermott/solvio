@@ -1,0 +1,38 @@
+.pathway-plot {
+  min-width: 0;
+  margin-block: 1rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pathway-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+.pathway-scroll {
+  overflow-x: auto;
+}
+.pathway-scroll svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 610px;
+}
+.pathway-scroll [role='button'] {
+  cursor: pointer;
+  outline: none;
+}
+.pathway-scroll [role='button']:hover rect,
+.pathway-scroll [role='button']:focus-visible rect {
+  stroke: #145e75;
+  stroke-width: 2;
+  opacity: 0.65;
+}
+.pathway-plot [aria-live] {
+  border-left: 3px solid var(--line);
+  padding-left: 0.8rem;
+}

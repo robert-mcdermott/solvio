@@ -1644,6 +1644,11 @@ Each archiveLinks pair identifies one publication. Cite the article number for
 its Results and the abstract number only for abstract wording. Prefer a full
 Results sentence naming the pathway and reporting the ordered comparison,
 normalized enrichment score and FDR or an effect and its confidence interval.
+TABLE EXTRACTS are machine transcriptions. Keep table, gene-set library, group
+and score together. Never transfer an estimate across rows. Different libraries
+can use different definitions even with the same pathway name. Do not infer
+a treatment contrast from an unsigned group label or claim a printed zero FDR
+means certainty. Use table values only as leads for inspection.
 Keep each estimate with its endpoint and population. Compare the designs,
 reference groups and assays. Never equate a published enrichment score with
 the uploaded hit counts, or assume independent replication from linked sources.

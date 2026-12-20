@@ -23,6 +23,7 @@ from . import (
     genomic_evidence,
     orchestrator,
     pathway_review,
+    pathway_tables,
     ratio_comparison,
     ratio_signals,
     report_analysis,
@@ -47,7 +48,7 @@ SCHEMA = "solvio.investigation.v1"
 PAPERS = (PUBMED, PMC)
 KINDS = (*PAPERS, TRIALS, REPORTER, GEO)
 MODEL = ("provider", "model", "reasoning", "route")
-SOURCE = (*discovery.COMPARISON_FIELDS, "pmcid")
+SOURCE = (*discovery.COMPARISON_FIELDS, "pmcid", "pathwayRows")
 SEARCH = (
     "focus",
     "kind",
@@ -58,6 +59,7 @@ SEARCH = (
     "kept",
     "pathwayFollowup",
     "archiveLinks",
+    "tableRowLimit",
     "abstractsRanked",
     "abstractScreen",
     "duplicates",
@@ -234,7 +236,7 @@ def snapshot(chain, repeats):
         "checkedRatioVersion": 2,
         "studyMapVersion": 2,
         **(
-            {"pathwayReviewVersion": 2}
+            {"pathwayReviewVersion": 3}
             if rounds[0].get("analysisOrigin", {}).get("cohortReport")
             else {}
         ),
@@ -1700,7 +1702,7 @@ def render(data):
         (not combined and data["schema"] != SCHEMA)
         or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
-        or data.get("pathwayReviewVersion", 1) not in (1, 2)
+        or data.get("pathwayReviewVersion", 1) not in (1, 2, 3)
         or data.get("estimateRecoveryVersion", 0) not in (0, 1, 2)
         or data.get("checkedRatioVersion", 0) not in (0, 1, 2)
         or not rounds
@@ -1761,13 +1763,16 @@ def render(data):
             articles = pathway_review.linked_context(
                 rounds[0]["searches"], rounds[0]["sources"], mapping[0]
             )
+            articles = {
+                uid: pair for uid, pair in articles.items() if not entries[pair[0] - 1]["flags"]
+            }
             if (rounds[0]["plan"].get("discovery") or {}).get("pathwayFullText"):
                 lines.append(md(pathway_review.archive_note(rounds[0]["searches"])))
             for topic in pathway_review.reconcile(
                 brief,
                 pathway_links,
-                compare=data.get("pathwayReviewVersion") in (1, 2),
-                quantitative=data.get("pathwayReviewVersion") == 2,
+                compare=data.get("pathwayReviewVersion") in (1, 2, 3),
+                quantitative=data.get("pathwayReviewVersion") in (2, 3),
                 articles=articles,
                 followup=scope,
             ):
@@ -1786,6 +1791,12 @@ def render(data):
                         + " · Opposing wording in one article. Check the comparators before inferring a conflict. These passages are for inspection only."
                     )
                     lines.extend("> " + md(q) for q in pair["quotes"])
+                if table_rows := topic.get("tableRows"):
+                    lines.append(
+                        "**Published table rows** · Machine transcriptions for inspection. Compare gene sets and reference groups before interpreting scores. Values are unpooled."
+                    )
+                    for row in table_rows:
+                        lines.append(f"- {link(row['ref'])} · {md(pathway_tables.line(row))}")
                 if pathway_values := topic.get("estimates"):
                     lines.append("**Reported estimates** · " + md(topic["interpretation"]))
                     for e in pathway_values:

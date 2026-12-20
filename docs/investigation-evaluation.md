@@ -283,6 +283,26 @@ A second run linked the same two articles despite a change in screening order. T
 
 The [offline chat test](../benchmarks/chat_journey.py) keeps the public expression tables and substitutes controlled article text, screening and citation responses. It checks the disclosure before approval, the article citation, a quoted NES and FDR, differing comparator wording, reload and report replay. [Article tests](../tests/test_pathway_articles.py) exercise identifier mismatches, incomplete passages, lost permissions, network failure, incompatible comparisons, ratio intervals and sign comparisons. The synthetic numbers serve only as test inputs.
 
+### Published enrichment tables
+
+The [reference rows](../benchmarks/pathway_tables.json) record selected cells from four published tables. The [check](../benchmarks/pathway_tables.py) reads the article XML through the same identifier checks, excerpt limits and pathway matching used in chat. It compares table label, gene set, group, normalized enrichment score and FDR as printed, including trailing zeros and repeated groups. Extra or duplicate rows fail the check. Absent topics run separately so the row limit cannot hide a spurious match.
+
+| Published table | Exact rows | What the check exercises |
+| --- | ---: | --- |
+| [PMC6997108, Table 5](https://pmc.ncbi.nlm.nih.gov/articles/PMC6997108/#T5) | 2/2 | Inline formatting in column headers, printed zero |
+| [PMC7475688, Table 4](https://pmc.ncbi.nlm.nih.gov/articles/PMC7475688/#t4) | 3/3 | Nominal p-values and FDR in different columns |
+| [PMC11172670, Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC11172670/#table-1) | 3/3 | Raw and normalized scores, wrapped header, alternative table representation |
+| [PMC10751328, Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC10751328/#T1) | 6/6 | Two gene sets across three cell lines with vertically merged labels |
+
+The two absent-topic checks returned no rows. These development examples informed the parser. They do not measure recall across all published tables, establish independent expert agreement or validate a biological interpretation. The separate browser test uses simulated papers to check point selection, keyboard access, SVG download and report replay.
+
+Run from the repository root. The first command downloads four public XML documents from NCBI. The second reuses the local files.
+
+```sh
+uv run -m benchmarks.pathway_tables output/validation/pmc-tables --fetch
+uv run --offline -m benchmarks.pathway_tables output/validation/pmc-tables
+```
+
 ## Public protein intensity check
 
 The input is the public [proDA example table](https://github.com/const-ae/proDA/blob/master/inst/extdata/proteinGroups.txt) described in the [Bioconductor import guide](https://bioconductor.org/packages/devel/bioc/vignettes/proDA/inst/doc/data-import.html). This is a numerical regression check on measured data. It does not reproduce the proDA model or establish biological differences. The 66 comparisons reuse samples and are not independent replications.

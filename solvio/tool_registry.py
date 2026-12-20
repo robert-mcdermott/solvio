@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from . import topic_screen
+from . import pathway_tables, topic_screen
 from .ncbi import NCBI
 from .reporter import CORE
 from .search_http import (
@@ -69,6 +69,9 @@ class PrimaryOutcome(Contract):
 
 
 class EvidenceRecord(Contract):
+    pathwayRows: list[pathway_tables.TableRow] = Field(
+        default_factory=list, max_length=pathway_tables.LIMIT
+    )
     primaryGene: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,45}$")
     primaryOutcomes: list[PrimaryOutcome] | None = Field(default=None, max_length=4)
     primaryOutcomeCount: int | None = Field(default=None, ge=0)
@@ -103,7 +106,10 @@ def validate_result(kind, service, count, records, *, watch=False, screen=False)
         limit = topic_screen.LIMIT
     result = SearchResult(count=count, records=records)
     if len(result.records) > min(result.count, limit) or any(
-        row.kind != kind or row.service != service or (kind == REPORTER) != (row.award is not None)
+        row.kind != kind
+        or row.service != service
+        or (row.pathwayRows and (kind != PMC or service != NCBI))
+        or (kind == REPORTER) != (row.award is not None)
         for row in result.records
     ):
         raise ValueError("Records outside tool contract")

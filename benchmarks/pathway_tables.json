@@ -1,0 +1,40 @@
+[
+  {
+    "pmcid": "PMC6997108", "pmid": "31967298", "doi": "10.1042/BSR20190729",
+    "table": "Table 5", "absent": ["DNA repair"],
+    "rows": [
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "", "2.21", "0.01"],
+      ["HALLMARK_ADIPOGENESIS", "", "2.19", "0.00"]
+    ]
+  },
+  {
+    "pmcid": "PMC7475688", "pmid": "32944526", "doi": "10.21037/tau-20-741",
+    "table": "Table 4", "absent": [],
+    "rows": [
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "", "2.117", "0.008"],
+      ["HALLMARK_DNA_REPAIR", "", "2.099", "0.008"],
+      ["HALLMARK_GLYCOLYSIS", "", "1.660", "0.008"]
+    ]
+  },
+  {
+    "pmcid": "PMC11172670", "pmid": "38873643", "doi": "10.7717/peerj.17532",
+    "table": "Table 1", "absent": [],
+    "rows": [
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "", "8.27", "0.000"],
+      ["HALLMARK_ADIPOGENESIS", "", "6.06", "0.000"],
+      ["HALLMARK_DNA_REPAIR", "", "5.49", "0.000"]
+    ]
+  },
+  {
+    "pmcid": "PMC10751328", "pmid": "38152688", "doi": "10.3389/fphar.2023.1326346",
+    "table": "TABLE 1", "absent": ["Keratinization"],
+    "rows": [
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "Cell lines · Huh7", "1.14", "0.1428"],
+      ["HALLMARK_ADIPOGENESIS", "Cell lines · Huh7", "1.07", "0.0876"],
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "Cell lines · Huh7.5.1", "1.06", "0.1713"],
+      ["HALLMARK_ADIPOGENESIS", "Cell lines · Huh7.5.1", "1.03", "0.1723"],
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "Cell lines · SNU739", "1.33", "0.0605"],
+      ["HALLMARK_ADIPOGENESIS", "Cell lines · SNU739", "1.18", "0.0969"]
+    ]
+  }
+]

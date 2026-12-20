@@ -2728,6 +2728,13 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
 
     async def archive(self):
         archive_queries.append(self.query)
+
+        def table(score, group):
+            return f"""<table-wrap><label>Table 2</label><caption><title>Enrichment in {group}</title></caption>
+            <table><thead><tr><th>Gene set</th><th>NES</th><th>NOM p-val</th><th>FDR q-val</th></tr></thead>
+            <tbody><tr><td>REACTOME_KERATINIZATION</td><td>{score}</td><td>0.002</td><td>0.056</td></tr></tbody>
+            </table></table-wrap>"""
+
         return f"""<pmc-articleset><article article-type="research-article">
             <front><article-meta><article-id pub-id-type="pmid">1234</article-id>
             <article-id pub-id-type="pmcid">PMC300</article-id></article-meta></front>
@@ -2735,7 +2742,12 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
             <sec><title>Results</title><p>{measured}</p>
             <p>Keratinization was upregulated in cases versus healthy controls.</p>
             <p>Keratinization was downregulated in cases compared with treated controls.</p>
-            </sec></body></article></pmc-articleset>""".encode()
+            {table("1.37", "first sample")}</sec></body></article>
+            <article article-type="research-article"><front><article-meta>
+            <article-id pub-id-type="pmid">1235</article-id>
+            <article-id pub-id-type="pmcid">PMC301</article-id></article-meta></front>
+            <body><sec><title>Results</title>{table("−1.21", "second sample")}</sec></body>
+            </article></pmc-articleset>""".encode()
 
     async def records(kind, terms, **kwargs):
         assert kind == "PubMed"
@@ -2762,7 +2774,7 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
                 dict(
                     papers[0],
                     key=f"PMID {n}",
-                    pmcid=None,
+                    pmcid="PMC301" if n == 1235 else None,
                     title=f"Example comparison {n}",
                     url=f"https://pubmed.ncbi.nlm.nih.gov/{n}/",
                     excerpt=f"METHODS: {method} RESULTS: {result}",
@@ -2777,14 +2789,14 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
         if any(s.get("pathwayFollowup") for s in synthesis[-1]["searches"]):
             for i, (_, result) in enumerate(extra, 2):
                 yield "\n\n" + result[:-1] + " {{source " + str(i) + "}}."
-            yield "\n\nKeratinization was enriched in cases versus controls {{source 4}}."
+            yield "\n\nKeratinization was enriched in cases versus controls {{source 5}}."
 
     async def checks(turn, *args):
         if turn.plan.get("findingRef", {}).get("cohort"):
             return [
                 dict(
                     claim=line,
-                    source=i,
+                    source=5 if i == 4 else i,
                     verdict="support",
                     quote=quote,
                 )
@@ -2995,10 +3007,30 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     if live:
         print(discussion.inner_text()[:1800])
     else:
-        assert archive_queries == ["PMC300"]
-        assert synthesis[-1]["searches"][-1]["archiveLinks"] == [{"abstract": 1, "article": 4}]
-        assert "NES 1.83 · FDR = 0.031 · PMC 4" in discussion.inner_text()
-        discussion.get_by_text("Check reference groups · Opposing wording in PMC 4").click()
+        assert archive_queries == ["PMC301,PMC300"]
+        assert synthesis[-1]["searches"][-1]["archiveLinks"] == [
+            {"abstract": 2, "article": 4},
+            {"abstract": 1, "article": 5},
+        ]
+        figure = discussion.get_by_role(
+            "region", name="Published comparison · REACTOME_KERATINIZATION"
+        )
+        figure.locator("svg").get_by_role("button", name="PMID 1234 ·").click()
+        assert "first sample" in figure.inner_text()
+        figure.locator("svg").get_by_role("button", name="PMID 1235 ·").press("Enter")
+        assert "Inspect PMID 1235" in figure.inner_text() and "second sample" in figure.inner_text()
+        assert "NES −1.21" in figure.inner_text()
+        with page.expect_download() as svg_export:
+            figure.get_by_role("button", name="Save SVG").click()
+        chart = svg_export.value.path().read_text()
+        assert "PMID 1234" in chart and "PMID 1235" in chart and "−1.21" in chart
+        assert "data-highlight" not in chart and "No pooling" in chart
+        if output := os.environ.get("SOLVIO_TEST_COHORT_EXPORTS"):
+            figure.screenshot(path=str(Path(output) / "published-comparison.png"))
+            (Path(output) / "published-comparison.svg").write_text(chart)
+
+        assert "NES 1.83 · FDR = 0.031 · PMC 5" in discussion.inner_text()
+        discussion.get_by_text("Check reference groups · Opposing wording in PMC 5").click()
         assert "compared with treated controls" in discussion.inner_text()
         discussion.get_by_text("NES 1.83", exact=False).click()
         assert measured in discussion.inner_text()
@@ -3035,6 +3067,8 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
             and investigation_report.md(measured) in saved["markdown"]
         )
         assert "PMC300" in saved["markdown"]
+        assert "Published table rows" in saved["markdown"] and "NES −1.21" in saved["markdown"]
+        assert "FDR 0.056" in saved["markdown"] and "second sample" in saved["markdown"]
         assert "Check reference groups" in saved["markdown"]
         assert "compared with treated controls" in saved["markdown"]
         assert "added 2 checked process references" in saved["markdown"]

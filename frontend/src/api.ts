@@ -582,7 +582,7 @@ type SearchPolicy = ToolVersion & {
   allowDesignCheck?: boolean
   emptyRetry?: string
   pathwayFollowup?: string[]
-  pathwayArchive?: {limit: number; destination: string}
+  pathwayArchive?: {limit: number; destination: string; tableRowLimit?: number}
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number
   destination?: string
@@ -764,6 +764,14 @@ export type Thread = {
   updated: string
   project_id: string | null
 }
+export type PublishedRow = {
+  ref: number; pmcid: string; pmid: string; geneSet: string; group: string
+  table: string; row: number; caption: string; score: string; fdr: string
+}
+export type PathwayEstimate = {
+  ref: number; label: string; quote: string; measure: string; value: string; contrast: string
+  endpoint?: string; low?: string; high?: string; level?: string; adjusted?: boolean
+}
 export type Turn = {
   checkedConclusion?: {
     limitation: string
@@ -781,7 +789,8 @@ export type Turn = {
       comparison?: string
       interpretation?: string
       contrasts?: {ref: number; quotes: string[]}[]
-      estimates?: {ref: number; label: string; quote: string}[]
+      tableRows?: PublishedRow[]
+      estimates?: PathwayEstimate[]
       methods?: { ref: number; population: string[]; design: string[]; quotes: string[] }[]
     }[]
     limits: string
@@ -1291,6 +1300,8 @@ export function checkedAnswer(t: Turn) {
       ...(p.comparison ? ['\n' + p.comparison] : []),
       ...(p.contrasts ?? []).map(c => '\n[' + c.ref + '] Check reference groups · Opposing wording in one article. For inspection only.' +
         c.quotes.map(q => '\n“' + q + '”').join('')),
+      ...(p.tableRows?.length ? ['\nPublished table rows · Machine transcriptions for inspection. Values are unpooled.'] : []),
+      ...(p.tableRows ?? []).map(r => '\n[' + r.ref + '] ' + [r.pmcid, r.table + ' row ' + r.row, r.caption, r.group, r.geneSet, 'NES ' + r.score, 'FDR ' + r.fdr].filter(Boolean).join(' · ')),
       ...(p.interpretation ? ['\nReported estimates · ' + p.interpretation] : []),
       ...(p.estimates ?? []).map(e => '\n[' + e.ref + '] ' + e.label + '\n“' + e.quote + '”'),
       ...(p.methods ?? []).map(r => '\n[' + r.ref + '] Population and design wording · ' +

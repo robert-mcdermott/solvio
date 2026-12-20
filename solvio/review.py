@@ -4,7 +4,14 @@ import asyncio
 import json
 import re
 
-from . import claim_audit, finding_checks, statistical_support, study_map, trial_context
+from . import (
+    claim_audit,
+    finding_checks,
+    pathway_tables,
+    statistical_support,
+    study_map,
+    trial_context,
+)
 from .budget import BudgetDenied
 from .catalog import reviewer_route
 from .grouped_estimates import step_counts
@@ -381,7 +388,11 @@ def review_inputs(turn):
     sample = pairs[: claim_audit.LIMIT]
     table = plan.get("studyTable")
     covered = {r["source"] for r in table["rows"] if r["quotes"]} if table else None
-    sources = turn.sources
+    # Only publication prose can support an independently checked claim.
+    sources = [
+        {**s, "excerpt": pathway_tables.prose(s)} if s.get("pathwayRows") else s
+        for s in turn.sources
+    ]
     if plan.get("verifyDiscovery"):
         from .research_questions import commentary
 
