@@ -56,7 +56,7 @@ export function missingExpressionSettings(text: string) {
 export function exampleRevision(s: Settings) {
   switch (s.kind) {
     case 'regression':
-      return s.plan.adjust.length > 1 ? 'Refit without the last covariate' : 'Also adjust for [column name]'
+      return s.plan.event !== undefined ? 'Reverse the event' : s.plan.adjust.length > 1 ? 'Refit without the last covariate' : 'Also adjust for [column name]'
     case 'expression':
       return 'Set the log2 fold-change cutoff to ' + (s.filters.minimum === 2 ? 1 : 2)
     case 'survival':
@@ -209,11 +209,16 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     }
   }
   if (s.kind === 'regression') {
+    if (s.plan.event !== undefined && /^reverse (?:the )?event$/.test(q))
+      return {
+        settings: { ...s, plan: { ...s.plan, event: s.plan.event === 0 ? 1 : 0 } },
+        note: 'Recalculate with the other outcome level as the event. The odds ratios will be reciprocal.',
+      }
     const match = q.match(/^(refit without|also adjust for|refit adding) (.{1,60})$/)
     if (match) {
       const remove = match[1] === 'refit without'
       const name = match[2]
-      if (remove && s.plan.adjust.length === 1)
+      if (remove && s.plan.event === undefined && s.plan.adjust.length === 1)
         return { error: 'The unadjusted fit on the same complete rows is already in the plot.' }
       return {
         settings: s,

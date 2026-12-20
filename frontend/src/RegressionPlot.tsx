@@ -10,8 +10,9 @@ export function RegressionPlot({
   index?: number
   select?: (i: number) => void
 }) {
-  const lo = Math.min(0, ...f.intervals.map((v) => v.lower))
-  const hi = Math.max(0, ...f.intervals.map((v) => v.upper))
+  const scale = f.odds ? Math.log : (x: number) => x
+  const lo = Math.min(0, ...f.intervals.map((v) => scale(v.lower)))
+  const hi = Math.max(0, ...f.intervals.map((v) => scale(v.upper)))
   const pos = (value: number) => 162 + 232 * ((value - lo) / (hi - lo || 1))
   const bottom = 58 + f.intervals.length * 31
   return (
@@ -21,17 +22,27 @@ export function RegressionPlot({
         width="100%"
         viewBox={'0 0 570 ' + (bottom + 38)}
         role="img"
-        aria-label="Primary coefficient and 95% confidence intervals"
+        aria-label={
+          f.odds
+            ? 'Odds ratios and 95% confidence intervals'
+            : 'Primary coefficient and 95% confidence intervals'
+        }
         fontFamily="Arial, sans-serif"
         fontSize={10}
         fill="#193442"
       >
         <rect width="570" height={bottom + 38} fill="white" />
         <text x={10} y={18} fontSize={13} fontWeight="bold">
-          {fit(f.outcome + ' · ' + f.exposure, 550, 13)}
+          {fit(f.odds ? f.outcome : f.outcome + ' · ' + f.exposure, 550, 13)}
         </text>
         <text x={10} y={36} fill="#36605e">
-          Complete rows · n = {f.n} · Coefficient with 95% confidence interval
+          Complete rows · n = {f.n} ·{' '}
+          {f.odds
+            ? f.odds.events +
+              ' events · ' +
+              (f.intervals.length > 1 ? 'Adjusted odds ratios' : 'Odds ratio') +
+              ' (95% CI)'
+            : 'Coefficient with 95% confidence interval'}
         </text>
         <text x={405} y={36} fill="#36605e">
           Estimate · Lower · Upper
@@ -68,17 +79,17 @@ export function RegressionPlot({
                 )}
               </text>
               <line
-                x1={pos(term.lower)}
-                x2={pos(term.upper)}
+                x1={pos(scale(term.lower))}
+                x2={pos(scale(term.upper))}
                 y1={y}
                 y2={y}
                 stroke={color}
                 strokeWidth="2"
               />
-              <circle cx={pos(term.estimate)} cy={y} r={i === 0 ? 5 : 3.5} fill={color} />
+              <circle cx={pos(scale(term.estimate))} cy={y} r={i === 0 ? 5 : 3.5} fill={color} />
               <text x="405" y={y + 3} fontSize="9">
                 {[term.estimate, term.lower, term.upper]
-                  .map((v) => Number(v.toPrecision(3)))
+                  .map((v) => Number(v.toPrecision(f.odds ? 5 : 3)))
                   .map(String)
                   .join('  ·  ')}
               </text>
@@ -88,17 +99,17 @@ export function RegressionPlot({
         <path d={'M162 ' + bottom + 'h232'} stroke="#718991" />
         {[lo, (hi + lo) / 2, hi].map((v, i) => (
           <text key={i} x={pos(v)} y={bottom + 14} textAnchor="middle">
-            {numberText(v)}
+            {numberText(f.odds ? Math.exp(v) : v)}
           </text>
         ))}
         <text x={278} y={bottom + 30} textAnchor="middle">
-          Coefficient · dashed line at zero
+          {f.odds ? 'Odds ratio · log scale · dashed line at 1' : 'Coefficient · dashed line at zero'}
         </text>
       </svg>
       {select && (
         <div className="chart-controls">
           <label>
-            Inspect fit{' '}
+            {f.odds ? 'Inspect predictor' : 'Inspect fit'}{' '}
             <select value={index} onChange={(e) => select(Number(e.target.value))}>
               {f.intervals.map((r, i) => (
                 <option value={i} key={i}>

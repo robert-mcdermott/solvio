@@ -139,10 +139,13 @@ class Table(Settings):
 class RegressionPlan(Settings):
     outcome: ColumnId
     exposure: ColumnId
-    adjust: list[ColumnId] = Field(min_length=1, max_length=4)
+    adjust: list[ColumnId] = Field(max_length=4)
+    event: Annotated[int, Field(strict=True, ge=0, le=1)] | None = None
 
     @model_validator(mode="after")
     def check_columns(self):
+        if not self.adjust and self.event is None:
+            raise ValueError("Linear regression requires adjustment.")
         keys = [self.outcome, self.exposure, *self.adjust]
         if len(set(keys)) != len(keys):
             raise ValueError("The regression needs distinct variables.")

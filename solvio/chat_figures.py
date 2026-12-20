@@ -638,18 +638,37 @@ class RegressionInterval(Data):
         return self
 
 
+class Odds(Data):
+    events: Annotated[int, Field(strict=True, ge=2)]
+    eventIndex: Annotated[int, Field(strict=True, ge=0, le=1)]
+
+
 class RegressionFigure(Data):
     kind: Literal["regression"]
     exposure: Label
     outcome: Label
-    n: Annotated[int, Field(strict=True, ge=6, le=10000)]
-    intervals: list[RegressionInterval] = Field(min_length=4, max_length=8)
+    n: Annotated[int, Field(strict=True, ge=5, le=10000)]
+    odds: Odds | None = None
+    intervals: list[RegressionInterval] = Field(min_length=1, max_length=8)
 
     @model_validator(mode="after")
     def check_models(self):
         labels = [row.label for row in self.intervals]
+        if self.odds:
+            if (
+                len(labels) > 5
+                or self.n < len(labels) + 4
+                or self.odds.events > self.n - 2
+                or labels[0] != self.exposure
+                or len(set(labels)) != len(labels)
+                or any(row.lower <= 0 for row in self.intervals)
+            ):
+                raise ValueError("Invalid logistic regression estimates.")
+            return self
         if (
-            labels[:3] != ["Adjusted", "Unadjusted", "Adjusted · HC3"]
+            self.n < 6
+            or len(labels) < 4
+            or labels[:3] != ["Adjusted", "Unadjusted", "Adjusted · HC3"]
             or self.intervals[0].estimate != self.intervals[2].estimate
             or any(not label.startswith("Omit ") for label in labels[3:])
             or len(set(labels)) != len(labels)
@@ -659,6 +678,11 @@ class RegressionFigure(Data):
 
     def select(self, index):
         row = self.intervals[index]
+        if self.odds:
+            return row.label, (
+                f"{self.outcome} · odds ratio {row.estimate:.6g} "
+                f"(95% CI {row.lower:.6g} to {row.upper:.6g})"
+            )
         return row.label, (
             f"{self.exposure} for {self.outcome} · coefficient {row.estimate:.6g} "
             f"(95% CI {row.lower:.6g} to {row.upper:.6g})"

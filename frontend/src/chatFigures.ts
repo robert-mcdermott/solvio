@@ -276,7 +276,7 @@ export function selectedValue(
   switch (fig.kind) {
     case 'regression': {
       const term = fig.intervals[index]
-      return { index, label: term.label, detail: fig.exposure + ' for ' + fig.outcome + ' · ' + intervalText(term) }
+      return { index, label: term.label, detail: fig.odds ? fig.outcome + ' · odds ratio ' + intervalText(term) : fig.exposure + ' for ' + fig.outcome + ' · ' + intervalText(term) }
     }
     case 'coverage': {
       const { label, detail } = coveragePoints(fig)[index]

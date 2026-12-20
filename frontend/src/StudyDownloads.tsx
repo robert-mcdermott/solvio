@@ -88,7 +88,7 @@ export function StudyDownloads({ snapshot, source }: { snapshot: Snapshot; sourc
       </button>
       {(figure?.kind === 'scatter' || figure?.kind === 'regression') && (
         <button type="button" className="subtle" onClick={() => save(true)}>
-          {figure.kind === 'regression' ? 'Coefficient SVG' : 'Scatter SVG'}
+          {figure.kind === 'regression' ? figure.odds ? 'Odds ratio SVG' : 'Coefficient SVG' : 'Scatter SVG'}
         </button>
       )}
       <button type="button" className="subtle" onClick={() => download('study.R', script)}>

@@ -55,7 +55,7 @@ test('match roles in natural language without matching a shorter overlapping fie
   assert.equal(regressionRequest('Search PubMed for multivariable regression'), false)
   assert.equal(suggestTool('Explain multivariable regression in my data', []), undefined)
   for (const term of [
-    'logistic',
+    'multinomial',
     'mixed effects',
     'age > 40',
     'only women',

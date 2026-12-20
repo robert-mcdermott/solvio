@@ -34,9 +34,9 @@ function describe(s: Settings) {
   switch (s.kind) {
     case 'regression':
       return [
-        'Linear regression',
+        s.plan.event === undefined ? 'Linear regression' : 'Binary logistic regression',
         s.plan.outcome + ' on ' + s.plan.exposure,
-        'Adjusted for ' + s.plan.adjust.join(', '),
+        s.plan.adjust.length ? 'Adjusted for ' + s.plan.adjust.join(', ') : 'Unadjusted',
         'Complete rows',
       ]
     case 'cohort':

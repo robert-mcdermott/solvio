@@ -770,7 +770,7 @@ API clients can send `investigationRef` with the original Auto turn ID when savi
 
 Open **Analyses from this chat** in the report. For example, after investigating walking distance, check how many participants in a public example table have a measurement at each follow-up visit.
 
-1. Choose **Analyze data in chat** to start a calculation in the same thread. To practice without a file, select **Try cohort review**, check the settings and choose **Run cohort review**. The example uses synthetic data. Review the result and choose **Save chart to chat**.
+1. Choose **Analyze data in chat** to start a calculation in the same thread. To practice without a file, select **Example datasets → Try cohort review**, check the settings and choose **Run cohort review**. The example uses synthetic data. Review the result and choose **Save chart to chat**.
 2. Choose **Include summary in latest investigation report** beneath the saved result. To work with a different investigation branch, open the report under that round and select the result there.
 3. Choose up to four saved results from the same chat and project of origin. **Summary only** includes the saved text, labels and estimates. If a full figure was saved, **Summary and figure** also embeds a static plot or table in HTML. Choose **Leave out** to remove a result. Closing the report clears these choices.
 4. When available, use **Compare with a published finding** to put a statement and its **Passages** link beside the analysis. Only publication findings with provisional support across the saved checks are offered. If a review changes, check the selection again. Compare populations, endpoints, time windows and units yourself. A selected comparison is neither a test of agreement nor evidence of replication.

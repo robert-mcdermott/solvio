@@ -378,6 +378,7 @@ def check_table_manifest(page):
         button("Tools").click()
         button("Data").click()
         if same:
+            page.get_by_text("Example datasets", exact=True).click()
             page.get_by_role("button", name="Try sample data").click()
         else:
             page.get_by_label("Choose file", exact=True).set_input_files(followup_table())
@@ -893,6 +894,7 @@ def scene(page, name):
     elif name == "cohort":
         button("Tools").click()
         button("Data").click()
+        page.get_by_text("Example datasets", exact=True).click()
         page.get_by_role("button", name="Try cohort review").click()
         button("Run cohort review").click()
         chart = page.locator(".cohort-chart")
@@ -966,6 +968,7 @@ def scene(page, name):
     else:
         button("Tools").click()
         button("Data").click()
+        page.get_by_text("Example datasets", exact=True).click()
         page.get_by_role("button", name="Try sample data").click()
         field = page.get_by_role("textbox", name="Ask about this table")
         field.wait_for()
@@ -1223,6 +1226,7 @@ def check_plot_recall(page, thread, summary, plot, record):
     page.get_by_role("heading", name="Add data to this chat").wait_for()
     assert page.url.endswith("#" + thread)
     assert not button("Analyze data").count()
+    page.get_by_text("Example datasets", exact=True).click()
     page.get_by_role("button", name="Try cohort review").wait_for()
     page.get_by_role("button", name="Try sample data").click()
     button("Choose columns manually").click()

@@ -40,7 +40,7 @@ export function plotKind(source: Snapshot) {
 }
 
 export const plotNames = {
-  regression: 'regression sensitivity plot',
+  regression: 'regression plot',
   cohort: 'cohort review',
   anndata: 'AnnData chart',
   association: 'Manhattan and Q–Q plots',
@@ -94,7 +94,7 @@ export function plotRequest(text: string) {
     )
   )
     return 'anndata'
-  if (/^(?:regression|coefficient|sensitivity|regression sensitivity) (?:plot|chart|figure)$/.test(noun)) return 'regression'
+  if (/^(?:regression|coefficient|sensitivity|regression sensitivity|logistic regression|(?:adjusted )?odds[ -]ratios?) (?:plot|chart|figure)$/.test(noun)) return 'regression'
   if (/^forest[ -]?plot$/.test(noun)) return 'forest'
   if (/^group(?:ed)? box[ -]?plot$/.test(noun)) return 'grouped'
   if (/^box[ -]?plot$/.test(noun)) return 'box'
@@ -186,6 +186,12 @@ export function recallSource(
   const matches = entries.flatMap(({ turn, source, kind: actual }) => {
     const box = kind === 'box' && (actual === 'grouped' || actual === 'followup')
     if (!actual || (!box && kind !== 'latest' && kind !== actual)) return []
+    if (actual === 'regression') {
+      const logistic = source.figure?.kind === 'regression'
+        ? !!source.figure.odds
+        : source.run?.settings.kind === 'regression' && source.run.settings.plan.event !== undefined
+      if (logistic ? /\b(coefficient|sensitivity)\b/i.test(question) : /\b(odds|logistic)\b/i.test(question)) return []
+    }
     if (actual === 'anndata' && !matchesMetric(source, question)) return []
     return [{ turn, source, kind: actual }]
   })

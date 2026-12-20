@@ -963,3 +963,39 @@ def test_regression_attachment_validates_aggregate_estimates_and_settings():
     ]:
         with pytest.raises(ValueError):
             Attachment.model_validate(item | patch)
+
+
+def test_logistic_regression_attachment_checks_event_counts_coding_and_scale():
+    from solvio.access import Attachment
+
+    row = dict(label="arm", value=2)
+    chart = dict(title="Binary logistic regression", axis="Odds ratio", synthetic=False, rows=[row])
+    term = dict(label="arm", estimate=2, lower=0.7, upper=5)
+    odds = dict(events=4, eventIndex=0)
+    figure = dict(
+        kind="regression",
+        exposure="arm",
+        outcome="response (yes vs no)",
+        n=12,
+        intervals=[term],
+        odds=odds,
+    )
+    plan = dict(outcome="c1", exposure="c2", event=0, adjust=[])
+    run = dict(
+        version="solvio.chat-run.v1",
+        input="a" * 64,
+        output="b" * 64,
+        settings=dict(kind="regression", plan=plan),
+    )
+    item = dict(name="analysis.txt", text="Summary", chart=chart, figure=figure, run=run)
+    assert "odds ratio 2" in Attachment.model_validate(item).figure.select(0)[1]
+    for update in [
+        dict(odds=None),
+        dict(odds=odds | dict(events=11)),
+        dict(odds=odds | dict(eventIndex=1)),
+        dict(odds=odds | dict(eventIndex=True)),
+        dict(intervals=[term | dict(lower=0)]),
+        dict(exposure="other"),
+    ]:
+        with pytest.raises(ValueError):
+            Attachment.model_validate(item | dict(figure=figure | update))

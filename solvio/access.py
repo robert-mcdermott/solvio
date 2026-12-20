@@ -214,10 +214,14 @@ class Attachment(BaseModel):
                     and (
                         self.run.settings.kind != "regression"
                         or f.n < len(self.run.settings.plan.adjust) + 5
+                        or self.run.settings.plan.event != (f.odds.eventIndex if f.odds else None)
                         or len(f.intervals)
-                        != 3
-                        + len(self.run.settings.plan.adjust)
-                        + int(f.intervals[-1].label == "Omit highest Cook’s D")
+                        != len(self.run.settings.plan.adjust)
+                        + (
+                            1
+                            if f.odds
+                            else 3 + int(f.intervals[-1].label == "Omit highest Cook’s D")
+                        )
                     )
                 )
             ):

@@ -3630,7 +3630,7 @@ function App() {
                         </div>
                         <div className="data-analysis">
                           <p>
-                            Drop a public, non-sensitive table here or try an example. CSV and TSV
+                            Drop a public, non-sensitive table here and ask a question. CSV and TSV
                             files open in your browser. Save a chart or summary to keep it in this
                             chat and ask follow-up questions.
                           </p>
@@ -3690,59 +3690,62 @@ function App() {
                               </small>
                             )}
                           </div>
-                          <div className="analysis-examples">
-                            <button
-                              className="sample-data"
-                              onClick={() =>
-                                startData(
-                                  new File([sampleTable], 'synthetic-oncology-fatigue.csv'),
-                                  true,
-                                )
-                              }
-                            >
-                              Try sample data
-                              <small>Oncology · 16 synthetic participants</small>
-                            </button>
-                            <button
-                              className="sample-data"
-                              onClick={() => startData(cohortFile(), true)}
-                            >
-                              Try cohort review
-                              <small>Table 1 · 3 synthetic follow-up visits</small>
-                            </button>
-                            {ws.scatterPilot &&
-                              !project &&
-                              !busy &&
-                              !pending &&
-                              !text.trim() &&
-                              !file && (
-                                <button
-                                  className="sample-data"
-                                  onClick={() => {
-                                    setChoosingData(false)
-                                    setSkipScatter(false)
-                                    setText(
-                                      'Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.',
-                                    )
-                                    focus()
-                                  }}
-                                >
-                                  Try a 3D scatter plot
-                                  <small>Simulated imaging beads · Python pilot</small>
-                                </button>
-                              )}
-                            {ws.visitPilot && (
+                          <details>
+                            <summary>Example datasets</summary>
+                            <div className="analysis-examples">
                               <button
                                 className="sample-data"
                                 onClick={() =>
-                                  startData(new File([repeatSample], 'repeated-visits.csv'), true)
+                                  startData(
+                                    new File([sampleTable], 'synthetic-oncology-fatigue.csv'),
+                                    true,
+                                  )
                                 }
                               >
-                                Try repeated visits
-                                <small>Python pilot · Start with a scatter plot</small>
+                                Try sample data
+                                <small>Oncology · 16 synthetic participants</small>
                               </button>
-                            )}
-                          </div>
+                              <button
+                                className="sample-data"
+                                onClick={() => startData(cohortFile(), true)}
+                              >
+                                Try cohort review
+                                <small>Table 1 · 3 synthetic follow-up visits</small>
+                              </button>
+                              {ws.scatterPilot &&
+                                !project &&
+                                !busy &&
+                                !pending &&
+                                !text.trim() &&
+                                !file && (
+                                  <button
+                                    className="sample-data"
+                                    onClick={() => {
+                                      setChoosingData(false)
+                                      setSkipScatter(false)
+                                      setText(
+                                        'Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.',
+                                      )
+                                      focus()
+                                    }}
+                                  >
+                                    Try a 3D scatter plot
+                                    <small>Simulated imaging beads · Python pilot</small>
+                                  </button>
+                                )}
+                              {ws.visitPilot && (
+                                <button
+                                  className="sample-data"
+                                  onClick={() =>
+                                    startData(new File([repeatSample], 'repeated-visits.csv'), true)
+                                  }
+                                >
+                                  Try repeated visits
+                                  <small>Python pilot · Start with a scatter plot</small>
+                                </button>
+                              )}
+                            </div>
+                          </details>
                           {ws.visitPilot && <VisitHistory open={startData} />}
                         </div>
                       </section>

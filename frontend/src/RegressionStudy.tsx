@@ -7,6 +7,7 @@ import { id } from './dataPlans'
 import type { profile } from './descriptive'
 import { runRegression } from './regression'
 import {
+  eventFor,
   maxAdjust,
   regressionDraft,
   regressionFields,
@@ -41,18 +42,27 @@ export function RegressionStudy({
     pick(0)
   }, [running])
   const fields = regressionFields(columns)
+  const outcome = fields.find((c) => id(c.index) === plan.outcome)
+  const binary = outcome?.distinct === 2
   const limitation = unsupportedRegression(question)
+  const conflict = !outcome
+    ? ''
+    : !binary && /\b(?:logistic|odds|binary outcome)\b/i.test(question)
+      ? 'Select a two-level outcome to estimate odds ratios.'
+      : binary && /\b(?:linear regression|ols|least squares)\b/i.test(question)
+        ? 'Select a continuous outcome for linear regression.'
+        : ''
   const unmatched = unmatchedAdjustments(question, columns, plan)
   function revise(next: RegressionPlan) {
     accept(false)
     setPlan(next)
   }
   const view = useMemo(() => {
-    if (limitation) return { error: limitation }
+    if (limitation || conflict) return { error: limitation || conflict }
     try {
       if (!running) {
-        const { selected, n } = regressionInput(table, plan, columns)
-        return { selected, n }
+        const { selected, n, values } = regressionInput(table, plan, columns)
+        return { selected, n, events: values[0].filter((v) => v === 1).length }
       }
       const { report, snapshot, figure, pairs } = runRegression(table, plan)
       return {
@@ -63,7 +73,7 @@ export function RegressionStudy({
     } catch (e) {
       return { error: (e as Error).message }
     }
-  }, [table, plan, columns, running, limitation])
+  }, [table, plan, columns, running, limitation, conflict])
   function choose(key: 'outcome' | 'exposure', label: string) {
     return (
       <label>
@@ -73,23 +83,31 @@ export function RegressionStudy({
           value={plan[key]}
           onChange={(e) => {
             const value = e.target.value
-            revise({ ...plan, [key]: value, adjust: plan.adjust.filter((c) => c !== value) })
+            const adjust = plan.adjust.filter((c) => c !== value)
+            revise(
+              key === 'outcome'
+                ? {
+                    outcome: value,
+                    exposure: plan.exposure,
+                    adjust,
+                    ...eventFor(fields.find((c) => id(c.index) === value)),
+                  }
+                : { ...plan, exposure: value, adjust },
+            )
           }}
         >
           <option value="">Choose a column</option>
-          {fields
-            .filter((c) => key !== 'outcome' || c.distinct > 2)
-            .map((c) => (
-              <option key={c.index} value={id(c.index)}>
-                {c.name}
-              </option>
-            ))}
+          {fields.map((c) => (
+            <option key={c.index} value={id(c.index)}>
+              {c.name}
+            </option>
+          ))}
         </select>
       </label>
     )
   }
   return (
-    <section ref={top} className="data-analysis analysis-start" aria-label="Adjusted regression">
+    <section ref={top} className="data-analysis analysis-start" aria-label="Regression analysis">
       <div className="analysis-actions">
         <button className="link" onClick={exit}>
           Close analysis
@@ -100,11 +118,36 @@ export function RegressionStudy({
       {!running && !limitation && (
         <>
           <p>
-            I’ll fit a linear regression and compare the primary estimate with and without adjustment on
-            the same rows. Check the outcome, direction and adjustment set before running.
+            {!outcome
+              ? 'Choose an outcome to select a model.'
+              : binary
+                ? 'The outcome has two levels. I’ll use logistic regression to estimate event odds. Check the event and reference levels.'
+                : 'The outcome has more than two numeric values. If it is continuous, I’ll use linear regression. Check the direction and adjustment set.'}
           </p>
           <div className="analysis-options">
-            {choose('outcome', 'Continuous outcome')}
+            {choose('outcome', binary ? 'Binary outcome' : outcome ? 'Continuous outcome' : 'Outcome')}
+            {binary && (
+              <label>
+                Event level
+                <select
+                  aria-label="Event level"
+                  value={plan.event ?? ''}
+                  onChange={(e) =>
+                    revise({
+                      ...plan,
+                      event: e.target.value === '' ? undefined : e.target.value === '0' ? 0 : 1,
+                    })
+                  }
+                >
+                  <option value="">Select event</option>
+                  {outcome.examples.map((v, i) => (
+                    <option key={i} value={i}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {choose('exposure', 'Primary predictor')}
           </div>
           <h3>Adjust for</h3>
@@ -157,12 +200,15 @@ export function RegressionStudy({
                 <strong>
                   {view.n} of {table.rows.length} complete rows
                 </strong>{' '}
-                ·{' '}
-                {view.selected
-                  .slice(2)
-                  .map((c) => c.name)
-                  .join(', ')}{' '}
-                included for adjustment. Blanks, NA, N/A and NULL count as missing.
+                · {binary && view.events + ' events · '}
+                {plan.adjust.length
+                  ? 'Adjusting for ' +
+                    view.selected
+                      .slice(2)
+                      .map((c) => c.name)
+                      .join(', ')
+                  : 'Unadjusted'}
+                . Blanks, NA, N/A and NULL count as missing.
               </p>
               {view.selected.map(
                 (c) =>
@@ -173,8 +219,10 @@ export function RegressionStudy({
                   ),
               )}
               <p>
-                Each row must be independent. Numeric predictors enter linearly. I’ll check influence,
-                variance inflation, robust uncertainty and the effect of omitting each adjustment.
+                Each row must be independent.{' '}
+                {binary
+                  ? 'Numeric predictors enter linearly on the log-odds scale. I’ll check sparse outcomes, influence and predictor overlap.'
+                  : 'Numeric predictors enter linearly. I’ll check influence, variance inflation, robust uncertainty and the effect of omitting each adjustment.'}
               </p>
               <button className="primary" disabled={!!unmatched && !accepted} onClick={() => run(true)}>
                 Confirm independent rows and fit model
@@ -191,11 +239,17 @@ export function RegressionStudy({
           <details>
             <summary>Residuals versus fitted values · stays in this browser</summary>
             <p>
-              Look for curvature or changing spread around zero. These can indicate an inadequate linear
-              fit or unequal variance.
+              {binary
+                ? 'The two bands correspond to events and non-events. Large Pearson residuals identify outcomes that were unlikely under the fitted model.'
+                : 'Look for curvature or changing spread around zero. These can indicate an inadequate linear fit or unequal variance.'}
             </p>
             <PairPlot
-              figure={{ kind: 'scatter', x: 'Fitted value', y: 'Residual', pairs: view.pairs }}
+              figure={{
+                kind: 'scatter',
+                x: binary ? 'Fitted probability' : 'Fitted value',
+                y: binary ? 'Pearson residual' : 'Residual',
+                pairs: view.pairs,
+              }}
               index={point}
               select={pick}
               synthetic={view.result.chart.synthetic}

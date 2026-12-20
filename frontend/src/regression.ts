@@ -1,3 +1,4 @@
+import { logisticModel } from './logisticModel.ts'
 import { linearModel } from './linearModel.ts'
 import { regressionInput, type RegressionPlan } from './regressionPlan.ts'
 import { isSample, snapshot } from './resultSummary.ts'
@@ -9,6 +10,7 @@ export type RegressionFigure = {
   exposure: string
   outcome: string
   n: number
+  odds?: { events: number; eventIndex: 0 | 1 }
   intervals: Interval[]
 }
 export const numberText = (v: number) => String(+v.toPrecision(5))
@@ -19,6 +21,7 @@ export function runRegression(table: Dataset, plan: RegressionPlan) {
   const { values, selected, n } = regressionInput(table, plan)
   const [y, ...x] = values
   const [outcome, exposure, ...covariates] = selected
+  if (plan.event !== undefined) return runLogistic(table, { selected, values, n }, plan.event)
   const full = linearModel(y, x)
   const adjusted = full.terms[0]
   const intervals: Interval[] = []
@@ -178,4 +181,153 @@ export function runRegression(table: Dataset, plan: RegressionPlan) {
     flagged,
   }
   return { report, figure, snapshot: summary, pairs }
+}
+
+function runLogistic(
+  table: Dataset,
+  { selected, values, n }: ReturnType<typeof regressionInput>,
+  eventIndex: 0 | 1,
+) {
+  const [y, ...x] = values
+  const [outcome, ...predictors] = selected
+  const label = (c: typeof outcome) =>
+    c.levels ? c.name + ' (' + c.levels[1] + ' vs ' + c.levels[0] + ')' : c.name
+  if (predictors.some((c) => label(c).length > 140))
+    throw Error('Shorten the variable and category labels to fit the odds ratio chart.')
+  const { terms, events, prob, leverage, cooks, deviance, brier } = logisticModel(y, x)
+  const intervals = terms.map(({ estimate, lower, upper }, i) => ({
+    estimate,
+    lower,
+    upper,
+    label: label(predictors[i]),
+  }))
+  const primary = intervals[0]
+  const figure: RegressionFigure = {
+    kind: 'regression',
+    n,
+    exposure: primary.label,
+    outcome: label(outcome),
+    odds: { events, eventIndex },
+    intervals,
+  }
+  const crude = x.length > 1 ? logisticModel(y, [x[0]]).terms[0] : undefined
+  const maxCook = Math.max(...cooks),
+    maxLeverage = Math.max(...leverage),
+    maxVif = Math.max(...terms.map((t) => t.vif))
+  const flagged = cooks.filter((d) => d > 4 / n).length
+  const drop = cooks.indexOf(maxCook)
+  const omit = (col: number[]) => col.filter((_, i) => i !== drop)
+  let deletion
+  try {
+    deletion = logisticModel(omit(y), x.map(omit)).terms[0]
+  } catch {
+    // Keep the complete fit, but make a failed sensitivity check visible.
+  }
+  const baseline = (events / n) * (1 - events / n)
+  const small = Math.min(events, n - events) < 10 * x.length
+  const adjusted = x.length > 1
+  const notes = [
+    'Results',
+    figure.outcome +
+      ' · ' +
+      events +
+      ' events in ' +
+      n +
+      ' complete observations. ' +
+      primary.label +
+      (predictors[0].levels ? '' : ' per unit increase') +
+      ' had ' +
+      (adjusted ? 'an adjusted' : 'an unadjusted') +
+      ' odds ratio of ' +
+      intervalText(primary) +
+      '.',
+    primary.lower <= 1 && primary.upper >= 1
+      ? 'The interval includes equal odds. The direction remains uncertain.'
+      : 'The interval lies entirely ' +
+        (primary.lower > 1 ? 'above' : 'below') +
+        ' one, consistent with ' +
+        (primary.lower > 1 ? 'higher' : 'lower') +
+        ' event odds under this model.',
+    'These are associations on the odds scale. They do not establish causality or absolute risk.',
+    'Sensitivity',
+    crude
+      ? 'Without adjustment on the same rows, the primary odds ratio was ' +
+        intervalText({ ...primary, ...crude }) +
+        '. A change after adjustment can also reflect non-collapsibility of odds ratios.'
+      : '',
+    deletion
+      ? 'Omitting the observation with the largest Cook’s distance gave ' +
+        intervalText({ ...primary, ...deletion }) +
+        '. ' +
+        ((primary.estimate - 1) * (deletion.estimate - 1) < 0
+          ? 'The estimate crossed one. Its direction is sensitive to this observation.'
+          : 'Review influential observations before drawing conclusions.')
+      : 'The deletion refit was unstable. Check sparse categories and dependence on individual observations.',
+    'Diagnostics',
+    small
+      ? 'Fewer than ten observations in the smaller outcome class per slope. This screening rule flags possible sparse-data bias and unreliable Wald intervals.'
+      : '',
+    'Maximum predictor VIF ' +
+      numberText(maxVif) +
+      '. ' +
+      (maxVif > 5
+        ? 'Correlated predictors may inflate uncertainty. Review redundant terms.'
+        : 'No VIF exceeded five.'),
+    'Maximum leverage ' +
+      numberText(maxLeverage) +
+      (maxLeverage > (2 * (x.length + 1)) / n
+        ? ' exceeds twice the average. Check unusual predictor combinations.'
+        : '. ') +
+      ' Maximum Cook’s distance ' +
+      numberText(maxCook) +
+      '. ' +
+      flagged +
+      ' above 4/n. These flags do not justify automatic removal.',
+    'Residual deviance ' +
+      numberText(deviance) +
+      '. In-sample Brier score ' +
+      numberText(brier) +
+      ' versus ' +
+      numberText(baseline) +
+      ' for constant prevalence. ' +
+      (brier < baseline
+        ? 'Fitted probabilities had lower mean squared error on these rows.'
+        : 'No improvement in mean squared error over constant prevalence.') +
+      ' External performance is unknown.',
+    'Methods',
+    'We fit an additive binary logistic regression by maximum likelihood with an intercept' +
+      (adjusted ? ', adjusting for ' + predictors.slice(1).map(label).join(', ') : '') +
+      '. Two-sided 95% Wald intervals were exponentiated. Binary contrasts list the reference second. Numeric effects assume a linear change in log odds per unit and observations must be independent.',
+    'We excluded ' +
+      (table.rows.length - n) +
+      ' incomplete rows without imputation. Missing per field (counts can overlap) · ' +
+      selected.map((c) => c.name + ' ' + c.missing).join(', ') +
+      '. Missingness can bias the estimates.',
+  ].filter(Boolean)
+  const summary = snapshot(
+    'Binary logistic regression',
+    (adjusted ? 'Adjusted odds ratios' : 'Odds ratio') + ' for ' + figure.outcome,
+    intervals.map((i) => ({ label: i.label, value: i.estimate })),
+    notes,
+    isSample(table),
+  )
+  const pairs: [number, number][] = prob.map((p, i) => [p, (y[i] - p) / Math.sqrt(p * (1 - p))])
+  return {
+    figure,
+    snapshot: summary,
+    pairs,
+    report: {
+      figure,
+      selected,
+      terms,
+      deviance,
+      brier,
+      maxCook,
+      maxLeverage,
+      maxVif,
+      flagged,
+      crude,
+      deletion,
+    },
+  }
 }

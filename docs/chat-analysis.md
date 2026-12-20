@@ -1,6 +1,6 @@
 # Research analysis in chat
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for [adjusted regression](#adjust-for-multiple-variables), [guided comparisons and reports](#compare-measurements-in-chat), five descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. Once the table opens, you can [choose columns manually or replay a saved analysis](analysis.md) in the same thread. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
+**Preview.** Use [data chat](#1-ask-about-a-table) for [binary logistic regression](#model-a-binary-outcome), [adjusted linear regression](#adjust-for-multiple-variables), [guided comparisons and reports](#compare-measurements-in-chat), five descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. Once the table opens, you can [choose columns manually or replay a saved analysis](analysis.md) in the same thread. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
 
 For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This opt-in pilot sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
 
@@ -75,11 +75,23 @@ Ask “Regress birth weight on smoking in my CSV, adjusting for age and weight. 
 
 **Save chart and settings** keeps the aggregate estimates, column and category labels, diagnostics, settings and fingerprints in chat. The original table, fitted values and individual residuals stay in the browser. Review labels before saving. Try “Refit without age” or “Also adjust for BMI” using an exact column name. Verify the original table and check the new sample size before saving a revision. A refit recomputes eligibility, so its denominator can differ from the fixed-sample sensitivity plot.
 
-This analysis fits an additive linear model with an intercept. It requires at least five complete rows plus one per adjustment variable. This computational minimum gives no assurance of adequate power or reliable inference. Binary outcomes, interactions, repeated measures, complex surveys and causal effects need different analyses.
+This analysis fits an additive linear model with an intercept. It requires at least five complete rows plus one per adjustment variable. This computational minimum gives no assurance of adequate power or reliable inference. Use the binary model below for two-level outcomes. Interactions, repeated measures, complex surveys and causal effects need different analyses.
+
+## Model a binary outcome
+
+Drop a public, non-sensitive CSV or TSV into chat. Ask “Does smoking predict low birth weight adjusting for age and weight?” Use the column names in your table. Solvio matches the variables in the browser and proposes a model based on the observed outcome. It suggests logistic regression for two levels and linear regression for a numeric outcome with more than two values. Verify that a numeric outcome really is continuous. Solvio leaves the choice of adjustment variables to you.
+
+1. Check **Binary outcome**, **Event level** and **Primary predictor**. Solvio recognizes 1, yes, true and case when paired with 0, no, false and control respectively. For other labels, choose the event. Each binary predictor uses its first observed level in the file as the reference, before complete rows are selected.
+2. Choose up to four adjustments. Review the number of complete observations and events. Select **Confirm independent rows and fit model** only for independent observations. The fit excludes rows with blanks, NA, N/A or NULL in any selected field.
+3. Use **Inspect predictor** to read each odds ratio and its 95% Wald interval. The dashed line marks equal odds on a log scale. Numeric effects are per one-unit increase, holding other predictors fixed. Check the event direction before interpreting a ratio above one. Odds ratios describe associations and do not show an absolute change in probability.
+4. Review **Sensitivity** and **Diagnostics**. The unadjusted comparison uses the same rows. Check whether deleting the highest Cook’s distance observation shifts the estimate across one. Review sparse outcomes, predictor overlap, leverage and the Brier score against a constant event probability. These are in-sample checks. They cannot establish performance on new data.
+5. Download **Odds ratio SVG**, **Study report HTML** or **Reproduce in R**. The R script uses [binomial glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) and [influence measures](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/influence.measures.html). Run it with the original file. **Save chart and settings** keeps the estimates and coding in this chat. Ask “Reverse the event” or “Refit without age” and verify the original file to preview a revision.
+
+The model uses an intercept and additive effects, with numeric predictors linear in log odds. It requires five complete observations plus one per adjustment and at least two events and two non-events. These are computational minimums. Sparse data can make Wald intervals unreliable even when the fit succeeds. If a category perfectly predicts the outcome or the model cannot separate predictors, check coding and study design before revising the model. Solvio does not silently drop predictors, impute values or switch to a penalized fit.
 
 ## 1. Ask about a table
 
-Use public, non-sensitive data only. In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Try sample data**. You can also drop one UTF-8 CSV or TSV into the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See [file rules and methods](analysis.md).
+Use public, non-sensitive data only. In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Example datasets → Try sample data**. You can also drop one UTF-8 CSV or TSV into the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See [file rules and methods](analysis.md).
 
 1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison, [baseline comparison by follow-up status](#compare-baseline-values-by-follow-up-status) or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
 2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.
@@ -97,7 +109,7 @@ Choose the table. Solvio can match two to four explicit instructions in the brow
 
 Choose **Save workflow to project** to keep the settings and aggregate results for [reuse](#reuse-a-workflow-across-tables). Keep the original file separately. Choose **Save chart and settings** to include the selected chart and all three summaries in the conversation. Review the chart for sensitive values before saving.
 
-Use **Tools → Data → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
+Use **Tools → Data → Example datasets → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
 
 For optional model assistance, select the sample question or type your own in Data Chat.
 
@@ -128,7 +140,7 @@ Review the summary before saving. Chat includes the triggering step, observed co
 
 ### Compare baseline values by follow-up status
 
-In **Tools → Data → Try sample data**, ask “Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.” You can also start with the week 8 summary above and use **Review next checks** to compare baseline fatigue. Solvio can suggest this check after a scatter plot with incomplete pairs. Confirm that each row represents one participant, the visits are in order and both columns are numeric. Run the comparison in the browser.
+In **Tools → Data → Example datasets → Try sample data**, ask “Compare Baseline fatigue by whether Week 8 fatigue is missing. Treat NA as missing.” You can also start with the week 8 summary above and use **Review next checks** to compare baseline fatigue. Solvio can suggest this check after a scatter plot with incomplete pairs. Confirm that each row represents one participant, the visits are in order and both columns are numeric. Run the comparison in the browser.
 
 | Week 8 fatigue | Participants | Available baseline scores | Mean baseline fatigue | Median |
 | --- | ---: | ---: | ---: | ---: |
@@ -141,7 +153,7 @@ Select **Save chart to chat** to keep the box plot. The chart stores the column 
 
 ### Compare baseline characteristics and visit coverage
 
-**New in alpha.3.** Choose **Tools → Data → Try cohort review → Run cohort review**. The synthetic example compares age, baseline fatigue and site across two groups defined by whether week 12 fatigue was recorded. It also checks scores at weeks 4, 8 and 12.
+**New in alpha.3.** Choose **Tools → Data → Example datasets → Try cohort review → Run cohort review**. The synthetic example compares age, baseline fatigue and site across two groups defined by whether week 12 fatigue was recorded. It also checks scores at weeks 4, 8 and 12.
 
 | Coverage pattern | Participants |
 | --- | ---: |
@@ -217,9 +229,9 @@ Keep the source files. Workflow saves omit table rows, plotted pairs, unused hea
 
 For a colleague who has their own copy of a table, you can share a small JSON file called a **run manifest**. No project membership or model call is needed. Use public, non-sensitive data and review the file before sharing it.
 
-1. In chat, choose **Tools → Data → Try sample data → Build workflow**. Check the three steps, approve them and choose **Run 3 steps**.
+1. In chat, choose **Tools → Data → Example datasets → Try sample data → Build workflow**. Check the three steps, approve them and choose **Run 3 steps**.
 2. Expand **Reuse this workflow · Run manifest** below the summaries. Review the counts and choose **Download workflow manifest**. Keep the original CSV or TSV separately.
-3. Open a table in chat. For the example, choose **Tools → Data → Try sample data** again. For a file you supplied, expand **All analysis methods and replay options**. Select **Reuse workflow** and choose the JSON file. **Replay analysis** accepts a different format for individual analyses.
+3. Open a table in chat. For the example, choose **Tools → Data → Example datasets → Try sample data** again. For a file you supplied, expand **All analysis methods and replay options**. Select **Reuse workflow** and choose the JSON file. **Replay analysis** accepts a different format for individual analyses.
 4. Select **Review mapped steps**. Check each measurement, unit, missing-value rule and denominator. Approve the steps to calculate in the browser. Saving a chart or summary to chat remains a separate choice.
 
 **Same table.** Solvio locks the column mapping, recalculates every step and checks each report against its fingerprint. With the example, both week 8 summaries use 14 of 16 rows, while the scatter plot has 13 complete pairs. A mismatch stops the comparison and identifies the step. Successful verification confirms the calculations agree with the file. It cannot establish whether the study design or interpretation is sound.
@@ -270,7 +282,7 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 
 ## Fit a line in the browser
 
-Choose **Tools → Data → Try sample data → Fit line**. You can also type “Fit a line for Week 8 fatigue versus Baseline fatigue. Treat NA as missing.” For help choosing a method, select **Ask model to plan → Python fit** and review the metadata before sending. The model can suggest settings. Solvio assembles the Python program locally.
+Choose **Tools → Data → Example datasets → Try sample data → Fit line**. You can also type “Fit a line for Week 8 fatigue versus Baseline fatigue. Treat NA as missing.” For help choosing a method, select **Ask model to plan → Python fit** and review the metadata before sending. The model can suggest settings. Solvio assembles the Python program locally.
 
 1. Confirm X (predictor), Y (response), and the missing rule. With common missing markers, the sample has 13 complete pairs and three exclusions. Blanks, NA, N/A and NULL count as missing under this rule. Every complete row counts once, even for repeated visits.
 2. Choose linear or base-10 log independently for each axis. All included values on a logged axis must be positive. X must vary. Expand **Review generated Python** and select **Approve and run fit**. Use localhost or HTTPS. The browser loads the bundled Python runtime and passes complete numeric pairs to a temporary worker. Cancel to stop the worker.
@@ -306,7 +318,7 @@ The default run uses Pyodide in the browser. If an administrator enabled the [co
 
 **Reproduce a public example.** With R installed, run `Rscript --vanilla benchmarks/cohort.R --example > chick-weight.csv` in the repository root. Ask “Estimate mean change from BaselineWeight to Day21 with a 95% bootstrap CI.” Choose the CSV, select `ID`, use grams (`g`) and seed 42. The R ChickWeight example has 45 complete pairs and five missing day 21 measurements. The mean increase across complete pairs is 177.62 g with a 95% percentile interval of 156.15 to 198.12 g. This pooled descriptive estimate does not compare diets. The Chromium benchmark checks the browser result against an independent R calculation from the original long table using the same resampling indices.
 
-Choose **Tools → Data → Try sample data → Review paired change**. Inspect the proposed method and select **Review browser run → Approve & run in browser**. The [oncology tutorial](research.md#measure-within-person-change) explains why the calculation uses 13 matched participants while the week 8 mean below uses 14.
+Choose **Tools → Data → Example datasets → Try sample data → Review paired change**. Inspect the proposed method and select **Review browser run → Approve & run in browser**. The [oncology tutorial](research.md#measure-within-person-change) explains why the calculation uses 13 matched participants while the week 8 mean below uses 14.
 
 For your own table choose **Bootstrap → Mean paired change**. Each row must represent an independent pair with measurements in the same units. Solvio subtracts before from after and reports missing baseline, missing follow-up and both missing separately. For up to 60 complete pairs, the SVG links measurements to ranked changes. Hover or use the arrow keys to inspect original row numbers. Larger runs use the change distribution plot. The SVG includes individual data. The numeric export masks both values of incomplete rows.
 
@@ -318,7 +330,7 @@ Ask “Estimate the median cholesterol with a 95% bootstrap confidence interval.
 
 Try the same calculation with the built-in example.
 
-1. Choose **Tools → Data → Try sample data → Bootstrap**. Keep **This browser** selected if a server container is available.
+1. Choose **Tools → Data → Example datasets → Try sample data → Bootstrap**. Keep **This browser** selected if a server container is available.
 2. Select **Mean**, **Week 8 fatigue** and **Blanks, NA, N/A, NULL**. Enter `points` and keep seed 42. Check that 14 rows are complete and two excluded.
 3. Inspect the generated script. Select **Review browser run**, check the settings and fingerprints, then **Approve & run in browser**. The first run loads about 13 MiB of runtime files. Use **Cancel run** to stop the worker. A changed setting, script or destination requires another review.
 4. The synthetic mean is **44.571 points** with a 95% percentile interval of **37.214 to 52.216**. Hover over a dot for the original row number and value. Choose **Revise analysis** and try **Median** to get 43 points with an interval of 38 to 53.
@@ -332,7 +344,7 @@ With a completed server result open, choose **Verify in browser**. Solvio checks
 
 Keep the original CSV or TSV and the **Run JSON** download from a completed bootstrap analysis. You can check a browser or container run after its session ends, even without a container runner or a model. Use public, non-sensitive data.
 
-1. Reopen the original table in Data Chat. For the example above, choose **Tools → Data → Try sample data** again. Select **Replay a bootstrap run** on the welcome screen or under **Artifacts → Python runs**.
+1. Reopen the original table in Data Chat. For the example above, choose **Tools → Data → Example datasets → Try sample data** again. Select **Replay a bootstrap run** on the welcome screen or under **Artifacts → Python runs**.
 2. Choose the matching **Run JSON** file, up to 256 KiB. Solvio checks the exact table bytes, projected numeric values, row counts and Python against the installed template. A different delimiter, edited cell or changed line ending can break the match. If a check fails, use the original files or start a new analysis. The separate numeric input, draft review and public analysis downloads serve different purposes.
 3. Review the method, columns, unit, missing rule, exclusions, seed and saved results. Inspect the bundled Python and fingerprints. Check for a changed Python version, Pyodide build or execution environment. Fingerprints establish consistency with the open table and template. They do not authenticate an author or establish that saved results are correct.
 4. Choose **Approve & replay in browser**. The browser runs only Solvio’s fixed routine and keeps both files on device. No embedded code runs. A container histogram is skipped. Canceling leaves previous results intact.

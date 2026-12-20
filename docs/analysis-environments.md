@@ -4,7 +4,7 @@ The [bootstrap pilot](bootstrap-pilot.md) can add a Seaborn histogram to Data Ch
 
 ## Ask for a histogram
 
-Choose **Tools → Data → Try sample data** and ask “Estimate a bootstrap 95% interval for the mean Week 8 fatigue. Treat NA as missing. Include a histogram of the observed scores.” Choose **Ask model to plan → Python draft**, check what will be shared and select **Send for planning**. Alternatively, use **Bootstrap** to choose the method and environment yourself.
+Choose **Tools → Data → Example datasets → Try sample data** and ask “Estimate a bootstrap 95% interval for the mean Week 8 fatigue. Treat NA as missing. Include a histogram of the observed scores.” Choose **Ask model to plan → Python draft**, check what will be shared and select **Send for planning**. Alternatively, use **Bootstrap** to choose the method and environment yourself.
 
 The planner can request a histogram of complete measurements or paired changes. Solvio matches that choice to a local image. The model sees no image inventory and cannot supply installation commands, versions or download locations. A histogram of the 2,000 resampled estimates is outside this pilot.
 

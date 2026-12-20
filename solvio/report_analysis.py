@@ -364,7 +364,13 @@ def standalone(raw, escape):
         if item.figure and item.figure.kind == "scatter":
             title = f"{item.figure.x} vs {item.figure.y}"
         line = f"**A{i} · {escape(title)}**"
-        if item.figure and item.figure.kind in methods:
+        if item.figure and item.figure.kind == "regression" and item.figure.odds:
+            line += (
+                f" · Binary logistic regression with {item.figure.odds.events} events in "
+                f"{item.figure.n} complete observations. Odds ratios with 95% Wald intervals. "
+                "Check event coding, adjustment and sparse categories."
+            )
+        elif item.figure and item.figure.kind in methods:
             line += " · " + methods[item.figure.kind]
         elif item.figure is None:
             line += " · Summary only. Check the original analysis for method details."

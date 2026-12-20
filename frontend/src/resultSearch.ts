@@ -57,7 +57,7 @@ export function resultDescription({ source, kind }: SavedResult) {
     case 'followup':
       return 'Follow-up box plot · ' + f.baseline + ' by availability of ' + f.followup
     case 'regression':
-      return 'Adjusted regression · ' + f.outcome + ' on ' + f.exposure
+      return (f.odds ? 'Logistic regression · odds ratios · ' : 'Adjusted regression · ') + f.outcome + ' on ' + f.exposure
     case 'scatter':
       return 'Scatter plot · ' + f.pairs.length + ' pairs · ' + f.x + ' vs ' + f.y
   }

@@ -1,10 +1,10 @@
 import { columnKind, id, index } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, profile } from './descriptive.ts'
-import { independentRisk } from './studyAnalysis.ts'
+import { independentRisk, studyIntent } from './studyAnalysis.ts'
 import { privateColumn } from './tableGuide.ts'
 
-export type RegressionPlan = { outcome: string; exposure: string; adjust: string[] }
+export type RegressionPlan = { outcome: string; exposure: string; adjust: string[]; event?: 0 | 1 }
 export const maxAdjust = 4
 type Columns = ReturnType<typeof profile>
 
@@ -12,7 +12,7 @@ export function regressionRequest(q: string) {
   return (
     q.length <= 2000 &&
     !q.trim().startsWith('/') &&
-    /\b(?:multivariable|multiple (?:linear )?regression|adjust(?:ing|ed)? (?:for|by)|control(?:ling|led)? for|account(?:ing)? for|confound(?:er|ing)s?|regress(?:ion)?\b[^.?!]*\b(?:on|with|using)\b[^.?!]*\b(?:and|plus) (?!plot|draw|show|report|write|check|graph|give|visualize)\w+)\b/i.test(
+    /\b(?:logistic|odds(?:[ -]ratios?)?|binary outcome|predicts?|multivariable|multiple (?:linear )?regression|adjust(?:ing|ed)? (?:for|by)|control(?:ling|led)? for|account(?:ing)? for|confound(?:er|ing)s?|regress(?:ion)?\b[^.?!]*\b(?:on|with|using)\b[^.?!]*\b(?:and|plus) (?!plot|draw|show|report|write|check|graph|give|visualize)\w+)\b/i.test(
       q,
     ) &&
     !/\b(?:cox|survival|kaplan|hazard|genome|gwas|expression|proteomics|meta.analysis|nextflow|pipeline|pubmed|literature|papers?|do not|don['’]t|never)\b/i.test(
@@ -21,13 +21,36 @@ export function regressionRequest(q: string) {
   )
 }
 
-export function unsupportedRegression(q: string) {
+// For a plain comparison, only override the descriptive path when the named
+// outcome has two levels. Preserve explicit requests for a particular plot/test.
+export function regressionForTable(q: string, cols: Columns) {
+  if (regressionRequest(q)) return true
+  const intent = studyIntent(q)
   if (
-    /[<>=]|\b(?:logistic|binary outcome|odds|poisson|binomial|mixed|random effects?|repeated|longitudinal|paired|cluster\w*|weighted|matched|spline\w*|interactions?|interacting|quadratic|nonlinear|mediat\w*|imput\w*|stratif\w*|only|where|among|over \d|under \d|below|above|filter\w*|subset|excluding|exclude|transform\w*|log\d*|bootstrap|lasso|ridge|predictive|causal)\b/i.test(
+    (intent !== 'scatter' && intent !== 'groups') ||
+    !/\b(?:associated with|related to|linked to|differ(?:s|ed)? (?:by|between|across)|compare .+ (?:by|across|between))\b/i.test(
+      q,
+    ) ||
+    /\b(?:t[ -]?test|welch\w*|correlat\w*|pearson|spearman|scatter|box[ -]?plot|count\w*|mean|median|summari\w*|rates?|percent\w*)\b/i.test(
       q,
     )
   )
-    return 'This request needs a different design. This model supports continuous outcomes, independent rows and additive, untransformed predictors on all complete rows.'
+    return false
+  const { outcome, exposure, adjust } = regressionDraft(q, cols)
+  if (!outcome || !exposure || adjust.length) return false
+  const first = cols[index(outcome)],
+    second = cols[index(exposure)]
+  if (first.distinct !== 2) return false
+  return second.distinct === 2 || !/^(arm|group|treatment|cohort|sex|site|condition)$/i.test(first.name)
+}
+
+export function unsupportedRegression(q: string) {
+  if (
+    /[<>=]|\b(?:conditional logistic|case[ -]crossover|multinomial|ordinal|firth|penalized|relative risk|risk ratio|poisson|negative binomial|mixed|random effects?|repeated|longitudinal|paired|cluster\w*|weighted|matched|spline\w*|interactions?|interacting|quadratic|nonlinear|mediat\w*|imput\w*|stratif\w*|only|where|among|over \d|under \d|below|above|filter\w*|subset|excluding|exclude|transform\w*|log\d*|bootstrap|lasso|ridge|predictive|causal)\b/i.test(
+      q,
+    )
+  )
+    return 'This request needs a different design. This model supports continuous or two-level outcomes, independent rows and additive, untransformed predictors on all complete rows.'
   return ''
 }
 
@@ -69,6 +92,23 @@ export function unmatchedAdjustments(question: string, cols: Columns, plan: Regr
     .trim()
 }
 
+// Choose a conventional event only when both labels agree on the coding.
+export function eventFor(c?: Columns[number]): Pick<RegressionPlan, 'event'> {
+  if (c?.distinct === 2) {
+    const labels = c.examples.map((v) => v.toLowerCase())
+    for (const [negative, positive] of [
+      ['0', '1'],
+      ['no', 'yes'],
+      ['false', 'true'],
+      ['control', 'case'],
+    ]) {
+      if (labels.includes(negative) && labels.includes(positive))
+        return { event: labels[0] === positive ? 0 : 1 }
+    }
+  }
+  return {}
+}
+
 // Roles follow the research question. Never select covariates by observed significance.
 export function regressionDraft(question: string, cols: Columns): RegressionPlan {
   const fields = regressionFields(cols)
@@ -99,36 +139,43 @@ export function regressionDraft(question: string, cols: Columns): RegressionPlan
   const main = matches(parts[0])
   const named = matches(parts.slice(1).join(' '))
   const reverse =
-    (main.length >= 2 &&
-      cols[index(main[0])].distinct === 2 &&
-      /\b(?:associated with|related to|association between)\b/i.test(parts[0])) ||
-    (/\b(?:predicts?|affects?|influences?|effect of|impact of|association of)\b/i.test(parts[0]) &&
-      !/\b(?:regress(?:ion)? .+ on|predicted by)\b/i.test(parts[0]))
+    /\b(?:predicts?|affects?|influences?|effect of|impact of|association of)\b/i.test(parts[0]) &&
+    !/\b(?:regress(?:ion)? .+ on|predicted by|predict .+ (?:from|using|with))\b/i.test(parts[0])
   const outcome = main[reverse ? 1 : 0]
   const adjust = parts.length > 1 ? named : main.slice(2)
   return {
-    outcome: outcome && cols[index(outcome)].distinct > 2 ? outcome : '',
+    outcome: outcome ?? '',
+    ...eventFor(outcome ? cols[index(outcome)] : undefined),
     exposure: main[reverse ? 0 : 1] ?? '',
-    adjust: adjust.length > maxAdjust ? [] : adjust,
+    adjust,
   }
 }
 
 export function regressionInput(table: Dataset, plan: RegressionPlan, cols = profile(table, 'common')) {
   const keys = [plan.outcome, plan.exposure, ...plan.adjust]
-  if (!plan.adjust.length || plan.adjust.length > maxAdjust || new Set(keys).size !== keys.length)
+  if (plan.adjust.length > maxAdjust || new Set(keys).size !== keys.length)
     throw Error(
-      'Choose distinct columns for the outcome, primary predictor and one to four adjustment variables.',
+      'Choose distinct columns for the outcome, primary predictor and up to four adjustments. Linear regression here requires an adjustment.',
     )
   const risk = independentRisk(table, cols)
   if (risk) throw Error(risk)
   const fields = regressionFields(cols)
   const selected = keys.map((key, j) => {
     const c = fields.find((f) => id(f.index) === key)
-    if (!c || (!j && c.distinct < 3))
+    if (!c)
       throw Error(
-        'Choose a continuous outcome and numeric or two-level predictors. Identifiers are excluded.',
+        'Choose a continuous or binary outcome and numeric or two-level predictors. Identifiers are excluded.',
       )
-    const levels = c.distinct === 2 ? c.examples : undefined
+    if (!j && c.distinct === 2 && plan.event !== 0 && plan.event !== 1)
+      throw Error('Choose which outcome level counts as the event.')
+    if (!j && c.distinct !== 2 && !plan.adjust.length && plan.event === undefined)
+      throw Error(
+        'Choose at least one adjustment variable for this linear model, or use Fit line for a single predictor.',
+      )
+    if (!j && c.distinct !== 2 && plan.event !== undefined)
+      throw Error('Logistic regression needs a two-level outcome.')
+    const levels =
+      c.distinct === 2 ? (!j && plan.event === 0 ? [...c.examples].reverse() : c.examples) : undefined
     if (/[\p{Cc}\p{Cf}]/u.test(c.name) || levels?.some((v) => /[\p{Cc}\p{Cf}]/u.test(v)))
       throw Error('Remove control characters and line breaks from variable names and category labels.')
     if (c.name.length > 60 || levels?.some((v) => v.length > 40))
@@ -151,7 +198,7 @@ export function regressionInput(table: Dataset, plan: RegressionPlan, cols = pro
         n +
         '.',
     )
-  if (new Set(values[0]).size < 3)
+  if (plan.event === undefined && new Set(values[0]).size < 3)
     throw Error('The outcome needs at least three distinct values among complete rows.')
   return { selected, values, n }
 }

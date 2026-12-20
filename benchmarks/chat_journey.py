@@ -3385,6 +3385,10 @@ def test_data_first_regression_in_chat(chat):
     page, posts = chat
     page.get_by_role("button", name="Tools", exact=True).click()
     page.get_by_role("button", name="Data", exact=True).click()
+    examples = page.get_by_role("button", name="Try sample data")
+    assert not examples.is_visible()
+    page.get_by_text("Example datasets", exact=True).click()
+    examples.wait_for()
     page.get_by_label("Choose file", exact=True).set_input_files(
         dict(
             name="markers.csv",
@@ -3408,4 +3412,111 @@ def test_data_first_regression_in_chat(chat):
     assert "Among 8 of 9 rows" in html and "excluded 1 row." in html
     assert "<h2>Methods</h2>" in html and "<h2>Results</h2>" in html
     assert "adjusting for age." in html and "BMI" not in html
+    assert not posts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_binary_regression_in_chat(chat, tmp_path):
+    """Compare the full chat path against an independent base R GLM on public rows."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Rscript required")
+    source = subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+            if (!requireNamespace("MASS", quietly=TRUE)) quit(status=77)
+            d <- MASS::birthwt
+            write.csv(data.frame(low=d$low, smoking=ifelse(d$smoke,"yes","no"),
+                                 age=d$age, weight=d$lwt), row.names=FALSE)
+            """,
+        ],
+        capture_output=True,
+    )
+    if source.returncode == 77:
+        pytest.skip("MASS is unavailable")
+    source.check_returncode()
+    page, posts = chat
+
+    def ask(q):
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill(q)
+        box.press("Enter")
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).click()
+
+    ask("Regress low on smoking in my CSV, adjusting for age and weight.")
+    data = dict(name="input.csv", mimeType="text/csv", buffer=source.stdout)
+    page.get_by_label("Planned analysis table").set_input_files(data)
+    assert page.get_by_label("Binary outcome", exact=True).input_value() == "c1"
+    assert page.get_by_label("Event level", exact=True).input_value() == "1"
+    click("Confirm independent rows and fit model")
+    page.get_by_label("Inspect predictor").select_option(label="weight")
+    report = download(page, "Study report HTML")
+    assert "59 events" in report and "0.20265" in report and "0.056644" in report
+    assert "0.080482" in report and "222.88" in report and "input.csv" not in report
+    svg = download(page, "Odds ratio SVG")
+    assert svg.count("<circle") == 3 and "log scale" in svg and "smoking" in svg
+    (tmp_path / "study.R").write_text(download(page, "Reproduce in R"))
+    (tmp_path / "input.csv").write_bytes(source.stdout)
+    output = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "input.csv"], cwd=tmp_path, text=True
+    )
+    assert "1.95573" in output and "1.03257" in output and "3.70421" in output
+    assert not posts
+    click("Save chart and settings")
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    saved = posts[0]["attachment"]
+    assert "pairs" not in saved["figure"] and "input.csv" not in json.dumps(saved)
+    assert saved["figure"]["odds"] == dict(events=59, eventIndex=1)
+    term = saved["figure"]["intervals"][0]
+    assert [term[k] for k in ("estimate", "lower", "upper")] == pytest.approx(
+        [1.9557304214016, 1.03257435806338, 3.70421892750595], rel=1e-7
+    )
+    page.reload()
+    page.get_by_label("Inspect predictor").wait_for()
+    ask("Reverse the event")
+    page.get_by_label("Original table").set_input_files(data)
+    click("Verify and preview change")
+    page.get_by_text("Original result verified", exact=False).wait_for()
+    click("Save revision to chat")
+    page.get_by_role("button", name="Reproduce analysis").nth(1).wait_for()
+    revised = posts[1]["attachment"]["figure"]
+    assert revised["odds"] == dict(events=130, eventIndex=0)
+    assert revised["intervals"][0]["estimate"] == pytest.approx(1 / term["estimate"])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_data_first_binary_regression_in_chat(chat):
+    page, posts = chat
+    page.get_by_role("button", name="Tools", exact=True).click()
+    page.get_by_role("button", name="Data", exact=True).click()
+    page.get_by_label("Choose file", exact=True).set_input_files(
+        dict(
+            name="outcomes.csv",
+            mimeType="text/csv",
+            buffer=(
+                b"response,arm\nhigh,A\nlow,A\nlow,A\nhigh,A\nlow,A\nlow,A\n"
+                b"high,B\nhigh,B\nlow,B\nhigh,B\nhigh,B\nlow,B\nNA,A\n"
+            ),
+        )
+    )
+    box = page.get_by_label("Ask about this table")
+    box.fill("Does response differ by arm?")
+    box.press("Enter")
+    event = page.get_by_label("Event level", exact=True)
+    assert event.input_value() == ""
+    fit = page.get_by_role("button", name="Confirm independent rows and fit model")
+    assert not fit.count()
+    event.select_option(label="high")
+    page.get_by_text("12 of 13 complete rows", exact=False).wait_for()
+    fit.click()
+    page.get_by_label("Inspect predictor").wait_for()
+    html = download(page, "Study report HTML")
+    assert "unadjusted odds ratio of 4" in html and "sparse-data bias" in html
     assert not posts

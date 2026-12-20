@@ -8,7 +8,7 @@ Select [**Save summary only** or, for correlations and follow-up comparisons, **
 
 ## Try a reproducible example
 
-1. Choose **Tools → Data → Try sample data → Choose columns manually**. Download the synthetic oncology cohort if you want to check the results independently.
+1. Choose **Tools → Data → Example datasets → Try sample data → Choose columns manually**. Download the synthetic oncology cohort if you want to check the results independently.
 2. Select **Week 8 fatigue**. With **Blanks only**, the text `NA` is an observed category. Change **Missing values** to **Blanks, NA, N/A and NULL** to treat those markers as missing, ignoring case.
 3. Confirm **Numeric measurement** and select **Run summary**. Of 16 participants, 14 have a week 8 score. The median is 43 points and the middle 50% of observations span quartiles 38 to 54.25.
 4. Select the hatched **Missing** bar to see data rows 5 and 14. Row numbers start at 1 after the header and refer to records, even if a quoted cell spans multiple lines.
@@ -38,7 +38,7 @@ Both columns must be numeric. The same missing rule applies to both. Zero is a r
 
 ## Scatter plots and correlation
 
-Choose **Tools → Data → Try sample data → Choose columns manually**. Choose **Scatter & correlation**, select **Baseline fatigue** for X and **Week 8 fatigue** for Y, and include NA in the missing-value rule. Select **Plot pairs**. Of 16 participants, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.807657 and Spearman ρ ≈ 0.822559.
+Choose **Tools → Data → Example datasets → Try sample data → Choose columns manually**. Choose **Scatter & correlation**, select **Baseline fatigue** for X and **Week 8 fatigue** for Y, and include NA in the missing-value rule. Select **Plot pairs**. Of 16 participants, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.807657 and Spearman ρ ≈ 0.822559.
 
 - Select a point to inspect its data row, including all rows at the same coordinates. Drag a rectangle over the plot to select multiple points. With the plot focused, use the left and right arrows to step through complete pairs in file order, then press Enter. The **Complete pairs** and missing-value buttons expose the same records in paged tables.
 - Each row contributes at most one pair. Both axes use the same missing-value rule. Solvio reports rows missing X only, Y only or both separately. Invalid numeric text blocks analysis even if the other field is missing. Check that measurements from the same observation are aligned and that identifiers have not been mistaken for measurements.
@@ -74,7 +74,7 @@ Exports omit the filename and row lists. Column names, unit labels, category val
 ## Replay an analysis
 
 1. Download **Analysis JSON** from a numeric summary, category count, grouped comparison or scatter plot. Keep the CSV or TSV you started with. A summary CSV or figure cannot replace the input table.
-2. In chat, choose **Tools → Data → Choose file** and open the original table. For the current oncology example, choose **Try sample data**. For older reports created with the visit example, use the [original synthetic visits CSV](examples/synthetic-visits.csv).
+2. In chat, choose **Tools → Data → Choose file** and open the original table. For the current oncology example, choose **Example datasets → Try sample data**. For older reports created with the visit example, use the [original synthetic visits CSV](examples/synthetic-visits.csv).
 3. Select **Replay analysis** and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from `solvio-descriptive-1`, `solvio-grouped-1`, `solvio-followup-1` and `solvio-correlation-1`. Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.
 4. Review the column, groups, units and missing-value rule. Select **Recalculate** to compare the new results with the saved report. **Edit settings** starts a separate analysis using the restored choices.
 5. For grouped results or scatter plots, select **Figure SVG** to regenerate the figure. New figure-enabled JSON exports preserve the print width and palette at the time of download. Older exports use the current screen's default width and teal. These presentation settings are separate from the numerical comparison.

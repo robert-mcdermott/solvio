@@ -7,7 +7,7 @@ import {
   type Advice,
 } from './tableGuide'
 import { RegressionStudy } from './RegressionStudy'
-import { regressionRequest } from './regressionPlan'
+import { regressionForTable } from './regressionPlan'
 import { MeasurementStudy } from './MeasurementStudy'
 import { studyColumns } from './studyAnalysis'
 import { bootstrapDraft } from './bootstrapRequest'
@@ -443,7 +443,7 @@ function Conversation({
   const [regression, reviewRegression] = useState(() =>
     restoredChat?.kind === 'regression'
       ? 'Reproduced from chat'
-      : guideEnabled && regressionRequest(initial) ? initial : undefined,
+      : guideEnabled && regressionForTable(initial, common) ? initial : undefined,
   )
   const [study, reviewStudy] = useState(() => {
     if (restoredChat?.kind === 'table' && restoredChat.method) {
@@ -627,7 +627,7 @@ function Conversation({
       linkEvidence?.(goal)
       setQuestion(text)
     }
-    if (intro && guide && regressionRequest(text)) return reviewRegression(text)
+    if (intro && guide && regressionForTable(text, common)) return reviewRegression(text)
     const choices = intro && guide && studyColumns(common, text)
     if (choices) return reviewStudy({ question: text, choices })
     if (intro && guide && asksForGuidance(text)) {

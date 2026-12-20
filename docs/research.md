@@ -143,6 +143,7 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 | Bootstrap interval | Measurement, unit, estimate, interval, counts, seed, missing rule and calculation engine | Select **Sample and method** and ask “How could these exclusions affect the estimate?” |
 | Grouped box plot | Measurement and group labels, counts, missing rule, quartiles and ranges. Small groups can reveal individual values. | Ask “Make a box plot of cholesterol by arm from my CSV.” Save the figure, select an arm and ask “How does missingness affect this comparison?” |
 | Correlation scatter | Both coordinates of every complete pair and the axis labels | Click a point or move the slider. Ask “What is the change between these two measurements? Can we tell whether this point drives the correlation?” |
+| [Binary logistic regression](chat-analysis.md#model-a-binary-outcome) | Event counts, variable labels, coding, odds ratios, intervals and diagnostic summaries. Fitted probabilities and individual residuals stay in the browser. | Select a predictor and ask “Which level was the reference?” |
 | [Adjusted linear regression](chat-analysis.md#adjust-for-multiple-variables) | Coefficient estimates and intervals, variable labels, coding, missing counts and diagnostics. Individual residuals and fitted values stay in the browser. | Select **Adjusted · HC3** and ask “How does the robust interval compare with the conventional interval?” |
 
 Saved interactive charts have a 200 KiB plotting data limit. Large [volcano plots](#explore-differential-expression) use a compact overview. Other limits include 1,200 follow-up steps, 100 studies, 81 AnnData groups or 3,000 pairs. Larger charts keep the summary option. Summary bars in older chats and other supported Data Chat analyses also offer selection by label. Summaries cover descriptive statistics, group comparisons, line fits, bootstrap estimates and survival comparisons. Use the download controls in each analysis to keep full results.
@@ -166,7 +167,7 @@ Try changing the fold-change cutoff in the synthetic breast cancer example. Star
 3. Choose **Open full analysis**. Change the minimum absolute log₂ fold change from 1 to 2, apply the cutoffs and review how many genes pass. This changes the display threshold while keeping the original statistical tests.
 4. Check **Save settings for replay** and save the result in chat again. The new result links to the previous one in the same chat and project when the input and analysis type match. Open **Compare summaries** to read them side by side.
 
-Replay supports differential expression, forest plots, survival estimates and comparisons, numeric summaries, counts, group comparisons, correlations and adjusted linear regression. It requires HTTPS or localhost and a result saved with settings. Older results remain readable. Keep your original file and exports for long-term use.
+Replay supports differential expression, forest plots, survival estimates and comparisons, numeric summaries, counts, group comparisons, correlations, adjusted linear regression and binary logistic regression. It requires HTTPS or localhost and a result saved with settings. Older results remain readable. Keep your original file and exports for long-term use.
 
 The chat stores column positions, method settings, selections and SHA-256 fingerprints of the input bytes and the settings with the calculation report. Settings can contain sensitive labels, endpoint names and event codes. Review them before saving. Recalculation runs in the browser without an upload or a model call. Model follow-ups omit the replay record.
 
@@ -188,6 +189,7 @@ In **Auto**, Solvio can use the last saved result or the result referenced by th
 | Kaplan–Meier | Show survival at 6 months | Use the original time unit and check the risk set at that time. |
 | Forest plot | Exclude study row 2 | Count from the first data row in the original file. Confirm the study label and justify exclusions. Use “Restore study row 2” to undo this choice. |
 | Correlation | Swap the axes | Units move with the variables. Correlations use the same pairs. |
+| Binary logistic regression | Reverse the event | Verify the original file. Check the event count and reciprocal odds ratios before saving the revision. |
 | Adjusted linear regression | Refit without age | Check the new complete row count. To add a variable, try “Also adjust for age” using the original column name. |
 | [Table workflow](chat-analysis.md#plan-a-table-workflow) | Show step 2 | Verify the chart switches to the second calculation. All step summaries remain in the revision. |
 | Table summary | Use blank-only missing values | Text such as NA will remain in the data and can invalidate a numeric column. Use “Use common missing values” to also exclude NA, N/A and null. |
@@ -502,7 +504,7 @@ Personal projects keep the single-review workflow. No model call or external sea
 
 ## Measure within-person change
 
-Choose **Tools → Data → Try sample data → Review paired change**. Check **Mean paired change**, **Baseline fatigue** before, **Week 8 fatigue** after, common missing markers, points and seed 42. Inspect the Python. Select **Review browser run → Approve & run in browser**.
+Choose **Tools → Data → Example datasets → Try sample data → Review paired change**. Check **Mean paired change**, **Baseline fatigue** before, **Week 8 fatigue** after, common missing markers, points and seed 42. Inspect the Python. Select **Review browser run → Approve & run in browser**.
 
 Follow a line or a bar with the pointer, or focus the plot and use the arrow keys. The first person went from 62 to 46, a change of −16 points. Bars are sorted by change. Each participant with both scores contributes one difference to the mean.
 
@@ -514,7 +516,7 @@ Download the SVG, Python, run record and numeric input before leaving. The figur
 
 Open **View data**. Row 4 lacks baseline fatigue. Rows 5 and 14 lack week 8 fatigue. All three are from South. The missingness pattern is a reason to check follow-up procedures before generalizing the result.
 
-Choose **Tools → Data → Try sample data** in a fresh chat. Select **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** and press Enter. Confirm baseline on X, week 8 on Y and the common missing markers. The built-in calculation stays in this tab. [Model planning has a separate disclosure](chat-analysis.md#what-leaves-the-tab).
+Choose **Tools → Data → Example datasets → Try sample data** in a fresh chat. Select **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** and press Enter. Confirm baseline on X, week 8 on Y and the common missing markers. The built-in calculation stays in this tab. [Model planning has a separate disclosure](chat-analysis.md#what-leaves-the-tab).
 
 ## Inspect the plot
 

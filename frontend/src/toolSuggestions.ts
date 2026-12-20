@@ -29,14 +29,14 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
   const q = draft.trim().replace(/\s+/g, ' ')
   if (
     regressionRequest(q) && !excludesTools(q) &&
-    /\b(?:csv|tsv|spreadsheet|(?:my|our|this|attached|uploaded) (?:[\w-]+ ){0,4}(?:table|data|cohort|dataset|file))\b/i.test(q) &&
+    /\b(?:(?:fit|run|perform) (?:an? )?(?:binary )?logistic regression|csv|tsv|spreadsheet|(?:my|our|this|attached|uploaded) (?:[\w-]+ ){0,4}(?:table|data|cohort|dataset|file))\b/i.test(q) &&
     !/^(?:explain|define|teach|how (?:do|can|should) (?:i|we))\b/i.test(q)
   )
     return {
       kind: 'table',
       id: 'plan_browser',
-      name: 'Adjusted regression and sensitivity analysis',
-      requires: 'An independent sample, a continuous outcome and numeric or two-level predictors',
+      name: 'Regression and model diagnostics',
+      requires: 'An independent sample, a continuous or binary outcome and numeric or two-level predictors',
     }
   if (
     !q ||

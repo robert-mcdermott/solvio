@@ -54,6 +54,37 @@ function readScript(cols: number[]) {
 
 export function regressionScript(plan: RegressionPlan) {
   const cols = [plan.outcome, plan.exposure, ...plan.adjust].map((k) => index(k) + 1)
+  if (plan.event !== undefined)
+    return [
+      ...readScript(cols),
+      'print(names(d))',
+      'for (j in seq_along(d)) {',
+      '  v <- d[[j]]',
+      '  labs <- unique(v[!is.na(v)])',
+      '  if (j == 1L) stopifnot(length(labs) == 2L)',
+      '  if (length(labs) == 2L) {',
+      '    positive <- if (j == 1L) ' + (plan.event === 0 ? '1' : '2') + ' else 2',
+      '    print(c(variable=names(d)[j], level=labs[positive], reference=labs[3-positive]))',
+      '    d[[j]] <- as.numeric(v == labs[positive])',
+      '  } else d[[j]] <- as.numeric(v)',
+      '}',
+      'names(d) <- c("outcome","primary",if(ncol(d)>2) paste0("cov",seq_len(ncol(d)-2)))',
+      'd <- d[ok,,drop=FALSE]',
+      'stopifnot(all(complete.cases(d)))',
+      'fit <- glm(outcome ~ ., data=d, family=binomial(), control=glm.control(epsilon=1e-12))',
+      'odds <- function(m) {',
+      '  stopifnot(m$converged, !m$boundary, !anyNA(coef(m)))',
+      '  exp(cbind(OR=coef(m),confint.default(m)))[-1,,drop=FALSE]',
+      '}',
+      'print(odds(fit))',
+      'print(diag(solve(cor(d[-1])))) # VIF',
+      'cook <- cooks.distance(fit)',
+      'print(c(events=sum(d$outcome),deviance=deviance(fit),Brier=mean((d$outcome-fitted(fit))^2),',
+      '        maxHat=max(hatvalues(fit)),maxCook=max(cook),flagged=sum(cook>4/nrow(d))))',
+      'if(ncol(d)>2) print(odds(update(fit, outcome ~ primary)))',
+      'print(try(odds(update(fit, data=d[-which.max(cook),,drop=FALSE]))))',
+      '',
+    ].join('\n')
   return [
     ...readScript(cols),
     '# First observed level is the reference for binary predictors.',
