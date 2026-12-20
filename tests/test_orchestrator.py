@@ -1817,7 +1817,11 @@ def test_larger_screen_resumes_and_cites_second_batch(start, client, monkeypatch
     second["1"][1] = "null"
     second[str(size)][3] = 20  # Invalid output for one record does not discard the rest.
     turn, state = explore(
-        start, screen1_1=ratings(), screen1_2=second, followup={"action": "finish"}
+        start,
+        screen1_1=ratings(),
+        screen1_2=second,
+        screen1_7={} if interrupt else {"1": ["context", "unclear", 1, 2, None]},
+        followup={"action": "finish"},
     )
 
     async def search(kind, terms, **options):
@@ -1859,8 +1863,13 @@ def test_larger_screen_resumes_and_cites_second_batch(start, client, monkeypatch
     assert state["calls"].count("screen1_2") == 1
     assert len(turn.sources) == 6 and turn.retrieval is None
     assert "_pool" not in str(turn.searches)
-    assert turn.searches[0]["abstractScreen"]["screened"] == (size if interrupt else size * 2) - 1
-    assert "incomplete" in turn.notice
+    summary = turn.searches[0]["abstractScreen"]
+    assert summary["screened"] == (size - 1 if interrupt else size * 2)
+    assert summary["recovery"] == dict(requested=1, recovered=int(not interrupt))
+    assert len(state["screen1_7Input"]["papers"]) == 1
+    assert "cohort 16" in str(state["screen1_7Input"]["papers"]["1"])
+    assert state["calls"].count("screen1_7") == 1
+    assert ("incomplete" in turn.notice) == interrupt
     number = "1" if interrupt else "2"
     assert state["followupInput"]["abstractScreen"][0]["records"][number]["signal"] == "null"
     cues = state["answer"]["abstractScreen"][0]["records"]
@@ -1870,11 +1879,12 @@ def test_larger_screen_resumes_and_cites_second_batch(start, client, monkeypatch
         LabUsage.objects.filter(run_id=turn.pk, stage__startswith="screen").values_list(
             "stage", flat=True
         )
-    ) == (["screen1_2"] if interrupt else ["screen1_1", "screen1_2"])
+    ) == (["screen1_2", "screen1_7"] if interrupt else ["screen1_1", "screen1_2", "screen1_7"])
     result = client.get(f"/api/runs/{turn.pk}/report")
     assert result.status_code == 200
     assert "Model screening" in result.json()["markdown"]
-    assert "Coverage is incomplete." in result.json()["markdown"]
+    assert ("Coverage is incomplete." in result.json()["markdown"]) == interrupt
+    assert f"Recovered {int(not interrupt)} of 1" in result.json()["markdown"]
     assert (
         "Model selection · Result · “No difference in walking speed.”" in result.json()["markdown"]
     )
@@ -3061,3 +3071,59 @@ def test_cohort_investigation_binds_every_input_before_approval(
     other.attachment["run"]["settings"]["filters"]["alpha"] = 0.01
     other.save(update_fields=["attachment"])
     assert not finding_evidence.current(turn.thread, turn)
+
+
+def test_repair_after_six_batches_uses_one_approved_call_and_never_resubmits(
+    start, client, monkeypatch
+):
+    from solvio import topic_screen
+
+    incomplete = {3, 16, 42, 45}
+    outputs = {}
+    for batch in range(6):
+        outputs[f"screen1_{batch + 1}"] = {
+            str(n % 8 + 1): ["context", "unclear", 1, 2, None]
+            for n in range(batch * 8, min(46, batch * 8 + 8))
+            if n not in incomplete
+        }
+    outputs["screen1_7"] = {str(n): ["direct", "higher", 1, 2, None] for n in range(1, 5)}
+    turn, state = explore(start, **outputs, followup={"action": "finish"})
+    requests = []
+
+    async def search(kind, terms, **options):
+        requests.append(terms)
+        rows = [
+            article(
+                i + 1, f"Mobility after stroke in group {i}. Walking speed improved in group {i}."
+            )
+            for i in range(46)
+        ]
+        ranked, index = topic_screen.rank(rows, terms)
+        trace = dict(
+            kind=kind,
+            count=46,
+            query="stroke AND mobility",
+            topicScreen=index,
+            _pool=ranked[:24],
+            _reserve=ranked[24:],
+            _batches=[],
+        )
+        return [trace], ranked[:6]
+
+    monkeypatch.setattr(evidence, "retrieve", search)
+    assert turn.plan["queries"][0]["screeningBatches"] == 7
+    assert approve(client, turn).status_code == 200
+    for _ in range(8):
+        advance(turn)
+    assert state["calls"].count("screen1_7") == 1
+    finish(turn)
+    assert len(requests) == 1 and state["calls"].count("screen1_7") == 1
+    assert len(state["screen1_7Input"]["papers"]) == 4
+    assert LabUsage.objects.filter(run_id=turn.pk, stage__startswith="screen").count() == 7
+    summary = turn.searches[0]["abstractScreen"]
+    assert summary["screened"] == summary["attempted"] == 46
+    assert summary["recovery"] == dict(requested=4, recovered=4)
+    assert summary["incomplete"] == 0 and "_recovery" not in str(turn.searches)
+    report = client.get(f"/api/runs/{turn.pk}/report").json()
+    assert "Recovered 4 of 4" in report["markdown"]
+    assert investigation_report.render(report["replay"]["snapshot"])[0] == report["markdown"]

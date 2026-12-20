@@ -2946,16 +2946,28 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
         assert "ER 1" in synthesis[-1]["savedObservation"]["detail"]
         assert "TFF1" not in str(synthesis[-1]) and "VDX" not in str(synthesis[-1])
         assert "PubMed 1" in discussion.inner_text()
+        assert "Only one checked record" in discussion.inner_text()
+        assert "No checked statement and cited passage" in discussion.inner_text()
+        assert (
+            "cornified envelope formation" in synthesis[-1]["cohortContrasts"][0]["alternateNames"]
+        )
     page.reload()
     discussion.wait_for()
     with page.expect_response("**/api/runs/*/report?analysis=*") as response:
         button("Report with pathways and published evidence").last.click()
     saved = response.value.json()
     assert "## Results" in saved["markdown"] and "## Discussion" in saved["markdown"]
+    assert "Only some cohorts met the enrichment cutoff" in saved["markdown"]
+    if not live:
+        assert "Only one checked record" in saved["markdown"]
     assert len(saved["replay"]["snapshot"]["analyses"]) == 2
     assert investigation_report.render(saved["replay"]["snapshot"])[0] == saved["markdown"]
     if live and (output := os.environ.get("SOLVIO_TEST_COHORT_EXPORTS")):
         (Path(output) / "cohort-investigation.html").write_text(download(page, "HTML"))
+        print(
+            "Screening outcomes",
+            [s.get("abstractScreen") for s in saved["replay"]["snapshot"]["rounds"][0]["searches"]],
+        )
 
 
 def check_expression_exports(folder, paths, genes):

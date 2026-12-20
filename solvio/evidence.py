@@ -901,7 +901,7 @@ def preview_search(plan, available):
         elif rank_step(plan, kind):
             preview["candidateLimit"] = topic_screen.LIMIT
             preview["screeningLimit"] = topic_screen.LIMIT
-            preview["screeningBatches"] = abstract_batches.MAX_BATCHES
+            preview["screeningBatches"] = abstract_batches.MAX_CALLS
             if not index and discovery.can_check(plan):
                 preview["allowDesignCheck"] = True
         if preview.get("candidateLimit"):
@@ -1142,7 +1142,8 @@ def combine(results, *, retained=()):
     batches = []
     for attempts, records in results:
         if any(
-            {"_pool", "_batches", "_reserve", "_heldReview", "_predecessors"} & t.keys()
+            {"_pool", "_batches", "_reserve", "_heldReview", "_predecessors", "_recovery"}
+            & t.keys()
             for t in attempts
         ):
             raise ValueError("Incomplete abstract screen")

@@ -22,6 +22,7 @@ from . import (
     finding_checks,
     genomic_evidence,
     orchestrator,
+    pathway_review,
     ratio_comparison,
     ratio_signals,
     report_analysis,
@@ -462,7 +463,15 @@ def agreed_ratios(r, audits, local, entries):
 
 
 def findings(
-    rounds, entries, mapping, *, recovered=None, estimates=None, ratios=None, trial_recovery=False
+    rounds,
+    entries,
+    mapping,
+    *,
+    recovered=None,
+    estimates=None,
+    ratios=None,
+    trial_recovery=False,
+    pathway_links=None,
 ):
     groups = defaultdict(dict)
     published = {}
@@ -527,6 +536,16 @@ def findings(
                 titles = [md(r["sources"][c["source"] - 1]["title"]) for c in row["citations"]]
                 title = " · ".join(titles) + "\n\n" + title
             if group == "Published evidence":
+                if pathway_links is not None:
+                    pathway_links.extend(
+                        pathway_review.checked_links(
+                            row,
+                            [audit["rows"][k] for audit in audits],
+                            [a["checks"] for a in r["assessments"]],
+                            local,
+                            r["sources"],
+                        )
+                    )
                 published[title] = text + " · " + ", ".join(f"E{n}" for n in refs)
             detail = groups[group].setdefault(title, [])
             if not evidence:
@@ -818,6 +837,11 @@ def history(rounds, mapping, entries):
                     f"· {batch['direct']} provisional direct matches · "
                     f"{batch['promoted']} selected beyond the first six"
                 )
+                if recovery := batch.get("recovery"):
+                    screening += (
+                        f" · Recovered {recovery['recovered']} of {recovery['requested']} "
+                        "incomplete assessments in one additional pass"
+                    )
                 if batch.get("expansion"):
                     reason = {"limited": "limited variation", "sparse": "few direct matches"}[
                         batch["expansion"]
@@ -1672,10 +1696,13 @@ def render(data):
     recovered = {}
     estimates = {}
     ratios = []
+    brief = rounds[0].get("analysisOrigin", {}).get("cohortReport")
+    pathway_links = [] if brief and "comparisons" in brief else None
     groups, questions, published = findings(
         rounds,
         entries,
         mapping,
+        pathway_links=pathway_links,
         recovered=recovered if version == 3 else None,
         estimates=estimates if data.get("estimateRecoveryVersion") else None,
         trial_recovery=data.get("estimateRecoveryVersion") == 2,
@@ -1702,10 +1729,18 @@ def render(data):
     if genomic := rounds[0].get("genomicEvidence"):
         overview, genomic_details = genomic_report(genomic, entries)
         lines.extend(overview)
-    if brief := rounds[0].get("analysisOrigin", {}).get("cohortReport"):
+    if brief:
         lines.extend(["## Results", md(brief["results"])])
         lines.extend(md(row["label"] + " · " + row["detail"]) for row in brief["topics"])
         lines.extend(["## Discussion", md(brief["discussion"])])
+        if pathway_links is not None:
+            for topic in pathway_review.reconcile(brief, pathway_links):
+                labels = " ".join(link(n) for n in topic["refs"])
+                if topic["geneRefs"]:
+                    labels += " · Gene or marker context " + " ".join(
+                        link(n) for n in topic["geneRefs"]
+                    )
+                lines.append(f"**{md(topic['name'])}** · {md(topic['text'])} {labels}".rstrip())
         lines.append(md(finding_checks.cohort_limits(brief, list(published.values()))))
         lines.append("### Evidence synthesis")
     else:

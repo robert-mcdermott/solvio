@@ -38,6 +38,7 @@ export function TopicScreen({
   const [unreviewed, setUnreviewed] = useState(false)
   const [scope, setScope] = useState('all')
   const screens = turn.searches.flatMap((s) => (s.abstractScreen ? [s.abstractScreen] : []))
+  const repairs = screens.flatMap(s => s.recovery ? [s.recovery] : [])
   const unique = new Map<string, TopicCandidate & { broader: boolean; focus?: string }>()
   for (const search of turn.searches) {
     for (const row of search.topicScreen ?? []) {
@@ -106,6 +107,13 @@ export function TopicScreen({
               shortlists. The model selected passages for review. A null finding does not establish
               equivalence. Check endpoints and reference groups before comparing directions.
             </p>
+            {repairs.length > 0 && (
+              <p>
+                Solvio recovered {repairs.reduce((n, r) => n + r.recovered, 0)} of{' '}
+                {repairs.reduce((n, r) => n + r.requested, 0)} missing assessments in a
+                second pass. Each paper counts once per search.
+              </p>
+            )}
             {screens.some((s) => s.expansion) && (
               <p>
                 Solvio screened beyond the first 24 papers because the initial results had few

@@ -672,6 +672,7 @@ export type TopicCandidate = {
   sectionResult?: string
   screen?: {
     batch: number
+    recovered?: boolean
     fit: 'direct' | 'context' | 'unrelated' | 'uncertain'
     signal: 'higher' | 'lower' | 'difference' | 'null' | 'mixed' | 'unclear'
     method?: string
@@ -692,6 +693,7 @@ export type TopicCandidate = {
 export type Search = ToolVersion & {
   topicScreen?: TopicCandidate[]
   abstractScreen?: {
+    recovery?: { requested: number; recovered: number }
     expansion?: 'sparse' | 'limited'
     attempted: number
     screened: number
@@ -761,7 +763,11 @@ export type Turn = {
   }
   editionStatus?: { heldEarlierPmid: string; updatePmid: string; updateSource: number }[]
   claimAudit?: ClaimAudit
-  cohortDiscussion?: { findings: { claim: string; refs: number[] }[]; limits: string }
+  cohortDiscussion?: {
+    findings: { claim: string; refs: number[] }[]
+    pathways?: { name: string; text: string; refs: number[]; geneRefs?: number[] }[]
+    limits: string
+  }
   trialComparison?: TrialEvidence
   project_origin?: string | null
   contextVersion?: string
@@ -1259,6 +1265,11 @@ export function checkedAnswer(t: Turn) {
   const draft = cohortDraft(t)
   if (draft) return [
     'Results', ...draft.results, 'Discussion', draft.discussion,
+    ...draft.pathways.map(p => [
+      p.name + ' · ' + p.text,
+      ...p.refs.map(n => '[' + n + ']'),
+      ...(p.geneRefs?.length ? ['Gene or marker context', ...p.geneRefs.map(n => '[' + n + ']')] : []),
+    ].join(' ')),
     ...draft.findings.map(f => f.claim+' '+f.refs.map(n=>'['+n+']').join(' ')),
     draft.limits,
   ].join('\n\n')

@@ -161,7 +161,13 @@ def current(thread, turn):
                 and turn.plan.get("orchestrated")
                 and turn.plan.get("discovery")
                 and thread.project_id == turn.project_origin
-                and expression_evidence.resolve(thread, turn.project_origin, data) == ref
+                and expression_evidence.resolve(
+                    thread,
+                    turn.project_origin,
+                    data,
+                    reconcile="comparisons" in ref["cohortReport"],
+                )
+                == ref
             )
         return (
             turn.mode == "investigation"

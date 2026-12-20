@@ -337,7 +337,9 @@ Ask **Investigate disagreements across my expression cohorts using published evi
 
 The search service receives public terms. The model receives the condition, pathway labels, contrast labels, thresholds, aggregate results and retrieved literature. This investigation excludes the original files, filenames and per-gene rows from those requests. The server checks the analysis references, saved fingerprints, settings, library and available summary rows. The browser computes the full intersections.
 
-A pathway can meet the cutoff in one cohort while its shared gene hits point in the same direction in both. Check gene coverage, precision, preprocessing, sample overlap and the exact comparisons in cited studies. A difference in cutoff calls alone cannot establish heterogeneity. Missing literature leaves a question open.
+For each selected pathway the discussion separates three questions. Did the same genes pass in all cohorts? Did those genes agree in sign? Did the pathway pass the enrichment cutoff in every cohort? A pathway can meet the cutoff in one cohort while its shared gene hits point in the same direction in both. Check gene coverage, precision, preprocessing, sample overlap and the exact comparisons in cited studies. A difference in cutoff calls alone cannot establish heterogeneity. Missing literature leaves a question open.
+
+Solvio recognizes a limited set of alternate names and spellings. For example, “formation of the cornified envelope” can match “cornified envelope formation.” Check the proposed search and the actual words in each cited passage. A pathway link requires a checked statement and a passage naming that process. **Gene or marker context** identifies evidence that only describes associated genes or markers. Solvio flags potentially overlapping records and opposite regulation language for review. Different tissues, reference groups or measurements can produce different observations without a scientific contradiction. A matching name alone cannot establish comparable effects.
 
 ### Choose the right input
 

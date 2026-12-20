@@ -21,7 +21,7 @@ export type CallUsage = {
     | 'extraction'
     | 'extraction2'
     | 'extraction3'
-    | `screen${1 | 2 | 3}_${1 | 2 | 3 | 4 | 5 | 6}`
+    | `screen${1 | 2 | 3}_${1 | 2 | 3 | 4 | 5 | 6 | 7}`
   input: number | null
   output: number | null
   usd: string | null
@@ -96,7 +96,9 @@ export function turnCallLabel(call: CallUsage, inventory: boolean) {
   const stage = call.stage
   const label = stage in labels
     ? labels[stage as keyof typeof labels]
-    : stage.replace(/^screen([1-3])_([1-6])$/, 'Search $1 · Abstract screening batch $2')
+    : stage
+        .replace(/^screen([1-3])_([1-6])$/, 'Search $1 · Abstract screening batch $2')
+        .replace(/^screen([1-3])_7$/, 'Search $1 · Recover missing assessments')
   return [
     inventory && stage === 'planning' ? 'Abstract screening' : label,
     tokenCounts(call),

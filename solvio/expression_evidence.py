@@ -86,7 +86,7 @@ def validate_topics(data, figures, sets):
     return rows
 
 
-def resolve(thread, project, data):
+def resolve(thread, project, data, *, reconcile=True):
     ids = [item.turn for item in data.inputs]
     turns = thread.turns.filter(
         pk__in=ids, project_origin=project, mode="chat", status="complete", plan__savedAnalysis=True
@@ -195,6 +195,15 @@ def resolve(thread, project, data):
             discussion=" ".join(discussion),
             inputs=[x[:8] for x in fingerprints],
             topics=topics,
+            **(
+                {
+                    "comparisons": [
+                        dict(shared=t.shared, mixed=t.mixed, passing=t.passing) for t in data.topics
+                    ]
+                }
+                if reconcile
+                else {}
+            ),
         ),
         "observation": dict(
             analysis="Expression cohorts",

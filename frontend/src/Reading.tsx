@@ -1092,7 +1092,8 @@ export function Exchange({
                 <>
                   {' '}
                   Your model screens up to 24 abstracts per PubMed search. If findings are sparse
-                  or similar, it may screen up to 48 per search in batches of eight. Assessments
+                  or similar, it may screen up to 48 per search in batches of eight. One additional
+                  model call per search can retry up to eight missing assessments. Assessments
                   are provisional.
                 </>
               )}
@@ -1688,6 +1689,22 @@ export function Exchange({
               {draft.results.map(line => <p key={line}>{line}</p>)}
               <h3>Discussion</h3>
               <p>{draft.discussion}</p>
+              {draft.pathways.map((topic) => (
+                <p key={topic.name}>
+                  <strong>{topic.name}</strong> · {topic.text}{' '}
+                  {topic.refs.map(n => (
+                    <button className="cite" key={n} onClick={() => inspect(n - 1)}>PubMed {n}</button>
+                  ))}
+                  {!!topic.geneRefs?.length && (
+                    <span>
+                      {' '}Gene or marker context{' '}
+                      {topic.geneRefs.map(n => (
+                        <button className="cite" key={n} onClick={() => inspect(n - 1)}>PubMed {n}</button>
+                      ))}
+                    </span>
+                  )}
+                </p>
+              ))}
               {draft.findings.map((row,i) => (
                 <p key={i}>{row.claim}{' '}
                   {row.refs.map(n => (

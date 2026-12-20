@@ -91,6 +91,7 @@ export function cohortDraft(turn: Turn) {
   return {
     results: [brief.results, ...brief.topics.map((t) => t.label + ' · ' + t.detail)],
     discussion: brief.discussion,
+    pathways: turn.cohortDiscussion?.pathways ?? [],
     findings: turn.cohortDiscussion?.findings ?? [],
     limits:
       turn.cohortDiscussion?.limits ??

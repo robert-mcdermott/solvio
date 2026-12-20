@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictInt
 
-from . import estimate_recovery, finding_checks, finding_evidence, genomic_evidence
+from . import estimate_recovery, finding_checks, finding_evidence, genomic_evidence, pathway_review
 from .cohort_reviews import digest
 from .interpretation import PROTOCOL_CHANGE
 from .sources import PMC, PUBMED, TRIALS, WEB
@@ -163,6 +163,8 @@ def review_focus(part):
 def cohort_discussion(turn, brief, rows):
     """Keep the same checked statements for display, copy and follow-up prompts."""
     findings = []
+    links = []
+    numbers = {i: i for i in range(1, len(turn["sources"]) + 1)}
     for row in rows:
         if row["status"] != "support" or row["omitted"] or not row["citations"]:
             continue
@@ -174,6 +176,10 @@ def cohort_discussion(turn, brief, rows):
             for c in row["citations"]
         ):
             continue
+        if "comparisons" in brief:
+            links.extend(
+                pathway_review.checked_links(row, [row], [turn["review"]], numbers, turn["sources"])
+            )
         claim = re.sub(r"\s+([.,;!?])", r"\1", CITATION.sub("", row["claim"])).strip()
         findings.append(
             dict(
@@ -185,11 +191,18 @@ def cohort_discussion(turn, brief, rows):
     if any(s.get("failure") or s.get("error") for s in searches):
         limits += " Some searches failed. Check the search history for gaps."
     screens = [s["abstractScreen"] for s in searches if s.get("abstractScreen")]
+    if repairs := [s["recovery"] for s in screens if s.get("recovery")]:
+        recovered = sum(r["recovered"] for r in repairs)
+        requested = sum(r["requested"] for r in repairs)
+        limits += f" Solvio recovered {recovered} of {requested} retried assessments."
     if any(s.get("incomplete") for s in screens):
         done = sum(s["screened"] for s in screens)
         total = sum(s["attempted"] for s in screens)
         limits += f" Screening was incomplete. Solvio completed {done} of {total} assessments across searches. Eligible papers may have been missed."
-    return dict(findings=findings, limits=limits)
+    result = dict(findings=findings, limits=limits)
+    if "comparisons" in brief:
+        result["pathways"] = pathway_review.reconcile(brief, links)
+    return result
 
 
 def attach(turn, *, compare=True, qualified=True, trial_recovery=True):

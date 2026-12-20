@@ -26,6 +26,7 @@ from . import (
     genomic_evidence,
     inventory_review,
     orchestrator,
+    pathway_review,
     project_papers,
     pubmed_inventory,
     ratio_comparison,
@@ -172,6 +173,11 @@ def prior_answer(prior, current_sources):
             *(t["label"] + " · " + t["detail"] for t in brief["topics"]),
             brief["discussion"],
         ]
+        for topic in draft.get("pathways", []):
+            if all(
+                prior.sources[n - 1] in current_sources for n in topic["refs"] + topic["geneRefs"]
+            ):
+                lines.append(topic["name"] + " · " + topic["text"])
         for item in draft.get("findings", []):
             if all(prior.sources[n - 1] in current_sources for n in item["refs"]):
                 lines.append(item["claim"])
@@ -334,6 +340,8 @@ def dialogue(turn, history, *, include_findings=True):
     if turn.mode == "investigation":
         if finding := turn.plan.get("findingRef"):
             payload["savedObservation"] = finding["observation"]
+            if "comparisons" in finding.get("cohortReport", {}):
+                payload["cohortContrasts"] = pathway_review.context(finding["cohortReport"])
             if batch := finding.get("pathwaySet"):
                 payload["pathwayComparisons"] = [
                     {
@@ -840,8 +848,9 @@ async def screen_abstracts(turn, route, order):
         attempts, original = turn.retrieval[focus]
         trace = attempts[-1]
         question = turn.question
-        if turn.plan.get("findingRef", {}).get("pathwaySet"):
-            topic, context = turn.plan["steps"][step - 1]["terms"]
+        finding = turn.plan.get("findingRef", {})
+        if finding.get("pathwaySet") or finding.get("cohort"):
+            topic, context = turn.plan["steps"][step - 1]["terms"][:2]
             question = f"What published evidence directly evaluates {topic} in {context}? Distinguish pathway analysis from gene mentions."
         if "_pool" not in trace:
             continue
@@ -886,6 +895,29 @@ async def screen_abstracts(turn, route, order):
                 "synthesis",
                 "the next abstract batch" if start + size < len(pool) else "evidence comparison",
             )
+            yield turn
+            return
+        # The last available screening slot can repair invalid rows from
+        # several batches. Preserve the original expansion decision and order.
+        query_index = turn.plan["searchOrder"][step - 1] - 1
+        budget = turn.plan["queries"][query_index].get("screeningBatches", 0)
+        if positions := abstract_batches.recovery_positions(trace, budget):
+            verify_approval(turn)
+            stage = f"screen{step}_{abstract_batches.MAX_CALLS}"
+            if any(call["stage"] == stage for call in turn.usage):
+                raise AccessChanged
+            trace["_recovery"] = {"positions": positions}
+            turn.stage = f"Rechecking {len(positions)} incomplete assessments · search {step}"
+            yield turn
+            trace["_recovery"]["ratings"] = await abstract_batches.screen(
+                [pool[n] for n in positions],
+                question,
+                route,
+                stage,
+                orchestrator.ask,
+                recovery=True,
+            )
+            queue_stage(turn, "synthesis", "evidence comparison")
             yield turn
             return
         chosen = abstract_batches.finish(trace, original, question, earlier=turn.sources)
@@ -1559,7 +1591,13 @@ A query match or word match is not evidence that the paper tested the pathway.""
 Draft the published evidence for a cross-cohort discussion. Results and local
 interpretation are displayed separately. For each searched pathway, give concise
 individually cited findings in the paper's own population, tissue and comparison.
-Use the public pathway name only where the cited passage explicitly names it.
+Use cohortContrasts to distinguish mixed signs among shared gene hits from
+different threshold calls. Cite each study separately using the wording in its
+passage, including alternate names. Alternate names identify the same process,
+not necessarily the same measurement. Never upgrade individual genes, related
+processes or a gene panel to pathway evidence. Give the exact model system,
+comparison and endpoint when available. Avoid repeating pathway headings in
+claims about studies that only provide indirect context.
 Prioritize counterexamples, comparable null findings and methodological differences
 that could explain apparent discrepancies. Distinguish missing evidence from a null.
 Never claim that a paper explains these cohorts, replicates the upload, or establishes

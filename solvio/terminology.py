@@ -12,7 +12,23 @@ YEAR_WORDS = "one two three four five six seven eight nine ten eleven twelve".sp
 # Keep the submitted term (including the provider's normal term mapping).
 # Never replace a substring, expand an ambiguous short form in reverse,
 # or introduce related but different endpoints, treatments or populations.
+# Curated whole-process equivalents. Individual genes, products, regulators
+# and broader parent pathways are deliberately absent.
+PATHWAY_NAMES = (
+    ("formation of the cornified envelope", "cornified envelope formation"),
+    ("keratinization", "keratinisation"),
+    (
+        "metal sequestration by antimicrobial proteins",
+        "antimicrobial protein-mediated metal sequestration",
+    ),
+    ("citric acid cycle", "tricarboxylic acid cycle", "Krebs cycle"),
+    ("pentose phosphate pathway", "pentose phosphate shunt"),
+    ("fatty acid beta oxidation", "beta oxidation of fatty acids"),
+    ("oxidative phosphorylation", "OXPHOS"),
+    ("extracellular matrix organization", "extracellular matrix organisation"),
+)
 GROUPS = (
+    *PATHWAY_NAMES,
     ("intracerebral hemorrhage", "intracerebral haemorrhage", "intracerebral bleeding"),
     ("subarachnoid hemorrhage", "subarachnoid haemorrhage"),
     ("older adults", "older people", "elderly"),

@@ -3,7 +3,7 @@
 import re
 
 from . import research_questions, study_map, study_updates, topic_screen
-from .providers import ProviderError
+from .providers import IncompleteResponse, ProviderError
 from .publications import pmid
 from .sources import PUBMED, TOOLS
 from .study_comparison import overlap_keys
@@ -13,6 +13,7 @@ SIZE = 8
 BATCHES = 3
 LIMIT = BATCHES * SIZE
 MAX_BATCHES = topic_screen.LIMIT // SIZE
+MAX_CALLS = MAX_BATCHES + 1  # One recovery pass, even when all 48 papers were screened.
 
 PLANNED = re.compile(
     r"\b(?:will (?:be|assess|measure|compare|evaluate)|aims? to|plan(?:ned)? to)\b", re.I
@@ -266,11 +267,32 @@ def checked(raw, papers):
     return results
 
 
-async def screen(batch, question, route, stage, ask):
+def recovery_positions(trace, budget):
+    """Only repair missing decisions from returned batches. Skip uncommitted slots."""
+    batches = trace["_batches"]
+    if "_recovery" in trace or len(batches) >= min(budget, MAX_CALLS):
+        return []
+    return [
+        i * SIZE + j
+        for i, batch in enumerate(batches)
+        if batch is not None
+        for j, rating in enumerate(batch)
+        if rating is None
+    ][:SIZE]
+
+
+async def screen(batch, question, route, stage, ask, *, recovery=False):
     papers = documents(batch)
     try:
         raw = await ask(
-            prompt_for(question),
+            prompt_for(question)
+            + (
+                "\nReassess only these renumbered papers. Return every supplied paper ID. "
+                "Use only passage IDs listed for that paper. Use JSON null for missing passage IDs. "
+                'If insufficient, return ["uncertain","unclear",null,null,null].'
+                if recovery
+                else ""
+            ),
             {"question": question, "papers": papers},
             route,
             stage,
@@ -278,7 +300,10 @@ async def screen(batch, question, route, stage, ask):
             passages=True,
         )
         return checked(raw, papers)
-    except (ValueError, RecursionError, ProviderError, TimeoutError):
+    except (ValueError, RecursionError, IncompleteResponse):
+        # Completed but unparsable output is distinct from an interrupted request.
+        return [None] * len(papers)
+    except (ProviderError, TimeoutError):
         return None
 
 
@@ -389,14 +414,25 @@ def related_reports(question, chosen, pool, ratings, predecessors):
 def finish(trace, original, question="", *, earlier=()):
     pool = trace.pop("_pool")
     batches = trace.pop("_batches")
+    extension = expansion(batches) if len(pool) > LIMIT else None
+    retry = trace.pop("_recovery", None)
+    recovered = set()
+    if retry and retry.get("ratings"):
+        for slot, rating in zip(retry["positions"], retry["ratings"], strict=True):
+            i, j = divmod(slot, SIZE)
+            if rating and batches[i][j] is None:
+                batches[i][j] = rating
+                recovered.add(slot)
     ratings = {}
     for i, batch in enumerate(batches):
         if batch:
             records = pool[i * SIZE : (i + 1) * SIZE]
-            for record, rating in zip(records, batch, strict=True):
+            for j, (record, rating) in enumerate(zip(records, batch, strict=True)):
                 if rating is None:
                     continue
                 ratings[pmid(record)] = {**rating, "batch": i + 1}
+                if i * SIZE + j in recovered:
+                    ratings[pmid(record)]["recovered"] = True
     unrated = {pmid(record): record for record in pool if pmid(record) not in ratings}
     terms = words(question)
     leads = []
@@ -454,7 +490,12 @@ def finish(trace, original, question="", *, earlier=()):
             chosen = related_reports(question, chosen, pool, ratings, predecessors)
     trace["abstractScreen"] = {
         "attempted": len(pool),
-        **({"expansion": expansion(batches)} if len(pool) > LIMIT else {}),
+        **({"expansion": extension} if extension else {}),
+        **(
+            {"recovery": {"requested": len(retry["positions"]), "recovered": len(recovered)}}
+            if retry
+            else {}
+        ),
         "screened": len(ratings),
         "labelledFallback": labelled,
         "batches": len(batches),

@@ -239,3 +239,40 @@ def test_primary_trial_wins_ties_with_secondary_reports_but_not_a_negative_scree
     )
     trace["_batches"][0][6]["fit"] = "unrelated"
     assert pool[6] not in batches.finish(trace, pool[:6], prompt)
+
+
+def test_recovery_in_full_six_batch_search_does_not_change_the_expansion_decision():
+    pool, index = topic_screen.rank(papers()[:46], ["sleep"])
+    valid = dict(fit="context", signal="unclear")
+    runs = [[valid] * 8 for _ in range(5)] + [[valid] * 6]
+    missing = [3, 16, 42, 45]
+    for n in missing:
+        runs[n // 8][n % 8] = None
+    trace = dict(kind=PUBMED, topicScreen=index, _pool=pool, _batches=runs)
+    assert batches.recovery_positions(trace, 6) == []
+    assert batches.recovery_positions(trace, 7) == missing
+    trace["_recovery"] = {"positions": missing}
+    assert not batches.recovery_positions(trace, 7)
+    trace["_recovery"]["ratings"] = [
+        dict(fit="direct", signal="higher", result=pool[n]["excerpt"]) for n in missing
+    ]
+    batches.finish(trace, pool[:6])
+    summary = trace["abstractScreen"]
+    assert summary["screened"] == summary["attempted"] == 46
+    assert summary["recovery"] == {"requested": 4, "recovered": 4}
+    assert summary["expansion"] == "sparse" and summary["incomplete"] == 0
+    assert "_recovery" not in trace
+    assert sum(r["screen"].get("recovered", False) for r in index) == 4
+    for n in missing:
+        assert index[n]["screen"]["result"] == pool[n]["excerpt"]
+
+
+async def test_recovery_rejects_unknown_ids_and_skips_uncommitted_batches():
+    async def bad(*args, **kwargs):
+        return {"99": ["direct", "higher", 1, 2, None]}
+
+    failed = await batches.screen(papers()[:8], "Question", None, "screen1_2", bad)
+    trace = dict(_batches=[None, failed, failed])
+    assert batches.recovery_positions(trace, 7) == list(range(8, 16))
+    trace["_recovery"] = {"positions": list(range(8, 16))}
+    assert batches.recovery_positions(trace, 7) == []

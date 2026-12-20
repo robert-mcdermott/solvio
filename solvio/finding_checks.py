@@ -3,6 +3,7 @@
 import re
 from decimal import Decimal
 
+from . import pathway_review
 from .statistical_support import effects, normalize, probabilities
 from .study_passages import split_passages
 
@@ -131,7 +132,7 @@ def cohort_limits(brief, claims):
     note = (
         "These papers provide context. Their relevance to the cohort differences requires review."
     )
-    if gaps:
+    if gaps and "comparisons" not in brief:
         labels = ", ".join(f"“{name}”" for name in gaps)
         note += f" No checked finding used the exact wording {labels}. Related terms may still appear in the papers."
     return note
@@ -150,11 +151,18 @@ def cohort_checks(brief, row, quote):
         yield "Published findings alone cannot explain the observed cohort comparison."
     for topic in brief["topics"]:
         name = topic["label"].split(" · ")[-1]
-        pattern = pathway_name(name)
-        if pattern.search(claim) and not any(
-            pattern.search(part) for part in row.get("passages") or [quote]
-        ):
+        pattern = pathway_review.phrase(name) if "comparisons" in brief else pathway_name(name)
+        if not pattern.search(claim):
+            continue
+        matches = [p for p in row.get("passages") or [quote] if pattern.search(p)]
+        if not matches:
             yield f"The cited text does not explicitly name {name}. Check pathway attribution."
+        elif (
+            "comparisons" in brief
+            and not pathway_review.gene_mention(pattern, claim)
+            and all(pathway_review.gene_mention(pattern, p) for p in matches)
+        ):
+            yield f"Check the measurement. The passage names genes or markers associated with {name}."
 
 
 def verify(ref, rows):
