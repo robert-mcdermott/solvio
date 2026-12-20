@@ -39,7 +39,8 @@ export const ChatFigureView = memo(function ChatFigureView({
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
   )
-  if (figure.kind === 'coverage') return <CoveragePlot data={figure} index={index} select={select} />
+  if (figure.kind === 'coverage')
+    return <CoveragePlot data={figure} index={index} select={select} />
   if (figure.kind === 'bootstrap')
     return <IntervalPlot data={figure} synthetic={synthetic} index={index} select={select} />
   if (figure.kind === 'association')
@@ -54,7 +55,7 @@ export const ChatFigureView = memo(function ChatFigureView({
     return (
       <>
         <VolcanoPlot
-          report={{ plan: figure, genes, synthetic }}
+          report={{ plan: figure, genes, synthetic, overview: figure.overview }}
           filters={figure}
           selected={genes[index]}
           pick={(g) => {
@@ -62,6 +63,13 @@ export const ChatFigureView = memo(function ChatFigureView({
             select(g.row)
           }}
         />
+        {figure.overview && (
+          <p>
+            Search covers {genes.length} of {figure.overview.tested} tested features. Open the
+            original analysis or full CSV for other IDs. Cutoffs apply to individual tests before
+            binning.
+          </p>
+        )}
         <div className="chart-controls">
           <input
             type="search"

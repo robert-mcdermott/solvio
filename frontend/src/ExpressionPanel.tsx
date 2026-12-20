@@ -19,7 +19,7 @@ import {
   direction,
   expressionCSV,
   expressionExample,
-  initialExpression,
+  expressionDraft,
   isExample,
   planProblem,
   reopenExpression,
@@ -500,6 +500,7 @@ function Explore({
 }
 
 export function ExpressionPanel({
+  question = '',
   project,
   saveOptions,
   replay,
@@ -509,21 +510,21 @@ export function ExpressionPanel({
 }: {
   table: Dataset
   exit: () => void
+  question?: string
   project?: Extract<ReusedSkill, { kind: 'expression' }>
   saveOptions?: SaveOptions
   replay?: Extract<Recalculated, { kind: 'expression' }>
   back?: () => void
 }) {
-  const [plan, setPlan] = useState(
-    () => project?.plan ?? replay?.report.plan ?? initialExpression(table),
-  )
+  const [draft] = useState(() => expressionDraft(table, project || replay ? '' : question))
+  const [plan, setPlan] = useState(project?.plan ?? replay?.report.plan ?? draft.plan)
   const [filters, setFilters] = useState<Filters>(
     project?.base.snapshot.filters ?? replay?.filters ?? { alpha: 0.05, minimum: 1 },
   )
   const [checked, confirm] = useState(false)
   const [report, show] = useState<ExpressionReport | undefined>(replay?.report)
   const [error, fail] = useState(''),
-    [notice, notify] = useState('')
+    [notice, notify] = useState(draft.message ?? '')
   const scroll = useRef<HTMLDivElement>(null),
     picker = useRef<HTMLInputElement>(null)
   const example = useMemo(() => isExample(table), [table])

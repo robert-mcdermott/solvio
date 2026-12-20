@@ -122,6 +122,26 @@ test('find a gene beyond the short summary in the correct saved chart without ex
   assert.equal(searchResults(entries, 'no_such_gene').length, 0)
 })
 
+test('expression estimates use the active contrast and never substitute a different study', async () => {
+  const attachment = await recoverExample(snapshot)
+  const complete = { ...result, attachment }
+  for (const q of [
+    'What is the adjusted p-value for gene ESR1?',
+    'Show me the log2 fold change for probe ESR1.',
+    'What was the raw p value for feature ESR1 in my expression results?',
+  ]) {
+    const hit = recallSource([complete], undefined, q)
+    assert.equal(attachment.figure.genes[hit.index].name, 'ESR1')
+    const current = { ...result, id: 'v2' }
+    assert.deepEqual(recallSource([complete, current], undefined, q), {
+      choices: ['v2'],
+      query: 'ESR1',
+    })
+  }
+  for (const q of ['Explain the results for gene ESR1', 'Show results for gene ESR1 in PubMed'])
+    assert.equal(recallSource([complete], undefined, q), undefined)
+})
+
 test('restrict the result index to completed analyses of this project and searchable summary labels', () => {
   const entries = savedResults(
     [

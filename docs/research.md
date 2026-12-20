@@ -117,7 +117,7 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 
 | Figure | Additional data saved on the server | Try in chat |
 | --- | --- | --- |
-| Volcano | All tested gene labels, log₂ fold changes, raw and adjusted p-values and display cutoffs | Search for ESR1 in the synthetic example. Ask “Which group has lower expression for this gene? How does the adjusted p-value compare with the cutoff?” |
+| Volcano | Selectable feature labels, log₂ fold changes, raw and adjusted p-values, display cutoffs and counts by position and direction for remaining tests | Ask “What is the adjusted p-value for gene ESR1?” in the synthetic example. |
 | Kaplan–Meier | Cohort names, follow-up times, risk sets, events, censoring, survival and intervals | Move the slider to month 12 and ask “How many participants remained at risk in each cohort? What limits the comparison?” |
 | Forest | Included study labels, sample sizes, effects and confidence intervals | Select a study and ask “Does this interval include the null value for this effect measure?” |
 | [AnnData](anndata.md#discuss-an-anndata-result) | Group labels and counts for the displayed metric, with medians and quartiles where available | Select a cohort and ask “How many donors contributed to the paired change? Which visit was the baseline?” |
@@ -126,7 +126,7 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 | Grouped box plot | Measurement and group labels, counts, missing rule, quartiles and ranges. Small groups can reveal individual values. | Ask “Make a box plot of cholesterol by arm from my CSV.” Save the figure, select an arm and ask “How does missingness affect this comparison?” |
 | Correlation scatter | Both coordinates of every complete pair and the axis labels | Click a point or move the slider. Ask “What is the change between these two measurements? Can we tell whether this point drives the correlation?” |
 
-Interactive charts are limited to 200 KiB of plotting data and at most 2,000 genes, 1,200 follow-up steps, 100 studies, 81 AnnData groups or 3,000 pairs. Larger charts keep the summary option. Summary bars in older chats and other supported Data Chat analyses also offer selection by label. Summaries cover descriptive statistics, group comparisons, line fits, bootstrap estimates and survival comparisons. Use the download controls in each analysis to keep full results.
+Saved interactive charts have a 200 KiB plotting data limit. Large [volcano plots](#explore-differential-expression) use a compact overview. Other limits include 1,200 follow-up steps, 100 studies, 81 AnnData groups or 3,000 pairs. Larger charts keep the summary option. Summary bars in older chats and other supported Data Chat analyses also offer selection by label. Summaries cover descriptive statistics, group comparisons, line fits, bootstrap estimates and survival comparisons. Use the download controls in each analysis to keep full results.
 
 ### Find a saved result
 
@@ -273,12 +273,22 @@ Choose **Close** to discard the preview or **Attach summary to chat** to prepare
 
 ## Explore differential expression
 
+With a normalized log₂ expression matrix, type **Make a volcano plot for Case vs Control** and attach the table. For columns such as `Case_1` through `Case_3` and `Control_1` through `Control_3`, Solvio proposes Case minus Control. Check each assignment, the normalization and the independence of the samples before confirming. If the labels are ambiguous, assign the groups yourself.
+
+### Try the example
+
 Type `/expression` in chat, then choose **Try synthetic data**. The fictional example compares six basal-like profiles with six luminal profiles across 600 genes. All measurements are simulated. Familiar symbols are labels for the exercise.
 
 1. Review the sample assignments, normalization and direction. The effect is mean log₂ expression in the comparison group minus the reference mean. Positive values mean higher expression in the comparison group. Confirm the assumptions and choose **Analyze expression**.
 2. In the volcano plot, the horizontal axis shows log₂ fold change. Higher points have smaller adjusted p-values. With Benjamini–Hochberg adjustment, adjusted p ≤ 0.05 and absolute log₂ fold change ≥ 1, the example has 38 higher, 39 lower and 523 other genes. These are screening results. The test concerns zero change, even if you set a larger display cutoff.
 3. Click a point or search for **KRT5** and select its row. Inspect the individual samples and group means behind its +3.839 log₂ fold change. Compare **GATA3** at −3.322. Changing the search, direction, sort order or cutoffs leaves all 600 tests and adjusted p-values unchanged.
 4. Save **Volcano SVG** and **All results CSV**. The CSV includes every tested gene and exclusion, even with an active filter. Both can contain gene or group names. **Run JSON** stores settings, counts and the SHA-256 fingerprint, without sample values. Keep **Example CSV** or your original file. On HTTPS or localhost, open that file and use **Reopen JSON** to recompute and compare the fingerprint and counts. Check settings again. A match cannot authenticate the settings or verify every individual estimate.
+
+### Keep a large volcano plot in chat
+
+Download **All results CSV** and **Volcano SVG** from the analysis for full detail. Select a feature of interest and choose **Save chart and settings**. Above 2,000 tested features or 200 KiB of plotting data, the saved chart keeps the first 128 features ranked by adjusted p-value plus your selection if different. Each remaining test contributes once to a 96 × 48 grid. Darker cells contain more tests. Hover over a cell to inspect counts by direction. Solvio applies the cutoffs to individual tests before grouping them.
+
+Ask **Show KRT5 on the volcano plot** using an ID from your table. If the ID is outside the saved labels, choose **Search full table** for the result you want and supply the unchanged table. Solvio checks the file and repeats the calculation in your browser before showing the estimate. The table stays in the browser. To try a different cutoff, ask **Tighten the FDR to 1% and redraw the plot**. Verify the preview and save the revision to keep both versions in chat.
 
 ### Choose the right input
 

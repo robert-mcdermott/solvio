@@ -2339,3 +2339,100 @@ def test_public_protein_comparison_against_r(chat):
     page.get_by_text("No unique match for", exact=False).wait_for()
     assert not page.locator(".result-item").count()
     assert len(posts) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_public_expression_revision_against_limma(chat, tmp_path):
+    """Exercise a full public expression matrix through chat, including a verified revision."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Install R, Bioconductor ALL and limma for this numerical check")
+    run = subprocess.run(["Rscript", "--vanilla", "benchmarks/expression_public.R", str(tmp_path)])
+    if run.returncode == 77:
+        pytest.skip("This reference test requires the ALL and limma packages")
+    run.check_returncode()
+    reference = {
+        row["feature"]: row
+        for row in csv.DictReader(
+            (tmp_path / "reference.tsv").read_text().splitlines(), delimiter="\t"
+        )
+    }
+    assert len(reference) == 12625
+    page, posts = chat
+    page.set_default_timeout(20000)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Make a volcano plot for BCR_ABL vs ALL1_AF4")
+    page.get_by_label("Choose a skill table").set_input_files(tmp_path / "matrix.tsv")
+    page.get_by_text("10 reference · 37 comparison", exact=False).wait_for()
+    assert page.get_by_placeholder("Reference", exact=True).input_value() == "ALL1_AF4"
+    assert page.get_by_placeholder("Comparison", exact=True).input_value() == "BCR_ABL"
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).click()
+
+    page.get_by_text("I checked independent", exact=False).click()
+    click("Analyze expression")
+    results = list(csv.DictReader(download(page, "All results CSV").splitlines()))
+    assert len(results) == len(reference)
+    for row in results:
+        expected = reference[row["Gene"]]
+        for field, key in [("log2FC", "effect"), ("Raw P", "p"), ("Adjusted P", "bh")]:
+            assert float(row[field]) == pytest.approx(float(expected[key]), rel=1e-6, abs=1e-12)
+    # Preserve an investigator's chosen probe even far outside the leading set.
+    focus = results[1000]["Gene"]
+    page.get_by_role("searchbox", name="Search genes").fill(focus)
+    click(focus)
+    assert "12625 features tested" in download(page, "Volcano SVG")
+    assert not posts
+    click("Save chart and settings")
+    page.get_by_text("Saved in chat · No model call", exact=True).wait_for()
+    box.fill("Tighten the FDR to 1% and redraw the plot")
+    box.press("Enter")
+    click("Use table from this tab")
+    click("Verify and preview change")
+    click("Save revision to chat")
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
+    page.reload()
+    page.get_by_text("129 of 12625 tested features", exact=False).nth(1).wait_for()
+    assert len(posts) == 2 and posts[1]["replayOf"]
+    for post, alpha in zip(posts, [0.05, 0.01], strict=True):
+        fig = post["attachment"]["figure"]
+        assert fig["alpha"] == alpha and fig["overview"]["tested"] == len(reference)
+        assert "matrix.tsv" not in json.dumps(post["attachment"])
+        assert fig["genes"][fig["initial"]]["name"] == focus
+        bins = fig["overview"]["bins"]
+        assert len(fig["genes"]) + sum(sum(b[1:]) for b in bins) == len(reference)
+        for sign, slot in [(-1, 2), (1, 3)]:
+            total = sum(b[slot] for b in bins) + sum(
+                g["adjusted"] <= alpha and sign * g["effect"] >= 1 for g in fig["genes"]
+            )
+            assert total == sum(
+                float(r["bh"]) <= alpha and sign * float(r["effect"]) >= 1
+                for r in reference.values()
+            )
+    exact = {gene["name"] for gene in posts[-1]["attachment"]["figure"]["genes"]}
+    omitted = next(name for name in reference if name not in exact and name[0].isalnum())
+    box.fill(f"What is the adjusted p-value for probe {omitted}?")
+    page.get_by_title("Choose a saved result", exact=True).wait_for()
+    box.press("Enter")
+    page.get_by_text("Binned tests have no saved identifiers.", exact=False).wait_for()
+    lookup = page.locator(".thread-results details").filter(has_text="Search full table · Result 2")
+    lookup.locator("summary").click()
+    original = lookup.get_by_label("Original table")
+    original.set_input_files(tmp_path / "reference.tsv")
+    lookup.get_by_text("File fingerprint differs", exact=False).wait_for()
+    original.set_input_files(tmp_path / "matrix.tsv")
+    lookup.get_by_role("button", name=f"Verify and find {omitted}", exact=True).click()
+    lookup.get_by_text("Verified against the saved calculation", exact=False).wait_for()
+    click("Show on full volcano plot")
+    page.get_by_role("heading", name=omitted, exact=True).wait_for()
+    click("Close analysis")
+    box.fill("Prepare a report with methods and figures from my analyses.")
+    page.get_by_title("Preview report from saved results").wait_for()
+    box.press("Enter")
+    page.get_by_role("region", name="Report preview").locator(".sr-paper svg").first.wait_for()
+    html = download(page, "HTML")
+    assert "12625 tests" in html and "Remaining tests binned" in html and "129 exact points" in html
+    assert len(posts) == 2

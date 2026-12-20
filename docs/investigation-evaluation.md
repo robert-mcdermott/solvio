@@ -190,6 +190,23 @@ A follow-up development run with direct PubMed and `ergo:cloud` tested named-stu
 
 The original live reports missed the expected opposing pair. A separate offline check of the updated comparison logic on those stored excerpts surfaced that pair for manual review and neither of the two controls. The measures differed and one paper carried a correction notice. The check preserved the original report digests. Confirmation on fresh cases and independent support judgments remain open.
 
+## Public expression matrix check
+
+This browser test uses the [Bioconductor ALL dataset](https://bioconductor.statistik.tu-dortmund.de/packages/2.12/bioc/vignettes/multtest/inst/doc/MTPALL.pdf#page=5). The R script selects 37 BCR/ABL and 10 ALL1/AF4 B-lineage samples and replaces sample identifiers with numbered group labels. It computes the BCR/ABL minus ALL1/AF4 contrast using limma, then applies Benjamini–Hochberg adjustment to all 12,625 probe sets. The browser receives the expression matrix alone.
+
+Build the frontend and install Chromium for Playwright. Put Rscript on the path with Bioconductor ALL and limma installed. The test skips if these are unavailable. Run from the repository root.
+
+```sh
+npm run build --prefix frontend
+uv run --group website pytest benchmarks/chat_journey.py -k public_expression
+```
+
+The test compares every exported log₂ fold change, raw p-value and adjusted p-value against R with relative tolerance 10⁻⁶ and absolute tolerance 10⁻¹². It checks the full SVG, saves a feature outside the leading 128 and requests a cutoff change in chat. After reloading, it checks the higher and lower counts against R at adjusted p ≤ 0.05 and 0.01 with |log₂ fold change| ≥ 1. It also checks the compact figure in the HTML report.
+
+For a probe outside the selectable labels, the test requests its adjusted p-value in chat. It checks that the browser rejects a different file and reopens the correct probe from the original matrix.
+
+This checks numerical agreement for one unweighted two-group model and the browser workflow. Probe sets can refer to the same gene. The test does not establish biological validity, generalization to other designs or usability with independent researchers.
+
 ## Public protein intensity check
 
 The input is the public [proDA example table](https://github.com/const-ae/proDA/blob/master/inst/extdata/proteinGroups.txt) described in the [Bioconductor import guide](https://bioconductor.org/packages/devel/bioc/vignettes/proDA/inst/doc/data-import.html). This is a numerical regression check on measured data. It does not reproduce the proDA model or establish biological differences. The 66 comparisons reuse samples and are not independent replications.

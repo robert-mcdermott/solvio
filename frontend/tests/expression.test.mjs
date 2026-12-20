@@ -6,6 +6,7 @@ import { adjustP, twoSidedT, variancePrior } from '../src/expressionStats.ts'
 import {
   expressionExample,
   initialExpression,
+  expressionDraft,
   analyzeExpression,
   direction,
   runRecord,
@@ -180,4 +181,47 @@ test('limma TSV imports the feature ID and raw P.Value, preserving the complete 
     ],
   )
   assert.match(planProblem(table, { ...settings, p: 5 }), /unadjusted/)
+})
+
+test('explicit contrasts propose numbered sets in the requested direction and still require review', () => {
+  const data = {
+    columns: [
+      'gene',
+      'Case_3',
+      'Case_1',
+      'Control2',
+      'Case_2',
+      'Control1',
+      'Control3',
+      'annotation',
+    ],
+    rows: [],
+  }
+  const draft = expressionDraft(data, 'Make a volcano plot for Case vs Control')
+  assert.deepEqual(draft.plan.comparison, [1, 2, 4])
+  assert.deepEqual(draft.plan.reference, [3, 5, 6])
+  assert.equal(draft.plan.baseline, 'Control')
+  assert.equal(draft.plan.contrast, 'Case')
+  assert.deepEqual(
+    expressionDraft(data, 'Compare differential expression in Control versus Case').plan.reference,
+    [1, 2, 4],
+  )
+  for (const text of [
+    'Case vs Case',
+    'Case vs Control excluding Control1',
+    'Control vs Other',
+    'Case vs Control and plot',
+    'Case vs Control vs Case',
+  ]) {
+    assert.deepEqual(expressionDraft(data, 'Show a volcano plot for ' + text).plan.reference, [])
+  }
+  for (const extra of ['CASE.1', 'Case_01']) {
+    assert.deepEqual(
+      expressionDraft(
+        { ...data, columns: [...data.columns, extra] },
+        'Show a volcano plot for Case vs Control',
+      ).plan.reference,
+      [],
+    )
+  }
 })

@@ -1,3 +1,4 @@
+import { samplePrefix } from './samplePrefix.ts'
 import { parseTable, type Dataset } from './dataset.ts'
 import { isMissing } from './descriptive.ts'
 import { csvCell } from './csv.ts'
@@ -126,6 +127,65 @@ export function initialExpression(table: Dataset): Plan {
     correction: 'BH',
   }
 }
+// Only assign explicitly named sample sets. Raw imports and ambiguous headers
+// require manual review. A directed contrast never implies consent to run.
+export function expressionDraft(table: Dataset, question: string): { plan: Plan; message?: string } {
+  const plan = initialExpression(table)
+  if (!question || plan.method === 'import' || isExample(table)) return { plan }
+  const q = question
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[?.!]$/, '')
+  const request = q.match(
+    /^(?:(?:can|could|would) you )?(?:please )?(?:make|create|plot|show|generate|run|compare|draw|perform) (?:me )?(?:a |the )?(?:volcano[ -]?plot|differential (?:gene )?expression)(?: (?:for|in|of|between))?[: ]+(.+)$/i,
+  )
+  if (!request || !/\b(?:vs|versus|against|compared to|compared with)\b/i.test(request[1]))
+    return { plan }
+  const manual = {
+    plan,
+    message:
+      'Choose both sample sets below. I could not match two complete, distinct groups with at least three numbered samples each.',
+  }
+  const labels = request[1].split(/ (?:vs\.?|versus|against|compared to|compared with) /i)
+  if (
+    labels.length !== 2 ||
+    labels.some(
+      (label) =>
+        label.length > 32 ||
+        /\b(?:paired|excluding|without|only|adjusted|not|and|or)\b/i.test(label),
+    )
+  )
+    return manual
+  function resolve(label: string) {
+    const prefixes = table.columns.map(samplePrefix)
+    const indices = prefixes.flatMap((prefix, i) =>
+      prefix?.replace(/[._ -]$/, '').toLowerCase() === label.toLowerCase() ? [i] : [],
+    )
+    if (
+      indices.length < 3 ||
+      indices.includes(plan.gene) ||
+      new Set(indices.map((i) => prefixes[i])).size !== 1 ||
+      new Set(indices.map((i) => Number(table.columns[i].slice(prefixes[i]!.length)))).size !==
+        indices.length
+    )
+      return
+    return indices
+  }
+  const [contrast, baseline] = labels
+  const comparison = resolve(contrast),
+    reference = resolve(baseline)
+  if (!comparison || !reference || comparison[0] === reference[0]) return manual
+  return {
+    plan: { ...plan, comparison, reference, contrast, baseline },
+    message:
+      'Proposed from column names · ' +
+      contrast +
+      ' minus ' +
+      baseline +
+      '. Check the assignments and confirm that these are independent samples.',
+  }
+}
+
 const printable = (s: string, n: number) =>
   typeof s === 'string' &&
   !!s.trim() &&

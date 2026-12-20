@@ -65,7 +65,7 @@ export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; syn
       const genes = f.genes.map((g, row) => ({ ...g, row }))
       return (
         <VolcanoPlot
-          report={{ plan: f, genes, synthetic }}
+          report={{ plan: f, genes, synthetic, overview: f.overview }}
           filters={f}
           selected={genes[f.initial]}
         />

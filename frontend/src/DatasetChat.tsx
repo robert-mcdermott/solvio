@@ -199,6 +199,7 @@ export function DatasetChat(props: Props) {
   if (expression)
     return (
       <ExpressionPanel
+        question={props.initial}
         saveOptions={props.publicSession ? undefined : props.saveOptions}
         project={props.projectSkill}
         replay={restored?.kind === 'expression' ? restored : undefined}

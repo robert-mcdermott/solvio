@@ -822,3 +822,37 @@ def test_paired_missing_breakdown_is_optional_and_checked(client, messages):
     assert attachment["selection"]["label"] == "Missing pairs"
     assert "30 of 36 complete pairs" in attachment["selection"]["detail"]
     assert "3 missing follow-up only" in attachment["selection"]["detail"]
+
+
+def test_compact_volcano_limits_and_report():
+    from types import SimpleNamespace
+
+    from pydantic import ValidationError
+
+    from solvio.chat_figures import Volcano
+    from solvio.report_analysis import calculations
+
+    data = dict(
+        kind="volcano",
+        contrast="A",
+        baseline="B",
+        alpha=0.05,
+        minimum=1,
+        correction="BH",
+        initial=0,
+        genes=[dict(name=f"G{i}", effect=2, p=0.001, adjusted=0.002) for i in range(128)],
+        overview=dict(tested=138, extent=3, bins=[[1400, 0, 0, 4], [1360, 0, 3, 0], [50, 3, 0, 0]]),
+    )
+    view = Volcano.model_validate(data)
+    assert "132 higher and 3 lower" in calculations(SimpleNamespace(figure=view))[0]
+    for bins in (
+        [[0, 1, 1, 8]],
+        [[48, 0, 10, 0]],
+        [[0, 4, 0, 0], [0, 6, 0, 0]],
+        [[4608, 10, 0, 0]],
+        [[0, 9, 0, 0]],
+        [[0, -1, 11, 0]],
+        [[0, 0, 0, 0], [5, 10, 0, 0]],
+    ):
+        with pytest.raises(ValidationError):
+            Volcano.model_validate({**data, "overview": dict(tested=138, extent=3, bins=bins)})

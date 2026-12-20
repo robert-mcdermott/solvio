@@ -35,7 +35,7 @@ export function resultDescription({ source, kind }: SavedResult) {
       return (
         'Volcano plot · ' +
         f.genes.length +
-        ' genes · ' +
+        (f.overview ? ' selectable of ' + f.overview.tested + ' tests · ' : ' genes · ') +
         f.correction +
         ' ≤ ' +
         f.alpha +
@@ -97,7 +97,7 @@ export function searchResults(
   entries: SavedResult[],
   query: string,
   choices?: string[],
-  exactProtein = false,
+  exactLabel = false,
 ) {
   const q = query.trim().toLowerCase()
   const numbers = new Map(entries.map(({ turn }, i) => [turn.id, i + 1]))
@@ -128,9 +128,9 @@ export function searchResults(
         : []
       if (!hits.length && !heading.includes(q)) return []
       const exact = hits.filter((h) => h.exact)
-      if (exactProtein) {
+      if (exactLabel) {
         const hit = exact.length === 1 ? exact[0] : exact.find((h) => h.label === query)
-        if (!hit || source.figure?.kind !== 'proteomics') return []
+        if (!hit || !source.figure) return []
         return [
           {
             entry,

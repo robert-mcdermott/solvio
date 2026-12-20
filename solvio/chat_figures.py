@@ -25,6 +25,34 @@ class Gene(Data):
     adjusted: Probability
 
 
+BinCount = Annotated[int, Field(strict=True, ge=0, le=50000)]
+CellIndex = Annotated[int, Field(strict=True, ge=0, lt=96 * 48)]
+
+
+class VolcanoOverview(Data):
+    """Each nonselectable test is counted once on a 96 by 48 grid."""
+
+    tested: Annotated[int, Field(strict=True, gt=128, le=50000)]
+    extent: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=1, le=1.15e100)]
+    bins: list[tuple[CellIndex, BinCount, BinCount, BinCount]] = Field(
+        min_length=1, max_length=96 * 48
+    )
+
+    @model_validator(mode="after")
+    def validate_cells(self):
+        seen = set()
+        for cell, other, lower, higher in self.bins:
+            if (
+                cell in seen
+                or not other + lower + higher
+                or (lower and cell % 96 >= 48)
+                or (higher and cell % 96 < 48)
+            ):
+                raise ValueError("Invalid volcano cell.")
+            seen.add(cell)
+        return self
+
+
 class Volcano(Data):
     kind: Literal["volcano"]
     contrast: Label
@@ -34,6 +62,7 @@ class Volcano(Data):
     minimum: Annotated[Number, Field(ge=0)]
     genes: list[Gene] = Field(min_length=1, max_length=2000)
     initial: Count
+    overview: VolcanoOverview | None = None
 
     @model_validator(mode="after")
     def validate_genes(self):
@@ -45,6 +74,15 @@ class Volcano(Data):
             )
         ):
             raise ValueError("Invalid gene selection or order.")
+        if self.overview:
+            binned = sum(sum(cell[1:]) for cell in self.overview.bins)
+            if (
+                len(self.genes) not in (128, 129)
+                or (len(self.genes) == 129 and self.initial != 128)
+                or self.overview.tested != binned + len(self.genes)
+                or any(abs(g.effect) > self.overview.extent for g in self.genes)
+            ):
+                raise ValueError("Invalid volcano overview.")
         return self
 
     def select(self, index):

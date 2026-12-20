@@ -1,3 +1,4 @@
+import { samplePrefix } from './samplePrefix.ts'
 import { csvCell } from './csv.ts'
 import type { Dataset } from './dataset'
 import { boundedMeasurement, isMissing, statistics } from './descriptive.ts'
@@ -69,10 +70,6 @@ export function intensityColumns(table: Dataset) {
 }
 
 type Intensities = ReturnType<typeof intensityColumns>
-
-function samplePrefix(name: string) {
-  return /^(.+[._ -]|[A-Za-z]+)\d+$/.exec(name)?.[1]
-}
 
 // Keep assignments local. Only propose a complete, directed pair of numbered
 // sample sets. Missing or invalid siblings must never silently disappear.

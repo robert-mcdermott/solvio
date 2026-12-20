@@ -122,3 +122,37 @@ test('scatter carries only paired values with axes and retains no original row n
   assert.equal(fitsChat({ ...fig, pairs: Array(3001).fill([1, 2]) }), false)
   assert.equal(selectedValue(tableSummary(r, true).chart, undefined, 0).label, 'Pearson r')
 })
+
+test('large volcano preserves the selected point and bins every other omitted test exactly once', () => {
+  const genes = Array.from({ length: 50000 }, (_, i) => ({
+    name: 'Probe-' + i,
+    effect: i === 40500 ? -100 : (i % 3) - 1,
+    p: i / 50000,
+    adjusted: i / 50000,
+  }))
+  const filters = { alpha: 0.05, minimum: 1 }
+  const report = { genes, plan: { contrast: 'A', baseline: 'B', correction: 'BH' } }
+  for (const focus of [0, 29999]) {
+    const fig = volcanoData(report, filters, genes[focus])
+    assert.ok(fitsChat(fig))
+    assert.equal(fig.overview.tested, genes.length)
+    assert.ok(fig.overview.extent >= 100)
+    assert.equal(fig.genes.length, focus === 0 ? 128 : 129)
+    assert.equal(fig.genes[fig.initial].name, genes[focus].name)
+    assert.equal(new Set(fig.overview.bins.map((b) => b[0])).size, fig.overview.bins.length)
+    const counts = [0, 0, 0]
+    const add = (g) => counts[g.adjusted > 0.05 || g.effect === 0 ? 0 : g.effect < 0 ? 1 : 2]++
+    genes.forEach(add)
+    for (const [cell, other, lower, higher] of fig.overview.bins) {
+      assert.ok(cell >= 0 && cell < 96 * 48 && other + lower + higher > 0)
+      assert.ok(cell % 96 < 48 ? !higher : !lower)
+      counts[0] -= other
+      counts[1] -= lower
+      counts[2] -= higher
+    }
+    const expected = counts.slice()
+    counts.fill(0)
+    fig.genes.forEach(add)
+    assert.deepEqual(counts, expected)
+  }
+})

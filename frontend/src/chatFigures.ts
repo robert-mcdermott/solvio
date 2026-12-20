@@ -1,3 +1,4 @@
+import { compactVolcano, type Overview } from './volcanoOverview.ts'
 import { coveragePoints, type CoverageFigure } from './workflowCoverage.ts'
 import { intervalFocus, type IntervalFigure } from './intervalFigure.ts'
 import { variantDetail, type AssociationFigure } from './association.ts'
@@ -15,6 +16,7 @@ import type { Correlation } from './correlation'
 type Volcano = Pick<ExpressionReport['plan'], 'contrast' | 'baseline' | 'correction'> &
   Filters & {
     kind: 'volcano'
+    overview?: Overview
     initial: number
     genes: Pick<Gene, 'name' | 'effect' | 'p' | 'adjusted'>[]
   }
@@ -65,16 +67,24 @@ export type Focus = { index: number; label: string; detail: string }
 // Project only fields needed for display. No source columns, sample IDs or filenames.
 export function volcanoData(report: ExpressionReport, filters: Filters, selected: Gene): Volcano {
   const { contrast, baseline, correction } = report.plan
-  return {
-    kind: 'volcano',
-    contrast,
-    baseline,
-    correction,
-    alpha: filters.alpha,
-    minimum: filters.minimum,
-    initial: report.genes.indexOf(selected),
-    genes: report.genes.map(({ name, effect, p, adjusted }) => ({ name, effect, p, adjusted })),
+  function view(genes: Gene[]): Volcano {
+    return {
+      kind: 'volcano',
+      contrast,
+      baseline,
+      correction,
+      alpha: filters.alpha,
+      minimum: filters.minimum,
+      initial: genes.indexOf(selected),
+      genes: genes.map(({ name, effect, p, adjusted }) => ({ name, effect, p, adjusted })),
+    }
   }
+  if (report.genes.length <= 2000) {
+    const full = view(report.genes)
+    if (fitsChat(full)) return full
+  }
+  const { retained, overview } = compactVolcano(report.genes, filters, selected)
+  return { ...view(retained), overview }
 }
 export function forestData(report: ForestReport): Forest {
   const { comparison, outcome, level, units, measure } = report.plan
@@ -182,6 +192,11 @@ export function disclosure(fig: ChatFigure) {
         '. Small groups may identify individuals.'
       )
     case 'volcano':
+      if (fig.overview)
+        return (
+          fig.genes.length +
+          ' selectable gene labels with exact estimates (leading 128 plus your selection if different). Other tests are grouped into bins. Download the full CSV before saving.'
+        )
       return (
         'All ' +
         fig.genes.length +
@@ -204,7 +219,7 @@ export function disclosure(fig: ChatFigure) {
 }
 export function fitsChat(fig: ChatFigure) {
   if (
-    (fig.kind === 'coverage' && coveragePoints(fig).some(p => p.measure.length > 400)) ||
+    (fig.kind === 'coverage' && coveragePoints(fig).some((p) => p.measure.length > 400)) ||
     (fig.kind === 'bootstrap' && (!fig.measure.trim() || fig.measure.length > 360)) ||
     (fig.kind === 'grouped' &&
       [fig.measure, fig.groupBy, ...fig.groups.map((g) => g.value)].some(
@@ -243,8 +258,8 @@ export function selectedValue(
   }
   switch (fig.kind) {
     case 'coverage': {
-      const {label, detail} = coveragePoints(fig)[index]
-      return {index, label, detail}
+      const { label, detail } = coveragePoints(fig)[index]
+      return { index, label, detail }
     }
     case 'bootstrap':
       return intervalFocus(fig, index)

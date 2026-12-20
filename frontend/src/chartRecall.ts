@@ -155,7 +155,13 @@ export function recallSource(
     .match(
       /^(?:(?:was|is) protein ([a-z0-9][a-z0-9_.-]{0,119}) (?:statistically )?(?:significant|higher|lower|differentially abundant)|(?:what (?:is|was) (?:the )?|show (?:me )?(?:the )?)(?:result|results|log2 difference|log₂ difference|effect size|(?:adjusted |bh adjusted |welch )?p[ -]?value) for protein ([a-z0-9][a-z0-9_.-]{0,119}))(?: in (?:the |my )?(?:saved )?(?:analysis|results|ma plot))?$/i,
     )
-  const marker = target?.[1] ?? lookup?.[1] ?? lookup?.[2]
+  const expression = question
+    .trim()
+    .replace(/\s+/g, ' ')
+    .match(
+      /^(?:what (?:is|was)|show(?: me)?)(?: the)? (?:log[2₂] ?(?:fold[ -]?change|fc)|(?:raw |adjusted |bh adjusted )?p[ -]?value|results?) for (?:gene|probe|feature) ([a-z0-9][a-z0-9_.-]{0,79}?)(?: (?:on|in) (?:the |my )?(?:saved )?(?:volcano plot|expression results))?[.!?]?$/i,
+    )
+  const marker = target?.[1] ?? lookup?.[1] ?? lookup?.[2] ?? expression?.[1]
   const kind = target
     ? target[2].toLowerCase() === 'volcano'
       ? 'volcano'
@@ -164,7 +170,9 @@ export function recallSource(
         : 'proteomics'
     : lookup
       ? 'proteomics'
-      : plotRequest(question)
+      : expression
+        ? 'volcano'
+        : plotRequest(question)
   if (!kind) return
   const last = turns.at(-1)
   if (!selected && last?.status !== 'complete') return
@@ -213,8 +221,9 @@ export function recallSource(
     })
     const focused = hits.find((m) => m.turn.id === active)
     if (focused) return focused
-    if (lookup && current) return { choices: [current.turn.id], query: marker }
-    if (!current && hits.length === 1 && (!lookup || matches.length === 1)) return hits[0]
+    if ((lookup || expression) && current) return { choices: [current.turn.id], query: marker }
+    if (!current && hits.length === 1 && ((!lookup && !expression) || matches.length === 1))
+      return hits[0]
     return { choices: matches.map((m) => m.turn.id), query: marker }
   }
   if (!current && matches.length > 1) return { choices: matches.map((m) => m.turn.id), query: '' }

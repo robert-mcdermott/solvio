@@ -2738,6 +2738,16 @@ function App() {
             entries={saved}
             choices={choosingPlot}
             initial={resultList.query}
+            localInput={localInput.current}
+            replay={
+              canChooseResult && !file
+                ? (entry) => (source, run) => {
+                    const issue = openReplay(entry.turn, source, run)
+                    if (!issue) setResultList(undefined)
+                    return issue
+                  }
+                : undefined
+            }
             close={() => {
               setResultList(undefined)
               focus()

@@ -1,3 +1,4 @@
+import { negLog, xLimit, yLimit, columns, rows, type Overview } from './volcanoOverview'
 import { useMemo, useState } from 'react'
 import { direction, type ExpressionReport, type Gene, type Filters } from './expression'
 const colors = { Lower: '#315fa4', Higher: '#ad3d2d', Other: '#91a4b4' }
@@ -5,7 +6,6 @@ const left = 71,
   top = 75,
   right = 627,
   bottom = 375
-const negLog = (v: number) => -Math.log10(Math.max(v, 1e-300))
 export const pLabel = (x: number) =>
   x === 0 ? '0*' : x < 0.001 ? x.toExponential(2) : String(+x.toPrecision(4))
 export const effectLabel = (v: number) =>
@@ -18,6 +18,7 @@ export const titleFor = ({
 type Mark = Pick<Gene, 'row' | 'name' | 'effect' | 'adjusted' | 'p'>
 type Props<G extends Mark> = {
   report: {
+    overview?: Overview
     plan: Pick<ExpressionReport['plan'], 'contrast' | 'baseline' | 'correction'>
     synthetic: boolean
     genes: G[]
@@ -28,14 +29,12 @@ type Props<G extends Mark> = {
 }
 export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }: Props<G>) {
   const [hover, inspect] = useState<G>()
-  const { genes, plan } = report
+  const [cell, setCell] = useState<number>()
+  const bin = cell === undefined ? undefined : report.overview?.bins.find(([id]) => id === cell)
+  const { genes, plan, overview } = report
   const geom = useMemo(() => {
-    const extreme = genes.reduce((v, g) => Math.max(v, Math.abs(g.effect)), 0)
-    const extent = Math.max(1, Math.ceil(extreme * 1.14))
-    const ceiling = Math.max(
-      2,
-      Math.ceil(Math.max(negLog(filters.alpha), negLog(genes[0].adjusted)) * 1.14),
-    )
+    const extent = overview?.extent ?? xLimit(genes)
+    const ceiling = yLimit(genes[0].adjusted, filters.alpha)
     const x = (v: number) => left + ((1 + v / extent) * (right - left)) / 2
     const y = (v: number) => bottom - ((bottom - top) * v) / ceiling
     const paths = { Other: '', Lower: '', Higher: '' }
@@ -48,8 +47,42 @@ export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }:
       return { g, u, v }
     })
     return { x, y, paths, points, extent, ceiling }
-  }, [genes, filters])
+  }, [genes, filters, overview])
   const { x, y, paths, points, extent, ceiling } = geom
+  const density = useMemo(() => {
+    if (!overview) return []
+    const width = (right - left) / columns,
+      height = (bottom - top) / rows
+    const layers = new Map<string, string>()
+    for (const [cell, other, lower, higher] of overview.bins) {
+      const total = other + lower + higher
+      const x = left + (cell % columns) * width
+      let y = bottom - Math.floor(cell / columns) * height
+      for (const [i, n] of [other, lower, higher].entries()) {
+        if (!n) continue
+        const h = (height * n) / total
+        const key = i + '-' + Math.min(5, Math.floor(Math.log2(total)))
+        layers.set(
+          key,
+          (layers.get(key) ?? '') +
+            'M' +
+            x.toFixed(2) +
+            ' ' +
+            y.toFixed(2) +
+            'h' +
+            width.toFixed(2) +
+            'v-' +
+            h.toFixed(3) +
+            'h-' +
+            width.toFixed(2) +
+            'Z',
+        )
+        y -= h
+      }
+    }
+    return [...layers]
+  }, [overview])
+  const tested = overview?.tested ?? genes.length
   const focus = hover ?? selected
   const annotations = [
     focus,
@@ -71,6 +104,15 @@ export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }:
         best = d
       }
     }
+    if (overview && e.type === 'pointermove') {
+      const col = Math.floor((columns * (p.x - left)) / (right - left))
+      const row = Math.floor((rows * (bottom - p.y)) / (bottom - top))
+      setCell(
+        !target && col >= 0 && col < columns && row >= 0 && row < rows
+          ? row * columns + col
+          : undefined,
+      )
+    }
     return target
   }
   return (
@@ -85,7 +127,14 @@ export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }:
       fill="#1e3a49"
       fontSize="13"
       onPointerMove={pick ? (e) => inspect(nearest(e)) : undefined}
-      onPointerLeave={pick ? () => inspect(undefined) : undefined}
+      onPointerLeave={
+        pick
+          ? () => {
+              inspect(undefined)
+              setCell(undefined)
+            }
+          : undefined
+      }
       onClick={
         pick
           ? (e) => {
@@ -96,7 +145,7 @@ export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }:
       }
       style={pick ? { cursor: hover ? 'pointer' : 'crosshair' } : undefined}
     >
-      <title>{label + ' · ' + genes.length + ' genes tested'}</title>
+      <title>{label + ' · ' + tested + ' features tested'}</title>
       <desc>
         {
           'Select a gene in the linked table. Horizontal axis is log2 fold change. Vertical axis is negative log10 adjusted p-value.'
@@ -109,6 +158,20 @@ export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }:
       <text x="20" y="51" fontWeight="bold" fontSize={Math.min(21, 590 / label.length)}>
         {label}
       </text>
+      {overview && (
+        <text x={20} y={67} fontSize={11}>
+          {bin
+            ? 'Binned tests in cell · ' +
+              bin[1] +
+              ' other · ' +
+              bin[2] +
+              ' lower · ' +
+              bin[3] +
+              ' higher'
+            : genes.length +
+              ' exact points · Remaining tests binned · Darker cells indicate more tests'}
+        </text>
+      )}
       {[0, 1, 2, 3, 4].map((i) => {
         const v = (ceiling * i) / 4,
           u = extent * (i / 2 - 1)
@@ -148,6 +211,14 @@ export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }:
           ))}
         <line x1={left} x2={right} y1={y(negLog(filters.alpha))} y2={y(negLog(filters.alpha))} />
       </g>
+      {density.map(([key, path]) => (
+        <path
+          key={key}
+          d={path}
+          opacity={0.26 + Number(key[2]) * 0.13}
+          fill={[colors.Other, colors.Lower, colors.Higher][Number(key[0])]}
+        />
+      ))}
       {(['Other', 'Lower', 'Higher'] as const).map((k, i) => (
         <g key={k}>
           <path
@@ -165,7 +236,7 @@ export function VolcanoPlot<G extends Mark>({ report, filters, selected, pick }:
         </g>
       ))}
       <text x={right} y={445} fontSize="12" textAnchor="end">
-        {genes.length +
+        {tested +
           ' tests · ' +
           plan.correction +
           ' ≤ ' +

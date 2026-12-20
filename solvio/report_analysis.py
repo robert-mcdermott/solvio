@@ -149,6 +149,13 @@ def calculations(item):
             g.effect for g in f.genes if g.adjusted <= f.alpha and abs(g.effect) >= f.minimum
         ]
         up, down = sum(x > 0 for x in selected), sum(x < 0 for x in selected)
+        if f.overview:
+            up += sum(cell[3] for cell in f.overview.bins)
+            down += sum(cell[2] for cell in f.overview.bins)
+            return [
+                f"{f.overview.tested} tests · {up} higher and {down} lower at {f.correction} adjusted p ≤ {f.alpha:g} and |log₂ fold change| ≥ {f.minimum:g}. These are display filters.",
+                f"{len(f.genes)} exact points. Remaining tests are grouped into bins by position and direction. Counts include saved bin totals. Replay with the original input to verify individual estimates.",
+            ]
         return [
             f"Recounted across {len(f.genes)} displayed genes · {up} higher and {down} lower at {f.correction} adjusted p ≤ {f.alpha:g} and |log₂ fold change| ≥ {f.minimum:g}. These are display filters."
         ]
