@@ -241,7 +241,9 @@ The script averages probes grouped by single gene-symbol annotations, fits an un
 | TRANSBIG | 198 | 12,685 | 7,960 | 214 | 1 |
 | VDX | 344 | 12,685 | 7,960 | 205 | 5 |
 
-Set `SOLVIO_TEST_COHORT_EXPORTS` to a local directory to keep the two editable SVGs and the full pathway CSVs after numerical verification. The exports use the public cohort names.
+The full comparison check reopens the original files in reverse selection order and compares the aligned CSVs with R. All 25,370 gene-level log₂ fold changes and adjusted p-values agreed within 10⁻⁷ relative tolerance. Every threshold call matched. For each of the 2,841 pathways, R also confirmed the counts of distinct gene hits in either cohort and in both cohorts. Of 12,685 genes tested in both datasets, 117 were higher and 85 lower in both at the specified cutoffs. None passed both cutoffs with opposing signs. Of 2,841 pathways, 2,792 had mapped members in both cohorts and one met BH ≤ 0.05 in both. The tests also cover mixed directions, missing IDs and disjoint hits with synthetic inputs.
+
+Set `SOLVIO_TEST_COHORT_EXPORTS` to a local directory to keep the cohort SVGs, full CSVs and data-only comparison report. The example contains no simulated literature. In the data-only export A1 is TRANSBIG and A2 is VDX. The separate investigation test selects the two results in the opposite order.
 
 The offline test simulates two empty searches before a third retrieves a publication. It checks the saved comparison, vector figures and report replay. To repeat the separate live check, configure direct Anthropic access as above, set `SOLVIO_TEST_LIVE_COHORTS=1` and select `-k 'public_expression_cohorts and live'`. This sends three public pathway searches and incurs screening and synthesis charges. Original measurements and sample identifiers stay out of the queries.
 

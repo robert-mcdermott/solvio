@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ReportFigure } from './ReportFigure'
-import { disclosure, type ChatFigure } from './chatFigures'
+import { disclosure } from './chatFigures'
+import { ExpressionComparison, ComparisonAppendix } from './ExpressionComparisonPanel'
+import type { Comparison, SavedExpressionInput } from './expressionComparison'
 import type { SavedResult } from './chartRecall'
 import { Download } from 'lucide-react'
 import Markdown from 'react-markdown'
@@ -18,11 +20,11 @@ type Report = {
     | { rounds: number; records: number; repeats: number; review: number }
   replay: {
     sha256: string
-    snapshot: { analyses?: { chart: { synthetic: boolean; title: string }; figure?: ChatFigure }[] }
+    snapshot: { analyses?: SavedExpressionInput[] }
   }
 }
 
-function Paper({ report }: { report: Report }) {
+function Paper({ report, comparison }: { report: Report; comparison?: Comparison }) {
   const { counts } = report
   return (
     <article className="sr-paper investigation-paper">
@@ -122,6 +124,7 @@ function Paper({ report }: { report: Report }) {
       >
         {report.markdown}
       </Markdown>
+      {comparison && <ComparisonAppendix data={comparison} hash={report.replay.sha256} />}
     </article>
   )
 }
@@ -231,7 +234,7 @@ export default function InvestigationReport({
       el.scrollTop += anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - 70
   }, [data, ids.length])
 
-  async function save(format: 'html' | 'md' | 'json') {
+  async function save(format: 'html' | 'md' | 'json', comparison?: Comparison) {
     if (!data || pending.current) return
     const controller = new AbortController()
     pending.current = controller
@@ -265,9 +268,9 @@ export default function InvestigationReport({
         warn('The report inputs changed. Check the updated report before downloading.')
         return
       }
-      const name = base + '.' + format
+      const name = base + (comparison ? '-comparison' : '') + '.' + format
       if (render) {
-        const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Solvio · ${title}</title><style>body{margin:0;background:#f3f6f6}${styles}</style></head><body>${render(<Paper report={current} />)}</body></html>`
+        const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Solvio · ${title}</title><style>body{margin:0;background:#f3f6f6}${styles}</style></head><body>${render(<Paper report={current} comparison={comparison} />)}</body></html>`
         download(name, html, 'text/html')
       } else {
         download(name, current.markdown, 'text/markdown')
@@ -305,6 +308,9 @@ export default function InvestigationReport({
             ))}
           </select>
         </label>
+      )}
+      {inline && choices.length > 4 && (
+        <p role="status">Check the selection below. Reports include up to four analyses. You can replace a result by choosing Leave out first.</p>
       )}
       {inline?.evidence && !run && (
         <p role="status">
@@ -438,6 +444,14 @@ export default function InvestigationReport({
             </p>
           )}
         </details>
+      )}
+      {data?.replay.snapshot.analyses && (
+        <ExpressionComparison
+          key={data.replay.sha256}
+          items={data.replay.snapshot.analyses}
+          busy={busy}
+          save={(comparison) => save('html', comparison)}
+        />
       )}
       {message && <p role="alert">{message}</p>}
       {!data && !message && (

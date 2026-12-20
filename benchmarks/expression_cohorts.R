@@ -25,8 +25,12 @@ cohort <- function(name, sha) {
     x <- data.frame(gene=rownames(mat), logFC=fit$coefficients[,2], P.Value=fit$p.value[,2])
     stopifnot(all(is.finite(x$P.Value)), !anyDuplicated(x$gene))
     write.table(x, file.path(folder,paste0(name,".tsv")), sep="\t", quote=FALSE, row.names=FALSE)
+    x$adjusted <- p.adjust(x$P.Value, "BH")
+    x$call <- ifelse(abs(x$logFC) < 1 | x$adjusted > .05, "Other",
+                     ifelse(x$logFC > 0, "Higher", "Lower"))
+    write.table(x, file.path(folder,paste0(name,"-genes.tsv")), sep="\t", quote=FALSE, row.names=FALSE)
     bg <- intersect(x$gene, unique(unlist(sets)))
-    hits <- intersect(bg, x$gene[abs(x$logFC)>=1 & p.adjust(x$P.Value, "BH")<=0.05])
+    hits <- intersect(bg, x$gene[x$call != "Other"])
     counts <- function(ids) vapply(sets, function(s) length(intersect(s,ids)), integer(1))
     m <- counts(bg)
     k <- counts(hits)
@@ -38,3 +42,13 @@ cohort <- function(name, sha) {
 }
 cohort("TRANSBIG", "1c48bed4ad8a4d8a575ca2fbb9e7f7491bfdd30efe5dcb4f5cc550ae6d5a70a2")
 cohort("VDX", "38cc88ceae95175cd36a8a818b361ee5426510a55ee5c21e94175689ac531f6e")
+# Check membership independently of the number of hits in each study.
+selected <- function(name) {
+    d <- read.delim(file.path(folder, paste0(name,"-genes.tsv")))
+    d$gene[d$call != "Other"]
+}
+a <- selected("VDX")
+b <- selected("TRANSBIG")
+count <- function(hits) vapply(sets, function(s) length(intersect(s,hits)), integer(1))
+comparison <- data.frame(name=names(sets), any_hits=count(union(a,b)), shared_hits=count(intersect(a,b)))
+write.table(comparison,file.path(folder,"cohort-overlaps.tsv"),sep="\t",quote=FALSE,row.names=FALSE)

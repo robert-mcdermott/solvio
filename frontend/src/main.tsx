@@ -5,7 +5,7 @@ import { composerOrigin, evidenceLink, type GrantChoice, type PaperChoice } from
 import { conversationRoute, noLookup, resumeMode } from './conversationRoute'
 import { inventoryRoute } from './inventoryRouting'
 import { requestsPathways } from './expressionIntent'
-import { investigationOrigins, reportRequest } from './investigationPlan'
+import { expressionCohorts, expressionComparisonRequest, investigationOrigins, reportRequest } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
 import { walkingFile, type Dataset } from './dataset'
 import { longitudinalRequest } from './longitudinal'
@@ -488,6 +488,8 @@ function App() {
     results: string[]
     revision: number
   }>()
+  const cohortChoices = useMemo(() => expressionCohorts(reportChoices), [reportChoices])
+  const compareCohorts = expressionComparisonRequest(text) && cohortChoices.length >= 2
   const wantsReport =
     !busy &&
     !pending &&
@@ -496,7 +498,9 @@ function App() {
     (!file || (file.chart && reportChoices.some((r) => r.turn.id === resultId))) &&
     skipDataset !== text &&
     (reportChoices.length || investigations.length)
-      ? reportRequest(text)
+      ? compareCohorts
+        ? { figures: true, evidence: false, latest: false }
+        : reportRequest(text)
       : undefined
   const [resultList, setResultList] = useState<{
     query: string
@@ -532,6 +536,7 @@ function App() {
       ? recallSource(turns, project?.id, text, resultId)
       : undefined
   const intent =
+    !wantsReport &&
     !autoQuestion &&
     !recall &&
     !memory &&
@@ -1705,7 +1710,9 @@ function App() {
     if (!batch && wantsReport) {
       previewReport(
         text,
-        reportChoices.slice(wantsReport.latest ? -1 : -4).map((r) => r.turn.id),
+        (compareCohorts ? cohortChoices : reportChoices)
+          .slice(wantsReport.latest ? -1 : -4)
+          .map((r) => r.turn.id),
         wantsReport.figures,
         wantsReport.evidence,
       )
@@ -2209,7 +2216,9 @@ function App() {
             : undefined
         }
         localAction={
-          (wantsReport ? 'Preview report from saved results' : undefined) ??
+          (wantsReport
+            ? compareCohorts ? 'Compare saved cohorts' : 'Preview report from saved results'
+            : undefined) ??
           pipelineHint ??
           (recall
             ? 'choices' in recall
@@ -3209,6 +3218,20 @@ function App() {
                         focus()
                       }}
                     />,
+                    cohortChoices.length >= 2 && cohortChoices.at(-1)?.turn.id === t.id &&
+                      !busy && !pending && !file && !text.trim() && !reportDraft && (
+                        <button
+                          key={'compare-' + t.id}
+                          className="subtle"
+                          onClick={() => previewReport(
+                            'Compare pathways and gene effects across my saved expression results',
+                            cohortChoices.slice(-4).map(r => r.turn.id),
+                            true,
+                          )}
+                        >
+                          Compare {cohortChoices.length > 4 ? 'latest 4 of ' : ''}{cohortChoices.length} expression cohorts
+                        </button>
+                      ),
                     reportDraft?.after === t.id && (
                       <Suspense key={reportDraft.revision} fallback={<p role="status">Preparing report…</p>}>
                         <InvestigationReport

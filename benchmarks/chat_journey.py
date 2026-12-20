@@ -2844,3 +2844,90 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
     if live:
         research = report["replay"]["snapshot"]["rounds"][0]
         print(len(research["sources"]), research["answer"][:1200])
+
+    submitted = len(posts)
+    originals = page.get_by_label("Original expression tables")
+    originals.set_input_files(folder / "VDX-reference.tsv")
+    page.get_by_text("File fingerprint does not match", exact=False).wait_for()
+    assert not button("HTML with full comparison").count()
+    originals.set_input_files([folder / "TRANSBIG.tsv", folder / "VDX.tsv"])
+    panel = page.get_by_role("region", name="Compare full expression tables")
+    panel.get_by_text("1 of 2792 pathways", exact=False).wait_for()
+    assert "202 in the same direction and 0 in mixed directions" in panel.inner_text()
+    panel.get_by_label("Filter comparison").fill("keratinization")
+    assert "5/82" in panel.locator("tbody").inner_text()
+    panel.get_by_role("button", name="View ", exact=False).click()
+    panel.get_by_text("Genes passing both cutoffs", exact=False).wait_for()
+    assert "log₂ fold change" in panel.locator("caption").inner_text()
+    button("Back to pathways").click()
+    assert "5/82" in panel.locator("tbody").inner_text()
+    paths = download(page, "Pathways by cohort CSV")
+    panel.get_by_label("Comparison rows").select_option("shared")
+    panel.get_by_text("1–8 of 202", exact=True).wait_for()
+    genes = download(page, "Genes by cohort CSV")
+    svg = download(page, "Gene effects SVG")
+    assert 'width="175mm"' in svg and "202 shared hits" in svg
+    full = download(page, "HTML with full comparison")
+    assert report["replay"]["sha256"] in full and "Full expression comparison" in full
+    assert "Full expression comparison" not in html and "PMID " in full
+    assert 'aria-label="Gene effects across cohorts"' in full
+    assert "VDX.tsv" not in full and "TRANSBIG.tsv" not in full
+    check_expression_exports(folder, paths, genes)
+    button("Clear local comparison").click()
+    assert not button("Genes by cohort CSV").count()
+    page.get_by_role("dialog").get_by_title("Close", exact=True).click()
+    box.fill("Compare pathways across my saved expression results")
+    page.get_by_title("Compare saved cohorts").wait_for()
+    box.press("Enter")
+    page.get_by_role("region", name="Report preview").get_by_label(
+        "Original expression tables"
+    ).wait_for()
+    originals.set_input_files(folder / "VDX.tsv")
+    panel.get_by_text("VDX.tsv verified", exact=False).wait_for()
+    originals.set_input_files(folder / "TRANSBIG.tsv")
+    panel.get_by_text("1 of 2792 pathways", exact=False).wait_for()
+    pure = download(page, "HTML with full comparison")
+    assert "Full expression comparison" in pure and "PMID " not in pure
+    assert "1 of 2792 pathways" in pure
+    if output := os.environ.get("SOLVIO_TEST_COHORT_EXPORTS"):
+        # Save all exports from the same report so the cohort labels agree.
+        (Path(output) / "expression-comparison.html").write_text(pure)
+        for filename, label in [
+            ("cohort-pathways.csv", "Pathways by cohort CSV"),
+            ("cohort-genes.csv", "Genes by cohort CSV"),
+            ("cohort-effects.svg", "Gene effects SVG"),
+        ]:
+            (Path(output) / filename).write_text(download(page, label))
+    button("Close preview").click()
+    button("Compare 2 expression cohorts").click()
+    originals.wait_for()
+    assert len(posts) == submitted
+
+
+def check_expression_exports(folder, paths, genes):
+    by_set = {r["Pathway"]: r for r in csv.DictReader(paths.splitlines())}
+    by_gene = {r["Gene"]: r for r in csv.DictReader(genes.splitlines())}
+    assert len(by_set) == 2841 and len(by_gene) == 12685
+    for label, name in [("A1 ", "VDX"), ("A2 ", "TRANSBIG")]:
+        with (folder / f"{name}-reference.tsv").open() as f:
+            for row in csv.DictReader(f, delimiter="\t"):
+                item = by_set[row["name"]]
+                assert item[label + "Mapped size"] == row["size"]
+                assert item[label + "Overlap"] == row["overlap"]
+                for col, key in [("Upper tail p", "p"), ("BH adjusted p", "q")]:
+                    assert float(item[label + col]) == pytest.approx(
+                        float(row[key]), rel=1e-7, abs=0
+                    )
+        with (folder / f"{name}-genes.tsv").open() as f:
+            for row in csv.DictReader(f, delimiter="\t"):
+                item = by_gene[row["gene"]]
+                assert item[label + "Call"] == row["call"]
+                for col, key in [("log2 FC", "logFC"), ("Adjusted p", "adjusted")]:
+                    assert float(item[label + col]) == pytest.approx(
+                        float(row[key]), rel=1e-7, abs=0
+                    )
+    with (folder / "cohort-overlaps.tsv").open() as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            item = by_set[row["name"]]
+            assert item["Hits in any"] == row["any_hits"]
+            assert item["Hits in all"] == row["shared_hits"]

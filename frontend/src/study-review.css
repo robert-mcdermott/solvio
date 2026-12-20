@@ -661,3 +661,74 @@ dialog:has(.synthesis-tools) .dialog-body header {
 .chat-report .investigation-tools > div:last-child {
   flex-wrap: wrap;
 }
+
+.expression-comparison {
+  min-width: 0;
+  padding: 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+dialog:has(.expression-comparison) .dialog-body {
+  max-height: none;
+}
+dialog:has(.expression-comparison) .synthesis-preview {
+  max-height: 58dvh;
+}
+.expression-comparison p {
+  margin: 6px 0 10px;
+}
+.expression-comparison input,
+.expression-comparison select {
+  max-width: 100%;
+  color: inherit;
+  background: var(--page);
+  border: 1px solid var(--line);
+  padding: 7px;
+  border-radius: 6px;
+}
+.expression-comparison .study-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.expression-comparison .expression-scroll {
+  overflow: auto;
+  margin: 10px 0;
+  max-height: 38dvh;
+}
+.expression-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.expression-scroll td, .expression-scroll th {
+  min-width: 9em;
+  border-top: 1px solid var(--line);
+  padding: 6px;
+}
+.expression-scroll caption, .expression-scroll small {
+  text-align: left;
+  color: var(--muted);
+}
+.expression-scroll small {
+  display: block;
+  font-weight: 400;
+}
+.expression-scroll strong {
+  color: var(--strong-accent);
+}
+.expression-comparison .investigation-plot figure {
+  margin: 14px 0;
+  color: inherit;
+}
+.expression-scroll .link {
+  display: block;
+  color: var(--strong-accent);
+  margin-top: 3px;
+}

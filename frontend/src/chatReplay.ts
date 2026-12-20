@@ -174,23 +174,33 @@ export async function addPathways(result: Recalculated, digest?: string) {
   if (digest && digest !== library.sha256)
     throw Error('The installed pathway library changed. Start a new analysis to use this version.')
   const { report, filters, selected } = result
-  const { summary } = expressionPathways(report, filters, library, sets)
-  result.figure = volcanoData(report, filters, report.genes[selected], summary)
+  const pathways = expressionPathways(report, filters, library, sets)
+  result.figure = volcanoData(report, filters, report.genes[selected], pathways.summary)
+  return pathways
 }
 
 export async function reproduce(table: Dataset, saved: Snapshot): Promise<Recalculated> {
+  return (await replayCalculation(table, saved)).rebuilt
+}
+
+export async function replayCalculation(
+  table: Dataset,
+  saved: Pick<Snapshot, 'run' | 'figure' | 'chart' | 'text'>,
+) {
   const run = saved.run
   if (!run || run.version !== 'solvio.chat-run.v1' || table.sha256 !== run.input)
     throw Error('Check the run version and original file.')
   const rebuilt = recalculate(table, run.settings, !!saved.figure)
-  if (saved.figure?.kind === 'volcano' && saved.figure.pathways)
-    await addPathways(rebuilt, saved.figure.pathways.library.sha256)
+  const pathways =
+    saved.figure?.kind === 'volcano' && saved.figure.pathways
+      ? await addPathways(rebuilt, saved.figure.pathways.library.sha256)
+      : undefined
   const check = await makeRecord({
     input: table.sha256,
     settings: run.settings,
     report: rebuilt.report,
   })
-  const values = (s: Snapshot, figure?: ChatFigure) =>
+  const values = (s: Pick<Snapshot, 'chart' | 'text'>, figure?: ChatFigure) =>
     canonical({ chart: s.chart, text: s.text, figure }, true)
   if (
     check.output !== run.output ||
@@ -199,7 +209,7 @@ export async function reproduce(table: Dataset, saved: Snapshot): Promise<Recalc
     throw Error(
       'The calculation differs from the saved result. Check the settings and Solvio version. The original is unchanged.',
     )
-  return rebuilt
+  return { rebuilt, pathways }
 }
 
 export function changes(before: Settings, after: Settings) {
