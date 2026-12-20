@@ -1,3 +1,4 @@
+import { proteinInterpretation } from './proteomics'
 import { FindingInvestigation, type FindingAction } from './FindingInvestigation'
 import { plotKind, plotNames } from './chartRecall'
 import { RunReplay, SettingsPreview, type OpenRun } from './RunReplay'
@@ -219,6 +220,9 @@ export function ResultCard({
             <div aria-live="polite">
               <strong>{point.label}</strong>
               <p>{point.detail}</p>
+              {figure?.kind === 'proteomics' && (
+                <p>{proteinInterpretation(figure.proteins[index])}</p>
+              )}
             </div>
             {ask && (
               <button type="button" className="subtle" onClick={() => ask(point)}>

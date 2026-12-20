@@ -44,7 +44,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] Verify [paired mean change on public ChickWeight measurements](chat-analysis.md#paired-measurements) through chat against R with shared bootstrap draws. Show missing visits before approval and preserve the breakdown for follow-up, SVG and reports.
 - [x] Review [numbered sample sets and missing intensities](research.md#compare-protein-abundance) before testing. Check the public protein matrix through chat against R, including sample QC, exclusions, effects, adjusted p-values and reloading the saved MA plot.
 - [x] Propose reference and comparison sets from directed protein requests in chat. Require review, clear confirmation on edits and leave ambiguous or incomplete groups for manual assignment. Chromium verified the public comparison from named groups through a saved plot.
-- [ ] Next, support direct follow-up questions about individual proteins in a saved MA plot. Show the saved estimates and uncertainty in chat, and explain when an identifier is absent from the retained results.
+- [x] Answer directed protein significance and adjusted p-value questions from the saved MA plot. Chromium checked two tested IDs and an excluded ID after reloading the public result, without model calls.
+- [ ] Next, make project workflows easier to reproduce from chat. Review the inputs and steps of a saved workflow before reuse and make differences between runs clear.
 - [x] Build the menu from enabled research sources and supported table methods. Validate the model’s selection, recheck policy, and exclude general web access, arbitrary code and job launches.
 - [x] Ask for missing information, explain the input requirements and hand off to the analysis in chat. Reject invalid steps before calculation and support manual recovery.
 - [x] Route focused searches and adaptive investigations through search review before any public lookup. Display proposals separately from results.

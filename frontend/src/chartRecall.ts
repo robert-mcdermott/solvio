@@ -146,14 +146,25 @@ export function recallSource(
     .match(
       /^(?:(?:can|could|would) you )?(?:please )?(?:show|find|locate|highlight|select)(?: me)? ([a-z0-9][a-z0-9_.-]{0,79}) (?:on|in) (?:the |my |this |that )?(volcano|ma|protein abundance|manhattan|q[-– ]?q) plot(?: again)?[.!?]?$/i,
     )
-  const marker = target?.[1]
+  // Restrict local answers to saved numerical comparisons. Biological
+  // interpretation, new thresholds and requests for papers still go to chat.
+  const lookup = question
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[.!?]$/, '')
+    .match(
+      /^(?:(?:was|is) protein ([a-z0-9][a-z0-9_.-]{0,119}) (?:statistically )?(?:significant|higher|lower|differentially abundant)|(?:what (?:is|was) (?:the )?|show (?:me )?(?:the )?)(?:result|results|log2 difference|log₂ difference|effect size|(?:adjusted |bh adjusted |welch )?p[ -]?value) for protein ([a-z0-9][a-z0-9_.-]{0,119}))(?: in (?:the |my )?(?:saved )?(?:analysis|results|ma plot))?$/i,
+    )
+  const marker = target?.[1] ?? lookup?.[1] ?? lookup?.[2]
   const kind = target
     ? target[2].toLowerCase() === 'volcano'
       ? 'volcano'
       : /^(manhattan|q)/i.test(target[2])
         ? 'association'
         : 'proteomics'
-    : plotRequest(question)
+    : lookup
+      ? 'proteomics'
+      : plotRequest(question)
   if (!kind) return
   const last = turns.at(-1)
   if (!selected && last?.status !== 'complete') return
@@ -194,12 +205,16 @@ export function recallSource(
           : fig.kind === 'association'
             ? fig.variants
             : fig.proteins
-      const index = items.findIndex((g) => g.name.toLowerCase() === marker.toLowerCase())
+      const found = items.flatMap((g, i) =>
+        g.name.toLowerCase() === marker.toLowerCase() ? [i] : [],
+      )
+      const index = found.length === 1 ? found[0] : items.findIndex((g) => g.name === marker)
       return index < 0 ? [] : [{ ...m, index }]
     })
     const focused = hits.find((m) => m.turn.id === active)
     if (focused) return focused
-    if (!current && hits.length === 1) return hits[0]
+    if (lookup && current) return { choices: [current.turn.id], query: marker }
+    if (!current && hits.length === 1 && (!lookup || matches.length === 1)) return hits[0]
     return { choices: matches.map((m) => m.turn.id), query: marker }
   }
   if (!current && matches.length > 1) return { choices: matches.map((m) => m.turn.id), query: '' }

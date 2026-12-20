@@ -1,3 +1,4 @@
+import { searchResults } from "../src/resultSearch.ts"
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawnSync } from 'node:child_process'
@@ -5,6 +6,7 @@ import { parseTable } from '../src/dataset.ts'
 import {
   compareProteins,
   proteinPlan,
+  proteinInterpretation,
   intensityColumns, intensityCoverage, samplePrefixes,
   proteinExample,
   proteinFigure,
@@ -12,7 +14,7 @@ import {
   sampleCSV,
 } from '../src/proteomics.ts'
 import { chatSkill } from '../src/skillCatalog.ts'
-import { plotRequest, recallSource } from '../src/chartRecall.ts'
+import { plotRequest, recallSource, savedResults } from '../src/chartRecall.ts'
 import { fitsChat, selectedValue } from '../src/chatFigures.ts'
 
 const table = parseTable(proteinExample, ',')
@@ -162,4 +164,25 @@ test('chat proposes direction from named sets independently of column order', ()
     const extra = intensityColumns(parseTable('ID,' + name + '\np,' + value, ','))[1]
     assert.equal(proteinPlan('Compare protein abundance in Drug vs Control', [...columns, extra], 0).groups, undefined)
   }
+})
+
+test('saved protein questions use exact identifiers and never infer absence from a plot', () => {
+  const figure = proteinFigure(report, 0)
+  const make = id => ({id, status:'complete', plan:{savedAnalysis:true},
+    attachment:{figure, chart:{title:'Protein abundance'}}})
+  const a = make('first'), b = make('second')
+  const name = figure.proteins[2].name
+  const q = 'Was protein ' + name + ' statistically significant?'
+  assert.equal(recallSource([a], undefined, q).index, 2)
+  assert.equal(recallSource([a], 'lab', q), undefined)
+  assert.equal(recallSource([a], undefined, q + ' Explain the mechanism.'), undefined)
+  assert.equal(recallSource([a], undefined, q.replace('?', ' at 1%?')), undefined)
+  assert.equal(recallSource([a,b], undefined, q, 'first').turn.id, 'first')
+  const missing = recallSource([a,b], undefined, 'Show results for protein PG-0')
+  assert.deepEqual(missing.choices, ['second'])
+  const entries = savedResults([a,b])
+  assert.deepEqual(searchResults(entries, missing.query, missing.choices, true), [])
+  assert.equal(searchResults(entries, name, missing.choices, true)[0].point.index, 2)
+  assert.match(proteinInterpretation({effect: -1,adjusted: 0.05}), /lower in B than A.*met the BH/)
+  assert.match(proteinInterpretation({effect: 0,adjusted: 1}), /did not meet.*does not establish equivalence/)
 })

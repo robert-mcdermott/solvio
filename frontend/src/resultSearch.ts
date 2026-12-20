@@ -83,7 +83,7 @@ function pointLabels({ figure: f, chart }: Snapshot) {
     case 'bootstrap':
       return intervalLabels(f)
     case 'coverage':
-      return coveragePoints(f).map(p => p.label)
+      return coveragePoints(f).map((p) => p.label)
     case 'grouped':
       return f.groups.map((g) => g.value ?? 'Missing label')
     case 'followup':
@@ -93,7 +93,12 @@ function pointLabels({ figure: f, chart }: Snapshot) {
   }
 }
 
-export function searchResults(entries: SavedResult[], query: string, choices?: string[]) {
+export function searchResults(
+  entries: SavedResult[],
+  query: string,
+  choices?: string[],
+  exactProtein = false,
+) {
   const q = query.trim().toLowerCase()
   const numbers = new Map(entries.map(({ turn }, i) => [turn.id, i + 1]))
   return entries
@@ -123,6 +128,20 @@ export function searchResults(entries: SavedResult[], query: string, choices?: s
         : []
       if (!hits.length && !heading.includes(q)) return []
       const exact = hits.filter((h) => h.exact)
+      if (exactProtein) {
+        const hit = exact.length === 1 ? exact[0] : exact.find((h) => h.label === query)
+        if (!hit || source.figure?.kind !== 'proteomics') return []
+        return [
+          {
+            entry,
+            description,
+            number,
+            parent,
+            point: selectedValue(source.chart, source.figure, hit.index),
+            count: 1,
+          },
+        ]
+      }
       const match = exact.length === 1 ? exact[0] : hits.length === 1 ? hits[0] : undefined
       const point = match ? selectedValue(source.chart, source.figure, match.index) : undefined
       return [{ entry, description, number, parent, point, count: hits.length }]

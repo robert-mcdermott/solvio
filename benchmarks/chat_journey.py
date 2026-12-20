@@ -2251,3 +2251,22 @@ def test_public_protein_comparison_against_r(chat):
     page.reload()
     plot.wait_for()
     assert len(posts) == 1 and "LFQ.intensity" not in json.dumps(posts[0]["attachment"])
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    for question, key, conclusion in [
+        ("Was protein 15 significant?", "15", "met the BH"),
+        ("What was the adjusted p-value for protein 20?", "20", "did not meet the BH"),
+    ]:
+        box.fill(question)
+        page.get_by_title(f"Show protein abundance plot · {key}", exact=True).wait_for()
+        box.press("Enter")
+        choice = page.locator(".chart-choice")
+        choice.get_by_text(key, exact=True).wait_for()
+        detail = choice.inner_text()
+        assert "higher in B than A" in detail and conclusion in detail
+        assert format(float(results[key]["BH adjusted p"]), ".5g") in detail
+    box.fill("Was protein 1 significant?")
+    page.get_by_title("Choose a saved result", exact=True).wait_for()
+    box.press("Enter")
+    page.get_by_text("No unique match for", exact=False).wait_for()
+    assert not page.locator(".result-item").count()
+    assert len(posts) == 1

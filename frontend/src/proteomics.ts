@@ -291,6 +291,26 @@ export function proteinFigure(r: ProteinReport, index: number): ProteinFigure {
     proteins,
   }
 }
+export function proteinInterpretation(p: Protein) {
+  const direction =
+    p.effect === 0
+      ? 'equal in both groups'
+      : p.effect > 0
+        ? 'higher in B than A'
+        : 'lower in B than A'
+  const evidence =
+    p.adjusted <= 0.05
+      ? 'The difference met the BH adjusted p ≤ 0.05 threshold.'
+      : 'The difference did not meet the BH adjusted p ≤ 0.05 threshold. This does not establish equivalence.'
+  return (
+    'Mean log₂ intensity was ' +
+    direction +
+    '. ' +
+    evidence +
+    ' Missing measurements can bias this comparison.'
+  )
+}
+
 export function proteinDetail(r: Protein) {
   const fmt = (n: number) => String(+n.toPrecision(5))
   return (

@@ -26,7 +26,17 @@ export function ResultList({
 }) {
   const [query, setQuery] = useState(initial)
   const choosing = !!choices
-  const results = useMemo(() => searchResults(entries, query, choices), [entries, query, choices])
+  const proteinLookup =
+    !!choices &&
+    !!initial &&
+    query === initial &&
+    entries
+      .filter(({ turn }) => choices.includes(turn.id))
+      .every(({ kind }) => kind === 'proteomics')
+  const results = useMemo(
+    () => searchResults(entries, query, choices, proteinLookup),
+    [entries, query, choices, proteinLookup],
+  )
   return (
     <section
       className="thread-results line-length"
@@ -64,14 +74,22 @@ export function ResultList({
         </button>
       </div>
       <div className="results-items">
-        {choosing && (
+        {choosing && !!results.length && (
           <p>
             {switching
               ? 'Choose a chart to replace the current result in your draft.'
               : 'Choose which saved result to show.'}
           </p>
         )}
-        {!results.length && (
+        {!results.length && proteinLookup && (
+          <p role="status">
+            No unique match for <strong>{query}</strong> in the saved protein labels. Check the
+            exact ID and capitalization. Excluded rows and tests omitted from a saved plot cannot be
+            checked here. Use the original results CSV to check all rows. This does not show that
+            the protein was absent.
+          </p>
+        )}
+        {!results.length && !proteinLookup && (
           <p>
             No matches in these saved results. A summary only includes the displayed values. Try a
             chart title or a shorter label.
