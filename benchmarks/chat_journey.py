@@ -1939,7 +1939,7 @@ def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat, paired):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("reuse", [False, True, "coverage"])
+@pytest.mark.parametrize("reuse", [False, True, "coverage", "saved-coverage"])
 def test_direct_workflow_from_chat_to_project(chat, reuse):
     page, posts = chat
     saves = []
@@ -2070,6 +2070,41 @@ def test_direct_workflow_from_chat_to_project(chat, reuse):
         assert "total_cholesterol" in steps.inner_text() and "4 of 6 observed" in steps.inner_text()
         review.get_by_role("row", name="Complete pairs 6 4", exact=True).wait_for()
         review.get_by_text("Different files.", exact=False).wait_for()
+        if reuse == "saved-coverage":
+            assert len(posts) == 1
+            review.get_by_role("button", name="Save chart to chat", exact=True).click()
+            review.wait_for(state="hidden")
+            page.get_by_label("Inspect coverage").wait_for()
+            assert len(posts) == 2 and len(saves) == 2 and not calls
+            assert posts[-1]["project"] and not posts[-1].get("pipeline")
+            attachment = posts[-1]["attachment"]
+            assert attachment["figure"]["kind"] == "coverage" and "run" not in attachment
+            assert [v["version"] for v in attachment["figure"]["series"]] == ["v1", "v2"]
+            serialized = json.dumps(attachment)
+            assert "From saved workflow estimates" in attachment["text"]
+            for private in [
+                "cohort.csv",
+                "replication.csv",
+                "Pearson",
+                "Lipid review",
+                saves[0]["snapshot"]["input"],
+            ]:
+                assert private not in serialized
+            page.reload()
+            page.get_by_label("Inspect coverage").select_option("5")
+            page.locator(".chart-choice").get_by_text(
+                "4/6 observed · 2 missing", exact=False
+            ).wait_for()
+            box.fill("Prepare a report with methods and figures from my analyses.")
+            page.get_by_title("Preview report from saved results").wait_for()
+            box.press("Enter")
+            page.get_by_role("region", name="Report preview").locator(
+                ".sr-paper svg"
+            ).first.wait_for()
+            html = download(page, "HTML")
+            assert "4/6 observed · 2 missing" in html and "Coverage is descriptive" in html
+            assert len(posts) == 2 and len(saves) == 2 and not calls
+            return
         exported = download(page, "Comparison JSON")
         assert "replication.csv" not in exported and "Cohort pilot" not in exported
         comparison = json.loads(exported)

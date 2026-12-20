@@ -3259,23 +3259,35 @@ function App() {
                       />
                     )}
                     {workflowName !== undefined && (
-                      <ChatWorkflow
-                        key={project?.id}
-                        name={workflowName.name}
-                        compare={workflowName.compare}
-                        project={project}
-                        projects={ws.projects}
-                        startProject={(id) => {
-                          openProject(id)
-                          setWorkflowName(workflowName)
-                        }}
-                        close={() => setWorkflowName(undefined)}
-                        open={(file, projectWorkflow) => {
-                          setWorkflowName(undefined)
-                          setDataset({ file, projectWorkflow, initial: '', sample: false })
-                          setText('')
-                        }}
-                      />
+                      <ResultBridge.Provider
+                        value={
+                          project && ws.name && planReady && !file && !revising
+                            ? async (result) => {
+                                const serial = generation.current
+                                await persistResult(result, result.chart.title, '')
+                                if (serial === generation.current) setWorkflowName(undefined)
+                              }
+                            : null
+                        }
+                      >
+                        <ChatWorkflow
+                          key={project?.id}
+                          name={workflowName.name}
+                          compare={workflowName.compare}
+                          project={project}
+                          projects={ws.projects}
+                          startProject={(id) => {
+                            openProject(id)
+                            setWorkflowName(workflowName)
+                          }}
+                          close={() => setWorkflowName(undefined)}
+                          open={(file, projectWorkflow) => {
+                            setWorkflowName(undefined)
+                            setDataset({ file, projectWorkflow, initial: '', sample: false })
+                            setText('')
+                          }}
+                        />
+                      </ResultBridge.Provider>
                     )}
                     {planning && target && ws.searchPolicy && (
                       <ChatPlanner

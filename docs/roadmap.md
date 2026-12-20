@@ -47,7 +47,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 - [x] Answer directed protein significance and adjusted p-value questions from the saved MA plot. Chromium checked two tested IDs and an excluded ID after reloading the public result, without model calls.
 - [x] Inspect [saved steps and compare workflow versions](chat-analysis.md#reuse-a-workflow-across-tables) directly in project chat. Chromium verified the mapped headers, prior and current complete pairs, file differences and approval before replay.
 - [x] Export [workflow comparisons](chat-analysis.md#reuse-a-workflow-across-tables) as CSV and JSON with mapped inputs, units, estimates, missingness and fingerprints. Chromium checked both downloads against saved project versions.
-- [ ] Next, let researchers bring a comparison of saved workflow coverage into the current project chat for follow-up and reporting without repeating the calculation.
+- [x] Bring [coverage across saved versions](chat-analysis.md#reuse-a-workflow-across-tables) into project chat without repeating the calculation. Inspect a step after reload and include the comparison in an HTML report.
+- [ ] Next, exercise the complete analysis and revision flow on a fresh installation with an independent researcher and record where the chat interaction still needs guidance.
 - [x] Build the menu from enabled research sources and supported table methods. Validate the model’s selection, recheck policy, and exclude general web access, arbitrary code and job launches.
 - [x] Ask for missing information, explain the input requirements and hand off to the analysis in chat. Reject invalid steps before calculation and support manual recovery.
 - [x] Route focused searches and adaptive investigations through search review before any public lookup. Display proposals separately from results.

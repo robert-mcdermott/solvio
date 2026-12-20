@@ -63,13 +63,14 @@ export function coveragePoints(f: CoverageFigure) {
   )
 }
 
-export function coverageSummary(f: CoverageFigure) {
+export function coverageSummary(f: CoverageFigure, savedVersions = false) {
   const points = coveragePoints(f)
   return snapshot(
     'Workflow coverage',
     'Observed rows (%)',
     points,
     [
+      ...(savedVersions ? ['From saved workflow estimates. Verify each version by replaying its original file.'] : []),
       'Descriptive coverage only. Files may overlap. Do not pool denominators or infer causes of missingness.',
       'Scatter uses complete pairs. Grouped and follow-up steps count observed primary measurements regardless of label or follow-up availability.',
       f.missing === 'blank'

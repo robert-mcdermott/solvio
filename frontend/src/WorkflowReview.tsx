@@ -1,5 +1,6 @@
 import { CoveragePlot } from './CoveragePlot'
-import { coverageFigure } from './workflowCoverage'
+import { BringToChat } from './ChatResult'
+import { coverageFigure, coverageSummary } from './workflowCoverage'
 import { expressionExample } from './expression'
 import { survivalExample, legacySurvivalExample } from './survival'
 import {
@@ -364,6 +365,15 @@ export function WorkflowReview({
     if (format === 'csv') download(name + '.csv', comparisonCSV(report), 'text/csv;charset=utf-8')
     else download(name + '.json', JSON.stringify(report, null, 2), 'application/json')
   }
+  const coverage =
+    inlineHistory &&
+    previous &&
+    previous.item.id === other?.id &&
+    previous.snapshot.schemaVersion === 'solvio.table-workflow.v1' &&
+    snapshot.schemaVersion === 'solvio.table-workflow.v1' &&
+    previous.snapshot.input !== snapshot.input
+      ? coverageFigure(previous.snapshot, snapshot, 'v' + previous.item.version, 'v' + item.version)
+      : undefined
   const history = (
     <div className="data-analysis workflow-review">
       <h3>Saved estimates</h3>
@@ -415,6 +425,14 @@ export function WorkflowReview({
           </>
         )}
       <WorkflowEstimates current={snapshot} currentLabel={'v' + item.version} previous={previous} />
+      {coverage && (
+        <BringToChat
+          key={previous?.item.id}
+          build={() => coverageSummary(coverage, true)}
+          plot={() => coverage}
+          note="Only the coverage comparison is copied to this chat. Saved estimates have not been recalculated."
+        />
+      )}
     </div>
   )
   if (!close) {
