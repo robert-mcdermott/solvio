@@ -1,6 +1,7 @@
 import json
 import uuid
 from functools import wraps
+from math import isclose
 
 from django.conf import settings
 from django.contrib.auth import login
@@ -201,6 +202,31 @@ class Attachment(BaseModel):
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
         f = self.figure
+        if f and f.kind == "survival" and self.run:
+            s = self.run.settings
+            if (
+                s.kind != "survival"
+                or (s.plan.competing.name if s.plan.competing else None) != f.competing
+            ):
+                raise ValueError("Survival settings differ from chart.")
+            if f.competing and (
+                s.time != f.initial
+                or f.endpoint != s.plan.endpoint
+                or f.unit != s.plan.unit
+                or f.origin != s.plan.origin
+            ):
+                raise ValueError("Competing event settings differ from chart.")
+        if f and f.kind == "survival" and f.competing:
+            expected = [(c.name, 100 * point[2]) for c in f.curves if (point := c.point(f.initial))]
+            if (
+                not self.chart
+                or len(self.chart.rows) != len(expected)
+                or any(
+                    row.label != label or not isclose(row.value, value, abs_tol=1e-9)
+                    for row, (label, value) in zip(self.chart.rows, expected, strict=True)
+                )
+            ):
+                raise ValueError("Cumulative incidence differs from the saved summary.")
         if f and f.kind == "regression":
             if (
                 not self.chart

@@ -60,7 +60,7 @@ export function exampleRevision(s: Settings) {
     case 'expression':
       return 'Set the log2 fold-change cutoff to ' + (s.filters.minimum === 2 ? 1 : 2)
     case 'survival':
-      return 'Show survival at ' + (s.time === 12 ? 6 : 12) + ' ' + s.plan.unit
+      return (s.plan.competing?'Show cumulative incidence at ':'Show survival at ') + (s.time === 12 ? 6 : 12) + ' ' + s.plan.unit
     case 'forest':
       return s.omitted.length ? 'Restore study row ' + s.omitted[0] : 'Exclude study row 2'
     case 'workflow':
@@ -158,11 +158,12 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
         'Recalculate adjusted p-values for the same family of tests. Keep the original contrast and display cutoffs.',
       )
   }
-  if (s.kind === 'survival' && /survival|follow[- ]up|hours?|days?|weeks?|months?|years?/.test(q)) {
+  if (s.kind === 'survival' && /survival|incidence|follow[- ]up|hours?|days?|weeks?|months?|years?/.test(q)) {
     const m = q.match(
-      /^(?:show|report|estimate|change|set|use|inspect)(?: the)?(?: survival| follow[- ]up(?: time)?| estimate)?(?: at| to)? (\d+(?:\.\d+)?)(?: (hours?|days?|weeks?|months?|years?))?$/,
+      /^(?:show|report|estimate|change|set|use|inspect)(?: the)?(?: survival| cumulative incidence| follow[- ]up(?: time)?| estimate)?(?: at| to)? (\d+(?:\.\d+)?)(?: (hours?|days?|weeks?|months?|years?))?$/,
     )
     if (m) {
+      if ((s.plan.competing && q.includes('survival')) || (!s.plan.competing && q.includes('incidence'))) return {error:'Check the saved endpoint and estimation method before changing the follow-up time.'}
       if (m[2] && m[2].replace(/s?$/, 's') !== s.plan.unit)
         return { error: 'Use the saved time unit of ' + s.plan.unit + '.' }
       const time = measurement(m[1])
@@ -170,7 +171,7 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
         return { error: 'Choose a valid follow-up time with at most 15 significant digits.' }
       return change(
         { ...s, time },
-        'Inspect Kaplan–Meier estimates at ' +
+        (s.plan.competing?'Inspect cumulative incidence at ':'Inspect Kaplan–Meier estimates at ') +
           m[1] +
           ' ' +
           s.plan.unit +

@@ -33,12 +33,13 @@ test('do not silently compare repeated subjects, missing IDs or competing events
   for (const csv of [
     'ID,group,extra\np1,a,1\np2,a,4\np1,b,3\np2,b,6',
     'patient_id,arm,age\n1,A,2\n2,B,3\n,A,4',
-    'id,time,status\na,1,0\nb,3,1\nc,5,2',
+    'id,time,status\na,1,0\nb,3,1\nc,5,2\nd,6,3',
     'duration,event\n1,0\n2,1',
   ]) {
     assert.equal(inspect(csv).options.length, 0)
     assert.ok(inspect(csv).warnings.length)
   }
+  assert.equal(inspect('id,time,status\na,1,0\nb,3,1\nc,5,2').options[0].title, 'Review competing events')
   for (const col of ['Person_ID', 'patientID', 'record number', 'email', 'participant', 'MRN'])
     assert.ok(privateColumn(col))
 })

@@ -627,6 +627,7 @@ function Conversation({
       linkEvidence?.(goal)
       setQuestion(text)
     }
+    if (intro && guide && wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (intro && guide && regressionForTable(text, common)) return reviewRegression(text)
     const choices = intro && guide && studyColumns(common, text)
     if (choices) return reviewStudy({ question: text, choices })

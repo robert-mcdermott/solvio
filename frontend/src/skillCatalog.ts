@@ -51,7 +51,7 @@ export const skills = {
     version: 2,
     title: 'Kaplan–Meier survival',
     description:
-      'Plot right-censored follow-up, compare cohorts with a log-rank test or fit a Cox model.',
+      'Estimate survival or competing-risk incidence, compare cohorts or fit a Cox model.',
     output: 'Curves, risk tables, hazard ratios and proportional hazards checks',
     reason: 'This question calls for a time-to-event analysis with right censoring.',
   },
@@ -151,10 +151,10 @@ export function matchSkill(q: string): Skill | undefined {
     matches.push('proteomics')
   if (wantsExpression(q)) matches.push('differential_expression')
   if (
-    /\b(kaplan[\s–—-]*meier|km curves?|survival (?:analysis|curves?|by|across|plots?|probabilities)|(?:plot|estimate|graph) (?:overall |progression[- ]free )?survival|log[ -]?rank|cox (?:regression|model|proportional hazards))\b/.test(
+    /\b(competing[ -](?:risks?|events?)|cumulative incidence|aalen[ –-]johansen|time[ -]to[ -](?:event|relapse|death|progression|recurrence)|hazard ratios?|proportional hazards?|kaplan[\s–—-]*meier|km curves?|survival (?:analysis|curves?|by|across|plots?|probabilities)|(?:plot|estimate|graph) (?:overall |progression[- ]free )?survival|log[ -]?rank|cox (?:regression|model|proportional hazards))\b/.test(
       q,
     ) &&
-    !/\b(?:competing risks?|recurrent events?|interval[- ]censored|delayed entry)\b/.test(q)
+    !/\b(?:recurrent events?|interval[- ]censored|delayed entry)\b/.test(q)
   )
     matches.push('kaplan_meier')
   if (/\bforest[ -]?plots?\b/.test(q)) matches.push('forest_plot')

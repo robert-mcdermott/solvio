@@ -3,7 +3,13 @@ import type { Curve, SurvivalPlan, SurvivalReport } from './survival'
 import { measurement } from './descriptive.ts'
 import { csvCell } from './csv.ts'
 
-export type Comparison = { logRank: boolean; cox: boolean; reference: string; covariates: number[] }
+export type Comparison = {
+  logRank: boolean
+  cox: boolean
+  reference: string
+  covariates: number[]
+  kmCheck?: boolean
+}
 export const coefficientLimit = 6
 
 // Upper incomplete gamma ratio Q(df/2, x/2) for small integer degrees of freedom.
@@ -181,7 +187,7 @@ function accumulate(dest: ReturnType<typeof moments>, x: number[], weight: numbe
 
 // Sweep backwards by time. All members of a tie enter the risk set together.
 // Only the event subset is fractionally removed in each Efron denominator.
-function evaluate(rows: Row[], beta: number[], diagnose = false) {
+function evaluate(rows: Row[], beta: number[], diagnose = false, clock?: Map<number, number>) {
   const p = beta.length,
     score = zeros(p),
     info = matrix(p),
@@ -193,7 +199,7 @@ function evaluate(rows: Row[], beta: number[], diagnose = false) {
   const end = rows[0].time
   for (let i = 0; i < rows.length;) {
     const time = rows[i].time,
-      g = time / end
+      g = clock?.get(time) ?? time / end
     const deaths = moments(p)
     let d = 0
     while (i < rows.length && rows[i].time === time) {
@@ -260,6 +266,22 @@ function diagnostics(fit: ReturnType<typeof evaluate>, solve: (rhs: number[]) =>
     }
   }
   return { global, individual }
+}
+
+// Left-continuous pooled KM transform used by the default cox.zph score check.
+// Each tied set uses the survival just before its events and censorings.
+function failureClock(rows: Row[]) {
+  const clock = new Map<number, number>()
+  let remaining = 1
+  for (let i = rows.length - 1; i >= 0;) {
+    const time = rows[i].time,
+      risk = i + 1
+    clock.set(time, 1 - remaining)
+    let events = 0
+    while (i >= 0 && rows[i].time === time) if (rows[i--].event) events++
+    remaining *= 1 - events / risk
+  }
+  return clock
 }
 
 function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: Comparison) {
@@ -334,6 +356,9 @@ function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: Comparis
       return {
         coefficients,
         ph: ph.global,
+        ...(spec.kmCheck
+          ? { km: diagnostics(evaluate(rows, beta, true, failureClock(rows)), solve) }
+          : {}),
         likelihoodRatio: test(Math.max(0, 2 * (final.loglik - initial)), p),
       }
     }
@@ -376,6 +401,28 @@ export function comparisons(t: Dataset, plan: SurvivalPlan, curves: Curve[], set
 }
 
 export type CoxFit = ReturnType<typeof cox>
+export function phInterpretation(fit: CoxFit) {
+  const flagged = (v: typeof fit.ph) => v !== null && v.p < 0.05
+  const terms = fit.coefficients.filter(
+    (c, i) => flagged(c.ph) || flagged(fit.km?.individual[i] ?? null),
+  )
+  const global = flagged(fit.ph) || flagged(fit.km?.global ?? null)
+  const unavailable = !fit.ph || (fit.km && !fit.km.global)
+  const scope = fit.km ? 'elapsed time and pooled Kaplan–Meier time' : 'elapsed time'
+  return (
+    'PH score checks using ' +
+    scope +
+    ' (exploratory, unadjusted). ' +
+    (global || terms.length
+      ? 'Time dependence flagged at p < 0.05 for ' +
+        [...(global ? ['the overall model'] : []), ...terms.map((c) => c.name)].join(', ') +
+        '. A constant hazard ratio may obscure change. Review the curves and consider time-varying effects.'
+      : unavailable
+        ? 'Insufficient time variation for a full assessment. Treat constant hazard ratios cautiously.'
+        : 'No time trend flagged at p < 0.05. These checks cannot establish proportional hazards.')
+  )
+}
+
 type Test = ReturnType<typeof test>
 export function inferenceCSV(report: SurvivalReport) {
   const { plan, curves, inference } = report
@@ -479,6 +526,13 @@ export function inferenceCSV(report: SurvivalReport) {
           'Per unit or versus reference',
         ])
         add('PH score (elapsed time)', term.name, term.ph, term.ph ? '' : 'Unavailable')
+      }
+      if (fit.km) {
+        const km = fit.km
+        fit.coefficients.forEach((term, i) =>
+          add('PH score (KM time)', term.name, km.individual[i]),
+        )
+        add('PH score (KM time)', 'Global', km.global)
       }
       add('PH score (elapsed time)', 'Global', fit.ph, fit.ph ? '' : 'Unavailable')
     }

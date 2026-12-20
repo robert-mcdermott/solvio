@@ -126,6 +126,12 @@ def calculations(item):
             "Only complete pairs are stored. Missing counts come from the saved summary.",
         ]
     if f.kind == "survival":
+        if f.competing:
+            return [
+                f"Aalen–Johansen cumulative incidence of {f.endpoint} at {f.initial:g} {f.unit} from {f.origin}. Competing event · {f.competing}.",
+                *[curve.describe(f.initial) for curve in f.curves],
+                "Pointwise intervals use a bounded normal approximation. The estimates stop at last follow-up.",
+            ]
         rows = []
         for curve in f.curves:
             survival, median = 1.0, None
@@ -259,6 +265,93 @@ def compare_pathways(items, escape):
     ]
 
 
+def outcome_overview(items, escape):
+    """Summarize selected outcomes without treating different effect scales as commensurate."""
+    if len(items) < 2 or not any(
+        item.run and item.run.settings.kind in {"survival", "regression"} for item in items
+    ):
+        return []
+
+    def cell(value):
+        return escape(" ".join(str(value).split()))
+
+    rows = [
+        "| Result | Outcome or measure | Method | Observations | Estimates |",
+        "|---|---|---|---|---|",
+    ]
+    populations = set()
+    sources = set()
+    for i, item in enumerate(items, 1):
+        f = item.figure
+        method = item.chart.title
+        outcome = item.chart.axis
+        n = None
+        estimates = ", ".join(f"{r.label} {r.value:.5g}" for r in item.chart.rows[:4])
+        if len(item.chart.rows) > 4:
+            estimates += " (first four)"
+        if item.run:
+            sources.add(item.run.input)
+            s = item.run.settings
+            if s.kind == "survival":
+                outcome = f"{s.plan.endpoint} from {s.plan.origin} ({s.plan.unit})"
+                if s.plan.competing:
+                    outcome += f", competing event {s.plan.competing.name}"
+                if s.time is not None:
+                    outcome += f", at {s.time:g} {s.plan.unit} (%)"
+        if f and f.kind == "survival":
+            n = sum(c.n for c in f.curves)
+            method = "Aalen–Johansen" if f.competing else "Kaplan–Meier"
+            if item.run and item.run.settings.kind == "survival":
+                spec = item.run.settings.plan.comparison
+                if spec and spec.cox:
+                    method += " · Cox requested"
+            outcome = f"{f.endpoint}, {f.initial:g} {f.unit} from {f.origin}"
+            if f.competing:
+                outcome += f" (competing event {f.competing})"
+            entries = []
+            for curve in f.curves:
+                point = curve.point(f.initial)
+                if not point:
+                    entries.append(f"{curve.name} beyond follow-up")
+                    continue
+                row, step, prob = point
+                interval = (
+                    f" (95% CI {step.lower:.4%}–{step.upper:.4%})"
+                    if step and step.lower is not None
+                    else ""
+                )
+                entries.append(f"{curve.name} {prob:.4%}{interval}, {row.risk} at risk")
+            estimates = " · ".join(entries)
+        elif f and f.kind == "regression":
+            n = f.n
+            outcome = f.outcome
+            term = f.intervals[0]
+            scale = "OR" if f.odds else "coefficient"
+            estimates = f"{f.exposure} · {scale} {term.estimate:.5g} (95% CI {term.lower:.5g}–{term.upper:.5g})"
+        if n is not None:
+            populations.add(n)
+        tag = f"A{i}" + (" (synthetic)" if item.chart.synthetic else "")
+        rows.append(
+            "| "
+            + " | ".join(map(cell, [tag, outcome, method, n or "See summary", estimates]))
+            + " |"
+        )
+    cautions = [
+        "Review each endpoint on its own scale. Odds, hazards, cumulative probabilities and mean differences cannot be pooled. No multiplicity adjustment across outcomes was applied."
+    ]
+    if len(sources) > 1:
+        cautions.append(
+            "These analyses use different input files. Check participant overlap and eligibility before drawing joint conclusions."
+        )
+    elif len(sources) == 1 and all(item.run for item in items):
+        cautions.append(
+            "The input fingerprints match. Missing values and endpoint definitions can still change who contributes."
+        )
+    if len(populations) > 1:
+        cautions.append("Observed sample sizes differ across analyses.")
+    return ["## Outcomes at a glance", "\n".join(rows), " ".join(cautions)]
+
+
 def section(raw, escape, comparisons, rounds):
     items = [Result.model_validate(r) for r in raw]
     if not 1 <= len(items) <= LIMIT or len({item.id for item in items}) != len(items):
@@ -267,6 +360,7 @@ def section(raw, escape, comparisons, rounds):
         "## Analyses from this chat",
         "Researcher-selected browser results. Review populations, endpoints, units and timing before comparing with publications. These analyses do not establish independent corroboration.",
     ]
+    lines.extend(outcome_overview(items, escape))
     for i, item in enumerate(items, 1):
         label = "Synthetic example" if item.chart.synthetic else "Saved analysis"
         lines.extend(
@@ -364,7 +458,9 @@ def standalone(raw, escape):
         if item.figure and item.figure.kind == "scatter":
             title = f"{item.figure.x} vs {item.figure.y}"
         line = f"**A{i} · {escape(title)}**"
-        if item.figure and item.figure.kind == "regression" and item.figure.odds:
+        if item.figure and item.figure.kind == "survival" and item.figure.competing:
+            line += " · Aalen–Johansen cumulative incidence with one competing event and right censoring."
+        elif item.figure and item.figure.kind == "regression" and item.figure.odds:
             line += (
                 f" · Binary logistic regression with {item.figure.odds.events} events in "
                 f"{item.figure.n} complete observations. Odds ratios with 95% Wald intervals. "

@@ -45,7 +45,7 @@ export function resultDescription({ source, kind }: SavedResult) {
     case 'forest':
       return 'Forest plot · ' + f.studies.length + ' studies · ' + f.measure
     case 'survival':
-      return 'Survival curves · ' + f.curves.length + ' cohorts · ' + f.endpoint
+      return (f.competing?'Cumulative incidence · '+f.competing+' · ':'Survival curves · ') + f.curves.length + ' cohorts · ' + f.endpoint
     case 'anndata':
       return [f.metric, f.visits, f.rows.length + ' groups'].filter(Boolean).join(' · ')
     case 'coverage':

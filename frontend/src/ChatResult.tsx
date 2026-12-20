@@ -271,7 +271,7 @@ export function ResultCard({
           Analyze another cohort
         </button>
       )}
-      <details open={preview || figure?.kind === 'regression' || (result.run?.settings.kind === 'table' && !!result.run.settings.method)}>
+      <details open={preview || (result.run?.settings.kind === 'survival' && !!result.run.settings.plan.comparison?.kmCheck) || figure?.kind === 'regression' || (result.run?.settings.kind === 'table' && !!result.run.settings.method)}>
         <summary>{figure?.kind === 'regression' ? 'Model results and methods' : 'Summary and values'}</summary>
         {figure?.kind === 'regression' ? <StudyText snapshot={result} /> : <p>{text}</p>}
       </details>

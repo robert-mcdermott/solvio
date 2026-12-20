@@ -15,7 +15,7 @@ export function regressionRequest(q: string) {
     /\b(?:logistic|odds(?:[ -]ratios?)?|binary outcome|predicts?|multivariable|multiple (?:linear )?regression|adjust(?:ing|ed)? (?:for|by)|control(?:ling|led)? for|account(?:ing)? for|confound(?:er|ing)s?|regress(?:ion)?\b[^.?!]*\b(?:on|with|using)\b[^.?!]*\b(?:and|plus) (?!plot|draw|show|report|write|check|graph|give|visualize)\w+)\b/i.test(
       q,
     ) &&
-    !/\b(?:cox|survival|kaplan|hazard|genome|gwas|expression|proteomics|meta.analysis|nextflow|pipeline|pubmed|literature|papers?|do not|don['’]t|never)\b/i.test(
+    !/\b(?:cox|survival|kaplan|hazards?|time[ -]to[ -](?:event|relapse|recurrence|death|progression)|competing[ -](?:risks?|events?)|cumulative incidence|aalen[ –-]johansen|genome|gwas|expression|proteomics|meta.analysis|nextflow|pipeline|pubmed|literature|papers?|do not|don['’]t|never)\b/i.test(
       q,
     )
   )
@@ -41,7 +41,9 @@ export function regressionForTable(q: string, cols: Columns) {
   const first = cols[index(outcome)],
     second = cols[index(exposure)]
   if (first.distinct !== 2) return false
-  return second.distinct === 2 || !/^(arm|group|treatment|cohort|sex|site|condition)$/i.test(first.name)
+  return (
+    second.distinct === 2 || !/^(arm|group|treatment|cohort|sex|site|condition)$/i.test(first.name)
+  )
 }
 
 export function unsupportedRegression(q: string) {
@@ -60,7 +62,8 @@ export function regressionFields(cols: Columns) {
       !privateColumn(c.name) &&
       !/^(?:index|row|zip|date|timepoint|record|visit|animal[ _-]?id)$/i.test(c.name) &&
       ((columnKind(c) === 'number' && c.distinct >= 3) ||
-        (c.distinct === 2 && (c.invalid === 0 || c.examples.every((v) => !Number.isFinite(Number(v)))))),
+        (c.distinct === 2 &&
+          (c.invalid === 0 || c.examples.every((v) => !Number.isFinite(Number(v)))))),
   )
 }
 const normalized = (text: string) =>
@@ -77,15 +80,23 @@ const fieldName = (name: string) => normalized(name.replace(/\s*\([^()]+\)\s*$/,
 
 // Surface a partially understood adjustment list before fitting a smaller model.
 export function unmatchedAdjustments(question: string, cols: Columns, plan: RegressionPlan) {
+  return unmatchedTerms(
+    question,
+    plan.adjust.map((key) => cols[index(key)].name),
+  )
+}
+
+export function unmatchedTerms(question: string, selected: string[]) {
   const clause = question.split(adjustmentClause)[1]
   if (!clause) return ''
-  const names = plan.adjust.map((key) => fieldName(cols[index(key)].name))
+  const names = selected.map(fieldName)
   let remainder = normalized(
     clause.split(
       /[.;?!]|\b(?:and |then )?(?:plot|draw|show|report|write|check|graph|give|visualize|include|make|in (?:my|our|the|this))\b/i,
     )[0],
   )
-  for (const name of names.sort((a, b) => b.length - a.length)) remainder = remainder.replace(name, ' ')
+  for (const name of names.sort((a, b) => b.length - a.length))
+    remainder = remainder.replace(name, ' ')
   return remainder
     .replace(/\b(?:and|plus|the|both)\b/g, ' ')
     .replace(/\s+/g, ' ')
@@ -151,7 +162,11 @@ export function regressionDraft(question: string, cols: Columns): RegressionPlan
   }
 }
 
-export function regressionInput(table: Dataset, plan: RegressionPlan, cols = profile(table, 'common')) {
+export function regressionInput(
+  table: Dataset,
+  plan: RegressionPlan,
+  cols = profile(table, 'common'),
+) {
   const keys = [plan.outcome, plan.exposure, ...plan.adjust]
   if (plan.adjust.length > maxAdjust || new Set(keys).size !== keys.length)
     throw Error(
@@ -175,9 +190,15 @@ export function regressionInput(table: Dataset, plan: RegressionPlan, cols = pro
     if (!j && c.distinct !== 2 && plan.event !== undefined)
       throw Error('Logistic regression needs a two-level outcome.')
     const levels =
-      c.distinct === 2 ? (!j && plan.event === 0 ? [...c.examples].reverse() : c.examples) : undefined
+      c.distinct === 2
+        ? !j && plan.event === 0
+          ? [...c.examples].reverse()
+          : c.examples
+        : undefined
     if (/[\p{Cc}\p{Cf}]/u.test(c.name) || levels?.some((v) => /[\p{Cc}\p{Cf}]/u.test(v)))
-      throw Error('Remove control characters and line breaks from variable names and category labels.')
+      throw Error(
+        'Remove control characters and line breaks from variable names and category labels.',
+      )
     if (c.name.length > 60 || levels?.some((v) => v.length > 40))
       throw Error('Shorten variable names to 60 characters and category labels to 40.')
     return { name: c.name, index: c.index, missing: c.missing, levels }

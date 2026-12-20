@@ -63,6 +63,7 @@ function describe(s: Settings) {
     case 'survival':
       return [
         s.plan.endpoint,
+        s.plan.competing?'Competing event · '+s.plan.competing.name:'',
         s.plan.unit + ' from ' + s.plan.origin,
         s.time === null ? 'Cohort comparison' : 'Follow-up ' + s.time,
         s.plan.comparison?.cox ? 'Cox regression' : '',

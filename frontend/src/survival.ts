@@ -29,8 +29,11 @@ export const survivalExample =
     .map((line, i) => line + ',' + (i === 0 ? 'Age (years)' : ages[i - 1]))
     .join('\n') + '\n'
 const examples = [survivalExample, legacySurvivalExample].map((csv) => parseTable(csv, ','))
+export const wantsIncidence = (q: string) =>
+  /\b(?:competing[ -](?:risks?|events?)|cumulative incidence|aalen[ –-]johansen)\b/i.test(q)
 export const wantsSurvival = (s: string) =>
-  /\b(kaplan[\s–—-]*meier|km[ -](?:curve|plot|estimate)s?|survival[ -](?:curve|plot|analysis|estimate)s?|numbers? at risk|log[ -]?rank|cox(?:['’]s)?[ -](?:models?|regression|ph|proportional[ -]hazards?))\b/i.test(
+  wantsIncidence(s) ||
+  /\b(time[ -]to[ -](?:event|relapse|death|recurrence|progression)|hazard ratios?|proportional hazards?|kaplan[\s–—-]*meier|km[ -](?:curve|plot|estimate)s?|survival[ -](?:curves?|plots?|analysis|estimates?|probability|probabilities|at|by|across|over)|(?:estimate|plot|graph|compare) (?:overall |progression[- ]free )?survival|numbers? at risk|log[ -]?rank|cox(?:['’]s)?[ -](?:models?|regression|ph|proportional[ -]hazards?))\b/i.test(
     s,
   )
 
@@ -42,6 +45,25 @@ export const kmFields = {
 }
 export const kmKeys = Object.keys(kmFields) as (keyof typeof kmFields)[]
 export const units = ['hours', 'days', 'weeks', 'months', 'years']
+export function requestedFollowUp(goal: string, unit: string) {
+  const matches = [
+    ...goal.matchAll(
+      /\b(?:at|by|after)\s+(\d+(?:\.\d+)?)\s*(hours?|days?|weeks?|months?|years?)\b/gi,
+    ),
+  ]
+  if (!matches.length) return {}
+  if (matches.length > 1)
+    return {
+      warning: 'Choose one follow-up time to save with this chart. Save another time separately.',
+    }
+  const [, value, scale] = matches[0]
+  if (scale.toLowerCase().replace(/s$/, '') !== unit.replace(/s$/, ''))
+    return {
+      warning: 'The requested time uses different units. Enter the follow-up time in ' + unit + '.',
+    }
+  return { time: Number(value) }
+}
+
 export type SurvivalPlan = {
   columns: Record<keyof typeof kmFields, number>
   event: string
@@ -49,13 +71,23 @@ export type SurvivalPlan = {
   unit: string
   origin: string
   endpoint: string
+  competing?: { code: string; name: string }
   comparison?: Comparison
 }
 const aliases = {
   id: ['id', 'participant', 'participantid', 'patientid', 'subjectid', 'subject'],
-  time: ['time', 'duration', 'elapsedtime', 'followup', 'followuptime', 'survivaltime', ...units],
-  status: ['event', 'status', 'death', 'eventstatus', 'eventobserved'],
-  group: ['cohort', 'group', 'arm', 'stratum'],
+  time: [
+    'time',
+    'duration',
+    'elapsedtime',
+    'followup',
+    'followuptime',
+    'survivaltime',
+    'timetoevent',
+    ...units,
+  ],
+  status: ['event', 'status', 'death', 'eventstatus', 'eventobserved', 'eventtype', 'statuscode'],
+  group: ['cohort', 'group', 'arm', 'stratum', 'treatment'],
 }
 export function isSurvivalExample(t: Dataset) {
   return examples.some(
@@ -83,17 +115,50 @@ export function initialSurvival(t: Dataset, goal = ''): SurvivalPlan {
   const options = compare
     ? { comparison: { logRank: true, cox: false, reference: '', covariates: [] } }
     : {}
-  if (isSurvivalExample(t))
+  const base = isSurvivalExample(t)
+    ? {
+        columns,
+        event: '1',
+        censored: '0',
+        unit: 'months',
+        origin: 'Enrollment',
+        endpoint: 'Death from any cause',
+      }
+    : { columns, event: '', censored: '', unit: '', origin: '', endpoint: '' }
+  const groups = columns.group < 0 ? [] : [...new Set(t.rows.map((r) => r[columns.group]))]
+  if (wantsIncidence(goal) || statusCodes(t, columns.status).length === 3)
+    return { ...base, competing: { code: '', name: '' } }
+  if (
+    !/\b(?:no|not|without|avoid|skip|omit|exclude|don['’]t)\b/i.test(goal) &&
+    /\b(?:cox|hazard ratios?|proportional hazards?|adjust(?:ed|ing)? (?:for|by)|control(?:ling|led)? for|account(?:ing)? for|with covariates?)\b/i.test(
+      goal,
+    )
+  ) {
+    const words = ' ' + goal.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' '
+    const covariates = t.columns.flatMap((name, i) => {
+      const key = name
+        .replace(/\s*\([^)]*\)$/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+      return key &&
+        !Object.values(columns).includes(i) &&
+        words.includes(' ' + key + ' ') &&
+        t.rows.every((r) => measurement(r[i]) !== null)
+        ? [i]
+        : []
+    })
     return {
-      ...options,
-      columns,
-      event: '1',
-      censored: '0',
-      unit: 'months',
-      origin: 'Enrollment',
-      endpoint: 'Death from any cause',
+      ...base,
+      comparison: {
+        logRank: compare,
+        cox: true,
+        reference: groups.length > 1 ? groups[0] : '',
+        covariates,
+      },
     }
-  return { ...options, columns, event: '', censored: '', unit: '', origin: '', endpoint: '' }
+  }
+  return { ...options, ...base }
 }
 const label = (s: string, max: number) =>
   typeof s === 'string' &&
@@ -106,12 +171,12 @@ export function statusCodes(table: Dataset, i: number) {
   for (const row of table.rows) {
     const value = row[i]
     if (!isMissing(value, 'common') && label(value, 32)) codes.add(value)
-    if (codes.size > 2) break
+    if (codes.size > 3) break
   }
   return [...codes]
 }
 
-type Observation = { time: number; event: boolean }
+type Observation = { time: number; event: boolean; competing?: boolean }
 type Group = { name: string; observations: Observation[] }
 export function checkSurvival(table: Dataset, plan: SurvivalPlan): Group[] {
   const c = plan.columns
@@ -132,17 +197,26 @@ export function checkSurvival(table: Dataset, plan: SurvivalPlan): Group[] {
   if (!label(plan.origin, 48) || !label(plan.endpoint, 64))
     throw Error('Describe the common time origin and the event.')
   const codes = statusCodes(table, c.status)
-  if (codes.length > 2)
+  if (plan.competing) {
+    if (plan.comparison)
+      throw Error('Cumulative incidence cannot use the ordinary log-rank or Cox comparison.')
+    if (!label(plan.competing.name, 64) || !plan.competing.code || !plan.event)
+      throw Error('Name the competing event and select distinct target and competing codes.')
+    if (plan.competing.name.trim().toLowerCase() === plan.endpoint.trim().toLowerCase())
+      throw Error('Use different names for the target and competing events.')
+  } else if (codes.length > 2)
     throw Error(
-      'More than two status codes. This method cannot handle competing events or unknown status.',
+      'More than two status codes. Review the competing events and censoring definitions.',
     )
-  const selected = [plan.event, plan.censored].filter((v) => v !== '')
+  const selected = [plan.event, plan.censored, plan.competing?.code ?? ''].filter((v) => v !== '')
   if (
     !codes.length ||
     selected.length !== codes.length ||
     !codes.every((v) => selected.includes(v))
   )
-    throw Error('Assign each observed code exactly once, as an event or a censoring.')
+    throw Error(
+      'Assign each observed code exactly once, as an event, a competing event when applicable, or censoring.',
+    )
   const groups = new Map<string, Observation[]>()
   const ids = new Map<string, number>()
   for (const [i, r] of table.rows.entries()) {
@@ -167,7 +241,11 @@ export function checkSurvival(table: Dataset, plan: SurvivalPlan): Group[] {
     if (!groups.has(name)) groups.set(name, [])
     if (groups.size > 4)
       throw Error('Use up to four cohorts or choose a single curve for all participants.')
-    groups.get(name)!.push({ time, event: code === plan.event })
+    groups.get(name)!.push({
+      time,
+      event: code === plan.event,
+      ...(plan.competing ? { competing: code === plan.competing.code } : {}),
+    })
   }
   if (table.rows.every((r) => Number(r[c.time]) === 0))
     throw Error('At least one participant must have positive follow-up.')
@@ -180,6 +258,7 @@ type Step = {
   events: number
   censored: number
   survival: number
+  incidence?: { competing: number; target: number; other: number }
   lower: number | null
   upper: number | null
 }
@@ -248,6 +327,60 @@ export function kaplanMeier(group: Group): Curve {
   return { name: group.name, n, events: total, median, steps }
 }
 
+// Two absorbing causes. Use the same pre-event probability and denominator for
+// both increments. Track Var(S), Cov(S,F) and Var(F) by the multinomial delta
+// recursion for event-free survival S and target cumulative incidence F.
+function aalenJohansen(group: Group): Curve {
+  const rows = [...group.observations].sort((a, b) => a.time - b.time)
+  const n = rows.length,
+    steps: Step[] = []
+  let survival = 1,
+    target = 0,
+    other = 0,
+    total = 0,
+    vs = 0,
+    cov = 0,
+    vf = 0
+  for (let i = 0; i < n;) {
+    const time = rows[i].time,
+      risk = n - i
+    let events = 0,
+      competing = 0,
+      censored = 0
+    while (i < n && rows[i].time === time) {
+      const row = rows[i++]
+      if (row.event) events++
+      else if (row.competing) competing++
+      else censored++
+    }
+    total += events
+    const a = events / risk,
+      q = (risk - events - competing) / risk,
+      w = survival ** 2 / risk
+    vf = Math.max(0, vf + 2 * a * cov + a * a * vs + w * a * (1 - a))
+    cov = q * (cov + a * vs) - w * q * a
+    vs = q * q * vs + w * q * (1 - q)
+    target = Math.min(1, target + survival * a)
+    other = Math.min(1, other + (survival * competing) / risk)
+    survival *= q
+    const half = 1.959963984540054 * Math.sqrt(vf)
+    steps.push({
+      time,
+      risk,
+      events,
+      censored,
+      survival,
+      incidence: { competing, target, other },
+      lower: half ? Math.max(0, target - half) : null,
+      upper: half ? Math.min(1, target + half) : null,
+    })
+  }
+  return { name: group.name, n, events: total, median: null, steps }
+}
+
+export const competingCount = (c: Curve) =>
+  c.steps.reduce((n, s) => n + (s.incidence?.competing ?? 0), 0)
+
 // Risk immediately before t, survival immediately after t, never extend follow-up.
 export function endTime(curves: Curve[]) {
   return Math.max(...curves.map((c) => c.steps[c.steps.length - 1].time))
@@ -270,6 +403,17 @@ export function atTime(curve: Curve, time: number) {
     risk: next?.risk ?? 0,
     events: exact ? next.events : 0,
     censored: exact ? next.censored : 0,
+    ...(steps[0].incidence
+      ? {
+          incidence: next
+            ? {
+                target: point?.incidence?.target ?? 0,
+                other: point?.incidence?.other ?? 0,
+                competing: exact ? next.incidence!.competing : 0,
+              }
+            : null,
+        }
+      : {}),
     survival: next ? (point?.survival ?? 1) : null,
     lower: next ? (point?.lower ?? null) : null,
     upper: next ? (point?.upper ?? null) : null,
@@ -289,9 +433,13 @@ export function riskTicks(max: number) {
   return [...ticks, max]
 }
 export function survivalReport(table: Dataset, plan: SurvivalPlan) {
-  const curves = checkSurvival(table, plan).map(kaplanMeier)
+  const curves = checkSurvival(table, plan).map(plan.competing ? aalenJohansen : kaplanMeier)
   return {
-    schema: plan.comparison ? 'solvio.survival.v2' : 'solvio.kaplan-meier.v1',
+    schema: plan.competing
+      ? 'solvio.incidence.v1'
+      : plan.comparison
+        ? 'solvio.survival.v2'
+        : 'solvio.kaplan-meier.v1',
     sha256: table.sha256,
     synthetic: isSurvivalExample(table),
     plan,
@@ -315,7 +463,15 @@ export function eventCSV(report: SurvivalReport) {
         'At risk before',
         'Events',
         'Censored',
-        'Survival',
+        ...(plan.competing
+          ? [
+              'Competing event',
+              'Competing count',
+              'Other cumulative incidence',
+              'Event-free probability',
+              'Target cumulative incidence',
+            ]
+          : ['Survival']),
         'Lower 95%',
         'Upper 95%',
       ],
@@ -331,7 +487,15 @@ export function eventCSV(report: SurvivalReport) {
           s.risk,
           s.events,
           s.censored,
-          s.survival,
+          ...(s.incidence
+            ? [
+                plan.competing!.name,
+                s.incidence.competing,
+                s.incidence.other,
+                s.survival,
+                s.incidence.target,
+              ]
+            : [s.survival]),
           s.lower,
           s.upper,
         ]),
@@ -353,9 +517,16 @@ export function readSurvival(table: Dataset, text: string) {
     kmKeys.map((k) => [k, p.columns[k]]),
   ) as SurvivalPlan['columns']
   const plan: SurvivalPlan = { columns, event, censored, unit, origin, endpoint }
+  if (p.competing) plan.competing = { code: p.competing.code, name: p.competing.name }
   if (p.comparison) {
     const { logRank, cox, reference, covariates } = p.comparison
-    plan.comparison = { logRank, cox, reference, covariates }
+    plan.comparison = {
+      logRank,
+      cox,
+      reference,
+      covariates,
+      ...(p.comparison.kmCheck ? { kmCheck: true } : {}),
+    }
   }
   const result = survivalReport(table, plan)
   if (result.inference && raw.inference) {

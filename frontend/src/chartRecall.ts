@@ -85,6 +85,7 @@ export function plotRequest(text: string) {
     return 'volcano'
   if (
     /^(?:kaplan[ –-]meier |km )?(?:survival )?(?:curve[s]?|survival plot)$/.test(noun) ||
+    /^(?:cumulative incidence|competing[ -]risks?) (?:plots?|curves?|charts?)$/.test(noun) ||
     /^kaplan[ –-]meier plot$/.test(noun)
   )
     return 'survival'
@@ -191,6 +192,10 @@ export function recallSource(
         ? !!source.figure.odds
         : source.run?.settings.kind === 'regression' && source.run.settings.plan.event !== undefined
       if (logistic ? /\b(coefficient|sensitivity)\b/i.test(question) : /\b(odds|logistic)\b/i.test(question)) return []
+    }
+    if(actual==='survival' && kind==='survival'){
+      const aj=source.figure?.kind==='survival'?!!source.figure.competing:source.run?.settings.kind==='survival' && !!source.run.settings.plan.competing
+      if(aj!==/incidence|competing/i.test(question))return []
     }
     if (actual === 'anndata' && !matchesMetric(source, question)) return []
     return [{ turn, source, kind: actual }]

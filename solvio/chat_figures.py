@@ -368,7 +368,14 @@ class Forest(Data):
         return study.study, f"{self.measure} {point}{units}, {self.level}% CI {lo} to {hi}{n}"
 
 
+class Incidence(Data):
+    competing: Count
+    target: Probability
+    other: Probability
+
+
 class Step(Data):
+    incidence: Incidence | None = None
     time: Annotated[Number, Field(ge=0)]
     risk: Count
     events: Count
@@ -388,11 +395,19 @@ class Curve(Data):
     @model_validator(mode="after")
     def validate_steps(self):
         risk, time, survival = self.n, -1, 1
+        target = other = var_s = var_f = cov = 0.0
+        aj = self.steps[0].incidence is not None
+        if aj and self.median is not None:
+            raise ValueError("Incidence has no survival median.")
         for step in self.steps:
+            removed = (
+                step.events + step.censored + (step.incidence.competing if step.incidence else 0)
+            )
             if (
-                step.time <= time
+                (step.incidence is not None) != aj
+                or step.time <= time
                 or step.risk != risk
-                or not 0 < step.events + step.censored <= risk
+                or not 0 < removed <= risk
                 or step.survival > survival
             ):
                 raise ValueError("Invalid risk set.")
@@ -400,20 +415,57 @@ class Curve(Data):
                 step.lower is not None and not step.lower <= step.upper
             ):
                 raise ValueError("Invalid survival interval.")
+            if step.incidence:
+                a = step.events / risk
+                q = (risk - step.events - step.incidence.competing) / risk
+                target += survival * a
+                other += survival * step.incidence.competing / risk
+                w = survival**2 / risk
+                var_f = max(0.0, var_f + 2 * a * cov + a * a * var_s + w * a * (1 - a))
+                cov = q * (cov + a * var_s) - w * q * a
+                var_s = q * q * var_s + w * q * (1 - q)
+                half = 1.959963984540054 * sqrt(var_f)
+                if (
+                    not isclose(target, step.incidence.target, abs_tol=1e-10)
+                    or not isclose(other, step.incidence.other, abs_tol=1e-10)
+                    or not isclose(survival * q, step.survival, abs_tol=1e-10)
+                    or (step.lower is None) != (half == 0)
+                    or half
+                    and (
+                        not isclose(step.lower, max(0, target - half), abs_tol=1e-10)
+                        or not isclose(step.upper, min(1, target + half), abs_tol=1e-10)
+                    )
+                ):
+                    raise ValueError("Cumulative incidence differs from risk sets.")
             time, survival = step.time, step.survival
-            risk -= step.events + step.censored
+            risk -= removed
         if risk or sum(step.events for step in self.steps) != self.events:
             raise ValueError("Invalid event totals.")
         return self
 
-    def describe(self, time):
+    def point(self, time):
+        """Pre-time risk set and post-time estimate, bounded to observed follow-up."""
         i = bisect_left(self.steps, time, key=lambda step: step.time)
         if i == len(self.steps):
-            return f"{self.name} beyond follow-up"
+            return None
         row = self.steps[i]
+        step = row if row.time == time else self.steps[i - 1] if i else None
+        if row.incidence:
+            probability = step.incidence.target if step else 0
+        else:
+            probability = step.survival if step else 1
+        return row, step, probability
+
+    def describe(self, time):
+        point = self.point(time)
+        if not point:
+            return f"{self.name} beyond follow-up"
+        row, step, prob = point
         exact = row.time == time
-        step = row if exact else self.steps[i - 1] if i else None
-        prob = step.survival if step else 1
+        if row.incidence:
+            target = step.incidence.target if step else 0
+            other = step.incidence.other if step else 0
+            return f"{self.name} at risk {row.risk}, cumulative incidence {target:.6g}, competing incidence {other:.6g}"
         interval = (
             f"{step.lower} to {step.upper}" if step and step.lower is not None else "unavailable"
         )
@@ -421,6 +473,7 @@ class Curve(Data):
 
 
 class Survival(Data):
+    competing: Label | None = None
     kind: Literal["survival"]
     endpoint: Label
     origin: Label
@@ -430,6 +483,8 @@ class Survival(Data):
 
     @model_validator(mode="after")
     def validate_followup(self):
+        if any(bool(c.steps[0].incidence) != bool(self.competing) for c in self.curves):
+            raise ValueError("Inconsistent competing event labels.")
         end = max(c.steps[-1].time for c in self.curves)
         if end <= 0 or self.initial > end or sum(len(c.steps) for c in self.curves) > 1200:
             raise ValueError("Invalid follow-up.")

@@ -166,7 +166,8 @@ test('R survival reference for four cohorts with simultaneous failures, censorin
     lr=survdiff(y~V4,d)
     fit=coxph(y~V4+V5,d,ties="efron",x=TRUE,control=coxph.control(eps=1e-11,timefix=FALSE))
     z=cox.zph(fit,transform="identity",terms=FALSE)$table
-    cat(sprintf("%.16g",c(lr$chisq,lr$pvalue,lr$exp,summary(fit)$logtest[1],coef(fit),sqrt(diag(vcov(fit))),summary(fit)$coefficients[,5],z[,1],z[,3])))
+    km=cox.zph(fit,transform="km",terms=FALSE)$table
+    cat(sprintf("%.16g",c(lr$chisq,lr$pvalue,lr$exp,summary(fit)$logtest[1],coef(fit),sqrt(diag(vcov(fit))),summary(fit)$coefficients[,5],z[,1],z[,3],km[,1],km[,3])))
   `,
     ],
     {
@@ -178,10 +179,11 @@ test('R survival reference for four cohorts with simultaneous failures, censorin
   if (result.error?.code === 'ENOENT' || result.status === 77)
     return t.skip('Optional R survival reference unavailable')
   assert.equal(result.status, 0, result.stderr)
-  const { logRank, cox } = run(fixture).inference
+  const { logRank, cox } = run(fixture, { kmCheck: true }).inference
   const fit = cox.result,
     cs = fit.coefficients,
-    z = [...cs.map((c) => c.ph), fit.ph]
+    z = [...cs.map((c) => c.ph), fit.ph],
+    km = [...fit.km.individual, fit.km.global]
   const calculated = [
     logRank.result.statistic,
     logRank.result.p,
@@ -192,6 +194,8 @@ test('R survival reference for four cohorts with simultaneous failures, censorin
     ...cs.map((c) => c.p),
     ...z.map((v) => v.statistic),
     ...z.map((v) => v.p),
+    ...km.map((v) => v.statistic),
+    ...km.map((v) => v.p),
   ]
   const reference = result.stdout.trim().split(/\s+/).map(Number)
   assert.equal(calculated.length, reference.length)

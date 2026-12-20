@@ -3520,3 +3520,68 @@ def test_data_first_binary_regression_in_chat(chat):
     html = download(page, "Study report HTML")
     assert "unadjusted odds ratio of 4" in html and "sparse-data bias" in html
     assert not posts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_event_outcomes_in_chat(chat):
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    def setup(goal, outcome, competing):
+        box.fill(goal)
+        data = "id,time,status,arm,age\n" + "\n".join(
+            f"private{i},{1 + (i * 7 + i % 11) % 23},{2 if competing and i % 4 == 0 else int(i % 5 != 0)},"
+            f"{'AB'[i % 2]},{40 + (i * 19) % 37}"
+            for i in range(100)
+        )
+        page.get_by_label("Choose a skill table").set_input_files(
+            dict(name="outcomes.csv", mimeType="text/csv", buffer=data.encode())
+        )
+        page.get_by_label("Time origin", exact=True).fill("Enrollment")
+        page.get_by_label("Event of interest", exact=True).fill(outcome)
+        page.get_by_role("combobox", name="Time unit", exact=True).select_option("months")
+        page.get_by_role("combobox", name="Event code", exact=True).select_option("1")
+        page.get_by_role("combobox", name="Right-censored code", exact=True).select_option("0")
+        if competing:
+            page.get_by_role("combobox", name="Competing event code", exact=True).select_option("2")
+            page.get_by_label("Competing event name", exact=True).fill("Death before relapse")
+        page.get_by_role("checkbox", name="I checked the time origin").check()
+
+    setup(
+        "Plot cumulative incidence of relapse by arm at 12 months with competing risks in my CSV.",
+        "Relapse",
+        True,
+    )
+    click("Estimate cumulative incidence")
+    assert page.get_by_label("Follow-up time", exact=True).input_value() == "12"
+    assert "AALEN" in download(page, "Export SVG")
+    assert "Competing count" in download(page, "Event table CSV")
+    click("Save chart and settings")
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    page.reload()
+    page.get_by_role("img", name="Cumulative incidence for", exact=False).wait_for()
+    assert "private0" not in json.dumps(posts)
+    setup(
+        "Fit a Cox model by arm adjusting for age in my CSV and check proportional hazards.",
+        "Death",
+        False,
+    )
+    assert page.get_by_role("checkbox", name="Cox proportional hazards").is_checked()
+    click("Estimate survival")
+    assert "PH score (KM time)" in download(page, "Comparisons CSV")
+    click("Survival curves")
+    click("Save chart and settings")
+    page.get_by_role("button", name="Reproduce analysis").nth(1).wait_for()
+    assert "PH score checks" in posts[-1]["attachment"]["text"]
+    assert posts[-1]["attachment"]["run"]["settings"]["plan"]["comparison"]["covariates"] == [4]
+    box.fill("Create an integrated report across both outcomes with figures.")
+    box.press("Enter")
+    preview = page.get_by_role("region", name="Report preview")
+    preview.get_by_text("Outcomes at a glance").wait_for()
+    assert preview.locator(".sr-paper svg").count() == 2
+    html = download(page, "HTML")
+    assert "Death before relapse" in html and "PH score checks" in html
+    assert "different input files" in html and "private0" not in html

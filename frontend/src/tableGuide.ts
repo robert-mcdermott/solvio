@@ -82,9 +82,9 @@ export function inspectTable(
   const km = initialSurvival(table).columns
   if (km.time >= 0 && km.status >= 0) {
     if (km.id < 0) warnings.push('Survival analysis requires a unique participant ID column.')
-    else if (cols[km.status].distinct > 2)
+    else if (cols[km.status].distinct > 3)
       warnings.push(
-        'More than two status codes. Check for competing events before choosing a survival method.',
+        'More than three status codes. Check for competing events before choosing a survival method.',
       )
     else if (
       !repeated &&
@@ -98,10 +98,13 @@ export function inspectTable(
       numeric.some((c) => c.index === km.time)
     ) {
       options.push({
-        title: 'Review survival analysis',
+        title:
+          cols[km.status].distinct === 3 ? 'Review competing events' : 'Review survival analysis',
         skill: 'kaplan_meier',
         reason:
-          'Elapsed time and event status are available. Confirm the time origin, units and censoring codes before estimating Kaplan–Meier curves.',
+          cols[km.status].distinct === 3
+            ? 'Three status codes found. Verify that they describe a target event, a competing event and censoring.'
+            : 'Elapsed time and event status are available. Confirm the time origin, units and censoring codes before estimating Kaplan–Meier curves.',
       })
     } else if (!warnings.length)
       warnings.push(

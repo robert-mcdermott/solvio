@@ -139,7 +139,9 @@ for a forest plot. It cannot pool results, compute intervals or extract estimate
 from articles. Use "kaplan_meier" for survival curves, Kaplan-Meier estimates, numbers
 at risk, global log-rank tests or Cox proportional hazards regression with fixed numeric
 baseline covariates from individual right-censored follow-up, optionally by cohort.
-It cannot handle delayed entry, time-varying predictors, competing risks or recurrent events.
+For one competing cause use the same skill for descriptive Aalen-Johansen cumulative
+incidence with distinct target, competing and censoring codes. It cannot fit Fine-Gray or
+cause-specific regressions, delayed entry, time-varying predictors or recurrent events.
 Use "association" to inspect a complete table of public single-trait GWAS summary
 statistics with raw p-values in Manhattan and Q-Q plots. It cannot run association
 tests from genotypes or infer causality. Use "proteomics" for quality control and protein abundance comparisons between two

@@ -2,7 +2,12 @@ import { useState } from 'react'
 import { download } from './api'
 import type { Dataset } from './dataset'
 import type { SurvivalPlan, SurvivalReport } from './survival'
-import { inferenceCSV, type Comparison, type CoxFit as Fit } from './survivalInference'
+import {
+  phInterpretation,
+  inferenceCSV,
+  type Comparison,
+  type CoxFit as Fit,
+} from './survivalInference'
 
 type Options = {
   table: Dataset
@@ -227,7 +232,11 @@ function HazardFigure({ report, fit }: { report: SurvivalReport; fit: Fit }) {
 function CoxResults({ fit, report }: { fit: Fit; report: SurvivalReport }) {
   const [error, fail] = useState('')
   const events = report.curves.reduce((s, c) => s + c.events, 0)
-  const alert = (fit.ph && fit.ph.p < 0.05) || fit.coefficients.some((c) => c.ph && c.ph.p < 0.05)
+  const alert =
+    (fit.km?.global && fit.km.global.p < 0.05) ||
+    fit.km?.individual.some((v) => v && v.p < 0.05) ||
+    (fit.ph && fit.ph.p < 0.05) ||
+    fit.coefficients.some((c) => c.ph && c.ph.p < 0.05)
   async function svg() {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
@@ -290,18 +299,29 @@ function CoxResults({ fit, report }: { fit: Fit; report: SurvivalReport }) {
         </table>
       </div>
       <h4>Proportional hazards check</h4>
+      {fit.km && (
+        <p>
+          KM time · global p {fit.km.global ? pValue(fit.km.global.p) : 'unavailable'} ·{' '}
+          {fit.coefficients
+            .map(
+              (c, i) =>
+                c.name +
+                ' p ' +
+                (fit.km!.individual[i] ? pValue(fit.km!.individual[i]!.p) : 'unavailable'),
+            )
+            .join(' · ')}
+        </p>
+      )}
+      <p className={alert || !fit.ph ? 'km-caution' : ''}>{phInterpretation(fit)}</p>
       <p className={alert || !fit.ph ? 'km-caution' : ''}>
         {fit.ph
-          ? 'Global score ' + summary(fit.ph)
+          ? 'Elapsed time · global score ' + summary(fit.ph)
           : 'Global check unavailable. Too little independent variation over time.'}
-        {alert
-          ? ' A time trend was flagged at p < 0.05. Review the curves and time-varying effects before summarizing with a constant hazard ratio.'
-          : ''}
       </p>
       <p>
-        Each PH check tests a linear change in log hazard ratio with elapsed time. A large p-value
-        cannot establish proportional hazards. Wald tests are two-sided. P-values are unadjusted.
-        Hazard ratios describe associations conditional on the selected terms.
+        The score checks test linear changes in log hazard ratio on each indicated time scale. Wald
+        tests are two-sided. P-values are unadjusted. Hazard ratios describe associations
+        conditional on the selected terms.
       </p>
     </>
   )

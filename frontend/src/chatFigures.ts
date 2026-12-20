@@ -30,6 +30,7 @@ type Forest = Pick<ForestPlan, 'measure' | 'units' | 'level' | 'outcome' | 'comp
 }
 type Survival = {
   kind: 'survival'
+  competing?:string
   unit: string
   origin: string
   endpoint: string
@@ -111,7 +112,7 @@ export function forestData(report: ForestReport): Forest {
 }
 export function survivalData(report: SurvivalReport, initial: number): Survival {
   const { unit, origin, endpoint } = report.plan
-  return { kind: 'survival', unit, origin, endpoint, curves: report.curves, initial }
+  return { kind: 'survival', unit, origin, endpoint,...(report.plan.competing?{competing:report.plan.competing.name}:{}), curves: report.curves, initial }
 }
 export function scatterData(report: Correlation): Scatter {
   const axis = (a: Correlation['report']['column']) => a.name + (a.unit ? ' (' + a.unit + ')' : '')
@@ -220,6 +221,7 @@ export function disclosure(fig: ChatFigure) {
         ' gene labels, fold changes, raw and adjusted p-values and display cutoffs.'
       )
     case 'survival':
+      if(fig.competing) return 'Stores cohort labels, both event names, times, counts, risk sets and incidence estimates. Small risk sets may identify individuals.'
       return 'Cohort labels, follow-up times, risk sets, event and censor counts, survival estimates and intervals. Small risk sets may identify individuals.'
     case 'forest':
       return (
@@ -375,6 +377,7 @@ export function selectedValue(
       const detail = fig.curves
         .map((c) => {
           const point = atTime(c, time)
+          if(point.incidence) return c.name+' at risk '+point.risk+', cumulative incidence '+percent(point.incidence.target)+', competing incidence ('+fig.competing+') '+percent(point.incidence.other)
           if (point.survival === null) return c.name + ' beyond follow-up'
           return (
             c.name +

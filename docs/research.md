@@ -76,6 +76,8 @@ If you start with the question, follow these steps.
 
 After saving results, ask “Prepare a report with methods and figures from my saved analyses.” To include a completed investigation, ask “Make a cited report with both plots.” You can also choose **Create report** on a saved result when there is no investigation in that chat.
 
+For multiple outcomes, save each chart with its settings in the same chat and ask “Create an integrated report across both outcomes with figures.” With two to four results including a survival or regression run, **Outcomes at a glance** shows each endpoint on its own scale. Choose figures to include the available cohort sizes, follow-up times, estimates and intervals. Check differences in inputs, eligibility and missing observations. Matching sample sizes alone cannot establish a common analysis population. The report does no pooling or adjustment for multiple outcomes.
+
 - The preview uses up to four of the latest eligible saved results in this chat and project. Ask for “my latest result” to use just one. Open **Analyses from this chat** to change the selection. A summary alone cannot recreate a plot.
 - A report starts with summaries unless you ask for figures or select **Summary and figure**. Check the labels, plotted measurements and settings before sharing. A saved figure may show a subset of a large dataset.
 - For citations, check the selected investigation under **Evidence**. Solvio includes that round and its predecessors. You can select a published finding for comparison. Including a paper alongside a result does not establish that they agree.
@@ -136,6 +138,7 @@ Select a result in the transcript and choose **Ask about selection**. Check the 
 | Figure | Additional data saved on the server | Try in chat |
 | --- | --- | --- |
 | Volcano | Selectable feature labels, log₂ fold changes, raw and adjusted p-values, display cutoffs and counts by position and direction for remaining tests. Optional enrichment adds up to eight pathway names, counts, probabilities and library metadata. | Ask “What is the adjusted p-value for gene ESR1?” in the synthetic example. |
+| Cumulative incidence | Risk sets, target and competing events, censoring, first-event probabilities and target intervals | Inspect a time within observed follow-up for each cohort. |
 | Kaplan–Meier | Cohort names, follow-up times, risk sets, events, censoring, survival and intervals | Move the slider to month 12 and ask “How many participants remained at risk in each cohort? What limits the comparison?” |
 | Forest | Included study labels, sample sizes, effects and confidence intervals | Select a study and ask “Does this interval include the null value for this effect measure?” |
 | [AnnData](anndata.md#discuss-an-anndata-result) | Group labels and counts for the displayed metric, with medians and quartiles where available | Select a cohort and ask “How many donors contributed to the paired change? Which visit was the baseline?” |
@@ -186,6 +189,7 @@ In **Auto**, Solvio can use the last saved result or the result referenced by th
 | Differential expression | Change the log2 fold-change cutoff to 2 | The filter is on absolute log₂ fold change. A cutoff of 2 corresponds to a fourfold change in either direction. |
 | Multiple testing | Set the adjusted p cutoff to 0.01 | The display filter changes. The original test family stays fixed. |
 | Multiple testing | Switch to Bonferroni correction | Solvio recalculates adjusted p-values. You can also switch to BH. |
+| Cumulative incidence | Show cumulative incidence at 6 months | Reuse the event definitions and original time unit. |
 | Kaplan–Meier | Show survival at 6 months | Use the original time unit and check the risk set at that time. |
 | Forest plot | Exclude study row 2 | Count from the first data row in the original file. Confirm the study label and justify exclusions. Use “Restore study row 2” to undo this choice. |
 | Correlation | Swap the axes | Units move with the variables. Correlations use the same pairs. |
@@ -423,14 +427,29 @@ At each distinct event time, Solvio multiplies the previous estimate by the frac
 
 Use this preview for independent participants with a single event endpoint, common entry at elapsed time zero and non-informative right censoring within cohorts. Solvio cannot verify these assumptions. Small late risk sets warrant caution. Do not use this workflow for delayed entry, competing risks, interval censoring, recurrent events or estimating a treatment effect. The optional comparisons below use the same reviewed rows.
 
+## Estimate cumulative incidence
+
+Upload a CSV or TSV in chat and ask “Estimate cumulative incidence of relapse by arm, with death before relapse as a competing event.” Use one row per participant with a unique ID, elapsed time to the first event or last contact, and one status column. An optional cohort column can define up to four groups.
+
+1. Review the suggested method. A competing-risk request or three observed status codes prompts a review of **Account for a competing event**. Check the codebook. An unknown status or a missing value needs resolution before analysis.
+2. Confirm the origin, time unit and target endpoint. Map the distinct target, competing and censoring codes. A death after relapse does not replace the earlier relapse in this analysis. Inspect each cohort's counts and confirm the assumptions before selecting **Estimate cumulative incidence**.
+3. Inspect the target probability on the curve. Check how many participants were at risk, how many had the competing event and how many remained event-free. Follow-up stops separately for each cohort. Download the event CSV, SVG or run JSON for review.
+4. Choose **Save chart and settings**. Ask “Show cumulative incidence at 6 months” and verify the original table to revise the estimate. Competing-risk runs support chat replay. Reusable project workflow templates currently cover single-event survival.
+
+The [Aalen–Johansen estimate](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/survfit.formula.html) adds the event-free probability just before each time multiplied by the target event fraction among those at risk. Both event types reduce the event-free probability. Tied events share the same risk set before censoring. Pointwise 95% target intervals use a normal approximation with recursively propagated multinomial variance, bounded to the probability range. Interpret small risk sets and boundary estimates cautiously.
+
+This descriptive analysis assumes independent participants, a common time origin and non-informative right censoring within cohorts. It supports one competing cause. Gray's test, Fine–Gray regression, cause-specific models and delayed entry are outside this workflow. Automated checks compare both first-event probabilities with R on 1,384 records from the public `survival::mgus2` dataset. These checks assess implementation agreement. Study design and interpretation still require independent review.
+
 ## Compare survival across cohorts
+
+For a single event, upload a table and ask “Fit a Cox model by arm adjusting for age and check proportional hazards.” Solvio suggests the model and matches available numeric baseline predictors. Review the selected terms, reference group, event and censoring codes. Check any unmatched request before fitting. For a descriptive curve ask for survival over time. For an unadjusted global comparison request a log-rank test.
 
 Do the two synthetic oncology cohorts differ in overall survival? How does the estimated association change after adjusting for baseline age? Open **Tools → Research skills → Kaplan–Meier survival → Try 36 synthetic participants**. From the curve view, select **Review settings**. For your own public table, a Data Chat prompt such as “Compare these cohorts with a log-rank test and fit a Cox proportional hazards model adjusting for age” opens the same review. You choose the tests, reference and predictors explicitly.
 
 1. Check the event coding and cohort counts. Under **Compare survival**, select **Global log-rank test** and **Cox proportional hazards**. Choose **Cohort A** as the reference. Leave the age field unchecked for a cohort-only model. Confirm the review and choose **Estimate survival**.
 2. Inspect **Comparisons**. The [global log-rank test](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/survdiff.html) compares two to four unadjusted curves. The example gives χ²(1) = 2.082 and p = 0.1491. Cohort A had 12 events versus 8.825 expected under the null. The test uses the full risk set before each event time, including tied censorings, with a finite-population correction for tied events. Crossing curves or sparse expected counts warrant particular care.
 3. Choose **Review settings**, check **Age (years)** and confirm the revised model. The [Cox regression](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/coxph.html) uses Efron ties. For B versus A at the same age the hazard ratio is 0.525 with a 95% Wald interval of 0.214 to 1.291. This interval includes 1. The age coefficient describes a one-year increase. The log-rank result stays the same because it uses no predictors. Switch to **Survival curves** to see the original unadjusted curves.
-4. Inspect the model likelihood-ratio test, two-sided coefficient tests and the **Proportional hazards check**. Per-coefficient and global [score tests](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/cox.zph.html) check linear changes in log hazard ratios with elapsed time. The example global p-value is 0.8141. A large p-value cannot confirm the assumption or rule out nonlinear changes. Solvio flags p < 0.05 for review. P-values have no multiplicity adjustment.
+4. Inspect the model likelihood-ratio test, two-sided coefficient tests and the **Proportional hazards check**. Per-coefficient and global [score tests](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/cox.zph.html) check for trends in log hazard ratios. New chat fits use elapsed time and a second time scale based on the pooled Kaplan–Meier estimate just before each event. Older saved fits retain their original checks on replay. Review flagged terms before interpreting a constant hazard ratio. Limited variation in event times can prevent assessment. A large p-value cannot confirm the assumption or rule out nonlinear changes. Solvio flags p < 0.05 for review. P-values have no multiplicity adjustment.
 5. Download **Hazard ratios SVG**, **Comparisons CSV** or **Run JSON**. The CSV includes the method, estimates, test statistics and any failure messages. JSON replay checks the same file and settings, allowing up to 10⁻⁹ relative numerical drift in fitted results. It includes selected predictor names and observed times. It omits participant IDs and individual predictor values. Keep the original CSV or TSV for replay.
 
 ### Model limits

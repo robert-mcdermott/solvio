@@ -3,6 +3,7 @@ import { survivalRecord, verifySkill, type SurvivalRecord, type ReusedSkill } fr
 import type { SaveOptions } from './ProjectArtifacts'
 import type { Recalculated } from './chatReplay'
 import { survivalData } from './chatFigures'
+import { unmatchedTerms } from './regressionPlan'
 import { BringToChat } from './ChatResult'
 import { survivalSummary } from './resultSummary'
 import { useMemo, useRef, useState } from 'react'
@@ -14,6 +15,7 @@ import {
   atTime,
   endTime,
   checkSurvival,
+  competingCount,
   eventCSV,
   initialSurvival,
   isSurvivalExample,
@@ -22,6 +24,7 @@ import {
   kmKeys,
   medianPlateau,
   readSurvival,
+  requestedFollowUp,
   riskTicks,
   statusCodes,
   survivalExample,
@@ -42,8 +45,17 @@ function percent(value: number | null) {
   if (value < 1 && value >= 0.9995) return '>99.9%'
   return (100 * value).toFixed(1) + '%'
 }
-function Results({ report, initial }: { report: SurvivalReport; initial?: number }) {
+function Results({
+  report,
+  initial,
+  goal,
+}: {
+  report: SurvivalReport
+  initial?: number
+  goal?: string
+}) {
   const { plan, curves } = report
+  const aj = !!plan.competing
   const stops = useMemo(
     () =>
       [
@@ -54,8 +66,11 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
       ].sort((a, b) => a - b),
     [curves],
   )
+  const requested = requestedFollowUp(goal ?? '', plan.unit)
   const [selection, choose] = useState(() =>
-    String(initial ?? stops[Math.floor((stops.length - 1) / 2)]),
+    requested.warning
+      ? ''
+      : String(initial ?? requested.time ?? stops[Math.floor((stops.length - 1) / 2)]),
   )
   const entered = measurement(selection)
   const valid = entered !== null && entered >= 0 && entered <= endTime(curves)
@@ -75,7 +90,7 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
       download(
-        'solvio-kaplan-meier.svg',
+        aj ? 'solvio-incidence.svg' : 'solvio-kaplan-meier.svg',
         renderToStaticMarkup(<SurvivalFigure report={report} bands={bands} />),
         'image/svg+xml',
       )
@@ -128,19 +143,22 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
       </div>
       {time === undefined ? (
         <p role="status">
-          Enter a follow-up time between 0 and {endTime(curves)} {plan.unit}.
+          {requested.warning} Enter a follow-up time between 0 and {endTime(curves)} {plan.unit}.
         </p>
       ) : (
         <div className="study-scroll" aria-live="polite">
-          <table aria-label="Survival at selected follow-up">
+          <table
+            aria-label={aj ? 'Incidence at selected follow-up' : 'Survival at selected follow-up'}
+          >
             <thead>
               <tr>
                 <th>Cohort</th>
                 <th>At risk</th>
                 <th>Events</th>
                 <th>Censored</th>
-                <th>Survival</th>
-                <th>95% interval</th>
+                <th>{aj ? 'Cumulative incidence' : 'Survival'}</th>
+                {aj && <th>Competing incidence</th>}
+                <th>{aj ? 'Target 95% interval' : '95% interval'}</th>
               </tr>
             </thead>
             <tbody>
@@ -152,7 +170,8 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
                     <td>{s.risk}</td>
                     <td>{s.events}</td>
                     <td>{s.censored}</td>
-                    <td>{percent(s.survival)}</td>
+                    <td>{percent(aj ? (s.incidence?.target ?? null) : s.survival)}</td>
+                    {aj && <td>{percent(s.incidence?.other ?? null)}</td>}
                     <td>{s.lower === null ? '—' : percent(s.lower) + ' – ' + percent(s.upper)}</td>
                   </tr>
                 )
@@ -197,7 +216,7 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
               <th>Participants</th>
               <th>Events</th>
               <th>Censored</th>
-              <th>Median ({plan.unit})</th>
+              <th>{aj ? 'Competing events' : 'Median (' + plan.unit + ')'}</th>
             </tr>
           </thead>
           <tbody>
@@ -206,17 +225,27 @@ function Results({ report, initial }: { report: SurvivalReport; initial?: number
                 <td>{c.name}</td>
                 <td>{c.n}</td>
                 <td>{c.events}</td>
-                <td>{c.n - c.events}</td>
-                <td>{c.median ?? 'Not reached'}</td>
+                <td>{c.n - c.events - competingCount(c)}</td>
+                <td>{aj ? competingCount(c) : (c.median ?? 'Not reached')}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p>
-        Median is the first time estimated survival reaches 50% or less. Pointwise 95% intervals use
-        Greenwood variance and a log–log transformation. Intervals are blank at 0% and 100%. No
-        estimate is shown beyond each cohort’s last observation.
+        {aj ? (
+          <>
+            Aalen–Johansen cumulative incidence accounts for {plan.competing!.name} as a competing
+            event. Intervals for the target use a pointwise normal approximation bounded to 0–100%.
+            No interval is shown at zero variance. Estimates stop at last follow-up.
+          </>
+        ) : (
+          <>
+            Median is the first time estimated survival reaches 50% or less. Pointwise 95% intervals
+            use Greenwood variance and a log–log transformation. Intervals are blank at 0% and 100%.
+            No estimate is shown beyond each cohort’s last observation.
+          </>
+        )}
       </p>
       {curves.map((curve) => {
         const note = medianPlateau(curve, plan.unit)
@@ -245,19 +274,49 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
   const [plan, setPlan] = useState(
     () => project?.plan ?? replay?.report.plan ?? initialSurvival(table, goal),
   )
+  const [reopened, setReopened] = useState(false)
   const [confirmed, confirm] = useState(false)
   const [report, setReport] = useState<SurvivalReport | undefined>(replay?.report)
   const [message, notify] = useState('')
   const scroll = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const codes = statusCodes(table, plan.columns.status)
+  const aj = !!plan.competing
+  const unsupported =
+    !replay &&
+    !project &&
+    /\b(?:fine[ –-](?:and[ –-])?gray|gray['’]?s? test|subdistribution|cause[ -]specific|delayed entry|recurrent events?|interval[ -]censored|time[ -]varying|left truncation)\b/i.test(
+      goal ?? '',
+    )
+  const incompatible =
+    aj &&
+    !replay &&
+    !reopened &&
+    /\b(?:cox|log[ -]?rank|hazard ratios?|adjust(?:ed|ing)? for)\b/i.test(goal ?? '')
+  const omitted =
+    !project &&
+    !replay &&
+    !reopened &&
+    !aj &&
+    unmatchedTerms(
+      goal ?? '',
+      plan.comparison?.cox
+        ? [plan.columns.group, ...plan.comparison.covariates]
+            .filter((i) => i >= 0)
+            .map((i) => table.columns[i])
+        : [],
+    )
   const preview = useMemo(() => {
+    if (incompatible)
+      return 'A competing event requires a separate analysis. Request cumulative incidence without adjustment or group tests. Cox and log-rank comparisons here require a single event type.'
+    if (unsupported)
+      return 'This request needs a different method. Supported designs use a common time origin, one first event per participant and fixed baseline predictors. Competing risks support descriptive incidence only.'
     try {
       return checkSurvival(table, plan)
     } catch (e) {
       return (e as Error).message
     }
-  }, [table, plan])
+  }, [table, plan, unsupported, incompatible])
   const [resultsTab, setResultsTab] = useState(
     !!replay?.report.inference && replay.time === undefined,
   )
@@ -275,6 +334,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
     }
   }
   function update(patch: Partial<SurvivalPlan>) {
+    setReopened(false)
     setPlan({
       ...plan,
       ...patch,
@@ -286,7 +346,9 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
   async function reopen(f: File) {
     try {
       if (f.size > 4000000) throw Error('Select a smaller run JSON.')
-      update(readSurvival(table, await f.text()))
+      setPlan(readSurvival(table, await f.text()))
+      setReopened(true)
+      confirm(false)
       notify(
         'Recalculation matches the file. Confirm the saved coding and study assumptions again.',
       )
@@ -299,7 +361,11 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
   async function run() {
     setRunning(true)
     try {
-      const next = survivalReport(table, plan)
+      const chosen =
+        plan.comparison?.cox && !project && !replay && !reopened
+          ? { ...plan, comparison: { ...plan.comparison, kmCheck: true } }
+          : plan
+      const next = survivalReport(table, chosen)
       if (project) {
         const current = await survivalRecord(table, next)
         await verifySkill(project.base.snapshot, current)
@@ -340,7 +406,13 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
       <div className="transcript" ref={scroll}>
         <div className="study-tool survival">
           <div className="study-actions">
-            <h2>Kaplan–Meier survival</h2>
+            <h2>
+              {aj
+                ? 'Cumulative incidence'
+                : plan.comparison?.cox
+                  ? 'Survival and Cox regression'
+                  : 'Kaplan–Meier survival'}
+            </h2>
             {report ? (
               <button className="subtle" onClick={() => changeView()}>
                 Review settings
@@ -393,12 +465,14 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
           {message && <p role="status">{message}</p>}
           {report ? (
             <>
-              <SkillSave
-                options={saveOptions}
-                base={project?.base}
-                checked={verified}
-                prepare={() => survivalRecord(table, report)}
-              />
+              {!aj && (
+                <SkillSave
+                  options={saveOptions}
+                  base={project?.base}
+                  checked={verified}
+                  prepare={() => survivalRecord(table, report)}
+                />
+              )}
               {report.inference && (
                 <div className="study-actions km-tabs">
                   <button
@@ -419,6 +493,11 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
               )}
               {resultsTab ? (
                 <>
+                  <p>
+                    To keep the interactive plot with these results, choose{' '}
+                    <strong>Survival curves</strong>, review the follow-up time and choose{' '}
+                    <strong>Save chart and settings</strong>.
+                  </p>
                   <BringToChat
                     source={() => ({
                       input: report.sha256,
@@ -431,6 +510,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                 </>
               ) : (
                 <Results
+                  goal={replay || reopened || project ? undefined : goal}
                   initial={replay?.report === report ? replay.time : undefined}
                   report={report}
                 />
@@ -449,7 +529,16 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                         onChange={(e) =>
                           update({
                             columns: { ...plan.columns, [k]: Number(e.target.value) },
-                            ...(k === 'status' ? { event: '', censored: '' } : {}),
+                            ...(k === 'status'
+                              ? {
+                                  event: '',
+                                  censored: '',
+                                  competing:
+                                    statusCodes(table, Number(e.target.value)).length === 3
+                                      ? { code: '', name: '' }
+                                      : undefined,
+                                }
+                              : {}),
                             ...(k === 'time' ? { unit: '' } : {}),
                           })
                         }
@@ -467,6 +556,30 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                   ))}
                 </div>
                 <h3>Define follow-up and status codes</h3>
+                <p>
+                  {aj
+                    ? 'A competing event prevents the outcome from happening first. Confirm all codes before estimating cumulative incidence.'
+                    : 'Use Kaplan–Meier for right censoring. Cox regression estimates hazard ratios with fixed baseline predictors. Verify the reference group and every requested predictor.'}
+                </p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={aj}
+                    disabled={codes.length >= 3}
+                    onChange={(e) =>
+                      update({
+                        competing: e.target.checked ? { code: '', name: '' } : undefined,
+                        comparison: undefined,
+                      })
+                    }
+                  />{' '}
+                  Account for a competing event
+                </label>
+                {codes.length > 3 && (
+                  <p role="alert">
+                    This analysis supports a single competing cause. Check your status codes.
+                  </p>
+                )}
                 <div className="study-grid">
                   <label className="wide">
                     Time origin
@@ -482,7 +595,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                     <input
                       value={plan.endpoint}
                       maxLength={64}
-                      placeholder="Death from any cause"
+                      placeholder={aj ? 'Target event' : 'Death from any cause'}
                       onChange={(e) => update({ endpoint: e.target.value })}
                     />
                   </label>
@@ -499,17 +612,48 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                     <label key={k}>
                       {k === 'event' ? 'Event code' : 'Right-censored code'}
                       <select
-                        disabled={codes.length === 0 || codes.length > 2}
+                        disabled={codes.length === 0 || codes.length > (aj ? 3 : 2)}
                         value={plan[k]}
                         onChange={(e) => update({ [k]: e.target.value })}
                       >
                         <option value="">
-                          {codes.length === 1 ? 'None observed' : 'Select code'}
+                          {codes.length === 1 || (aj && k === 'censored')
+                            ? 'None observed'
+                            : 'Select code'}
                         </option>
-                        {codes.length <= 2 && codes.map((v) => <option key={v}>{v}</option>)}
+                        {codes.length <= (aj ? 3 : 2) &&
+                          codes.map((v) => <option key={v}>{v}</option>)}
                       </select>
                     </label>
                   ))}
+                  {plan.competing && (
+                    <>
+                      <label>
+                        Competing event code
+                        <select
+                          value={plan.competing.code}
+                          onChange={(e) =>
+                            update({ competing: { ...plan.competing!, code: e.target.value } })
+                          }
+                        >
+                          <option value="">Select code</option>
+                          {codes.map((v) => (
+                            <option key={v}>{v}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Competing event name
+                        <input
+                          maxLength={64}
+                          value={plan.competing.name}
+                          onChange={(e) =>
+                            update({ competing: { ...plan.competing!, name: e.target.value } })
+                          }
+                        />
+                      </label>
+                    </>
+                  )}
                 </div>
                 <p>
                   Use elapsed times from the same starting point. Right censoring means follow-up
@@ -530,6 +674,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                           <th>Participants</th>
                           <th>Events</th>
                           <th>Censored</th>
+                          {aj && <th>Competing</th>}
                           <th>Time range ({plan.unit})</th>
                         </tr>
                       </thead>
@@ -537,13 +682,15 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                         {preview.map((g) => {
                           const n = g.observations.length,
                             events = g.observations.filter((o) => o.event).length,
+                            competing = g.observations.filter((o) => o.competing).length,
                             times = g.observations.map((o) => o.time)
                           return (
                             <tr key={g.name}>
                               <td>{g.name}</td>
                               <td>{n}</td>
                               <td>{events}</td>
-                              <td>{n - events}</td>
+                              <td>{n - events - competing}</td>
+                              {aj && <td>{competing}</td>}
                               <td>
                                 {Math.min(...times)} – {Math.max(...times)}
                               </td>
@@ -556,16 +703,29 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                   <p>
                     Use public or synthetic data. Exports include cohort labels and observed times.
                     Participant IDs are used only to check uniqueness. This workflow does not
-                    support delayed entry, competing risks, recurrent events or interval censoring.
+                    support delayed entry, recurrent events or interval censoring.
                   </p>
-                  <fieldset className="workflow-controls" disabled={!!project || running}>
-                    <ComparisonOptions
-                      table={table}
-                      plan={plan}
-                      names={preview.map((g) => g.name)}
-                      change={(comparison) => update({ comparison })}
-                    />
-                  </fieldset>
+                  {aj ? (
+                    <p>
+                      Aalen–Johansen estimates the probability of each first event. No
+                      cause-specific regression or between-group test will be run.
+                    </p>
+                  ) : (
+                    <fieldset className="workflow-controls" disabled={!!project || running}>
+                      <ComparisonOptions
+                        table={table}
+                        plan={plan}
+                        names={preview.map((g) => g.name)}
+                        change={(comparison) => update({ comparison })}
+                      />
+                    </fieldset>
+                  )}
+                  {omitted && (
+                    <p role="alert" className="km-caution">
+                      I couldn't match “{omitted}” to the selected model terms. Check the cohort and
+                      baseline predictors before continuing. Only the selected terms will be used.
+                    </p>
+                  )}
                   {comparisonIssue && <p role="status">{comparisonIssue}</p>}
                   <label className="study-confirm">
                     <input
@@ -573,7 +733,8 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                       checked={confirmed}
                       onChange={(e) => confirm(e.target.checked)}
                     />
-                    I checked the time origin, units, status codes and cohort counts. Independent
+                    {omitted && 'I accept the model as selected despite the unmatched terms. '}I
+                    checked the time origin, units, status codes and cohort counts. Independent
                     participants and non-informative right censoring are reasonable assumptions
                     within each cohort.
                     {plan.comparison && ' I reviewed the selected comparison and its assumptions.'}
@@ -583,7 +744,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                     disabled={running || !confirmed || !!comparisonIssue}
                     onClick={run}
                   >
-                    Estimate survival
+                    {aj ? 'Estimate cumulative incidence' : 'Estimate survival'}
                   </button>
                 </>
               )}

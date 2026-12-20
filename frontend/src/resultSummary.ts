@@ -1,10 +1,11 @@
+import { phInterpretation } from './survivalInference.ts'
 import { followupStats } from './comparison.ts'
 import type { Attachment, ChartSummary } from './api'
 import type { Result } from './replay'
 import type { ExpressionReport, Filters, Gene } from './expression'
 import { runRecord } from './expression.ts'
 import { included, type ForestReport } from './forest.ts'
-import { atTime, type SurvivalReport } from './survival.ts'
+import { atTime, competingCount, type SurvivalReport } from './survival.ts'
 
 import { parseTable, sampleTable, walkingTable, type Dataset } from './dataset.ts'
 
@@ -206,6 +207,50 @@ export function expressionSummary(report: ExpressionReport, filters: Filters, se
 }
 export function survivalSummary(report: SurvivalReport, time?: number) {
   const { curves, plan, synthetic, inference } = report
+  if (plan.competing) {
+    if (time === undefined) throw Error('Choose a time for cumulative incidence.')
+    const notes = [
+      plan.endpoint + ' from ' + plan.origin + ' · competing event ' + plan.competing.name,
+      'Aalen–Johansen first-event probabilities, approximate pointwise 95% intervals. Competing events reduce the event-free risk set. No extrapolation or between-group test.',
+    ]
+    const rows = curves.flatMap((c) => {
+      const p = atTime(c, time)
+      notes.push(
+        c.name +
+          ' · n=' +
+          c.n +
+          ', total target events ' +
+          c.events +
+          ', competing events ' +
+          competingCount(c),
+      )
+      if (!p.incidence) {
+        notes.push('Beyond observed follow-up.')
+        return []
+      }
+      notes.push(
+        'At risk ' +
+          p.risk +
+          ' · target incidence ' +
+          fmt(p.incidence.target) +
+          (p.lower === null
+            ? ' (interval unavailable)'
+            : ' (95% CI ' + fmt(p.lower) + ' to ' + fmt(p.upper) + ')') +
+          ' · competing incidence ' +
+          fmt(p.incidence.other) +
+          ' · event-free ' +
+          fmt(p.survival),
+      )
+      return [{ label: c.name, value: 100 * p.incidence.target }]
+    })
+    return snapshot(
+      'Cumulative incidence',
+      plan.endpoint + ' (%) at ' + time + ' ' + plan.unit,
+      rows,
+      notes,
+      synthetic,
+    )
+  }
   const notes = [
     plan.endpoint + ' from ' + plan.origin + ' · ' + plan.unit + ' · right censoring',
     ...curves.map(
@@ -213,7 +258,45 @@ export function survivalSummary(report: SurvivalReport, time?: number) {
         c.name + ' · n=' + c.n + ', events=' + c.events + ', median ' + (c.median ?? 'not reached'),
     ),
   ]
+  const model = inference?.cox?.result
+  if (model?.km) {
+    notes.push(
+      phInterpretation(model),
+      'Global PH p · elapsed ' +
+        fmt(model.ph?.p ?? null) +
+        ' · KM ' +
+        fmt(model.km.global?.p ?? null),
+      ...model.coefficients.map(
+        (t, i) =>
+          t.name +
+          ' · HR ' +
+          fmt(t.hr) +
+          ' (95% CI ' +
+          fmt(t.lower) +
+          ' to ' +
+          fmt(t.upper) +
+          ') · Wald p ' +
+          fmt(t.p) +
+          ' · PH p elapsed ' +
+          fmt(t.ph?.p ?? null) +
+          ' · KM ' +
+          fmt(model.km!.individual[i]?.p ?? null),
+      ),
+    )
+    notes.push(
+      'Cox regression with Efron ties · reference ' + (plan.comparison?.reference || 'none'),
+    )
+  }
   if (time !== undefined) {
+    if (plan.comparison?.kmCheck && inference?.cox?.error)
+      notes.push('Cox model unavailable. ' + inference.cox.error)
+    if (plan.comparison?.kmCheck && inference?.logRank)
+      notes.push(
+        'Log-rank · ' +
+          (inference.logRank.result
+            ? 'p ' + fmt(inference.logRank.result.p)
+            : inference.logRank.error),
+      )
     const rows = curves.flatMap((c) => {
       const point = atTime(c, time)
       notes.push(
@@ -256,16 +339,19 @@ export function survivalSummary(report: SurvivalReport, time?: number) {
       'Cox regression',
       'Hazard ratio',
       fit.coefficients.map((c) => ({ label: c.name, value: c.hr })),
-      [
-        ...notes,
-        'Efron ties · reference ' +
-          (plan.comparison?.reference || 'none') +
-          ' · global PH check p ' +
-          fmt(fit.ph?.p ?? null),
-        ...fit.coefficients.map(
-          (c) => c.name + ' · 95% CI ' + fmt(c.lower) + ' to ' + fmt(c.upper) + ' · p ' + fmt(c.p),
-        ),
-      ],
+      fit.km
+        ? notes
+        : [
+            ...notes,
+            'Efron ties · reference ' +
+              (plan.comparison?.reference || 'none') +
+              ' · global PH check p ' +
+              fmt(fit.ph?.p ?? null),
+            ...fit.coefficients.map(
+              (c) =>
+                c.name + ' · 95% CI ' + fmt(c.lower) + ' to ' + fmt(c.upper) + ' · p ' + fmt(c.p),
+            ),
+          ],
       synthetic,
     )
   if (inference?.cox?.error) notes.push(inference.cox.error)

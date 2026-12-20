@@ -245,7 +245,7 @@ export function reportRequest(text: string) {
     )
   if (
     (!bare &&
-      !/\b(?:results?|analys[ie]s|charts?|figures?|plots?|investigation|findings|this chat)\b/.test(
+      !/\b(?:results?|analys[ie]s|outcomes?|endpoints?|charts?|figures?|plots?|investigation|findings|this chat)\b/.test(
         q,
       )) ||
     /\b(?:search|find|investigate|new data|report (?:about|on) (?!my |these |our |the saved )|do not|don't|except|excluding)\b/.test(

@@ -999,3 +999,50 @@ def test_logistic_regression_attachment_checks_event_counts_coding_and_scale():
     ]:
         with pytest.raises(ValueError):
             Attachment.model_validate(item | dict(figure=figure | update))
+
+
+def test_competing_risk_counts_and_summary_are_checked():
+    from solvio.access import Attachment
+
+    step = dict(
+        time=2,
+        risk=4,
+        events=2,
+        censored=1,
+        survival=0.25,
+        incidence=dict(target=0.5, other=0.25, competing=1),
+        lower=0.5 - 1.959963984540054 * 0.25,
+        upper=0.5 + 1.959963984540054 * 0.25,
+    )
+    curve = dict(name="A", n=4, events=2, median=None, steps=[step])
+    fig = dict(
+        kind="survival",
+        endpoint="Relapse",
+        competing="Death",
+        origin="Entry",
+        unit="months",
+        initial=2,
+        curves=[curve],
+    )
+    chart = dict(
+        title="Cumulative incidence",
+        axis="Probability (%)",
+        rows=[dict(label="A", value=50)],
+        synthetic=False,
+    )
+    item = dict(name="analysis.txt", text="Results", chart=chart, figure=fig)
+    saved = Attachment.model_validate(item)
+    assert "competing incidence 0.25" in saved.figure.select(1)[1]
+    for patch in [
+        dict(incidence=None),
+        dict(incidence=dict(target=0.75, other=0, competing=1)),
+        dict(lower=0.1),
+        dict(survival=0.5),
+        dict(censored=2),
+    ]:
+        with pytest.raises(ValueError):
+            Attachment.model_validate(
+                item | dict(figure=fig | dict(curves=[curve | dict(steps=[step | patch])]))
+            )
+    with pytest.raises(ValueError, match="saved summary"):
+        Attachment.model_validate(item | dict(chart=chart | dict(rows=[dict(label="A", value=75)])))

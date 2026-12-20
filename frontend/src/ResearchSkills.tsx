@@ -253,7 +253,7 @@ export function ResearchSkills({
                   Use one row per participant with a unique ID, elapsed follow-up and a status code.
                   Optionally compare up to four cohorts. Confirm a common time origin, endpoint and
                   right censoring before estimating survival. Optionally select a log-rank test or
-                  Cox regression with fixed baseline predictors.
+                  Cox regression with fixed baseline predictors. With a competing event, review the codes for cumulative incidence.
                 </p>
               ) : chosen === 'forest_plot' ? (
                 <p>

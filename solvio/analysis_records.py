@@ -54,6 +54,12 @@ class Comparison(Settings):
     cox: bool
     reference: Label
     covariates: list[Column] = Field(max_length=100)
+    kmCheck: bool | None = None
+
+
+class CompetingEvent(Settings):
+    code: Annotated[str, Field(min_length=1, max_length=32)]
+    name: Annotated[str, Field(min_length=1, max_length=64)]
 
 
 class SurvivalPlan(Settings):
@@ -64,6 +70,17 @@ class SurvivalPlan(Settings):
     origin: Label
     endpoint: Label
     comparison: Comparison | None = None
+    competing: CompetingEvent | None = None
+
+    @model_validator(mode="after")
+    def check_causes(self):
+        if self.competing and (
+            self.comparison
+            or not self.event
+            or len({self.event, self.censored, self.competing.code}) != 3
+        ):
+            raise ValueError("Conflicting event settings.")
+        return self
 
 
 class Survival(Settings):

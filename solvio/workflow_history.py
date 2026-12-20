@@ -2,7 +2,7 @@
 
 from typing import Annotated, ClassVar, Literal
 
-from pydantic import Field, TypeAdapter, model_validator
+from pydantic import Field, TypeAdapter, field_serializer, model_validator
 
 from .analysis_records import (
     ColumnId,
@@ -250,6 +250,11 @@ class SurvivalSnapshot(SkillSnapshot):
     coxP: Probability | None
     ratios: list[HazardRatio] = Field(max_length=6)
 
+    @field_serializer("plan")
+    def serialize_plan(self, plan: SurvivalPlan):
+        # Keep absent optional fields out of v1 workflow fingerprints.
+        return plan.model_dump(exclude_unset=True)
+
     @model_validator(mode="after")
     def check(self):
         p = self.plan
@@ -260,6 +265,8 @@ class SurvivalSnapshot(SkillSnapshot):
             fields.append(c.group)
         elif len(self.cohorts) != 1 or self.cohorts[0].name != "All participants":
             raise ValueError("Unexpected group.")
+        if self.plan.competing:
+            raise ValueError("Competing events require a chat analysis record.")
         self.check_fields(fields + (spec.covariates if spec else []))
         names = {g.name for g in self.cohorts}
         if (

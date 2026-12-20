@@ -17,12 +17,12 @@ const left = 154,
 const y = (s: number) => top + (1 - s) * (bottom - top)
 const x = (t: number, max: number) => left + (right - left) * (t / max)
 function paths(c: Curve, max: number) {
-  let line = 'M' + left + ' ' + top,
+  let line = 'M' + left + ' ' + (c.steps[0].incidence ? bottom : top),
     marks = '',
     band = ''
   for (const [i, s] of c.steps.entries()) {
     const u = x(s.time, max),
-      v = y(s.survival)
+      v = y(s.incidence?.target ?? s.survival)
     line += 'H' + u + 'V' + v
     if (s.censored) marks += 'M' + (u - 4) + ' ' + v + 'h8m-4 -5v10'
     if (s.lower !== null && s.upper !== null && i + 1 < c.steps.length) {
@@ -57,6 +57,7 @@ export const SurvivalFigure = memo(function SurvivalFigure({
   inspect,
 }: Props) {
   const { curves, plan } = report
+  const aj = !!curves[0].steps[0].incidence
   const max = endTime(curves)
   const ticks = riskTicks(max)
   const height = 492 + curves.length * 26
@@ -72,7 +73,7 @@ export const SurvivalFigure = memo(function SurvivalFigure({
       fill="#1b3649"
       fontSize="15"
       role="img"
-      aria-label={'Kaplan–Meier curves for ' + title}
+      aria-label={(aj ? 'Cumulative incidence for ' : 'Kaplan–Meier curves for ') + title}
       onClick={
         inspect
           ? (e) => {
@@ -87,27 +88,34 @@ export const SurvivalFigure = memo(function SurvivalFigure({
     >
       <title>{title}</title>
       <desc>
-        {curves
-          .map(
-            (c) =>
-              c.name +
-              ' · ' +
-              c.n +
-              ' participants, ' +
-              c.events +
-              ' events, median ' +
-              (c.median ?? 'not reached'),
-          )
-          .join('. ')}
-        . Median is the first time estimated survival reaches 50% or less.{' '}
-        {curves
-          .map((c) => medianPlateau(c, plan.unit))
-          .filter(Boolean)
-          .join(' ')}
+        {aj ? (
+          'Aalen–Johansen estimates of target cumulative incidence.'
+        ) : (
+          <>
+            {curves
+              .map(
+                (c) =>
+                  c.name +
+                  ' · ' +
+                  c.n +
+                  ' participants, ' +
+                  c.events +
+                  ' events, median ' +
+                  (c.median ?? 'not reached'),
+              )
+              .join('. ')}
+            . Median is the first time estimated survival reaches 50% or less.{' '}
+            {curves
+              .map((c) => medianPlateau(c, plan.unit))
+              .filter(Boolean)
+              .join(' ')}
+          </>
+        )}
       </desc>
       <rect width="900" height={height} fill="white" />
       <text x="26" y="25" fill="#067266" fontWeight="bold" letterSpacing="1.4" fontSize="13">
-        {report.synthetic ? 'SYNTHETIC EXAMPLE  /  ' : ''}KAPLAN–MEIER
+        {report.synthetic ? 'SYNTHETIC EXAMPLE  /  ' : ''}
+        {aj ? 'AALEN–JOHANSEN' : 'KAPLAN–MEIER'}
       </text>
       <text x="26" y="54" fontSize={Math.min(23, 840 / plan.endpoint.length)} fontWeight="bold">
         {plan.endpoint}
@@ -116,7 +124,7 @@ export const SurvivalFigure = memo(function SurvivalFigure({
         {'Time from ' + plan.origin + ' (' + plan.unit + ')'}
       </text>
       <text x="26" y="110" fontWeight="bold" fontSize="14">
-        Survival
+        {aj ? 'Cumulative incidence' : 'Survival'}
       </text>
       <text x="849" y="110" textAnchor="end" fill="#506576" fontSize="14">
         {bands ? 'Shading = pointwise 95% CI     ·     ' : ''}+ Censored
@@ -169,7 +177,7 @@ export const SurvivalFigure = memo(function SurvivalFigure({
               <circle
                 key={i}
                 cx={x(time, max)}
-                cy={y(point.survival)}
+                cy={y(point.incidence?.target ?? point.survival)}
                 r="5"
                 stroke="white"
                 strokeWidth="2"
