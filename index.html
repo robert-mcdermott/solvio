@@ -70,7 +70,7 @@ Synthetic breast tumor profiles
 </section>
 <nav class="topics wrap" aria-label="On this page">
 <a href="#analysis">Plots and statistics</a><a href="#evidence">Evidence review</a><a href="#example">Guided example</a><a href="#workflows">Data workflows</a><a href="#hpc">Research computing &amp; HPC</a><a href="#labs">Lab workspaces</a>
-<a href="gallery.html">All 54 screenshots →</a>
+<a href="gallery.html">All 55 screenshots →</a>
 </nav>
 
 
@@ -80,9 +80,11 @@ Synthetic breast tumor profiles
 <div class="eyebrow">Plots and statistics</div>
 <div class="section-head">
 <h2>Explore the data behind a result</h2>
-<p>Drop a public CSV or TSV into chat and describe your question. Choose a <a href="research.html#choose-a-research-skill">research skill</a>, check the inputs, run the analysis and export a vector figure. Save an interactive chart in chat to revisit it with <a href="research.html#find-a-saved-result">@result</a>.</p>
+<p>Drop a public CSV or TSV into chat and ask a question. <a href="chat-analysis.html#try-statistics-in-chat">Try a group comparison or correlation</a>, then <a href="chat-analysis.html#adjust-for-multiple-variables">adjust for other variables</a>. Review the proposed method, inspect the plot and download an illustrated report and R script. Save the chart and settings to <a href="research.html#request-a-revision-in-chat">revise the analysis</a> in the conversation.</p>
 </div>
 <p class="sample-note">All examples use synthetic data and fictional studies. Select any screenshot to enlarge it.</p>
+
+
 
 
 
@@ -134,6 +136,17 @@ Inspect censoring, confidence intervals and the number at risk at any follow-up 
 </figcaption>
 </figure>
 
+<figure id="shot-regression" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Adjusted and unadjusted CRP differences with 95% confidence intervals in a synthetic cohort." href="assets/regression-desktop.png">
+<img loading="lazy" alt="Adjusted and unadjusted CRP differences with 95% confidence intervals in a synthetic cohort." width="1340" height="990" src="assets/regression-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#adjust-for-multiple-variables">Adjusted estimates and sensitivity <span aria-hidden="true">→</span></a>
+Compare adjusted and unadjusted estimates on the same rows. Check how much the result changes when you omit one variable or the most influential observation.
+</figcaption>
+</figure>
+
 <figure id="shot-forest" data-category="Plots">
 <a class="expand" aria-label="Enlarge screenshot. Six reported risk ratios for moderate or severe fatigue at week 12 with 95% confidence intervals." href="assets/forest-desktop.png">
 <img loading="lazy" alt="Six reported risk ratios for moderate or severe fatigue at week 12 with 95% confidence intervals." width="1340" height="990" src="assets/forest-desktop.png">
@@ -167,6 +180,12 @@ Check donor coverage and paired changes across visits in a public .h5ad file. In
 </figcaption>
 </figure>
 
+</div>
+
+<details class="more">
+<summary><span>More plot examples (7)</span><span>Fewer plot examples</span></summary>
+<div class="tiles">
+
 <figure id="shot-fit" data-category="Plots">
 <a class="expand" aria-label="Enlarge screenshot. A fitted line through 13 paired fatigue scores and the corresponding residuals below." href="assets/fit-desktop.png">
 <img loading="lazy" alt="A fitted line through 13 paired fatigue scores and the corresponding residuals below." width="1340" height="990" src="assets/fit-desktop.png">
@@ -177,12 +196,6 @@ Check donor coverage and paired changes across visits in a public .h5ad file. In
 Inspect the fitted line alongside its residuals. Select an observation to see where the prediction differs from the measured value.
 </figcaption>
 </figure>
-
-</div>
-
-<details class="more">
-<summary><span>More plot examples (6)</span><span>Fewer plot examples</span></summary>
-<div class="tiles">
 
 <figure id="shot-groups" data-category="Plots">
 <a class="expand" aria-label="Enlarge screenshot. Two box plots show the distributions of week 8 fatigue by enrollment site." href="assets/groups-desktop.png">

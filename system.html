@@ -66,7 +66,7 @@ uv run manage.py migrate
 uv run manage.py check
 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
 </code></pre>
-<p>Open <a href="http://127.0.0.1:8430">Solvio on this computer</a>. Try the <a href="research.html#check-the-inputs">oncology example</a> and confirm that 13 of 16 synthetic participants appear in the plot. Test model access separately with a short <strong>Fast chat</strong> question using public information.</p>
+<p>Open <a href="http://127.0.0.1:8430">Solvio on this computer</a>. Try the <a href="research.html#check-the-inputs">oncology example</a> and confirm that 13 of 16 synthetic participants appear in the plot. Test model access separately with a short <strong>No search</strong> question using public information.</p>
 <h2 id="configure-providers">Configure providers</h2>
 <p>Copy <a href="https://github.com/robert-mcdermott/solvio/blob/main/.env.example">the environment example</a> to <code>.env</code> and edit only the settings you need. Keep credentials out of version control. To use only cloud models on a small development machine, set <code>SOLVIO_CLOUD_ONLY=1</code>. This still requires the local gateway for Ollama.</p><figure id="shot-models" >
 <a class="expand" aria-label="Enlarge screenshot. The model selector lists four providers and shows answer reasoning options." href="assets/models-desktop.png">

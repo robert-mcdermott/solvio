@@ -152,36 +152,44 @@
 </tbody>
 </table>
 <h2 id="try-a-sample-in-chat">Try a sample in chat</h2>
-<p>Use <strong>Fast chat</strong> or <strong>Research</strong> with automatic sources. Clear file attachments and project selections. Look for <strong>Workflow review</strong> as you type. You can choose <strong>Use regular chat</strong> if you meant to ask a question about a method.</p>
+<p>Start with <code>/pipeline</code> in a chat. Choose a method and a public CSV or TSV, or try synthetic data. Browser calculations work without a Nextflow installation. Review the settings before calculating. <a href="research.html#bring-a-result-to-chat">Save the chart and settings</a> to revise it later.</p>
 <table>
 <thead>
 <tr>
-<th>What you want</th>
-<th>What to type</th>
+<th>Goal</th>
+<th>Entry point</th>
 <th>What happens</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>A small live test</td>
-<td>“Run a Nextflow demo with sample data.”</td>
-<td>In Personal workspace outside a project, review the Week 8 plan. With the <a href="#launch-the-synthetic-workflow-from-chat">personal runner enabled</a>, choose <strong>Approve plan</strong>, then <strong>Run synthetic workflow</strong> to get a histogram.</td>
+<td>Calculate a new volcano plot</td>
+<td><code>/pipeline</code> → <strong>Differential expression</strong></td>
+<td>Solvio calculates in this browser with a normalized table or a complete results table.</td>
 </tr>
 <tr>
-<td>A new differential abundance run</td>
-<td>“Run the Nextflow differential abundance pipeline on synthetic data.”</td>
-<td>In a lab project you can edit, confirm the approved proposal, <a href="#run-a-confirmed-proposal">check readiness and authorize the run</a>. Otherwise Solvio shows how to get approval or explore a completed run.</td>
+<td>Inspect a completed synthetic comparison</td>
+<td><code>/nfcore differentialabundance</code> → <strong>Add precomputed plot to chat</strong></td>
+<td>Opens a <a href="#open-a-verified-result-in-chat">verified example</a> from 12 synthetic samples. No new job starts.</td>
 </tr>
 <tr>
-<td>The existing interactive plot</td>
-<td><code>/nfcore differentialabundance</code></td>
-<td>Choose <strong>Add volcano plot to chat</strong> to save a <a href="#open-a-verified-result-in-chat">verified example</a> from 12 synthetic samples without a new job.</td>
+<td>Check a release</td>
+<td><code>/nfcore</code> followed by a release name</td>
+<td>Compare references and open release documentation. Shortlisting cannot run a pipeline.</td>
+</tr>
+<tr>
+<td>Test a personal developer runner</td>
+<td><code>/pipeline</code> → <strong>Review developer test</strong></td>
+<td>Only offered outside a project with an <a href="#launch-the-synthetic-workflow-from-chat">available personal runner</a>. Review the fixed input before approving and authorizing the test separately.</td>
+</tr>
+<tr>
+<td>Test a lab project runner</td>
+<td><code>/nfcore differentialabundance</code> → <strong>Propose test run in chat</strong></td>
+<td>Requires an editable lab project, the approved synthetic configuration and an available local runner. <a href="#run-a-confirmed-proposal">Check readiness and authorize the run</a>.</td>
 </tr>
 </tbody>
 </table>
-<p>The <strong>Prompt library</strong> also has a sample request for eligible personal chats and a project pipeline request for lab editors. You can edit it before sending. In a lab, a generic sample request opens the differential abundance example. Name the Week 8 workflow to review that plan specifically.</p>
-<p>Solvio recognizes these requests locally. The original prompt stays in the review turn. These sample commands use fixed inputs. For your own public table, use <a href="#reuse-a-project-measurement">project measurements</a>. The request makes no model call, sends nothing to public search and grants no launch permission. Typing “run it” while a decision is pending points back to the controls. Use the buttons to confirm.</p>
-<p>Prefer shortcuts? Use <code>/pipeline</code> for the personal sample plan. Use <code>/nfcore</code> and choose <strong>Try sample data</strong> to see the differential abundance options.</p>
+<p>In <strong>Auto</strong>, try “Run a Nextflow demo with sample data” or “Run nf-core/differentialabundance”. These open options in the chat. No search or model call is required. Use <strong>Refresh availability</strong> after the operator enables a runner. The initial status check reserves nothing. The dedicated developer tests use fixed synthetic inputs. For project measurements on your own public table, see <a href="#reuse-a-project-measurement">project measurements</a>.</p>
 <h2 id="browse-nf-core-pipelines">Browse nf-core pipelines</h2>
 <p>In any chat, type <code>/nfcore</code> or try <code>/nfcore differential expression</code>. The catalog opens in the conversation. It uses a local snapshot of the <a href="https://nf-co.re/pipelines">nf-core directory</a>. You can browse without a model, Nextflow installation or network access to nf-core.</p><figure id="shot-nfcore" >
 <a class="expand" aria-label="Enlarge screenshot. A local shortlist compares two nf-core releases by research task, reviewed inputs, release date and source revision." href="assets/nfcore-desktop.png">
@@ -196,8 +204,8 @@ Use /nfcore to compare candidate workflows in chat. The shortlist contains publi
 <ol>
 <li>Search by name, topic or task. Try “RNA-seq” and sort by name or most recent release. The date at the top shows when Solvio recorded the snapshot. An imported file may contain older data.</li>
 <li>Use <strong>All inputs</strong> to narrow the results to entries with a reviewed input type. The bundled snapshot covers 109 pipelines with four input reviews. The <a href="https://nf-co.re/differentialabundance/2.0.0/docs/usage">differentialabundance guide</a> describes a feature matrix. The <a href="https://nf-co.re/rnaseq/3.28.0">rnaseq</a>, <a href="https://nf-co.re/scrnaseq/4.2.0">scrnaseq</a> and <a href="https://nf-co.re/molkart/1.2.0">molkart</a> guides describe different starting materials. Labels are specific to a release and revision. They cannot establish that a particular file is suitable.</li>
-<li>Choose <strong>Select</strong> on up to three releases, then <strong>Shortlist</strong>. Compare tasks, input types, publication dates and exact revisions. <strong>Schema listed</strong> means the directory reports a parameter schema. <strong>Workflow check</strong> identifies the synthetic example Solvio tested and any adaptations. A successful example does not qualify a pipeline for lab use.</li>
-<li><strong>Save JSON</strong> downloads the selected metadata, snapshot date and source checksum. <strong>Back to chat</strong> closes the catalog. Closing or reloading clears the shortlist. Browsing creates no chat messages and sends no query to a model or external service. <strong>View release</strong> opens the public nf-core site.</li>
+<li>Choose <strong>Shortlist</strong> on up to three releases, then <strong>Shortlist</strong>. Compare tasks, input types, publication dates and exact revisions. <strong>Schema listed</strong> means the directory reports a parameter schema. <strong>Workflow check</strong> identifies the synthetic example Solvio tested and any adaptations. A successful example does not qualify a pipeline for lab use.</li>
+<li><strong>Save JSON</strong> downloads the selected metadata, snapshot date and source checksum. <strong>Close</strong> closes the catalog. Closing or reloading clears the shortlist. Browsing creates no chat messages and sends no query to a model or external service. <strong>View release</strong> opens the public nf-core site.</li>
 </ol>
 <p>The catalog cannot launch jobs or grant permission to a workflow. The separate <code>/pipeline</code> developer pilot below uses a fixed synthetic example.</p>
 <h3 id="refresh-the-local-inventory">Refresh the local inventory</h3>
@@ -221,9 +229,9 @@ uv run manage.py refresh_nfcore --file pipelines.json
 </ol>
 <p>An update to the release, revision or tested settings never inherits approval. A missing or mismatched configuration appears under <strong>Pipelines</strong> as <strong>Inactive</strong>. An inactive approval applies again if the exact configuration returns. The owner can revoke it even when the catalog is unavailable. Browsing, exploring an example and the separate personal <code>/pipeline</code> pilot are independent of this lab decision.</p>
 <h2 id="propose-a-run-in-project-chat">Propose a run in project chat</h2>
-<p>After the owner <a href="#review-a-pipeline-configuration">approves the configuration</a>, an owner or editor with access to a lab project can review a proposed run in their own project chat. This preview covers only the fixed synthetic differentialabundance 2.0.0 example. No model call, upload or runner is needed.</p>
+<p>After the owner <a href="#review-a-pipeline-configuration">approves the configuration</a>, an owner or editor with access to a lab project can review a proposed run in their own project chat. This preview covers only the fixed synthetic differentialabundance 2.0.0 example. The chat checks availability before offering the proposal. The preview requires no model call or upload.</p>
 <ol>
-<li>Open the lab project or a chat in it. Clear any attached context, type <code>/nfcore differentialabundance</code> and choose <strong>Propose run in chat</strong>. To inspect a completed comparison instead, use <a href="#open-a-verified-result-in-chat">Add volcano plot to chat</a>.</li>
+<li>Open the lab project or a chat in it. Clear any attached context, type <code>/nfcore differentialabundance</code> and choose <strong>Propose test run in chat</strong>. To inspect a completed comparison instead, use <a href="#open-a-verified-result-in-chat">Add precomputed plot to chat</a>.</li>
 <li>Check the inputs, both comparison directions and expected outputs. Expand <strong>Task timings and configuration</strong> for the stage breakdown, thresholds, revision, approved configuration fingerprint and proposal checksum. <strong>Download proposal JSON</strong> includes the exact configuration, lab and project identifiers, review deadline and resource estimates.</li>
 <li>Choose <strong>Confirm proposal</strong> or <strong>Decline</strong> within 30 minutes while the proposal is the latest turn. Solvio saves your decision with a link back to the plan. Neither choice starts a job. Lab owners can review the actor, decision and checksum in <strong>Activity</strong>.</li>
 </ol>
@@ -298,7 +306,7 @@ This example compares Luminal with Basal. Positive log₂ fold changes indicate 
 </figure>
 <ol>
 <li>Under <strong>Explore a completed run</strong>, choose <strong>Basal vs Luminal</strong> or <strong>Luminal vs Basal</strong>. The second group is the reference. With Basal first, 38 genes have higher expression and 39 lower expression at BH ≤ 0.05 and |log₂ fold change| ≥ 1.</li>
-<li>Choose <strong>Add volcano plot to chat</strong>. Solvio checks the catalog revision, verification record and complete table checksum. It saves all 600 plotted estimates and the run record in this conversation without starting a job or calling a model.</li>
+<li>Choose <strong>Add precomputed plot to chat</strong>. Solvio checks the catalog revision, verification record and complete table checksum. It saves all 600 plotted estimates and the run record in this conversation without starting a job or calling a model.</li>
 <li>Search the plot for <strong>KRT5</strong>. Its synthetic log₂ fold change is about +3.84 for Basal vs Luminal and −3.84 in the reverse comparison. Choose <strong>Ask about selection</strong> and try “Which group is the reference, and what does the sign mean?” Sending the question includes the summary and selected estimate. The plotting array and run record stay out of model context.</li>
 <li>Expand <strong>Verified run</strong> to inspect the comparison, analysis settings, adaptations, revision and checksums. Download <strong>Run record JSON</strong> for provenance or <strong>Volcano SVG</strong> for the current selection.</li>
 </ol>
@@ -405,7 +413,7 @@ uv run -m benchmarks.differentialabundance output/differentialabundance.tar.gz -
 <h2 id="reuse-a-project-measurement">Reuse a project measurement</h2>
 <p><strong>Local development in alpha.4.</strong> For example, estimate the mean fatigue score at week 8 in two independent cohorts. Use one score per participant in each table. <strong>Cohort mean</strong> assumes independent rows. For two measurements from the same participant, use <a href="#analyze-paired-visits">Paired change</a>. Neither approach adjusts for related participants or selection bias from missing assessments.</p>
 <ol>
-<li>Sign in, open a <strong>project</strong> and type <code>/workflow</code> in its chat, or choose <strong>Data → Project workflow</strong>. You can also ask “Run my project workflow with a CSV” in Fast chat or Research with automatic sources. Clear any other attachments or selected context first.</li>
+<li>Sign in, open a <strong>project</strong> and type <code>/workflow</code> in its chat, or choose <strong>Tools → Data → Project workflow</strong>. You can also ask “Run my project workflow with a CSV” in <strong>Auto</strong>. Clear any other attachments or selected context first.</li>
 <li>Choose <strong>New workflow</strong>. Drop a public, non-sensitive UTF-8 CSV or TSV into the workflow card. Select a measurement column, name the workflow (for example, “Week 8 fatigue”) and specify units such as “points”. Check the observed and missing counts.</li>
 <li>Choose <strong>Save to project and review</strong>. This saves the name, column header, units, ordered numeric values and missing positions in the project. Anyone with project access can download this input from <strong>Artifacts</strong>. Other columns stay in your browser. The lab owner creates the first version. Editors can add versions. In personal projects you control the series.</li>
 <li>Check the input version, units, missing count and runner details. <strong>Review only</strong> means you can inspect the plan but cannot launch it. After <a href="#enable-the-measurement-runner">runner setup</a>, choose <strong>Refresh review</strong> or reopen the saved version. <strong>Approve and run</strong> authorizes one attempt. The review must be the latest turn and expires after 30 minutes. A change to the execution policy, project revision, method, input or runner can invalidate it.</li>
@@ -457,7 +465,7 @@ uv run -m benchmarks.differentialabundance output/differentialabundance.tar.gz -
 </code></pre>
 <p>For a verified run, use <code>methods-nextflow-v1.json</code>. For a plan, use <code>methods-plan-v1.json</code>. The command checks the saved numeric input, units, exclusions, pairing and schedule where applicable, then repeats the fixed bootstrap calculation using repository code. It reports <code>matched</code> only when the unrounded mean and interval agree with the saved result. With a plan it reports <code>calculated from plan</code>. A mismatch stops replay. This check covers numerical agreement. It does not re-run the workflow environment, authenticate authorship or recover the raw table. Retain the original CSV and protocol to audit the mapping.</p>
 <h3 id="plan-a-visit-analysis">Plan a visit analysis</h3>
-<p>In a personal project or as the lab owner, start a new workflow from a question in <strong>Fast chat</strong> or <strong>Research</strong> with automatic sources. Try this request in a local development chat.</p>
+<p>In a personal project or as the lab owner, start a new workflow from a question in <strong>Auto</strong>. Try this request in a local development chat.</p>
 <blockquote>
 <p>Track absolute lymphocyte count on days 0, 14, 28, 56 (±2 days). Compare day 56 with baseline.</p>
 </blockquote>
@@ -583,7 +591,7 @@ P02,84,39
 </ol>
 <p>The intervals describe individual means. Their overlap cannot establish a between-group effect. A newer input version could include some of the same participants. Solvio has no participant identifiers in this workflow and cannot determine overlap, pairing across cohorts or independence. Check whether missingness or different eligibility criteria could explain the pattern before interpreting the differences.</p>
 <h3 id="interpret-verified-cohorts-with-pubmed">Interpret verified cohorts with PubMed</h3>
-<p>In a local project chat, <a href="#compare-verified-cohorts">compare verified cohorts</a> and select a reference group. Use <strong>Interpret with PubMed</strong> below the comparison table. In Fast chat or default Research mode, try “Compare these results with the literature” or “Draft a discussion using PubMed on walking distance, rehabilitation”. This opens the latest verified comparison in this chat and lets you edit the terms. To use an earlier comparison, open its own control. This requires PubMed access and an editable project. Saved visit reviews alone do not qualify.</p>
+<p>In a local project chat, <a href="#compare-verified-cohorts">compare verified cohorts</a> and select a reference group. Use <strong>Interpret with PubMed</strong> below the comparison table. In <strong>Auto</strong>, try “Compare these results with the literature” or “Draft a discussion using PubMed on walking distance, rehabilitation”. This opens the latest verified comparison in this chat and lets you edit the terms. To use an earlier comparison, open its own control. This requires PubMed access and an editable project. Saved visit reviews alone do not qualify.</p>
 <ol>
 <li>Enter up to three public search phrases separated by commas. For a walking-distance study, try <code>six minute walk, pulmonary rehabilitation</code>. Describe the population, measurement scale or follow-up in the model question if needed. Keep both fields free of private information.</li>
 <li>Confirm the numbered groups and whether the comparison uses synthetic data. Choose <strong>Review PubMed query</strong>. Solvio rechecks the original comparison against the saved inputs and verified results. A missing input or changed result blocks a new request.</li>
@@ -620,9 +628,9 @@ uv run --locked manage.py replay_comparison visit-report.json south.json north.j
 </code></pre>
 <p>The private runner accepts one job at a time, with 1–100 attempts per startup (default 1). It receives only numeric values, missing markers and verification fields. Nextflow uses a local executor in an offline container with 1 CPU, 512 MiB and 120 seconds. Verification runs separately. No arbitrary code, additional pipelines or cluster access are enabled. A stopped or failed attempt can consume a slot. There is no automatic retry. Use <strong>Runner dashboard</strong> to check availability. <strong>Pause new project launches</strong> covers measurement and differential abundance jobs. Personal Week 8 limits apply only to that example.</p>
 <h2 id="review-a-nextflow-plan-in-chat">Review a Nextflow plan in chat</h2>
-<p>In a <a href="system.html#run-locally">local development checkout</a>, sign in and start a new chat or open an existing one. For a lab project you need the owner or editor role. Keep the worker running and a model route configured as for regular chat. This review uses no model calls or model quota.</p>
+<p>In a <a href="system.html#run-locally">local development checkout</a>, sign in with the configured personal account and open a chat outside a project. Keep the worker running and a model route configured as for regular chat. This review uses no model calls or model quota.</p>
 <ol>
-<li>Ask “Run the Week 8 fatigue workflow on synthetic data” or type <code>/pipeline</code> and select the workflow review. Check the status on the card. <strong>Runner available</strong> means the private runner matched the plan when requested. <strong>Review only</strong> explains any missing setup. A status check reserves no resources. The only input is the bundled synthetic fatigue table. The review accepts no uploads or custom code.</li>
+<li>Type <code>/pipeline</code> and choose <strong>Review developer test</strong> when the runner is available. Check the status on the card. <strong>Runner available</strong> means the private runner matched the plan when requested. <strong>Review only</strong> explains any missing setup. A status check reserves no resources. The only input is the bundled synthetic fatigue table. The review accepts no uploads or custom code.</li>
 <li>Check which scores are missing and how the workflow calculates the estimate. Open <strong>Software, inputs and expected files</strong> to see versions, the resampling seed and checksums. Choose <strong>Download plan JSON</strong> to keep the specification.</li>
 <li>Choose <strong>Approve plan</strong> or <strong>Decline</strong> before the review expires (30 minutes by default) while the preview is the latest turn. The decision stays in your private transcript. Use <strong>View original plan</strong> to revisit the exact proposal. Request a fresh preview after another turn, a project change or an expired review.</li>
 </ol>
@@ -642,7 +650,7 @@ uv run --locked manage.py replay_comparison visit-report.json south.json north.j
 </code></pre>
 </li>
 <li>
-<p>Wait for the runner to finish startup. In <strong>Personal workspace</strong>, open a chat outside a project. Ask “Run a Nextflow demo with sample data” or use <code>/pipeline</code>. Check the attempt number and choose <strong>Approve plan</strong>. Check <strong>Image IDs and limits</strong> against the runner’s Slurm image. Choose <strong>Run synthetic workflow</strong> while the approval is the latest turn and the review is still valid. If you only see a recorded decision, check the account, workspace and runner and request a fresh preview.</p>
+<p>Wait for the runner to finish startup. In <strong>Personal workspace</strong>, open a chat outside a project. Ask “Run a Nextflow demo with sample data” or use <code>/pipeline</code>, then choose <strong>Review developer test</strong>. Check the attempt number and choose <strong>Approve plan</strong>. Check <strong>Image IDs and limits</strong> against the runner’s Slurm image. Choose <strong>Run synthetic workflow</strong> while the approval is the latest turn and the review is still valid. If you only see a recorded decision, check the account, workspace and runner and request a fresh preview.</p>
 </li>
 <li>
 <p>Follow progress in chat. You can reload the page while the worker is running. <strong>Stop workflow</strong> requests cancellation and discards the result. On success, check the estimate and histogram. <strong>Save PNG</strong> downloads the figure and <strong>Run JSON</strong> downloads the plan digest, runner details, Nextflow session, four Slurm job IDs, summary and figure checksum. <strong>Draft follow-up</strong> puts the summary and an editable question in the composer. Only sending the draft requests a model response.</p>
@@ -796,7 +804,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <li><strong>Keep the current project chat.</strong> Choose <strong>Add project context → Recovered figures</strong>, expand the result and select <strong>Link to this chat</strong>. Clear any other selection or attachment first.</li>
 </ul>
 <p>The histogram appears in the transcript without calling a model. Try asking <em>How many scores contributed to the estimate, and what would we need to know about the missing scores before interpreting the mean?</em></p>
-<p>While the figure is selected, each Fast chat question sends the verified summary and bin counts to your selected model. The model can also see recent discussion of that same result. The PNG, individual scores and run files stay out of the prompt. Remove the selection with <strong>×</strong> to ask an unrelated question. After reopening the thread, choose <strong>Ask about this figure</strong> to select it again.</p>
+<p>While the figure is selected, each follow-up question sends the verified summary and bin counts to your selected model. The model can also see recent discussion of that same result. The PNG, individual scores and run files stay out of the prompt. Remove the selection with <strong>×</strong> to ask an unrelated question. After reopening the thread, choose <strong>Ask about this figure</strong> to select it again.</p>
 <p>The chat stores a link to the project artifact and its manifest digest. Solvio checks access and integrity again when loading the figure, downloading it or preparing an answer. Moving the chat to another project or deleting the artifact prevents further use of the link. Previous answers may quote values and remain in the private transcript. Solvio excludes these exchanges from automatic history for unrelated questions, compact briefs and shared chat previews.</p>
 <p>Submitting work from chat to an institutional cluster remains planned.</p>
 <h2 id="acceptance-checks">Acceptance checks</h2>
