@@ -6,6 +6,8 @@ import {
   privateColumn,
   type Advice,
 } from './tableGuide'
+import { MeasurementStudy } from './MeasurementStudy'
+import { studyColumns } from './studyAnalysis'
 import { bootstrapDraft } from './bootstrapRequest'
 import { analysisGoal } from './toolSuggestions'
 import { InvestigationAnalysis } from './InvestigationAnalysis'
@@ -436,6 +438,20 @@ function Conversation({
           verification: { matched: true },
         }
       : undefined)
+  const [study, reviewStudy] = useState(() => {
+    if (restoredChat?.kind === 'table' && restoredChat.method) {
+      const question = 'Reproduced from chat'
+      const choices = studyColumns(
+        common,
+        question,
+        restoredChat.method === 'correlation' ? 'scatter' : 'groups',
+      )
+      if (choices) return { question, choices: { ...choices, plan: restoredChat.plan } }
+    }
+    if (!guideEnabled || columnPlan === 'workflow') return
+    const choices = studyColumns(common, initial)
+    if (choices) return { question: initial, choices }
+  })
   const [workflow, setWorkflow] = useState<WorkflowDraft | undefined>(() =>
     projectWorkflow
       ? {
@@ -585,6 +601,15 @@ function Conversation({
     if ('skill' in advice) return showSkillView(advice.skill)
     const source = 'Suggested from this table'
     if ('workflow' in advice) return setWorkflow({ question: goal, source, plan: advice.workflow })
+    if (advice.plan.operation === 'groups') {
+      const choices = studyColumns(common, advice.title, 'groups')
+      const plan = advice.plan
+      if (
+        choices?.outcomes.some((c) => id(c.index) === plan.x) &&
+        choices.partners.some((c) => id(c.index) === plan.y)
+      )
+        return reviewStudy({ question: advice.title, choices: { ...choices, plan } })
+    }
     review(goal, advice.plan, source, advice.reason)
   }
   function propose() {
@@ -595,6 +620,8 @@ function Conversation({
       linkEvidence?.(goal)
       setQuestion(text)
     }
+    const choices = intro && guide && studyColumns(common, text)
+    if (choices) return reviewStudy({ question: text, choices })
     if (intro && guide && asksForGuidance(text)) {
       if (guide.options.length === 1) return openAdvice(guide.options[0], text)
       setNotice(
@@ -751,6 +778,21 @@ function Conversation({
         replay={restoredChat?.kind === 'cohort' ? restoredChat : undefined}
         back={() => showCohort(false)}
         exit={exit}
+      />
+    )
+  if (study && !skillView)
+    return (
+      <MeasurementStudy
+        table={table}
+        columns={common}
+        {...study}
+        verified={restoredChat?.kind === 'table' ? restoredChat.method : undefined}
+        exit={exit}
+        back={() => {
+          reviewStudy(undefined)
+          setPanel(undefined)
+          setQuestion(study.question)
+        }}
       />
     )
   if (workflow)

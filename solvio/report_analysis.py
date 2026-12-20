@@ -343,7 +343,7 @@ def standalone(raw, escape):
         "cohort": "Descriptive summaries use the recorded denominators. Check missingness and visit definitions before comparing groups.",
         "coverage": "Coverage is descriptive. Scatter plots count complete pairs. Other steps count observed primary measurements. Files can overlap. Missing counts do not explain why values are absent.",
         "bootstrap": "The saved estimate uses complete observations or pairs. The percentile interval uses 2,000 resamples. The aggregate figure cannot reproduce the resampling distribution. Check independence and missingness.",
-        "grouped": "Boxes show the middle 50% of observed values. Whiskers span the minimum to maximum. Differences are descriptive.",
+        "grouped": "Boxes show the middle 50% of observed values. Whiskers span the minimum to maximum. Check the saved summary for any separate test of means.",
         "followup": "Baseline measurements are grouped by whether follow-up was recorded. This cannot identify the cause of missingness.",
         "anndata": "The report uses saved aggregate values. Check the aggregation unit before treating groups as independent observations.",
         "scatter": "Pearson correlation and Spearman rank correlation on complete pairs. Associations are unadjusted.",

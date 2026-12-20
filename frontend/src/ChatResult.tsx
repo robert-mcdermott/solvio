@@ -1,3 +1,4 @@
+import { StudyDownloads } from './StudyDownloads'
 import { proteinInterpretation } from './proteomics'
 import { FindingInvestigation, type FindingAction } from './FindingInvestigation'
 import { plotKind, plotNames } from './chartRecall'
@@ -270,7 +271,7 @@ export function ResultCard({
           Analyze another cohort
         </button>
       )}
-      <details open={preview}>
+      <details open={preview || (result.run?.settings.kind === 'table' && !!result.run.settings.method)}>
         <summary>Summary and values</summary>
         <p>{text}</p>
       </details>
@@ -290,6 +291,7 @@ export function ResultCard({
           table and save the chart and settings together.
         </p>
       )}
+      {!preview && result.run && <StudyDownloads snapshot={result} />}
       {result.run && open && <RunReplay snapshot={result} open={open} />}
       {children}
     </section>

@@ -943,23 +943,29 @@ def test_recover_analysis_in_chat(chat, monkeypatch, planner_failure):
     box.press("Enter")
     if planner_failure:
         page.get_by_role("button", name="Retry planning").wait_for()
-    page.get_by_label("Table for local review").set_input_files(
+    picker = "Table for local review" if planner_failure else "Planned analysis table"
+    page.get_by_label(picker).set_input_files(
         dict(
             name="visits.csv",
             mimeType="text/csv",
             buffer=b"id,pulse,activity baseline,activity followup\n1,64,50,41\n2,63,NA,49\n3,78,42,45\n4,71,39,59\n",
         )
     )
-    box = page.get_by_label("Ask about this table")
-    assert box.input_value() == goal
     if planner_failure:
-        box.fill("How strongly is pulse associated with activity?")
-    box.press("Enter")
-    page.get_by_role("button", name="Compare with activity baseline").click()
+        box = page.get_by_label("Ask about this table")
+        assert box.input_value() == goal
+        box.fill("Plot pulse against activity")
+        box.press("Enter")
+        page.get_by_role("button", name="Compare with activity baseline").click()
+        assert page.get_by_role("button", name="Run analysis", exact=True).is_disabled()
+        page.get_by_role("button", name="Treat NA as missing (1 cell)").click()
+        page.get_by_text("3 of 4 complete pairs", exact=False).wait_for()
+    else:
+        assert page.get_by_label("First measurement").input_value() == "c2"
+        assert page.get_by_label("Second measurement").input_value() == ""
+        page.get_by_label("Second measurement").select_option(label="activity baseline")
+        page.get_by_text("3 of 4 rows have both values", exact=False).wait_for()
     run = page.get_by_role("button", name="Run analysis", exact=True)
-    assert run.is_disabled()
-    page.get_by_role("button", name="Treat NA as missing (1 cell)").click()
-    page.get_by_text("3 of 4 complete pairs", exact=False).wait_for()
     run.click()
     page.get_by_role("button", name="Save chart and settings").click()
     page.locator(".chat-figure").first.wait_for()
@@ -3149,3 +3155,124 @@ def check_expression_exports(folder, paths, genes):
             item = by_set[row["name"]]
             assert item["Hits in any"] == row["any_hits"]
             assert item["Hits in all"] == row["shared_hits"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("grouped", [True, False])
+def test_measurement_study_in_chat(chat, grouped, tmp_path):
+    import shutil
+    import subprocess
+
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/plan" in req.url else None)
+    prompt = (
+        "Does CRP differ by arm in my CSV? Include a plot and a reproducible report."
+        if grouped
+        else "Is CRP associated with age in my CSV? Make a figure and report."
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(prompt)
+    box.press("Enter")
+    csv_file = dict(
+        name="private.csv",
+        mimeType="text/csv",
+        buffer=(
+            b"participant_id,arm,CRP,age\nsecret1,A,2,7\nsecret2,A,4,4\nsecret3,A,5,4\n"
+            b"secret4,B,6,1\nsecret5,B,9,9\nsecret6,B,11,6\nsecret7,B,17,10\n"
+            b"secret8,B,NA,8\nsecret9,,12,NA\n"
+        ),
+    )
+    page.get_by_label("Planned analysis table").set_input_files(csv_file)
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    click("Confirm independent rows and run" if grouped else "Run analysis")
+    page.locator(".chat-figure svg").first.wait_for()
+    html = download(page, "Study report HTML")
+    script = download(page, "Reproduce in R")
+    assert "<svg" in html and "7 of 9 rows analyzed" in html
+    assert "private.csv" not in html and "secret1" not in html
+    assert ("p = 0.0491064" if grouped else "Spearman ρ = 0.450469") in html
+    assert not calls and not posts
+    if shutil.which("Rscript"):
+        (tmp_path / "study.R").write_text(script)
+        (tmp_path / "private.csv").write_bytes(csv_file["buffer"])
+        output = subprocess.check_output(
+            ["Rscript", "--vanilla", "study.R", "private.csv"], text=True, cwd=tmp_path
+        )
+        assert ("0.04911" if grouped else "0.4504687") in output
+    click("Save chart and settings")
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert len(posts) == 1 and "secret1" not in json.dumps(posts)
+    attachment = posts[0]["attachment"]
+    assert attachment["run"]["settings"]["method"] == ("welch" if grouped else "correlation")
+    assert attachment["figure"]["kind"] == ("grouped" if grouped else "scatter")
+    page.reload()
+    click("Reproduce analysis")
+    page.get_by_label("Original table").set_input_files(csv_file)
+    click("Recalculate in browser")
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    click("Open full analysis")
+    region = page.get_by_role("region", name="Study analysis")
+    with page.expect_download() as exported:
+        region.get_by_role("button", name="Reproduce in R").click()
+    assert exported.value.path().read_text(encoding="utf-8-sig") == script
+    assert len(posts) == 1 and not calls
+
+
+@pytest.mark.django_db(transaction=True)
+def test_data_first_air_quality_study(chat):
+    """Exercise a public table with incomplete daily records, including tied ranks."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("The public airquality reference table is bundled with R")
+    table = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            'write.table(datasets::airquality, sep="\\t", row.names=FALSE)',
+        ]
+    )
+    page, posts = chat
+    page.get_by_role("button", name="Tools", exact=True).click()
+    page.get_by_role("button", name="Data", exact=True).click()
+    page.get_by_label("Choose file", exact=True).set_input_files(
+        dict(name="observations.tsv", mimeType="text/tab-separated-values", buffer=table)
+    )
+    box = page.get_by_label("Ask about this table")
+    box.fill("Is Ozone associated with Temp? Please plot the data and write a report.")
+    box.press("Enter")
+    page.get_by_role("button", name="Run analysis", exact=True).click()
+    page.locator(".chat-figure svg").wait_for()
+    assert "116 of 153 rows analyzed" in download(page, "Study report HTML")
+    svg = download(page, "Scatter SVG")
+    assert "<svg" in svg and svg.count("<circle") == 116
+    assert not posts
+    page.get_by_role("button", name="Save chart and settings").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert len(posts) == 1
+    rows = posts[0]["attachment"]["chart"]["rows"]
+    assert [row["value"] for row in rows] == pytest.approx([0.698360342150932, 0.774042955461301])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_data_first_group_review(chat):
+    page, posts = chat
+    page.get_by_role("button", name="Tools", exact=True).click()
+    page.get_by_role("button", name="Data", exact=True).click()
+    page.get_by_label("Choose file", exact=True).set_input_files(
+        dict(name="scores.csv", mimeType="text/csv", buffer=b"arm,score\nA,1\nA,2\nB,3\nB,7\n")
+    )
+    page.get_by_role("button", name="Compare score by arm", exact=False).click()
+    page.get_by_role("button", name="Summarize only").click()
+    html = download(page, "Study report HTML")
+    assert "No hypothesis test was run" in html and "t.test(" not in html
+    page.get_by_role("button", name="Revise comparison").click()
+    page.get_by_role("button", name="Confirm independent rows and run").click()
+    assert "mean difference 3.5" in download(page, "Study report HTML")
+    assert not posts

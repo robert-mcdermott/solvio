@@ -1,3 +1,4 @@
+import { studyMethods } from './studyAnalysis'
 import { cohortFile } from './cohort'
 import { useState } from 'react'
 import { RotateCcw, CheckCircle2 } from 'lucide-react'
@@ -67,7 +68,7 @@ function describe(s: Settings) {
       ]
     case 'table':
       return [
-        methods[s.plan.operation],
+        s.method ? studyMethods[s.method] : methods[s.plan.operation],
         [s.plan.x, s.plan.y].filter(Boolean).join(' and '),
         'Missing values · ' + s.plan.missing,
       ]

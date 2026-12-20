@@ -31,6 +31,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 **In progress.** Start in the chat composer. Send a question to retrieve evidence or open a calculation plan. Choose [Tools → Plan a task](research.md#plan-a-task-in-chat) in any chat mode for model-assisted routing.
 
+- [x] [Compare researcher-provided measurements in chat](chat-analysis.md#compare-measurements-in-chat). Match a question to columns, check complete rows and study design, calculate a Welch mean difference or descriptive correlations, and export an illustrated report with R code. Browser checks cover both upload orders, saved replay and the public airquality table. Independent review of method selection remains open.
 - [x] Open local review for explicit two-column scatter and grouped box plot requests when the table headers match. Researchers can still request model review. Chromium checks cover local rendering and reopening a saved scatter plot.
 - [x] Preserve grouped box plots in the transcript and analysis reports with group labels, summary statistics and optional replay settings. Chromium verifies reopening and group selection. Small groups and extremes can reveal individual values.
 - [x] Route direct mean and median interval requests to reviewed [browser Python runs](chat-analysis.md#browser-bootstrap). Test Pyodide in Chromium through summary save, including exclusions and seeded interval endpoints.

@@ -7,6 +7,8 @@ import type { Snapshot } from './resultSummary.ts'
 
 export function plotKind(source: Snapshot) {
   if (source.figure) return source.figure.kind
+  if (source.run?.settings.kind === 'table' && source.run.settings.method)
+    return source.run.settings.method === 'correlation' ? 'scatter' : 'grouped'
   if (source.chart.title === 'Cohort review' && source.run?.settings.kind === 'cohort')
     return 'cohort'
   if (/^(?:Workflow · )?Baseline by follow-up status(?: \(step [1-4]\))?$/.test(source.chart.title))

@@ -915,3 +915,19 @@ def test_published_point_requires_original_investigation_without_client_evidence
     assert post(Client(), **args).status_code in (401, 404)
     assert post(client, publishedPoint="a" * 64).status_code == 400
     assert len(messages) == 1
+
+
+def test_study_run_settings_require_compatible_columns_and_methods(client, messages):
+    record = recorded_table()
+    settings = record["run"]["settings"]
+    settings["method"] = "correlation"
+    settings["plan"]["yUnit"] = ""
+    original = done(client, attachment=record)
+    assert original.attachment["run"]["settings"] == settings
+    for method in ("welch", "distributions", "script"):
+        settings["method"] = method
+        assert post(client, attachment=record).status_code == 400
+    settings["method"] = "correlation"
+    settings["plan"]["y"] = "c1"
+    assert post(client, attachment=record).status_code == 400
+    assert not messages

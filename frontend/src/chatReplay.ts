@@ -1,3 +1,4 @@
+import { runStudy, type StudyMethod } from './studyAnalysis.ts'
 import { expressionPathways, installedPathways } from './expressionPathways.ts'
 import { cohortReview, cohortSummary, isCohortExample, type CohortPlan } from './cohort.ts'
 import type { Diagnostic } from './adaptiveAnalysis.ts'
@@ -31,7 +32,7 @@ import {
 export type Settings =
   | { kind: 'cohort'; plan: CohortPlan }
   | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[]; rowCoverage?: boolean }
-  | { kind: 'table'; plan: TablePlan }
+  | { kind: 'table'; plan: TablePlan; method?: StudyMethod }
   | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
   | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
   | { kind: 'survival'; plan: SurvivalPlan; time: number | null }
@@ -143,12 +144,23 @@ export function recalculate(table: Dataset, settings: Settings, interactive: boo
       }
     }
     case 'table': {
+      if (settings.method) {
+        const study = runStudy(table, settings.plan, settings.method)
+        return {
+          kind,
+          plan: settings.plan,
+          method: settings.method,
+          ...study,
+          figure: interactive ? tableFigure(study.result) : undefined,
+        }
+      }
       const issue = checkPlan(table, settings.plan)
       if (issue) throw Error(issue)
       const result = calculate(table, settings.plan)
       return {
         kind,
         plan: settings.plan,
+        method: undefined,
         result,
         report: result.report,
         snapshot: tableSummary(result, isSample(table)),

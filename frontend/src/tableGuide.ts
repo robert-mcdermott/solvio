@@ -236,7 +236,7 @@ export function inspectTable(
       plan: plan('groups', a.index, group.index),
       reason:
         group.distinct +
-        ' groups detected. Compare observed distributions and missing counts. This is a descriptive comparison.',
+        ' groups detected. Review distributions, missing counts and available comparison methods.',
     })
   }
   if (measures.length === 1)

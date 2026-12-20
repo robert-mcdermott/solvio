@@ -1,3 +1,4 @@
+import { studyIntent } from './studyAnalysis.ts'
 import { requestsPathways, wantsExpression } from './expressionIntent.ts'
 import { bootstrapRequest } from './bootstrapRequest.ts'
 import { matchSkill, skills, type TableSkill } from './skillCatalog.ts'
@@ -64,6 +65,13 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
       requires: interval.after
         ? 'A unique participant ID and two numeric measurements in the same unit, with 2 to 2,000 complete pairs'
         : 'One numeric measurement with 2 to 2,000 independent observations',
+    }
+  if (!literature && (input || asksAboutData(q)) && !matchSkill(q.toLowerCase()) && studyIntent(q))
+    return {
+      kind: 'table',
+      id: 'plan_browser',
+      name: 'Analyze measurements and prepare a report',
+      requires: 'A numeric outcome and group labels, or two numeric measurements',
     }
   if (input && action) {
     if (

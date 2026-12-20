@@ -116,6 +116,24 @@ class TablePlan(Settings):
 class Table(Settings):
     kind: Literal["table"]
     plan: TablePlan
+    method: Literal["welch", "distributions", "correlation"] | None = None
+
+    @model_validator(mode="after")
+    def validate_method(self):
+        if self.method is None:
+            return self
+        plan = self.plan
+        expected = "scatter" if self.method == "correlation" else "groups"
+        if (
+            plan.operation != expected
+            or not plan.y
+            or plan.y == plan.x
+            or plan.missing != "common"
+            or plan.unit
+            or plan.yUnit
+        ):
+            raise ValueError("Invalid study comparison settings.")
+        return self
 
 
 class WorkflowPlan(Settings):
