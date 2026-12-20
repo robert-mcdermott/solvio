@@ -10,7 +10,8 @@ import {
   type ProjectRecord,
 } from './skillHistory'
 import { useEffect, useState } from 'react'
-import { api } from './api'
+import { api, download } from './api'
+import { comparisonCSV, workflowComparison } from './workflowExport'
 import { Modal } from './Dialogs'
 import { operations, id, type Plan } from './dataPlans'
 import { readDataset, type Dataset, sampleTable } from './dataset'
@@ -346,6 +347,23 @@ export function WorkflowReview({
       )}
     </div>
   )
+  function exportComparison(format: 'csv' | 'json') {
+    if (
+      !previous ||
+      previous.item.id !== other?.id ||
+      previous.snapshot.schemaVersion !== 'solvio.table-workflow.v1' ||
+      snapshot.schemaVersion !== 'solvio.table-workflow.v1'
+    )
+      return
+    const report = workflowComparison(
+      { version: previous.item.version, snapshot: previous.snapshot },
+      { version: item.version, snapshot },
+    )
+    const name =
+      'workflow-comparison-v' + report.records[0].version + '-v' + report.records[1].version
+    if (format === 'csv') download(name + '.csv', comparisonCSV(report), 'text/csv;charset=utf-8')
+    else download(name + '.json', JSON.stringify(report, null, 2), 'application/json')
+  }
   const history = (
     <div className="data-analysis workflow-review">
       <h3>Saved estimates</h3>
@@ -378,6 +396,24 @@ export function WorkflowReview({
           for differences between cohorts.
         </p>
       )}
+      {snapshot.schemaVersion === 'solvio.table-workflow.v1' &&
+        previous &&
+        previous.item.id === other?.id && (
+          <>
+            <p>
+              Exports include column names, group labels, estimates and file fingerprints. Check for
+              small groups and sensitive labels before sharing.
+            </p>
+            <div className="study-actions">
+              <button className="subtle" onClick={() => exportComparison('csv')}>
+                Comparison CSV
+              </button>
+              <button className="subtle" onClick={() => exportComparison('json')}>
+                Comparison JSON
+              </button>
+            </div>
+          </>
+        )}
       <WorkflowEstimates current={snapshot} currentLabel={'v' + item.version} previous={previous} />
     </div>
   )

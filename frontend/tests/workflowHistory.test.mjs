@@ -128,3 +128,29 @@ test('coverage snapshots use step denominators and omit individual data and grou
   assert.match(summary.text, /4\/5 observed · 1 missing/)
   assert.doesNotMatch(JSON.stringify({ summary, figure }), /North|South|private-name|sha256/)
 })
+
+test('export aligned estimates by version with distinct absent, unavailable and zero values', async () => {
+  const { workflowComparison, comparisonCSV } = await import('../src/workflowExport.ts')
+  const constant = await read(
+    'ID,Baseline fatigue,Week 8 fatigue,Site\n1,3,4,North\n2,3,6,West\n3,3,6,West\n',
+  )
+  const current = await record(constant, plan)
+  current.labels.c3 = '=formula,"test"'
+  const output = workflowComparison(
+    { version: 2, snapshot: current },
+    { version: 1, snapshot: saved },
+  )
+  const metric = (step, name) => output.records.find(r => r.version === 2 && r.step === step && r.metric === name)
+  assert.equal(output.records[0].version, 1)
+  assert.equal(metric(1, 'Missing').value, 0)
+  assert.equal(metric(1, 'Missing').status, 'reported')
+  assert.equal(metric(2, '"South" · n').status, 'absent')
+  assert.equal(metric(3, 'Pearson r').status, 'unavailable')
+  assert.equal(metric(3, 'Pearson r').value, null)
+  assert.equal(metric(3, 'Spearman ρ').yUnit, plan.steps[2].yUnit)
+  assert.equal(metric(1, 'Mean').outputSHA256, current.output)
+  assert.doesNotMatch(JSON.stringify(output), /private-name|question|"ID"|points/)
+  const csv = comparisonCSV(output)
+  assert.ok(csv.includes('"\'=formula,""test"""'))
+  assert.equal(csv.split('\r\n').length, output.records.length + 1)
+})

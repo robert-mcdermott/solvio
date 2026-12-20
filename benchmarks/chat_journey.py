@@ -2055,12 +2055,14 @@ def test_direct_workflow_from_chat_to_project(chat, reuse):
     assert [s["operation"] for s in plan["steps"]] == ["summary", "groups", "scatter"]
     if reuse:
         box.fill('Apply my saved workflow "Lipid review" to another table')
+        page.get_by_title("Review saved table workflows · No job starts").wait_for()
         box.press("Enter")
         review = page.get_by_role("region", name="Saved table workflows")
         button("Continue in Cohort pilot").click()
         review.get_by_text("Lipid review · v2", exact=True).wait_for()
         review.get_by_role("button", name="Back to chat").click()
         box.fill('Compare the last two versions of my saved workflow "Lipid review"')
+        page.get_by_title("Review saved table workflows · No job starts").wait_for()
         box.press("Enter")
         steps = review.get_by_role("region", name="Saved analysis steps")
         steps.wait_for()
@@ -2068,6 +2070,28 @@ def test_direct_workflow_from_chat_to_project(chat, reuse):
         assert "total_cholesterol" in steps.inner_text() and "4 of 6 observed" in steps.inner_text()
         review.get_by_role("row", name="Complete pairs 6 4", exact=True).wait_for()
         review.get_by_text("Different files.", exact=False).wait_for()
+        exported = download(page, "Comparison JSON")
+        assert "replication.csv" not in exported and "Cohort pilot" not in exported
+        comparison = json.loads(exported)
+        assert comparison["schemaVersion"] == "solvio.workflow-comparison.v1"
+        records = comparison["records"]
+        pairs = [row for row in records if row["metric"] == "Complete pairs"]
+        assert [(r["version"], r["value"]) for r in pairs] == [(1, 6), (2, 4)]
+        assert [r["x"] for r in pairs] == ["age", "age"]
+        assert [r["y"] for r in pairs] == ["cholesterol", "total_cholesterol"]
+        for row in records:
+            source = saves[row["version"] - 1]["snapshot"]
+            assert row["inputSHA256"] == source["input"]
+            assert row["outputSHA256"] == source["output"]
+        csv_rows = list(csv.DictReader(download(page, "Comparison CSV").splitlines()))
+        assert len(csv_rows) == len(records)
+        for row, expected in zip(csv_rows, records, strict=True):
+            assert row["status"] == expected["status"]
+            assert row["metric"] == expected["metric"]
+            if expected["value"] is not None:
+                assert float(row["value"]) == expected["value"]
+        review.get_by_role("combobox", name="Compare with").select_option("")
+        assert not review.get_by_role("button", name="Comparison CSV").count()
         assert len(saves) == 2 and len(posts) == 1 and not calls
         review.get_by_role("button", name="Back to chat").click()
         box.fill("Show saved table workflows")
