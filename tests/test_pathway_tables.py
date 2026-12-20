@@ -102,3 +102,98 @@ def test_duplicate_label_and_article_limit():
     (article,) = parse("".join(TABLE.replace("Table 3", f"Table {i}") for i in range(1, 6)))
     assert len(article["pathwayRows"]) == pathway_tables.LIMIT
     assert "Table 4" not in article["excerpt"]
+
+
+HEADER = "<tr><th>Gene set</th><th>NES</th><th>FDR</th></tr>"
+UP = '<tr><td colspan="3">Upregulated gene sets</td></tr>'
+DOWN = '<tr><td colspan="3">Downregulated gene sets</td></tr>'
+POSITIVE = "<tr><td>HALLMARK_DNA_REPAIR</td><td>1.10</td><td>0.001</td></tr>"
+NEGATIVE = POSITIVE.replace("1.10", "-1.50")
+
+
+def blocks(header, rows):
+    return (
+        "<table-wrap><label>Table 2</label><table>"
+        + (f"<thead>{header}</thead>" if header else "")
+        + f"<tbody>{rows}</tbody></table></table-wrap>"
+    )
+
+
+@pytest.mark.parametrize("body_only", [True, False])
+def test_grouped_blocks_preserve_physical_row_and_contrast(body_only):
+    group = UP.replace("Upregulated gene sets", "Group one")
+    other = DOWN.replace("Downregulated gene sets", "Group two")
+    rows = HEADER + POSITIVE + other + HEADER + NEGATIVE
+    (article,) = parse(blocks("", group + rows) if body_only else blocks(group, rows))
+    assert [(r["group"], r["row"], r["score"]) for r in article["pathwayRows"]] == [
+        ("Group one", 2 + body_only, "1.10"),
+        ("Group two", 5 + body_only, "-1.50"),
+    ]
+    for bad in [
+        other + NEGATIVE,
+        other + HEADER.replace("NES", "ES") + NEGATIVE,
+        other + HEADER.replace("NES</th><th>FDR", "FDR</th><th>NES") + NEGATIVE,
+        other + HEADER,
+        other,
+        other.replace('colspan="3"', 'colspan="2"') + HEADER + NEGATIVE,
+    ]:
+        assert not parse(blocks(group, HEADER + POSITIVE + bad))
+
+
+def test_body_only_table_requires_explicit_columns():
+    (article,) = parse(blocks("", HEADER + NEGATIVE))
+    assert article["pathwayRows"][0]["row"] == 2
+    assert not parse(blocks("", POSITIVE + NEGATIVE))
+
+
+def test_full_width_direction_sections_never_flip_a_score():
+    (article,) = parse(blocks(HEADER, UP + POSITIVE + DOWN + NEGATIVE))
+    assert [r["group"] for r in article["pathwayRows"]] == [
+        "Upregulated gene sets",
+        "Downregulated gene sets",
+    ]
+    assert not parse(blocks(HEADER, UP + NEGATIVE + DOWN + POSITIVE))
+    swapped = HEADER.replace("NES</th><th>FDR", "FDR</th><th>NES")
+    assert not parse(blocks(HEADER, POSITIVE + swapped + NEGATIVE))
+    assert not parse(
+        blocks(HEADER, UP + POSITIVE + DOWN.replace("Downregulated gene sets", "Footer") + NEGATIVE)
+    )
+
+
+def test_point_comparison_uses_only_selected_library_and_source():
+    from solvio import published_points
+
+    (article,) = parse()
+    sources = [PAPER, article]
+    topics = pathway_review.reconcile(BRIEF, [], articles={"7": (2, article)})
+    published_points.identify(topics, sources)
+    point = topics[0]["tableRows"][1]["point"]
+    published_points.identify(topics, sources)
+    attachment, records = published_points.selection(topics, sources, point)
+    assert "KEGG_DNA_REPAIR" in attachment["text"]
+    assert len(records) == 1 and "HALLMARK" not in str(records)
+    assert "HALLMARK" in article["excerpt"]
+    assert not pathway_tables.prose(records[0])
+    assert published_points.selection(topics, sources, "0" * 64) is None
+    article["publicationAlerts"] = ["alert"]
+    assert published_points.selection(topics, sources, point) is None
+
+
+def test_prose_point_preserves_adjustment_and_endpoint():
+    from solvio import published_points
+
+    quotes = [
+        "DNA repair was associated with survival (adjusted HR 1.31, 95% CI 1.12–1.65).",
+        "DNA repair was associated with survival (adjusted HR 1.20, 95% CI 1.10–1.41).",
+    ]
+    quotes.extend([quotes[0].replace("adjusted ", ""), quotes[1].replace("survival", "recurrence")])
+    sources = [
+        dict(PAPER, key=f"PMID {i}", excerpt="RESULTS: " + q) for i, q in enumerate(quotes, 1)
+    ]
+    links = [(q, i, s, [[q]]) for i, (q, s) in enumerate(zip(quotes, sources, strict=True), 1)]
+    topics = pathway_review.reconcile(BRIEF, links, compare=True, quantitative=True)
+    published_points.identify(topics, sources)
+    point = topics[0]["estimates"][1]["point"]
+    attachment, records = published_points.selection(topics, sources, point)
+    assert quotes[1] in attachment["text"] and "Citation-checked" in attachment["text"]
+    assert [r["key"] for r in records] == ["PMID 2", "PMID 1"]

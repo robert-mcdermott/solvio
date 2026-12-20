@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Download } from 'lucide-react'
+import { Download, MessageCircleQuestion } from 'lucide-react'
 import { download, type Source } from './api'
 import { pathwayPanels, axis, type Panel } from './publishedPathways'
 import './publishedPathways.css'
@@ -8,13 +8,17 @@ function short(text: string, size: number) {
   return text.length <= size ? text : text.slice(0, size - 1) + '…'
 }
 
+export type AskPoint = (point: string, label: string, detail: string) => void
+
 function Comparison({
   panel,
   sources,
   inspect,
+  ask,
 }: {
   panel: Panel
   sources: Source[]
+  ask?: AskPoint
   inspect: (index: number) => void
 }) {
   const [active, select] = useState(0)
@@ -37,6 +41,7 @@ function Comparison({
       g.removeAttribute('role')
       g.removeAttribute('tabindex')
       g.removeAttribute('aria-pressed')
+      g.removeAttribute('data-point')
     })
     download(
       'solvio-' + name.replace(/[^\w-]+/g, '-').slice(0, 65) + '.svg',
@@ -102,6 +107,7 @@ function Comparison({
               <g
                 key={i}
                 role="button"
+                data-point={r.point}
                 tabIndex={0}
                 aria-pressed={r === row}
                 aria-label={r.paper + ' · ' + r.detail}
@@ -167,7 +173,7 @@ function Comparison({
       </div>
       <p className="fine">
         {table
-          ? 'Machine transcription. Check the original table, group definitions and ranking before comparing scores.'
+          ? 'Selected rows only. Check the original tables for omitted rows, group definitions and ranking before comparing scores.'
           : 'Check populations, reference groups and adjustments before interpreting differences.'}
       </p>
       <div aria-live="polite">
@@ -175,6 +181,17 @@ function Comparison({
           Inspect {row.paper} · {sources[row.ref - 1].title}
         </button>
         <p>{row.detail}</p>
+        {ask && row.point && (
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              ask(row.point!, row.paper + ' · ' + row.group + ' · ' + row.printed, row.detail)
+            }
+          >
+            <MessageCircleQuestion size={16} /> Ask about this point
+          </button>
+        )}
       </div>
     </section>
   )
@@ -184,12 +201,20 @@ export function PathwayFigures({
   topic,
   sources,
   inspect,
+  ask,
 }: {
   topic: Parameters<typeof pathwayPanels>[0]
   sources: Source[]
+  ask?: AskPoint
   inspect: (index: number) => void
 }) {
   return pathwayPanels(topic, sources).map((p) => (
-    <Comparison key={p.name + p.table + p.scale} panel={p} sources={sources} inspect={inspect} />
+    <Comparison
+      key={p.name + p.table + p.scale}
+      panel={p}
+      sources={sources}
+      inspect={inspect}
+      ask={ask}
+    />
   ))
 }

@@ -2784,7 +2784,10 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
         return [{"kind": kind, "count": len(papers), "query": " AND ".join(terms)}], papers
 
     async def answer(system, messages, **kwargs):
-        synthesis.append(json.loads(messages[0]["content"]))
+        synthesis.append(json.loads(messages[-1]["content"]))
+        if synthesis[-1]["mode"] == "chat":
+            yield "The selected score is negative [1]. Check the other contrast [2]."
+            return
         yield "Keratinization was measured in a breast cancer cohort {{source 1}}."
         if any(s.get("pathwayFollowup") for s in synthesis[-1]["searches"]):
             for i, (_, result) in enumerate(extra, 2):
@@ -2833,6 +2836,7 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
             data.get("evidencePlan")
             or data.get("findingRef", {}).get("additional") == [1, 2]
             or data.get("findingRef", {}).get("cohort")
+            or data.get("publishedPoint")
         )
         route.continue_()
 
@@ -3075,6 +3079,33 @@ def test_public_expression_cohorts(chat, monkeypatch, request, settings):
         assert all(method in saved["markdown"] for method, _ in extra)
     assert len(saved["replay"]["snapshot"]["analyses"]) == 2
     assert investigation_report.render(saved["replay"]["snapshot"])[0] == saved["markdown"]
+    if not live:
+        page.keyboard.press("Escape")
+        question = "How does this score compare with the other study?"
+        box.fill(question)
+        figure.locator("svg").get_by_role("button", name="PMID 1235 ·").click()
+        ask = figure.get_by_role("button", name="Ask about this point")
+        ask.click()
+        assert box.input_value() == question
+        page.get_by_title("Remove published point").click()
+        count = len(lookups)
+        ask.click()
+        box.press("Enter")
+        page.get_by_text("The selected score is negative", exact=False).first.wait_for(
+            timeout=10000
+        )
+        assert posts[-1]["publishedPoint"] and posts[-1]["analysisRef"]
+        assert not posts[-1].get("attachment") and not posts[-1]["tools"]
+        assert len(lookups) == count
+        assert "−1.21" in synthesis[-1]["attachment"]["text"]
+        assert [r["key"] for r in synthesis[-1]["records"]] == ["PMC301", "PMC300"]
+        assert "1.37" in synthesis[-1]["records"][1]["excerpt"]
+        page.reload()
+        back = page.get_by_role("button", name="Published comparison · PMID 1235").first
+        back.wait_for(timeout=8000)
+        figure.locator("svg").get_by_role("button", name="PMID 1234 ·").click()
+        back.click()
+        assert "second sample" in figure.inner_text()
     if live and (output := os.environ.get("SOLVIO_TEST_COHORT_EXPORTS")):
         (Path(output) / "cohort-investigation.html").write_text(download(page, "HTML"))
         for search in saved["replay"]["snapshot"]["rounds"][0]["searches"]:

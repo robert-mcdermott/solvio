@@ -33,6 +33,7 @@ from . import (
     pipeline_review,
     project_measurements,
     project_papers,
+    published_points,
     pubmed_inventory,
     recovered,
     runner_dashboard,
@@ -544,6 +545,9 @@ class Question(BaseModel):
         default=None, alias="analysisFocus", ge=0, lt=3000, strict=True
     )
     recovered_ref: recovered.Reference | None = Field(default=None, alias="recoveredRef")
+    published_point: str | None = Field(
+        default=None, alias="publishedPoint", pattern=r"^[a-f0-9]{64}$"
+    )
     analysis_ref: uuid.UUID | None = Field(default=None, alias="analysisRef")
     brief: Brief | None = None
     brief_ref: uuid.UUID | None = Field(default=None, alias="briefRef")
@@ -826,6 +830,27 @@ def chat(request):
         return error("Save revisions with a run record in the original chat.")
     if data.attachment and data.attachment.figure and not chart:
         return error("Save interactive figures with an analysis summary.")
+    if data.published_point and (
+        not data.analysis_ref
+        or data.mode != "chat"
+        or data.tools
+        or data.model_fields_set
+        - {
+            "thread",
+            "project",
+            "question",
+            "mode",
+            "analysis_ref",
+            "published_point",
+            "route",
+            "reasoning",
+            "tools",
+            "search_policy",
+        }
+    ):
+        return error(
+            "Choose a published point in its original conversation without another attachment or search."
+        )
     if data.analysis_focus is not None and not data.analysis_ref:
         return error("Select a chart in this conversation first.")
     if data.analysis_ref and (not data.thread or data.attachment):
@@ -1360,7 +1385,17 @@ def chat(request):
                 if data.recovered_ref
                 else None
             )
-            if data.analysis_ref:
+            if data.published_point:
+                result = published_points.resolve(
+                    thread, data.analysis_ref, data.published_point, signature(lab)
+                )
+                if not result:
+                    return error(
+                        "This observation or its source access changed. Reopen the comparison in this chat.",
+                        409,
+                    )
+                attachment, records = result
+            elif data.analysis_ref:
                 saved = thread.turns.filter(
                     pk=data.analysis_ref,
                     project_origin=data.project,
@@ -1600,6 +1635,8 @@ def chat(request):
                 plan["findingRef"] = finding_link
             if data.analysis_ref:
                 plan["analysisRef"] = str(data.analysis_ref)
+                if data.published_point:
+                    plan.update(publishedPoint=data.published_point, policy=signature(lab))
             if isinstance(papers, ProjectPreview):
                 spec = {"linkedIds": papers.ids, "years": []}
                 plan.update(

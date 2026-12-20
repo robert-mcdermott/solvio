@@ -498,6 +498,7 @@ export type PipelineReview =
     }
 export type RecoveredRef = { artifact: string; manifest: string; kind?: 'expression' }
 export type Attachment = {
+  publishedPoint?: string // Composer only. Resolve observations from the saved turn.
   pipelineResult?: import('./nfcore').ExpressionSelection & { record: string }
   recovered?: RecoveredRef // Composer only. Follow-ups send the saved turn ID.
   name: string
@@ -765,10 +766,12 @@ export type Thread = {
   project_id: string | null
 }
 export type PublishedRow = {
+  point?: string
   ref: number; pmcid: string; pmid: string; geneSet: string; group: string
   table: string; row: number; caption: string; score: string; fdr: string
 }
 export type PathwayEstimate = {
+  point?: string
   ref: number; label: string; quote: string; measure: string; value: string; contrast: string
   endpoint?: string; low?: string; high?: string; level?: string; adjusted?: boolean
 }
@@ -826,6 +829,7 @@ export type Turn = {
     recoveredRef?: RecoveredRef
     analysisFocus?: number
     analysisRef?: string
+    publishedPoint?: string
     investigationRef?: string
     referenceReview?: {
       mechanism?: {

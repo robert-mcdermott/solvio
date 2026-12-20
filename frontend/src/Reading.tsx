@@ -209,6 +209,7 @@ export function Exchange({
   reportOptions,
   trialSaved,
   askAbout,
+  askPoint,
   findingAction,
   reviewPipeline,
   reviewDeadline,
@@ -266,6 +267,7 @@ export function Exchange({
   refineInvestigation?: (draft?: string) => void
   currentProject?: string
   findingAction?: import('./FindingInvestigation').FindingAction
+  askPoint?: import('./PathwayFigures').AskPoint
   askAbout?: (point?: import('./chatFigures').Focus) => void
   inventoryTurns?: Turn[]
   decisions?: import('./publicationInventoryData').Decisions
@@ -289,7 +291,7 @@ export function Exchange({
   recheck?: RecheckOptions
   investigate?: InvestigateOptions
   original?: Turn
-  jump: (id: string, index?: number) => void
+  jump: (id: string, index?: number, point?: string) => void
   chartLink?: { index: number; revision: number }
   evidenceProjects?: import('./api').Project[]
   saveNote?: () => void
@@ -553,11 +555,14 @@ export function Exchange({
               jump(
                 turn.plan.analysisRef!,
                 turn.plan.analysisFocus ?? turn.attachment?.selection?.index,
+                turn.plan.publishedPoint,
               )
             }
           >
             ↗{' '}
-            {turn.plan.recoveredRef?.kind === 'expression'
+            {turn.plan.publishedPoint
+              ? 'Published comparison · ' + turn.attachment?.name.replace(/\.txt$/, '')
+              : turn.plan.recoveredRef?.kind === 'expression'
               ? 'Project comparison'
               : turn.plan.recoveredRef
                 ? 'Week 8 fatigue · Project figure'
@@ -571,6 +576,12 @@ export function Exchange({
               {turn.attachment.name}
             </div>
           )
+        )}
+        {turn.plan.publishedPoint && turn.attachment && (
+          <details>
+            <summary>Selected observation</summary>
+            <p>{turn.attachment.text}</p>
+          </details>
         )}
         {turn.plan.findingRef?.cohortReport ? (
           <div>
@@ -1734,7 +1745,7 @@ export function Exchange({
                       <button className="cite" onClick={() => inspect(pair.ref - 1)}>Inspect {publicationLabel(pair.ref)}</button>
                     </details>
                   ))}
-                  <PathwayFigures topic={topic} sources={turn.sources} inspect={inspect} />
+                  <PathwayFigures ask={askPoint} topic={topic} sources={turn.sources} inspect={inspect} />
                   {!!topic.estimates?.length && (
                     <div>
                       <strong>Reported estimates</strong>

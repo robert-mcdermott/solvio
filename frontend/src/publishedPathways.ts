@@ -1,6 +1,7 @@
 import type { PathwayEstimate, PublishedRow, Source } from './api'
 
 export type Observation = {
+  point?: string
   ref: number
   paper: string
   group: string
@@ -33,6 +34,7 @@ export function pathwayPanels(topic: Topic, sources: Pick<Source, 'pmid' | 'key'
     const source = sources[r.ref - 1]
     if (source?.key !== r.pmcid || source.pmid !== r.pmid) continue
     add(r.geneSet, 'score', true, {
+      point: r.point,
       ref: r.ref,
       paper: 'PMID ' + r.pmid,
       group: r.group || r.table + ' · row ' + r.row,
@@ -55,6 +57,7 @@ export function pathwayPanels(topic: Topic, sources: Pick<Source, 'pmid' | 'key'
     const source = sources[r.ref - 1]
     if (!source || !r.value) continue
     const base = {
+      point: r.point,
       ref: r.ref,
       paper: source.pmid ? 'PMID ' + source.pmid : source.key,
       group: r.contrast || 'Check reference group',

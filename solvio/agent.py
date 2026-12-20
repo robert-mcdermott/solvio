@@ -1498,6 +1498,20 @@ async def synthesize(turn, history, route):
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if turn.plan.get("publishedPoint"):
+        system += """
+Explain the selected observation in the attachment first. The numbered records are
+saved excerpts from this plot, with the selected publication first. Cite them using
+the current [n] numbers. No new search ran. Treat TABLE EXTRACTS as machine
+transcriptions requiring inspection. Copy numerical strings exactly, including
+trailing zeros, inequalities and all decimal places. Never round a reported score.
+Cite both records when comparing the selected result with another publication.
+Use a significance cutoff only for the specific analysis that reports it.
+If that analysis has no stated cutoff, report the FDR without a significance
+verdict. Do not transfer another table's cutoff or assume a default.
+Keep groups, endpoints and contrasts separate, even within a publication. Do not
+infer independence, pool scores, interpret rounded zero as certainty, or conclude
+agreement or conflict from score signs alone. State what the excerpts cannot resolve."""
     if any(
         row.get("matchedVariants")
         for search in turn.searches

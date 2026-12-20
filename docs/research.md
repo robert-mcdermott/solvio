@@ -353,9 +353,17 @@ Solvio prioritizes papers that name the selected processes and pathways where th
 
 - Expand **Check reference groups** to read two passages in the same paper with opposing wording. An increase relative to one control and a decrease relative to another can both be true. These passages are prompts for inspection. They carry no additional citation verdict.
 - Expand **Reported estimates** to see the sentence behind a normalized enrichment score (NES) with a false discovery rate (FDR), or a hazard, risk or odds ratio with a confidence interval. Extraction requires a single clearly labelled result in a Results or Findings section and the complete sentence in the supporting passage of every saved citation check used for the report. Select a point in the comparison plot to inspect the source. Ratios with intervals use a logarithmic scale centered on 1. Each measure, endpoint and adjustment label gets its own plot.
-- **Published enrichment table** shows matching rows separately from citation-checked sentences. Each point keeps the original gene set name, score, FDR, publication, table number and row number. A shared label such as a cell line applies only within its explicit row span. Use Tab or click a point to see the caption and group, then choose **Inspect** to check the paper. **Save SVG** downloads that plot.
+- **Published enrichment table** shows matching rows separately from citation-checked sentences. Each point keeps the original gene set name, score, FDR, publication, table number and row number. Solvio can read tables stored separately from the main text, full-width direction headings and repeated blocks with identical column names. A shared cell label applies only within its explicit row span. A blank cell without that information can cause a table to be skipped. Use Tab or click a point to see the caption and group, then choose **Inspect** to check the paper. **Save SVG** downloads that plot.
 - These rows are machine transcriptions for review. A printed FDR of 0.000 can reflect rounding. Check the original paper before interpreting it. Different gene set libraries appear separately. Complex headers, ambiguous labels, formulas, figures, supplementary files and rows beyond the extraction limits can be missed.
 - Direction comparisons require the same stated order of groups and matching population and design terms. Confirm gene sets, ranking methods, sample independence and the actual comparison in each paper. Scores, cohort hit counts and individual gene effects answer different questions. Solvio keeps estimates separate and leaves gaps open when comparisons cannot be aligned.
+
+#### Ask about a published point
+
+Select a point and choose **Ask about this point**. The composer keeps any question you have started. You can ask, for example, “Does the opposite sign in the other paper indicate a conflict? Check the groups, score direction and reported FDR.” Remove the selection with the × beside it to return to a general question.
+
+When you send, Solvio checks the original chat, project and source policy. It uses the saved excerpts for that panel and numbers the selected publication first. This step makes a model call without another public search. Table rows stay separate from citation-checked prose. A common pathway label alone cannot establish matching experimental conditions.
+
+Open **Selected observation** in the question to read the exact saved value. Choose **Published comparison** to return to the point, even after reloading the conversation. Check any interpretation against the source and verify the cutoff for each analysis.
 
 ### Choose the right input
 

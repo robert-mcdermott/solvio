@@ -36,5 +36,65 @@
       ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "Cell lines · SNU739", "1.33", "0.0605"],
       ["HALLMARK_ADIPOGENESIS", "Cell lines · SNU739", "1.18", "0.0969"]
     ]
+  },
+  {
+    "pmcid": "PMC10284082", "pmid": "37377606", "doi": "10.1158/2767-9764.CRC-22-0492",
+    "table": "TABLE 1", "absent": ["DNA repair"],
+    "rows": [
+      ["HALLMARK_PROTEIN_SECRETION", "Upregulated gene sets", "2.1916907", "4.00E-04"],
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "Upregulated gene sets", "1.8286253", "0.007600902"],
+      ["HALLMARK_ALLOGRAFT_REJECTION", "Downregulated gene sets", "−2.4051008", "0"]
+    ]
+  },
+  {
+    "pmcid": "PMC8345192", "pmid": "34359585", "doi": "10.3390/cancers13153683",
+    "table": "Table 1", "absent": ["Protein binding"],
+    "rows": [
+      ["Protein secretion", "", "1.75", "0.005"],
+      ["Glycolysis", "", "1.57", "0.009"],
+      ["Oxidative phosphorylation", "", "1.51", "0.011"]
+    ]
+  },
+  {
+    "pmcid": "PMC6930440", "pmid": "31897247", "doi": "10.7150/jca.29038",
+    "absent": ["Protein binding"],
+    "rows": [
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "Follicular gastritis", "-1.3375", "0.5238", "Table 2"],
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "Intestinal metaplasia", "-1.6100", "0.1887", "Table 5"]
+    ]
+  },
+  {
+    "pmcid": "PMC7185108", "pmid": "32235004", "doi": "10.18632/aging.102979",
+    "absent": ["Oxidative phosphorylation complex"],
+    "rows": [
+      ["KEGG_OXIDATIVE_PHOSPHORYLATION", "gsea_report_for_l_1569243707744", "-2.181362", "0.00531", "Table 2"],
+      ["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "gsea_report_for_l_1569251519150", "-2.1761758", "0.0027603", "Table 3"]
+    ]
+  },
+  {
+    "pmcid": "PMC9859202", "pmid": "36672883", "doi": "10.3390/genes14010142",
+    "table": "Table 6", "absent": ["Oxidative phosphorylation complex"],
+    "rows": [["HALLMARK_OXIDATIVE_PHOSPHORYLATION", "", "−1.09", "1.000"]],
+    "unresolved": [
+      ["Table 3", "CD4+ T cells", "−1.60", "0.043 *"],
+      ["Table 3", "CD8+ T cells", "−1.15", "0.423"],
+      ["Table 3", "NK cells", "−1.14", "0.553"]
+    ]
+  },
+  {
+    "pmcid": "PMC9596202", "pmid": "36227138", "doi": "10.18632/aging.204328",
+    "table": "Table 2", "absent": ["Glycolysis regulation"],
+    "rows": [
+      ["HALLMARK_GLYCOLYSIS", "", "2.132682", "0.019725"],
+      ["HALLMARK_UNFOLDED_PROTEIN_RESPONSE", "", "2.022087", "0.022602"]
+    ]
+  },
+  {
+    "pmcid": "PMC7821871", "pmid": "33489894", "doi": "10.3389/fonc.2020.596087",
+    "table": "Table 2", "absent": ["Glycolysis regulation"],
+    "rows": [
+      ["HALLMARK_GLYCOLYSIS", "", "2.06", "0.0000"],
+      ["REACTOME_GLYCOLYSIS", "", "2.05", "0.0020"]
+    ]
   }
 ]

@@ -5,7 +5,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictInt
 
-from . import estimate_recovery, finding_checks, finding_evidence, genomic_evidence, pathway_review
+from . import (
+    estimate_recovery,
+    finding_checks,
+    finding_evidence,
+    genomic_evidence,
+    pathway_review,
+    published_points,
+)
 from .cohort_reviews import digest
 from .interpretation import PROTOCOL_CHANGE
 from .sources import PMC, PUBMED, TRIALS, WEB
@@ -211,6 +218,7 @@ def cohort_discussion(turn, brief, rows):
             articles=pathway_review.linked_context(searches, turn["sources"], numbers),
             followup=pathway_review.followup_scope(searches, turn["sources"], numbers),
         )
+        published_points.identify(result["pathways"], turn["sources"])
     return result
 
 

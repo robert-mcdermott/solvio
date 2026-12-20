@@ -546,7 +546,9 @@ export function Composer({
       {file && (
         <div className="file">
           <FileText />
-          {file.chart
+          {file.publishedPoint
+            ? 'Ask about · ' + file.name.replace(/\.txt$/, '') + ' · Saved evidence only'
+            : file.chart
             ? 'Ask about · ' +
               file.chart.title +
               (file.selection ? ' · ' + file.selection.label : '')
@@ -559,7 +561,7 @@ export function Composer({
           )}
           <button
             type="button"
-            title={file.recovered ? 'Remove project figure' : 'Remove file'}
+            title={file.publishedPoint ? 'Remove published point' : file.recovered ? 'Remove project figure' : 'Remove file'}
             onClick={() => setFile(null)}
           >
             <X />
@@ -652,7 +654,7 @@ export function Composer({
               ? 'Attach a public document, table, FASTA or AnnData file'
               : 'Attach a public PDF, text, Markdown, CSV, TSV or FASTA file'
           }
-          disabled={parsing || !!file?.chart || !!file?.recovered}
+          disabled={parsing || !!file?.chart || !!file?.recovered || !!file?.publishedPoint}
           onClick={() => picker.current?.click()}
         >
           <Plus size={20} />

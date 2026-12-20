@@ -224,6 +224,8 @@ def job_services(turn, route, expected, *, verified_result=False):
         if not thread or not thread.owner.is_active:
             return None
         lab = thread.lab
+        if "publishedPoint" in turn.plan and thread.project_id != turn.project_origin:
+            return None
         if "findingRef" in turn.plan and not finding_evidence.current(thread, turn):
             return None
         if not permits_reviewer(lab, turn):

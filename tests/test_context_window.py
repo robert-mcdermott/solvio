@@ -901,3 +901,17 @@ def test_volcano_pathways_check_counts_tail_and_adjustment():
     ]:
         with pytest.raises(ValidationError):
             Volcano.model_validate(data | {"pathways": data["pathways"] | bad})
+
+
+def test_published_point_requires_original_investigation_without_client_evidence(client, messages):
+    parent = done(client)
+    args = dict(thread=str(parent.thread_id), analysisRef=str(parent.pk), publishedPoint="a" * 64)
+    assert post(client, **args).status_code == 409
+    assert (
+        post(client, **args, attachment={"name": "score.txt", "text": "forged"}).status_code == 400
+    )
+    assert post(client, **args, analysisFocus=1).status_code == 400
+    assert post(client, **args, mode="research").status_code == 400
+    assert post(Client(), **args).status_code in (401, 404)
+    assert post(client, publishedPoint="a" * 64).status_code == 400
+    assert len(messages) == 1

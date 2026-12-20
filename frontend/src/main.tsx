@@ -308,8 +308,19 @@ function App() {
   const [chartLinks, setChartLinks] = useState<Record<string, { index: number; revision: number }>>(
     {},
   )
-  function jumpToResult(id: string, index?: number) {
+  function jumpToResult(id: string, index?: number, point?: string) {
     setResultList(undefined)
+    if (point) {
+      const mark = document.getElementById('run-' + id)?.querySelector<SVGGElement>(
+        '[data-point="' + CSS.escape(point) + '"]',
+      )
+      if (mark) {
+        atEnd.current = false
+        mark.focus({ preventScroll: true })
+        mark.scrollIntoView({ block: 'center' })
+        return
+      }
+    }
     if (index !== undefined)
       setChartLinks((old) => ({
         ...old,
@@ -382,7 +393,7 @@ function App() {
       : checkPlan?.action === 'propose'
         ? checkPlan
         : undefined
-  const hasResult = !!(file?.chart || file?.recovered)
+  const hasResult = !!(file?.chart || file?.recovered || file?.publishedPoint)
   const info = historyFor(turns, project?.id, target, file?.recovered, file?.selection?.index)
   const estimate = estimateInput(ws.systemEstimate ?? 1600, text, file, info, memory)
   const limit = target?.contextWindow
@@ -1088,7 +1099,7 @@ function App() {
     setDraft(undefined)
     changeMemory(undefined)
     selectResult(undefined)
-    setFile((f) => (f?.chart || f?.recovered ? null : f))
+    setFile((f) => (f?.chart || f?.recovered || f?.publishedPoint ? null : f))
   }
 
   function navigate(id: string, projectId = '') {
@@ -1303,6 +1314,17 @@ function App() {
     } catch (e) {
       report(e)
     }
+  }
+  function askPoint(turn: Turn, point: string, label: string, detail: string) {
+    if (busy || pending || !canLink(turn) || turn.plan.policy !== ws.searchPolicy)
+      return report('Reopen the comparison in its original chat and check source access.')
+    if ((file && !file.publishedPoint) || selection || memory)
+      return report('Clear the current file or project selection before asking about this point.')
+    setResultList(undefined)
+    setError('')
+    selectResult(turn.id)
+    setFile({ publishedPoint: point, name: label, text: detail })
+    focus()
   }
   function askAbout(turn: Turn, point?: Focus) {
     if (turn.status !== 'complete') return
@@ -1835,6 +1857,10 @@ function App() {
       return report(
         'Estimated input and reply exceed the configured context window. Shorten the question, remove an attachment or change the model.',
       )
+    if (file?.publishedPoint)
+      return postTurn(question, 'chat', [], false, {
+        analysisRef: resultId, publishedPoint: file.publishedPoint,
+      })
     return postTurn(question, submissionMode, requestedTools, !!batch, {
       ...context,
       noSearch: mode === 'chat' && fast && !file && !memory && !info.active ? true : undefined,
@@ -1944,7 +1970,9 @@ function App() {
       route,
       reasoning,
       tools: requestedTools,
-      plan: file?.recovered
+      plan: file?.publishedPoint
+        ? { publishedPoint: file.publishedPoint, analysisRef: resultId }
+        : file?.recovered
         ? {
             recoveredRef: file.recovered,
             analysisRef: resultId,
@@ -3103,6 +3131,9 @@ function App() {
                           : undefined
                       }
                       askAbout={(point) => askAbout(t, point)}
+                      askPoint={!busy && !pending && canLink(t) && t.plan.policy === ws.searchPolicy
+                        ? (point, label, detail) => askPoint(t, point, label, detail)
+                        : undefined}
                       jump={jumpToResult}
                       chartLink={chartLinks[t.id]}
                       original={
@@ -3224,7 +3255,9 @@ function App() {
                         changeMemory(undefined)
                         selectResult(t.plan.analysisRef)
                         setFile(
-                          t.plan.recoveredRef
+                          t.plan.publishedPoint && t.attachment
+                            ? { ...t.attachment, publishedPoint: t.plan.publishedPoint }
+                            : t.plan.recoveredRef
                             ? recoveredDraft(
                                 t.plan.recoveredRef,
                                 t.plan.analysisFocus === undefined

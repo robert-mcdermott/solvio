@@ -285,7 +285,7 @@ The [offline chat test](../benchmarks/chat_journey.py) keeps the public expressi
 
 ### Published enrichment tables
 
-The [reference rows](../benchmarks/pathway_tables.json) record selected cells from four published tables. The [check](../benchmarks/pathway_tables.py) reads the article XML through the same identifier checks, excerpt limits and pathway matching used in chat. It compares table label, gene set, group, normalized enrichment score and FDR as printed, including trailing zeros and repeated groups. Extra or duplicate rows fail the check. Absent topics run separately so the row limit cannot hide a spurious match.
+The [reference rows](../benchmarks/pathway_tables.json) record selected cells from eleven public papers. The [check](../benchmarks/pathway_tables.py) reads the article XML through the same identifier checks, excerpt limits and pathway matching used in chat. It compares table label, gene set, group, normalized enrichment score and FDR as printed, including trailing zeros and repeated groups. Extra or duplicate rows fail the check. Absent topics run separately so the row limit cannot hide a spurious match.
 
 | Published table | Exact rows | What the check exercises |
 | --- | ---: | --- |
@@ -293,10 +293,21 @@ The [reference rows](../benchmarks/pathway_tables.json) record selected cells fr
 | [PMC7475688, Table 4](https://pmc.ncbi.nlm.nih.gov/articles/PMC7475688/#t4) | 3/3 | Nominal p-values and FDR in different columns |
 | [PMC11172670, Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC11172670/#table-1) | 3/3 | Raw and normalized scores, wrapped header, alternative table representation |
 | [PMC10751328, Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC10751328/#T1) | 6/6 | Two gene sets across three cell lines with vertically merged labels |
+| [PMC10284082, Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC10284082/#tbl1) | 3/3 | Full-width direction headings and scientific notation |
+| [PMC8345192, Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC8345192/#cancers-13-03683-t001) | 3/3 | Table stored separately from the body, plain-language gene set names |
+| [PMC6930440, Tables 2 and 5](https://pmc.ncbi.nlm.nih.gov/articles/PMC6930440/#T5) | 2/2 | Repeated column names after each group heading |
+| [PMC7185108, Tables 2 and 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC7185108/#t2) | 2/2 | Group labels in the table body and two gene set libraries |
+| [PMC9859202, Tables 3 and 6](https://pmc.ncbi.nlm.nih.gov/articles/PMC9859202/#genes-14-00142-t003) | 1/4 | Three unassigned cell-type labels and one separate, explicit result |
+| [PMC9596202, Table 2](https://pmc.ncbi.nlm.nih.gov/articles/PMC9596202/#t2) | 2/2 | Column header inside the table body |
+| [PMC7821871, Table 2](https://pmc.ncbi.nlm.nih.gov/articles/PMC7821871/#T2) | 2/2 | MSigDB label, separate Hallmark and Reactome results |
 
-The two absent-topic checks returned no rows. These development examples informed the parser. They do not measure recall across all published tables, establish independent expert agreement or validate a biological interpretation. The separate browser test uses simulated papers to check point selection, keyboard access, SVG download and report replay.
+The original four papers contributed 14 exact rows. The next three yielded zero of eight selected rows before the layout changes and eight after. Four additional papers yielded one of ten before further changes and seven after. Across all eleven papers Solvio recovered 29 of 32 selected rows. All nine absent-topic checks returned no rows. Three Table 3 rows in PMC9859202 had blank cell-type cells without explicit row spans. These remain in the denominator as known omissions. The regression check expects Solvio to withhold them. An XML response for another paper (PMC8560390) contained no table markup, so it was outside this parser assessment.
 
-Run from the repository root. The first command downloads four public XML documents from NCBI. The second reuses the local files.
+These examples informed development. The results measure selected transcriptions and cannot establish overall retrieval recall, independent expert agreement or interpretation accuracy. The separate browser test uses simulated papers to check point selection, keyboard access, SVG download, follow-up submission, return to the same point after reload and report replay.
+
+A separate live check used Haiku 5.5 through the Anthropic API. It asked whether the selected score in PMC6930440 Table 5 contradicted the score in PMC10284082 Table 1. The model received saved table excerpts from those two public articles. An initial answer rounded one value. A second applied another analysis’s cutoff. After prompt revisions, the final answer preserved the printed estimates, cited both publications and withheld a significance verdict where the excerpt gave no threshold. This repeated question tests the selected-point response only.
+
+Run from the repository root. The first command downloads eleven public XML documents from NCBI. The second reuses the local files.
 
 ```sh
 uv run -m benchmarks.pathway_tables output/validation/pmc-tables --fetch

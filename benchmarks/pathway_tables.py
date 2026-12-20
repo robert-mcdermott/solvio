@@ -32,11 +32,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument(
-        "--fetch", action="store_true", help="Download the four public articles from NCBI"
+        "--fetch", action="store_true", help="Download the public articles from NCBI"
     )
     args = parser.parse_args()
     cases = json.loads(Path(__file__).with_suffix(".json").read_text())
     failed = False
+    matched = eligible = omitted = 0
     for case in cases:
         uid = case["pmcid"]
         path = args.directory / (uid[3:] + ".xml")
@@ -52,22 +53,38 @@ def main():
             path.write_bytes(response.content)
         raw = path.read_bytes()
         topics = list(
-            dict.fromkeys(r[0].removeprefix("HALLMARK_").replace("_", " ") for r in case["rows"])
+            dict.fromkeys(
+                r[0]
+                .removeprefix("HALLMARK_")
+                .removeprefix("KEGG_")
+                .removeprefix("REACTOME_")
+                .replace("_", " ")
+                for r in case["rows"]
+            )
         )
-        expected = Counter((case["table"], *row) for row in case["rows"])
+        expected = Counter((case.get("table") or row[4], *row[:4]) for row in case["rows"])
         actual = extract(case, raw, topics)
         # Check absence in isolation so a full six-row allowance cannot mask a false match.
         for topic in case["absent"]:
             actual.update(extract(case, raw, [topic]))
+        missed = len(case.get("unresolved", []))
+        matched += (expected & actual).total()
+        eligible += expected.total() + missed
+        omitted += missed
         print(
             uid,
             f"{(expected & actual).total()}/{expected.total()} exact rows,",
             len(case["absent"]),
-            "absent controls",
+            "absent controls,",
+            missed,
+            "known omissions",
         )
         if actual != expected:
             failed = True
             print("Missing", expected - actual, "Unexpected", actual - expected)
+    print(
+        f"{matched}/{eligible} selected published rows recovered, including {omitted} known omissions in denominator"
+    )
     return int(failed)
 
 

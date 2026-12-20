@@ -15,6 +15,8 @@ COLUMNS = {
         "gene set",
         "gene set name",
         "hallmark gene sets",
+        "msigdb hallmark pathway",
+        "gs follow link to msigdb",
         "hallmark gene set names",
         "name",
     },
@@ -39,6 +41,7 @@ AUXILIARY = {
     "mom p-val",
     "nominal p-value",
     "p-value",
+    "p-val",
     "p value",
     "rank at max",
     "leading edge",
@@ -116,6 +119,18 @@ def columns(header):
     return result if {"score", "fdr", "set"} <= result.keys() else {}
 
 
+def group_heading(row, width):
+    if len(row) != 1 or row[0].tag not in {"td", "th"}:
+        return ""
+    cell = row[0]
+    if cell.get("colspan") != str(width) or cell.get("rowspan", "1") != "1":
+        return ""
+    label = text(cell)
+    if not 1 <= len(label) <= 90 or not re.search(r"[A-Za-z]", label):
+        return ""
+    return label
+
+
 def table_rows(wrapper, patterns):
     tables = wrapper.findall("table") + wrapper.findall("alternatives/table")
     label = text(wrapper.find("label"))
@@ -129,17 +144,62 @@ def table_rows(wrapper, patterns):
     table = tables[0]
     headers = table.findall("thead/tr")
     rows = table.findall("tbody/tr")
-    if len(headers) != 1 or not 1 <= len(rows) <= 500 or len(table.findall("tbody")) != 1:
+    if len(headers) > 1 or not 1 <= len(rows) <= 500 or len(table.findall("tbody")) != 1:
         return []
-    header = headers[0]
-    if not (idx := columns(header)):
+    offset = 0
+    if not headers:
+        # Some tables place the complete header in tbody, optionally
+        # preceded by a full-width heading. Still require explicit columns.
+        if table.find("thead") is not None or len(rows) < 2:
+            return []
+        headers, rows, offset = rows[:1], rows[1:], 1
+    # Some archives put the first group in thead, then repeat column
+    # names after each full-width group heading. Keep physical tbody indices.
+    repeated = len(headers[0]) == 1
+    header = rows[0] if repeated else headers[0]
+    idx = columns(header)
+    group = group_heading(headers[0], len(header)) if repeated else ""
+    if not idx or (repeated and (not group or "context" in idx)):
         return []
     # Allow one explicit vertical span for a group label only. Never carry
     # forward an empty cell, numeric result or an implicit group.
     result = []
     remaining = 0
-    group = ""
-    for i, row in enumerate(rows, 1):
+    expect_header = repeated
+    group_start = 0
+    for i, row in enumerate(rows, 1 + offset):
+        if expect_header:
+            if (
+                len(row) != len(header)
+                or columns(row) != idx
+                or any(
+                    text(a, header=True).casefold() != text(b, header=True).casefold()
+                    for a, b in zip(row, header, strict=True)
+                )
+            ):
+                return []
+            expect_header = False
+            group_start = i
+            continue
+        if len(row) == 1:
+            heading = group_heading(row, len(header))
+            if not heading or "context" in idx or (group and i == group_start + 1):
+                return []
+            # Without repeated headers, accept only explicit direction labels.
+            if not repeated and not re.fullmatch(
+                r"(?:up|down)[ -]?regulated gene sets", heading, re.I
+            ):
+                return []
+            if not group and i != 1 + offset:
+                return []
+            group = heading
+            group_start = i
+            expect_header = repeated
+            continue
+        # A second column header without a group boundary could change
+        # the meaning of every numeric column that follows.
+        if not remaining and columns(row):
+            return []
         cells = list(row)
         if remaining:
             cells.insert(idx["context"], None)
@@ -153,7 +213,10 @@ def table_rows(wrapper, patterns):
                 return []
             span = c.get("rowspan", "1")
             if j == idx.get("context"):
-                if not re.fullmatch(r"[1-9]\d{0,2}", span) or int(span) > len(rows) - i + 1:
+                if (
+                    not re.fullmatch(r"[1-9]\d{0,2}", span)
+                    or int(span) > len(rows) + offset - i + 1
+                ):
                     return []
                 remaining = int(span) - 1
                 value = text(c)
@@ -170,12 +233,16 @@ def table_rows(wrapper, patterns):
         q = re.fullmatch(r"(?:<=|>=|<|>|≤|≥|=)? ?(" + NUMBER + r")", fdr)
         if not re.fullmatch(NUMBER, score) or not q or not 0 <= number(q[1]) <= 1:
             continue
+        if not repeated and "context" not in idx and group:
+            direction = 1 if group.lower().startswith("up") else -1
+            if number(score) * direction <= 0:
+                continue
         result.append(
             TableRow(
                 table=label, row=i, caption=caption, geneSet=name, group=group, score=score, fdr=fdr
             ).model_dump()
         )
-    return result
+    return [] if expect_header or group_start == len(rows) + offset else result
 
 
 def line(row):
@@ -197,7 +264,7 @@ def line(row):
 def collect(article, patterns):
     results = []
     labels = set()
-    for wrapper in article.findall("body//table-wrap"):
+    for wrapper in article.findall("body//table-wrap") + article.findall("floats-group/table-wrap"):
         rows = table_rows(wrapper, patterns)
         if rows:
             label = rows[0]["table"].lower()
