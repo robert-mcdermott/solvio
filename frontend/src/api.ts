@@ -879,6 +879,7 @@ export type Turn = {
       }[]
     }
     findingRef?: {
+      clinical?:boolean
       cohortReport?: import('./expressionDiscussion').CohortBrief
       cohort?: { inputs: {turn: string; output: string}[] }
       pathwaySet?: {index: number; label: string; detail: string}[]

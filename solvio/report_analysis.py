@@ -1,6 +1,7 @@
 """Opt-in local results for an investigation. Never part of public search or inference."""
 
 import re
+from bisect import bisect_right
 from math import isclose
 from sys import float_info
 from uuid import UUID
@@ -14,7 +15,8 @@ from .chat_figures import Figure, Volcano
 from .correlation import verified_coefficients
 
 SCHEMA = "solvio.investigation.v2"
-STANDALONE = "solvio.analysis-report.v1"
+LEGACY_STANDALONE = "solvio.analysis-report.v1"
+STANDALONE = "solvio.analysis-report.v2"
 LIMIT = 4
 
 
@@ -308,6 +310,14 @@ def endpoint_reading(item):
         if f.adjusted:
             standardized = 100 * (f.adjusted.at(i, f.initial) - f.adjusted.at(reference, f.initial))
             text += f", {standardized:+.2f} after standardization"
+            if (checks := f.adjusted.checks) and checks.reduced:
+                j = bisect_right(f.adjusted.times, f.initial)
+                reduced = (
+                    100 * (checks.reduced[i][j - 1] - checks.reduced[reference][j - 1]) if j else 0
+                )
+                text += f", {reduced:+.2f} with cohort alone"
+                if standardized * reduced < 0:
+                    text += " (adjustment reverses the fitted contrast, check overlap and predictor specification)"
             if raw * standardized < 0:
                 text += " (direction changes, review covariate balance and model assumptions)"
         contrasts.append(text)
@@ -496,7 +506,122 @@ def section(raw, escape, comparisons, rounds):
     return lines
 
 
-def standalone(raw, escape):
+def statistical_draft(raw, escape, evidence=None):
+    """Keep private results separate from checked claims for their exact investigation."""
+    lines = []
+    for index, row in enumerate(raw, 1):
+        item = Result.model_validate(row)
+        f = item.figure
+        if not f or item.chart.synthetic or f.kind not in ("regression", "survival"):
+            continue
+        linked = (evidence or {}).get(str(item.id))
+        if evidence is not None and not linked:
+            continue
+        focus = linked["index"] if linked else None
+        if f.kind == "survival":
+            if focus is not None:
+                times = sorted({0.0, f.initial, *(s.time for c in f.curves for s in c.steps)})
+                if type(focus) is not int or not 0 <= focus < len(times):
+                    raise ValueError("Invalid selected follow-up time.")
+                f = f.model_copy(update={"initial": times[focus]})
+                item = item.model_copy(update={"figure": f})
+            when = f"{f.initial:g} {f.unit} from {f.origin}"
+            methods = [
+                f"We analyzed time to {f.endpoint} in {sum(c.n for c in f.curves)} participants using right-censored first-event data."
+            ]
+            if f.competing:
+                methods.append(
+                    f"We estimated cumulative incidence with the Aalen–Johansen estimator, treating {f.competing} as a competing event."
+                )
+            else:
+                methods.append("We estimated event-free survival with Kaplan–Meier curves.")
+            if f.adjusted:
+                methods.append(
+                    "We fit a Fine–Gray model using pooled censoring weights and Breslow ties. We averaged predictions over the pooled baseline profiles for each cohort."
+                )
+                if b := f.adjusted.checks:
+                    if b.predictors:
+                        methods.append(
+                            "Baseline predictors included " + ", ".join(b.predictors) + "."
+                        )
+                    if b.attempted:
+                        methods.append(
+                            f"We resampled participants within cohorts, refit the model and standardized over the resampled profiles. Of {b.attempted} draws, {b.valid} were usable (seed {b.seed})."
+                        )
+                    if b.through is not None:
+                        methods.append(
+                            f"The 95th percentile of the maximum absolute deviation across cohorts and target event times defined an approximate simultaneous band from {f.adjusted.times[0]:g} through {b.through:g} {f.unit}."
+                        )
+                    else:
+                        methods.append(f"No bootstrap band is available. {b.reason}")
+                    if b.sensitivityError:
+                        methods.append(b.sensitivityError)
+                    if b.reduced:
+                        methods.append(
+                            "We repeated the fit with cohort alone to examine sensitivity to baseline adjustment."
+                        )
+            results = [f"At {when}, the cohort estimates were as follows."]
+            for i, c in enumerate(f.curves):
+                point = c.point(f.initial)
+                if not point:
+                    results.append(f"{c.name} lacked follow-up at this time.")
+                    continue
+                risk, step, value = point
+                interval = (
+                    f" (95% CI {step.lower:.2%} to {step.upper:.2%})"
+                    if step and step.lower is not None
+                    else ""
+                )
+                detail = f"{c.name} · {value:.2%}{interval}, {risk.risk} at risk"
+                if a := f.adjusted:
+                    detail += f", standardized {a.at(i, f.initial):.2%}" + a.uncertainty(
+                        i, f.initial
+                    )
+                results.append(detail + ".")
+            results.append(endpoint_reading(item))
+            limits = (
+                "Check entry criteria, censoring, time origin and follow-up before comparing probabilities. Curve bands do not test between-cohort differences. A shift under adjustment cannot establish confounding."
+                if f.adjusted
+                else "Check the endpoint definition, censoring and follow-up before comparing study estimates."
+            )
+        else:
+            k = focus if focus is not None else 0
+            if type(k) is not int or not 0 <= k < len(f.intervals):
+                raise ValueError("Invalid selected model estimate.")
+            label, detail = f.select(k)
+            methods = [
+                f"We examined {f.outcome} in {f.n} complete observations using "
+                + ("logistic regression." if f.odds else "ordinary least squares regression.")
+            ]
+            results = [f"{label} · {detail}."]
+            if k == 0:
+                results.append(endpoint_reading(item))
+            limits = "Check predictor units, reference categories, adjustment and complete-case selection. Associations do not establish causality."
+        lines.extend(
+            [
+                f"## Manuscript draft · A{index}",
+                "### Methods",
+                escape(" ".join(methods)),
+                "### Results",
+                escape(" ".join(results)),
+                "### Discussion",
+            ]
+        )
+        if linked:
+            if linked["claims"]:
+                lines.extend(dict.fromkeys(linked["claims"]))
+                lines.append(
+                    "These findings passed the citation checks for the linked investigation. Differences in design or measurement can prevent direct comparison. Independent replication remains unestablished."
+                )
+            else:
+                lines.append(
+                    "No publication finding passed the citation checks for this estimate. A literature comparison remains unresolved."
+                )
+        lines.append(limits)
+    return lines
+
+
+def standalone(raw, escape, *, draft=True):
     """Build a data-only report without inventing a literature investigation."""
     if not isinstance(raw, list) or not 1 <= len(raw) <= LIMIT:
         raise ValueError
@@ -552,6 +677,8 @@ def standalone(raw, escape):
         elif item.figure is None:
             line += " · Summary only. Check the original analysis for method details."
         lines.append(line)
+    if draft:
+        lines.extend(statistical_draft(raw, escape))
     lines.extend(section(raw, escape, {}, []))
     return (
         "\n\n".join(lines) + "\n",

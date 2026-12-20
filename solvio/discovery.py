@@ -425,10 +425,12 @@ class Lead(Contract):
 CHOICE = TypeAdapter(Lead | adaptive.Finish | adaptive.Clarify)
 
 
+def fixed_pair(finding):
+    return finding and (finding["kind"] in ("statistic", "pathway") or finding.get("clinical"))
+
+
 def step(terms, n, gap=None, kind=PUBMED, *, finding=None, design=False):
-    size = (
-        3 if n > 1 and (design or (finding and finding["kind"] in ("statistic", "pathway"))) else 2
-    )
+    size = 3 if n > 1 and (design or fixed_pair(finding)) else 2
     # Only the exact, explicitly selected rsID can be the fixed public topic.
     variant = (
         finding
@@ -585,7 +587,7 @@ def payload(turn):
 
 def follow_terms(initial, phrase, finding):
     # A correlation is about a pair. Dropping either variable changes the question.
-    fixed = initial if finding and finding["kind"] in ("statistic", "pathway") else initial[:1]
+    fixed = initial if fixed_pair(finding) else initial[:1]
     return [*fixed, phrase]
 
 
@@ -876,6 +878,56 @@ DESIGNS = (
     "systematic review",
     "meta-analysis",
 )
+
+
+def statistical_probe(turn):
+    """One targeted method check on early finish, within the approved query budget."""
+    p = turn.plan
+    ref = p.get("findingRef", {})
+    if (
+        not ref.get("clinical")
+        or len(p["steps"]) != 1
+        or p["discovery"]["limit"] < 2
+        or p["discovery"]["priority"] != "conflicts"
+    ):
+        return None
+    seed = p["steps"][0]
+    papers = records(turn)
+    methods = (
+        (
+            "competing risks",
+            "cumulative incidence",
+            "cause-specific",
+            "subdistribution hazard",
+            "proportional hazards",
+        )
+        if ref["kind"] == "survival"
+        else (
+            "adjusted odds ratio",
+            "multivariable",
+            "multivariate",
+            "sensitivity analysis",
+            "confidence interval",
+        )
+    )
+    for concept in (*methods, *DESIGNS):
+        if any(concept in term.lower() for term in seed["terms"]):
+            continue
+        for n in eligible(turn, seed["focus"]):
+            r = papers[n]
+            match = re.search(
+                r"(?<!\w)" + re.escape(concept) + r"(?!\w)", r["title"] + " " + r["excerpt"], re.I
+            )
+            if match:
+                try:
+                    return derive(
+                        turn,
+                        Lead(action="search", basis=n, concept=match[0], gap="methods"),
+                        p["steps"],
+                    )
+                except ValueError:
+                    continue
+    return None
 
 
 def can_check(plan):

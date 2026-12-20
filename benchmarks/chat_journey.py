@@ -3523,7 +3523,8 @@ def test_data_first_binary_regression_in_chat(chat):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_event_outcomes_in_chat(chat):
+@pytest.mark.parametrize("investigate", [None, "unchecked", "supported"])
+def test_event_outcomes_in_chat(chat, monkeypatch, investigate):
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
 
@@ -3558,7 +3559,7 @@ def test_event_outcomes_in_chat(chat):
     click("Estimate cumulative incidence")
     assert page.get_by_label("Follow-up time", exact=True).input_value() == "12"
     assert "AALEN" in download(page, "Export SVG")
-    assert "FINE–GRAY" in download(page, "Standardized SVG")
+    assert "95% simultaneous band" in download(page, "Standardized SVG")
     assert "sHR" in download(page, "Model estimates CSV")
     assert "Standardized probability" in download(page, "Standardized curves CSV")
     assert "Competing count" in download(page, "Event table CSV")
@@ -3570,6 +3571,95 @@ def test_event_outcomes_in_chat(chat):
     ).wait_for()
     page.get_by_role("img", name="Standardized cumulative incidence for", exact=False).wait_for()
     assert "private0" not in json.dumps(posts)
+    if investigate:
+        lookups = []
+        synth = []
+
+        async def search(kind, terms, **kwargs):
+            lookups.append(terms)
+            n = len(lookups)
+            return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
+                dict(
+                    kind=kind,
+                    key=f"PMID {1234 + n}",
+                    detail="Example journal · 2024",
+                    title=f"Relapse in a prospective cohort {n}",
+                    excerpt="METHODS: We studied relapse after transplantation. RESULTS: Relapse incidence varied by cohort.",
+                    url=f"https://pubmed.ncbi.nlm.nih.gov/{1234 + n}/",
+                )
+            ]
+
+        async def follow(system, messages, **kwargs):
+            assert "savedObservation" not in str(messages) and "private0" not in str(messages)
+            yield '{"action":"finish"}'
+
+        async def answer(system, messages, **kwargs):
+            synth.append(json.loads(messages[0]["content"]))
+            yield "Relapse incidence varied by cohort {{source 1}}."
+
+        async def checks(turn, *args, **kwargs):
+            from solvio import claim_audit
+
+            if investigate == "supported":
+                return [
+                    dict(
+                        **claim_audit.pairs(turn.answer)[0],
+                        verdict="support",
+                        quote="Relapse incidence varied by cohort.",
+                    )
+                ], ""
+            return [], ""
+
+        monkeypatch.setattr("solvio.evidence.retrieve", search)
+        monkeypatch.setattr("solvio.agent.generate", answer)
+        monkeypatch.setattr("solvio.orchestrator.generate", follow)
+        monkeypatch.setattr("solvio.agent.assess", checks)
+
+        def guard(route):
+            data = route.request.post_data_json
+            assert data.get("findingRef") and not data.get("attachment")
+            posts.append(data)
+            route.continue_()
+
+        page.route("**/api/chat", guard)
+        page.get_by_text("Investigate this estimate in PubMed", exact=True).click()
+        page.get_by_label("Fixed topic").fill("transplantation")
+        page.get_by_label("Initial search term").fill("relapse")
+        slider = page.get_by_label("Inspect follow-up")
+        slider.press("ArrowLeft")
+        selected_time = slider.get_attribute("aria-valuetext")
+        assert selected_time and selected_time != "12 months"
+        click("Review investigation")
+        page.get_by_role("button", name="Approve investigation").wait_for()
+        assert not lookups
+        click("Approve investigation")
+        button = page.get_by_role("button", name="Manuscript draft with figures and evidence")
+        button.wait_for(timeout=15000)
+        assert lookups == [
+            ["transplantation", "relapse"],
+            ["transplantation", "relapse", "prospective cohort"],
+        ]
+        assert selected_time in synth[0]["savedObservation"]["label"]
+        assert "adjusted for age" in synth[0]["savedObservation"]["label"]
+        assert "simultaneous 95% band" in synth[0]["savedObservation"]["detail"]
+        assert "private0" not in str(synth)
+        with page.expect_response("**/api/runs/*/report?analysis=*") as response:
+            button.click()
+        report = response.value.json()["markdown"]
+        assert "## Manuscript draft" in report
+        assert f"At {selected_time} from Enrollment" in report
+        assert "Baseline predictors included age" in report
+        page.get_by_text(
+            f"Investigated time · {selected_time} from Enrollment", exact=True
+        ).wait_for()
+        discussion = report.split("### Discussion", 1)[1].split("\n## ", 1)[0]
+        if investigate == "supported":
+            assert "Relapse incidence varied by cohort" in discussion and "[E1](#e1)" in discussion
+        else:
+            assert "No publication finding passed" in discussion
+            assert "Relapse incidence varied by cohort" not in discussion
+        assert "adjustment shift" in report and "private0" not in report
+        return
     setup(
         "Fit a Cox model by arm adjusting for age in my CSV and check proportional hazards.",
         "Death",
@@ -3590,5 +3680,6 @@ def test_event_outcomes_in_chat(chat):
     assert preview.locator(".sr-paper svg").count() == 3
     html = download(page, "HTML")
     assert "after standardization" in html and "Interpreting the endpoints" in html
+    assert "Manuscript draft" in html and "with cohort alone" in html
     assert "Death before relapse" in html and "PH score checks" in html
     assert "different input files" in html and "private0" not in html

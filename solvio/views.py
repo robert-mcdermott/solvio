@@ -1153,6 +1153,7 @@ def chat(request):
                             data.project,
                             finding.turn,
                             finding.index,
+                            clinical=True,
                             statistic=finding.statistic,
                             pathway=finding.pathway,
                             additional=finding.additional,

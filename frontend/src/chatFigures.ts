@@ -12,6 +12,7 @@ import { groupDetail, type AnnDataFigure } from './anndataChart.ts'
 import type { Attachment, ChartSummary } from './api'
 import type { ExpressionReport, Filters, Gene } from './expression'
 import { included, type ForestReport, type ForestPlan } from './forest.ts'
+import { bandAt } from './curveChecks.ts'
 import { adjustedAt, type Adjusted } from './competingModels.ts'
 import { atTime, type Curve, type SurvivalReport } from './survival.ts'
 import type { Correlation } from './correlation'
@@ -396,7 +397,10 @@ export function selectedValue(
       const detail = fig.curves
         .map((c, i) => {
           const point = atTime(c, time)
-          if (point.incidence)
+          if (point.incidence) {
+            const a = fig.adjusted
+            const limits = a && bandAt(a, time, adjustedAt(a, i, time))
+            const reduced = a?.checks?.reduced
             return (
               c.name +
               ' at risk ' +
@@ -409,8 +413,16 @@ export function selectedValue(
               percent(point.incidence.other) +
               (fig.adjusted
                 ? ', standardized target incidence ' + percent(adjustedAt(fig.adjusted, i, time))
+                : '') +
+              (limits
+                ? ', simultaneous 95% band ' + percent(limits[0]) + ' to ' + percent(limits[1])
+                : '') +
+              (reduced && a
+                ? ', cohort-only ' +
+                  percent(adjustedAt({ times: a.times, values: reduced }, i, time))
                 : '')
             )
+          }
           if (point.survival === null) return c.name + ' beyond follow-up'
           return (
             c.name +

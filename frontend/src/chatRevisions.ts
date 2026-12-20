@@ -296,7 +296,10 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     const adjust = remove ? originalKeys.filter((k) => k !== key) : [...originalKeys, key]
     s = { ...s, plan: { ...s.plan, adjust } }
   }
-  const updated = recalculate(table, s, true)
+  // A different inspection time leaves the verified fit and every bootstrap draw intact.
+  const fit = s.kind === 'survival' && original.kind === 'survival' &&
+    JSON.stringify(s.plan) === JSON.stringify(original.report.plan) ? original.report : undefined
+  const updated = recalculate(table, s, true, fit)
   if (original.kind === 'regression' && updated.kind === 'regression')
     detail = 'Complete rows · ' + original.report.figure.n + ' → ' + updated.report.figure.n
   if (proposal.pathways) await addPathways(updated)

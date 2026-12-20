@@ -212,6 +212,13 @@ class Attachment(BaseModel):
             if f.adjusted and not (s.plan.risks and s.plan.risks.fineGray):
                 raise ValueError("Standardized curves require Fine–Gray settings.")
             if r := s.plan.risks:
+                if f.adjusted and (
+                    bool(f.adjusted.checks) != bool(r.uncertainty)
+                    or (
+                        f.adjusted.checks and len(f.adjusted.checks.predictors) != len(r.covariates)
+                    )
+                ):
+                    raise ValueError("Curve checks differ from the model settings.")
                 names = [c.name for c in f.curves]
                 if len(names) + len(r.covariates) > 7 or (
                     r.reference not in names if len(names) > 1 else bool(r.reference)

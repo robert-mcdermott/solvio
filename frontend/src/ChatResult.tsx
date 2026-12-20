@@ -258,8 +258,16 @@ export function ResultCard({
         (figure?.kind !== 'scatter' || !!coefficients) &&
         (figure || picked !== undefined || chart.rows.length === 1 || investigate.planned) && (
           <FindingInvestigation
-            key={coefficients ? 'coefficients' : index}
+            key={coefficients ? 'coefficients' : figure?.kind === 'survival' || figure?.kind === 'regression' ? figure.kind : index}
             action={investigate}
+            endpoint={
+              figure?.kind === 'survival'
+                ? [figure.endpoint + ' from ' + figure.origin,
+                    figure.competing && 'competing event ' + figure.competing,
+                    figure.adjusted?.checks?.predictors.length && 'adjusted for ' + figure.adjusted.checks.predictors.join(', '),
+                  ].filter(Boolean).join(' · ')
+                : figure?.kind === 'regression' ? figure.outcome : undefined
+            }
             statistics={coefficients}
             pathways={figure?.kind === 'volcano' ? figure.pathways : undefined}
             point={point}

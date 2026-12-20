@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ReportFigure } from './ReportFigure'
-import { disclosure } from './chatFigures'
+import { disclosure, followupTimes } from './chatFigures'
 import { ExpressionComparison, ComparisonAppendix } from './ExpressionComparisonPanel'
 import type { Comparison, SavedExpressionInput } from './expressionComparison'
 import type { SavedResult } from './chartRecall'
@@ -20,8 +20,21 @@ type Report = {
     | { rounds: number; records: number; repeats: number; review: number }
   replay: {
     sha256: string
-    snapshot: { analyses?: SavedExpressionInput[] }
+    snapshot: {
+      analyses?: SavedExpressionInput[]
+      rounds?: { analysisOrigin?: { clinical?: boolean; turn: string; index: number } }[]
+    }
   }
+}
+
+function analysisFigure(result: SavedExpressionInput, report: Report) {
+  const figure = result.figure
+  if (figure?.kind !== 'survival') return figure
+  const focus = report.replay.snapshot.rounds?.find(
+    ({ analysisOrigin: origin }) => origin?.clinical && origin.turn === result.id,
+  )?.analysisOrigin
+  if (!focus) return figure
+  return { ...figure, initial: followupTimes(figure)[focus.index] }
 }
 
 function Paper({ report, comparison }: { report: Report; comparison?: Comparison }) {
@@ -90,6 +103,7 @@ function Paper({ report, comparison }: { report: Report; comparison?: Comparison
                 ? Number(children.slice(1)) - 1
                 : -1
             const result = report.replay.snapshot.analyses?.[index]
+            const figure = result && analysisFigure(result, report)
             if (result)
               return (
                 <>
@@ -97,9 +111,12 @@ function Paper({ report, comparison }: { report: Report; comparison?: Comparison
                     {children} · {result.chart.synthetic && 'Synthetic example · '}
                     {result.chart.title}
                   </h3>
-                  {result.figure && (
+                  {figure && (
                     <div className="investigation-plot">
-                      <ReportFigure figure={result.figure} synthetic={result.chart.synthetic} />
+                      {figure.kind === 'survival' && figure !== result.figure && (
+                        <p>Investigated time · {figure.initial} {figure.unit} from {figure.origin}</p>
+                      )}
+                      <ReportFigure figure={figure} synthetic={result.chart.synthetic} />
                     </div>
                   )}
                 </>

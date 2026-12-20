@@ -36,7 +36,7 @@ export const ChatFigureView = memo(function ChatFigureView({
   select,
 }: Props) {
   const [query, search] = useState('')
-  const [bands, showBands] = useState(false)
+  const [bands, showBands] = useState(figure.kind === 'survival' && !!figure.adjusted?.checks)
   const genes = useMemo(
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
@@ -144,7 +144,7 @@ export const ChatFigureView = memo(function ChatFigureView({
           <SurvivalFigure
             report={{ curves: figure.curves, plan: figure, synthetic }}
             adjusted={figure.adjusted}
-            bands={false}
+            bands={bands}
             time={times[index]}
             inspect={inspect}
           />

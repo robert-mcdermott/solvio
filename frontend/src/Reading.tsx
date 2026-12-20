@@ -309,7 +309,7 @@ export function Exchange({
   const [reportOpen, setReportOpen] = useState<boolean | 'combined'>(false)
   const draft = cohortDraft(turn)
   const linkedAnalysis = turn.plan.findingRef && reportOptions.choices.find(
-    ({turn: source}) => source.id === turn.plan.findingRef?.turn && (source.plan.evidencePlan || turn.plan.findingRef?.kind === 'pathway'),
+    ({turn: source}) => source.id === turn.plan.findingRef?.turn && (source.plan.evidencePlan || turn.plan.findingRef?.clinical || turn.plan.findingRef?.kind === 'pathway'),
   )
   const investigationReport = reportOpen && (
     <Suspense fallback={<span role="status">Opening report…</span>}>
@@ -318,7 +318,7 @@ export function Exchange({
         run={reportOptions.destination ?? turn.id}
         choices={reportOptions.choices}
         investigate={reportOptions.investigate}
-        cohortIds={reportOpen === 'combined' ? turn.plan.findingRef?.cohort?.inputs.map(s => s.turn) : undefined}
+        cohortIds={reportOpen === 'combined' ? (turn.plan.findingRef?.clinical && linkedAnalysis?.source.figure ? [linkedAnalysis.turn.id]: turn.plan.findingRef?.cohort?.inputs.map(s => s.turn)) : undefined}
         analyze={reportOptions.analyze}
         plan={reportOptions.plan}
         initial={reportOptions.destination ? turn.id : reportOpen === 'combined' ? linkedAnalysis?.turn.id : undefined}
@@ -960,7 +960,7 @@ export function Exchange({
                 <p>
                   Check the query for sensitive information. Each follow-up keeps the topic{' '}
                   <strong>
-                    {['statistic', 'pathway'].includes(turn.plan.findingRef?.kind ?? '')
+                    {turn.plan.findingRef?.clinical || ['statistic', 'pathway'].includes(turn.plan.findingRef?.kind ?? '')
                       ? turn.plan.steps?.[0].terms.join(' AND ')
                       : turn.plan.steps?.[0].terms[0]}
                   </strong>{' '}
@@ -2037,7 +2037,7 @@ export function Exchange({
               </button>
               {linkedAnalysis && (
                 <button className="subtle" onClick={() => setReportOpen('combined')}>
-                  <FileText /> {turn.plan.findingRef?.kind === 'pathway' ? 'Report with pathways and published evidence' : 'Report with goal and analysis summary'}
+                  <FileText /> {turn.plan.findingRef?.clinical ? 'Manuscript draft with figures and evidence' : turn.plan.findingRef?.kind === 'pathway' ? 'Report with pathways and published evidence' : 'Report with goal and analysis summary'}
                 </button>
               )}
               {reportOptions.plan && (

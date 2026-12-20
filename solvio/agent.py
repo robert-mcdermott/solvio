@@ -1670,6 +1670,15 @@ When a search has pathwayFollowup, check its new records against the earlier one
 The gap reason is a retrieval cue only. A broader context term cannot stand in for
 the pathway. Prioritize an explicit result from a comparable sample. State opposing
 results separately with their own citations. Preserve uncertainty where comparisons differ."""
+                if turn.plan["findingRef"].get("clinical"):
+                    system += """
+Check whether each paper evaluates the same endpoint, time origin, horizon, reference
+group and adjustment set. Separate cause-specific hazards, subdistribution hazards,
+absolute probabilities, odds ratios and linear coefficients. A bootstrap band for
+a curve is not a test of a difference. Describe competing-event handling and
+sensitivity to adjustment only when explicitly available. Identify which aspects
+are incomparable or missing. Cite each published result independently and never
+infer replication, causation or a treatment recommendation from the upload."""
                 if turn.plan["findingRef"]["kind"] == "statistic":
                     system += """
 Only report findings that directly assess the relationship between the two

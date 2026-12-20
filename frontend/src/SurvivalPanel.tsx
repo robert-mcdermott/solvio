@@ -6,7 +6,9 @@ import { survivalData } from './chatFigures'
 import { unmatchedTerms } from './regressionPlan'
 import { BringToChat } from './ChatResult'
 import { survivalSummary } from './resultSummary'
-import { useMemo, useRef, useState } from 'react'
+import { runSurvival } from './survivalRunner'
+import { bandAt } from './curveChecks'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Download, MonitorCheck } from 'lucide-react'
 import { measurement } from './descriptive'
 import { download } from './api'
@@ -28,7 +30,6 @@ import {
   riskTicks,
   statusCodes,
   survivalExample,
-  survivalReport,
   units,
   type SurvivalPlan,
   type SurvivalReport,
@@ -85,7 +86,7 @@ function Results({
   const time = valid ? entered : undefined
   const times =
     time === undefined || stops.includes(time) ? stops : [...stops, time].sort((a, b) => a - b)
-  const [bands, shade] = useState(false)
+  const [bands, shade] = useState(!!report.models?.gray?.result?.adjusted.checks)
   const [error, fail] = useState('')
   function inspect(target: number) {
     choose(
@@ -108,7 +109,7 @@ function Results({
           <SurvivalFigure
             report={report}
             adjusted={standardized ? adjusted : undefined}
-            bands={!standardized && bands}
+            bands={bands}
           />,
         ),
         'image/svg+xml',
@@ -127,7 +128,7 @@ function Results({
           <SurvivalFigure
             report={report}
             adjusted={adjusted}
-            bands={false}
+            bands={bands}
             time={time}
             inspect={inspect}
           />
@@ -195,6 +196,8 @@ function Results({
             <tbody>
               {curves.map((c, i) => {
                 const s = atTime(c, time)
+                const limits =
+                  adjusted && s.incidence && bandAt(adjusted, time, adjustedAt(adjusted, i, time))
                 return (
                   <tr key={c.name}>
                     <td>{c.name}</td>
@@ -205,7 +208,14 @@ function Results({
                     {aj && <td>{percent(s.incidence?.other ?? null)}</td>}
                     <td>{s.lower === null ? '—' : percent(s.lower) + ' – ' + percent(s.upper)}</td>
                     {adjusted && (
-                      <td>{s.incidence ? percent(adjustedAt(adjusted, i, time)) : '—'}</td>
+                      <td>
+                        {s.incidence ? percent(adjustedAt(adjusted, i, time)) : '—'}
+                        {limits && (
+                          <small>
+                            95% band {percent(limits[0])} – {percent(limits[1])}
+                          </small>
+                        )}
+                      </td>
                     )}
                   </tr>
                 )
@@ -479,14 +489,17 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
   }
   const [verified, setVerified] = useState<SurvivalRecord>()
   const [running, setRunning] = useState(false)
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => () => active.current?.abort(), [])
   async function run() {
+    active.current = new AbortController()
     setRunning(true)
     try {
       const chosen =
         plan.comparison?.cox && !project && !replay && !reopened
           ? { ...plan, comparison: { ...plan.comparison, kmCheck: true } }
           : plan
-      const next = survivalReport(table, chosen)
+      const next = await runSurvival(table, chosen, active.current.signal)
       if (project) {
         const current = await survivalRecord(table, next)
         await verifySkill(project.base.snapshot, current)
@@ -496,6 +509,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
     } catch (e) {
       notify((e as Error).message)
     } finally {
+      active.current = null
       setRunning(false)
     }
   }
@@ -869,8 +883,17 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                     disabled={running || !confirmed || !!comparisonIssue}
                     onClick={run}
                   >
-                    {aj ? 'Estimate cumulative incidence' : 'Estimate survival'}
+                    {running && plan.risks?.uncertainty
+                      ? 'Refitting bootstrap samples…'
+                      : aj
+                        ? 'Estimate cumulative incidence'
+                        : 'Estimate survival'}
                   </button>
+                  {running && plan.risks?.uncertainty && (
+                    <button className="subtle" onClick={() => active.current?.abort()}>
+                      Cancel bootstrap
+                    </button>
+                  )}
                 </>
               )}
             </>

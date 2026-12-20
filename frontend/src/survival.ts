@@ -164,6 +164,7 @@ export function initialSurvival(t: Dataset, goal = ''): SurvivalPlan {
         competing: { code: '', name: '' },
         risks: {
           fineGray: fineGray || !causeSpecific,
+          ...(fineGray || !causeSpecific ? { uncertainty: true } : {}),
           causeSpecific,
           reference: groups.length > 1 ? groups[0] : '',
           covariates,
@@ -545,7 +546,13 @@ export function readSurvival(table: Dataset, text: string) {
   if (p.competing) plan.competing = { code: p.competing.code, name: p.competing.name }
   if (p.risks) {
     const { fineGray, causeSpecific, reference, covariates } = p.risks
-    plan.risks = { fineGray, causeSpecific, reference, covariates }
+    plan.risks = {
+      fineGray,
+      causeSpecific,
+      reference,
+      covariates,
+      ...(p.risks.uncertainty ? { uncertainty: true } : {}),
+    }
   }
   if (p.comparison) {
     const { logRank, cox, reference, covariates } = p.comparison

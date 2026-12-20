@@ -58,6 +58,7 @@ class Comparison(Settings):
 
 
 class RiskSettings(Settings):
+    uncertainty: Literal[True] | None = None
     fineGray: bool
     causeSpecific: bool
     reference: Label
@@ -85,6 +86,7 @@ class SurvivalPlan(Settings):
         if r := self.risks:
             if (
                 not self.competing
+                or (r.uncertainty and not r.fineGray)
                 or not (r.fineGray or r.causeSpecific)
                 or len(set(r.covariates)) != len(r.covariates)
                 or set(r.covariates).intersection(self.columns.model_dump().values())

@@ -34,12 +34,14 @@ export type FindingAction = {
 export function FindingInvestigation({
   action,
   point: selection,
+  endpoint,
   statistics,
   pathways,
   variant,
 }: {
   action: FindingAction
   point: Focus
+  endpoint?: string
   statistics?: Focus[]
   pathways?: PathwaySummary
   variant: boolean
@@ -118,7 +120,11 @@ export function FindingInvestigation({
     <details className="finding-investigation" open={action.planned && !action.linked}>
       <summary>
         <BookOpenCheck size={16} />{' '}
-        {action.planned ? 'Compare with published evidence' : 'Investigate in PubMed'}
+        {endpoint
+          ? 'Investigate this estimate in PubMed'
+          : action.planned
+            ? 'Compare with published evidence'
+            : 'Investigate in PubMed'}
       </summary>
       {pathways && (
         <label>
@@ -191,7 +197,11 @@ export function FindingInvestigation({
         </label>
       )}
       <p>
-        <b>{point.label}</b> · {point.detail}
+        <b>
+          {endpoint && endpoint + ' · '}
+          {point.label}
+        </b>{' '}
+        · {point.detail}
       </p>
       <p>
         {batch ? (
@@ -200,9 +210,11 @@ export function FindingInvestigation({
           <>
             {row
               ? 'Review the public pathway term and enter a condition or tissue. Both terms stay in every search.'
-              : statistics
-                ? 'Choose public terms for both variables. Solvio keeps both in every search.'
-                : 'Choose two public search terms.'}{' '}
+              : endpoint
+                ? 'Enter the public exposure or population and outcome. Both stay fixed. Solvio can check methods and conflicting results within the limit and prepare a manuscript draft.'
+                : statistics
+                  ? 'Choose public terms for both variables. Solvio keeps both in every search.'
+                  : 'Choose two public search terms.'}{' '}
             Solvio can follow leads in abstracts and look for conflicting evidence. After
             approval,{' '}
           </>
@@ -384,11 +396,17 @@ export function FindingInvestigation({
                 ' in ' +
                 terms[1] +
                 '. Address each pathway, conflicts and limitations.'
-              : 'What published evidence supports or challenges the relationship between ' +
-                terms[0] +
-                ' and ' +
-                terms[1] +
-                '? Assess comparability with the selected result.') +
+              : endpoint
+                ? 'Which studies assess ' +
+                  terms[0] +
+                  ' and ' +
+                  terms[1] +
+                  '? Compare study populations, effects, timing, adjustment and conflicting findings with the selected estimate. Identify gaps.'
+                : 'What published evidence supports or challenges the relationship between ' +
+                  terms[0] +
+                  ' and ' +
+                  terms[1] +
+                  '? Assess comparability with the selected result.') +
               (context.trim()
                 ? ' Study context provided by the researcher — ' + context.trim()
                 : ''),

@@ -602,3 +602,34 @@ def test_pathway_comparison_requires_distinct_inputs_and_matched_designs():
     for patch in [dict(baseline="Changed"), dict(minimum=1.5), dict(correction="Bonferroni")]:
         second["figure"] = figure | patch
         assert "Comparison withheld" in package(data)["markdown"]
+
+
+def test_legacy_statistical_reports_do_not_gain_new_draft_sections():
+    from solvio.report_analysis import LEGACY_STANDALONE, STANDALONE
+
+    row = dict(
+        id="45748613-a748-471a-96ec-731bd9f90fa2",
+        created="2026-01-12",
+        text="Adjusted regression",
+        chart=dict(
+            title="Regression",
+            axis="Odds ratio",
+            synthetic=False,
+            rows=[dict(label="Age", value=1.1)],
+        ),
+        figure=dict(
+            kind="regression",
+            outcome="Response",
+            exposure="Age",
+            n=120,
+            odds=dict(events=50, eventIndex=1),
+            intervals=[dict(label="Age", estimate=1.1, lower=0.98, upper=1.3)],
+        ),
+    )
+
+    def markdown(schema):
+        return package({"schema": schema, "analyses": [row]})["markdown"]
+
+    old = markdown(LEGACY_STANDALONE)
+    assert "analysis report v1" in old and "Manuscript draft" not in old
+    assert "Manuscript draft" in markdown(STANDALONE)

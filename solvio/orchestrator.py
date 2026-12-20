@@ -388,6 +388,11 @@ async def decide(turn, route, stage, model):
 Both search terms stay fixed. Choose a third phrase from the records that helps
 distinguish evidence about the pathway from individual gene mentions. Seek a
 comparable study or conflicting result. Finish if no useful phrase remains."""
+            if p.get("findingRef", {}).get("clinical"):
+                prompt += """
+Both public concepts stay fixed. Choose a third literal phrase from a relevant record
+to test the study design, follow-up interval, competing events or adjustment set.
+Prefer evidence that could challenge the leading result. Use only public records."""
             if p.get("findingRef", {}).get("kind") == "statistic":
                 prompt += """
 For a correlation comparison BOTH terms of the initial query stay fixed.
@@ -415,8 +420,10 @@ If there is no relevant new phrase, finish."""
             raw = await ask(prompt, payload, route, stage, model, passages=True)
             choice = discovery.CHOICE.validate_python(raw)
             if isinstance(choice, Finish):
-                if check := discovery.missing_design(turn) or discovery.design_check(
-                    turn, p["steps"]
+                if (
+                    check := discovery.statistical_probe(turn)
+                    or discovery.missing_design(turn)
+                    or discovery.design_check(turn, p["steps"])
                 ):
                     decision, query = check
                     p["steps"].append(query)

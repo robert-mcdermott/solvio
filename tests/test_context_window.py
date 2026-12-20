@@ -1037,6 +1037,17 @@ def test_competing_risk_counts_and_summary_are_checked():
     model = Attachment.model_validate(item | dict(figure=fig | dict(adjusted=adjusted)))
     assert "standardized target incidence 0.42" in model.figure.select(1)[1]
     for change in [
+        dict(
+            checks=dict(
+                predictors=[],
+                seed=1729,
+                attempted=500,
+                valid=500,
+                through=2,
+                radius=0.03,
+                sensitivityError="The cohort-only sensitivity check requires multiple cohorts and a baseline predictor.",
+            )
+        ),
         dict(times=[1]),
         dict(values=[[1.1]]),
         dict(values=[[0.5, 0.2]]),

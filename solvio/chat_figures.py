@@ -472,11 +472,71 @@ class Curve(Data):
         return f"{self.name} at risk {row.risk}, events {row.events if exact else 0}, censored {row.censored if exact else 0}, survival {prob} (95% CI {interval})"
 
 
+class CurveChecks(Data):
+    predictors: list[Label] = Field(max_length=6)
+    seed: Literal[1729]
+    attempted: Literal[0, 500]
+    valid: Count
+    through: Number | None
+    radius: Probability | None
+    reduced: list[Annotated[list[Probability], Field(min_length=1, max_length=1200)]] | None = (
+        Field(default=None, min_length=2, max_length=4)
+    )
+    sensitivityError: (
+        Literal[
+            "The cohort-only sensitivity fit was unstable.",
+            "The cohort-only sensitivity check requires multiple cohorts and a baseline predictor.",
+        ]
+        | None
+    ) = None
+    reason: (
+        Literal[
+            "No shared target-event window with at least ten at risk per cohort.",
+            "Bootstrap exceeds the browser work limit. The original model and sensitivity results remain available.",
+            "Fewer than 90% of draws retained follow-up, target events and a stable fit.",
+        ]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def check_fit(self):
+        usable = self.valid >= 450
+        if (
+            len(set(self.predictors)) != len(self.predictors)
+            or (self.reduced is not None and not self.predictors)
+            or self.valid > self.attempted
+            or usable != (self.radius is not None)
+            or usable != (self.through is not None)
+            or usable == (self.reason is not None)
+            or (self.reason is not None and self.reason.startswith("Fewer") != bool(self.attempted))
+            or (self.reduced is None) == (self.sensitivityError is None)
+        ):
+            raise ValueError("Inconsistent bootstrap or sensitivity result.")
+        return self
+
+
 class StandardizedIncidence(Data):
+    checks: CurveChecks | None = None
     times: list[Number] = Field(min_length=1, max_length=1200)
     values: list[Annotated[list[Probability], Field(min_length=1, max_length=1200)]] = Field(
         min_length=1, max_length=4
     )
+
+    def uncertainty(self, i, time):
+        b = self.checks
+        if not b:
+            return ""
+        text = ""
+        value = self.at(i, time)
+        if b.through is not None and self.times[0] <= time <= b.through:
+            text += f", simultaneous 95% band {max(0, value - b.radius):.2%} to {min(1, value + b.radius):.2%}"
+        else:
+            text += ", no bootstrap band at this time"
+        if b.reduced:
+            j = bisect_right(self.times, time)
+            reduced = b.reduced[i][j - 1] if j else 0
+            text += f", cohort-only {reduced:.2%}, adjustment shift {100 * (value - reduced):+.2f} percentage points"
+        return text
 
     def at(self, i, time):
         idx = bisect_right(self.times, time)
@@ -506,6 +566,20 @@ class Survival(Data):
                     or values != sorted(values)
                 ):
                     raise ValueError("Invalid standardized incidence curve.")
+            if b := a.checks:
+                end = min(
+                    max((s.time for s in c.steps if s.risk >= 10), default=-1) for c in self.curves
+                )
+                if b.through is not None and (end <= 0 or b.through != end or end < targets[0]):
+                    raise ValueError("Invalid bootstrap horizon.")
+                if b.reduced and (
+                    len(b.reduced) != len(self.curves)
+                    or any(
+                        len(v) != len(u) or v != sorted(v)
+                        for v, u in zip(b.reduced, a.values, strict=True)
+                    )
+                ):
+                    raise ValueError("Invalid sensitivity curves.")
         if any(bool(c.steps[0].incidence) != bool(self.competing) for c in self.curves):
             raise ValueError("Inconsistent competing event labels.")
         end = max(c.steps[-1].time for c in self.curves)
@@ -521,6 +595,7 @@ class Survival(Data):
             text = curve.describe(time)
             if self.adjusted and time <= curve.steps[-1].time:
                 text += f", standardized target incidence {self.adjusted.at(i, time):.6g}"
+                text += self.adjusted.uncertainty(i, time)
             details.append(text)
         return f"{int(time) if time.is_integer() else time} {self.unit}", " · ".join(details)
 

@@ -14,6 +14,7 @@ import {
   type Plan as ExpressionPlan,
 } from './expression.ts'
 import { included, isStudyExample, reportFor, reviewStudies, type ForestPlan } from './forest.ts'
+import { runSurvival } from './survivalRunner.ts'
 import { survivalReport, type SurvivalPlan } from './survival.ts'
 import {
   expressionSummary,
@@ -79,12 +80,23 @@ export async function makeRecord({ input, settings, report }: RunSource): Promis
   return { version: 'solvio.chat-run.v1', input, output, settings }
 }
 
-export function recalculate(table: Dataset, settings: Settings, interactive: boolean) {
+export function recalculate(
+  table: Dataset,
+  settings: Settings,
+  interactive: boolean,
+  fitted?: ReturnType<typeof survivalReport>,
+) {
   const kind = settings.kind
   switch (kind) {
     case 'regression': {
       const { report, snapshot, figure } = runRegression(table, settings.plan)
-      return { kind, plan: settings.plan, report, snapshot, figure: interactive ? figure : undefined }
+      return {
+        kind,
+        plan: settings.plan,
+        report,
+        snapshot,
+        figure: interactive ? figure : undefined,
+      }
     }
     case 'cohort': {
       const report = cohortReview(table, settings.plan)
@@ -120,7 +132,7 @@ export function recalculate(table: Dataset, settings: Settings, interactive: boo
       }
     }
     case 'survival': {
-      const report = survivalReport(table, settings.plan)
+      const report = fitted ?? survivalReport(table, settings.plan)
       const time = settings.time ?? undefined
       if (time === undefined && !report.inference) throw Error('Missing comparison settings.')
       return {
@@ -209,7 +221,9 @@ export async function replayCalculation(
   const run = saved.run
   if (!run || run.version !== 'solvio.chat-run.v1' || table.sha256 !== run.input)
     throw Error('Check the run version and original file.')
-  const rebuilt = recalculate(table, run.settings, !!saved.figure)
+  const fitted =
+    run.settings.kind === 'survival' ? await runSurvival(table, run.settings.plan) : undefined
+  const rebuilt = recalculate(table, run.settings, !!saved.figure, fitted)
   const pathways =
     saved.figure?.kind === 'volcano' && saved.figure.pathways
       ? await addPathways(rebuilt, saved.figure.pathways.library.sha256)

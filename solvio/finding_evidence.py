@@ -64,6 +64,7 @@ def resolve(
     pk,
     index,
     *,
+    clinical=False,
     statistic=False,
     pathway=False,
     additional=(),
@@ -126,6 +127,18 @@ def resolve(
     else:
         selected = question_attachment(saved.attachment, index)["selection"]
     options = {"pathwaySet": batch} if additional else {}
+    if clinical and figure.get("kind") in ("survival", "regression"):
+        options["clinical"] = True
+        if figure["kind"] == "survival":
+            target = figure["endpoint"]
+            origin = figure["origin"]
+            method = "cumulative incidence" if figure.get("competing") else "survival"
+            selected["label"] = f"{target} · {method} at {selected['label']} from {origin}"
+            if competing := figure.get("competing"):
+                selected["label"] += f" · competing event {competing}"
+            if checks := (figure.get("adjusted") or {}).get("checks"):
+                if checks["predictors"]:
+                    selected["label"] += " · adjusted for " + ", ".join(checks["predictors"])
     if (reference and not genomic) or ((curated or trait is not None) and not reference):
         raise ValueError
     if genomic:
@@ -181,6 +194,7 @@ def current(thread, turn):
                 ref["index"],
                 pathway=ref["kind"] == "pathway",
                 additional=[x["index"] for x in ref.get("pathwaySet", [])[1:]],
+                clinical=ref.get("clinical", False),
                 statistic=ref["kind"] == "statistic",
                 genomic="genomic" in ref,
                 reference="validation" in ref,

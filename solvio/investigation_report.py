@@ -159,6 +159,7 @@ def snapshot(chain, repeats):
                 **(
                     {
                         "analysisOrigin": project_fields(plan["findingRef"], ("turn", "index"))
+                        | ({"clinical": True} if plan["findingRef"].get("clinical") else {})
                         | ({"statistic": True} if plan["findingRef"]["kind"] == "statistic" else {})
                         | (
                             {"cohortReport": plan["findingRef"]["cohortReport"]}
@@ -481,11 +482,16 @@ def findings(
     ratios=None,
     trial_recovery=False,
     pathway_links=None,
+    clinical_links=None,
 ):
     groups = defaultdict(dict)
     published = {}
     questions = {}
     for i, (r, local) in enumerate(zip(rounds, mapping, strict=True), 1):
+        origin = r.get("analysisOrigin", {})
+        linked = None
+        if clinical_links is not None and origin.get("clinical"):
+            linked = clinical_links[origin["turn"]] = {"index": origin["index"], "claims": []}
         audits = audit_round(r, qualified=ratios is not None, trial_recovery=trial_recovery)
         if ratios is not None:
             ratios.extend(dict(item, round=i) for item in agreed_ratios(r, audits, local, entries))
@@ -545,6 +551,8 @@ def findings(
                 titles = [md(r["sources"][c["source"] - 1]["title"]) for c in row["citations"]]
                 title = " · ".join(titles) + "\n\n" + title
             if group == "Published evidence":
+                if linked is not None and refs and all(refs):
+                    linked["claims"].append(title)
                 if pathway_links is not None:
                     pathway_links.extend(
                         pathway_review.checked_links(
@@ -1690,11 +1698,14 @@ def pathway_evidence(rounds, entries, mapping):
 
 
 def render(data):
-    if data.get("schema") == report_analysis.STANDALONE:
+    if data.get("schema") in (report_analysis.STANDALONE, report_analysis.LEGACY_STANDALONE):
         if set(data) != {"schema", "analyses"}:
             raise ValueError
-        text, counts, choices = report_analysis.standalone(data["analyses"], md)
-        footer = f"\n---\n\nSolvio analysis report v1 · Snapshot SHA-256 · {fingerprint(data)}\n"
+        version = 2 if data["schema"] == report_analysis.STANDALONE else 1
+        text, counts, choices = report_analysis.standalone(data["analyses"], md, draft=version == 2)
+        footer = (
+            f"\n---\n\nSolvio analysis report v{version} · Snapshot SHA-256 · {fingerprint(data)}\n"
+        )
         return text + footer, counts, choices
     rounds = data["rounds"]
     combined = data["schema"] == report_analysis.SCHEMA
@@ -1721,10 +1732,12 @@ def render(data):
     ratios = []
     brief = rounds[0].get("analysisOrigin", {}).get("cohortReport")
     pathway_links = [] if brief and "comparisons" in brief else None
+    clinical_links = {}
     groups, questions, published = findings(
         rounds,
         entries,
         mapping,
+        clinical_links=clinical_links,
         pathway_links=pathway_links,
         recovered=recovered if version == 3 else None,
         estimates=estimates if data.get("estimateRecoveryVersion") else None,
@@ -1752,6 +1765,8 @@ def render(data):
     if genomic := rounds[0].get("genomicEvidence"):
         overview, genomic_details = genomic_report(genomic, entries)
         lines.extend(overview)
+    if combined and clinical_links:
+        lines.extend(report_analysis.statistical_draft(data["analyses"], md, clinical_links))
     if brief:
         lines.extend(["## Results", md(brief["results"])])
         lines.extend(md(row["label"] + " · " + row["detail"]) for row in brief["topics"])

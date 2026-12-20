@@ -1,3 +1,4 @@
+import { bandAt } from './curveChecks'
 import { adjustedAt, type Adjusted } from './competingModels'
 import { memo, useMemo } from 'react'
 import {
@@ -76,7 +77,28 @@ export const SurvivalFigure = memo(function SurvivalFigure({
           adjusted.values[i].map((v, j) => 'H' + x(adjusted.times[j], max) + 'V' + y(v)).join('') +
           'H' +
           x(c.steps[c.steps.length - 1].time, max)
-        return { line, marks: '', band: '' }
+        const band = adjusted.values[i]
+          .map((v, j) => {
+            const t = adjusted.times[j],
+              limits = bandAt(adjusted, t, v)
+            if (!limits) return ''
+            const stop = Math.min(adjusted.times[j + 1] ?? max, adjusted.checks!.through!)
+            return (
+              'M' +
+              x(t, max) +
+              ' ' +
+              y(limits[0]) +
+              'H' +
+              x(stop, max) +
+              'V' +
+              y(limits[1]) +
+              'H' +
+              x(t, max) +
+              'Z'
+            )
+          })
+          .join('')
+        return { line, marks: '', band }
       }),
     [curves, max, adjusted],
   )
@@ -154,7 +176,9 @@ export const SurvivalFigure = memo(function SurvivalFigure({
       </text>
       <text x="849" y="110" textAnchor="end" fill="#506576" fontSize="14">
         {adjusted
-          ? 'Pooled baseline profiles · point estimates only'
+          ? bands && adjusted.checks?.through != null
+            ? '95% simultaneous band through ' + adjusted.checks.through + ' ' + plan.unit
+            : 'Pooled baseline profiles · point estimates only'
           : (bands ? 'Shading = pointwise 95% CI     ·     ' : '') + '+ Censored'}
       </text>
       {[1, 0.75, 0.5, 0.25, 0].map((s) => (

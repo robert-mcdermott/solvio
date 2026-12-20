@@ -96,7 +96,7 @@ export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; syn
             <SurvivalFigure
               report={{ curves: f.curves, plan: f, synthetic }}
               adjusted={f.adjusted}
-              bands={false}
+              bands
               time={f.initial}
             />
           )}

@@ -57,15 +57,20 @@ export function ComparisonOptions({ table, plan, names, change, changeRisks }: O
                     }),
                     [k]: e.target.checked,
                   }
-                  changeRisks(next.fineGray || next.causeSpecific ? next : undefined)
+                  changeRisks(
+                    next.fineGray || next.causeSpecific
+                      ? { ...next, uncertainty: next.fineGray ? true : undefined }
+                      : undefined,
+                  )
                 }}
               />
               {k === 'fineGray' ? (
                 <span>
                   Fine–Gray regression
                   <small>
-                    Estimate target incidence standardized to the pooled baseline profiles. Check
-                    that a common censoring distribution is reasonable.
+                    Standardize to pooled baseline profiles, bootstrap the curves and check
+                    sensitivity to adjustment. Check that a common censoring distribution is
+                    reasonable.
                   </small>
                 </span>
               ) : (

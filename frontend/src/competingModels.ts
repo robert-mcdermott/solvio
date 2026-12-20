@@ -1,3 +1,4 @@
+import { bandAt, curveChecks, type CurveChecks } from './curveChecks.ts'
 import type { Dataset } from './dataset'
 import type { Curve, SurvivalPlan } from './survival'
 import {
@@ -16,15 +17,17 @@ import {
 import { csvCell } from './csv.ts'
 
 export type RiskSettings = {
+  uncertainty?: true
   fineGray: boolean
   causeSpecific: boolean
   reference: string
   covariates: number[]
 }
-export type Adjusted = { times: number[]; values: number[][] }
+export type Adjusted = { times: number[]; values: number[][]; checks?: CurveChecks }
 
 export function checkRisks(t: Dataset, plan: SurvivalPlan, names: string[], spec: RiskSettings) {
   if (
+    (spec.uncertainty !== undefined && (!spec.fineGray || spec.uncertainty !== true)) ||
     !plan.competing ||
     plan.comparison ||
     typeof spec.fineGray !== 'boolean' ||
@@ -172,7 +175,7 @@ function fineGray(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: Ris
     ...spec.covariates.map((i) => table.columns[i]),
   ]
   const p = names.length,
-    events = curves.reduce((n, g) => n + g.events, 0)
+    events = table.rows.filter((row) => row[c.status] === plan.event).length
   if (curves.some((g) => !g.events) || events <= p)
     throw Error(
       'Too few target events. Each cohort needs observed target events and the total must exceed the coefficient count.',
@@ -227,7 +230,8 @@ function fineGray(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: Ris
       .slice(0, times.filter((t) => t <= g.steps[g.steps.length - 1].time).length)
       .map((v) => weights.reduce((sum, w) => sum - Math.expm1(-w * v), 0) / rows.length)
   })
-  return { coefficients, adjusted: { times, values } }
+  const adjusted: Adjusted = { times, values }
+  return { coefficients, adjusted }
 }
 
 export function riskModels(t: Dataset, plan: SurvivalPlan, curves: Curve[], spec: RiskSettings) {
@@ -243,7 +247,14 @@ export function riskModels(t: Dataset, plan: SurvivalPlan, curves: Curve[], spec
     events: c.steps.reduce((n, s) => n + s.incidence!.competing, 0),
   }))
   return {
-    gray: spec.fineGray ? attempt(() => fineGray(t, plan, curves, spec)) : undefined,
+    gray: spec.fineGray
+      ? attempt(() => {
+          const fit = fineGray(t, plan, curves, spec)
+          if (spec.uncertainty)
+            fit.adjusted.checks = curveChecks(t, plan, curves, spec, fit.adjusted, fineGray)
+          return fit
+        })
+      : undefined,
     target: spec.causeSpecific ? attempt(() => cox(t, plan, curves, options)) : undefined,
     other: spec.causeSpecific
       ? attempt(() => cox(t, { ...plan, event: plan.competing!.code }, other, options))
@@ -263,6 +274,15 @@ export function adjustedAt(a: Adjusted, index: number, time: number) {
 }
 
 const fmt = (n: number) => String(+n.toPrecision(4))
+function formatEstimate(a: Adjusted, i: number, time: number) {
+  const v = adjustedAt(a, i, time),
+    bounds = bandAt(a, time, v)
+  return (
+    fmt(100 * v) +
+    '%' +
+    (bounds ? ' [' + fmt(bounds[0] * 100) + '–' + fmt(bounds[1] * 100) + '%]' : '')
+  )
+}
 export function modelEntries(models: RiskModels, plan: SurvivalPlan) {
   return [
     { title: 'Fine–Gray · ' + plan.endpoint, measure: 'sHR', fit: models.gray },
@@ -319,12 +339,55 @@ export function modelNotes(
     if ('ph' in model) lines.push(phInterpretation(model))
   }
   if (gray) {
+    const a = gray.adjusted,
+      b = a.checks
+    if (b) {
+      lines.push(
+        'Participant bootstrap within cohorts · ' +
+          b.valid +
+          '/' +
+          b.attempted +
+          ' usable draws · seed ' +
+          b.seed +
+          '. ' +
+          (b.reason ??
+            'Approximate simultaneous 95% band across cohorts from ' +
+              a.times[0] +
+              ' to ' +
+              b.through +
+              ' ' +
+              plan.unit +
+              '.'),
+      )
+      if (b.reduced) {
+        const reduced = { times: a.times, values: b.reduced }
+        lines.push(
+          'Sensitivity at ' +
+            time +
+            ' ' +
+            plan.unit +
+            ' · standardized minus cohort-only Fine–Gray (percentage points) · ' +
+            curves
+              .flatMap((c, i) =>
+                time > c.steps[c.steps.length - 1].time
+                  ? []
+                  : [
+                      c.name +
+                        ' ' +
+                        fmt(100 * (adjustedAt(a, i, time) - adjustedAt(reduced, i, time))),
+                    ],
+              )
+              .join(', ') +
+            '. This shift cannot establish confounding.',
+        )
+      } else if (b.sensitivityError) lines.push(b.sensitivityError)
+    }
     lines.push(
       'Fine–Gray estimates standardized to the pooled baseline profiles at ' +
         time +
         ' ' +
         plan.unit +
-        ' (point estimates only) · ' +
+        (bandAt(a, time, 0) ? ' (95% band) · ' : ' (point estimates only) · ') +
         curves
           .map(
             (c, i) =>
@@ -332,7 +395,7 @@ export function modelNotes(
               ' ' +
               (time > c.steps[c.steps.length - 1].time
                 ? 'beyond follow-up'
-                : fmt(100 * adjustedAt(gray.adjusted, i, time)) + '%'),
+                : formatEstimate(a, i, time)),
           )
           .join(', '),
     )
@@ -395,9 +458,26 @@ export function modelsCSV(models: RiskModels, plan: SurvivalPlan) {
 export function predictionsCSV(data: Adjusted, curves: Curve[], plan: SurvivalPlan) {
   return (
     [
-      ['Cohort', 'Endpoint', 'Time', 'Unit', 'Standardized probability'],
+      [
+        'Cohort',
+        'Endpoint',
+        'Time',
+        'Unit',
+        'Standardized probability',
+        'Simultaneous 95% lower',
+        'Simultaneous 95% upper',
+        'Cohort-only probability',
+      ],
       ...data.values.flatMap((values, i) =>
-        values.map((v, j) => [curves[i].name, plan.endpoint, data.times[j], plan.unit, v]),
+        values.map((v, j) => [
+          curves[i].name,
+          plan.endpoint,
+          data.times[j],
+          plan.unit,
+          v,
+          ...(bandAt(data, data.times[j], v) ?? [null, null]),
+          data.checks?.reduced?.[i][j] ?? null,
+        ]),
       ),
     ]
       .map((row) => row.map(csvCell).join(','))
