@@ -7,6 +7,7 @@ import type { Snapshot } from './resultSummary.ts'
 
 export function plotKind(source: Snapshot) {
   if (source.figure) return source.figure.kind
+  if (source.run?.settings.kind === 'exploratory') return 'exploration'
   if (source.run?.settings.kind === 'regression') return 'regression'
   if (source.run?.settings.kind === 'table' && source.run.settings.method)
     return source.run.settings.method === 'correlation' ? 'scatter' : 'grouped'
@@ -193,7 +194,7 @@ export function recallSource(
       const { method } = source.figure
       if (/\b(residual|curve)\b/i.test(question) && method !== 'curve') return []
       if (/\bgroup comparison\b/i.test(question) && method !== 'groups') return []
-      if (/\bdata profile\b/i.test(question) && method !== 'profile') return []
+      if (/\bdata profile\b/i.test(question) && method !== 'profile' && !source.figure.investigation) return []
     }
     if (actual === 'regression') {
       const logistic = source.figure?.kind === 'regression'

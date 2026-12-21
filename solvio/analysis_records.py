@@ -303,11 +303,28 @@ class Cohort(Settings):
     plan: CohortPlan
 
 
+class InquiryPlan(Settings):
+    outcome: ColumnId
+    predictor: ColumnId
+    method: Literal["auto", "groups", "curve"]
+
+    @model_validator(mode="after")
+    def pair(self):
+        if self.outcome == self.predictor:
+            raise ValueError("Choose two distinct measurements.")
+        return self
+
+
+class Exploratory(Settings):
+    kind: Literal["exploratory"]
+    plan: InquiryPlan
+
+
 class AnalysisRecord(Settings):
     version: Literal["solvio.chat-run.v1"]
     input: Digest
     output: Digest
     settings: Annotated[
-        Expression | Survival | Forest | Table | Workflow | Cohort | Regression,
+        Expression | Survival | Forest | Table | Workflow | Cohort | Regression | Exploratory,
         Field(discriminator="kind"),
     ]

@@ -429,9 +429,10 @@ function App() {
     skipDataset !== text &&
     hint?.kind !== 'table' &&
     (askForTable || planAnalysis)
+  // A request to investigate a table must not become a public literature query.
   const autoQuestion =
     !needsMethod &&
-    !combined &&
+    hint?.kind !== 'table' &&
     !info.active &&
     !discussionOnly &&
     allowInvestigation &&
@@ -1380,6 +1381,7 @@ function App() {
       expression: 'differential_expression',
       forest: 'forest_plot',
       survival: 'kaplan_meier',
+      exploratory: undefined,
       regression: undefined,
       table: undefined,
       workflow: undefined,
@@ -1431,7 +1433,7 @@ function App() {
         : undefined
     const settings = result.run?.settings
     const draftText =
-      (settings?.kind === 'table' && settings.method) || settings?.kind === 'regression' ||
+      (settings?.kind === 'table' && settings.method) || settings?.kind === 'regression' || settings?.kind === 'exploratory' ||
       (!dataset.fromChat &&
         (isAnnData(dataset.file) || dataset.tableSkill || dataset.initial.trim().startsWith('/')))
         ? ''

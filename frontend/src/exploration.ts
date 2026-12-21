@@ -16,12 +16,20 @@ export type ExploreOutput = {
   metrics: number[][]
   attempts?: number
 }
-export type ExploreFigure = ExploreOutput & {
+export type ExploreSeries = ExploreOutput & {
   kind: 'exploration'
   method: Method
   labels: string[]
   levels: string[]
+}
+export type ExploreFigure = ExploreSeries & {
   pythonJob?: string
+  investigation?: {
+    profile: ExploreSeries
+    rule: 'fences' | 'influence'
+    omitted: number
+    refit?: ExploreSeries
+  }
 }
 
 export function exploreGoal(q: string, explicit: boolean): ExploreGoal | undefined {
@@ -83,7 +91,7 @@ function encode(values: (string | null)[]) {
   const codes = new Map(levels.map((x, i) => [x, i]))
   return { levels, values: values.map((x) => (x === null ? null : codes.get(x)!)) }
 }
-function groupChecks(y: number[], codes: number[], count: number) {
+export function groupChecks(y: number[], codes: number[], count: number) {
   const series = Array.from({ length: count }, (_, i) => {
     const v = y.filter((_, j) => codes[j] === i)
     if (v.length < 2 || new Set(v).size < 2)
@@ -107,7 +115,7 @@ function groupChecks(y: number[], codes: number[], count: number) {
     }
   return { series, metrics }
 }
-function curveChecks(y: number[], x: number[]) {
+export function curveChecks(y: number[], x: number[]) {
   if (y.length < 12 || new Set(x).size < 5)
     throw Error('A curve needs at least 12 complete rows and five distinct predictor values.')
   const center = avg(x),
@@ -140,10 +148,10 @@ function curveChecks(y: number[], x: number[]) {
       ...[x, y, l.residuals, q.residuals].map((column) => avg(ix.map((i) => column[i]))),
     ]
   })
-  return { series, metrics }
+  return { series, metrics, cooks: q.cooks, slope: l.terms[0].hc3 }
 }
 
-export function prepareExplore(goal: ExploreGoal, fields: Field[], table: Dataset) {
+export function localExploration(goal: ExploreGoal, fields: Field[], table: Dataset) {
   if (!table.sha256) throw Error('Reattach the original table to check its fingerprint.')
   const all = goal.method === 'profile'
   const selected = all
@@ -183,7 +191,13 @@ export function prepareExplore(goal: ExploreGoal, fields: Field[], table: Datase
   const raw = (i: number) =>
     table.rows.map((r) => (isMissing(r[columns[i]], 'common') ? null : r[columns[i]]))
   let levels: string[] = []
-  let matrix: (number | null)[][], results: { series: number[][]; metrics: number[][] }
+  let matrix: (number | null)[][],
+    results: {
+      series: number[][]
+      metrics: number[][]
+      cooks?: number[]
+      slope?: ReturnType<typeof curveChecks>['slope']
+    }
   let method: Method
   let transforms: string[]
   let reason: string
@@ -282,24 +296,33 @@ export function prepareExplore(goal: ExploreGoal, fields: Field[], table: Datase
     }
     matrix = outcome.map((v, i) => [v, predictor[i]])
   }
-  const data = JSON.stringify(matrix)
-  if (data.length > 240000 || matrix.length > 10000)
-    throw Error(
-      'Use up to 10,000 rows and 240,000 characters of numeric input. No rows were sampled.',
-    )
+  if (matrix.length > 10000) throw Error('Use up to 10,000 rows. No rows were sampled.')
   const included = matrix.length,
     excluded = table.rows.length - included
-  const expected: ExploreOutput = { n: included, ...results }
+  const expected: ExploreOutput = { n: included, series: results.series, metrics: results.metrics }
   return {
     method,
     labels,
     levels,
     reason,
     expected,
-    data,
+    matrix,
+    cooks: results.cooks,
+    slope: results.slope,
     synthetic: isSample(table),
     selection: { method, table: table.sha256, columns, transforms, included, excluded },
   }
+}
+
+// Only the reviewed runner needs a serialized projection. Keep influence scores local.
+export function prepareExplore(goal: ExploreGoal, fields: Field[], table: Dataset) {
+  const { matrix, cooks: _cooks, slope: _slope, ...plan } = localExploration(goal, fields, table)
+  const data = JSON.stringify(matrix)
+  if (data.length > 240000)
+    throw Error(
+      'Use up to 10,000 rows and 240,000 characters of numeric input. No rows were sampled.',
+    )
+  return { ...plan, data }
 }
 
 export const exploreTitles = {
@@ -315,6 +338,15 @@ export function exploreLabels(f: ExploreFigure) {
       : f.series.map((s, i) => 'Bin ' + (i + 1) + ' · ' + f.labels[1] + ' ' + fmt(s[1]))
 }
 export function exploreDetail(f: ExploreFigure, i: number) {
+  const primary = seriesDetail(f, i)
+  const refit = f.investigation?.refit
+  // Group levels and contrast order are fixed. Predictor bins change after omission.
+  return refit && f.method === 'groups'
+    ? primary + ' · Sensitivity refit · ' + seriesDetail(refit, i)
+    : primary
+}
+
+function seriesDetail(f: ExploreSeries, i: number) {
   if (f.method === 'groups' && i >= f.series.length) {
     const c = contrasts(f)[i - f.series.length]
     return (

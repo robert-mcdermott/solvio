@@ -13,6 +13,7 @@ import './run-replay.css'
 export type OpenRun = (file: File, run: Omit<ReopenedRun, 'source'>) => string | undefined
 
 const examples = {
+  exploratory: 'paired_outcomes',
   regression: 'paired_outcomes',
   table: 'paired_outcomes',
   workflow: 'paired_outcomes',
@@ -32,6 +33,8 @@ const methods = {
 }
 function describe(s: Settings) {
   switch (s.kind) {
+    case 'exploratory':
+      return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
     case 'regression':
       return [
         s.plan.event === undefined ? 'Linear regression' : 'Binary logistic regression',
@@ -110,7 +113,7 @@ export function SettingsPreview({
           </p>
         )}
         <p>
-          {['table', 'workflow', 'regression'].includes(settings.kind)
+          {['table', 'workflow', 'regression', 'exploratory'].includes(settings.kind)
             ? 'Column c1 is the first column.'
             : 'Column indexes start at zero. −1 means no column selected.'}
         </p>
@@ -182,7 +185,7 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
     if (!run) return
     const kind = run.settings.kind
     if (kind === 'cohort') return choose(cohortFile())
-    if (kind === 'table' || kind === 'workflow' || kind === 'regression') {
+    if (kind === 'table' || kind === 'workflow' || kind === 'regression' || kind === 'exploratory') {
       const file = walkingFile()
       if ((await readDataset(file)).sha256 === run.input) return choose(file)
     }

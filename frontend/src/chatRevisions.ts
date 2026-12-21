@@ -6,6 +6,7 @@ import {
   reproduce,
   type Settings,
 } from './chatReplay.ts'
+import { id } from './dataPlans.ts'
 import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
 import { regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
@@ -21,6 +22,7 @@ export type Proposal = {
   settings: Settings
   note: string
   pathways?: boolean
+  inquiry?: { role: 'outcome' | 'predictor'; name: string }
   model?: ModelChange
   newStudy?: boolean
 }
@@ -59,6 +61,8 @@ export function missingExpressionSettings(text: string) {
 
 export function exampleRevision(s: Settings) {
   switch (s.kind) {
+    case 'exploratory':
+      return 'Change the predictor to [column name]'
     case 'regression':
       return s.plan.event !== undefined ? 'Reverse the event' : s.plan.adjust.length > 1 ? 'Refit without the last covariate' : 'Also adjust for [column name]'
     case 'expression':
@@ -213,6 +217,14 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
       )
     }
   }
+  if (s.kind === 'exploratory') {
+    const m = q.match(/^(?:change|switch) (?:the )?(outcome|predictor|group) to (.{1,120})$/)
+    if (m) return {
+      settings: s,
+      inquiry: { role: m[1] === 'outcome' ? 'outcome' : 'predictor', name: m[2] },
+      note: 'Use the same table. Select a method for the updated columns and repeat the sensitivity check.',
+    }
+  }
   const studySource = s.kind === 'regression' || (s.kind === 'table' && !!s.method)
   const goal = studySource
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
@@ -294,6 +306,15 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     if (!study?.values) throw Error('Choose a valid study row in the original table.')
     detail = (s.omitted.includes(study.row) ? 'Excluded' : 'Restored') + ' · ' + study.study
   }
+  if (proposal.inquiry && s.kind === 'exploratory') {
+    const { role, name } = proposal.inquiry
+    const matches = table.columns.flatMap((c, i) =>
+      c.toLowerCase().replace(/\s+/g, ' ') === name ? [id(i)] : [],
+    )
+    if (matches.length !== 1 || matches[0] === s.plan[role])
+      throw Error('Choose a different column by its unique header.')
+    s = { ...s, plan: { ...s.plan, [role]: matches[0], method: 'auto' } }
+  }
   if (proposal.model) {
     if (s.kind === 'table' && s.method === 'welch' && s.plan.y && s.plan.missing === 'common')
       s = { kind: 'regression', plan: { outcome: s.plan.x, exposure: s.plan.y, adjust: [] } }
@@ -305,6 +326,10 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     JSON.stringify(s.plan) === JSON.stringify(original.report.plan) ? original.report : undefined
   const updated = recalculate(table, s, true, fit)
   let modelSummary = ''
+  if (original.kind === 'exploratory' && updated.kind === 'exploratory') {
+    modelSummary = updated.report.labels.join(' by ')
+    detail = 'Complete rows · ' + original.report.n + ' → ' + updated.report.n
+  }
   if (updated.kind === 'regression') {
     const { selected, figure } = updated.report
     const adjust = selected.slice(2).map((field) => field.name)

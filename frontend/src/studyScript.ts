@@ -1,3 +1,5 @@
+import type { ExploreFigure } from './exploration.ts'
+import type { InquiryPlan } from './exploratoryGoal.ts'
 import { index, type Plan } from './dataPlans.ts'
 import type { RegressionPlan } from './regressionPlan.ts'
 import type { StudyMethod } from './studyAnalysis.ts'
@@ -113,6 +115,61 @@ export function regressionScript(plan: RegressionPlan) {
     'for (i in 3:ncol(d)) print(effect(lm(outcome ~ ., d[-i])))',
     'print(effect(lm(outcome ~ ., d[-which.max(cook),,drop=FALSE])))',
     'plot(fit, which=c(1,2,4))',
+    '',
+  ].join('\n')
+}
+
+// Recalculate both fits from the original file. No column or level text enters R code.
+export function inquiryScript(plan: InquiryPlan, figure: ExploreFigure) {
+  const group = figure.method === 'groups'
+  const check = figure.investigation!
+  return [
+    ...readScript([index(plan.outcome) + 1, index(plan.predictor) + 1]),
+    'options(digits=15)',
+    'fence <- function(v) {',
+    '  q <- quantile(v,c(.25,.75),type=7)',
+    '  v < q[1]-1.5*diff(q) | v > q[2]+1.5*diff(q)',
+    '}',
+    'y <- as.numeric(d[[1]][ok])',
+    group
+      ? `x <- factor(d[[2]][ok], levels=sort(unique(d[[2]][ok]),method="radix"))
+fit <- function(y,x) {
+  a <- split(y,x)
+  print(sapply(a,function(v) c(n=length(v),mean=mean(v),sd=sd(v))))
+  tests <- combn(names(a),2,function(pair) {
+    l <- a[[pair[1]]]
+    r <- a[[pair[2]]]
+    t <- t.test(l,r,var.equal=FALSE)
+    data.frame(left=pair[1],right=pair[2],difference=mean(l)-mean(r),
+               low=t$conf.int[1],high=t$conf.int[2],p=t$p.value)
+  }, simplify=FALSE)
+  contrasts <- do.call(rbind,tests)
+  print(transform(contrasts,holm=p.adjust(p,"holm")))
+}
+omit <- as.logical(ave(y,x,FUN=fence))
+score <- abs(y-ave(y,x,FUN=mean))/(ave(y,x,FUN=length)-1)`
+      : `x <- as.numeric(d[[2]][ok])
+fit <- function(y,x) {
+  z <- x-mean(x)
+  line <- lm(y~z)
+  curve <- lm(y~z+I(z^2))
+  rmse <- function(m) sqrt(mean((residuals(m)/(1-hatvalues(m)))^2))
+  slope <- unname(coef(line)[2])
+  se <- sqrt(sum((z * residuals(line) / (1-hatvalues(line)))^2))/sum(z^2)
+  margin <- qt(.975,df.residual(line))*se
+  print(c(slope=slope,low=slope-margin,high=slope+margin))
+  print(c(line=rmse(line),quadratic=rmse(curve)))
+}
+omit <- fence(x) | fence(y)
+z <- x-mean(x)
+score <- cooks.distance(lm(y~z+I(z^2)))`,
+    'cat("Primary analysis\\n")',
+    'fit(y,x)',
+    'if (!any(omit)) omit[which(score >= max(score)*(1-1e-12))[1]] <- TRUE',
+    'stopifnot(sum(omit) == ' + check.omitted + ')',
+    check.refit
+      ? 'cat("Sensitivity refit\\n")\nfit(y[!omit],x[!omit])'
+      : 'cat("Sensitivity fit withheld. See study report.\\n")',
     '',
   ].join('\n')
 }

@@ -4443,3 +4443,156 @@ def test_execution_explore_in_chat(isolated_bootstrap, chat, method):
     assert "Script SHA-256" in download(page, "Study report HTML")
     record = json.loads(download(page, "Python and run JSON"))
     assert record["job"]["output"]["series"] == f["series"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("grouped", [True, False])
+def test_exploratory_investigation_in_chat(chat, grouped, tmp_path):
+    """Question first or file first. Verify both fits against independent base R calculations."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R required")
+    page, posts = chat
+    source = "PlantGrowth" if grouped else "airquality"
+
+    def r(expr):
+        return subprocess.check_output(
+            ["Rscript", "--vanilla", "-e", f"options(digits=16);d=datasets::{source};" + expr]
+        )
+
+    csv_data = r("write.csv(d,row.names=FALSE)")
+    data = dict(name="observations.csv", mimeType="text/csv", buffer=csv_data)
+    submissions = []
+    page.on(
+        "request",
+        lambda req: (
+            submissions.append(req.url)
+            if req.method == "POST" and "/analysis/" in req.url
+            else None
+        ),
+    )
+    if grouped:
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill(
+            "Investigate weight by group in my CSV. Check for unusual findings and prepare a report."
+        )
+        box.press("Enter")
+        page.get_by_label("Planned analysis table").set_input_files(data)
+    else:
+        with page.expect_file_chooser() as picker:
+            page.get_by_role("button", name="Attach a public", exact=False).click()
+        picker.value.set_files(data)
+        box = page.get_by_role("textbox", name="Ask about this table")
+        box.fill("Is Ozone associated with Temp? Run sensitivity checks and prepare a report.")
+        box.press("Enter")
+    save = page.get_by_role("button", name="Save investigation to chat")
+    save.wait_for()
+    assert not posts and not submissions
+    save.click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert len(posts) == 1
+    attachment = posts[0]["attachment"]
+    assert attachment["run"]["settings"]["kind"] == "exploratory"
+    f = attachment["figure"]
+    checks = f["investigation"]
+    assert checks["profile"]["n"] == (30 if grouped else 153)
+    assert checks["rule"] == "fences" and checks["omitted"] == 2
+    assert f["n"] == (30 if grouped else 116)
+    ref = r(
+        """
+    flag=function(z) z < quantile(z,.25)-1.5*IQR(z) | z > quantile(z,.75)+1.5*IQR(z)
+    """
+        + (
+            """
+    show=function(d) {
+        a=t.test(d$weight[d$group=='ctrl'],d$weight[d$group=='trt1'])
+        cat(diff(rev(a$estimate)),a$conf.int,a$p.value," ")
+    }
+    show(d)
+    show(d[!as.logical(ave(d$weight,d$group,FUN=flag)),])
+    """
+            if grouped
+            else """
+    d=na.omit(d[c("Ozone","Temp")])
+    e=function(m) sqrt(mean((resid(m)/(1-hatvalues(m)))^2))
+    show=function(d) cat(e(lm(Ozone~Temp,d)),e(lm(Ozone~Temp+I(Temp^2),d))," ")
+    show(d)
+    show(d[!flag(d$Ozone) & !flag(d$Temp),])
+    """
+        )
+    )
+    estimates = [fit["metrics"][0] for fit in (f, checks["refit"])]
+    assert [v for m in estimates for v in (m if grouped else m[6:8])] == pytest.approx(
+        list(map(float, ref.split())), rel=1e-7
+    )
+    if not grouped:
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill("Change the predictor to Wind")
+        box.press("Enter")
+        page.get_by_text("Original result verified", exact=False).wait_for()
+        page.locator(".revision-dialog").get_by_text("Ozone by Wind", exact=True).wait_for()
+        assert len(posts) == 1
+    page.reload()
+    html = download(page, "Study report HTML")
+    assert html.count("<svg") == 3 and "Sensitivity refit" in html
+    assert attachment["run"]["output"] in html
+    if grouped:
+        assert html.count("Crossed 0.05") == 2
+        page.get_by_role("button", name="ctrl − trt1", exact=True).click()
+        assert "0.69325" in page.locator(".chart-choice").first.inner_text()
+    else:
+        assert "HC3 95% CI" in html
+    (tmp_path / "study.R").write_text(download(page, "Reproduce in R"))
+    (tmp_path / "table.csv").write_bytes(csv_data)
+    out = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "table.csv"], text=True, cwd=tmp_path
+    )
+    sensitivity = out.split("Sensitivity refit")[1]
+    if grouped:
+        assert "0.69325" in sensitivity
+    else:
+        assert list(map(float, sensitivity.splitlines()[-1].split())) == pytest.approx(
+            estimates[1][6:8]
+        )
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_label("Original table").set_input_files(data)
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    page.get_by_role("button", name="Open full analysis").click()
+    page.get_by_text("Reproduced investigation", exact=False).first.wait_for()
+    assert len(posts) == 1 and not submissions
+
+
+@pytest.mark.django_db(transaction=True)
+def test_exploratory_investigation_ambiguous(chat):
+    """Do not rank outcomes by significance when a goal has no unique roles."""
+    page, posts = chat
+    page.set_viewport_size({"width": 390, "height": 844})
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Investigate unusual findings in my dataset and prepare a report.")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="observations.tsv",
+            mimeType="text/tab-separated-values",
+            buffer=b"participant_id\tarm\tscore\tage\nP1\tA\t1\t21\nP2\tA\t9\t30\n"
+            b"P3\tB\t3\t34\nP4\tB\t5\t36\n",
+        )
+    )
+    panel = page.get_by_role("region", name="Investigate this table")
+    panel.get_by_text("Which continuous outcome", exact=False).wait_for()
+    assert not panel.get_by_role("button", name="Save investigation to chat").count()
+    assert "participant_id" not in panel.inner_text()
+    panel.get_by_role("combobox", name="Outcome").select_option(label="score")
+    panel.get_by_role("combobox", name="Predictor or group").select_option(label="arm")
+    panel.get_by_text("Sensitivity fit withheld.", exact=False).first.wait_for()
+    assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    assert not posts
+    panel.get_by_role("button", name="Save investigation to chat").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert len(posts) == 1
+    figure = posts[0]["attachment"]["figure"]
+    assert figure["n"] == 4 and not figure["investigation"].get("refit")
+    assert "participant_id" not in json.dumps(posts)

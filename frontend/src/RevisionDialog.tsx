@@ -33,7 +33,7 @@ export function RevisionDialog({
   // The parent keys the dialog by the source turn and submitted request. Capture
   // that request once so unrelated chat rerenders never refit a model.
   const [automatic] = useState(() =>
-    (proposal.model || proposal.newStudy) && localFile && run && !source.chart.synthetic
+    (proposal.model || proposal.inquiry || proposal.newStudy) && localFile && run && !source.chart.synthetic
       ? { file: localFile, run, source, proposal, study }
       : undefined,
   )
@@ -129,7 +129,7 @@ export function RevisionDialog({
               preview is local.
             </p>
             <ResultCard preview result={result.snapshot} />
-            {proposal.model && <StudyDownloads snapshot={result.snapshot} />}
+            {(proposal.model || proposal.inquiry) && <StudyDownloads snapshot={result.snapshot} />}
             <SettingsPreview {...result.snapshot.run} compact={!!result.modelSummary} />
             {result.snapshot.figure && (
               <InteractiveOption

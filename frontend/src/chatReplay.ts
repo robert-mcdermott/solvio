@@ -1,3 +1,5 @@
+import type { InquiryPlan } from './exploratoryGoal.ts'
+import { investigateTable } from './exploratoryStudy.ts'
 import { runRegression } from './regression.ts'
 import type { RegressionPlan } from './regressionPlan.ts'
 import { runStudy, type StudyMethod } from './studyAnalysis.ts'
@@ -33,6 +35,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
+  | { kind: 'exploratory'; plan: InquiryPlan }
   | { kind: 'regression'; plan: RegressionPlan }
   | { kind: 'cohort'; plan: CohortPlan }
   | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[]; rowCoverage?: boolean }
@@ -88,6 +91,10 @@ export function recalculate(
 ) {
   const kind = settings.kind
   switch (kind) {
+    case 'exploratory': {
+      const result = investigateTable(table, settings.plan)
+      return { kind, plan: settings.plan, ...result, figure: interactive ? result.figure : undefined }
+    }
     case 'regression': {
       const { report, snapshot, figure } = runRegression(table, settings.plan)
       return {

@@ -783,12 +783,11 @@ class FollowupFigure(Data):
         return label, detail
 
 
-class ExploreFigure(Data):
+class ExploreSeries(Data):
     kind: Literal["exploration"]
     method: Literal["profile", "groups", "curve"]
     labels: list[Label] = Field(min_length=1, max_length=30)
     levels: list[Label] = Field(max_length=8)
-    pythonJob: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")] | None = None
     n: Annotated[int, Field(strict=True, ge=1, le=10000)]
     series: list[Annotated[list[Number], Field(min_length=2, max_length=8)]] = Field(
         min_length=1, max_length=30
@@ -891,6 +890,61 @@ class ExploreFigure(Data):
             f"Bin {index + 1}",
             f"n={s[0]:g} · {self.labels[1]} mean {s[1]:.6g}, {self.labels[0]} mean {s[2]:.6g}, mean residuals (line {s[3]:.6g}, quadratic {s[4]:.6g})",
         )
+
+
+class ExplorationChecks(Data):
+    profile: ExploreSeries
+    rule: Literal["fences", "influence"]
+    omitted: Count
+    refit: ExploreSeries | None = None
+
+
+class ExploreFigure(ExploreSeries):
+    pythonJob: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")] | None = None
+    investigation: ExplorationChecks | None = None
+
+    @model_validator(mode="after")
+    def check_investigation(self):
+        if not (check := self.investigation):
+            return self
+        profile = check.profile
+        if (
+            self.pythonJob
+            or self.method == "profile"
+            or profile.method != "profile"
+            or not set(self.labels) <= set(profile.labels)
+            or not 1 <= check.omitted <= self.n
+            or (check.rule == "influence" and check.omitted != 1)
+        ):
+            raise ValueError("Invalid exploratory design")
+        y, x = (profile.series[profile.labels.index(label)] for label in self.labels)
+        if (
+            len(y) != 8
+            or (self.method == "curve" and len(x) != 8)
+            or not y[0] + x[0] - profile.n <= self.n <= min(x[0], y[0])
+            or (self.method == "groups" and x[1] != len(self.levels))
+        ):
+            raise ValueError("Profile and complete rows disagree")
+        if (other := check.refit) and (
+            other.n != self.n - check.omitted
+            or other.labels != self.labels
+            or other.levels != self.levels
+            or other.method != self.method
+            or (
+                self.method == "groups"
+                and any(a[0] < b[0] for a, b in zip(self.series, other.series, strict=True))
+            )
+        ):
+            raise ValueError("Invalid sensitivity fit")
+        return self
+
+    def select(self, index):
+        label, detail = super().select(index)
+        # Only group indices have identical meaning after exclusions.
+        if self.method == "groups" and self.investigation and self.investigation.refit:
+            _, estimate = self.investigation.refit.select(index)
+            detail += f" · Sensitivity refit · {estimate}"
+        return label, detail
 
 
 class RegressionInterval(Data):

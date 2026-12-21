@@ -242,6 +242,22 @@ class Attachment(BaseModel):
                 )
             ):
                 raise ValueError("Cumulative incidence differs from the saved summary.")
+        if f and f.kind == "exploration" and f.investigation:
+            if (
+                not self.run
+                or self.run.settings.kind != "exploratory"
+                or self.run.settings.plan.method not in ("auto", f.method)
+                or not self.chart
+                or len(self.chart.rows) != min(8, len(f.series))
+                or any(
+                    row.value != f.series[i][1 if f.method == "groups" else 2]
+                    or row.label != (f.levels[i] if f.method == "groups" else f"Bin {i + 1}")
+                    for i, row in enumerate(self.chart.rows)
+                )
+            ):
+                raise ValueError("Exploratory settings differ from the chart.")
+        elif self.run and self.run.settings.kind == "exploratory" and f:
+            raise ValueError("Expected an investigation figure.")
         if f and f.kind == "regression":
             if (
                 not self.chart

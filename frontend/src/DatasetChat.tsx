@@ -10,6 +10,7 @@ import { RegressionStudy } from './RegressionStudy'
 import { regressionForTable } from './regressionPlan'
 import { MeasurementStudy } from './MeasurementStudy'
 import { studyColumns } from './studyAnalysis'
+import { ExploratoryStudy } from './InquiryPanel'
 import { tableExecution, type PythonRoute } from './execution'
 import { GeneratedAnalysis } from './GeneratedStudy'
 import type { GeneratedGoal } from './generatedAnalysis'
@@ -413,6 +414,9 @@ function Conversation({
     tableSkill
   )
   const [execution] = useState(() => guideEnabled ? tableExecution(initial, fields) : undefined)
+  const [inquiry, investigate] = useState(() =>
+    execution?.kind === 'exploratory' || fromChat?.calculation.kind === 'exploratory' ? initial : undefined,
+  )
   const [generated, generate] = useState<{goal: GeneratedGoal; text: string} | undefined>(
     execution?.kind === 'generated' ? {goal: execution.goal, text: initial} : undefined,
   )
@@ -632,6 +636,7 @@ function Conversation({
       setQuestion(text)
     }
     const target = tableExecution(text, fields)
+    if (target?.kind === 'exploratory') return investigate(text)
     if (target?.kind === 'generated') return generate({goal:target.goal,text})
     if (target?.kind === 'blocked') return setNotice(target.message)
     if (target?.kind === 'project') {
@@ -777,6 +782,13 @@ function Conversation({
   const repair = problem && plan && missingRepair(table, plan, common)
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
+  if (inquiry !== undefined) return <ExploratoryStudy fields={fields} table={table} text={inquiry}
+    verified={restoredChat?.kind === 'exploratory' ? restoredChat.plan : undefined}
+    back={() => {
+      setQuestion(inquiry)
+      investigate(undefined)
+      setPanel(undefined)
+    }} />
   if (generated) return <GeneratedAnalysis {...generated} fields={fields} table={table}
     enabled={!!bootstrapPilot} back={() => {
       setQuestion(generated.text)

@@ -42,6 +42,8 @@ export function ExplorePlot({
   )
   const profile = method === 'profile'
   const code = method === 'groups' ? contrasts(f) : []
+  const sensitivity =
+    method === 'groups' && f.investigation?.refit ? contrasts(f.investigation.refit) : undefined
   function curve() {
     const [center, mean, variance, l, b, c, rl, rq, min, max] = f.metrics[0]
     const x = (v: number) => 80 + (602 * (v - min)) / (max - min)
@@ -217,6 +219,20 @@ export function ExplorePlot({
           </>
         )}
       </svg>
+      {f.investigation && (
+        <>
+          <details open={!select}>
+            <summary>Data quality · {f.investigation.profile.n} rows</summary>
+            <ExplorePlot figure={f.investigation.profile} />
+          </details>
+          {f.investigation.refit && (
+            <details open={!select}>
+              <summary>Sensitivity refit · {f.investigation.omitted} omitted</summary>
+              <ExplorePlot figure={f.investigation.refit} />
+            </details>
+          )}
+        </>
+      )}
       {select && (
         <label>
           Inspect {profile ? 'field' : method === 'curve' ? 'bin' : 'group or contrast'}{' '}
@@ -260,6 +276,7 @@ export function ExplorePlot({
                 <th>Difference</th>
                 <th>95% CI</th>
                 <th>Holm p</th>
+                {sensitivity && <th>Refit difference · Holm p</th>}
               </tr>
             </thead>
             <tbody>
@@ -284,6 +301,15 @@ export function ExplorePlot({
                     {fmt(c.lo)} to {fmt(c.hi)}
                   </td>
                   <td>{fmt(c.p)}</td>
+                  {sensitivity && (
+                    <td>
+                      {fmt(sensitivity[i].delta)} · {fmt(sensitivity[i].p)}
+                      {Math.sign(c.delta) !== Math.sign(sensitivity[i].delta) && (
+                        <strong> · Direction changed</strong>
+                      )}
+                      {c.p < 0.05 !== sensitivity[i].p < 0.05 && <strong> · Crossed 0.05</strong>}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

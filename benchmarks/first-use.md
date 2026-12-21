@@ -70,13 +70,24 @@ The automated Chromium test `test_execution_explore_in_chat` starts with a quest
 
 The first curve request failed to open the file prompt when the question ended in a question mark followed by “Show diagnostic plots.” That exact wording is now tested. The checks establish behavior for these examples. They do not measure unaided researcher success on new datasets.
 
+## Investigating a table in chat
+
+The Chromium test `test_exploratory_investigation_in_chat` uses the main composer and two public tables from R’s datasets package. It checks both fits against separately written base R calculations, runs the exported script, checks that the illustrated report contains the three plots and verifies replay after a reload. No external search or model access is required.
+
+| Starting point | What the test checks |
+| --- | --- |
+| Ask first, then attach `PlantGrowth` | The word “Investigate” previously triggered a literature search. The table now stays local. All 30 observations enter the group comparison. Two observations cross within-group fences. Check the control minus treatment 1 difference, confidence limits and raw p-value against Welch tests before and after omission. The difference moves from 0.371 to 0.69325. |
+| Attach `airquality` first | Of 153 rows, 116 have both Ozone and Temp. Two cross the complete-pair fences. Check both models’ leave-one-out errors before and after omission against `lm`. Ask to replace Temp with Wind, verify the original and preview the revision without reattaching the table. |
+
+Daily measurements may be serially correlated. These checks test computation and routing. They do not establish independent sampling or estimate how often new users will succeed.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'first_use or direct_grant or plan_recruiting'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
 SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py tests/test_conversation_routing.py
 ```
 

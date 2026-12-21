@@ -6,7 +6,7 @@ import type { GeneratedOutput } from './generatedAnalysis'
 import { makeRecord, type RunSource } from './chatReplay'
 import type { Snapshot } from './resultSummary'
 import { ReportFigure } from './ReportFigure'
-import { regressionScript, studyScript } from './studyScript'
+import { inquiryScript, regressionScript, studyScript } from './studyScript'
 
 export function StudyText({
   snapshot,
@@ -51,11 +51,13 @@ export function StudyDownloads({
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
   const script =
-    settings?.kind === 'regression'
-      ? regressionScript(settings.plan)
-      : settings?.kind === 'table' && settings.method
-        ? studyScript(settings.plan, settings.method)
-        : undefined
+    settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
+      ? inquiryScript(settings.plan, figure)
+      : settings?.kind === 'regression'
+        ? regressionScript(settings.plan)
+        : settings?.kind === 'table' && settings.method
+          ? studyScript(settings.plan, settings.method)
+          : undefined
   if (!script && figure?.kind !== 'regression' && figure?.kind !== 'exploration') return null
   async function exportRun() {
     if (

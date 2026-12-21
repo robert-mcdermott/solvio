@@ -2,6 +2,7 @@ import { regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import { requestsPathways, wantsExpression } from './expressionIntent.ts'
 import { intervalExecution, routeLabel } from './execution.ts'
+import { exploratoryGoal } from './exploratoryGoal.ts'
 import { generatedGoal } from './generatedAnalysis.ts'
 import { matchSkill, skills, type TableSkill } from './skillCatalog.ts'
 import { suggestsWorkflow } from './tableWorkflow.ts'
@@ -28,6 +29,10 @@ const excludesTools = (q: string) =>
 // Advisory only. Keystrokes never trigger inference, uploads, or lookups.
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
+  if (exploratoryGoal(q)) return {
+    kind: 'table', id: 'plan_browser', name: 'Investigate a table and check sensitivity',
+    requires: 'Independent rows, a continuous outcome and a predictor or group',
+  }
   const generated = generatedGoal(q)
   if (generated?.explore) {
     const profile = generated.explore.method === 'profile'
