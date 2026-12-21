@@ -10,7 +10,7 @@ import { RegressionStudy } from './RegressionStudy'
 import { regressionForTable } from './regressionPlan'
 import { MeasurementStudy } from './MeasurementStudy'
 import { studyColumns } from './studyAnalysis'
-import { bootstrapDraft } from './bootstrapRequest'
+import { tableExecution, type PythonRoute } from './execution'
 import { analysisGoal } from './toolSuggestions'
 import { InvestigationAnalysis } from './InvestigationAnalysis'
 import { measurementIntent } from './measurementPlan'
@@ -24,7 +24,6 @@ import type { ReusedWorkflow } from './workflowHistory'
 import { PlanControls, WorkflowPanel } from './WorkflowPanel'
 import {
   exampleQuestion,
-  directWorkflow,
   modelWorkflow,
   suggestsWorkflow,
   startWorkflow,
@@ -411,6 +410,8 @@ function Conversation({
     publicSession ||
     tableSkill
   )
+  const [execution] = useState(() => guideEnabled ? tableExecution(initial, fields) : undefined)
+  const projectNotice = 'This Nextflow task requires a project with measurement workflows enabled. No file was sent.'
   const guide = useMemo(
     () => (guideEnabled ? inspectTable(table, primary, secondary, common) : undefined),
     [table, common, guideEnabled, primary, secondary],
@@ -444,7 +445,7 @@ function Conversation({
   const [regression, reviewRegression] = useState(() =>
     restoredChat?.kind === 'regression'
       ? 'Reproduced from chat'
-      : guideEnabled && regressionForTable(initial, common) ? initial : undefined,
+      : guideEnabled && !execution && regressionForTable(initial, common) ? initial : undefined,
   )
   const [study, reviewStudy] = useState(() => {
     if (restoredChat?.kind === 'table' && restoredChat.method) {
@@ -456,7 +457,7 @@ function Conversation({
       )
       if (choices) return { question, choices: { ...choices, plan: restoredChat.plan } }
     }
-    if (!guideEnabled || columnPlan === 'workflow') return
+    if (!guideEnabled || execution || columnPlan === 'workflow') return
     const choices = studyColumns(common, initial)
     if (choices) return { question: initial, choices }
   })
@@ -474,8 +475,8 @@ function Conversation({
             plan: restoredChat.plan,
             completed: { results: restoredChat.results, checks: restoredChat.checks ?? [] },
           }
-        : guideEnabled && columnPlan === 'workflow'
-          ? directWorkflow(initial, fields)
+        : execution?.kind === 'workflow'
+          ? execution.workflow
           : undefined,
   )
   const proposal = publicSession?.suggestion
@@ -510,7 +511,7 @@ function Conversation({
   const [current, setCurrent] = useState<number | null>(restored ? 1 : replay ? 0 : null)
   const [draft, setDraft] = useState<Revision | undefined>(() => {
     if (proposal) return { ...proposal, parent: null }
-    if (columnPlan !== 'browser' || replay || restored) return
+    if (columnPlan !== 'browser' || replay || restored || execution) return
     const match = directPlot(initial, fields)
     if (
       match &&
@@ -520,7 +521,10 @@ function Conversation({
     )
       return match
   })
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(
+    execution?.kind === 'blocked' ? execution.message :
+    execution?.kind === 'project' && !planMeasurement ? projectNotice : '',
+  )
   const [browserRuns, setBrowserRuns] = useState<Verified[]>([])
   const [bootstrap, setBootstrap] = useState<string>()
   const local = browserRuns.find((entry) => entry.run.key === bootstrap)
@@ -528,15 +532,10 @@ function Conversation({
     setScript({ version: script.version + 1, previous: run })
     setPanel('script')
   }
-  function localInterval(text: string) {
-    const plan = bootstrapDraft(text, fields)
-    if (plan && fields.some((f) => f.id === plan.x && privateColumn(f.label))) plan.x = ''
-    if (plan && fields.some((f) => f.id === plan.y && privateColumn(f.label))) plan.y = ''
-    return plan
-  }
   const [script, setScript] = useState<{
     version: number
     interval?: PythonPlan
+    route?: PythonRoute
     pairedExample?: boolean
     pairedSkill?: boolean
     suggestion?: Suggestion
@@ -545,13 +544,12 @@ function Conversation({
     version: 0,
     pairedSkill,
     pairedExample: pairedSkill && example,
-    interval: guideEnabled && !draft && columnPlan !== 'workflow'
-      ? localInterval(initial) : undefined,
+    ...(execution?.kind === 'python' ? execution : {}),
   }))
   const [fitDraft, setFitDraft] = useState<FitDraft>()
   const [panel, setPanel] = useState<
     'replay' | 'script' | 'model' | 'artifacts' | 'data' | 'python' | 'fit' | undefined
-  >(pairedSkill || script.interval ? 'script' : columnPlan && !draft && !workflow ? 'model' : undefined)
+  >(pairedSkill || script.interval ? 'script' : columnPlan && !draft && !execution && !workflow ? 'model' : undefined)
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -628,6 +626,18 @@ function Conversation({
       linkEvidence?.(goal)
       setQuestion(text)
     }
+    const target = tableExecution(text, fields)
+    if (target?.kind === 'blocked') return setNotice(target.message)
+    if (target?.kind === 'project') {
+      if (planMeasurement && intro) return planMeasurement(table, text)
+      return setNotice(projectNotice)
+    }
+    if (target?.kind === 'python') {
+      setScript({ version: script.version + 1, ...target })
+      setPanel('script')
+      return
+    }
+    if (target?.kind === 'workflow') return setWorkflow(target.workflow)
     if (intro && guide && wantsSurvival(text)) return showSkillView('kaplan_meier')
     if (intro && guide && regressionForTable(text, common)) return reviewRegression(text)
     const choices = intro && guide && studyColumns(common, text)
@@ -639,12 +649,6 @@ function Conversation({
           ? 'Choose the question that best fits your study below.'
           : 'Which outcome or comparison matters to you? Name the columns you want to explore.',
       )
-      return
-    }
-    const interval = localInterval(text)
-    if (interval) {
-      setScript({ version: script.version + 1, interval })
-      setPanel('script')
       return
     }
     if (planMeasurement && intro && measurementIntent(text)) return planMeasurement(table, text)
@@ -669,8 +673,6 @@ function Conversation({
       return
     }
     if (suggestsWorkflow(text)) {
-      const matched = directWorkflow(text, fields)
-      if (matched) return setWorkflow(matched)
       if (model) return setPanel('model')
       return setWorkflow({ ...startWorkflow(false), question: text })
     }
@@ -897,6 +899,7 @@ function Conversation({
     <PythonDraft
       key={script.version}
       interval={script.interval}
+      route={script.route}
       table={table}
       fields={fields}
       completed={addBrowserRun}
@@ -916,6 +919,11 @@ function Conversation({
   if (columnPlan && modelReview) return modelReview
   return (
     <div className="dataset-chat">
+      {execution?.kind === 'project' && planMeasurement && question === initial && (
+        <button className="primary" onClick={() => planMeasurement(table, initial)}>
+          Review this table for the project workflow
+        </button>
+      )}
       <div className="dataset-bar">
         <button className="link" onClick={exit}>
           <ChevronLeft size={16} />

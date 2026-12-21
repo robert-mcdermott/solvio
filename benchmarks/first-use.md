@@ -39,6 +39,19 @@ The first attempt used all 189 rows of the public R table `MASS::birthwt`, with 
 
 The test also checks that a missing column stops the fit, the request remains editable, previews generate no chat posts, the revised figures export to SVG and HTML, and all four figures reopen. After reload a file with a changed value fails the fingerprint check. The unchanged input opens a fresh method review. These checks assess calculation and routing on a known dataset. They do not validate a scientific choice of adjustment set.
 
+## Choosing where to run a calculation
+
+These are automated Chromium checks starting in a fresh session. No researcher usability study or external model call was involved.
+
+| Starting point | Observation |
+| --- | --- |
+| Attach all 189 rows of `MASS::birthwt`, then ask “Estimate the median bwt with a 95% bootstrap CI in the background.” | Solvio selected the installed rootless Podman runner. Review sent no rows. After approval only the birth weights went to the runner. The median was 2,977 g, matching R. The Pyodide replay returned the same unrounded output. The saved interval figure appeared after a reload. |
+| Attach a table, then ask for a summary, a comparison by arm and a scatter plot. | All three steps ran in the browser after review. The plot appeared without sending a planning request. |
+| Ask for a bootstrap interval and histogram without a configured runner. | Solvio offered the interval plot in browser Python and explained which plot would be missing. Selecting that alternative kept the requested statistic and column. |
+| Start a project and ask “Track walk distance on days 0, 14, 28 (±2 days). Compare day 28 with baseline.” | Solvio mapped the visit table locally. Two of three synthetic participants had complete pairs. The project saved the visit grid. With Nextflow disabled, Pyodide returned the expected 15 m mean change in a temporary preview. |
+
+The [container test instructions](../docs/bootstrap-pilot.md#test-the-complete-chat-workflow) cover setup and replay. R independently checks the median. Replaying the same Python template checks reproducibility across runtimes, leaving independent validation of interval coverage for separate work.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.

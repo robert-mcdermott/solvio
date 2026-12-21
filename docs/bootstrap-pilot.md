@@ -66,7 +66,9 @@ Build the standard image as above and run the following from the repository root
 ```sh
 (cd frontend && npm run build)
 SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_BOOTSTRAP_IMAGE="$image_id" SOLVIO_TEST_PODMAN_CONNECTION=podman-machine \
-  uv run --group website pytest -q benchmarks/chat_journey.py -k test_container_bootstrap_replay_in_chat
+  uv run --group website pytest -q benchmarks/chat_journey.py -k 'test_container_bootstrap_replay_in_chat or test_execution_'
 ```
 
-Install the website test browser first with `uv run --group website playwright install chromium` if needed. The test skips when the image ID is unset. For a supported Docker installation, supply its image ID and set `SOLVIO_TEST_DOCKER_SOCKET` to the absolute socket path in place of the Podman connection.
+Install the website test browser first with `uv run --group website playwright install chromium` if needed. The container checks skip when the image ID is unset. For a supported Docker installation, supply its image ID and set `SOLVIO_TEST_DOCKER_SOCKET` to the absolute socket path in place of the Podman connection.
+
+The public data check requires R with MASS installed. It requests a background calculation from a CSV, compares the median with R, checks the numeric projection and replays the interval in browser Python. A separate check requests an engine the test runner does not provide and verifies that no job is submitted.

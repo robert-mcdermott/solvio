@@ -83,6 +83,9 @@ def chat(client, settings, tmp_path, request):
                     if request.url == url + "/api/chat":
                         data = request.post_data_json
                         posts.append(data)
+                        if (data.get("pipeline") or {}).get("action") == "measure":
+                            # Project input review only. Never permit a launch here.
+                            return route.continue_()
                         if data.get("pipeline") or not (
                             (data.get("attachment") or {}).get("chart")
                             or data.get("expressionResult")
@@ -1892,7 +1895,10 @@ def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat, paired):
         ids = paired_bootstrap_draft(page)
     else:
         box = page.get_by_role("textbox", name="Ask Solvio")
-        box.fill("Estimate the mean cholesterol with a 95% bootstrap confidence interval")
+        box.fill(
+            "Generate and run a Python script to estimate the mean cholesterol "
+            f"with a 95% bootstrap confidence interval in {isolated_bootstrap}."
+        )
         box.press("Enter")
         page.get_by_label("Planned analysis table").set_input_files(
             dict(
@@ -1905,7 +1911,12 @@ def test_container_bootstrap_replay_in_chat(isolated_bootstrap, chat, paired):
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
 
-    button("Server container").click()
+    if paired:
+        button("Server container").click()
+    else:
+        assert button("Server container").get_attribute("aria-pressed") == "true"
+        page.get_by_text(f"Installed · {isolated_bootstrap}", exact=False).wait_for()
+        assert not submissions
     page.get_by_placeholder("e.g. points").fill("mmHg" if paired else "mg/dL")
     page.get_by_role("spinbutton", name="Random seed").fill("87")
     if paired:
@@ -4021,3 +4032,178 @@ def test_first_use_protein_to_table_to_publications(chat, monkeypatch):
     assert [p["mode"] for p in posts] == ["research", "research", "papers"]
     assert not posts[0]["tools"] and posts[1]["reuseFrom"]
     assert lookups == [UNIPROT, PUBMED] and questions == [first, papers]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_execution_missing_histogram_runner(chat, settings):
+    settings.BOOTSTRAP_PILOT = False
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/" in req.url else None)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Estimate the median cholesterol with a 95% bootstrap confidence interval and include a histogram"
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="study.csv",
+            mimeType="text/csv",
+            buffer=b"age,cholesterol\n52,166\n61,175\n56,NA\n39,182\n60,196\n49,184\n",
+        )
+    )
+    page.get_by_text("without the extra histogram", exact=False).wait_for()
+    page.get_by_role("button", name="Review browser alternative").click()
+    assert page.get_by_role("combobox", name="Measurement").input_value() == "c2"
+    assert page.get_by_role("combobox", name="Estimate").input_value() == "bootstrap_median"
+    assert not calls and not posts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_execution_file_first_steps(chat):
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/" in req.url else None)
+    with page.expect_file_chooser() as picker:
+        page.get_by_role("button", name="Attach a public", exact=False).click()
+    picker.value.set_files(
+        dict(
+            name="cohort.csv",
+            mimeType="text/csv",
+            buffer=b"arm,cholesterol,age\nA,150,63\nA,162,42\nA,177,56\nB,166,39\nB,179,52\nB,182,71\n",
+        )
+    )
+    box = page.get_by_role("textbox", name="Ask about this table")
+    box.fill(
+        "Using this table, summarize cholesterol, compare cholesterol by arm, then plot cholesterol versus age"
+    )
+    box.press("Enter")
+    page.get_by_text("I reviewed all steps", exact=False).click()
+    page.get_by_role("button", name="Run 3 steps").click()
+    page.locator(".scatter-surface").first.wait_for()
+    assert not calls and not posts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_execution_project_visit_schedule(chat):
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/plan" in req.url else None)
+    page.get_by_role("button", name="New project", exact=True).click()
+    page.get_by_label("Project name").fill("Visit audit")
+    page.get_by_role("button", name="Create project", exact=True).click()
+    page.get_by_title("Visit audit", exact=True).first.wait_for()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Track walk distance on days 0, 14, 28 (±2 days). Compare day 28 with baseline.")
+    box.press("Enter")
+    page.get_by_label("Drop or choose a public CSV or TSV").set_input_files(
+        dict(
+            name="walk.csv",
+            mimeType="text/csv",
+            buffer=b"participant_id,study_day,walk_distance\nA,0,300\nA,28,320\nB,0,330\nB,29,340\nC,0,289\nC,14,301\n",
+        )
+    )
+    page.get_by_text("2 of 3 complete pairs", exact=True).first.wait_for()
+    page.get_by_role("button", name="Apply mapping").click()
+    page.get_by_text("Nextflow is disabled", exact=False).wait_for()
+    assert not calls and not posts
+    page.get_by_label("Workflow name").fill("Walking distance")
+    page.get_by_label("Units", exact=True).fill("m")
+    page.get_by_role("checkbox", name="I confirm the participant mapping").check()
+    page.get_by_role("button", name="Save to project and review").click()
+    report = page.get_by_role("region", name="Longitudinal visit report")
+    report.get_by_text("Visit coverage · 3 participants").wait_for()
+    report.get_by_role("button", name="Calculate in browser").click()
+    report.get_by_text("Browser preview · Temporary").wait_for(timeout=30000)
+    assert "15 m" in report.inner_text()
+    assert not calls and len(posts) == 1 and posts[0]["pipeline"]["action"] == "measure"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_execution_requires_named_engine(isolated_bootstrap, chat):
+    page, posts = chat
+    other = "Docker" if isolated_bootstrap == "Podman" else "Podman"
+    calls = []
+    page.on(
+        "request",
+        lambda req: (
+            calls.append(req.url) if req.method == "POST" and "/analysis/" in req.url else None
+        ),
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(f"Use {other} to estimate the mean cholesterol with a 95% bootstrap CI.")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="blood.csv",
+            mimeType="text/csv",
+            buffer=b"age,cholesterol\n42,155\n23,187\n50,169\n",
+        )
+    )
+    page.get_by_text(f"No matching {other} image", exact=False).wait_for()
+    assert not page.get_by_role("button", name="Review local run").count()
+    page.get_by_role("button", name="This browser").click()
+    assert page.get_by_role("combobox", name="Measurement").input_value() == "c2"
+    assert not calls and not posts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_execution_public_birth_weight_in_background(isolated_bootstrap, chat):
+    """Match the point estimate independently, then check cross-runtime reproducibility."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R and MASS are required for the public data check")
+
+    def r(script):
+        return subprocess.check_output(["Rscript", "--vanilla", "-e", "d=MASS::birthwt;" + script])
+
+    data = r("write.csv(d,row.names=FALSE)")
+    expected = float(r("cat(median(d$bwt))"))
+    page, posts = chat
+    submissions = []
+
+    def capture(request):
+        if request.method == "POST" and "/analysis/" in request.url:
+            submissions.append(request.post_data_json)
+
+    page.on("request", capture)
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    with page.expect_file_chooser() as picker:
+        page.get_by_role("button", name="Attach a public", exact=False).click()
+    picker.value.set_files(dict(name="birthwt.csv", mimeType="text/csv", buffer=data))
+    box = page.get_by_role("textbox", name="Ask about this table")
+    box.fill("Estimate the median bwt with a 95% bootstrap CI in the background.")
+    box.press("Enter")
+    page.get_by_text(f"Installed · {isolated_bootstrap}", exact=False).wait_for()
+    assert not submissions and not posts
+    page.get_by_placeholder("e.g. points").fill("g")
+    button("Review local run").click()
+    button("Approve & run in " + isolated_bootstrap).click()
+    button("Verify in browser").wait_for(timeout=45000)
+    assert len(submissions) == 2 and "data" not in submissions[0]
+    assert json.loads(submissions[1]["data"]) == [
+        [int(row["bwt"])] for row in csv.DictReader(data.decode().splitlines())
+    ]
+    original = json.loads(download(page, "Run JSON"))
+    assert original["output"]["estimate"] == expected
+    assert original["profile"]["engine"] == isolated_bootstrap.lower()
+    button("Verify in browser").click()
+    button("Approve & replay in browser").click()
+    page.get_by_text("Estimate and interval match exactly").wait_for(timeout=30000)
+    replay = json.loads(download(page, "Run JSON"))
+    assert replay["profile"]["engine"] == "pyodide"
+    assert replay["output"] == original["output"]
+    button("Save chart to chat").click()
+    page.get_by_text("Saved in chat", exact=False).first.wait_for()
+    assert len(posts) == 1 and len(submissions) == 2
+    figure = posts[0]["attachment"]["figure"]
+    assert figure["estimate"] == expected and figure["included"] == 189
+    assert figure["interval95"] == original["output"]["interval95"]
+    assert "data" not in figure and "values" not in figure
+    page.reload()
+    page.locator(".chat-figure").first.wait_for()

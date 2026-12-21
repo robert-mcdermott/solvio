@@ -15,7 +15,7 @@ export function measurementIntent(question: string) {
     !/^(?:please )?(?:(?:can|could|would) you )?(?:plan|run|start|track|estimate|calculate|analy[sz]e|compare|plot|show)\b/i.test(
       q,
     ) ||
-    /\b(?:papers?|studies|literature|pubmed|trials?|explain|how to|do not|don't|cohorts|results|review articles)\b/i.test(
+    /\b(?:slurm|nf[ -]?core|podman|docker|container|papers?|studies|literature|pubmed|trials?|explain|how to|do not|don['’]t|cohorts|results|review articles)\b/i.test(
       q,
     )
   )
@@ -88,6 +88,49 @@ export type Mapping = Roles & {
   operation: 'paired' | 'visits'
   schedule?: ReturnType<typeof requestedSchedule>
   coverage?: ReturnType<typeof checkMapping>
+}
+
+// Only map a complete protocol with unambiguous column roles. A filter,
+// competing endpoint or invalid visit grid needs an explicit review.
+export function localVisitPlan(question: string, fields: Field[], table: Dataset) {
+  if (
+    question.length > 2000 ||
+    measurementIntent(question) !== 'visits' ||
+    !requestedSchedule(question)
+  )
+    return
+  const match =
+    /^(?:(?:can|could|would) you )?(?:please )?(?:track|plot|analy[sz]e) (.+?) on (?:study )?days 0(?:\s*,\s*\d+){2,}\s*\(?\s*(?:±|\+\/-)\s*\d+ days?\)?[.,;]? (?:then )?compare day \d+ (?:with|to|vs\.?|versus) (?:baseline|day 0)(?: (?:in|using|with) nextflow)?[.?!]?$/i.exec(
+      question.trim().replace(/\s+/g, ' '),
+    )
+  if (!match) return
+  const normalize = (s: string) =>
+    s
+      .toLowerCase()
+      .trim()
+      .replace(/[ _-]+/g, ' ')
+  const unique = (matches: (name: string) => boolean) => {
+    const options = fields.filter((f) => matches(normalize(f.label)))
+    if (options.length === 1) return options[0].id
+  }
+  const participant = unique((name) =>
+    /^(?:(?:participant|subject|person|patient) )?(?:id|identifier)$/.test(name),
+  )
+  const first = unique((name) => /^(?:study ?days?|days?|elapsed days)$/.test(name))
+  const second = unique((name) => name === normalize(match[1]))
+  if (!participant || !first || !second) return
+  try {
+    const plan = measurementPlan(
+      { operation: 'visits', participant, first, second },
+      fields,
+      table,
+      question,
+    )
+    if (plan.coverage) return plan
+  } catch {
+    // Leave the existing manual and reviewed schema planner available.
+    return
+  }
 }
 
 export function measurementPlan(

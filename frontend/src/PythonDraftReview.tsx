@@ -1,5 +1,6 @@
 import { checkParticipants, skills } from './skillCatalog'
 import { engineName } from './runner'
+import { routeLabel, type PythonRoute } from './execution'
 import { RunRecovery, RetryReview } from './RunRecovery'
 import template from '../../deploy/analysis/bootstrap.py?raw'
 import figureSource from '../../deploy/analysis/histogram.py?raw'
@@ -42,6 +43,7 @@ const runtime = __BROWSER_PYTHON__
 
 type Props = {
   interval?: PythonPlan
+  route?: PythonRoute
   pairedSkill?: boolean
   pairedExample?: boolean
   table: Dataset
@@ -56,6 +58,7 @@ type Props = {
 
 export function PythonDraft({
   interval,
+  route,
   pairedSkill: skillRequest,
   pairedExample,
   table,
@@ -102,12 +105,17 @@ export function PythonDraft({
   const [ticket, setTicket] = useState<Ticket>()
   const [catalog, setCatalog] = useState<Catalog>()
   const [lookupError, setLookupError] = useState('')
-  const [choice, setChoice] = useState<Figure | undefined>(suggestion?.plan.figure)
+  const [choice, setChoice] = useState<Figure | undefined>(
+    route?.histogram ? 'histogram' : suggestion?.plan.figure,
+  )
+  const [fallback, acceptFallback] = useState(false)
   const [inTab, setBrowser] = useState(
-    !launch ||
+    route ? route.target === 'browser' : !launch ||
       (previous ? previous.profile.engine === 'pyodide' : suggestion?.plan.figure !== 'histogram'),
   )
   const browser = !launch || inTab
+  const missingRunner = !!route && route.target !== 'browser' && !launch
+  const missingFigure = route?.histogram && browser
   const [browserReview, setBrowserReview] = useState<BrowserReview>()
   const reviewPanel = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -139,8 +147,10 @@ export function PythonDraft({
       live = false
     }
   }, [open, canRun])
-  const figure = selectedFigure(catalog?.options ?? [], choice, previous)
-  const installed = catalog?.options.find((item) => item.figure === figure)
+  const required = route?.target === 'docker' || route?.target === 'podman' ? route.target : undefined
+  const compatible = catalog?.options.filter((item) => !required || item.engine === required)
+  const figure = selectedFigure(compatible ?? [], choice, previous)
+  const installed = compatible?.find((item) => item.figure === figure)
   const seed = seedText.trim() === '' ? NaN : Number(seedText)
   const validSeed = Number.isInteger(seed) && seed >= 0 && seed <= 4294967295
   const generated = validSeed ? draftSource(template, plan.operation, seed) : ''
@@ -314,6 +324,26 @@ export function PythonDraft({
       close()
     }
   }
+  if (route && !fallback && (missingRunner || missingFigure))
+    return (
+      <section className="task-plan">
+        <h2>Review execution options</h2>
+        <p role="status">
+          {missingRunner
+            ? routeLabel(route) + ' is unavailable in this workspace. '
+            : 'Browser Python cannot generate the requested Seaborn histogram. '}
+          No measurements have left this tab.
+        </p>
+        <p>
+          Browser Python can compute the same 95% bootstrap interval and plot the observations
+          {route.histogram ? ' without the extra histogram' : ''}. Review the generated script first.
+        </p>
+        <div className="analysis-actions">
+          <button className="primary" onClick={() => acceptFallback(true)}>Review browser alternative</button>
+          <button className="link" onClick={cancel}>Back to table</button>
+        </div>
+      </section>
+    )
   const body = (
       <div className="data-analysis python-draft">
         {!retry && (
@@ -325,6 +355,7 @@ export function PythonDraft({
                   aria-pressed={browser}
                   onClick={() => {
                     invalidate()
+                    acceptFallback(true)
                     setBrowser(true)
                   }}
                 >
@@ -351,6 +382,7 @@ export function PythonDraft({
               </p>
             ) : (
               <p>
+                {route?.histogram && figure === 'histogram' && 'The extra histogram needs a container with Seaborn. '}
                 Run the reviewed template in an offline container on the Solvio server. Approved
                 numeric inputs leave this browser.
               </p>
@@ -494,12 +526,14 @@ export function PythonDraft({
                   : 'The standard image computes the same interval and shows individual observations without an extra package.'}
               </p>
               {installed ? (
-                <small>Installed · Image {installed.image.slice(0, 12)}… · No downloads</small>
+                <small>Installed · {engineName(installed)} · Image {installed.image.slice(0, 12)}… · No downloads</small>
               ) : (
                 <div role="status">
                   <p>
                     This environment is unavailable.{' '}
-                    {catalog.options.length > 0
+                    {required && !compatible?.length
+                      ? 'No matching ' + engineName({ engine: required }) + ' image. Choose This browser to review a local alternative.'
+                      : compatible?.length
                       ? `Choose ${figure === 'histogram' ? 'Standard' : 'With histogram'} to use the installed image.`
                       : 'Check the local bootstrap runner.'}
                   </p>
@@ -530,9 +564,9 @@ export function PythonDraft({
           ) : (
             <p role="status">{lookupError || 'Checking local environments…'}</p>
           ))}
-        {browser && suggestion?.plan.figure === 'histogram' && (
+        {browser && (route?.histogram || suggestion?.plan.figure === 'histogram') && (
           <p>
-            The model suggested a histogram. Browser Python produces an interval plot only. The
+            Browser Python produces an interval plot only. The
             histogram requires the optional Seaborn container.
           </p>
         )}

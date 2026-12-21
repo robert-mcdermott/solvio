@@ -1,7 +1,7 @@
 import { regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import { requestsPathways, wantsExpression } from './expressionIntent.ts'
-import { bootstrapRequest } from './bootstrapRequest.ts'
+import { intervalExecution, routeLabel } from './execution.ts'
 import { matchSkill, skills, type TableSkill } from './skillCatalog.ts'
 import { suggestsWorkflow } from './tableWorkflow.ts'
 
@@ -68,12 +68,13 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
       q,
     )
   const pubmed = enabled.includes('PubMed')
-  const interval = !literature && (input || /\bbootstrap\b/i.test(q)) && bootstrapRequest(q)
+  const execution = !literature && intervalExecution(q)
+  const interval = execution && (input || /\b(?:bootstrap|podman|docker|container|histogram|python)\b/i.test(q)) && execution.request
   if (interval)
     return {
       kind: 'table',
       id: 'plan_browser',
-      name: 'Bootstrap interval for the ' + interval.statistic,
+      name: 'Bootstrap interval for the ' + interval.statistic + ' · ' + routeLabel(execution.route),
       requires: interval.after
         ? 'A unique participant ID and two numeric measurements in the same unit, with 2 to 2,000 complete pairs'
         : 'One numeric measurement with 2 to 2,000 independent observations',

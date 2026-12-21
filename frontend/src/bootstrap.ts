@@ -52,7 +52,7 @@ export type BrowserProfile = {
 }
 export type Ticket = { key: string; approval: string; profile: Environment }
 
-export type Installed = { profile: string; image: string; figure: Figure }
+export type Installed = EngineProfile & { profile: string; image: string; figure: Figure }
 export type Catalog = {
   options: Installed[]
   request: {
@@ -79,6 +79,7 @@ export function checkSelection(
   const wheel = current.environment?.wheel
   if (
     selected.profile !== current.profile ||
+    (selected.engine ?? 'podman') !== (current.engine ?? 'podman') ||
     selected.image !== current.image ||
     (selected.figure === 'histogram') !== !!wheel ||
     (wheel &&

@@ -37,6 +37,7 @@ export function directWorkflow(question: string, fields: Field[]): WorkflowDraft
     .trim()
     .replace(/[.?!]$/, '')
     .replace(/^(?:(?:can|could|would) you )?(?:please )?/i, '')
+    .replace(/^(?:using|from|in) (?:my|our|the|this) (?:attached |uploaded )?(?:csv|tsv|table|dataset|data|spreadsheet),? /i, '')
     .replace(/ (?:in|from|using) (?:my|our|this|the) (?:csv|tsv|table|dataset|spreadsheet|data)$/i, '')
     .split(/\s*[,;]\s*|\s+(?:and then|then|and)\s+(?=summari[sz]e |count |compare |plot |correlate )/i)
   if (clauses.length < 2 || clauses.length > 4) return

@@ -223,6 +223,7 @@ test('Selection preserves missing requests, manual overrides and exact reviewed 
   checkSelection(base, base, request)
   checkSelection(plot, current, request)
   for (const patch of [
+    { engine: 'docker' },
     { image: 'other' },
     { profile: 'other' },
     { environment: undefined },

@@ -33,6 +33,7 @@ async def choices():
         "options": [
             {
                 "profile": p["profile"],
+                "engine": p.get("engine", "podman"),
                 "image": p["image"],
                 "figure": "histogram" if "environment" in p else "none",
             }

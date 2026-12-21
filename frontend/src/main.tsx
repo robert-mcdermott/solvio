@@ -55,7 +55,7 @@ import {
 import type { StudyTemplate } from './reviewTable'
 import { ChatWorkflow } from './ChatWorkflow'
 import { compareSavedVersions, savedTableRequest } from './savedTableRequest'
-import { bootstrapRequest } from './bootstrapRequest'
+import { intervalExecution } from './execution'
 import { ChatPlanner } from './ChatPlanner'
 import {
   analysisGoal,
@@ -563,7 +563,7 @@ function App() {
   const savedTable = planReady && ws.name && !file && skipDataset !== text
     ? savedTableRequest(text)
     : undefined
-  const pairedInterval = hint?.kind === 'table' && hint.id === 'plan_browser' && bootstrapRequest(text)?.after
+  const pairedInterval = hint?.kind === 'table' && hint.id === 'plan_browser' && intervalExecution(text)?.request.after
   const pipelineChat =
     !pairedInterval &&
     !autoQuestion &&
@@ -2120,8 +2120,8 @@ function App() {
       setError('')
       // The researcher has already supplied the goal and table. Go straight
       // to the local method review, keeping separate plans for linked searches.
-      if (hint.id === 'plan_browser' && !hint.evidence && !source.name.endsWith('.gz'))
-        task = { columnPlan: 'browser' }
+      if ((hint.id === 'plan_browser' || hint.id === 'plan_workflow') && !hint.evidence && !source.name.endsWith('.gz'))
+        task = { columnPlan: hint.id === 'plan_browser' ? 'browser' : 'workflow' }
       else {
         setPlanning({ initial: hint, source })
         return

@@ -16,10 +16,12 @@ All current builds are research previews for public, non-sensitive data. Some fe
 
 - [x] Route ordinary funding counts to NIH RePORTER, show the resolved recipient and distinguish project counts from award records. Route broad discovery and time-sensitive public information to labeled web results. Run personal searches on Send unless review is requested.
 - [x] Show runner availability, project workflows and catalog limits separately in chat.
+- [x] [Select where to calculate from the research request](chat-analysis.md#how-solvio-chooses-where-to-calculate). Match multi-step browser analyses, bootstrap scripts, background containers and scheduled project visits. Check the requested engine before approval and offer a browser alternative when available.
 - [x] Run a [first-use check](../benchmarks/first-use.md) in a fresh browser session with public data. Check the adjusted estimate and confidence interval against R, then reopen both figures.
 - [x] [Choose research databases from the question](search.md#ask-for-records-and-follow-up-in-chat), carry public web terms into short follow-ups and reuse retained sources for cited tables. Test dataset discovery, gene locations and protein accessions in chat.
 - [ ] Observe researchers tackling their own unfamiliar questions without coaching. Record first-attempt completion, misrouting, unnecessary approvals and recovery separately.
-- [ ] Take a researcher’s public table and goal through a reviewed script, isolated container run, checked outputs and replay in the same conversation. Existing pilots cover selected calculations.
+- [x] Take a [public birth-weight table](../benchmarks/first-use.md#choosing-where-to-run-a-calculation) through a reviewed bootstrap script, rootless Podman, an independent median check in R, replay in browser Python and a saved chat figure.
+- [ ] Test unfamiliar researcher-supplied analysis goals beyond the reviewed bootstrap templates. Check script selection, reported assumptions and numerical results against independent analyses.
 - [ ] Validate one versioned Nextflow workflow with researcher inputs through institutional Slurm. Confirm authorization, cancellation, recovery without duplicate jobs and return of verified results to chat.
 
 ## Delivery plan

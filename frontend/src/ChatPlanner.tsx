@@ -5,7 +5,7 @@ import { request, type ResearchModel } from './api'
 import { providerNames } from './ResearchOptions'
 import { callLabel, type CallUsage } from './usage'
 import { skills } from './skillCatalog'
-import { bootstrapRequest } from './bootstrapRequest'
+import { intervalExecution, routeLabel } from './execution'
 import { asksAboutData } from './toolSuggestions'
 import type { Method, SearchPlan, SuggestedPlan } from './toolSuggestions'
 
@@ -48,7 +48,7 @@ export function ChatPlanner({
   const picker = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<Plan | undefined>(initial)
   const [local, setLocal] = useState(!!initial)
-  const interval = plan?.kind === 'table' && plan.id === 'plan_browser' && bootstrapRequest(goal)
+  const interval = plan?.kind === 'table' && plan.id === 'plan_browser' && intervalExecution(goal)
   const offerTable = !plan || plan.kind === 'clarify'
   const [error, setError] = useState('')
   const [usage, setUsage] = useState('')
@@ -247,7 +247,7 @@ export function ChatPlanner({
           >
             <strong>
               {interval
-                ? 'Bootstrap interval for the ' + interval.statistic
+                ? 'Bootstrap interval for the ' + interval.request.statistic + ' · ' + routeLabel(interval.route)
                 : plan.id === 'plan_workflow'
                   ? 'Multi-step table analysis'
                   : plan.id === 'plan_browser'
@@ -266,7 +266,9 @@ export function ChatPlanner({
                       : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>
-                Run in this browser and inspect the results.
+                {interval && interval.route.target !== 'browser'
+                  ? 'Check the installed runner. Only approved numeric inputs go to a container.'
+                  : 'Run in this browser and inspect the results.'}
                 {!plan.evidence && !needsColumns(plan.id) && (
                   <div>
                     <small>{skills[plan.id].output}</small>

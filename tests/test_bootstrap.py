@@ -187,6 +187,7 @@ def test_review_binds_only_an_installed_environment(settings, monkeypatch):
     monkeypatch.setattr(pilot, "listening", lambda endpoint: True)
     standard = PROFILE | {"image": "d" * 64}
     figure = standard | {
+        "engine": "docker",
         "profile": "e" * 64,
         "image": "f" * 64,
         "environment": {"private": "omitted"},
@@ -209,6 +210,7 @@ def test_review_binds_only_an_installed_environment(settings, monkeypatch):
     result = browser.get(url)
     assert result["Cache-Control"] == "no-store"
     assert [p["figure"] for p in result.json()["options"]] == ["none", "histogram"]
+    assert [p["engine"] for p in result.json()["options"]] == ["podman", "docker"]
     assert b"private" not in result.content
     assert result.json()["request"] == pilot.package_request()
 

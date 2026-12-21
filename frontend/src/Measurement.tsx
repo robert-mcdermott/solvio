@@ -384,7 +384,7 @@ export function MeasurementPicker({
             </label>
           </>
         )}
-        {owner && !base && !table && (
+        {owner && !base && !table && (!question || examples.some((study) => study.question === question)) && (
           <section className="study-examples">
             <strong>Try a synthetic study</strong>
             {examples.some((study) => study.question === question) && (
@@ -763,6 +763,12 @@ export function MeasurementCard({
         <span>{result ? 'Verified' : runner ? 'Run review' : 'Review only'}</span>
       </header>
       <h3>{name}</h3>
+      {!result && !runner && spec.paired && decide && (
+        <p role="status">
+          {status[review.availability]} Use <strong>Calculate in browser</strong> below to
+          estimate paired change from this saved input without submitting a job.
+        </p>
+      )}
       <div className="pipeline-input">
         <strong>
           {spec.column} ({spec.unit})
@@ -838,7 +844,7 @@ export function MeasurementCard({
               followed by verification
             </small>
           )}
-          {decide && (
+          {decide && (runner || !spec.paired) && (
             <p>
               {expired
                 ? 'Review expired. Request a new plan.'

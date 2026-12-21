@@ -3,7 +3,13 @@ import { Sparkles } from 'lucide-react'
 import { request, type ResearchModel } from './api'
 import { projection, schema } from './dataPlans'
 import type { Dataset } from './dataset'
-import { measurementPlan, pairedExample, visitsExample, type Mapping } from './measurementPlan'
+import {
+  localVisitPlan,
+  measurementPlan,
+  pairedExample,
+  visitsExample,
+  type Mapping,
+} from './measurementPlan'
 import { callLabel, type CallUsage } from './usage'
 
 export function MeasurementPlanner({
@@ -25,9 +31,12 @@ export function MeasurementPlanner({
 }) {
   const [question, edit] = useState(initial)
   const [fields, change] = useState(() => schema(table))
-  const [result, propose] = useState<Mapping>()
+  const [result, propose] = useState<Mapping | undefined>(() =>
+    localVisitPlan(initial, fields, table),
+  )
   const [error, fail] = useState('')
-  const [usage, report] = useState('')
+  // A provider can return a valid mapping with no usage metadata.
+  const [usage, report] = useState<string>()
   const [busy, wait] = useState(false)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
@@ -36,7 +45,7 @@ export function MeasurementPlanner({
   function reset() {
     propose(undefined)
     fail('')
-    report('')
+    report(undefined)
   }
   function cancel() {
     active.current?.abort()
@@ -104,38 +113,47 @@ export function MeasurementPlanner({
           Use example question
         </button>
       )}
-      <p>
-        Send only this question and the column IDs, labels and types below to{' '}
-        <strong>
-          {model.provider} / {model.model}
-        </strong>{' '}
-        ({reasoning} reasoning). Clear a label to omit it. No rows, file name or chat history are
-        sent.
-      </p>
-      <div className="measurement-labels">
-        {fields.map(
-          (f, i) =>
-            f.kind !== 'empty' && (
-              <label key={f.id}>
-                {f.id} · {f.kind}
-                <input
-                  maxLength={120}
-                  disabled={busy}
-                  value={f.label}
-                  placeholder="Omitted"
-                  onChange={(e) => {
-                    change(
-                      fields.map((item, j) =>
-                        i === j ? { ...item, label: e.target.value } : item,
-                      ),
-                    )
-                    reset()
-                  }}
-                />
-              </label>
-            ),
-        )}
-      </div>
+      {result && usage === undefined ? (
+        <p>
+          Matched the visit schedule and checked the table in this browser. No model call or job
+          submission.
+        </p>
+      ) : (
+        <>
+          <p>
+            Send only this question and the column IDs, labels and types below to{' '}
+            <strong>
+              {model.provider} / {model.model}
+            </strong>{' '}
+            ({reasoning} reasoning). Clear a label to omit it. No rows, file name or chat history
+            are sent.
+          </p>
+          <div className="measurement-labels">
+            {fields.map(
+              (f, i) =>
+                f.kind !== 'empty' && (
+                  <label key={f.id}>
+                    {f.id} · {f.kind}
+                    <input
+                      maxLength={120}
+                      disabled={busy}
+                      value={f.label}
+                      placeholder="Omitted"
+                      onChange={(e) => {
+                        change(
+                          fields.map((item, j) =>
+                            i === j ? { ...item, label: e.target.value } : item,
+                          ),
+                        )
+                        reset()
+                      }}
+                    />
+                  </label>
+                ),
+            )}
+          </div>
+        </>
+      )}
       {usage && <small>{usage}</small>}
       {error && (
         <p className="notice" role="alert">

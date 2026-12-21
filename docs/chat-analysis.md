@@ -30,6 +30,22 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 “Split this by cohort and use the same axes” creates a second version. The researcher can compare the two plots, inspect what changed and restore either one. A caption or palette edit should render immediately without another model call or statistical run. A changed cohort definition creates a new calculation with new denominators.
 
+## How Solvio chooses where to calculate
+
+Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the proposed columns, units and exclusions before running. The following requests use rules in the browser to match the goal to a supported calculation.
+
+| Research request | What to expect |
+| --- | --- |
+| “Using this table, summarize cholesterol, compare cholesterol by arm, then plot cholesterol versus age.” | Review all three steps together. Run them in the browser and inspect the group summaries and scatter plot. The automatic match requires every step and column to resolve. |
+| “Estimate the median cholesterol with a 95% bootstrap confidence interval.” | Review a generated Python script and run it in the browser with Pyodide. |
+| “Estimate the median cholesterol with a 95% bootstrap CI in the background.” | Solvio checks the installed [container runner](bootstrap-pilot.md). You can also specify “in Podman” or “in Docker” to require that engine. |
+| “Estimate the mean cholesterol with a 95% bootstrap CI and include a histogram.” | The additional plot requires the [Seaborn image](analysis-environments.md). If the runner is unavailable, you can review a browser alternative that produces the interval plot alone. |
+| “Track walk distance on days 0, 14, 28 (±2 days). Compare day 28 with baseline.” | In a local project chat, use one row per visit with columns such as `participant_id`, `study_day` and `walk_distance`. Solvio checks coverage and proposes a mapping locally. Review it before saving grouped visits to the project. |
+
+**What leaves the browser?** Checking container availability sends no rows. Reviewing the job sends settings, counts and fingerprints. Only after run approval does Solvio send the projected numeric input to the server. For matched pairs, participant identifiers stay in the tab. You can [replay a completed container calculation](bootstrap-pilot.md#test-the-complete-chat-workflow) in browser Python. Matching outputs establish reproducibility of the same calculation. You still need to check the sampling design and assumptions.
+
+**Execution limits.** The Python templates cover a mean, median or mean paired change with 2–2,000 complete observations or pairs. Edited scripts are for export. Both runtimes enforce the same input limits. A [project visit workflow](hpc-testing.md#explore-longitudinal-visits) accepts up to 10,000 rows for 2,000 participants, subject to file and saved-input limits. After saving you can calculate a temporary browser preview or approve a configured local Nextflow run. Arbitrary pipelines and institutional Slurm submission remain outside this chat flow.
+
 ## Try statistics in chat
 
 Start with a synthetic file below. On GitHub, open the CSV and choose **Download raw file**. Drop the file into chat and type a question in **Ask about this table**. Check the proposed columns before running the calculation. Each row in these examples represents a different fictional participant or monitoring station.
