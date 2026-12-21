@@ -11,6 +11,8 @@ export type MixedPlan = {
   group: number
   delta: number | null
   compare?: true
+  investigate?: true
+  sharedSchedule?: true
   timeUnit?: string
   outcomeUnit?: string
 }
@@ -52,7 +54,7 @@ export const fmtMixed = (v: number) => String(+v.toPrecision(5))
 const z = 1.959963984540054
 export function mixedGoal(q: string, attached = false) {
   return (
-    /\b(?:mixed[ -](?:effects?|models?)|random (?:intercepts?|slopes?)|(?:quadratic|nonlinear) (?:trajector(?:y|ies)|growth|trends?)|irregular (?:visits?|times?|schedules?)|longitudinal|repeated[ -](?:measures?|measurements?|visits?)|informative dropout|(?:trajectories|trends?|change[ds]?|vary|varied) (?:over time|across visits))\b/i.test(
+    /\b(?:mixed[ -](?:effects?|models?)|(?:natural |cubic )?splines?|(?:participant|subject)[ -]level cross[ -]validation|random (?:intercepts?|slopes?)|(?:quadratic|nonlinear) (?:trajector(?:y|ies)|growth|trends?)|irregular (?:visits?|times?|schedules?)|longitudinal|repeated[ -](?:measures?|measurements?|visits?)|missing visits?|informative dropout|(?:trajectories|trends?|change[ds]?|vary|varied) (?:over time|across visits))\b/i.test(
       q,
     ) &&
     (attached ||
@@ -110,12 +112,12 @@ export function mixedPlan(t: Dataset, q: string): MixedPlan {
     (time >= 0 &&
       !/\b(?:dropout|scheduled|common schedule|random intercept)\b/i.test(q) &&
       irregular)
-      ? { compare: true as const }
+      ? { compare: true as const, investigate: true as const }
       : {}),
   }
 }
 export function compareGoal(q: string) {
-  return /\b(?:random slopes?|individual slopes?|participant[ -]specific slopes?|non[ -]?linear|quadratic|irregular|uneven|unbalanced|varying (?:times|schedules)|different (?:times|schedules)|curvature|model comparison|compare (?:the )?(?:longitudinal |trajectory )?(?:mixed[ -]effects? )?models?|best (?:fit|model)|aic)\b/i.test(
+  return /\b(?:missing visits?|(?:dropout|missingness) (?:bias|affect|change|alter|reverse)|splines?|cross[ -]validat\w*|held[ -]out|random slopes?|individual slopes?|participant[ -]specific slopes?|non[ -]?linear|quadratic|irregular|uneven|unbalanced|varying (?:times|schedules)|different (?:times|schedules)|curvature|model comparison|compare (?:the )?(?:longitudinal |trajectory )?(?:mixed[ -]effects? )?models?|best (?:fit|model)|aic)\b/i.test(
     q,
   )
 }

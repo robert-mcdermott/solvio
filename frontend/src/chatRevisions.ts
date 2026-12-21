@@ -168,8 +168,8 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     /^(?:change|set|use|adjust|switch|tighten|lower|raise)(?: the| an?)? /,
     '',
   )
-  if(s.kind==='mixed' && !s.plan.compare && /^(?:compare (?:the )?(?:trajectory |longitudinal |mixed[ -]effects? )?models|(?:try|fit|add) (?:participant-specific )?random slopes?)(?: and (?:nonlinear|quadratic) (?:time|trends?|trajectories))?$/.test(q))
-    return change({...s,plan:{...s.plan,compare:true,delta:null}},'Compare models at recorded visit times. This analysis excludes scheduled dropout scenarios.')
+  if(s.kind==='mixed' && !s.plan.investigate && /^(?:compare (?:the )?(?:trajectory |longitudinal |mixed[ -]effects? )?models|(?:try|fit|add) (?:(?:participant-specific )?random slopes?|(?:natural cubic )?splines?))(?: and (?:nonlinear|quadratic) (?:time|trends?|trajectories))?$/.test(q))
+    return change({...s,plan:{...s.plan,compare:true,investigate:true,delta:null}},'Compare models at recorded visit times. Check predictions and explicit missing visits.')
   if (s.kind === 'mixed' && command !== q) {
     if(s.plan.compare) return
     const m=command.match(/^(?:dropout |final outcome )?(?:shift|delta)(?: to| of)? (\d+(?:\.\d+)?|\.\d+)(?: units?)?$/)

@@ -73,6 +73,8 @@ export function MixedStudy({
             update({
               ...plan,
               compare: e.target.value === 'compare' ? true : undefined,
+              investigate: e.target.value === 'compare' ? true : undefined,
+              sharedSchedule: undefined,
               delta: null,
             })
           }
@@ -83,7 +85,9 @@ export function MixedStudy({
       </label>
       <p>
         {plan.compare
-          ? 'Compare linear and quadratic trends with and without participant-specific slopes. Use actual numeric visit times. Scheduling gaps alone cannot establish dropout.'
+          ? plan.investigate
+            ? 'Compare linear, quadratic and spline trends. Test predictions on participants held out of each fit and check how missing visits could change the result.'
+            : 'Compare linear and quadratic trends with and without participant-specific slopes. Use actual numeric visit times. Scheduling gaps alone cannot establish dropout.'
           : 'Fit a linear trend with a random intercept for each participant. Two groups add a group-by-time interaction. Use one row per participant and scheduled time.'}
       </p>
       <div className="task-actions">
@@ -133,6 +137,20 @@ export function MixedStudy({
           </label>
         )}
       </div>
+      {plan.investigate && (
+        <label>
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={!!plan.sharedSchedule}
+            onChange={(e) =>
+              update({ ...plan, sharedSchedule: e.target.checked ? true : undefined })
+            }
+          />{' '}
+          Everyone was scheduled at every listed time. Count absent rows as missing visits. Leave
+          unchecked for irregular visits or individual schedules.
+        </label>
+      )}
       {plan.compare && (
         <label>
           <input

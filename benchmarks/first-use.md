@@ -246,11 +246,25 @@ Run `uv run pytest benchmarks/chat_journey.py -k test_trajectory_comparison` aft
 | Linear with random intercept | 948.569 | **440.639** |
 | Quadratic with random intercept | 940.019 | 443.215 |
 | Linear with random intercept and slope | 737.968 | 443.806 |
-| Quadratic with random intercept and slope | **694.195** | 446.242 |
+| Quadratic with random intercept and slope | 694.195 | 446.242 |
+| Natural cubic spline with random intercept | 940.744 | Insufficient distinct times |
+| Natural cubic spline with random intercept and slope | **689.730** | Insufficient distinct times |
 
-Oxboys includes 234 measurements on 26 participants at 16 distinct standardized ages. The selected model estimates a 13.0776 cm increase over the observed range (conditional 95% CI 11.7813 to 14.3739). Orthodont includes 108 measurements on 27 participants. The estimated difference in changes from age 8 to 14, male minus female, was 1.8290 mm (SE 0.7195). All candidates use maximum likelihood for comparability of different fixed effects. The scheduled analysis below uses restricted maximum likelihood, so its standard error can differ.
+| Input | Selected trend | Fitted change | Five-fold RMSE for automatic selection |
+| --- | --- | ---: | ---: |
+| Oxboys | Natural cubic spline, random intercept and slope | 13.2890 cm | 8.6164 cm |
+| Oxboys with ten measurements masked | Natural cubic spline, random intercept and slope | 13.3038 cm | 8.5859 cm |
+| Orthodont | Linear, random intercept | 1.8290 mm | 2.3364 mm |
+| Orthodont with eight measurements masked | Linear, random intercept | 1.5880 mm | 2.2993 mm |
+| Same eight rows removed, shared schedule confirmed | Linear, random intercept | 1.5880 mm | 2.2993 mm |
 
-The tests compare each candidate’s AIC, change, standard error, residual variance and random slope SD against an independent `nlme::lme` fit (relative tolerance 0.0002 or absolute 0.00001). They check model selection, compare participant slope deviations on Oxboys and reject altered summaries. These are numerical and workflow checks on public datasets. They do not validate inference after model selection, informative visits or performance in new populations.
+Oxboys includes 234 measurements on 26 participants at 16 distinct standardized ages. The selected model estimates change over the observed range (conditional 95% CI 11.9806 to 14.5974 cm). The spline with random slopes improved AIC over the quadratic model with random slopes, but their held-out RMSEs were very close (8.61612 and 8.61641 cm). The four-model analysis used in older saved runs selected the quadratic trend and estimated 13.0776 cm. The spline calculation uses R’s [natural spline basis](https://stat.ethz.ch/R-manual/R-devel/library/splines/html/ns.html) as an independent reference.
+
+Orthodont includes 108 measurements on 27 participants. The reported contrast is the difference in changes from age 8 to 14, male minus female. The original standard error is 0.7195 mm. All candidates use maximum likelihood for comparability of different fixed effects. The scheduled analysis below uses restricted maximum likelihood, so its standard error can differ.
+
+The controlled Orthodont masks remove two earlier and six final measurements. Allowing missing conditional means to move independently by group and pattern by up to one residual SD gives a change range of 0.9467 to 2.2292 mm. Direction holds, but the possible shift is larger than the distance of the original lower confidence limit from zero. This warrants further sensitivity analysis. The assigned masks do not establish a real dropout mechanism.
+
+The tests compare each candidate’s AIC, change, standard error, residual variance and random slope SD against an independent `nlme::lme` fit (relative tolerance 0.0002 or absolute 0.00001). They check selection, compare individual slope deviations on Oxboys, reject altered summaries, repeat selection in training folds, and check shift weights against R generalized least squares. Only models fitted in every training fold get candidate RMSEs. Some Orthodont slope models failed this check. These are numerical and workflow checks on public datasets. They do not validate inference after model selection, informative visits or performance in new populations.
 
 ## Repeated measurements and dropout
 

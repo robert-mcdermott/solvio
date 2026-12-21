@@ -5884,7 +5884,16 @@ def test_mixed_trajectory_chat(chat, tmp_path, dataset, monkeypatch):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("dataset,winner", [("Oxboys", "quadraticSlope"), ("Orthodont", "linear")])
+@pytest.mark.parametrize(
+    "dataset,winner",
+    [
+        ("Oxboys", "splineSlope"),
+        ("Orthodont", "linear"),
+        ("masked", "linear"),
+        ("absent", "linear"),
+        ("oxmask", "splineSlope"),
+    ],
+)
 def test_trajectory_comparison(chat, tmp_path, dataset, winner, monkeypatch):
     """Run the downloaded script on the same public data as the browser."""
     import shutil
@@ -5893,14 +5902,28 @@ def test_trajectory_comparison(chat, tmp_path, dataset, winner, monkeypatch):
     from math import sqrt
 
     from solvio.access import Attachment
+    from solvio.trajectory import Trajectory
 
     if not shutil.which("Rscript"):
         pytest.skip("Requires R")
     command = ["Rscript", "--vanilla"]
     prepare = tmp_path / "prepare.R"
-    prepare.write_text(
-        f'if (!requireNamespace("nlme",quietly=TRUE)) quit(status=77)\nwrite.csv(as.data.frame(nlme::{dataset}),"data.csv",row.names=FALSE)\n'
-    )
+    ox = dataset in {"Oxboys", "oxmask"}
+    name = "Oxboys" if ox else "Orthodont"
+    mask = ""
+    if dataset == "oxmask":
+        mask = """id <- as.integer(as.character(d$Subject))
+d$height[(id%%5==1 & d$Occasion=="9") | (id%%6==0 & d$Occasion=="4")] <- NA"""
+    if dataset in {"masked", "absent"}:
+        mask = """d$distance[(d$age==14 & d$Subject %in% c("M01","M02","M03","F06","F07","F09")) |
+           (d$age==10 & d$Subject %in% c("M04","F01"))] <- NA"""
+        if dataset == "absent":
+            mask += "\nd <- na.omit(d)"
+    prepare.write_text(f"""if (!requireNamespace("nlme",quietly=TRUE)) quit(status=77)
+d <- as.data.frame(nlme::{name})
+{mask}
+write.csv(d,"data.csv",row.names=FALSE)
+""")
     result = subprocess.run([*command, prepare], cwd=tmp_path)
     if result.returncode == 77:
         pytest.skip("Requires nlme")
@@ -5908,15 +5931,16 @@ def test_trajectory_comparison(chat, tmp_path, dataset, winner, monkeypatch):
     data = tmp_path / "data.csv"
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
-    ox = dataset == "Oxboys"
     outcome = "height" if ox else "distance"
     box.fill(
-        f"Compare longitudinal models for {outcome} by age in my CSV. Try random slopes and nonlinear trajectories at irregular visits."
+        f"Compare longitudinal models for {outcome} by age in my CSV. Try splines and random slopes, cross-validate by participant and check for informative dropout."
     )
     box.press("Enter")
     page.get_by_label("Planned analysis table").set_input_files(data)
     page.get_by_label("Time unit", exact=True).fill("standardized" if ox else "years")
     page.get_by_label("Outcome unit", exact=True).fill("cm" if ox else "mm")
+    if dataset == "absent":
+        page.get_by_role("checkbox", name="Everyone was scheduled", exact=False).check()
     page.get_by_role("checkbox", name="I checked the continuous outcome", exact=False).check()
     page.get_by_text("Participant trajectories · local only").click()
     if ox:
@@ -5933,12 +5957,46 @@ def test_trajectory_comparison(chat, tmp_path, dataset, winner, monkeypatch):
     (tmp_path / "aggregate.json").write_text(json.dumps(item))
     f = item["figure"]
     assert f["kind"] == "trajectory" and f["selected"] == winner
-    assert len(f["fits"]) == 4
-    for key in ("effect", "half", "selected", "aic", "beta", "moment", "triples", "compare"):
+    assert len(f["fits"]) == (6 if ox else 4)
+    checked = Trajectory.model_validate(f)
+    folds = checked.check.folds
+    assert len(folds) == 5
+    if dataset == "oxmask":
+        assert sum(v.outside for v in folds) == 1
+        assert checked.check.missing.blocks[0].gaps == 4
+        assert checked.check.missing.blocks[0].terminal == 6
+    if dataset in {"masked", "absent"}:
+        assert checked.omitted == (0 if dataset == "absent" else 8)
+        assert sum(p.terminal for p in checked.check.missing.blocks) == 6
+        page.get_by_text("Could missing visits change the direction?").click()
+        page.get_by_label("Maximum shift in residual SD").fill("3")
+        page.get_by_text("Both patterns", exact=False).filter(
+            has_text="Includes zero"
+        ).last.wait_for()
+        page.get_by_text("Revisit the inference.", exact=False).first.wait_for()
+    for key in (
+        "effect",
+        "half",
+        "selected",
+        "aic",
+        "beta",
+        "moment",
+        "triples",
+        "compare",
+        "validation",
+        "loss",
+        "missing",
+    ):
         invalid = deepcopy(item)
         g = invalid["figure"]
         candidate = g["fits"][0]
-        if key == "moment":
+        if key == "validation":
+            g["check"]["folds"][0]["n"] += 1
+        elif key == "loss":
+            g["check"]["folds"][0]["scores"][0]["loss"] = -1
+        elif key == "missing":
+            g["check"]["missing"]["blocks"][0]["gapWeight"] += 1
+        elif key == "moment":
             candidate[key]["a"] += 1
         elif key == "beta":
             candidate["blocks"][0][key][1] += 1
@@ -5991,10 +6049,28 @@ def test_trajectory_comparison(chat, tmp_path, dataset, winner, monkeypatch):
         if (parts := line.split()) and parts[0] == "Candidate"
     }
     span = f["groups"][0]["last"] - f["groups"][0]["first"]
-    for fit in f["fits"]:
-        blocks = fit["blocks"]
-        change = 2 * (blocks[-1]["beta"][1] - (0 if ox else blocks[0]["beta"][1]))
-        se = 2 * sqrt(sum(b["cov"][1][1] for b in blocks))
+    weights = [
+        list(map(float, line.split()[1:]))
+        for line in reference.splitlines()
+        if line.startswith("ShiftWeights")
+    ]
+    for block, weight in zip(checked.check.missing.blocks, weights, strict=True):
+        assert [block.gapWeight, block.terminalWeight] == pytest.approx(weight, abs=1e-5)
+    scores = {
+        parts[1]: float(parts[2])
+        for line in reference.splitlines()
+        if (parts := line.split()) and parts[0] == "Validation"
+    }
+    count = sum(g.n for g in checked.groups)
+    auto = sqrt(sum(s.loss for v in folds for s in v.scores if s.id == v.selected) / count)
+    assert scores["automatic"] == pytest.approx(auto, abs=2e-5)
+    for fit, candidate in zip(f["fits"], checked.fits, strict=True):
+        losses = [s.loss for v in folds for s in v.scores if s.id == candidate.id]
+        if len(losses) == 5:
+            assert scores[candidate.id] == pytest.approx(sqrt(sum(losses) / count), abs=2e-5)
+        changes = [b.estimate(-1, 1) for b in candidate.blocks]
+        change = changes[-1][0] - (0 if ox else changes[0][0])
+        se = sqrt(sum(v for _, v in changes))
         slope = 2 * sqrt(fit["noise"] * fit["random"]["c"]) / span
         assert rows[fit["id"]] == pytest.approx(
             [fit["aic"], change, se, fit["noise"], slope], rel=2e-4, abs=1e-5
@@ -6021,7 +6097,14 @@ def test_trajectory_comparison(chat, tmp_path, dataset, winner, monkeypatch):
         )
 
     page.route("**/api/chat", guard)
-    box.fill("Which model fit best and why?")
+    box.fill(
+        "Could dropout change the result?"
+        if dataset in {"masked", "absent"}
+        else "Which model fit best and why?"
+    )
     box.press("Enter")
     page.get_by_text("I checked the longitudinal comparison", exact=False).last.wait_for()
     assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")
+    page.get_by_text("Five-fold prediction RMSE", exact=False).last.wait_for()
+    if dataset in {"masked", "absent"}:
+        assert page.get_by_text("Revisit the inference.", exact=False).count() >= 2

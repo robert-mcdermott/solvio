@@ -20,7 +20,17 @@ x <- data.frame(id=factor(${column(p.subject)}),time=as.numeric(${column(p.time)
   arm=factor(arm,levels=sort(unique(arm),method="radix")))
 stopifnot(!anyDuplicated(x[c("id","time")]),!anyNA(x$time),all(is.na(value)==is.na(x$y)))
 `
-  if (p.compare) return setup + trajectoryScript
+  if (p.compare)
+    return (
+      setup +
+      'extended <- ' +
+      (p.investigate ? 'TRUE' : 'FALSE') +
+      '\nshared <- ' +
+      (p.sharedSchedule ? 'TRUE' : 'FALSE') +
+      '\n' +
+      trajectoryScript +
+      (p.investigate ? checksScript : '')
+    )
   return (
     setup +
     `visits <- sort(unique(x$time))
@@ -48,7 +58,10 @@ if(weight>0) cat("Scenario range",target+c(-1,1)*delta*weight,"Tipping shift",ab
 }
 
 const trajectoryScript = String.raw`
+allRows <- x
 x <- x[!is.na(x$y),]
+repeated <- function(x) min(tapply(x$id,x$arm,function(ids) sum(table(ids)>=2)))
+compareFits <- function(x) {
 span <- diff(range(x$time))
 x$u <- 2*(x$time-min(x$time))/span-1
 grouped <- nlevels(x$arm)==2
@@ -57,6 +70,8 @@ hi <- min(tapply(x$u,x$arm,max))
 triples <- tapply(x$id,x$arm,function(id) sum(table(id)>=3))
 distinct <- tapply(x$time,x$arm,function(t) length(unique(t)))
 spec <- c("linear","quadratic","linearSlope","quadraticSlope")
+if(extended) spec <- c(spec,"spline","splineSlope")
+if(repeated(x)<8 || min(distinct)<3) return(NULL)
 models <- list()
 summaryRows <- list()
 for(id in spec) {
@@ -66,7 +81,11 @@ for(id in spec) {
     message(id, " withheld for insufficient visit support")
     next
   }
-  fixed <- if (q) {
+  fixed <- if(startsWith(id,"spline")) {
+    if(min(triples)<8 || min(distinct)<5) next
+    if(grouped) y~splines::ns(u,knots=c(-1/3,1/3),Boundary.knots=c(-1,1))*arm else
+      y~splines::ns(u,knots=c(-1/3,1/3),Boundary.knots=c(-1,1))
+  } else if (q) {
     if (grouped) y~(u+I(u^2))*arm else y~u+I(u^2)
   } else if (grouped) y~u*arm else y~u
   fit <- try(nlme::lme(fixed,random=if(s) ~u|id else ~1|id,data=x,method="ML",
@@ -89,10 +108,18 @@ for(id in spec) {
     aic=AIC(fit),change=change,se=se,noise=fit$sigma^2,
     slopeSD=if(s) sqrt(D[2,2])*2/span else 0)
 }
-if (!length(models)) stop("No supported models")
+if (!length(models)) return(NULL)
 scores <- do.call(rbind,summaryRows)
 eligible <- subset(scores,aic<=min(aic)+2)
 winner <- eligible$model[order(eligible$parameters,eligible$aic)[1]]
+list(models=models,winner=winner,scores=scores,span=span,origin=min(x$time),lo=lo,hi=hi)
+}
+main <- compareFits(x)
+if(is.null(main)) stop("No supported models")
+models <- main$models
+scores <- main$scores
+winner <- main$winner
+span <- main$span
 print(scores,digits=10)
 for(i in seq_len(nrow(scores))) {
   values <- unlist(scores[i,c("aic","change","se","noise","slopeSD")])
@@ -104,5 +131,61 @@ print(summary(models[[winner]]))
 if(endsWith(winner,"Slope")) {
   deviations <- nlme::ranef(models[[winner]])$u*2/span
   cat("Range of participant slope deviations",range(deviations),"\n")
+}
+`
+const checksScript = String.raw`
+# Refit from scratch, holding out all visits for the same IDs together.
+if(repeated(x)>=10) {
+  folds <- integer(nrow(x))
+  for(a in levels(x$arm)) {
+    idx <- which(x$arm==a)
+    ids <- as.character(x$id[idx])
+    folds[idx] <- (match(ids,sort(unique(ids),method="radix"))-1) %% 5
+  }
+  losses <- list()
+  for(k in 0:4) {
+    training <- compareFits(x[folds!=k,])
+    if(is.null(training)) next
+    test <- x[folds==k,]
+    test$u <- 2*(test$time-training$origin)/training$span-1
+    for(id in names(training$models)) {
+      fit <- training$models[[id]]
+      X <- model.matrix(delete.response(terms(formula(fit))),test)
+      error <- test$y-drop(X%*%nlme::fixef(fit))
+      loss <- sum(tapply(error^2,test$id,mean),na.rm=TRUE)
+      losses[[id]] <- c(losses[[id]],loss)
+      if(id==training$winner) losses$automatic <- c(losses$automatic,loss)
+    }
+  }
+  for(id in names(losses)) if(length(losses[[id]])==5)
+    cat("Validation",id,sprintf("%.10g",sqrt(sum(losses[[id]])/length(unique(x$id)))),"\n")
+}
+# Reconstruct shift effects by GLS with the fitted covariance held fixed.
+if(shared) {
+  plan <- merge(unique(x[c("id","arm")]),unique(allRows["time"]),by=NULL)
+  allRows <- merge(plan,allRows,all.x=TRUE)
+}
+fit <- models[[winner]]
+fixed <- delete.response(terms(formula(fit)))
+G <- as.matrix(nlme::getVarCov(fit,type="random.effects"))/fit$sigma^2
+for(a in levels(x$arm)) {
+  observed <- x[x$arm==a,]
+  d <- subset(allRows,arm==a & time>=min(observed$time) & time<=max(observed$time))
+  d$u <- 2*(d$time-main$origin)/main$span-1
+  last <- tapply(observed$time,observed$id,max)[as.character(d$id)]
+  flags <- cbind(gap=is.na(d$y)&d$time<last,terminal=is.na(d$y)&d$time>last)*1
+  design <- function(u) {
+    grid <- data.frame(u=u,arm=factor(a,levels=levels(x$arm)))
+    model.matrix(fixed,grid)[,seq_len(length(nlme::fixef(fit))/nlevels(x$arm)),drop=FALSE]
+  }
+  X <- design(d$u)
+  W <- X
+  for(idx in split(seq_len(nrow(d)),droplevels(d$id))) {
+    Z <- cbind(1,d$u[idx])[,seq_len(nrow(G)),drop=FALSE]
+    W[idx,] <- X[idx,,drop=FALSE]-Z%*%solve(solve(G)+crossprod(Z),crossprod(Z,X[idx,,drop=FALSE]))
+  }
+  delta <- design(main$hi)-design(main$lo)
+  weight <- delta %*% solve(crossprod(W,X),crossprod(W,flags))
+  cat("ShiftWeights",sprintf("%.10g",weight),"\n")
 }
 `

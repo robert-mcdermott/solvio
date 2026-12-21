@@ -187,11 +187,11 @@ export function outcomeFollowup(
 ) {
   if (
     trajectory &&
-    /\b(?:which|why|what|did|how|is|compare|are)\b/i.test(text) &&
-    /\b(?:model\w*|aic|slopes?|quadratic|nonlinear|curvature|trajector\w*|changes?|visits?|dropout)\b/i.test(
+    /\b(?:could|would|does|which|why|what|did|how|is|compare|are)\b/i.test(text) &&
+    /\b(?:model\w*|aic|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|missing|sensitive|sensitivity|slopes?|quadratic|nonlinear|curvature|trajector\w*|changes?|visits?|dropout)\b/i.test(
       text,
     ) &&
-    !/\b(?:refit|rerun|new|paper\w*|pubmed|literature|studies|code|search|plot|define|what is a|fit a)\b/i.test(
+    !/\b(?:refit|rerun|new data|paper\w*|pubmed|literature|studies|code|search|plot|define|what is a|fit a)\b/i.test(
       text,
     )
   )

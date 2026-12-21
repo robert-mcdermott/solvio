@@ -1,13 +1,17 @@
 import { inverse } from './logisticModel.ts'
 
-export type ModelId = 'linear' | 'quadratic' | 'linearSlope' | 'quadraticSlope'
+export type ModelId =
+  'linear' | 'quadratic' | 'linearSlope' | 'quadraticSlope' | 'spline' | 'splineSlope'
 export const models: ModelId[] = ['linear', 'quadratic', 'linearSlope', 'quadraticSlope']
 export const modelName = (id: ModelId) =>
-  (id.startsWith('quadratic') ? 'Quadratic' : 'Linear') +
-  (id.endsWith('Slope') ? ' · random intercept and slope' : ' · random intercept')
+  (id.startsWith('spline')
+    ? 'Natural cubic spline'
+    : id.startsWith('quadratic')
+      ? 'Quadratic'
+      : 'Linear') + (id.endsWith('Slope') ? ' · random intercept and slope' : ' · random intercept')
 type Matrix = number[][]
 type Random = { a: number; b: number; c: number }
-type Track = { arm: number; raw: number[][]; gram: Matrix }
+export type Track = { arm: number; raw: number[][]; gram: Matrix }
 export type Candidate = {
   id: ModelId
   noise: number
@@ -26,9 +30,10 @@ export const reasons = {
 const zero = (n: number) => Array.from({ length: n }, () => Array<number>(n).fill(0))
 const dot = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0)
 export function track(arm: number, raw: number[][]): Track {
-  const gram = zero(4)
+  const size = raw[0].length
+  const gram = zero(size)
   for (const row of raw)
-    for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) gram[j][k] += row[j] * row[k]
+    for (let j = 0; j < size; j++) for (let k = 0; k < size; k++) gram[j][k] += row[j] * row[k]
   return { arm, raw, gram }
 }
 
@@ -44,20 +49,20 @@ function update(m: Matrix, { a, b, c }: Random) {
 }
 function accumulate(block: Matrix, m: Matrix, D: Random) {
   const { aa, ab, bb, log } = update(m, D)
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < block.length; i++) {
     const l = aa * m[0][i] + ab * m[1][i],
       r = ab * m[0][i] + bb * m[1][i]
-    for (let j = 0; j < 4; j++) block[i][j] += m[i][j] - l * m[0][j] - r * m[1][j]
+    for (let j = 0; j < block.length; j++) block[i][j] += m[i][j] - l * m[0][j] - r * m[1][j]
   }
   return log
 }
 
 // Independent sequential whitening at the proposed solution. No matrix
 // inversion lemma or participant cross-products in this calculation.
-function innovations(block: Matrix, raw: number[][], { a, b, c }: Random) {
+export function innovations(block: Matrix, raw: number[][], { a, b, c }: Random) {
   let determinant = 0
-  const level = [0, 0, 0, 0],
-    slope = [0, 0, 0, 0]
+  const level = Array<number>(block.length).fill(0),
+    slope = level.slice()
   for (const row of raw) {
     const x = row[1],
       l = a + b * x,
@@ -65,10 +70,10 @@ function innovations(block: Matrix, raw: number[][], { a, b, c }: Random) {
       v = 1 + l + x * r
     determinant += Math.log(v)
     const e = row.map((y, i) => y - level[i] - x * slope[i])
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < block.length; i++) {
       level[i] += (l * e[i]) / v
       slope[i] += (r * e[i]) / v
-      for (let j = 0; j < 4; j++) block[i][j] += (e[i] * e[j]) / v
+      for (let j = 0; j < block.length; j++) block[i][j] += (e[i] * e[j]) / v
     }
     a -= (l * l) / v
     b -= (l * r) / v
@@ -88,8 +93,9 @@ function profile(
   const a = Math.exp(2 * theta[0]),
     c = theta.length === 3 ? Math.exp(2 * theta[1]) : 0
   const random = { a, b: c ? Math.sqrt(a * c) * Math.tanh(theta[2]) : 0, c }
-  const d = id.startsWith('quadratic') ? 3 : 2
-  const grams = Array.from({ length: groups }, () => zero(4))
+  const d = id.startsWith('spline') ? 4 : id.startsWith('quadratic') ? 3 : 2
+  const y = Math.max(d, 3)
+  const grams = Array.from({ length: groups }, () => zero(y + 1))
   let logdet = 0,
     rss = 0
   for (const t of data)
@@ -98,9 +104,9 @@ function profile(
       : accumulate(grams[t.arm], t.gram, random)
   const blocks = grams.map((g) => {
     const cov = inverse(g.slice(0, d).map((row) => row.slice(0, d)))
-    const beta = cov.map((row) => dot(row, g[3]))
-    rss += g[3][3] - dot(beta, g[3])
-    const keys = d === 3 ? [0, 1, 2, 3] : [0, 1, 3]
+    const beta = cov.map((row) => dot(row, g[y]))
+    rss += g[y][y] - dot(beta, g[y])
+    const keys = [...beta.keys(), y]
     return { gram: keys.map((i) => keys.map((j) => g[i][j])), beta, cov }
   })
   const noise = rss / n
@@ -157,13 +163,43 @@ function minimize(fn: (t: number[]) => number, start: number[]) {
     }
   }
 }
-export function fitCandidates(data: Track[], groups: number, quadratic: boolean, slopes: boolean) {
-  const n = data.reduce((v, t) => v + t.raw.length, 0)
+// Natural cubic regression spline with two fixed interior knots. The truncated
+// power differences cancel the quadratic and cubic terms beyond the boundary.
+export function basis(d: number, x: number, rate = false): number[] {
+  const start = rate ? [0, 1] : [1, x]
+  if (d === 2) return start
+  if (d === 3) return [...start, rate ? 2 * x : x * x]
+  if (x > 1) {
+    if (rate) return basis(4, 1, true)
+    const slope = basis(4, 1, true)
+    return basis(4, 1).map((v, i) => v + (x - 1) * slope[i])
+  }
+  const hinge = (k: number) => ((rate ? 3 : 1) * Math.max(0, x - k) ** (rate ? 2 : 3)) / (1 - k)
+  return [...start, hinge(-1) - hinge(1 / 3), hinge(-1 / 3) - hinge(1 / 3)]
+}
+function splineTrack(t: Track) {
+  return track(
+    t.arm,
+    t.raw.map((row) => [...basis(4, row[1]), row[3]]),
+  )
+}
+export const expanded: ModelId[] = [...models, 'spline', 'splineSlope']
+export function fitCandidates(
+  original: Track[],
+  groups: number,
+  quadratic: boolean,
+  slopes: boolean,
+  splines?: boolean,
+) {
+  const n = original.reduce((v, t) => v + t.raw.length, 0)
   const fits: Candidate[] = [],
     skipped: Rejection[] = []
-  for (const id of models) {
+  const curved = splines ? original.map(splineTrack) : []
+  for (const id of splines === undefined ? models : expanded) {
+    const spline = id.startsWith('spline')
+    const data = spline ? curved : original
     const slope = id.endsWith('Slope')
-    if ((!quadratic && id.startsWith('quadratic')) || (!slopes && slope)) {
+    if ((spline && !splines) || (!quadratic && id.startsWith('quadratic')) || (!slopes && slope)) {
       skipped.push({ id, reason: 'support' })
       continue
     }
@@ -225,15 +261,16 @@ export function parameters(fit: Candidate) {
 
 export function subjectFit(t: Track, fit: Candidate) {
   const beta = fit.blocks[t.arm].beta
-  const m = t.gram
-  const l = m[0][3] - dot(beta, m[0]),
-    r = m[1][3] - dot(beta, m[1])
+  const m = beta.length === 4 && t.gram.length === 4 ? splineTrack(t).gram : t.gram
+  const y = m.length - 1
+  const l = m[0][y] - dot(beta, m[0]),
+    r = m[1][y] - dot(beta, m[1])
   const { aa, ab, bb } = update(m, fit.random)
   return { base: aa * l + ab * r, slope: ab * l + bb * r }
 }
 export function meanAt(fit: Candidate, arm: number, x: number) {
   const { beta, cov } = fit.blocks[arm]
-  const row = [1, x, x * x].slice(0, beta.length)
+  const row = basis(beta.length, x)
   const half =
     1.959963984540054 *
     Math.sqrt(
@@ -246,7 +283,8 @@ export function meanAt(fit: Candidate, arm: number, x: number) {
 }
 export function changeOver(fit: Candidate, arm: number, lo: number, hi: number) {
   const { beta, cov } = fit.blocks[arm]
-  const row = [0, hi - lo, hi * hi - lo * lo].slice(0, beta.length)
+  const start = basis(beta.length, lo)
+  const row = basis(beta.length, hi).map((v, i) => v - start[i])
   return {
     value: dot(beta, row),
     variance: dot(

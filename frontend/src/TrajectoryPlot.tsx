@@ -1,3 +1,4 @@
+import { scenarios, cvSummary } from './trajectoryChecks'
 import { useState } from 'react'
 import { fmt, selectedFit, trajectoryPoint, type Trajectory, type compare } from './trajectory'
 import { modelName, parameters, meanAt, reasons, type Candidate } from './trajectoryFit'
@@ -20,6 +21,9 @@ export function TrajectoryPlot({
   const [alternative, setAlternative] = useState('')
   const winner = selectedFit(f)
   const fit = f.fits.find((v) => v.id === alternative) ?? winner
+  const [shift, setShift] = useState(1)
+  const ranges = f.check ? scenarios(f.check, winner) : []
+  const cv = f.check && cvSummary(f.check.folds)
   const best = Math.min(...f.fits.map((v) => v.aic))
   const first = Math.min(...f.groups.map((g) => g.first)),
     last = Math.max(...f.groups.map((g) => g.last))
@@ -83,6 +87,33 @@ export function TrajectoryPlot({
           Preview only. Saved estimates, selections and exports still use {modelName(winner.id)}.
         </p>
       )}
+      {select && fit === winner && ranges.length > 0 && (
+        <details>
+          <summary>Could missing visits change the direction?</summary>
+          <label>
+            Maximum shift per group and pattern · {shift.toFixed(1)} residual SD (
+            {fmt(shift * Math.sqrt(winner.noise))} outcome units)
+            <input
+              aria-label="Maximum shift in residual SD"
+              type="range"
+              min={0}
+              max={3}
+              step={0.1}
+              value={shift}
+              onChange={(e) => setShift(+e.target.value)}
+            />
+          </label>
+          <div aria-live="polite">
+            {ranges.map(({ name, width }) => (
+              <p key={name}>
+                {name} · {fmt(f.effect - shift * width)} to {fmt(f.effect + shift * width)} ·{' '}
+                {Math.abs(f.effect) <= shift * width ? 'Includes zero' : 'Direction holds'}
+              </p>
+            ))}
+          </div>
+          <p>These ranges apply to the estimated change. The report keeps the one SD comparison.</p>
+        </details>
+      )}
       {!individual && (
         <div style={{ overflowX: 'auto' }}>
           <table>
@@ -93,6 +124,7 @@ export function TrajectoryPlot({
                 <th scope="col">Parameters</th>
                 <th scope="col">AIC</th>
                 <th scope="col">Δ AIC</th>
+                {cv && <th scope="col">Held-out RMSE</th>}
               </tr>
             </thead>
             <tbody>
@@ -108,12 +140,15 @@ export function TrajectoryPlot({
                     <td>{parameters(v)}</td>
                     <td>{v.aic.toFixed(2)}</td>
                     <td>{(v.aic - best).toFixed(2)}</td>
+                    {cv && (
+                      <td>{cv.scores.has(v.id) ? fmt(cv.scores.get(v.id)!) : 'Unavailable'}</td>
+                    )}
                   </tr>
                 ))}
               {f.skipped.map((v) => (
                 <tr key={v.id}>
                   <th scope="row">{modelName(v.id)}</th>
-                  <td colSpan={3}>{reasons[v.reason]}</td>
+                  <td colSpan={cv ? 4 : 3}>{reasons[v.reason]}</td>
                 </tr>
               ))}
             </tbody>

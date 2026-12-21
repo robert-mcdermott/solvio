@@ -1,5 +1,6 @@
 import {
   track,
+  basis,
   fitCandidates,
   subjectFit,
   meanAt,
@@ -9,6 +10,7 @@ import {
   reasons,
   type Candidate,
 } from './trajectoryFit.ts'
+import { checkNotes, missingVisits, validateParticipants } from './trajectoryChecks.ts'
 import { isSample, snapshot } from './resultSummary.ts'
 import type { Dataset } from './dataset.ts'
 import type { MixedPlan, Person } from './mixed.ts'
@@ -73,6 +75,7 @@ export function compare(table: Dataset, p: MixedPlan, people: Map<string, Person
     groups.length,
     groups.every((g) => g.distinct >= 4 && g.triples >= 5),
     groups.every((g) => g.triples >= 8),
+    p.investigate ? groups.every((g) => g.distinct >= 5 && g.triples >= 8) : undefined,
   )
   const fit = comparison.fits.find((f) => f.id === comparison.selected)!
   const individuals = data.map((t, i) => ({
@@ -90,7 +93,17 @@ export function compare(table: Dataset, p: MixedPlan, people: Map<string, Person
     table.columns[p.outcome] + (p.outcomeUnit?.trim() ? ' (' + p.outcomeUnit.trim() + ')' : '')
   if (time.length > 64 || outcome.length > 64)
     throw Error('Shorten time or outcome labels including units to 64 characters.')
+  const local = rows.map((r, i) => ({ id: ids[i], arm: data[i].arm, values: r.values }))
+  const check = p.investigate
+    ? {
+        folds: validateParticipants(local, groups),
+        missing: missingVisits(local, people, groups, fit, !!p.sharedSchedule, scaled),
+      }
+    : undefined
+  const rate = (b: number[], t: number) =>
+    fmt((2 * basis(b.length, scaled(t), true).reduce((s, v, i) => s + v * b[i], 0)) / (end - start))
   const figure = {
+    ...(check ? { check } : {}),
     kind: 'trajectory' as const,
     groups,
     ...comparison,
@@ -134,22 +147,17 @@ export function compare(table: Dataset, p: MixedPlan, people: Map<string, Person
         ' distinct times. Estimated change ' +
         fmt(changes[i].value) +
         '. ' +
-        (fit.blocks[i].beta.length === 3
+        (fit.blocks[i].beta.length >= 3
           ? 'Fitted rate of change goes from ' +
-            fmt(
-              (2 * (fit.blocks[i].beta[1] + 2 * scaled(lo) * fit.blocks[i].beta[2])) /
-                (end - start),
-            ) +
+            rate(fit.blocks[i].beta, lo) +
             ' to ' +
-            fmt(
-              (2 * (fit.blocks[i].beta[1] + 2 * scaled(hi) * fit.blocks[i].beta[2])) /
-                (end - start),
-            ) +
+            rate(fit.blocks[i].beta, hi) +
             ' per time unit over the comparison range.'
           : 'Fitted rate of change ' +
             fmt((2 * fit.blocks[i].beta[1]) / (end - start)) +
             ' per time unit.'),
     ),
+    ...(check ? checkNotes(check, fit, effect, half) : []),
     'Diagnostics',
     'Residual SD ' +
       fmt(Math.sqrt(fit.noise)) +
@@ -175,6 +183,11 @@ export function compare(table: Dataset, p: MixedPlan, people: Map<string, Person
     ),
     ...comparison.skipped.map((s) => modelName(s.id) + ' withheld. ' + reasons[s.reason] + '.'),
     'Methods',
+    ...(check
+      ? [
+          'Natural cubic splines use interior knots at one and two thirds of the training time span. Five folds are assigned cyclically by sorted participant ID within group. Scaling, fitting and selection repeat inside each training set.',
+        ]
+      : []),
     'Gaussian maximum likelihood on identical rows, with group-specific time trends and shared variance components. Among fits within 2 AIC units of the minimum, prefer fewer parameters, then lower AIC.' +
       (comparison.fits.length === 1 ? ' Only one eligible model. No ranking possible.' : ''),
     'Times use recorded values. ' +

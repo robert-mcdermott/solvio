@@ -7,8 +7,8 @@ from pydantic import Field, model_validator
 
 from .mixed import Real, Size, Summary
 
-Model = Literal["linear", "quadratic", "linearSlope", "quadraticSlope"]
-Row = Annotated[list[Real], Field(min_length=2, max_length=4)]
+Model = Literal["linear", "quadratic", "linearSlope", "quadraticSlope", "spline", "splineSlope"]
+Row = Annotated[list[Real], Field(min_length=2, max_length=5)]
 Name = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
 
 
@@ -39,10 +39,42 @@ def dot(x, y):
     return fsum(a * b for a, b in zip(x, y, strict=True))
 
 
+def dimension(name):
+    return 4 if name.startswith("spline") else 3 if name.startswith("quadratic") else 2
+
+
+def basis(d, x, rate=False):
+    if d < 4:
+        return ([0, 1, 2 * x] if rate else [1, x, x * x])[:d]
+
+    def hinge(k):
+        return (3 if rate else 1) * max(x - k, 0) ** (2 if rate else 3) / (1 - k)
+
+    return ([0, 1] if rate else [1, x]) + [hinge(k) - hinge(1 / 3) for k in (-1, -1 / 3)]
+
+
+def solve(m, b):
+    # Symmetric elimination with positive pivots, independent of browser Cholesky.
+    n = len(b)
+    rows = [m[i][:n] + [b[i]] for i in range(n)]
+    for i, row in enumerate(rows):
+        if row[i] <= 0:
+            raise ValueError("Singular trajectory design.")
+        pivot = row[i]
+        for k in range(i, n + 1):
+            row[k] /= pivot
+        for j, other in enumerate(rows):
+            if j != i:
+                scale = other[i]
+                for k in range(i, n + 1):
+                    other[k] -= scale * row[k]
+    return [row[-1] for row in rows]
+
+
 class Equation(Summary):
-    gram: list[Row] = Field(min_length=3, max_length=4)
+    gram: list[Row] = Field(min_length=3, max_length=5)
     beta: Row
-    cov: list[Row] = Field(min_length=2, max_length=3)
+    cov: list[Row] = Field(min_length=2, max_length=4)
 
     def check(self, d, noise):
         m = self.gram
@@ -62,14 +94,7 @@ class Equation(Summary):
                     not isclose(v, matrix[j][i], abs_tol=1e-9) for j, v in enumerate(row)
                 ):
                     raise ValueError("Invalid information or covariance.")
-        if m[0][0] * m[1][1] <= m[0][1] ** 2:
-            raise ValueError("Singular time effect.")
-        if d == 3:
-            a, b, c = m[0][:3]
-            e, f = m[1][1:3]
-            h = m[2][2]
-            if a * (e * h - f * f) - b * (b * h - f * c) + c * (b * f - e * c) <= 0:
-                raise ValueError("Singular curvature.")
+        solve(m, [0.0] * d)
         for i, row in enumerate(m[:d]):
             if not isclose(dot(row[:d], self.beta), row[d], rel_tol=1e-7, abs_tol=1e-8):
                 raise ValueError("Inconsistent trajectory coefficients.")
@@ -79,8 +104,9 @@ class Equation(Summary):
         return m[d][d] - dot(m[d][:d], self.beta)
 
     def estimate(self, x, z=None):
-        row = [1, x, x * x] if z is None else [0, z - x, z * z - x * x]
-        row = row[: len(self.beta)]
+        row = basis(len(self.beta), x)
+        if z is not None:
+            row = [v - u for u, v in zip(row, basis(len(self.beta), z), strict=True)]
         return dot(row, self.beta), dot(row, [dot(row, c) for c in self.cov])
 
 
@@ -101,13 +127,11 @@ class Candidate(Summary):
 
     @property
     def parameters(self):
-        return len(self.blocks) * (3 if self.id.startswith("quadratic") else 2) + (
-            4 if self.id.endswith("Slope") else 2
-        )
+        return len(self.blocks) * dimension(self.id) + (4 if self.id.endswith("Slope") else 2)
 
     def check(self, n):
         slope = self.id.endswith("Slope")
-        d = 3 if self.id.startswith("quadratic") else 2
+        d = dimension(self.id)
         a, b, c = self.random.a, self.random.b, self.random.c
         if not (
             0 < a < 1e7
@@ -150,6 +174,109 @@ class Skipped(Summary):
     reason: Literal["boundary", "support", "unstable"]
 
 
+class Score(Summary):
+    id: Model
+    aic: Real
+    loss: Annotated[Real, Field(ge=0)]
+
+
+class Fold(Summary):
+    n: Size
+    observations: Size
+    outside: Size
+    selected: Model | None
+    scores: list[Score] = Field(max_length=6)
+
+
+class Pattern(Summary):
+    gaps: Size
+    terminal: Size
+    early: Size
+    excluded: Size
+    gram: list[Annotated[list[Real], Field(min_length=4, max_length=6)]] = Field(
+        min_length=4, max_length=6
+    )
+    gapWeight: Real
+    terminalWeight: Real
+
+
+class Missing(Summary):
+    shared: bool = Field(strict=True)
+    blocks: list[Pattern] = Field(min_length=1, max_length=2)
+
+
+class Checks(Summary):
+    folds: list[Fold] = Field(max_length=5)
+    missing: Missing
+
+    def verify(self, f, winner):
+        n = sum(g.n for g in f.groups)
+        if len(self.folds) != (5 if min(g.repeated for g in f.groups) >= 10 else 0):
+            raise ValueError("Wrong fold count.")
+        if self.folds and sum(v.observations for v in self.folds) != sum(
+            g.observations for g in f.groups
+        ):
+            raise ValueError("Incomplete validation coverage.")
+        for i, v in enumerate(self.folds):
+            if (
+                v.n != sum((g.n + 4 - i) // 5 for g in f.groups)
+                or v.n > v.observations
+                or v.outside > v.observations
+                or len({s.id for s in v.scores}) != len(v.scores)
+                or bool(v.selected) != bool(v.scores)
+            ):
+                raise ValueError("Invalid participant validation.")
+            if v.scores:
+                best = min(s.aic for s in v.scores)
+                fit = min(
+                    (s for s in v.scores if s.aic <= best + 2),
+                    key=lambda s: (
+                        dimension(s.id) * len(f.groups) + (4 if s.id.endswith("Slope") else 2),
+                        s.aic,
+                    ),
+                )
+                if fit.id != v.selected:
+                    raise ValueError("Inconsistent training selection.")
+        total = sum(p.gaps + p.terminal + p.excluded for p in self.missing.blocks)
+        count = total + sum(g.observations for g in f.groups)
+        if (
+            total < f.omitted
+            or count > 10000
+            or (self.missing.shared and count % n)
+            or (not self.missing.shared and total != f.omitted)
+        ):
+            raise ValueError("Inconsistent missing visit totals.")
+        d = dimension(winner.id)
+        contrast = [v - u for u, v in zip(*(basis(d, f.scale(t)) for t in f.interval), strict=True)]
+        for g, p in zip(f.groups, self.missing.blocks, strict=True):
+            m = p.gram
+            if (
+                len(m) != d + 2
+                or any(len(row) != d + 2 for row in m)
+                or p.early > min(g.n, p.terminal)
+                or bool(p.early) != bool(p.terminal)
+                or (
+                    self.missing.shared
+                    and (p.gaps + p.terminal + p.excluded + g.observations) * n != count * g.n
+                )
+                or any(
+                    not isclose(x, m[j][i], abs_tol=1e-8)
+                    for i, row in enumerate(m)
+                    for j, x in enumerate(row)
+                )
+            ):
+                raise ValueError("Inconsistent visit design.")
+            for j, (amount, weight) in enumerate(
+                [(p.gaps, p.gapWeight), (p.terminal, p.terminalWeight)], d
+            ):
+                if (
+                    not 0 <= m[j][j] <= amount + 1e-7
+                    or bool(amount) != bool(m[j][j])
+                    or not isclose(dot(contrast, solve(m, m[j][:d])), weight, abs_tol=1e-7)
+                ):
+                    raise ValueError("Incorrect visit shift sensitivity.")
+
+
 class Trajectory(Summary):
     kind: Literal["trajectory"]
     time: Name
@@ -157,8 +284,9 @@ class Trajectory(Summary):
     center: Real
     omitted: Size
     groups: list[Group] = Field(min_length=1, max_length=2)
-    fits: list[Candidate] = Field(min_length=1, max_length=4)
-    skipped: list[Skipped] = Field(max_length=3)
+    fits: list[Candidate] = Field(min_length=1, max_length=6)
+    skipped: list[Skipped] = Field(max_length=5)
+    check: Checks | None = None
     selected: Model
     effect: Real
     half: Annotated[Real, Field(gt=0)]
@@ -184,11 +312,16 @@ class Trajectory(Summary):
         ):
             raise ValueError("Incompatible group ranges or counts.")
         all_models = self.fits + self.skipped
-        if len(all_models) != 4 or len({m.id for m in all_models}) != 4:
+        if (
+            len(all_models) != (6 if self.check else 4)
+            or len({m.id for m in all_models}) != len(all_models)
+            or (not self.check and any(dimension(m.id) == 4 for m in all_models))
+        ):
             raise ValueError("Incomplete set of trajectory comparisons.")
         for m in all_models:
             unsupported = any(
-                (m.id.endswith("Slope") and g.triples < 8)
+                (dimension(m.id) == 4 and (g.distinct < 5 or g.triples < 8))
+                or (m.id.endswith("Slope") and g.triples < 8)
                 or (m.id.startswith("quadratic") and (g.triples < 5 or g.distinct < 4))
                 for g in self.groups
             )
@@ -213,6 +346,8 @@ class Trajectory(Summary):
             or not isclose(half, self.half, rel_tol=1e-7)
         ):
             raise ValueError("Incorrect selection or common-range contrast.")
+        if self.check:
+            self.check.verify(self, winner)
         return self
 
     @property

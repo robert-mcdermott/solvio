@@ -211,6 +211,8 @@ class Attachment(BaseModel):
                 or f.kind != "trajectory"
                 or not mixed_plan
                 or not mixed_plan.compare
+                or bool(f.check) != bool(mixed_plan.investigate)
+                or (f.check and f.check.missing.shared != bool(mixed_plan.sharedSchedule))
                 or not self.chart
                 or len(f.groups) != (1 if mixed_plan.group == -1 else 2)
                 or any(

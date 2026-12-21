@@ -1,3 +1,5 @@
+import { partitions, validateParticipants, cvSummary, scenarios } from '../src/trajectoryChecks.ts'
+import { basis } from '../src/trajectoryFit.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mixedGoal, mixedPlan, runMixed } from '../src/mixed.ts'
@@ -43,14 +45,14 @@ test('irregular times, quadratic trajectories and shrunken slopes stay reproduci
   assert.equal(figure.selected, 'quadraticSlope')
   assert.equal(figure.groups[0].distinct, 181)
   assert.equal(figure.omitted, 11)
-  assert.equal(figure.fits.length, 4)
+  assert.equal(figure.fits.length, 6)
   assert.match(trajectoryPoint(figure, 10).label, /5\.403/)
   const span = figure.groups[0].last
   assert.ok(individuals.every((v, i) => Math.abs((2 * v.slope) / span - Math.sin(i * 2)) < 0.2))
   const settings = { kind: 'mixed', plan }
   const run = await makeRecord({ settings, report, input: data.sha256 })
   const saved = { ...snapshot, figure, run }
-  assert.doesNotMatch(JSON.stringify(saved), /private-|individuals|terminal/)
+  assert.doesNotMatch(JSON.stringify(saved), /private-|individuals|assignedIds/)
   const { rebuilt } = await replayCalculation(data, saved)
   assert.deepEqual(rebuilt.figure, figure)
   figure.effect += 1
@@ -83,7 +85,7 @@ test('withhold unsupported patterns and reject duplicates, missing histories and
   data.rows = data.rows.filter((_, i) => i % 6 < 2)
   const f = runMixed(data, plan).figure
   assert.equal(f.selected, 'linear')
-  assert.equal(f.skipped.filter((s) => s.reason === 'support').length, 3)
+  assert.equal(f.skipped.filter((s) => s.reason === 'support').length, 5)
   assert.throws(() => runMixed(data, { ...plan, delta: 2 }), /common visit/)
   data.rows.push(data.rows[0])
   assert.throws(() => runMixed(data, plan), /Duplicate/)
@@ -99,8 +101,87 @@ test('route model comparisons, revisions, saved explanations and literature sepa
   assert.ok(!outcomeFollowup('Search papers on model comparisons', false, false, true))
   const revision = proposeRevision('Try random slopes', {
     kind: 'mixed',
-    plan: { ...mixedPlan(data, prompt), compare: undefined, delta: 5 },
+    plan: { ...mixedPlan(data, prompt), compare: undefined, investigate: undefined, delta: 5 },
   })
   assert.equal(revision.settings.plan.compare, true)
   assert.equal(revision.settings.plan.delta, null)
+})
+
+test('natural spline is continuous across knots with linear tails and analytic rates', () => {
+  for (const t of [-1.5, -1, -1 / 3, 0, 1 / 3, 1, 1.5]) {
+    const h = 1e-5
+    const left = basis(4, t - h),
+      right = basis(4, t + h)
+    basis(4, t, true).forEach((v, i) =>
+      assert.ok(Math.abs((right[i] - left[i]) / (2 * h) - v) < 1e-8),
+    )
+  }
+  assert.deepEqual(basis(4, 1, true), basis(4, 2, true))
+})
+test('validation refits training scales, curve and selection without seeing withheld participants', () => {
+  const data = study()
+  const rows = Array.from({ length: 32 }, (_, i) => ({
+    id: 'private-' + i,
+    arm: 0,
+    values: data.rows
+      .slice(i * 6, i * 6 + 6)
+      .filter((r) => r[2] !== 'NA')
+      .map((r) => [+r[1], +r[2]]),
+  }))
+  const groups = [{ repeated: 32 }]
+  const assignment = partitions(rows, 1)
+  assert.deepEqual(assignment, partitions([...rows].reverse(), 1).reverse())
+  const original = validateParticipants(rows, groups)
+  assert.equal(
+    original.reduce((s, f) => s + f.n, 0),
+    32,
+  )
+  assert.ok(cvSummary(original).rmse > 0)
+  rows[0].values.push([15, 2000])
+  const refit = validateParticipants(rows, groups)
+  const k = assignment[0]
+  assert.deepEqual(
+    original[k].scores.map((v) => v.aic),
+    refit[k].scores.map((v) => v.aic),
+  )
+  assert.notEqual(original[k].scores[0].loss, refit[k].scores[0].loss)
+  assert.equal(original[k].outside + 1, refit[k].outside)
+  assert.equal(cvSummary([...original.slice(0, 4), { selected: null, scores: [] }]).rmse, null)
+})
+test('only a confirmed common schedule fills absent rows and legacy records replay without checks', () => {
+  const data = study()
+  const plan = mixedPlan(data, prompt)
+  const legacy = runMixed(data, { ...plan, investigate: undefined }).figure
+  assert.equal(legacy.check, undefined)
+  assert.equal(legacy.fits.length, 4)
+  for (const [i, row] of data.rows.entries()) row[1] = String(i % 6)
+  data.rows = data.rows.filter((_, i) => i % 12 !== 5)
+  const explicit = runMixed(data, plan).figure
+  const shared = runMixed(data, { ...plan, sharedSchedule: true }).figure
+  assert.equal(explicit.check.missing.blocks[0].terminal, 0)
+  assert.equal(shared.check.missing.blocks[0].terminal, 16)
+  assert.equal(shared.check.missing.blocks[0].gaps, 11)
+  assert.equal(shared.effect, explicit.effect)
+  assert.deepEqual(shared.check.folds, explicit.check.folds)
+  assert.equal(scenarios(shared.check, shared.fits[0]).length, 3)
+})
+test('terminal loss can reverse the direction of a small change', () => {
+  const data = study()
+  for (const [i, row] of data.rows.entries()) {
+    const person = Math.floor(i / 6),
+      k = i % 6
+    row[1] = String(k)
+    row[2] =
+      k === 5 && person % 2 === 0
+        ? 'NA'
+        : String(10 + Math.cos(person) * 4 + Math.sin(person * 4 + k * 2))
+  }
+  const plan = mixedPlan(
+    data,
+    'Compare spline trajectories and test prediction on held-out participants',
+  )
+  const result = runMixed(data, plan)
+  assert.equal(result.figure.check.missing.blocks[0].early, 16)
+  assert.match(result.snapshot.text, /direction is sensitive at one SD/)
+  assert.match(result.snapshot.text, /original 95% interval already includes zero/)
 })

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from .chat_figures import FIGURE, chi_probability
 from .interval_review import label, number
+from .trajectory import basis, dot
 
 KINDS = {"trajectory", "mixed", "survival", "followup", "cohort", "coverage"}
 UNIT = r"(hours?|days?|weeks?|months?|years?)"
@@ -303,7 +304,13 @@ def mixed(f, focus):
 
 def trajectory(f, focus):
     def name(model):
-        return ("Quadratic" if model.startswith("quadratic") else "Linear") + (
+        return (
+            "Natural cubic spline"
+            if model.startswith("spline")
+            else "Quadratic"
+            if model.startswith("quadratic")
+            else "Linear"
+        ) + (
             " with participant intercepts and slopes"
             if model.endswith("Slope")
             else " with participant intercepts"
@@ -332,15 +339,92 @@ def trajectory(f, focus):
     span = max(g.last for g in f.groups) - min(g.first for g in f.groups)
     for g, b in zip(f.groups, fit.blocks, strict=True):
         rate = 2 * b.beta[1] / span
-        if len(b.beta) == 3:
-            change = 4 * b.beta[2] / span
+        if len(b.beta) >= 3:
+            start, end = (
+                2 * dot(basis(len(b.beta), f.scale(t), True), b.beta) / span for t in (lo, hi)
+            )
             summary.append(
-                f"For {label(g.name)}, the fitted mean rate of change goes from {rate + change * f.scale(lo):.5g} to {rate + change * f.scale(hi):.5g} per time unit over the comparison range."
+                f"For {label(g.name)}, the fitted mean rate of change goes from {start:.5g} to {end:.5g} per time unit over the comparison range."
             )
         else:
             summary.append(
                 f"For {label(g.name)}, the fitted mean rate of change is {rate:.5g} per time unit."
             )
+    if f.check:
+        folds = f.check.folds
+        if folds and all(v.selected for v in folds):
+            n = sum(v.n for v in folds)
+            error = sqrt(fsum(s.loss for v in folds for s in v.scores if s.id == v.selected) / n)
+            summary.append(
+                f"Five-fold prediction RMSE was {error:.6g} on {n} held-out participants. Model selection repeated in training. Each participant had equal weight. {sum(v.selected == fit.id for v in folds)} of 5 folds selected the full-data model. {sum(v.outside for v in folds)} measurements fell outside the training range for their group."
+            )
+            scores = {}
+            for m in f.fits:
+                losses = [s.loss for v in folds for s in v.scores if s.id == m.id]
+                if len(losses) == 5:
+                    scores[m.id] = sqrt(fsum(losses) / n)
+            if fit.id in scores:
+                lowest = min(scores, key=scores.get)
+                summary.append(
+                    f"The full-data choice scored {scores[fit.id]:.6g} RMSE. The lowest complete candidate RMSE was {scores[lowest]:.6g} for {name(lowest)}. Small differences can reflect sampling variation."
+                )
+            else:
+                summary.append("The full-data choice could not be scored in every fold.")
+        else:
+            summary.append(
+                "Prediction error is unavailable because of insufficient repeat visits or an unstable training fold."
+            )
+        blocks = f.check.missing.blocks
+        gaps = sum(v.gaps for v in blocks)
+        terminal = sum(v.terminal for v in blocks)
+        summary.append(
+            (
+                "Using the confirmed shared schedule. "
+                if f.check.missing.shared
+                else "Only explicit missing outcomes counted. "
+            )
+            + f"{gaps} earlier gaps and {terminal} terminal gaps in {sum(v.early for v in blocks)} participants with terminal gaps. {sum(v.excluded for v in blocks)} missing visits outside group ranges were excluded."
+        )
+        widths = {}
+        if gaps:
+            widths["Earlier visits"] = sqrt(fit.noise) * fsum(abs(v.gapWeight) for v in blocks)
+        if terminal:
+            widths["Possible dropout"] = sqrt(fit.noise) * fsum(
+                abs(v.terminalWeight) for v in blocks
+            )
+        if len(widths) == 2:
+            widths["Both patterns"] = fsum(widths.values())
+        for pattern, width in widths.items():
+            tipping = abs(f.effect) / width if width > 1e-12 else None
+            summary.append(
+                f"{pattern} · change range {f.effect - width:.6g} to {f.effect + width:.6g} at ±1 residual SD. "
+                + (
+                    "No material shift."
+                    if tipping is None
+                    else f"Reaching zero requires a shift of {tipping:.5g} residual SD. "
+                    + (
+                        "Direction is sensitive at one SD."
+                        if tipping <= 1
+                        else "Direction can change at two SD."
+                        if tipping <= 2
+                        else "Direction holds even at two SD."
+                    )
+                )
+            )
+        if widths:
+            margin = abs(f.effect) - f.half
+            summary.append(
+                "The original 95% interval already includes zero."
+                if margin <= 0
+                else "Revisit the inference. The one SD shift can exceed the original interval’s distance from zero. Refit under plausible missingness assumptions before claiming a difference."
+                if max(widths.values()) >= margin
+                else "The one SD shift is smaller than the original interval’s distance from zero. This check does not recalculate uncertainty."
+            )
+        summary.append(
+            "These scenarios shift conditional means independently by group and pattern at fixed covariance. They test direction only and cannot establish informative dropout."
+            if widths
+            else "No eligible missing visits to stress-test. Informative dropout cannot be ruled out."
+        )
     if fit.random.c:
         summary.append(
             f"The estimated participant slope SD was {2 * sqrt(fit.random.c * fit.noise) / span:.5g} per time unit."
@@ -378,7 +462,7 @@ def answer(turn):
         return
     topic = SURVIVAL if raw["kind"] == "survival" else VISITS
     if raw["kind"] == "trajectory":
-        topic += r"|\b(?:aic|models?|slopes?|trends?|trajector\w*|mixed|changes?|attrition|linear|quadratic|curvature|nonlinear)\b"
+        topic += r"|\b(?:aic|models?|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|sensitive|sensitivity|slopes?|trends?|trajector\w*|mixed|changes?|attrition|linear|quadratic|curvature|nonlinear)\b"
     if raw["kind"] == "mixed":
         topic += r"|\b(?:slopes?|trends?|trajector\w*|shift|mixed|change|drop[ -]?out|tipping|attrition|sensitivity|retention)\b"
     if not re.search(topic, q) and not re.fullmatch(
