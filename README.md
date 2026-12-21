@@ -40,6 +40,8 @@ Workers [share capacity across workspaces](docs/architecture.md#workspace-schedu
 
 ### Choose a research skill
 
+**[Investigate competing explanations](docs/chat-analysis.md#compare-adjusted-models-in-chat).** Attach a public CSV or TSV and ask whether an association changes after adjustment. Review potential confounders, compare models on the same rows and check the influence of missing data and individual observations. Keep the plot and reproducible report in chat.
+
 **Compare data with published work.** In the main chat, type “Plot the correlation between exercise and sleep in my CSV, then compare with published studies.” [Preview the plan](docs/research.md#compare-an-uploaded-result-with-published-evidence), review the calculation and save the result. Pick one statistic and approve the public search before Solvio retrieves papers.
 
 **Unsure which tool to use?** Choose [**Tools → Plan a task**](docs/research.md#plan-a-task-in-chat) in chat or try `/plan Summarize baseline, count sites and plot baseline against final scores in my CSV.` Review the suggested method before choosing a table. The planner can also suggest a public search or a multi-step investigation.

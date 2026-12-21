@@ -54,23 +54,75 @@ function readScript(cols: number[]) {
   ]
 }
 
+function encodeColumns(plan: RegressionPlan) {
+  return [
+    'print(names(d))',
+    'for (j in seq_along(d)) {',
+    '  v <- d[[j]]',
+    '  labs <- unique(v[!is.na(v)])',
+    ...(plan.event !== undefined ? ['  if (j == 1L) stopifnot(length(labs) == 2L)'] : []),
+    '  if (length(labs) == 2L) {',
+    '    positive <- if (j == 1L) ' + (plan.event === 0 ? '1' : '2') + ' else 2',
+    '    print(c(variable=names(d)[j], level=labs[positive], reference=labs[3-positive]))',
+    '    d[[j]] <- as.numeric(v == labs[positive])',
+    '  } else d[[j]] <- as.numeric(v)',
+    '}',
+    'names(d) <- c("outcome","primary",if(ncol(d)>2) paste0("cov",seq_len(ncol(d)-2)))',
+  ]
+}
+
+function comparisonScript(cols: number[], plan: RegressionPlan) {
+  const binary = plan.event !== undefined
+  return [
+    ...readScript(cols),
+    ...encodeColumns(plan),
+    'pairs <- d[complete.cases(d[1:2]),1:2,drop=FALSE]',
+    'd <- d[ok,,drop=FALSE]',
+    'stopifnot(all(complete.cases(d)))',
+    binary
+      ? 'fit <- function(dat) glm(outcome ~ ., data=dat, family=binomial(), control=glm.control(epsilon=1e-12))'
+      : 'fit <- function(dat) lm(outcome ~ ., data=dat)',
+    'effect <- function(m) {',
+    '  stopifnot(!anyNA(coef(m)))',
+    ...(binary
+      ? [
+          '  stopifnot(m$converged, !m$boundary)',
+          '  exp(c(estimate=unname(coef(m)[2]),confint.default(m)[2,]))',
+        ]
+      : ['  c(estimate=unname(coef(m)[2]),confint(m)[2,])']),
+    '}',
+    'full <- fit(d)',
+    'common <- function(m) c(effect(m),deltaAIC=AIC(m)-AIC(full))',
+    'print(rbind(adjusted=common(full),unadjusted=common(fit(d[1:2]))))',
+    'for (j in 3:ncol(d)) {',
+    '  print(names(d)[j])',
+    '  print(c(predictorR=cor(d[[j]],d$primary), outcomeR=cor(d[[j]],d$outcome)))',
+    '  print(rbind(add=common(fit(d[c(1,2,j)])),omit=common(fit(d[-j]))))',
+    '}',
+    'if(nrow(pairs)>nrow(d)) print(try(c(allPairs=nrow(pairs), effect(fit(pairs)))))',
+    'print(diag(solve(cor(d[-1])))) # VIF',
+    'cook <- cooks.distance(full)',
+    'print(c(maxCook=max(cook),flagged=sum(cook>4/nrow(d))))',
+    'print(try(c(deletion=nrow(d)-1, effect(fit(d[-which.max(cook),,drop=FALSE])))))',
+    ...(binary
+      ? ['print(c(events=sum(d$outcome), Brier=mean((d$outcome-fitted(full))^2)))']
+      : [
+          'print(summary(full)$adj.r.squared)',
+          'W <- backsolve(qr.R(full$qr), t(qr.Q(full$qr)))',
+          'hc3 <- sqrt(sum((W[2,]*resid(full)/(1-hatvalues(full)))^2))',
+          'print(coef(full)[2]+c(-1,1)*qt(.975,df.residual(full))*hc3)',
+        ]),
+    '',
+  ].join('\n')
+}
+
 export function regressionScript(plan: RegressionPlan) {
   const cols = [plan.outcome, plan.exposure, ...plan.adjust].map((k) => index(k) + 1)
+  if (plan.investigation) return comparisonScript(cols, plan)
   if (plan.event !== undefined)
     return [
       ...readScript(cols),
-      'print(names(d))',
-      'for (j in seq_along(d)) {',
-      '  v <- d[[j]]',
-      '  labs <- unique(v[!is.na(v)])',
-      '  if (j == 1L) stopifnot(length(labs) == 2L)',
-      '  if (length(labs) == 2L) {',
-      '    positive <- if (j == 1L) ' + (plan.event === 0 ? '1' : '2') + ' else 2',
-      '    print(c(variable=names(d)[j], level=labs[positive], reference=labs[3-positive]))',
-      '    d[[j]] <- as.numeric(v == labs[positive])',
-      '  } else d[[j]] <- as.numeric(v)',
-      '}',
-      'names(d) <- c("outcome","primary",if(ncol(d)>2) paste0("cov",seq_len(ncol(d)-2)))',
+      ...encodeColumns(plan),
       'd <- d[ok,,drop=FALSE]',
       'stopifnot(all(complete.cases(d)))',
       'fit <- glm(outcome ~ ., data=d, family=binomial(), control=glm.control(epsilon=1e-12))',

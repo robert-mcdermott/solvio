@@ -132,6 +132,25 @@ dialog:has(.result-card) {
   }
 }
 
+.model-comparison {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+.model-comparison table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.model-comparison th,
+.model-comparison td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.6rem;
+  text-align: left;
+}
+.model-comparison th {
+  background: var(--soft);
+  color: inherit;
+}
 .chat-figure svg {
   width: 100%;
   height: auto;

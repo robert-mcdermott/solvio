@@ -1,3 +1,4 @@
+import { modelInvestigation, type ModelComparison } from './modelInvestigation.ts'
 import { logisticModel } from './logisticModel.ts'
 import { linearModel } from './linearModel.ts'
 import { checkFit } from './checkFit.ts'
@@ -8,6 +9,7 @@ import type { Dataset } from './dataset.ts'
 type Interval = { label: string; estimate: number; lower: number; upper: number }
 export type RegressionFigure = {
   kind: 'regression'
+  comparison?: ModelComparison
   pythonJob?: string
   exposure: string
   outcome: string
@@ -16,11 +18,16 @@ export type RegressionFigure = {
   intervals: Interval[]
 }
 export const numberText = (v: number) => String(+v.toPrecision(5))
-export const intervalText = (i: Interval) =>
+export function fitSize(f: RegressionFigure, label: string) {
+  if (f.comparison && label.startsWith('All pairs ·')) return f.comparison.available
+  return label === 'Omit highest Cook’s D' && (!f.odds || f.comparison) ? f.n - 1 : f.n
+}
+export const intervalText = (i: Omit<Interval, 'label'>) =>
   numberText(i.estimate) + ' (95% CI ' + numberText(i.lower) + ' to ' + numberText(i.upper) + ')'
 
 export function runRegression(table: Dataset, plan: RegressionPlan) {
   const { values, selected, n } = regressionInput(table, plan)
+  if (plan.investigation) return modelInvestigation(table, plan, { values, selected, n })
   const [y, ...x] = values
   const [outcome, exposure, ...covariates] = selected
   if (plan.event !== undefined) return runLogistic(table, { selected, values, n }, plan.event)
@@ -67,7 +74,9 @@ export function runRegression(table: Dataset, plan: RegressionPlan) {
   const fmt = numberText
   const counts = selected.map((c) => c.name + ' ' + c.missing).join(', ')
   const binary = selected.flatMap((c) =>
-    c.levels ? [c.name + ' coded 1 for “' + c.levels[1] + '” and 0 for “' + c.levels[0] + '”.'] : [],
+    c.levels
+      ? [c.name + ' coded 1 for “' + c.levels[1] + '” and 0 for “' + c.levels[0] + '”.']
+      : [],
   )
   const adjustment = covariates.map((c) => c.name).join(', ')
   const maxLeverage = Math.max(...full.leverage)
@@ -143,7 +152,9 @@ export function runRegression(table: Dataset, plan: RegressionPlan) {
         ' · VIF ' +
         fmt(t.vif),
     ),
-    maxVif > 5 ? 'Elevated variance inflation. Check correlated predictors and estimate stability.' : '',
+    maxVif > 5
+      ? 'Elevated variance inflation. Check correlated predictors and estimate stability.'
+      : '',
     'Methods',
     'An additive ordinary least squares model with an intercept related ' +
       outcome.name +

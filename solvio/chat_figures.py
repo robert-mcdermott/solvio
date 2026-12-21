@@ -947,8 +947,7 @@ class ExploreFigure(ExploreSeries):
         return label, detail
 
 
-class RegressionInterval(Data):
-    label: Label
+class EffectInterval(Data):
     lower: Number
     estimate: Number
     upper: Number
@@ -960,12 +959,30 @@ class RegressionInterval(Data):
         return self
 
 
+class RegressionInterval(EffectInterval):
+    label: Label
+
+
+class AdjustmentCandidate(Data):
+    name: Label
+    exposureR: Annotated[Number, Field(ge=-1, le=1)]
+    outcomeR: Annotated[Number, Field(ge=-1, le=1)]
+    omitted: EffectInterval
+
+
+class ModelComparison(Data):
+    available: Count
+    deltaAic: list[Number] = Field(min_length=2, max_length=6)
+    candidates: list[AdjustmentCandidate] = Field(min_length=1, max_length=4)
+
+
 class Odds(Data):
     events: Annotated[int, Field(strict=True, ge=2)]
     eventIndex: Annotated[int, Field(strict=True, ge=0, le=1)]
 
 
 class RegressionFigure(Data):
+    comparison: ModelComparison | None = None
     kind: Literal["regression"]
     exposure: Label
     outcome: Label
@@ -977,6 +994,40 @@ class RegressionFigure(Data):
     @model_validator(mode="after")
     def check_models(self):
         labels = [row.label for row in self.intervals]
+        if c := self.comparison:
+            names = [a.name for a in c.candidates]
+            k = len(names)
+            expected = ["Adjusted", "Unadjusted"]
+            if k > 1:
+                expected.extend(f"Add {name}" for name in names)
+            if len(c.deltaAic) != len(expected) or c.deltaAic[0] != 0:
+                raise ValueError("Fit comparisons require the same sample and reference.")
+            if c.available > self.n and f"All pairs · n={c.available}" in labels:
+                expected.append(f"All pairs · n={c.available}")
+            if labels[-1] == "Omit highest Cook’s D":
+                expected.append(labels[-1])
+            if (
+                self.pythonJob
+                or labels != expected
+                or len(set(names)) != k
+                or self.n < k + 5
+                or self.n > c.available
+                or (
+                    self.odds
+                    and (
+                        self.odds.events > self.n - 2
+                        or any(t.lower <= 0 for t in self.intervals)
+                        or any(a.omitted.lower <= 0 for a in c.candidates)
+                    )
+                )
+            ):
+                raise ValueError("Invalid model comparison.")
+            if k <= 2:
+                for i, a in enumerate(c.candidates):
+                    same = self.intervals[1 if k == 1 else 3 - i]
+                    if a.omitted.model_dump() != same.model_dump(exclude={"label"}):
+                        raise ValueError("Inconsistent reduced model.")
+            return self
         if self.odds:
             if (
                 self.pythonJob is not None
@@ -1006,8 +1057,22 @@ class RegressionFigure(Data):
             raise ValueError("Inconsistent regression sensitivity estimates.")
         return self
 
+    def sample_size(self, index):
+        label = self.intervals[index].label
+        if self.comparison and label.startswith("All pairs ·"):
+            return self.comparison.available
+        return self.n - int(
+            label == "Omit highest Cook’s D" and (bool(self.comparison) or not self.odds)
+        )
+
     def select(self, index):
         row = self.intervals[index]
+        if self.comparison:
+            metric = "odds ratio" if self.odds else "coefficient"
+            return row.label, (
+                f"{self.exposure} for {self.outcome} · n={self.sample_size(index)} · "
+                f"{metric} {row.estimate:.6g} (95% CI {row.lower:.6g} to {row.upper:.6g})"
+            )
         if self.odds:
             return row.label, (
                 f"{self.outcome} · odds ratio {row.estimate:.6g} "

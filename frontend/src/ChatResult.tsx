@@ -139,7 +139,13 @@ export function ResultCard({
 }) {
   const { chart, text, figure } = result
   const kind = plotKind(result)
+  const comparison = figure?.kind === 'regression' && figure.comparison
   const study = figure?.kind === 'regression' || figure?.kind === 'exploration'
+  const expanded = !comparison && (
+    preview || study ||
+    (result.run?.settings.kind === 'survival' && !!result.run.settings.plan.comparison?.kmCheck) ||
+    (result.run?.settings.kind === 'table' && !!result.run.settings.method)
+  )
   const [picked, select] = useState<number | undefined>(initial)
   const index = picked ?? (figure ? initialIndex(figure) : 0)
   const point = selectedValue(chart, figure, index)
@@ -164,6 +170,7 @@ export function ResultCard({
           {figure ? 'Interactive chart' : 'Analysis snapshot'}
         </small>
         <h3>{chart.title}</h3>
+        {comparison && <StudyText snapshot={result} lead />}
         {result.pipelineResult && figure?.kind === 'volcano' && (
           <PipelineRecord
             proof={result.pipelineResult}
@@ -280,8 +287,12 @@ export function ResultCard({
           Analyze another cohort
         </button>
       )}
-      <details open={preview || (result.run?.settings.kind === 'survival' && !!result.run.settings.plan.comparison?.kmCheck) || study || (result.run?.settings.kind === 'table' && !!result.run.settings.method)}>
-        <summary>{study ? 'Model results and methods' : 'Summary and values'}</summary>
+      <details open={expanded}>
+        <summary>
+          {comparison
+            ? 'Competing explanations, sensitivity and methods'
+            : study ? 'Model results and methods' : 'Summary and values'}
+        </summary>
         {study ? <StudyText snapshot={result} /> : <p>{text}</p>}
       </details>
       {ask && (

@@ -173,6 +173,7 @@ class Table(Settings):
 
 
 class RegressionPlan(Settings):
+    investigation: Literal[True] | None = None
     outcome: ColumnId
     exposure: ColumnId
     adjust: list[ColumnId] = Field(max_length=4)
@@ -180,8 +181,8 @@ class RegressionPlan(Settings):
 
     @model_validator(mode="after")
     def check_columns(self):
-        if not self.adjust and self.event is None:
-            raise ValueError("Linear regression requires adjustment.")
+        if not self.adjust and (self.investigation or self.event is None):
+            raise ValueError("This regression requires adjustment.")
         keys = [self.outcome, self.exposure, *self.adjust]
         if len(set(keys)) != len(keys):
             raise ValueError("The regression needs distinct variables.")

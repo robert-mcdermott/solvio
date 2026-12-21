@@ -1,4 +1,4 @@
-import { type RegressionFigure, intervalText, numberText } from './regression'
+import { type RegressionFigure, fitSize, intervalText, numberText } from './regression'
 import { fit } from './PlotTools'
 
 export function RegressionPlot({
@@ -10,6 +10,7 @@ export function RegressionPlot({
   index?: number
   select?: (i: number) => void
 }) {
+  const comparison = f.comparison
   const scale = f.odds ? Math.log : (x: number) => x
   const lo = Math.min(0, ...f.intervals.map((v) => scale(v.lower)))
   const hi = Math.max(0, ...f.intervals.map((v) => scale(v.upper)))
@@ -33,14 +34,18 @@ export function RegressionPlot({
       >
         <rect width="570" height={bottom + 38} fill="white" />
         <text x={10} y={18} fontSize={13} fontWeight="bold">
-          {fit(f.odds ? f.outcome : f.outcome + ' · ' + f.exposure, 550, 13)}
+          {fit(f.odds && !f.comparison ? f.outcome : f.outcome + ' · ' + f.exposure, 550, 13)}
         </text>
         <text x={10} y={36} fill="#36605e">
-          Complete rows · n = {f.n} ·{' '}
+          {f.comparison ? 'Main sample' : 'Complete rows'} · n = {f.n} ·{' '}
           {f.odds
             ? f.odds.events +
               ' events · ' +
-              (f.intervals.length > 1 ? 'Adjusted odds ratios' : 'Odds ratio') +
+              (f.comparison
+                ? 'Primary odds ratio'
+                : f.intervals.length > 1
+                  ? 'Adjusted odds ratios'
+                  : 'Odds ratio') +
               ' (95% CI)'
             : 'Coefficient with 95% confidence interval'}
         </text>
@@ -70,13 +75,9 @@ export function RegressionPlot({
                 fillOpacity=".76"
               />
               <text x="10" y={y + 3} fontWeight={i === 0 ? 'bold' : 'normal'}>
-                {fit(
-                  term.label === 'Omit highest Cook’s D'
-                    ? 'Omit highest Cook’s D (n=' + (f.n - 1) + ')'
-                    : term.label,
-                  143,
-                  10,
-                )}
+                {term.label === 'Omit highest Cook’s D' && (!f.odds || comparison)
+                  ? 'Omit max Cook’s D (n=' + (f.n - 1) + ')'
+                  : fit(term.label, 143, 10)}
               </text>
               <line
                 x1={pos(scale(term.lower))}
@@ -103,13 +104,15 @@ export function RegressionPlot({
           </text>
         ))}
         <text x={278} y={bottom + 30} textAnchor="middle">
-          {f.odds ? 'Odds ratio · log scale · dashed line at 1' : 'Coefficient · dashed line at zero'}
+          {f.odds
+            ? 'Odds ratio · log scale · dashed line at 1'
+            : 'Coefficient · dashed line at zero'}
         </text>
       </svg>
       {select && (
         <div className="chart-controls">
           <label>
-            {f.odds ? 'Inspect predictor' : 'Inspect fit'}{' '}
+            {f.odds && !f.comparison ? 'Inspect predictor' : 'Inspect fit'}{' '}
             <select value={index} onChange={(e) => select(Number(e.target.value))}>
               {f.intervals.map((r, i) => (
                 <option value={i} key={i}>
@@ -119,6 +122,66 @@ export function RegressionPlot({
             </select>
           </label>
         </div>
+      )}
+      {comparison && (
+        <details className="model-comparison" open={!select}>
+          <summary>Compare models and inspect each adjustment</summary>
+          <div style={{ overflowX: 'auto' }}>
+            <p>
+              Each row estimates the association of {f.exposure} with {f.outcome}.{' '}
+              {comparison.candidates.length > 1 && '“Add” adjusts for one variable alone.'} Lower
+              AIC favors fit after penalizing complexity. ΔAIC is relative to the adjusted model and
+              only compared on identical rows.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Rows</th>
+                  <th>{f.odds ? 'Odds ratio' : 'Coefficient'}</th>
+                  <th>ΔAIC</th>
+                </tr>
+              </thead>
+              <tbody>
+                {f.intervals.map((t, i) => (
+                  <tr key={i}>
+                    <th scope="row">{t.label}</th>
+                    <td>{fitSize(f, t.label)}</td>
+                    <td>{intervalText(t)}</td>
+                    <td>
+                      {i < comparison.deltaAic.length ? numberText(comparison.deltaAic[i]) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <h4>Which adjustments matter?</h4>
+            <p>
+              Correlations use the same {f.n} complete rows. The last column drops one variable from
+              the adjusted model while keeping all other adjustments.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Variable</th>
+                  <th>r with predictor</th>
+                  <th>r with outcome</th>
+                  <th>Primary estimate without variable</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comparison.candidates.map((c) => (
+                  <tr key={c.name}>
+                    <th scope="row">{c.name}</th>
+                    <td>{numberText(c.exposureR)}</td>
+                    <td>{numberText(c.outcomeR)}</td>
+                    <td>{intervalText(c.omitted)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       )}
     </>
   )

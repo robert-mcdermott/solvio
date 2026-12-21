@@ -104,7 +104,13 @@ export function reviseModel(table: Dataset, plan: RegressionPlan, change: ModelC
     const event = eventFor(column)
     if (column.distinct === 2 && event.event === undefined)
       throw Error('The event is ambiguous. Reopen the model and select the event level.')
-    next = { exposure: plan.exposure, adjust: plan.adjust, outcome, ...event }
+    next = {
+      exposure: plan.exposure,
+      adjust: plan.adjust,
+      outcome,
+      ...event,
+      ...(plan.investigation ? { investigation: true } : {}),
+    }
   } else {
     if (action === 'remove' && keys.some((k) => !plan.adjust.includes(k)))
       throw Error('Only current adjustment columns can be removed.')
@@ -122,6 +128,10 @@ export function reviseModel(table: Dataset, plan: RegressionPlan, change: ModelC
   if (scale === 'difference' && next.event !== undefined)
     throw Error(
       'A logistic model estimates odds ratios. Choose a continuous outcome for mean differences.',
+    )
+  if (!next.adjust.length && next.investigation)
+    throw Error(
+      'The comparison needs at least one adjustment. Choose Unadjusted in the saved plot for the unadjusted fit on the same rows.',
     )
   if (!next.adjust.length && next.event === undefined)
     throw Error(

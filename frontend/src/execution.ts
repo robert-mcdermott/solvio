@@ -1,3 +1,4 @@
+import { multivariableGoal } from './regressionPlan.ts'
 import { exploratoryGoal } from './exploratoryGoal.ts'
 import type { Field } from './dataPlans.ts'
 import { bootstrapDraft, bootstrapRequest } from './bootstrapRequest.ts'
@@ -104,6 +105,7 @@ export function routeLabel(route: PythonRoute) {
 // Once the columns are available, prefer a complete, checked workflow over
 // a single study that could answer only one clause of the question.
 export function tableExecution(text: string, fields: Field[]) {
+  if (multivariableGoal(text,true)) return { kind: 'multivariable' as const }
   if (exploratoryGoal(text, true)) return { kind: 'exploratory' as const }
   const python = intervalPlan(text, fields)
   if (python) return { kind: 'python' as const, ...python }

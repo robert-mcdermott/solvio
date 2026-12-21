@@ -590,7 +590,7 @@ def statistical_draft(raw, escape, evidence=None):
                 raise ValueError("Invalid selected model estimate.")
             label, detail = f.select(k)
             methods = [
-                f"We examined {f.outcome} in {f.n} complete observations using "
+                f"We examined {f.outcome} in {f.sample_size(k)} complete observations using "
                 + ("logistic regression." if f.odds else "ordinary least squares regression.")
             ]
             results = [f"{label} · {detail}."]

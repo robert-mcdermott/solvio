@@ -9,7 +9,8 @@ import { runRegression } from './regression'
 import {
   eventFor,
   maxAdjust,
-  regressionDraft,
+  candidateReason,
+  investigationDraft,
   regressionFields,
   regressionInput,
   unsupportedRegression,
@@ -32,7 +33,7 @@ export function RegressionStudy({
   back: () => void
   exit: () => void
 }) {
-  const [plan, setPlan] = useState(() => verified ?? regressionDraft(question, columns))
+  const [plan, setPlan] = useState(() => verified ?? investigationDraft(question, columns))
   const [running, run] = useState(!!verified)
   const [accepted, accept] = useState(false)
   const [point, pick] = useState(0)
@@ -87,6 +88,7 @@ export function RegressionStudy({
             revise(
               key === 'outcome'
                 ? {
+                    ...(plan.investigation ? { investigation: true } : {}),
                     outcome: value,
                     exposure: plan.exposure,
                     adjust,
@@ -125,7 +127,10 @@ export function RegressionStudy({
                 : 'The outcome has more than two numeric values. If it is continuous, I’ll use linear regression. Check the direction and adjustment set.'}
           </p>
           <div className="analysis-options">
-            {choose('outcome', binary ? 'Binary outcome' : outcome ? 'Continuous outcome' : 'Outcome')}
+            {choose(
+              'outcome',
+              binary ? 'Binary outcome' : outcome ? 'Continuous outcome' : 'Outcome',
+            )}
             {binary && (
               <label>
                 Event level
@@ -150,11 +155,38 @@ export function RegressionStudy({
             )}
             {choose('exposure', 'Primary predictor')}
           </div>
-          <h3>Adjust for</h3>
-          <p>
-            Select up to four variables using your study design. A variable measured after the exposure
-            may distort the comparison.
-          </p>
+          <h3>{plan.investigation ? 'Check potential confounders' : 'Adjust for'}</h3>
+          {plan.investigation && (
+            <>
+              <p>
+                Suggestions use column names and types. Choose up to four factors measured before
+                exposure that could affect both the predictor and outcome. Avoid mediators and
+                colliders.
+              </p>
+              <ul>
+                {fields
+                  .filter(
+                    (c) =>
+                      candidateReason(c) && ![plan.outcome, plan.exposure].includes(id(c.index)),
+                  )
+                  .map((c) => (
+                    <li key={c.index}>
+                      {c.name} · {candidateReason(c)} · {c.missing} missing
+                    </li>
+                  ))}
+              </ul>
+              <p>
+                Numeric columns with more than two values enter as continuous. Leave out category
+                codes with more than two levels.
+              </p>
+            </>
+          )}
+          {!plan.investigation && (
+            <p>
+              Select up to four variables using your study design. A variable measured after the
+              exposure may distort the comparison.
+            </p>
+          )}
           <div className="analysis-actions">
             {fields
               .filter((c) => ![plan.outcome, plan.exposure].includes(id(c.index)))
@@ -171,7 +203,9 @@ export function RegressionStudy({
                     onClick={() =>
                       revise({
                         ...plan,
-                        adjust: active ? plan.adjust.filter((k) => k !== key) : [...plan.adjust, key],
+                        adjust: active
+                          ? plan.adjust.filter((k) => k !== key)
+                          : [...plan.adjust, key],
                       })
                     }
                   >
@@ -183,12 +217,16 @@ export function RegressionStudy({
           {unmatched && (
             <div className="notice">
               <p>
-                Check the adjustment list. I couldn’t match “{unmatched}” to a selected variable. Choose
-                the appropriate column above or review the reduced model.
+                Check the adjustment list. I couldn’t match “{unmatched}” to a selected variable.
+                Choose the appropriate column above or review the reduced model.
               </p>
               {view.selected && (
                 <label>
-                  <input type="checkbox" checked={accepted} onChange={(e) => accept(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={accepted}
+                    onChange={(e) => accept(e.target.checked)}
+                  />
                   Use only the selected adjustments
                 </label>
               )}
@@ -224,8 +262,14 @@ export function RegressionStudy({
                   ? 'Numeric predictors enter linearly on the log-odds scale. I’ll check sparse outcomes, influence and predictor overlap.'
                   : 'Numeric predictors enter linearly. I’ll check influence, variance inflation, robust uncertainty and the effect of omitting each adjustment.'}
               </p>
-              <button className="primary" disabled={!!unmatched && !accepted} onClick={() => run(true)}>
-                Confirm independent rows and fit model
+              <button
+                className="primary"
+                disabled={!!unmatched && !accepted}
+                onClick={() => run(true)}
+              >
+                {plan.investigation
+                  ? 'Confirm design and compare models'
+                  : 'Confirm independent rows and fit model'}
               </button>
             </>
           )}
@@ -235,7 +279,7 @@ export function RegressionStudy({
       {view.result && (
         <>
           <p role="status">Fitted values and residual scores checked in this browser.</p>
-          <ResultCard result={view.result} preview />
+          <ResultCard result={view.result} preview key={JSON.stringify(plan)} />
           <StudyDownloads snapshot={view.result} source={view.source} />
           <details>
             <summary>Residuals versus fitted values · stays in this browser</summary>

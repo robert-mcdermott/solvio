@@ -454,7 +454,7 @@ function Conversation({
   const [regression, reviewRegression] = useState(() =>
     restoredChat?.kind === 'regression'
       ? 'Reproduced from chat'
-      : guideEnabled && !execution && regressionForTable(initial, common) ? initial : undefined,
+      : execution?.kind === 'multivariable' || (guideEnabled && !execution && regressionForTable(initial, common)) ? initial : undefined,
   )
   const [study, reviewStudy] = useState(() => {
     if (restoredChat?.kind === 'table' && restoredChat.method) {
@@ -636,6 +636,7 @@ function Conversation({
       setQuestion(text)
     }
     const target = tableExecution(text, fields)
+    if (target?.kind === 'multivariable') return reviewRegression(text)
     if (target?.kind === 'exploratory') return investigate(text)
     if (target?.kind === 'generated') return generate({goal:target.goal,text})
     if (target?.kind === 'blocked') return setNotice(target.message)

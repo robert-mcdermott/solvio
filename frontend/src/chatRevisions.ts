@@ -8,7 +8,7 @@ import {
 } from './chatReplay.ts'
 import { id } from './dataPlans.ts'
 import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
-import { regressionRequest } from './regressionPlan.ts'
+import { multivariableGoal, regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { measurement } from './descriptive.ts'
@@ -225,13 +225,15 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
       note: 'Use the same table. Select a method for the updated columns and repeat the sensitivity check.',
     }
   }
-  const studySource = s.kind === 'regression' || (s.kind === 'table' && !!s.method)
+  const studySource = s.kind === 'regression' || s.kind === 'exploratory' || (s.kind === 'table' && !!s.method)
   const goal = studySource
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
     : q
   if (goal !== q) {
     // A revision inherits roles. A new question must select its own columns.
-    if (!modelChange(goal) && (studyIntent(goal) || regressionRequest(goal)))
+    const sameTableGoal = multivariableGoal(goal, true) ||
+      (s.kind !== 'exploratory' && (studyIntent(goal) || regressionRequest(goal)))
+    if (!modelChange(goal) && sameTableGoal)
       return { settings: s, newStudy: true, note: 'Check the original file and select a method for this question.' }
   }
   if (s.kind === 'regression' && s.plan.event !== undefined && /^reverse (?:the )?event$/.test(q))

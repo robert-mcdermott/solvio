@@ -6,6 +6,7 @@ import { providerNames } from './ResearchOptions'
 import { callLabel, type CallUsage } from './usage'
 import { skills } from './skillCatalog'
 import { intervalExecution, routeLabel } from './execution'
+import { multivariableGoal } from './regressionPlan'
 import { exploratoryGoal } from './exploratoryGoal'
 import { generatedGoal } from './generatedAnalysis'
 import { asksAboutData } from './toolSuggestions'
@@ -52,6 +53,7 @@ export function ChatPlanner({
   const [local, setLocal] = useState(!!initial)
   const interval = plan?.kind === 'table' && plan.id === 'plan_browser' && intervalExecution(goal)
   const generated = plan?.kind === 'table' && plan.id === 'plan_browser' && generatedGoal(goal)
+  const multi = plan?.kind === 'table' && plan.id === 'plan_browser' && multivariableGoal(goal)
   const inquiry = plan?.kind === 'table' && plan.id === 'plan_browser' && exploratoryGoal(goal)
   const offerTable = !plan || plan.kind === 'clarify'
   const [error, setError] = useState('')
@@ -250,7 +252,7 @@ export function ChatPlanner({
             }}
           >
             <strong>
-              {inquiry || generated ? plan.name : interval
+              {multi || inquiry || generated ? plan.name : interval
                 ? 'Bootstrap interval for the ' + interval.request.statistic + ' · ' + routeLabel(interval.route)
                 : plan.id === 'plan_workflow'
                   ? 'Multi-step table analysis'
@@ -261,7 +263,7 @@ export function ChatPlanner({
             <ol>
               <li>Choose or drop a CSV or TSV here. {plan.requires.replace(/\.$/, '')}.</li>
               <li>
-                {inquiry ? 'Solvio profiles the table and checks the roles of the columns in this browser.' : generated ? 'Check the selected method, columns and missing values. The browser independently checks the Python results.' : interval
+                {multi ? 'Check the proposed adjustments and confirm that they precede the exposure. Solvio compares models on the same rows.' : inquiry ? 'Solvio profiles the table and checks the roles of the columns in this browser.' : generated ? 'Check the selected method, columns and missing values. The browser independently checks the Python results.' : interval
                   ? 'Check the measurement, unit and missing values. Review the Python calculation before approving a run.'
                   : plan.id === 'plan_browser'
                     ? 'Review the suggested calculation here. If the columns are unclear, you can review labels before asking the model. Rows stay in the browser.'
@@ -270,7 +272,7 @@ export function ChatPlanner({
                       : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>
-                {inquiry ? 'Review the primary analysis, sensitivity check and illustrated report. Save the results to this chat when ready.' : generated || (interval && interval.route.target !== 'browser')
+                {multi ? 'Inspect changes in the estimate, missing data and influential rows. Export the full report or save it in chat.' : inquiry ? 'Review the primary analysis, sensitivity check and illustrated report. Save the results to this chat when ready.' : generated || (interval && interval.route.target !== 'browser')
                   ? 'Check the installed runner. Only approved numeric inputs go to a container.'
                   : 'Run in this browser and inspect the results.'}
                 {!plan.evidence && !needsColumns(plan.id) && (

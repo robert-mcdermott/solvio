@@ -272,12 +272,17 @@ class Attachment(BaseModel):
                         self.run.settings.kind != "regression"
                         or f.n < len(self.run.settings.plan.adjust) + 5
                         or self.run.settings.plan.event != (f.odds.eventIndex if f.odds else None)
-                        or len(f.intervals)
-                        != len(self.run.settings.plan.adjust)
-                        + (
-                            1
-                            if f.odds
-                            else 3 + int(f.intervals[-1].label == "Omit highest Cook’s D")
+                        or bool(self.run.settings.plan.investigation) != bool(f.comparison)
+                        or (
+                            len(f.comparison.candidates) != len(self.run.settings.plan.adjust)
+                            if f.comparison
+                            else len(f.intervals)
+                            != len(self.run.settings.plan.adjust)
+                            + (
+                                1
+                                if f.odds
+                                else 3 + int(f.intervals[-1].label == "Omit highest Cook’s D")
+                            )
                         )
                     )
                 )

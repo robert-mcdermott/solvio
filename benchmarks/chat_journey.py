@@ -3333,7 +3333,7 @@ def test_public_regression_in_chat(chat, tmp_path):
 
     ask(
         "Regress birth weight on smoking in my CSV, adjusting for age and weight. "
-        "Check for confounding and write the methods and results."
+        "Write the methods and results."
     )
     data = dict(name="input.csv", mimeType="text/csv", buffer=source.stdout)
     page.get_by_label("Planned analysis table").set_input_files(data)
@@ -4596,3 +4596,119 @@ def test_exploratory_investigation_ambiguous(chat):
     figure = posts[0]["attachment"]["figure"]
     assert figure["n"] == 4 and not figure["investigation"].get("refit")
     assert "participant_id" not in json.dumps(posts)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("binary", [False, True])
+def test_multivariable_investigation(chat, tmp_path, binary):
+    """Two entry paths and independent numerical references. These are arithmetic checks."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R required")
+    page, posts = chat
+    if binary:
+        page.set_viewport_size({"width": 390, "height": 844})
+    if binary and subprocess.call(
+        ["Rscript", "--vanilla", "-e", "quit(status=!requireNamespace('MASS',quietly=TRUE))"]
+    ):
+        pytest.skip("MASS is unavailable")
+    source = (
+        "d=with(MASS::birthwt,data.frame(low,smoking=smoke,age,baseline_weight=lwt));"
+        if binary
+        else "d=with(datasets::airquality,data.frame(Ozone,Temp,Wind,solar=Solar.R));"
+    )
+
+    def r(expr):
+        return subprocess.check_output(
+            ["Rscript", "--vanilla", "-e", "options(digits=16);" + source + expr]
+        )
+
+    csv_data = r("write.csv(d,row.names=FALSE)")
+    data = dict(name="table.csv", mimeType="text/csv", buffer=csv_data)
+    if binary:
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill(
+            "Does smoking predict low in my dataset? Check for confounding and write the methods and results."
+        )
+        box.press("Enter")
+        page.get_by_label("Planned analysis table").set_input_files(data)
+    else:
+        with page.expect_file_chooser() as picker:
+            page.get_by_role("button", name="Attach a public", exact=False).click()
+        picker.value.set_files(data)
+        box = page.get_by_role("textbox", name="Ask about this table")
+        box.fill(
+            "Investigate whether Ozone is associated with Temp, adjusting for Wind and solar. Compare adjusted models."
+        )
+        box.press("Enter")
+    page.get_by_role("button", name="Confirm design and compare models").click()
+    page.get_by_text("Compare models and inspect each adjustment", exact=True).click()
+    page.get_by_text("Which adjustments matter?", exact=True).first.wait_for()
+    page.get_by_label("Inspect fit").select_option(label="Omit highest Cook’s D")
+    assert f"n={188 if binary else 110}" in page.locator(".chart-choice").first.inner_text()
+    page.get_by_text("Competing explanations, sensitivity and methods", exact=True).click()
+    page.get_by_text("Maximum VIF", exact=False).first.wait_for()
+    assert not posts
+    page.get_by_role("button", name="Save chart and settings").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert len(posts) == 1
+    attachment = posts[0]["attachment"]
+    assert attachment["run"]["settings"]["plan"]["investigation"] is True
+    f = attachment["figure"]
+    assert f["n"] == (189 if binary else 111)
+    assert f["comparison"]["available"] == (189 if binary else 116)
+    assert [a["name"] for a in f["comparison"]["candidates"]] == (
+        ["age", "baseline_weight"] if binary else ["Wind", "solar"]
+    )
+    ref = r(
+        (
+            "d$smoking=as.numeric(d$smoking!=d$smoking[1]); fit=function(z) glm(low~.,family=binomial(),data=z); eff=function(m) exp(c(coef(m)[2],confint.default(m)[2,]));"
+            if binary
+            else "fit=function(z) lm(Ozone~.,data=z); eff=function(m) c(coef(m)[2],confint(m)[2,]);"
+        )
+        + """
+        z=na.omit(d)
+        m=fit(z)
+        for(sub in list(z,z[1:2],z[-4],z[-3])) {
+          a=fit(sub)
+          cat(eff(a), AIC(a)-AIC(m)," ")
+        }
+        if(nrow(z)<nrow(na.omit(d[1:2]))) cat(eff(fit(na.omit(d[1:2])))," ")
+        cat(eff(fit(z[-which.max(cooks.distance(m)),])))
+        """
+    )
+    observed = []
+    for i, t in enumerate(f["intervals"]):
+        observed.extend(t[key] for key in ("estimate", "lower", "upper"))
+        if i < 4:
+            observed.append(f["comparison"]["deltaAic"][i])
+    assert observed == pytest.approx(list(map(float, ref.split())), rel=2e-5, abs=1e-7)
+    if not binary:
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill("Refit without solar")
+        box.press("Enter")
+        page.get_by_text("Original result verified", exact=False).wait_for()
+        page.get_by_text("Complete rows · 111 → 116", exact=True).wait_for()
+        assert len(posts) == 1
+    page.reload()
+    html = download(page, "Study report HTML")
+    assert "ΔAIC" in html and html.index("<svg") < html.index("Competing explanations")
+    assert "<title>Multivariable investigation · Solvio</title>" in html
+    if binary:
+        assert "changes whether the interval includes 1" in html
+    assert attachment["run"]["output"] in html
+    (tmp_path / "study.R").write_text(download(page, "Reproduce in R"))
+    (tmp_path / "table.csv").write_bytes(csv_data)
+    out = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "table.csv"], text=True, cwd=tmp_path
+    )
+    assert "predictorR" in out and "deletion" in out
+    adjusted = next(line for line in out.splitlines() if line.startswith("adjusted "))
+    assert float(adjusted.split()[1]) == pytest.approx(observed[0], rel=2e-5)
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_label("Original table").set_input_files(data)
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    assert len(posts) == 1

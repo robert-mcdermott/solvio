@@ -11,9 +11,11 @@ import { inquiryScript, regressionScript, studyScript } from './studyScript'
 export function StudyText({
   snapshot,
   article = false,
+  lead = false,
 }: {
   snapshot: Snapshot
   article?: boolean
+  lead?: boolean
 }) {
   const { text, chart, figure } = snapshot
   if (figure?.kind !== 'regression' && figure?.kind !== 'exploration')
@@ -21,14 +23,28 @@ export function StudyText({
   const lines = text.split('\n')
   const tail = lines.length - chart.rows.length - 1
   if (lines[tail] !== chart.axis || lines[1] !== 'Results') return <p>{text}</p>
+  const split =
+    figure.kind === 'regression' && figure.comparison ? lines.indexOf('Competing explanations') : -1
+  const intro = split > 2 ? lines.slice(2, split).map((line, i) => <p key={i}>{line}</p>) : null
+  if (lead) return intro
   const Heading = article ? 'h2' : 'h4'
+  const comparison = article && figure.kind === 'regression' && figure.comparison
   return (
     <>
       {article && chart.synthetic && <strong>Synthetic example</strong>}
+      {comparison && split > 2 && (
+        <>
+          <Heading>Results</Heading>
+          {intro}
+          <ReportFigure figure={figure} synthetic={chart.synthetic} />
+        </>
+      )}
       {lines
-        .slice(1, tail)
+        .slice(split > 2 ? split : 1, tail)
         .map((line, i) =>
-          ['Results', 'Sensitivity', 'Diagnostics', 'Methods'].includes(line) ? (
+          ['Results', 'Competing explanations', 'Sensitivity', 'Diagnostics', 'Methods'].includes(
+            line,
+          ) ? (
             <Heading key={i}>{line}</Heading>
           ) : (
             <p key={i}>{line}</p>
@@ -140,10 +156,10 @@ export function StudyDownloads({
           <head>
             <meta charSet="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1" />
-            <title>{chart.title} · Solvio</title>
+            <title>{chart.title + ' · Solvio'}</title>
             <style>
               {
-                'body{max-width:48rem;margin:3rem auto;padding:0 1rem;font:16px/1.55 system-ui;color:#173543;overflow-wrap:anywhere}h1,h2{line-height:1.15}h2,small{color:#076960}pre{white-space:pre-wrap;background:#f2f7f7;padding:1em;font-size:13px}table{width:100%;border-collapse:collapse}td,th{padding:.4em;text-align:left;border-bottom:1px solid #ddd}svg{display:block;width:100%;height:auto;break-inside:avoid}'
+                'body{max-width:48rem;margin:3rem auto;padding:0 1rem;font:16px/1.55 system-ui;color:#173543;overflow-wrap:anywhere}h1,h2{line-height:1.15}h2,small,summary{color:#076960}summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;background:#f2f7f7;padding:1em;font-size:13px}table{width:100%;border-collapse:collapse}td,th{padding:.4em;text-align:left;border-bottom:1px solid #ddd}svg{display:block;width:100%;height:auto;break-inside:avoid}'
               }
             </style>
           </head>
@@ -158,7 +174,9 @@ export function StudyDownloads({
             </small>
             <h1>{chart.title}</h1>
             <StudyText snapshot={snapshot} article />
-            {figure && <ReportFigure figure={figure} synthetic={chart.synthetic} />}
+            {figure && !(figure.kind === 'regression' && figure.comparison) && (
+              <ReportFigure figure={figure} synthetic={chart.synthetic} />
+            )}
             {script && (
               <>
                 <h2>Reproduce the analysis</h2>

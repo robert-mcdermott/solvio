@@ -4,7 +4,13 @@ import { isMissing, profile } from './descriptive.ts'
 import { independentRisk, studyIntent } from './studyAnalysis.ts'
 import { privateColumn } from './tableGuide.ts'
 
-export type RegressionPlan = { outcome: string; exposure: string; adjust: string[]; event?: 0 | 1 }
+export type RegressionPlan = {
+  outcome: string
+  exposure: string
+  adjust: string[]
+  event?: 0 | 1
+  investigation?: true
+}
 export const maxAdjust = 4
 type Columns = ReturnType<typeof profile>
 
@@ -24,7 +30,7 @@ export function regressionRequest(q: string) {
 // For a plain comparison, only override the descriptive path when the named
 // outcome has two levels. Preserve explicit requests for a particular plot/test.
 export function regressionForTable(q: string, cols: Columns) {
-  if (regressionRequest(q)) return true
+  if (multivariableGoal(q) || regressionRequest(q)) return true
   const intent = studyIntent(q)
   if (
     (intent !== 'scatter' && intent !== 'groups') ||
@@ -75,13 +81,13 @@ const normalized = (text: string) =>
   ' '
 
 const adjustmentClause =
-  /\b(?:adjust(?:ed|ing)? (?:for|by)|control(?:ling|led)? for|account(?:ing)? for|with covariates?)\b/i
+  /\b(?:adjust(?:ed|ing|ment)? (?:for|by)|control(?:ling|led)? for|account(?:ing)? for|with covariates?)\b/i
 const fieldName = (name: string) => normalized(name.replace(/\s*\([^()]+\)\s*$/, ''))
 
 // Surface a partially understood adjustment list before fitting a smaller model.
 export function unmatchedAdjustments(question: string, cols: Columns, plan: RegressionPlan) {
   return unmatchedTerms(
-    question,
+    plan.investigation ? investigationQuestion(question) : question,
     plan.adjust.map((key) => cols[index(key)].name),
   )
 }
@@ -92,7 +98,7 @@ export function unmatchedTerms(question: string, selected: string[]) {
   const names = selected.map(fieldName)
   let remainder = normalized(
     clause.split(
-      /[.;?!]|\b(?:and |then )?(?:plot|draw|show|report|write|check|graph|give|visualize|include|make|in (?:my|our|the|this))\b/i,
+      /[;?!]|\.(?!\w)|\b(?:and |then )?(?:compare (?:adjusted )?models|plot|draw|show|report|write|check|graph|give|visualize|include|make|in (?:my|our|the|this))\b/i,
     )[0],
   )
   for (const name of names.sort((a, b) => b.length - a.length))
@@ -168,6 +174,8 @@ export function regressionInput(
   cols = profile(table, 'common'),
 ) {
   const keys = [plan.outcome, plan.exposure, ...plan.adjust]
+  if (plan.investigation && !plan.adjust.length)
+    throw Error('Select at least one plausible pre-exposure adjustment to compare models.')
   if (plan.adjust.length > maxAdjust || new Set(keys).size !== keys.length)
     throw Error(
       'Choose distinct columns for the outcome, primary predictor and up to four adjustments. Linear regression here requires an adjustment.',
@@ -222,4 +230,101 @@ export function regressionInput(
   if (plan.event === undefined && new Set(values[0]).size < 3)
     throw Error('The outcome needs at least three distinct values among complete rows.')
   return { selected, values, n }
+}
+
+// Leave ordinary model requests and explicit execution targets on their existing paths.
+export function multivariableGoal(question: string, attached = false) {
+  const q = question.trim().toLowerCase().replace(/\s+/g, ' ')
+  if (
+    !q ||
+    q.length > 2000 ||
+    q.startsWith('/') ||
+    /^(?:explain|define|teach|what (?:is|are) (?:an? |the term )|how (?:do|can|should) (?:i|we))\b/.test(
+      q,
+    ) ||
+    /\b(?:do not|don['’]t|never|without|avoid|instead of|no (?:analysis|adjustment)|only explain|write code|nf-core|pipeline|papers?|studies|published|pubmed|literature|publications?|search|clinical trials?|survival|hazards?|cox|expression|gwas|proteomics|nextflow|slurm|python|podman|docker|container|background)\b/.test(
+      q,
+    )
+  )
+    return false
+  const data = /\b(?:csv|tsv|spreadsheet|table|data|dataset|file|cohort)\b/.test(q)
+  const comparison =
+    ((attached || data) &&
+      /\b(?:explain(?:s|ed)? (?:the |this )?(?:association|relationship|difference)|explained by)\b/.test(
+        q,
+      )) ||
+    /\b(?:confound\w*|competing explanations?|compare (?:the |different |several )?(?:adjusted |nested |alternative |regression |unadjusted and adjusted )?models|multivariable investigation)\b/.test(
+      q,
+    )
+  const investigate =
+    /\b(?:investigat\w*|explore|sensitive|sensitivity|robust\w*|holds? up|still)\b/.test(q) &&
+    /\b(?:multivariable|adjust\w*|covariates?|control\w* for)\b/.test(q)
+  if (!comparison && !investigate) return false
+  return (
+    attached ||
+    data ||
+    /\b(?:predicts?|associated|relationship|association|related|differs?|regress\w*|by|vs|versus|between|exposure|outcome)\b/.test(
+      q,
+    )
+  )
+}
+
+// Timing and causal roles cannot be inferred from the associations in the file.
+// Suggest a narrow set of recognizable fields, never rank by their fitted effects.
+export function candidateReason({ name, distinct }: Columns[number]) {
+  const label = name
+    .toLowerCase()
+    .replace(/\s*\([^()]*\)\s*$/, '')
+    .replace(/[_.-]+/g, ' ')
+    .trim()
+  if (
+    /\b(?:post\w*|after|change|response|outcome|event|follow|endpoint|death|discharge|delta|id|date)\b/.test(
+      label,
+    )
+  )
+    return ''
+  if (
+    distinct !== 2 &&
+    /^(?:baseline )?(?:site|center|centre|batch|study site|sex|smoking status)$/.test(label)
+  )
+    return ''
+  if (/^(?:baseline |maternal )?age(?: years| in years| at baseline)?$/.test(label))
+    return 'Age at measurement'
+  if (/^(?:biological )?sex$/.test(label)) return 'Population composition'
+  if (/^(?:pre exposure|pretreatment|pre treatment|baseline)\s+\w/.test(label))
+    return 'Labeled as a baseline measurement'
+  if (/^(?:smoking|smoker|smoking status|bmi|body mass index|pack years)$/.test(label))
+    return 'Possible baseline health factor'
+  if (/^(?:site|study site|center|centre|batch)$/.test(label))
+    return 'Possible site or measurement differences'
+  return ''
+}
+
+function investigationQuestion(question: string) {
+  // Keep proposed explanations out of the primary roles when they come first.
+  const prefix = question.match(
+    /^(?:could|might|can|does|do|did|would)\s+(.+?)\s+(?:confound|explain)\s+(.+)$/i,
+  )
+  const reordered = prefix ? prefix[2] + ' adjusting for ' + prefix[1] : question
+  return reordered.replace(/\b(?:be |is )?explained by\b/i, 'adjusting for')
+}
+
+export function investigationDraft(question: string, cols: Columns) {
+  if (!multivariableGoal(question, true)) return regressionDraft(question, cols)
+  const requested = investigationQuestion(question)
+  const plan = regressionDraft(requested, cols)
+  const candidates = regressionFields(cols).filter(
+    (c) => candidateReason(c) && ![plan.outcome, plan.exposure].includes(id(c.index)),
+  )
+  const propose =
+    plan.outcome &&
+    plan.exposure &&
+    !plan.adjust.length &&
+    !adjustmentClause.test(requested) &&
+    candidates.length <= maxAdjust
+  return {
+    ...plan,
+    investigation: true as const,
+    adjust: propose ? candidates.map((c) => id(c.index)) : plan.adjust,
+  }
 }

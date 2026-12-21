@@ -1,5 +1,5 @@
 import { exploreDetail, exploreLabels, type ExploreFigure } from './exploration.ts'
-import { intervalText, type RegressionFigure } from './regression.ts'
+import { fitSize, intervalText, type RegressionFigure } from './regression.ts'
 import type { PathwaySummary } from './expressionPathways.ts'
 import { compactVolcano, type Overview } from './volcanoOverview.ts'
 import { coveragePoints, type CoverageFigure } from './workflowCoverage.ts'
@@ -187,6 +187,8 @@ export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
     case 'exploration': return 'Column and category labels, aggregate measurements and diagnostics. Small groups and ranges may identify individuals.'
     case 'regression':
+      if (fig.comparison)
+        return 'Stores labels, model estimates, correlations and diagnostics. Small samples and differences between fits may reveal individual values. Use public data.'
       return 'Stores model estimates, variable names and coding, missing counts and diagnostics. Row values and residuals stay in this tab.'
     case 'association':
       return (
@@ -300,9 +302,12 @@ export function selectedValue(
       return {
         index,
         label: term.label,
-        detail: fig.odds
-          ? fig.outcome + ' · odds ratio ' + intervalText(term)
-          : fig.exposure + ' for ' + fig.outcome + ' · ' + intervalText(term),
+        detail: fig.comparison
+          ? fig.exposure + ' for ' + fig.outcome + ' · n=' + fitSize(fig, term.label) +
+            ' · ' + (fig.odds ? 'odds ratio ' : 'coefficient ') + intervalText(term)
+          : fig.odds
+            ? fig.outcome + ' · odds ratio ' + intervalText(term)
+            : fig.exposure + ' for ' + fig.outcome + ' · ' + intervalText(term),
       }
     }
     case 'coverage': {

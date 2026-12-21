@@ -81,13 +81,22 @@ The Chromium test `test_exploratory_investigation_in_chat` uses the main compose
 
 Daily measurements may be serially correlated. These checks test computation and routing. They do not establish independent sampling or estimate how often new users will succeed.
 
+## Comparing adjusted models
+
+The Chromium test `test_multivariable_investigation` checks public data through the composer, HTML report, saved result and reload. It compares estimates, 95% intervals and differences in AIC with separate R fits, then executes the downloaded R script. Both paths require one design review and keep the preview local until the researcher saves it.
+
+- **Question first.** Ask whether smoking predicts `low` and check for confounding. With four columns from `MASS::birthwt`, Solvio suggests age and baseline weight, compares logistic models on 189 rows and checks deletion of the most influential row.
+- **File first.** Use Ozone, Temp, Wind and Solar.R (renamed solar) from `datasets::airquality`. Ask for a comparison adjusting for Wind and solar. The complete models have 111 rows. The wider unadjusted calculation has 116. Compare all estimates to `lm` and check the deletion refit.
+
+These are computational comparisons. They cannot validate causal roles, independence of observations or first-time usability with unaided researchers.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
 SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py tests/test_conversation_routing.py
 ```
 

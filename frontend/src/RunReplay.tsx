@@ -37,6 +37,7 @@ function describe(s: Settings) {
       return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
     case 'regression':
       return [
+        s.plan.investigation ? 'Multivariable investigation' : '',
         s.plan.event === undefined ? 'Linear regression' : 'Binary logistic regression',
         s.plan.outcome + ' on ' + s.plan.exposure,
         s.plan.adjust.length ? 'Adjusted for ' + s.plan.adjust.join(', ') : 'Unadjusted',
