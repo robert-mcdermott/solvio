@@ -45,7 +45,7 @@ export function RegressionStudy({
   const fields = regressionFields(columns)
   const outcome = fields.find((c) => id(c.index) === plan.outcome)
   const binary = outcome?.distinct === 2
-  const limitation = unsupportedRegression(question)
+  const limitation = unsupportedRegression(question, plan.patterns)
   const conflict = !outcome
     ? ''
     : !binary && /\b(?:logistic|odds|binary outcome)\b/i.test(question)
@@ -88,7 +88,7 @@ export function RegressionStudy({
             revise(
               key === 'outcome'
                 ? {
-                    ...(plan.investigation ? { investigation: true } : {}),
+                    ...(plan.investigation ? { investigation: true, patterns: plan.patterns } : {}),
                     outcome: value,
                     exposure: plan.exposure,
                     adjust,
@@ -262,6 +262,21 @@ export function RegressionStudy({
                   ? 'Numeric predictors enter linearly on the log-odds scale. I’ll check sparse outcomes, influence and predictor overlap.'
                   : 'Numeric predictors enter linearly. I’ll check influence, variance inflation, robust uncertainty and the effect of omitting each adjustment.'}
               </p>
+              {plan.patterns && (
+                <p>
+                  <strong>Exploratory checks</strong> ·{' '}
+                  {plan.patterns !== 'interactions' && 'Quadratic term for the primary predictor. '}
+                  {plan.patterns !== 'curvature' &&
+                    'Test the primary predictor separately with each adjustment (' +
+                      view.selected
+                        .slice(2)
+                        .map((c) => c.name)
+                        .join(', ') +
+                      '). Two-level fields define subgroups. Continuous fields stay continuous. '}
+                  I’ll correct for multiple tests and check sensitivity to the most influential
+                  observation. Confirm these roles match your question.
+                </p>
+              )}
               <button
                 className="primary"
                 disabled={!!unmatched && !accepted}

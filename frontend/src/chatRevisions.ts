@@ -8,7 +8,7 @@ import {
 } from './chatReplay.ts'
 import { id } from './dataPlans.ts'
 import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
-import { multivariableGoal, regressionRequest } from './regressionPlan.ts'
+import { multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { measurement } from './descriptive.ts'
@@ -24,6 +24,8 @@ export type Proposal = {
   pathways?: boolean
   inquiry?: { role: 'outcome' | 'predictor'; name: string }
   model?: ModelChange
+  patterns?: boolean
+  modifier?: string
   newStudy?: boolean
 }
 type Request = Proposal | { error: string }
@@ -87,6 +89,28 @@ export function exampleRevision(s: Settings) {
 }
 
 // Accept a whole request or none of it. Never silently drop a second instruction.
+function patternFollowUp(goal: string) {
+  const request = goal
+    .replace(/^(?:now |also )/, '')
+    .replace(/(?:,? (?:and |then )?|[.?!] )(?:update|revise|refine) (?:the |this |my )?report$/, '')
+  const subject = '(?:it|this|that|(?:the|that|this) (?:effect|association|relationship|slope))'
+  const modifier = request.match(
+    new RegExp('^does ' + subject + ' (?:vary|differ|change) (?:by|across|between) (.{1,60})$'),
+  )?.[1] ?? request.match(/^(?:check|test|look)(?: for)? (?:an? )?interactions? with (.{1,60})$/)?.[1]
+  if (modifier) return { mode: 'interactions' as const, modifier }
+  if (new RegExp('^(?:is|could) ' + subject + ' (?:be )?(?:non[ -]?linear|curved)$').test(request))
+    return { mode: 'curvature' as const }
+  const action = request.match(/^(?:check|test|investigate|explore|look|add)(?: for)? (.+)$/)
+  if (!action) return
+  const checks = action[1].split(/,? and |, /)
+  if (checks.every((c) =>
+    /^(?:interactions?|effect modification|non[ -]?linear(?:ity| effects?)?|curvature|sub[ -]?group differences)$/.test(c),
+  )) {
+    const mode = patternGoal(action[1])
+    if (mode) return { mode }
+  }
+}
+
 export function proposeRevision(text: string, s: Settings): Request | undefined {
   const q = text
     .trim()
@@ -229,6 +253,25 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
   const goal = studySource
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
     : q
+  if (s.kind === 'regression') {
+    const followUp = patternFollowUp(goal)
+    if (followUp) {
+      if (!s.plan.adjust.length)
+        return { error: 'Add an adjustment variable before testing effect differences.' }
+      const requested = followUp.mode
+      const patterns = s.plan.patterns && s.plan.patterns !== requested ? 'both' : requested
+      return {
+        settings: { kind: 'regression', plan: { ...s.plan, investigation: true, patterns } },
+        patterns: true,
+        modifier: followUp.modifier,
+        note:
+          'Repeat the adjusted analysis on the same rows. ' +
+          (patterns !== 'curvature' ? 'Check interactions with each adjustment. ' : '') +
+          (patterns !== 'interactions' ? 'Check curvature of the primary predictor. ' : '') +
+          'Include previous checks in the correction.',
+      }
+    }
+  }
   if (goal !== q) {
     // A revision inherits roles. A new question must select its own columns.
     const sameTableGoal = multivariableGoal(goal, true) ||
@@ -316,6 +359,13 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     if (matches.length !== 1 || matches[0] === s.plan[role])
       throw Error('Choose a different column by its unique header.')
     s = { ...s, plan: { ...s.plan, [role]: matches[0], method: 'auto' } }
+  }
+  if (proposal.modifier && s.kind === 'regression') {
+    const key = (name: string) => name.toLowerCase().replace(/[ _]+/g, ' ').trim()
+    const requested = key(proposal.modifier)
+    const matches = table.columns.flatMap((c, i) => key(c) === requested ? [id(i)] : [])
+    if (matches.length !== 1 || !s.plan.adjust.includes(matches[0]))
+      throw Error('Choose an adjustment from the saved model by its exact name or add the variable to the model first.')
   }
   if (proposal.model) {
     if (s.kind === 'table' && s.method === 'welch' && s.plan.y && s.plan.missing === 'common')

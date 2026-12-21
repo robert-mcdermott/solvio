@@ -4712,3 +4712,161 @@ def test_multivariable_investigation(chat, tmp_path, binary):
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
     assert len(posts) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("binary", [False, True])
+def test_pattern_investigation(chat, tmp_path, binary):
+    """Compare both chat entry paths with independent lm/glm contrasts on public data."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R required")
+    page, posts = chat
+    if binary and subprocess.call(
+        ["Rscript", "--vanilla", "-e", "quit(status=!requireNamespace('MASS',quietly=TRUE))"]
+    ):
+        pytest.skip("MASS is unavailable")
+    source = (
+        "d=with(MASS::birthwt,data.frame(low,weight=lwt,age,smoking=smoke));"
+        if binary
+        else "d=with(datasets::airquality,data.frame(Ozone,Temp,Wind,summer=ifelse(Month %in% 6:8,'yes','no')));"
+    )
+
+    def r(expr):
+        return subprocess.check_output(
+            ["Rscript", "--vanilla", "-e", "options(digits=16);" + source + expr]
+        )
+
+    raw = r("write.csv(d,row.names=FALSE)")
+    data = dict(name="table.csv", mimeType="text/csv", buffer=raw)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    if binary:
+        page.set_viewport_size({"width": 390, "height": 844})
+        box.fill(
+            "Does weight predict low in my dataset adjusting for age and smoking? Investigate interactions, nonlinear effects and subgroup differences."
+        )
+        box.press("Enter")
+        page.get_by_label("Planned analysis table").set_input_files(data)
+    else:
+        with page.expect_file_chooser() as picker:
+            page.get_by_role("button", name="Attach a public", exact=False).click()
+        picker.value.set_files(data)
+        goal = page.get_by_role("textbox", name="Ask about this table")
+        goal.fill("Regress Ozone on Temp adjusting for Wind and summer. Compare adjusted models.")
+        goal.press("Enter")
+    page.get_by_role("button", name="Confirm design and compare models").click()
+    if not binary:
+        page.get_by_role("button", name="Save chart and settings").click()
+        page.get_by_role("button", name="Reproduce analysis").wait_for()
+        box.fill("Check for interactions and nonlinear effects and update the report.")
+        box.press("Enter")
+        page.get_by_text("Original result verified", exact=False).wait_for()
+    page.get_by_label("Inspect check").first.select_option("2")
+    assert len(posts) == (0 if binary else 1)
+    page.get_by_role(
+        "button", name="Save chart and settings" if binary else "Save revision to chat"
+    ).click()
+    page.get_by_role("button", name="Reproduce analysis").last.wait_for()
+    page.get_by_role("button", name="Conditional effects SVG").wait_for()
+    assert len(posts) == (1 if binary else 2)
+    attachment = posts[-1]["attachment"]
+    f = attachment["figure"]
+    assert attachment["run"]["settings"]["plan"]["patterns"] == "both"
+    assert f["n"] == (189 if binary else 116)
+    rows = f["comparison"]["checks"]
+    assert [c["target"] for c in rows] == [0, 1, 2]
+    assert sum(point["count"] for point in rows[2]["points"]) == f["n"]
+    ref = r(
+        (
+            "fit=function(z) glm(y~.,family=binomial(),data=z,control=glm.control(epsilon=1e-14));"
+            if binary
+            else "fit=function(z) lm(y~.,data=z);"
+        )
+        + """
+        d[[4]]=as.numeric(d[[4]]!=d[[4]][1])
+        names(d)=c("y","x","a","g")
+        z=na.omit(d)
+        for(u in list(z,z[-which.max(cooks.distance(fit(z))),])) {
+          checks=lapply(2:4,function(j) {
+            m=fit(transform(u,product=u$x*u[[j]]))
+            b=coef(m)
+            t=coef(summary(m))["product",]
+            pts=if(j==4) 0:1 else quantile(u[[j]],c(.25,.75))
+            # Contrast the uncentered slopes with the full covariance matrix.
+            w=cbind(1,pts*ifelse(j==2,2,1))
+            choose=c("x","product")
+            slope=as.vector(w%*%b[choose])
+            crit=if(inherits(m,"glm")) qnorm(.975) else qt(.975,df.residual(m))
+            half=crit*sqrt(diag(w%*%vcov(m)[choose,choose]%*%t(w)))
+            c(t[1],t[4],slope,slope-half,slope+half)
+          })
+          cat(unlist(checks),p.adjust(sapply(checks,function(a) a[2]),"holm")," ")
+        }"""
+    )
+    numbers = list(map(float, ref.split()))
+    for offset, key in [(0, "test"), (27, "deletion")]:
+        for i, c in enumerate(rows):
+            t = c[key]
+            j = offset + 8 * i
+            assert t["estimate"] == pytest.approx(numbers[j], rel=1e-5)
+            assert t["p"] == pytest.approx(numbers[j + 1], rel=1e-5)
+            assert t["holm"] == pytest.approx(numbers[offset + 24 + i], rel=1e-5)
+            if key == "test":
+                for pos, field in enumerate(("estimate", "lower", "upper"), 1):
+                    start = j + 2 * pos
+                    assert [p[field] for p in c["points"]] == pytest.approx(
+                        numbers[start : start + 2], rel=1e-5
+                    )
+    page.reload()
+    svg = download(page, "Conditional effects SVG")
+    assert "Holm p" in svg
+
+    def latest(label):
+        with page.expect_download() as event:
+            page.get_by_role("button", name=label, exact=True).last.click()
+        return event.value.path().read_text()
+
+    html = latest("Study report HTML")
+    assert html.count("<svg") >= 2 and "Primary curvature" in html
+    assert "<button" not in html and "<select" not in html
+    assert attachment["run"]["output"] in html
+    (tmp_path / "study.R").write_text(latest("Reproduce in R"))
+    (tmp_path / "table.csv").write_bytes(raw)
+    out = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "table.csv"], text=True, cwd=tmp_path
+    )
+    adjusted = [float(line.split("Holm ")[1]) for line in out.splitlines() if "Holm " in line]
+    assert adjusted == pytest.approx(numbers[24:27] + numbers[51:54], rel=1e-5)
+    page.get_by_role("button", name="Reproduce analysis").last.click()
+    page.get_by_label("Original table").set_input_files(data)
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pattern_investigation_sparse_subgroup(chat):
+    """A small subgroup leaves the primary fit intact and prevents an unsupported plot."""
+    page, posts = chat
+    table = ["score,dose,site"]
+    for i in range(64):
+        dose = i % 13
+        table.append(f"{2 * dose + i % 7},{dose},{int(i < 8)}")
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Does site modify the effect of dose on score in my dataset?")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(name="table.csv", mimeType="text/csv", buffer="\n".join(table).encode())
+    )
+    page.get_by_role("button", name="Confirm design and compare models").click()
+    page.get_by_text("All exploratory checks were withheld", exact=False).first.wait_for()
+    assert not posts
+    page.get_by_role("button", name="Save chart and settings").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert posts[0]["attachment"]["figure"]["comparison"]["checks"] == [
+        {"target": 1, "reason": "sparse"}
+    ]
+    assert not page.get_by_role("button", name="Conditional effects SVG").count()
+    report = download(page, "Study report HTML")
+    assert "Withheld" in report and "Too few observations" in report

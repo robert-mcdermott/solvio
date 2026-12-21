@@ -1,4 +1,4 @@
-import { multivariableGoal, regressionRequest } from './regressionPlan.ts'
+import { multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import { requestsPathways, wantsExpression } from './expressionIntent.ts'
 import { intervalExecution, routeLabel } from './execution.ts'
@@ -30,7 +30,7 @@ const excludesTools = (q: string) =>
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
   if (multivariableGoal(q)) return {
-    kind: 'table', id: 'plan_browser', name: 'Investigate competing explanations',
+    kind: 'table', id: 'plan_browser', name: patternGoal(q) ? 'Check the adjusted relationship' : 'Investigate competing explanations',
     requires: 'Independent rows, an outcome, a primary predictor and one to four possible adjustment variables',
   }
   if (exploratoryGoal(q)) return {

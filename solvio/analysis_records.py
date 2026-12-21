@@ -173,6 +173,7 @@ class Table(Settings):
 
 
 class RegressionPlan(Settings):
+    patterns: Literal["both", "curvature", "interactions"] | None = None
     investigation: Literal[True] | None = None
     outcome: ColumnId
     exposure: ColumnId
@@ -181,6 +182,8 @@ class RegressionPlan(Settings):
 
     @model_validator(mode="after")
     def check_columns(self):
+        if self.patterns and not self.investigation:
+            raise ValueError("Pattern checks require an investigation.")
         if not self.adjust and (self.investigation or self.event is None):
             raise ValueError("This regression requires adjustment.")
         keys = [self.outcome, self.exposure, *self.adjust]

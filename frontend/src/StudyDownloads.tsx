@@ -1,3 +1,4 @@
+import { PatternPlot } from './PatternResults'
 import type { ExploreOutput } from './exploration'
 import { useState } from 'react'
 import { api, download } from './api'
@@ -42,9 +43,14 @@ export function StudyText({
       {lines
         .slice(split > 2 ? split : 1, tail)
         .map((line, i) =>
-          ['Results', 'Competing explanations', 'Sensitivity', 'Diagnostics', 'Methods'].includes(
-            line,
-          ) ? (
+          [
+            'Results',
+            'Competing explanations',
+            'Exploratory checks',
+            'Sensitivity',
+            'Diagnostics',
+            'Methods',
+          ].includes(line) ? (
             <Heading key={i}>{line}</Heading>
           ) : (
             <p key={i}>{line}</p>
@@ -135,17 +141,21 @@ export function StudyDownloads({
       )
     }
   }
-  async function save(svg = false) {
+  async function save(svg = false, patterns = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
       if (svg && figure) {
         const markup = renderToStaticMarkup(
-          <ReportFigure figure={figure} synthetic={chart.synthetic} />,
+          patterns && figure.kind === 'regression' ? (
+            <PatternPlot figure={figure} />
+          ) : (
+            <ReportFigure figure={figure} synthetic={chart.synthetic} />
+          ),
         )
         const plot = new DOMParser().parseFromString(markup, 'text/html').querySelector('svg')
         if (!plot) throw Error()
         return download(
-          'study-figure.svg',
+          patterns ? 'conditional-effects.svg' : 'study-figure.svg',
           new XMLSerializer().serializeToString(plot),
           'image/svg+xml',
         )
@@ -220,6 +230,11 @@ export function StudyDownloads({
             : figure.kind === 'exploration'
               ? 'Diagnostic SVG'
               : 'Scatter SVG'}
+        </button>
+      )}
+      {figure?.kind === 'regression' && figure.comparison?.checks?.some((row) => 'test' in row) && (
+        <button type="button" className="subtle" onClick={() => save(true, true)}>
+          Conditional effects SVG
         </button>
       )}
       {script && (

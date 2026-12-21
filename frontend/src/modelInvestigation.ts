@@ -1,3 +1,4 @@
+import { patternChecks, patternSummary, type PatternCheck } from './patternChecks.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, sum } from './descriptive.ts'
 import { checkFit } from './checkFit.ts'
@@ -10,6 +11,7 @@ import { isSample, snapshot } from './resultSummary.ts'
 type Input = ReturnType<typeof regressionInput>
 type Estimate = { estimate: number; lower: number; upper: number }
 export type ModelComparison = {
+  checks?: PatternCheck[]
   available: number
   deltaAic: number[]
   candidates: { name: string; exposureR: number; outcomeR: number; omitted: Estimate }[]
@@ -186,6 +188,8 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
     influence =
       'The highest-influence deletion was unstable. Dependence on that observation remains unresolved.'
   }
+  const checks = plan.patterns ? patternChecks(input, plan, index) : undefined
+  const extensions = checks ? patternSummary(checks, adjust) : undefined
   const figure: RegressionFigure = {
     kind: 'regression',
     outcome: label(outcome),
@@ -195,7 +199,7 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
     ...('events' in model && plan.event !== undefined
       ? { odds: { events: model.events, eventIndex: plan.event } }
       : {}),
-    comparison: { available, deltaAic, candidates },
+    comparison: { available, deltaAic, candidates, ...(checks ? { checks } : {}) },
   }
   const reversed = scale(full.effect.estimate) * scale(base.effect.estimate) < 0
   const shiftText =
@@ -249,6 +253,7 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
         : ' The adjusted interval excludes ' + nullValue + ' under this model.') +
       caution +
       sampleCheck,
+    ...(extensions ? [extensions.headline] : []),
     'Competing explanations',
     coverage,
     explanation,
@@ -262,19 +267,27 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
     'Unadjusted minus adjusted AIC · ' +
       fmt(deltaAic[1]) +
       '. Lower AIC favors penalized fit on these rows. It does not identify confounders.',
-    ...candidates.map(
-      (c, i) =>
-        c.name +
-        ' · r with predictor ' +
-        fmt(c.exposureR) +
-        ', with outcome ' +
-        fmt(c.outcomeR) +
-        ' · adjusted for this alone ' +
-        fmt(single[i].effect.estimate) +
-        ' · omitting this ' +
-        fmt(c.omitted.estimate) +
-        '.',
-    ),
+    ...(extensions
+      ? [
+          'Exploratory checks',
+          binary
+            ? 'Conditional estimates and added terms use log odds.'
+            : 'Conditional estimates use outcome units.',
+          ...extensions.details,
+        ]
+      : candidates.map(
+          (c, i) =>
+            c.name +
+            ' · r with predictor ' +
+            fmt(c.exposureR) +
+            ', with outcome ' +
+            fmt(c.outcomeR) +
+            ' · adjusted for this alone ' +
+            fmt(single[i].effect.estimate) +
+            ' · omitting this ' +
+            fmt(c.omitted.estimate) +
+            '.',
+        )),
     'Sensitivity',
     influence,
     'Diagnostics',
@@ -297,7 +310,19 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
     'Complete cases, no imputation. Missing per field (blank, NA, N/A or NULL) · ' +
       selected.map((c) => c.name + ' ' + c.missing).join(', ') +
       '.',
-    'Pearson correlations and changes in estimates flag possible explanations. They cannot establish timing, confounding or causality. Consider selection bias, unmeasured factors, mediators and colliders. Assume independent rows and linear predictor terms. These exploratory intervals are unadjusted for multiple comparisons.',
+    ...(checks
+      ? [
+          'Separate extensions of the full model on the same independent rows. ' +
+            (binary
+              ? 'Log-odds coefficients and two-sided Wald tests. '
+              : 'Coefficients and two-sided t tests. ') +
+            'Holm correction across ' +
+            checks.length +
+            ' planned tests including withheld terms, repeated after removing the highest Cook’s D row. Pointwise 95% intervals. Conditional slopes use observed levels or quartiles. Correction covers this family only. Seek independent replication. No causal inference.',
+        ]
+      : [
+          'Pearson correlations and changes in estimates flag possible explanations. They cannot establish timing, confounding or causality. Consider selection bias, unmeasured factors, mediators and colliders. Assume independent rows and linear predictor terms. These exploratory intervals are unadjusted for multiple comparisons.',
+        ]),
   ]
   const summary = snapshot(
     'Multivariable investigation',

@@ -301,6 +301,7 @@ export function changes(before: Settings, after: Settings) {
     comparison: 'Comparison',
     method: 'Method',
     adjust: 'Adjustment variables',
+    patterns: 'Exploratory checks',
     exposure: 'Primary predictor',
     correction: 'Correction',
   }

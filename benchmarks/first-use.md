@@ -90,13 +90,20 @@ The Chromium test `test_multivariable_investigation` checks public data through 
 
 These are computational comparisons. They cannot validate causal roles, independence of observations or first-time usability with unaided researchers.
 
+## Checking interactions and curvature
+
+`test_pattern_investigation` runs two Chromium journeys with public R tables. It checks the added coefficients, conditional estimates, raw and Holm-adjusted p-values and the deletion refits against independent models using uncentered products. It also downloads the conditional effects SVG and HTML report, executes the exported R script and verifies replay after reload.
+
+- With `MASS::birthwt`, ask whether weight predicts low adjusting for age and smoking, including interactions, nonlinear effects and subgroup differences. This tests a mobile layout and binary outcome on 189 observations.
+- With `datasets::airquality`, regress Ozone on Temp adjusting for Wind and summer (June through August), save the fit, then ask chat to check interactions and nonlinear effects and update the report. This checks a revised linear analysis on 116 complete rows. Daily observations can be serially correlated. This exercise tests arithmetic and workflow only.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_pattern_investigation or test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
 SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py tests/test_conversation_routing.py
 ```
 

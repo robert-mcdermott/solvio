@@ -970,10 +970,84 @@ class AdjustmentCandidate(Data):
     omitted: EffectInterval
 
 
+class PatternTest(EffectInterval):
+    p: Probability
+    holm: Probability
+
+
+class ConditionalEffect(EffectInterval):
+    at: Number
+    count: Count | None = None
+    level: Label | None = None
+
+
+class WithheldCheck(Data):
+    target: Annotated[int, Field(strict=True, ge=0, le=4)]
+    reason: Literal["binary", "variation", "sparse", "overlap", "unstable"]
+
+
+class TestedCheck(Data):
+    target: Annotated[int, Field(strict=True, ge=0, le=4)]
+    test: PatternTest
+    points: list[ConditionalEffect] = Field(min_length=2, max_length=2)
+    deletion: PatternTest | None = None
+
+
 class ModelComparison(Data):
+    checks: list[WithheldCheck | TestedCheck] | None = Field(
+        default=None, min_length=1, max_length=5
+    )
     available: Count
     deltaAic: list[Number] = Field(min_length=2, max_length=6)
     candidates: list[AdjustmentCandidate] = Field(min_length=1, max_length=4)
+
+    def pattern_mode(self):
+        if not self.checks:
+            return None
+        targets = [c.target for c in self.checks]
+        interactions = list(range(1, len(self.candidates) + 1))
+        if targets == [0]:
+            return "curvature"
+        if targets == interactions:
+            return "interactions"
+        if targets == [0, *interactions]:
+            return "both"
+        raise ValueError("Incomplete or duplicated family of checks.")
+
+    def validate_checks(self, n, events):
+        if not self.pattern_mode():
+            return
+        tested = [c for c in self.checks if isinstance(c, TestedCheck)]
+        for c in tested:
+            if (
+                n < 30
+                or (c.deletion and n < 31)
+                or (events is not None and min(events, n - events) < 5 * (len(self.candidates) + 2))
+            ):
+                raise ValueError("Insufficient observations for these checks.")
+            a, b = c.points
+            if any(pt.count is not None or pt.level is not None for pt in c.points):
+                if not (
+                    c.target
+                    and (a.at, b.at) == (0, 1)
+                    and a.level
+                    and b.level
+                    and a.level != b.level
+                    and min(a.count or 0, b.count or 0) >= 10
+                    and a.count + b.count == n
+                ):
+                    raise ValueError("Invalid subgroup comparison.")
+            change = c.test.estimate * (b.at - a.at) * (1 if c.target else 2)
+            if b.at <= a.at or not isclose(
+                b.estimate - a.estimate, change, rel_tol=1e-6, abs_tol=1e-7
+            ):
+                raise ValueError("Inconsistent conditional effects.")
+        for tests in ([c.test for c in tested], [c.deletion for c in tested if c.deletion]):
+            adjusted = 0
+            for i, t in enumerate(sorted(tests, key=lambda t: t.p)):
+                adjusted = min(1, max(adjusted, t.p * (len(self.checks) - i)))
+                if not isclose(t.holm, adjusted, rel_tol=1e-8):
+                    raise ValueError("Incorrect multiplicity adjustment.")
 
 
 class Odds(Data):
@@ -995,6 +1069,7 @@ class RegressionFigure(Data):
     def check_models(self):
         labels = [row.label for row in self.intervals]
         if c := self.comparison:
+            c.validate_checks(self.n, self.odds.events if self.odds else None)
             names = [a.name for a in c.candidates]
             k = len(names)
             expected = ["Adjusted", "Unadjusted"]

@@ -1,3 +1,4 @@
+import { PatternResults } from './PatternResults'
 import { type RegressionFigure, fitSize, intervalText, numberText } from './regression'
 import { fit } from './PlotTools'
 
@@ -123,6 +124,7 @@ export function RegressionPlot({
           </label>
         </div>
       )}
+      {comparison?.checks && <PatternResults figure={f} interactive={!!select} />}
       {comparison && (
         <details className="model-comparison" open={!select}>
           <summary>Compare models and inspect each adjustment</summary>

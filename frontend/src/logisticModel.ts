@@ -1,6 +1,6 @@
 import { sum } from './descriptive.ts'
 
-// The model has at most six columns including the intercept. Solve on a
+// The model has at most seven columns including the intercept and one exploratory term. Solve on a
 // standardized design and reject weak pivots instead of adding a penalty.
 function inverse(matrix: number[][]) {
   const n = matrix.length
@@ -35,12 +35,12 @@ const dot = (a: number[], b: number[]) => sum(a.map((v, i) => v * b[i]))
 const separation =
   'No stable logistic estimate. The outcomes may be separated by the predictors. Check sparse categories and coding before fitting a simpler model.'
 
-export function logisticModel(y: number[], predictors: number[][]) {
+export function logisticModel(y: number[], predictors: number[][], extended = false) {
   const n = y.length,
     k = predictors.length + 1
   if (
     k < 2 ||
-    k > 6 ||
+    k > (extended ? 7 : 6) ||
     n <= k ||
     !y.every((v) => v === 0 || v === 1) ||
     predictors.some((x) => x.length !== n)

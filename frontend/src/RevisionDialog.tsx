@@ -27,13 +27,13 @@ export function RevisionDialog({
   const { fields, input, error, fail, pending, wait } = useReplayInput(source, localFile)
   const [result, show] = useState<Awaited<ReturnType<typeof previewRevision>>>()
   const [interactive, include] = useState(
-    !!proposal.model || !!proposal.pathways || !!source.figure || source.chart.synthetic,
+    !!proposal.patterns || !!proposal.model || !!proposal.pathways || !!source.figure || source.chart.synthetic,
   )
   const run = source.run
   // The parent keys the dialog by the source turn and submitted request. Capture
   // that request once so unrelated chat rerenders never refit a model.
   const [automatic] = useState(() =>
-    (proposal.model || proposal.inquiry || proposal.newStudy) && localFile && run && !source.chart.synthetic
+    (proposal.model || proposal.patterns || proposal.inquiry || proposal.newStudy) && localFile && run && !source.chart.synthetic
       ? { file: localFile, run, source, proposal, study }
       : undefined,
   )
@@ -107,7 +107,7 @@ export function RevisionDialog({
         </div>
         {!result ? (
           <div className="run-replay">
-            {!proposal.newStudy && !proposal.model && (
+            {!proposal.newStudy && !proposal.model && !proposal.patterns && (
               <SettingsPreview settings={proposal.settings} input={run.input} />
             )}
             {automatic && !error && !input ? (
@@ -129,7 +129,7 @@ export function RevisionDialog({
               preview is local.
             </p>
             <ResultCard preview result={result.snapshot} />
-            {(proposal.model || proposal.inquiry) && <StudyDownloads snapshot={result.snapshot} />}
+            {(proposal.model || proposal.patterns || proposal.inquiry) && <StudyDownloads snapshot={result.snapshot} />}
             <SettingsPreview {...result.snapshot.run} compact={!!result.modelSummary} />
             {result.snapshot.figure && (
               <InteractiveOption

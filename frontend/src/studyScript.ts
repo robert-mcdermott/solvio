@@ -1,3 +1,4 @@
+import { targets } from './patternChecks.ts'
 import type { ExploreFigure } from './exploration.ts'
 import type { InquiryPlan } from './exploratoryGoal.ts'
 import { index, type Plan } from './dataPlans.ts'
@@ -71,16 +72,85 @@ function encodeColumns(plan: RegressionPlan) {
   ]
 }
 
+function patternScript(plan: RegressionPlan) {
+  const family = targets(plan.patterns!, plan.adjust.length)
+  return `# Exploratory conditional effects. Binary models use log odds throughout this section.
+binary <- ${plan.event !== undefined ? 'TRUE' : 'FALSE'}
+targets <- c(${family.join(',')})
+small <- function(y, n) length(y)<n || (binary && min(sum(y),sum(1-y))<5)
+check <- function(z, j) {
+  x <- z$primary
+  y <- z$outcome
+  m <- z[[j+2]]
+  grouped <- two[j+2]
+  stopifnot(j!=0 || !two[2], !small(y,30),
+            !binary || min(sum(y),sum(1-y)) >= 5*ncol(z))
+  anchors <- if (grouped) 0:1 else quantile(m,c(.25,.75),names=FALSE)
+  if (!grouped) stopifnot(length(unique(m))>=5,diff(anchors)>0)
+  if (j>0 && (grouped || two[2])) {
+    g <- if (grouped) m else x
+    v <- if (grouped) x else m
+    ranges <- sapply(0:1,function(k) {
+      stopifnot(!small(y[g==k],10))
+      if (grouped && two[2]) {
+        for (b in 0:1) stopifnot(!small(y[g==k & v==b],5))
+      } else stopifnot(length(unique(v[g==k]))>=3)
+      range(v[g==k])
+    })
+    lo <- max(ranges[1,])
+    hi <- min(ranges[2,])
+    stopifnot(lo < hi)
+    if (two[2] && !grouped) stopifnot(all(anchors>=lo & anchors<=hi))
+  }
+  at <- function(a) {
+    z$extra <- if (j==0) (x-a)^2 else (x-mean(x))*(m-a)
+    model <- fit(z)
+    stopifnot(!anyNA(coef(model)))
+    if (binary) stopifnot(model$converged,!model$boundary)
+    tab <- coef(summary(model))
+    ci <- if (binary) confint.default(model) else confint(model)
+    c(beta=tab["extra",1],lower=ci["extra",1],upper=ci["extra",2],
+      p=tab["extra",4],at=a,effect=tab[2,1],lo=ci[2,1],hi=ci[2,2])
+  }
+  result <- rbind(at(anchors[1]),at(anchors[2]))
+  change <- result[1,"beta"] * diff(anchors) * ifelse(j==0,2,1)
+  stopifnot(abs(diff(result[,"effect"])-change)<=max(1e-7,1e-6*abs(change)))
+  result
+}
+familyCheck <- function(z, eligible=rep(TRUE,length(targets))) {
+  results <- lapply(seq_along(targets), function(i) {
+    if (eligible[i]) tryCatch(check(z,targets[i]),error=function(e) NULL)
+  })
+  raw <- vapply(results, function(v) if(is.null(v)) NA_real_ else v[1,"p"], numeric(1))
+  holm <- p.adjust(raw,"holm",n=length(targets))
+  for (i in seq_along(results)) {
+    cat(if(targets[i]==0) "Quadratic" else paste("Interaction cov",targets[i]),": ")
+    if (is.null(results[[i]])) cat("withheld",intToUtf8(10)) else {
+      cat("Holm",holm[i],intToUtf8(10))
+      print(results[[i]])
+    }
+  }
+  is.finite(raw)
+}
+options(digits=12)
+eligible <- familyCheck(d)
+cat("After omitting maximum Cook's distance",intToUtf8(10))
+invisible(familyCheck(d[-which.max(cook),,drop=FALSE],eligible))`
+}
+
 function comparisonScript(cols: number[], plan: RegressionPlan) {
   const binary = plan.event !== undefined
   return [
     ...readScript(cols),
     ...encodeColumns(plan),
+    ...(plan.patterns
+      ? ['two <- vapply(d, function(v) length(unique(v[!is.na(v)]))==2L,logical(1))']
+      : []),
     'pairs <- d[complete.cases(d[1:2]),1:2,drop=FALSE]',
     'd <- d[ok,,drop=FALSE]',
     'stopifnot(all(complete.cases(d)))',
     binary
-      ? 'fit <- function(dat) glm(outcome ~ ., data=dat, family=binomial(), control=glm.control(epsilon=1e-12))'
+      ? 'fit <- function(dat) glm(outcome ~ ., data=dat, family=binomial(), control=glm.control(epsilon=1e-14))'
       : 'fit <- function(dat) lm(outcome ~ ., data=dat)',
     'effect <- function(m) {',
     '  stopifnot(!anyNA(coef(m)))',
@@ -112,6 +182,7 @@ function comparisonScript(cols: number[], plan: RegressionPlan) {
           'hc3 <- sqrt(sum((W[2,]*resid(full)/(1-hatvalues(full)))^2))',
           'print(coef(full)[2]+c(-1,1)*qt(.975,df.residual(full))*hc3)',
         ]),
+    ...(plan.patterns ? [patternScript(plan)] : []),
     '',
   ].join('\n')
 }

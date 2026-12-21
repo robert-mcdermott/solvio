@@ -120,7 +120,26 @@ def calculations(item):
     if f.kind == "bootstrap":
         return [" · ".join(f.select(i)) for i in range(3 if f.pairMissing else 2)]
     if f.kind == "regression":
-        return [" · ".join(f.select(i)) for i in range(len(f.intervals))]
+        lines = [" · ".join(f.select(i)) for i in range(len(f.intervals))]
+        if f.comparison and f.comparison.checks:
+            scale = "log odds" if f.odds else "outcome units"
+            lines.append(
+                f"Exploratory one-term extensions in {scale}, pointwise 95% intervals. Holm adjustment includes withheld checks."
+            )
+            for check in f.comparison.checks:
+                name = (
+                    "Interaction with " + f.comparison.candidates[check.target - 1].name
+                    if check.target
+                    else "Quadratic term"
+                )
+                if hasattr(check, "reason"):
+                    lines.append(f"{name} withheld ({check.reason}).")
+                else:
+                    t = check.test
+                    lines.append(
+                        f"{name} {t.estimate:.4g} ({t.lower:.4g} to {t.upper:.4g}), p {t.p:.4g}, Holm p {t.holm:.4g}."
+                    )
+        return lines
     if f.kind == "scatter":
         pearson, spearman = verified_coefficients(f.pairs, (row.value for row in item.chart.rows))
         return [
@@ -280,7 +299,24 @@ def endpoint_reading(item):
             direction = f"the interval includes {null}, leaving the direction uncertain"
         else:
             direction = f"the interval lies {'above' if term.lower > null else 'below'} {null}"
-        return f"{f.outcome} · {f.exposure} {measure} {term.estimate:.4g}. For this model, {direction}."
+        reading = f"{f.outcome} · {f.exposure} {measure} {term.estimate:.4g}. For this model, {direction}."
+        if f.comparison and (checks := f.comparison.checks):
+            tests = [c for c in checks if hasattr(c, "test")]
+            hits = [c for c in tests if c.test.holm <= 0.05]
+            stable = sum(
+                bool(
+                    c.deletion
+                    and c.deletion.holm <= 0.05
+                    and c.test.estimate * c.deletion.estimate > 0
+                )
+                for c in hits
+            )
+            reading += (
+                f" Exploratory extensions flagged after Holm adjustment: {len(hits)} of {len(checks)} planned, {len(checks) - len(tests)} withheld. "
+                f"{stable} retained direction and cleared correction after influence deletion. "
+                "These checks cannot establish uniform effects or confirm a subgroup finding."
+            )
+        return reading
     if f.kind != "survival":
         return None
     label = "cumulative incidence" if f.competing else "event-free probability"

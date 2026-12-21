@@ -10,6 +10,7 @@ export type RegressionPlan = {
   adjust: string[]
   event?: 0 | 1
   investigation?: true
+  patterns?: 'interactions' | 'curvature' | 'both'
 }
 export const maxAdjust = 4
 type Columns = ReturnType<typeof profile>
@@ -52,7 +53,33 @@ export function regressionForTable(q: string, cols: Columns) {
   )
 }
 
-export function unsupportedRegression(q: string) {
+export function patternGoal(q: string): RegressionPlan['patterns'] {
+  if (
+    /\b(?:investigate|check|look|test|explore)(?: for)? (?:unexpected|hidden) patterns\b/i.test(
+      q,
+    ) &&
+    /\b(?:adjust\w*|regression|multivariable|confound\w*)\b/i.test(q)
+  )
+    return 'both'
+  const interaction =
+    /\b(?:interactions?|sub[ -]?groups?|effect modifi\w*|modif(?:y|ies) (?:the )?(?:effect|impact) of|(?:association|effect|relationship|slope|impact|benefit)\b[^.?!]{0,140}\b(?:differ\w*|var(?:y|ies)) (?:by|across|between|for))\b/i.test(
+      q,
+    )
+  const curve = /\b(?:curvature|quadratic|non[ -]?linear(?:ity|ities)?|curved)\b/i.test(q)
+  if (interaction) return curve ? 'both' : 'interactions'
+  if (curve) return 'curvature'
+}
+
+export function unsupportedRegression(q: string, patterns?: RegressionPlan['patterns']) {
+  if (patterns) {
+    if (
+      /\b(?:three[ -]way|3[ -]way|higher[ -]order|cut[ -]?offs?|thresholds?|splits?|deciles?|tertiles?|quartile groups?|cubic|categorize|dichotomi\w*)\b/i.test(
+        q,
+      )
+    )
+      return 'Use a two-way interaction with the primary predictor or a quadratic check. Solvio does not search for cutoffs or divide continuous measurements into groups.'
+    q = q.replace(/\b(?:interactions?|quadratic|nonlinear)\b/gi, '')
+  }
   if (
     /[<>=]|\b(?:conditional logistic|case[ -]crossover|multinomial|ordinal|firth|penalized|relative risk|risk ratio|poisson|negative binomial|mixed|random effects?|repeated|longitudinal|paired|cluster\w*|weighted|matched|spline\w*|interactions?|interacting|quadratic|nonlinear|mediat\w*|imput\w*|stratif\w*|only|where|among|over \d|under \d|below|above|filter\w*|subset|excluding|exclude|transform\w*|log\d*|bootstrap|lasso|ridge|predictive|causal)\b/i.test(
       q,
@@ -86,10 +113,19 @@ const fieldName = (name: string) => normalized(name.replace(/\s*\([^()]+\)\s*$/,
 
 // Surface a partially understood adjustment list before fitting a smaller model.
 export function unmatchedAdjustments(question: string, cols: Columns, plan: RegressionPlan) {
-  return unmatchedTerms(
-    plan.investigation ? investigationQuestion(question) : question,
-    plan.adjust.map((key) => cols[index(key)].name),
-  )
+  const request = plan.investigation ? investigationQuestion(question) : question
+  const names = plan.adjust.map((key) => cols[index(key)].name)
+  const unmatched = unmatchedTerms(request, names)
+  if (unmatched || !plan.patterns || plan.patterns === 'curvature') return unmatched
+  // A modifier named outside the adjustment clause must not disappear when
+  // it is unavailable, misspelled or has unsupported categorical coding.
+  const modifier = request
+    .match(
+      /\b(?:interactions? with|(?:differ\w*|var(?:y|ies)) (?:by|across|between|for))\s+([^?.!;]+)/i,
+    )?.[1]
+    ?.split(adjustmentClause)[0]
+  if (!modifier || /^(?:the )?(?:sub[ -]?groups?|groups?)\s*$/i.test(modifier)) return ''
+  return unmatchedTerms('adjust for ' + modifier, names)
 }
 
 export function unmatchedTerms(question: string, selected: string[]) {
@@ -174,6 +210,8 @@ export function regressionInput(
   cols = profile(table, 'common'),
 ) {
   const keys = [plan.outcome, plan.exposure, ...plan.adjust]
+  if (plan.patterns && !plan.investigation)
+    throw Error('Exploratory checks require the reviewed investigation design.')
   if (plan.investigation && !plan.adjust.length)
     throw Error('Select at least one plausible pre-exposure adjustment to compare models.')
   if (plan.adjust.length > maxAdjust || new Set(keys).size !== keys.length)
@@ -259,6 +297,29 @@ export function multivariableGoal(question: string, attached = false) {
   const investigate =
     /\b(?:investigat\w*|explore|sensitive|sensitivity|robust\w*|holds? up|still)\b/.test(q) &&
     /\b(?:multivariable|adjust\w*|covariates?|control\w* for)\b/.test(q)
+  const patterns = patternGoal(q)
+  if (
+    patterns &&
+    /\b(?:in a subgroup|subset|not|no (?:interactions?|subgroups?|nonlinear|curvature)|log\d*|ln|sqrt|gene|genetic|drug interactions?|protein interactions?)\b/.test(
+      q,
+    )
+  )
+    return false
+  if (
+    patterns &&
+    (patterns !== 'curvature' ||
+      /\b(?:adjust\w*|control\w* for|regression|covariates?|multivariable|confound\w*|account\w* for)\b/.test(
+        q,
+      ))
+  ) {
+    return (
+      attached ||
+      data ||
+      /\b(?:predicts?|association|effect|relationship|adjust\w*|regress\w*|outcome|exposure|associated)\b/.test(
+        q,
+      )
+    )
+  }
   if (!comparison && !investigate) return false
   return (
     attached ||
@@ -301,6 +362,18 @@ export function candidateReason({ name, distinct }: Columns[number]) {
 }
 
 function investigationQuestion(question: string) {
+  const modifier = question.match(
+    /^(?:does|could|can|might)\s+(.+?)\s+modify (?:the )?((?:effect|impact) of .+)$/i,
+  )
+  if (modifier) {
+    const [main, adjustments] = modifier[2].split(adjustmentClause)
+    return (
+      main.replace(/[?.!]$/, '') +
+      ' vary by ' +
+      modifier[1] +
+      (adjustments ? ' adjusting for ' + adjustments : '')
+    )
+  }
   // Keep proposed explanations out of the primary roles when they come first.
   const prefix = question.match(
     /^(?:could|might|can|does|do|did|would)\s+(.+?)\s+(?:confound|explain)\s+(.+)$/i,
@@ -312,7 +385,13 @@ function investigationQuestion(question: string) {
 export function investigationDraft(question: string, cols: Columns) {
   if (!multivariableGoal(question, true)) return regressionDraft(question, cols)
   const requested = investigationQuestion(question)
+  const patterns = patternGoal(requested)
   const plan = regressionDraft(requested, cols)
+  if (patterns && adjustmentClause.test(requested)) {
+    // A named modifier may precede an explicit adjustment clause.
+    const modifiers = regressionDraft(requested.split(adjustmentClause)[0], cols).adjust
+    plan.adjust = [...new Set([...modifiers, ...plan.adjust])]
+  }
   const candidates = regressionFields(cols).filter(
     (c) => candidateReason(c) && ![plan.outcome, plan.exposure].includes(id(c.index)),
   )
@@ -325,6 +404,7 @@ export function investigationDraft(question: string, cols: Columns) {
   return {
     ...plan,
     investigation: true as const,
+    ...(patterns ? { patterns } : {}),
     adjust: propose ? candidates.map((c) => id(c.index)) : plan.adjust,
   }
 }

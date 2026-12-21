@@ -273,6 +273,8 @@ class Attachment(BaseModel):
                         or f.n < len(self.run.settings.plan.adjust) + 5
                         or self.run.settings.plan.event != (f.odds.eventIndex if f.odds else None)
                         or bool(self.run.settings.plan.investigation) != bool(f.comparison)
+                        or (f.comparison.pattern_mode() if f.comparison else None)
+                        != self.run.settings.plan.patterns
                         or (
                             len(f.comparison.candidates) != len(self.run.settings.plan.adjust)
                             if f.comparison
