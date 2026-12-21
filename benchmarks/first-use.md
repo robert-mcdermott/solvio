@@ -26,9 +26,22 @@ These checks used the default composer in an isolated guest session with Haiku 5
 | Locate HBB in the human genome, including the assembly | Partial. Ensembl was selected but the excerpt omitted coordinates. | The revised answer matched the original record for the gene ID, assembly, chromosome, start, end and strand. |
 | Ask for the reviewed human protein accession and function of transthyretin without naming the source | Completed. Solvio selected UniProt. | A one-row table reused the records. Asking about papers on “this protein” in the past year switched to PubMed and produced cited titles. The check covered routing and continuity. It did not grade every claim. |
 
+## One file and four questions
+
+The first attempt used all 189 rows of the public R table `MASS::birthwt`, with the original column names. The first figure worked. The next request treated “age and lwt” as one nonexistent column. The Chromium retest uses the same chat and checks the following sequence.
+
+| Request | Expected result |
+| --- | --- |
+| Is birth weight (bwt) different for smokers and non-smokers (smoke)? Show me the mean difference with a confidence interval and a figure. | Welch difference for 1 minus 0 of −283.777, 95% CI −488.979 to −78.5749. |
+| Can you adjust for age and lwt and show me the adjusted difference? | Coefficient plot. The primary estimate and both limits match `lm(bwt ~ smoke + age + lwt)`, about −269.26 (−477.99 to −60.53). |
+| Use low as the outcome instead and give me adjusted odds ratios. | 59 events. The odds ratio and Wald limits match `glm(low ~ smoke + age + lwt, family = binomial)` and exponentiated `confint.default`, about 1.956 (1.033 to 3.704). |
+| Using the same data, is age associated with lwt? Plot the association. | Fresh scatter plot. Pearson 0.18007 and Spearman 0.18606 agree with R. No regression terms carry over. |
+
+The test also checks that a missing column stops the fit, the request remains editable, previews generate no chat posts, the revised figures export to SVG and HTML, and all four figures reopen. After reload a file with a changed value fails the fingerprint check. The unchanged input opens a fresh method review. These checks assess calculation and routing on a known dataset. They do not validate a scientific choice of adjustment set.
+
 ## Repeat the regression checks
 
-With Chromium for Playwright and R installed, run in a test environment.
+With Chromium for Playwright, R and the MASS package installed, run in a test environment.
 
 ```sh
 npm run build --prefix frontend

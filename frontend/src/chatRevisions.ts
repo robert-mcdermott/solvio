@@ -6,6 +6,9 @@ import {
   reproduce,
   type Settings,
 } from './chatReplay.ts'
+import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
+import { regressionRequest } from './regressionPlan.ts'
+import { studyIntent } from './studyAnalysis.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { measurement } from './descriptive.ts'
 import type { Turn } from './api'
@@ -18,7 +21,8 @@ export type Proposal = {
   settings: Settings
   note: string
   pathways?: boolean
-  adjustment?: { name: string; remove: boolean }
+  model?: ModelChange
+  newStudy?: boolean
 }
 type Request = Proposal | { error: string }
 
@@ -209,33 +213,31 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
       )
     }
   }
-  const adjust = q
-    .replace(/,? (?:and |then )(?:show|give|report|plot) (?:me )?(?:the )?(?:adjusted )?(?:difference|result|estimate|effect|odds ratio)$/, '')
-    .match(/^(?:also |now )?(adjust for|control for|account for|refit adding|refit without) (.{1,60})$/)
-  if (s.kind === 'table' && s.method === 'welch' && adjust && adjust[1] !== 'refit without')
+  const studySource = s.kind === 'regression' || (s.kind === 'table' && !!s.method)
+  const goal = studySource
+    ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
+    : q
+  if (goal !== q) {
+    // A revision inherits roles. A new question must select its own columns.
+    if (!modelChange(goal) && (studyIntent(goal) || regressionRequest(goal)))
+      return { settings: s, newStudy: true, note: 'Check the original file and select a method for this question.' }
+  }
+  if (s.kind === 'regression' && s.plan.event !== undefined && /^reverse (?:the )?event$/.test(q))
     return {
-      settings: s,
-      adjustment: { name: adjust[2], remove: false },
-      note: 'Fit an additive linear regression for the same outcome and groups, adjusting for ' +
-        adjust[2] + '. A numeric adjustment enters as a linear term. Compare adjusted and unadjusted differences on the same complete rows. Check the coding and independent-row assumption.',
+      settings: { ...s, plan: { ...s.plan, event: s.plan.event === 0 ? 1 : 0 } },
+      note: 'Recalculate with the other outcome level as the event. The odds ratios will be reciprocal.',
     }
-  if (s.kind === 'regression') {
-    if (s.plan.event !== undefined && /^reverse (?:the )?event$/.test(q))
-      return {
-        settings: { ...s, plan: { ...s.plan, event: s.plan.event === 0 ? 1 : 0 } },
-        note: 'Recalculate with the other outcome level as the event. The odds ratios will be reciprocal.',
-      }
-    const match = adjust
-    if (match) {
-      const remove = match[1] === 'refit without'
-      const name = match[2]
-      if (remove && s.plan.event === undefined && s.plan.adjust.length === 1)
-        return { error: 'The unadjusted fit on the same complete rows is already in the plot.' }
+  if (s.kind === 'regression' || (s.kind === 'table' && s.method === 'welch')) {
+    const model = modelChange(goal)
+    if (model && (s.kind === 'regression' || model.action === 'add')) {
+      if (s.kind === 'table' && s.plan.missing !== 'common')
+        return { error: 'Use common missing values for the comparison before fitting a regression.' }
       return {
         settings: s,
-        adjustment: { name, remove },
-        note: 'Verify the original file and ' + match[1] + ' ' + name +
-          '. The complete rows can change. Check the new denominator before saving.',
+        model,
+        note: model.action === 'outcome'
+          ? 'Keep the primary predictor and adjustments. Check the new outcome, event coding and number of complete rows.'
+          : 'Keep the original outcome and primary predictor. Numeric adjustments enter as linear terms. Check the coding and complete rows.',
       }
     }
   }
@@ -292,32 +294,29 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     if (!study?.values) throw Error('Choose a valid study row in the original table.')
     detail = (s.omitted.includes(study.row) ? 'Excluded' : 'Restored') + ' · ' + study.study
   }
-  if (s.kind === 'table' && s.method === 'welch' && s.plan.y && proposal.adjustment) {
-    s = { kind: 'regression', plan: { outcome: s.plan.x, exposure: s.plan.y, adjust: [] } }
-  }
-  if (s.kind === 'regression' && proposal.adjustment) {
-    const { name, remove } = proposal.adjustment
-    const originalKeys = s.plan.adjust
-    const candidates = table.columns.flatMap((label, i) =>
-      label.toLowerCase() === name ? ['c' + (i + 1)] : [],
-    )
-    const key = name === 'the last covariate' && remove
-      ? originalKeys.at(-1)
-      : candidates.length === 1 ? candidates[0] : undefined
-    if (!key || key === s.plan.outcome || key === s.plan.exposure || originalKeys.includes(key) !== remove)
-      throw Error('Choose a single column by its exact name. Check the current adjustment set.')
-    const adjust = remove ? originalKeys.filter((k) => k !== key) : [...originalKeys, key]
-    s = { ...s, plan: { ...s.plan, adjust } }
+  if (proposal.model) {
+    if (s.kind === 'table' && s.method === 'welch' && s.plan.y && s.plan.missing === 'common')
+      s = { kind: 'regression', plan: { outcome: s.plan.x, exposure: s.plan.y, adjust: [] } }
+    if (s.kind !== 'regression') throw Error('Choose a saved group comparison or regression.')
+    s = { ...s, plan: reviseModel(table, s.plan, proposal.model) }
   }
   // A different inspection time leaves the verified fit and every bootstrap draw intact.
   const fit = s.kind === 'survival' && original.kind === 'survival' &&
     JSON.stringify(s.plan) === JSON.stringify(original.report.plan) ? original.report : undefined
   const updated = recalculate(table, s, true, fit)
+  let modelSummary = ''
+  if (updated.kind === 'regression') {
+    const { selected, figure } = updated.report
+    const adjust = selected.slice(2).map((field) => field.name)
+    const before = original.kind === 'regression' ? original.report.figure.outcome : undefined
+    const outcome = before && before !== figure.outcome ? before + ' → ' + figure.outcome : figure.outcome
+    modelSummary = 'Outcome · ' + outcome + ' · Predictor · ' + figure.exposure +
+      (adjust.length ? ' · Adjusted for ' + adjust.join(', ') : ' · Unadjusted')
+  }
   if (original.kind === 'regression' && updated.kind === 'regression')
     detail = 'Complete rows · ' + original.report.figure.n + ' → ' + updated.report.figure.n
   if (original.kind === 'table' && updated.kind === 'regression')
-    detail = 'Adjusted difference · ' + updated.report.figure.exposure + ' · ' +
-      updated.report.figure.n + ' of ' + table.rows.length + ' rows'
+    detail = 'Complete rows · ' + updated.report.figure.n + ' of ' + table.rows.length
   if (proposal.pathways) await addPathways(updated)
   else if (original.kind === 'expression' && original.figure?.pathways) {
     try {
@@ -330,6 +329,7 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
   const figure = updated.figure && fitsChat(updated.figure) ? updated.figure : undefined
   return {
     detail,
+    modelSummary,
     snapshot: { ...updated.snapshot, run, figure },
     oversize: !!updated.figure && !figure,
   }

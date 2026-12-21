@@ -89,14 +89,16 @@ export function SettingsPreview({
   settings,
   input,
   output,
+  compact,
 }: {
   settings: Settings
   input: string
   output?: string
+  compact?: boolean
 }) {
   return (
     <div className="run-settings">
-      <p>{describe(settings).filter(Boolean).join(' · ')}</p>
+      {!compact && <p>{describe(settings).filter(Boolean).join(' · ')}</p>}
       <details>
         <summary>Settings and fingerprints</summary>
         <p>

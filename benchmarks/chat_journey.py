@@ -3807,9 +3807,9 @@ def test_first_use_adjust_group_result(chat):
     page.get_by_role("button", name="Save chart and settings").click()
     page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
     assert box.input_value() == ""
-    box.fill("Can you adjust for dose and show me the adjusted difference?")
+    box.fill("How does the difference change after adjusting for dose?")
     box.press("Enter")
-    page.get_by_role("button", name="Verify and preview change").click()
+    page.get_by_text("Original result verified", exact=False).wait_for()
     page.get_by_role("button", name="Save revision to chat").click()
     page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
     assert len(posts) == 2 and posts[1]["replayOf"]
@@ -3823,6 +3823,126 @@ def test_first_use_adjust_group_result(chat):
     page.reload()
     page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
     assert page.locator(".chat-figure").count() >= 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_first_use_birth_weight_followups(chat, tmp_path):
+    """One unchanged public file, three linked analyses and a recoverable typo."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R is needed for the independent model calculations")
+
+    def r(script):
+        return subprocess.check_output(
+            ["Rscript", "--vanilla", "-e", "d=MASS::birthwt;options(digits=15);" + script]
+        )
+
+    data = r("write.csv(d,row.names=FALSE)")
+    original_csv = tmp_path / "birthwt.csv"
+    original_csv.write_bytes(data)
+    linear = r("m=lm(bwt~smoke+age+lwt,d);cat(coef(m)[2],confint(m)[2,])")
+    binary = r(
+        "m=glm(low~smoke+age+lwt,d,family=binomial,control=glm.control(epsilon=1e-12));"
+        "cat(exp(c(coef(m)[2],confint.default(m)[2,])))"
+    )
+    page, posts = chat
+    with page.expect_file_chooser() as picker:
+        page.get_by_role("button", name="Attach a public", exact=False).click()
+    picker.value.set_files(dict(name="birthwt.csv", mimeType="text/csv", buffer=data))
+    goal = page.get_by_role("textbox", name="Ask about this table")
+    goal.fill(
+        "Is birth weight (bwt) different for smokers and non-smokers (smoke)? "
+        "Show me the mean difference with a confidence interval and a figure."
+    )
+    goal.press("Enter")
+    page.get_by_role("button", name="Confirm independent rows and run").click()
+    assert "-283.777 (95% CI -488.979 to -78.5749)" in download(page, "Study report HTML")
+    page.get_by_role("button", name="Save chart and settings").click()
+    saved = page.get_by_text("Saved in chat · No model call", exact=True)
+    saved.first.wait_for()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Can you adjust for age and bmi?")
+    box.press("Enter")
+    page.get_by_text("Cannot use “bmi”", exact=False).wait_for()
+    page.get_by_role("button", name="Edit request", exact=True).click()
+    assert "bmi" in box.input_value() and len(posts) == 1
+    for i, (request, expected, svg) in enumerate(
+        [
+            (
+                "Can you adjust for age and lwt and show me the adjusted difference?",
+                linear,
+                "Coefficient SVG",
+            ),
+            (
+                "Use low as the outcome instead and give me adjusted odds ratios.",
+                binary,
+                "Odds ratio SVG",
+            ),
+        ],
+        start=1,
+    ):
+        box.fill(request)
+        box.press("Enter")
+        preview = page.locator(".revision-dialog")
+        preview.get_by_text("Original result verified", exact=False).wait_for()
+        assert "residual scores checked" in preview.inner_text()
+        assert "Adjusted for age, lwt" in preview.inner_text()
+        assert len(posts) == i
+        assert "<svg" in download(page, svg)
+        with page.expect_download() as exported:
+            preview.get_by_role("button", name="Study report HTML").click()
+        html = exported.value.path().read_text()
+        assert "<svg" in html and "birthwt.csv" not in html
+        with page.expect_download() as script:
+            preview.get_by_role("button", name="Reproduce in R").click()
+        output = subprocess.check_output(
+            ["Rscript", "--vanilla", script.value.path(), original_csv], text=True
+        )
+        assert ("-269.25" if i == 1 else "1.95573") in output
+        preview.get_by_role("button", name="Save revision to chat").click()
+        saved.nth(i).wait_for()
+        assert len(posts) == i + 1 and posts[i]["replayOf"]
+        result = posts[i]["attachment"]
+        assert result["run"]["input"] == posts[0]["attachment"]["run"]["input"]
+        plan = dict(outcome="c10" if i == 1 else "c1", exposure="c5", adjust=["c2", "c3"])
+        if i == 2:
+            plan["event"] = 1
+            assert result["figure"]["odds"] == dict(events=59, eventIndex=1)
+        assert result["run"]["settings"]["plan"] == plan
+        primary = result["figure"]["intervals"][0]
+        assert [primary[k] for k in ("estimate", "lower", "upper")] == pytest.approx(
+            [float(v) for v in expected.split()], rel=1e-7
+        )
+        assert "birthwt.csv" not in json.dumps(posts[i])
+    box.fill("Using the same data, is age associated with lwt? Plot the association.")
+    box.press("Enter")
+    page.get_by_role("button", name="Run analysis", exact=True).click()
+    assert len(posts) == 3
+    page.get_by_role("button", name="Save chart and settings").click()
+    saved.nth(3).wait_for()
+    other = posts[3]["attachment"]
+    assert not posts[3].get("replayOf")
+    assert other["run"]["input"] == posts[0]["attachment"]["run"]["input"]
+    assert other["run"]["settings"]["method"] == "correlation"
+    assert [row["value"] for row in other["chart"]["rows"]] == pytest.approx(
+        [0.1800731538780913, 0.1860614022173057]
+    )
+    page.reload()
+    saved.nth(3).wait_for()
+    assert page.locator(".chat-figure").count() >= 4
+    box.fill("In the same table, does bwt differ by smoke?")
+    box.press("Enter")
+    original = page.get_by_label("Original table")
+    original.set_input_files(
+        dict(name="different.csv", mimeType="text/csv", buffer=data.replace(b"2523", b"2524", 1))
+    )
+    page.get_by_text("File fingerprint differs", exact=False).wait_for()
+    original.set_input_files(dict(name="birthwt.csv", mimeType="text/csv", buffer=data))
+    page.get_by_role("button", name="Review new analysis").click()
+    page.get_by_role("button", name="Confirm independent rows and run").wait_for()
+    assert len(posts) == 4
 
 
 @pytest.mark.django_db(transaction=True)

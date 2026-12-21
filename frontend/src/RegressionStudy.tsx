@@ -234,6 +234,7 @@ export function RegressionStudy({
       {view.error && <p role="alert">{view.error}</p>}
       {view.result && (
         <>
+          <p role="status">Fitted values and residual scores checked in this browser.</p>
           <ResultCard result={view.result} preview />
           <StudyDownloads snapshot={view.result} source={view.source} />
           <details>

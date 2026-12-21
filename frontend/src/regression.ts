@@ -1,5 +1,6 @@
 import { logisticModel } from './logisticModel.ts'
 import { linearModel } from './linearModel.ts'
+import { checkFit } from './checkFit.ts'
 import { regressionInput, type RegressionPlan } from './regressionPlan.ts'
 import { isSample, snapshot } from './resultSummary.ts'
 import type { Dataset } from './dataset.ts'
@@ -23,6 +24,7 @@ export function runRegression(table: Dataset, plan: RegressionPlan) {
   const [outcome, exposure, ...covariates] = selected
   if (plan.event !== undefined) return runLogistic(table, { selected, values, n }, plan.event)
   const full = linearModel(y, x)
+  checkFit(y, x, full.terms, full)
   const adjusted = full.terms[0]
   const intervals: Interval[] = []
   function add(label: string, { estimate, lower, upper }: Omit<Interval, 'label'>) {
@@ -195,6 +197,7 @@ function runLogistic(
   if (predictors.some((c) => label(c).length > 140))
     throw Error('Shorten the variable and category labels to fit the odds ratio chart.')
   const { terms, events, prob, leverage, cooks, deviance, brier } = logisticModel(y, x)
+  checkFit(y, x, terms, { prob })
   const intervals = terms.map(({ estimate, lower, upper }, i) => ({
     estimate,
     lower,

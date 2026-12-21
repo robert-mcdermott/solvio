@@ -53,9 +53,16 @@ Drop a CSV or TSV into chat. Solvio checks column names, types, missing cells an
 
 ### Adjust a group comparison in the same chat
 
-After a two-group Welch comparison, choose **Save chart and settings**. If your table has an `age` column, try “Can you adjust for age and show me the adjusted difference?” Use one exact column name. Choose **Verify and preview change** and check the group order, coding and complete-row count before saving the revision. After a reload, select the original file again to verify it.
+Attach a public CSV or TSV and name the measurement and groups. With the [synthetic CRP table](examples/synthetic-crp.csv), ask “Does CRP differ by treatment arm?” Review the group order and confirm independent rows if appropriate. Choose **Save chart and settings**.
 
-Solvio fits an additive linear regression with the same outcome and groups. A numeric age term assumes a linear relationship. Compare the adjusted and unadjusted differences on the same complete rows. Check whether adjustment is scientifically appropriate for your design. The model alone cannot establish causality.
+1. Ask “Can you adjust for age and BMI and show me the adjusted difference?” Solvio checks the file fingerprint, reproduces the original comparison and fits an additive linear regression locally. The coefficient plot compares adjusted and unadjusted differences on the same complete rows. The original comparison can include more people.
+2. Check the outcome, primary predictor, adjustments and number of complete rows. Numeric adjustments enter linearly. Choose covariates based on the study design. Adjustment alone cannot establish causation. If a name is missing or ambiguous, choose **Edit request** and use the column headers.
+3. Choose **Save revision to chat** to keep the new figure alongside the original. Ask “Refit without BMI” to remove a term. The model supports up to four adjustments. Download the illustrated HTML report, SVG or executable R script from the preview or saved result.
+4. To ask a different question, try “Using the same table, is age associated with BMI?” Solvio proposes a new analysis and leaves the treatment comparison intact. Review the selected columns before running.
+
+With a saved regression and a second endpoint in your file, try “Use response as the outcome instead and show adjusted odds ratios.” This preserves the primary predictor and adjustments. For two levels, Solvio can recognize 1 versus 0, yes versus no, true versus false or case versus control. Check which level is the event. Other labels require explicit event selection in the model editor. A continuous endpoint uses linear regression and requires at least one adjustment.
+
+These previews run in your browser without a model call. The most recent file is available while this chat stays open. After a reload, reselect the unchanged file and choose **Verify and preview change** or **Review new analysis**. For an older result, choose **Ask about this result** on its card first.
 
 ### Resolve an unclear analysis request
 
@@ -204,9 +211,9 @@ In **Auto**, Solvio can use the last saved result or the result referenced by th
 | [Table workflow](chat-analysis.md#plan-a-table-workflow) | Show step 2 | Verify the chart switches to the second calculation. All step summaries remain in the revision. |
 | Table summary | Use blank-only missing values | Text such as NA will remain in the data and can invalidate a numeric column. Use “Use common missing values” to also exclude NA, N/A and null. |
 
-Review the proposed settings, choose the original table or built-in example and click **Verify and preview change**. Solvio reproduces the original before recalculating. Check the revised values in the local preview. Close it to keep editing the request without saving anything.
+For [model changes](#adjust-a-group-comparison-in-the-same-chat) with the matching file in this tab, Solvio previews the fit automatically. Otherwise, review the proposed settings, choose the original table or built-in example and click **Verify and preview change**. Solvio reproduces the original before recalculating. Check the revised values in the local preview. Close it to keep editing the request without saving anything.
 
-**Save revision to chat** stores the request, summary, replay settings and fingerprints alongside a link to the previous result. Review **Include interactive chart** to decide whether to store the new plotting data. It starts on for an interactive original or a synthetic example. Use **Compare summaries** to inspect both results. For changes outside the supported requests, use **Reproduce analysis** and edit the settings in the full analysis.
+**Save revision to chat** stores the request, summary, replay settings and fingerprints alongside a link to the previous result. Review **Include interactive chart** to decide whether to store the new plotting data. It starts on for model changes, interactive originals and synthetic examples. Use **Compare summaries** to inspect both results. For changes outside the supported requests, use **Reproduce analysis** and edit the settings in the full analysis.
 
 ### What the model sees
 

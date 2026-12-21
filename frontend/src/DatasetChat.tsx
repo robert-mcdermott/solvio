@@ -100,6 +100,7 @@ type Props = {
   linkEvidence?: (goal: string) => void
   investigation?: { id: string; question: string }
   fromChat?: ReopenedRun
+  verifiedTable?: Dataset
   tableSkill?: TableSkill
   sample?: boolean
   saveOptions?: SaveOptions
@@ -146,10 +147,10 @@ export function DatasetChat(props: Props) {
       !props.restored &&
       !props.publicSession &&
       wantsExpression(props.initial))
-  const [table, setTable] = useState<Dataset | undefined>(props.fromChat?.table)
+  const [table, setTable] = useState<Dataset | undefined>(props.fromChat?.table ?? props.verifiedTable)
   const [error, setError] = useState('')
   useEffect(() => {
-    if (props.fromChat || association) return
+    if (props.fromChat || props.verifiedTable || association) return
     let live = true
     readDataset(props.file, expression || proteomics)
       .then((data) => {
@@ -161,7 +162,7 @@ export function DatasetChat(props: Props) {
     return () => {
       live = false
     }
-  }, [props.file, expression, proteomics, association, props.fromChat])
+  }, [props.file, expression, proteomics, association, props.fromChat, props.verifiedTable])
   if (association) return <AssociationFilePanel file={props.file} exit={props.exit} />
   if (!table)
     return (

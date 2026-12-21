@@ -224,7 +224,7 @@ export function Composer({
     title: string
     example: string
     restart?: () => void
-    request?: { error: string } | { note: string }
+    request?: { error: string } | { note: string; newStudy?: boolean }
     skip: () => void
   }
   skill?: Skill
@@ -577,7 +577,9 @@ export function Composer({
             <>
               {'error' in revision.request
                 ? revision.request.error
-                : 'Review change · ' + revision.title + ' · No model call'}
+                : revision.request.newStudy
+                  ? 'New analysis on the same table · No model call'
+                  : 'Review change · ' + revision.title + ' · No model call'}
               {revision.restart && (
                 <button type="button" className="link" onClick={revision.restart}>
                   Start expression analysis

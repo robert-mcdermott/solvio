@@ -261,6 +261,7 @@ function App() {
   const [dataset, setDataset] = useState<{
     investigation?: Pick<Turn, 'id' | 'question'>
     fromChat?: ReopenedRun
+    verifiedTable?: Dataset
     file: File
     initial: string
     sample: boolean
@@ -3586,12 +3587,28 @@ function App() {
                               : undefined
                           }
                           proposal={proposal}
+                          study={(file, verifiedTable) => {
+                            setDataset({
+                              file,
+                              verifiedTable,
+                              initial: text.trim(),
+                              columnPlan: 'browser',
+                              sample: false,
+                            })
+                            reviewChange(undefined)
+                            setText('')
+                          }}
                           question={text.trim()}
                           close={() => {
                             reviewChange(undefined)
                             focus()
                           }}
-                          save={(result) => persistResult(result, text.trim(), '', attached.id)}
+                          save={async (result, file) => {
+                            const serial = generation.current
+                            await persistResult(result, text.trim(), '', attached.id)
+                            if (file && result.run && serial === generation.current)
+                              localInput.current = { hash: result.run.input, file }
+                          }}
                         />
                       )}
 
