@@ -39,7 +39,7 @@ function describe(s: Settings) {
       return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
     case 'regression':
       return [
-        s.plan.external ? 'Separate validation cohort' : '',
+        s.plan.transport?'Training, calibration and independent test':s.plan.external ? 'Separate validation cohort' : '',
         s.plan.refine ? 'Joint fit and five-fold cross-validation' : '',
         s.plan.patterns ? (s.plan.patterns === 'both' ? 'Interactions and curvature' : s.plan.patterns) : '',
         s.plan.investigation ? 'Multivariable investigation' : '',
@@ -114,7 +114,10 @@ export function SettingsPreview({
           Input SHA-256 <code>{input}</code>
         </p>
         {settings.kind === 'regression' && settings.plan.external && (
-          <p>Validation SHA-256 <code>{settings.plan.external}</code></p>
+          <p>{settings.plan.transport?'Calibration':'Validation'} SHA-256 <code>{settings.plan.external}</code></p>
+        )}
+        {settings.kind === 'regression' && settings.plan.transport && (
+          <p>Test SHA-256 <code>{settings.plan.transport}</code></p>
         )}
         {output && (
           <p>
@@ -251,14 +254,15 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
   const [verified, setVerified] = useState<ReopenedRun['calculation']>()
   const run = snapshot.run
   const external = run?.settings.kind === 'regression' && run.settings.plan.external
-  const validation = useValidationTable(external || undefined)
+  const transport = run?.settings.kind === 'regression' ? run.settings.plan.transport : undefined
+  const validation = useValidationTable(external || undefined,undefined,!!transport,transport)
   if (!run) return null
   async function verify() {
     if (!input) return
     wait(true)
     fail('')
     try {
-      setVerified(await reproduce(input.table, snapshot, validation.table))
+      setVerified(await reproduce(input.table, snapshot, validation.table,validation.test))
     } catch (e) {
       fail((e as Error).message)
     } finally {

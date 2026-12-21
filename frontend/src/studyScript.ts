@@ -372,13 +372,16 @@ export function regressionScript(plan: RegressionPlan) {
     script
       .replace(
         '# Rscript study.R original.csv   (or original.tsv)',
-        '# Rscript study.R training.csv validation.csv   (or .tsv)\n# Verify both file fingerprints, compatible measurements and disjoint subjects first.',
+        (plan.transport
+          ? '# Rscript study.R training.csv calibration.csv test.csv'
+          : '# Rscript study.R training.csv validation.csv') +
+          '   (or .tsv)\n# Verify all file fingerprints, compatible measurements and disjoint subjects first.',
       )
       .replace('ok <- complete.cases(d)', 'rawTrain <- d\nok <- complete.cases(d)') +
     `# External validation. Score fixed training fits without tuning.
 options(digits=12)
 binary <- ${plan.event !== undefined ? 'TRUE' : 'FALSE'}
-path <- commandArgs(trailingOnly=TRUE)[2]
+readCohort <- function(path) {
 z <- read.table(path,header=TRUE,sep=if(endsWith(tolower(path),".tsv")) "\\t" else ",",
                 quote='"',comment.char="",colClasses="character",na.strings=NULL,
                 check.names=FALSE,fileEncoding="UTF-8-BOM")
@@ -400,6 +403,9 @@ for (j in seq_along(z)) {
 names(z) <- names(d)
 z <- z[complete.cases(z),,drop=FALSE]
 stopifnot(nrow(z)>=20,!binary || min(sum(z$outcome),sum(1-z$outcome))>=5)
+z
+}
+z <- readCohort(commandArgs(trailingOnly=TRUE)[2])
 outside <- rep(FALSE,nrow(z))
 for (j in 2:ncol(z)) {
   x <- d[[j]]
@@ -444,6 +450,100 @@ print(c(observed=mean(z$outcome),predicted=mean(predicted),outside=sum(outside),
         offsetShare=if(mean(loss)>0) mean(predicted-z$outcome)^2/mean(loss) else 0,
         gain=mean(delta),margin=1.96*sd(delta)/sqrt(nrow(z))))
 if (min(sum(outside),sum(!outside))>=10) print(c(inside=score(loss[!outside]),outside=score(loss[outside])))
-`
+` +
+    (plan.transport ? transportScript : '')
   )
 }
+
+// Select the correction before reading the third file.
+const transportScript = `
+link <- function(p) if(binary) qlogis(pmin(1-1e-12,pmax(1e-12,p))) else p
+corrected <- function(co,x) {
+  eta <- co[1]+co[2]*x
+  if(binary) plogis(eta) else eta
+}
+shift <- function(x,y) {
+  a <- if(binary) uniroot(function(a) sum(plogis(x+a))-sum(y),c(-60,60),tol=1e-13)$root else mean(y-x)
+  c(a,1)
+}
+rescale <- function(x,y) {
+  if(length(y)<30 || sd(x)==0 || (binary && min(sum(y),sum(1-y))<10)) return(NULL)
+  if(binary) {
+    m <- tryCatch(glm(y~x,family=binomial(),control=glm.control(epsilon=1e-14,maxit=50)),error=function(e) NULL)
+    if(is.null(m) || !m$converged || m$boundary || anyNA(coef(m)) ||
+       min(fitted(m)*(1-fitted(m)))<1e-14 || max(hatvalues(m))>=1-1e-9 ||
+       max(abs(confint.default(m)[2,]))>log(1e100)) return(NULL)
+  } else m <- lm(y~x)
+  b <- unname(coef(m)[2])
+  if(!is.finite(b) || b<=0 || (binary && max(abs(b*x))>40)) return(NULL)
+  c(shift(b*x,y)[1],b)
+}
+foldsFor <- function(n) {
+  seed <- 1701
+  order <- seq_len(n)
+  for(i in length(order):2) {
+    seed <- (seed*16807) %% 2147483647
+    j <- 1 + seed %% i
+    order[c(i,j)] <- order[c(j,i)]
+  }
+  fold <- integer(n)
+  fold[order] <- (seq_len(n)-1) %% 5
+  fold
+}
+trainingReference <- function(d) {
+  stopifnot(nrow(d)>=20)
+  fold <- foldsFor(nrow(d))
+  loss <- numeric(nrow(d))
+  for(k in 0:4) {
+    a <- d[fold!=k,]
+    b <- d[fold==k,]
+    if(length(omitted)>0) {
+      loss[fold==k] <- jointFit(a,b)["joint"]
+    } else {
+      stopifnot(nrow(a)>=5*ncol(a),!binary || min(sum(a$outcome),sum(1-a$outcome))>=5*(ncol(a)-1))
+      loss[fold==k] <- (b$outcome-predictFrom(a,b))^2
+    }
+  }
+  score(loss)
+}
+cat("Training reference",tryCatch(trainingReference(d),error=function(e) NA_real_),intToUtf8(10))
+chooseCorrection <- function(x,y) {
+  fallback <- shift(x,y)
+  other <- rescale(x,y)
+  if(is.null(other)) return(fallback)
+  fold <- foldsFor(length(y))
+  a <- b <- numeric(5)
+  for(k in 0:4) {
+    keep <- fold!=k
+    alt <- rescale(x[keep],y[keep])
+    if(is.null(alt)) return(fallback)
+    error <- function(co) sum((y[!keep]-corrected(co,x[!keep]))^2)
+    a[k+1] <- error(shift(x[keep],y[keep]))
+    b[k+1] <- error(alt)
+  }
+  wins <- sum(b<a*(1-1e-10))
+  print(c(offset=sum(a)/length(y),scaled=sum(b)/length(y),wins=wins))
+  if(wins>=4 && sum(b)<sum(a)*(1-1e-10)) other else fallback
+}
+co <- chooseCorrection(link(predicted),z$outcome)
+cat("Frozen correction",co,intToUtf8(10))
+test <- readCohort(commandArgs(trailingOnly=TRUE)[3])
+original <- if(length(omitted)>0) predictFrom(train,extend(test)) else predictFrom(d,test)
+updated <- corrected(co,link(original))
+before <- (test$outcome-original)^2
+after <- (test$outcome-updated)^2
+delta <- before-after
+cat("Third cohort",score(before),score(after),mean(updated),mean(delta),
+    1.96*sd(delta)/sqrt(nrow(test)),intToUtf8(10))
+outside <- rep(FALSE,nrow(test))
+for(j in 2:ncol(test)) {
+  x <- d[[j]]
+  v <- test[[j]]
+  beyond <- v<min(x) | v>max(x)
+  outside <- outside | beyond
+  print(c(train=mean(x),calibration=mean(z[[j]]),test=mean(v),shift=(mean(v)-mean(x))/sd(x),outside=sum(beyond)))
+}
+if(min(sum(outside),sum(!outside))>=10)
+  print(rbind(original=c(score(before[!outside]),score(before[outside])),
+              corrected=c(score(after[!outside]),score(after[outside]))))
+`

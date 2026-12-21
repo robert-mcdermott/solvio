@@ -414,13 +414,13 @@ export function BringToChat({
       )}
       <small>
         {validation
-          ? 'Charts save aggregate results, labels, settings and both fingerprints. Keep both files for replay. Check small groups before saving.'
+          ? 'Charts save aggregate results, labels, settings and file fingerprints. Keep the originals for replay. Check small groups before saving.'
           : figure
           ? disclosure(figure)
           : plot
             ? 'Chart too large for chat. Export it before leaving.'
             : 'Review the summary before saving.'}{' '}
-        {validation ? 'Both files stay local.' : note} Saving calls no model.
+        {validation ? 'Files stay local.' : note} Saving calls no model.
       </small>
       <details>
         <summary>Review summary and settings</summary>

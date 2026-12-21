@@ -117,13 +117,31 @@ for (form in list(width ~ length + sex, width ~ length * sex + I(length^2))) {
 
 Ask “Regress width on length in my dataset adjusting for sex. Check interactions and curvature. Validate on another cohort.” Use B for training and O for validation, 100 observations each. The additive and joint models give external RMSE of 1.408 and 1.437 respectively. The joint model overpredicts by 1.319 on average. The two groups come from the same public dataset. This is a numerical check across populations, with no claim of independent replication across studies.
 
+## Testing recalibration
+
+`test_transport_chat` exercises two routes. For a continuous outcome it starts from the composer and three populations in R’s iris dataset. For a binary outcome it starts from a saved two-cohort validation on disjoint partitions of `MASS::birthwt`. The checks compare the third-cohort predictions with separately fitted R models, run the downloaded script, verify the chart and report after reload and reject a substituted test file. The browser tests use public observations for numerical checks. They cannot establish performance across independent research studies.
+
+To repeat the continuous case, create the files in R.
+
+```r
+d <- with(iris, data.frame(width=Petal.Width, length=Petal.Length,
+                           depth=Sepal.Width, size=Sepal.Length))
+write.csv(d[1:50,], "training.csv", row.names=FALSE)
+write.csv(d[51:100,], "calibration.csv", row.names=FALSE)
+write.csv(d[101:150,], "test.csv", row.names=FALSE)
+```
+
+Ask “Regress width on length in my dataset adjusting for depth and size. Recalibrate in a second cohort and test on a third cohort.” These are three species with 50 observations each. The original model’s third-cohort RMSE is 1.058. An adjusted slope helped in three of five calibration folds, so Solvio selected an intercept shift of +0.578. Third-cohort RMSE fell to 0.517, still above the five-fold training reference of 0.102. Every test row lies outside at least one training range. Use this as an extrapolation check.
+
+`frontend/tests/transport.test.mjs` also reverses the outcome shift in a simulated third cohort. The correction and mean prediction must remain identical while the assessment changes from benefit to harm. Additional checks cover inconclusive gains, insufficient support, overlap, fingerprint mismatch and a modified saved result.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_external_cohort or test_pattern_investigation or test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_transport_chat or test_external_cohort or test_pattern_investigation or test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
 SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py tests/test_conversation_routing.py
 ```
 

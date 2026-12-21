@@ -5028,3 +5028,137 @@ def test_external_cohort(chat, tmp_path, binary):
     page.get_by_label("Validation table").set_input_files(tmp_path / "second.tsv")
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("binary", [False, True])
+def test_transport_chat(chat, tmp_path, binary):
+    """Test separate populations or disjoint partitions, independent reference fits and replay."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R required")
+    if binary and subprocess.call(
+        ["Rscript", "--vanilla", "-e", "quit(status=!requireNamespace('MASS',quietly=TRUE))"]
+    ):
+        pytest.skip("MASS is unavailable")
+    page, posts = chat
+    reference = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            "options(digits=16);"
+            + (
+                """
+      d=with(MASS::birthwt,data.frame(low,weight=lwt,age,smoking=smoke))
+      g=seq_len(nrow(d))%%4
+      a=d[g<2,]; b=d[g==2,]; t=d[g==3,]
+      m=glm(low~weight+age+smoking,data=a,family=binomial())
+      x=predict(m,b); z=predict(m,t)
+      h=glm(b$low~offset(x),family=binomial())
+      k=glm(b$low~x,family=binomial())
+      score=function(p) mean((t$low-plogis(p))^2)
+    """
+                if binary
+                else """
+      d=with(iris,data.frame(width=Petal.Width,length=Petal.Length,depth=Sepal.Width,size=Sepal.Length))
+      a=d[1:50,]; b=d[51:100,]; t=d[101:150,]
+      m=lm(width~length+depth+size,a)
+      x=predict(m,b); z=predict(m,t)
+      h=lm(b$width~offset(x))
+      k=lm(b$width~x)
+      score=function(p) sqrt(mean((t$width-p)^2))
+    """
+            )
+            + """
+      write.csv(a,"train.csv",row.names=FALSE)
+      write.table(b[rev(names(b))],"cal.tsv",sep="\t",row.names=FALSE)
+      write.csv(t,"test.csv",row.names=FALSE)
+      cat(score(z),score(z+coef(h)[1]),score(coef(k)[1]+coef(k)[2]*z))
+    """,
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Does weight predict low in my dataset adjusting for age and smoking? Validate on another cohort."
+        if binary
+        else "Regress width on length in my dataset adjusting for depth and size. Recalibrate in a second cohort and test on a third cohort."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(tmp_path / "train.csv")
+    if binary:
+        page.get_by_label("Validation table").set_input_files(tmp_path / "cal.tsv")
+        page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
+        page.get_by_role("button", name="Train and validate model").click()
+        page.get_by_role("button", name="Save chart and settings").click()
+        page.get_by_role("button", name="Reproduce analysis").wait_for()
+        box.fill("Recalibrate this model and check if it improves in a third cohort.")
+        box.press("Enter")
+        page.get_by_role("button", name="Use table from this tab").click()
+    page.get_by_label("Calibration table").set_input_files(tmp_path / "cal.tsv")
+    page.get_by_label("Test table", exact=True).set_input_files(tmp_path / "test.csv")
+    page.get_by_role("checkbox", name="All three cohorts", exact=False).check()
+    page.get_by_role("button", name="Recalibrate and test model").click()
+    page.get_by_text("How was the correction chosen?", exact=True).wait_for()
+    page.get_by_role(
+        "button", name="Save revision to chat" if binary else "Save chart and settings"
+    ).click()
+    page.get_by_role("button", name="Reproduce analysis").nth(int(binary)).wait_for()
+    assert len(posts) == 1 + int(binary)
+    attachment = posts[-1]["attachment"]
+    result = attachment["figure"]["transport"]
+    if not binary:
+        assert "Extrapolation" in attachment["text"]
+        assert result["test"]["outside"] == 50
+        assert result["correction"]["method"] == "offset"
+        assert result["correction"]["comparison"]["wins"] == 3
+        assert result["reference"] < result["score"] < result["test"]["score"]
+    assert "test.csv" not in str(attachment)
+    ref = list(map(float, reference.split()))
+    assert result["test"]["score"] == pytest.approx(ref[0])
+    assert result["score"] == pytest.approx(
+        ref[1 if result["correction"]["method"] == "offset" else 2]
+    )
+    page.reload()
+
+    def latest(label):
+        with page.expect_download() as event:
+            page.get_by_role("button", name=label, exact=True).last.click()
+        return event.value.path().read_text()
+
+    assert "Recalibrated" in latest("Validation SVG")
+    assert "How was the correction chosen?" in latest("Study report HTML")
+    (tmp_path / "study.R").write_text(latest("Reproduce in R"))
+    exported = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "train.csv", "cal.tsv", "test.csv"],
+        cwd=tmp_path,
+        text=True,
+    )
+    for label, expected in [
+        (
+            "Third cohort",
+            [
+                result["test"]["score"],
+                result["score"],
+                result["predicted"],
+                result["gain"],
+                result["margin"],
+            ],
+        ),
+        ("Training reference", [result["reference"]]),
+        ("Frozen correction", [result["correction"]["intercept"], result["correction"]["slope"]]),
+    ]:
+        line = next(line for line in exported.splitlines() if line.startswith(label))
+        assert list(map(float, line.split()[2:])) == pytest.approx(expected, rel=1e-5, abs=1e-8)
+    page.get_by_role("button", name="Reproduce analysis").last.click()
+    page.get_by_label("Original table").set_input_files(tmp_path / "train.csv")
+    page.get_by_label("Calibration table").set_input_files(tmp_path / "cal.tsv")
+    page.get_by_label("Test table", exact=True).set_input_files(tmp_path / "cal.tsv")
+    page.get_by_text("Test fingerprint differs", exact=False).wait_for()
+    page.get_by_label("Test table", exact=True).set_input_files(tmp_path / "test.csv")
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()

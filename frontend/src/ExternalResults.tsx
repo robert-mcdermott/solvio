@@ -3,7 +3,9 @@ import type { RegressionFigure } from './regression'
 
 const fmt = (x: number) => String(+x.toPrecision(4))
 export function ExternalResults({ figure }: { figure: RegressionFigure }) {
-  const v = figure.external!
+  const t = figure.transport
+  const second = figure.external!
+  const v = t?.test ?? second
   const metric = figure.odds ? 'Brier score' : 'RMSE'
   const refinement = figure.comparison?.refinement
   const rows: [string, number][] = [
@@ -11,6 +13,9 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
     ['Additive model', v.additive],
   ]
   if (v.omitted.length) rows.push(['Joint model', v.score])
+  if (t) rows.push(['Recalibrated', t.score])
+  const label = t ? 'Third cohort' : 'External'
+  const cv = t?.correction.comparison
   const max = Math.max(...rows.map((r) => r[1])) || 1
   return (
     <section className="model-comparison" aria-label="External validation results">
@@ -19,17 +24,18 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
         viewBox={'0 0 470 ' + (56 + rows.length * 30)}
         width="100%"
         role="img"
-        aria-label={'External ' + metric}
+        aria-label={label + ' ' + metric}
         fontFamily="Arial, sans-serif"
         fontSize="12"
         fill="#14313d"
       >
         <rect width="100%" height="100%" fill="white" />
         <text x="12" y="21" fontWeight="bold" fontSize="14">
-          External {metric} · lower is better
+          {label} {metric} · lower is better
         </text>
         <text x="12" y="39">
-          Training n = {figure.n} · Validation n = {v.n} of {v.total}
+          Training n = {figure.n} · {t ? 'Calibration n = ' + second.n + ' · Test' : 'Validation'} n
+          = {v.n} of {v.total}
         </text>
         {rows.map(([name, value], i) => (
           <g key={name} transform={'translate(12 ' + (54 + i * 30) + ')'}>
@@ -50,10 +56,38 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
           </g>
         ))}
       </svg>
+      {t && (
+        <>
+          <h4>How was the correction chosen?</h4>
+          <p>
+            {t.correction.method === 'scaled'
+              ? 'Adjusted intercept and slope'
+              : 'Adjusted intercept only'}{' '}
+            on the {figure.odds ? 'log-odds' : 'outcome'} scale. The original model scored{' '}
+            {fmt(second.score)} on the calibration cohort.
+          </p>
+          <p>
+            {cv
+              ? 'Five-fold mean squared error in calibration · intercept only ' +
+                fmt(cv.offset) +
+                ', with slope ' +
+                fmt(cv.scaled) +
+                '. Slope helped in ' +
+                cv.wins +
+                ' of 5 folds. Selection required lower pooled error and at least four wins.'
+              : 'Too few observations or unstable slopes for a five-fold comparison. Solvio used a fixed slope of one.'}
+          </p>
+          <p>
+            The third cohort was used only for evaluation. Further changes require a new test
+            cohort.
+          </p>
+        </>
+      )}
       <h4>Population differences</h4>
       <p>
         Complete-case means or fractions for the indicated level. Shift uses the training standard
-        deviation. Outside counts can overlap.
+        deviation. {t && 'Shifts and outside counts compare the test cohort with training. '}Outside
+        counts can overlap.
       </p>
       <div style={{ overflowX: 'auto' }}>
         <table className="population-shifts">
@@ -61,20 +95,22 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
             <tr>
               <th>Predictor</th>
               <th>Training</th>
-              <th>Validation</th>
+              {t && <th>Calibration</th>}
+              <th>{t ? 'Test' : 'Validation'}</th>
               <th>Shift (SD)</th>
               <th>Outside range</th>
             </tr>
           </thead>
           <tbody>
-            {v.shifts.map((s) => (
+            {v.shifts.map((s, i) => (
               <tr key={s.name}>
                 <th scope="row">
                   {s.name}
                   {s.level && ' = ' + s.level}
                 </th>
                 <td data-column="Training">{fmt(s.train)}</td>
-                <td data-column="Validation">{fmt(s.test)}</td>
+                {t && <td data-column="Calibration">{fmt(second.shifts[i].test)}</td>}
+                <td data-column={t ? 'Test' : 'Validation'}>{fmt(s.test)}</td>
                 <td data-column="Shift (SD)">{fmt(s.shift)}</td>
                 <td data-column="Outside range">{s.beyond}</td>
               </tr>
@@ -82,7 +118,7 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
           </tbody>
         </table>
       </div>
-      {refinement && 'terms' in refinement && (
+      {!t && refinement && 'terms' in refinement && (
         <>
           <h4>Which terms helped in the second cohort?</h4>
           <p>

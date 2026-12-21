@@ -8,7 +8,7 @@ import {
 } from './chatReplay.ts'
 import { id } from './dataPlans.ts'
 import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
-import { validationGoal, multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
+import { transportGoal, validationGoal, multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { measurement } from './descriptive.ts'
@@ -24,6 +24,7 @@ export type Proposal = {
   pathways?: boolean
   inquiry?: { role: 'outcome' | 'predictor'; name: string }
   model?: ModelChange
+  transport?: boolean
   external?: boolean
   patterns?: boolean
   modifier?: string
@@ -273,6 +274,16 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
     : q
   if (s.kind === 'regression') {
+    if (transportGoal(q) && !/\b(?:adjust\w* for|regress\w* .+ on|train|refit|add|remove)\b/.test(q)) {
+      if (s.plan.transport)
+        return { error: 'Return to the original fit and supply a fresh test cohort before evaluating any further changes.' }
+      return {
+        settings: s, external: true, transport: true,
+        note: s.plan.external
+          ? 'Verify the earlier validation and use its second cohort for calibration. Reserve an untouched third cohort for testing.'
+          : 'Keep the original fit. Learn a correction in a second cohort and test it once in a third.',
+      }
+    }
     if (validationGoal(q) && !/\b(?:adjust\w* for|regress\w* .+ on|train|refit|tune|recalibrate|bootstrap|repeated|clustered|paired|change|add|remove)\b/.test(q)) {
       if (s.plan.external)
         return { error: 'Select the original training result to evaluate a fresh cohort with the same model.' }
@@ -367,8 +378,10 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
 }
 
 // Always reproduce before changing settings. The preview stays in the tab until explicit save.
-export async function previewRevision(table: Dataset, saved: Snapshot, proposal: Proposal, validation?: Dataset) {
-  const original = await reproduce(table, saved)
+export async function previewRevision(table: Dataset, saved: Snapshot, proposal: Proposal, validation?: Dataset, test?: Dataset) {
+  const savedSettings = saved.run?.settings
+  const original = await reproduce(table, saved,
+    savedSettings?.kind === 'regression' && savedSettings.plan.external ? validation : undefined)
   let s = proposal.settings
   if (original.kind !== s.kind) throw Error('Choose the original analysis type.')
   let detail = ''
@@ -412,9 +425,14 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     JSON.stringify(s.plan) === JSON.stringify(original.report.plan) ? original.report : undefined
   if (proposal.external) {
     if (s.kind !== 'regression' || !validation?.sha256) throw Error('Choose a validation table.')
-    s = { ...s, plan: { ...s.plan, external: validation.sha256 } }
+    const transport = proposal.transport ? test?.sha256 : undefined
+    if (proposal.transport && !transport) throw Error('Choose the third cohort.')
+    s = {
+      ...s,
+      plan: { ...s.plan, external: validation.sha256, ...(transport ? { transport } : {}) },
+    }
   }
-  const updated = recalculate(table, s, true, fit, validation)
+  const updated = recalculate(table, s, true, fit, validation, test)
   let modelSummary = ''
   if (original.kind === 'exploratory' && updated.kind === 'exploratory') {
     modelSummary = updated.report.labels.join(' by ')
@@ -433,6 +451,7 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
   if (original.kind === 'table' && updated.kind === 'regression')
     detail = 'Complete rows · ' + updated.report.figure.n + ' of ' + table.rows.length
   if (proposal.external) detail = 'Original training model verified · no refitting on validation rows'
+  if (proposal.transport) detail = 'Original result verified · correction frozen before testing'
   if (proposal.pathways) await addPathways(updated)
   else if (original.kind === 'expression' && original.figure?.pathways) {
     try {

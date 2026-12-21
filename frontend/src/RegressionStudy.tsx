@@ -10,6 +10,7 @@ import { runRegression } from './regression'
 import {
   eventFor,
   validationGoal,
+  transportGoal,
   maxAdjust,
   candidateReason,
   investigationDraft,
@@ -48,7 +49,8 @@ export function RegressionStudy({
   const outcome = fields.find((c) => id(c.index) === plan.outcome)
   const binary = outcome?.distinct === 2
   const external = !verified && validationGoal(question)
-  const validation = useValidationTable(undefined, () => run(false))
+  const transport = external && transportGoal(question)
+  const validation = useValidationTable(undefined, () => run(false), transport)
   const limitation = unsupportedRegression(question, plan.patterns, external)
   const conflict = !outcome
     ? ''
@@ -71,10 +73,20 @@ export function RegressionStudy({
         return { selected, n, events: values[0].filter((v) => v === 1).length }
       }
       const settings = external
-        ? { ...plan, external: validation.table?.sha256 ?? undefined }
+        ? {
+            ...plan,
+            external: validation.table?.sha256 ?? undefined,
+            ...(transport ? { transport: validation.test?.sha256 ?? undefined } : {}),
+          }
         : plan
+      if (transport && !settings.transport) throw Error('Choose a test cohort.')
       if (external && !settings.external) throw Error('Choose a validation table.')
-      const { report, snapshot, figure, pairs } = runRegression(table, settings, validation.table)
+      const { report, snapshot, figure, pairs } = runRegression(
+        table,
+        settings,
+        validation.table,
+        validation.test,
+      )
       return {
         result: { ...snapshot, figure },
         pairs,
@@ -87,7 +99,18 @@ export function RegressionStudy({
     } catch (e) {
       return { error: (e as Error).message }
     }
-  }, [table, plan, columns, running, limitation, conflict, external, validation.table])
+  }, [
+    table,
+    plan,
+    columns,
+    running,
+    limitation,
+    conflict,
+    external,
+    transport,
+    validation.table,
+    validation.test,
+  ])
   function choose(key: 'outcome' | 'exposure', label: string) {
     return (
       <label>
@@ -303,11 +326,13 @@ export function RegressionStudy({
                 disabled={(!!unmatched && !accepted) || (external && !validation.ready)}
                 onClick={() => run(true)}
               >
-                {external
-                  ? 'Train and validate model'
-                  : plan.investigation
-                    ? 'Confirm design and compare models'
-                    : 'Confirm independent rows and fit model'}
+                {transport
+                  ? 'Recalibrate and test model'
+                  : external
+                    ? 'Train and validate model'
+                    : plan.investigation
+                      ? 'Confirm design and compare models'
+                      : 'Confirm independent rows and fit model'}
               </button>
             </>
           )}

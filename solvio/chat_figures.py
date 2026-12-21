@@ -1212,7 +1212,85 @@ class ExternalValidation(Data):
             raise ValueError("Inconsistent validation scores.")
 
 
+class CalibrationScores(Data):
+    offset: Loss
+    scaled: Loss
+    wins: Annotated[int, Field(strict=True, ge=0, le=5)]
+
+
+class Correction(Data):
+    method: Literal["offset", "scaled"]
+    intercept: Number
+    slope: Annotated[Number, Field(gt=0)]
+    comparison: CalibrationScores | None = None
+
+
+class Transport(Data):
+    reference: Loss | None = None
+    correction: Correction
+    test: ExternalValidation
+    idsChecked: Annotated[bool, Field(strict=True)]
+    score: Loss
+    predicted: Number
+    gain: Number
+    margin: Loss
+    ranges: RangeScores | None = None
+
+    def check(self, f):
+        calibration = f.external
+        t = self.test
+        t.check(f)
+        c = self.correction
+        cv = c.comparison
+        scaled = bool(cv and cv.wins >= 4 and cv.scaled < cv.offset * (1 - 1e-10))
+        if (
+            not calibration
+            or (c.method == "scaled") != scaled
+            or (not scaled and c.slope != 1)
+            or (cv and calibration.n < 38)
+            or (cv and f.odds and max(cv.offset, cv.scaled) > 1)
+            or (f.odds and self.reference is not None and self.reference > 1)
+            or t.trainingTotal != calibration.trainingTotal
+            or t.trainMean != calibration.trainMean
+            or [(s.name, s.level, s.train) for s in t.shifts]
+            != [(s.name, s.level, s.train) for s in calibration.shifts]
+            or bool(self.ranges) != bool(t.ranges)
+        ):
+            raise ValueError("Invalid calibration comparison or cohort design.")
+
+        def mse(score):
+            return score if f.odds else score**2
+
+        before, after = mse(t.score), mse(self.score)
+        if (
+            (
+                f.odds
+                and (
+                    not 0 <= self.predicted <= 1
+                    or self.score > 1
+                    or (self.ranges and max(self.ranges.inside, self.ranges.outside) > 1)
+                )
+            )
+            or abs(before - after - self.gain) > 1e-8 * max(1, before, after)
+            or (self.predicted - t.observed) ** 2 > after + 1e-8 * max(1, after)
+            or (
+                self.ranges
+                and not isclose(
+                    after,
+                    (
+                        t.outside * mse(self.ranges.outside)
+                        + (t.n - t.outside) * mse(self.ranges.inside)
+                    )
+                    / t.n,
+                    abs_tol=1e-12,
+                )
+            )
+        ):
+            raise ValueError("Inconsistent third-cohort scores.")
+
+
 class RegressionFigure(Data):
+    transport: Transport | None = None
     external: ExternalValidation | None = None
     comparison: ModelComparison | None = None
     kind: Literal["regression"]
@@ -1227,6 +1305,8 @@ class RegressionFigure(Data):
     def check_models(self):
         if self.external:
             self.external.check(self)
+        if self.transport:
+            self.transport.check(self)
         labels = [row.label for row in self.intervals]
         if c := self.comparison:
             c.validate_checks(self.n, self.odds.events if self.odds else None)

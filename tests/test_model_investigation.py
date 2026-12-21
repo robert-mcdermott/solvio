@@ -306,3 +306,57 @@ def test_external_file_required(digest):
     item["run"]["settings"]["plan"]["external"] = digest
     with pytest.raises(ValidationError):
         Attachment.model_validate(item)
+
+
+def transport_result():
+    from copy import deepcopy
+
+    item = external_result()
+    item["run"]["settings"]["plan"]["transport"] = "d" * 64
+    item["figure"]["transport"] = dict(
+        correction=dict(method="offset", slope=1, intercept=0.2),
+        test=deepcopy(item["figure"]["external"]),
+        idsChecked=True,
+        score=0.18,
+        predicted=0.45,
+        gain=0.02,
+        margin=0.04,
+        ranges=dict(inside=0.09, outside=0.27),
+    )
+    return item
+
+
+def test_transport_report():
+    from solvio.report_analysis import calculations, endpoint_reading
+
+    item = Attachment.model_validate(transport_result())
+    assert "Third-cohort Brier score" in calculations(item)[0]
+    assert "Inconclusive change" in endpoint_reading(item)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"gain": -0.02},
+        {"predicted": 2},
+        {"score": 0.2},
+        {"ranges": None},
+        {"test": {}},
+        {"correction": dict(method="scaled", slope=2, intercept=0.2)},
+        {"correction": dict(method="offset", slope=1.2, intercept=0.1)},
+        {"predictions": [0.4, 0.3]},
+    ],
+)
+def test_reject_inconsistent_transport(change):
+    item = transport_result()
+    item["figure"]["transport"].update(change)
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(item)
+
+
+@pytest.mark.parametrize("digest", [None, "a" * 64, "c" * 64, "invalid"])
+def test_distinct_transport_inputs(digest):
+    item = transport_result()
+    item["run"]["settings"]["plan"]["transport"] = digest
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(item)

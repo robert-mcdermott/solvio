@@ -137,6 +137,22 @@ def joint_reading(f):
 def external_reading(f):
     v = f.external
     metric = "Brier score" if f.odds else "RMSE"
+    if t := f.transport:
+        c = t.correction
+        result = (
+            "Lower error"
+            if t.gain > t.margin
+            else "Higher error"
+            if t.gain < -t.margin
+            else "Inconclusive change"
+        )
+        return (
+            f"Correction learned on {v.n} calibration rows (intercept {c.intercept:.5g}, slope {c.slope:.5g}). "
+            f"Third-cohort {metric} on {t.test.n}/{t.test.total} complete rows · original {t.test.score:.5g}, recalibrated {t.score:.5g}. "
+            f"{result}. Mean squared error reduction {t.gain:.5g} (approximate paired 95% interval {t.gain - t.margin:.5g} to {t.gain + t.margin:.5g}). "
+            f"{t.test.outside} of {t.test.n} test rows outside training ranges. "
+            "Validation is specific to these populations and cannot confirm an effect."
+        )
     joint = f", joint {v.score:.5g}" if v.omitted else ""
     return (
         f"External {metric} on {v.n}/{v.total} complete rows · training mean {v.constant:.5g}, additive {v.additive:.5g}{joint}. "

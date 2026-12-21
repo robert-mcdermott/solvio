@@ -10,6 +10,7 @@ export type RegressionPlan = {
   adjust: string[]
   event?: 0 | 1
   investigation?: true
+  transport?: string
   external?: string
   refine?: true
   patterns?: 'interactions' | 'curvature' | 'both'
@@ -79,14 +80,32 @@ export function patternGoal(q: string): RegressionPlan['patterns'] {
     return 'both'
 }
 
+export function transportGoal(q: string) {
+  if (
+    /^\s*(?:explain|define|why|did|what (?:is|was|does|did)|how (?:to|did|much|well))\b/i.test(q) ||
+    /\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed|survival|cox|bootstrap|paired|clustered|repeated)\b/i.test(
+      q,
+    )
+  )
+    return false
+  return (
+    /\b(?:re[ -]?calibrat\w*|transportability)\b/i.test(q) ||
+    (/\b(?:calibrat\w*|correct\w*|updat\w*|adjust the intercept)\b/i.test(q) &&
+      /\b(?:third|three|3rd|3 cohorts|untouched|fresh)\b/i.test(q))
+  )
+}
+
 export function validationGoal(q: string) {
+  if (transportGoal(q)) return true
   if (
     /^\s*(?:explain|define|what is|how to)\b/i.test(q) ||
     /\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed)\b/i.test(q)
   )
     return false
   return (
-    /\b(?:one|first) (?:cohort|dataset|table|file)\b.*\b(?:evaluat\w*|validat\w*|test\w*) (?:on |in )?(?:another|the other|the second)\b/i.test(q) ||
+    /\b(?:one|first) (?:cohort|dataset|table|file)\b.*\b(?:evaluat\w*|validat\w*|test\w*) (?:on |in )?(?:another|the other|the second)\b/i.test(
+      q,
+    ) ||
     /\b(?:external(?:ly)? validat\w*|independent validation|validat\w* externally)\b/i.test(q) ||
     (/\b(?:validat\w*|evaluat\w*|test|replicat\w*|generaliz\w*|generalis\w*|transfer\w*|hold up|perform\w*)\b/i.test(
       q,
@@ -330,6 +349,8 @@ export function multivariableGoal(question: string, attached = false) {
   )
     return false
   const data = /\b(?:csv|tsv|spreadsheet|table|data|dataset|file|cohort)\b/.test(q)
+  if (transportGoal(q) && (attached || data || /\b(?:model|regress\w*|cohorts|datasets)\b/.test(q)))
+    return true
   const comparison =
     (validationGoal(q) && /\b(?:fit|train\w*|predict\w*|model|regress\w*|adjust\w*)\b/.test(q)) ||
     ((attached || data) &&

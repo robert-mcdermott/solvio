@@ -191,6 +191,26 @@ Ask “Regress score on dose in my dataset adjusting for age and site. Check int
 
 **Reproduction.** Use **Reproduce analysis** and supply both unchanged files. The saved settings include both SHA-256 fingerprints. **Validation SVG** exports the error comparison. **Study report HTML** includes the training fits, population differences and R calculation. Run the downloaded script with `Rscript study.R training.csv validation.tsv` using the actual files in that order. The browser checks fingerprints. The R calculation assumes you supplied the same disjoint inputs. [See the checks against R](../benchmarks/first-use.md#checking-two-cohorts).
 
+## Test recalibration on a third cohort
+
+Ask “Regress score on dose in my dataset adjusting for age and site. Recalibrate on a second cohort and test on a third.” Use your column names and check the proposed design. After a saved regression or two-cohort validation, ask “Recalibrate this model and check whether the improvement holds in a third cohort.”
+
+| File | Role | What Solvio learns |
+| --- | --- | --- |
+| Original training table | Fit the reviewed linear or logistic model | Coefficients, coding, centering and any planned joint terms |
+| Calibration table | Compare two corrections | A shift in the intercept, with an optional change in slope |
+| Test table | Evaluate once on fresh observations | Prediction errors and population differences. Model parameters stay fixed. |
+
+Supply three disjoint cohorts with observed outcomes, compatible measurements and independent rows. The [two-cohort requirements](#validate-a-model-on-another-cohort) apply to each additional file. Solvio checks file fingerprints, matching identifier columns and copied observations across pairs. A missing or differently coded identifier can hide overlap. Verify independence and reserve the test table before selecting models. When you reuse a saved validation, its second file becomes calibration data. It can no longer independently evaluate the updated model.
+
+**How the correction is chosen.** Solvio adds an intercept to the original prediction for a continuous outcome or to the predicted log odds for a binary outcome. It also tests a positive slope on that scale. For log odds, probabilities are bounded between 10⁻¹² and 1 − 10⁻¹² before conversion. The slope model must lower pooled squared error and win at least four of five deterministic folds within calibration. Each slope fit needs at least 30 rows and, for a binary outcome, ten events and ten non-events. If support is insufficient, a slope is unstable or the comparison fails this rule, Solvio tests the intercept correction alone. These thresholds guide exploration and do not establish adequate power.
+
+**Did performance recover?** Compare the original and chosen predictions on the same complete test rows. A positive reduction in mean squared error favors recalibration. The approximate paired 95% interval uses variation across those test rows. If it includes zero, the conclusion stays inconclusive. The interval excludes uncertainty from model fitting and selection. Small samples and extreme errors can distort it.
+
+Check the average prediction offset, changes in predictor distributions, errors outside training ranges and the constant training-mean baseline. Compare with the original model’s five-fold training error when stable. Lower test error after recalibration can still leave a large gap relative to that reference. This descriptive comparison cannot establish equivalence or performance in other populations. If you change anything after seeing test results, use a fresh test cohort.
+
+**Save and reproduce.** Save the chart and settings to retain aggregate results and all three fingerprints. The original rows and individual predictions stay in the browser. Use **Reproduce analysis** with the same files in the same roles. Download **Study report HTML**, **Validation SVG** or **Reproduce in R**. Run `Rscript study.R training.csv calibration.tsv test.csv` with your filenames in that order. The [three-cohort checks](../benchmarks/first-use.md#testing-recalibration) describe the public data and independent calculations.
+
 ## Adjust for multiple variables
 
 In the [synthetic CRP example](examples/synthetic-crp.csv), age is in years and body mass index (BMI) is in kg/m². Three different participants lack CRP, age or BMI. The model uses 21 complete rows. On those same rows the mean difference between arms B and A is 0.593 mg/L before adjustment and 0.319 mg/L after adjustment. The adjusted 95% interval runs from −0.206 to 0.844 mg/L and includes zero.

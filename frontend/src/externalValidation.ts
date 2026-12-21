@@ -15,7 +15,7 @@ const fmt = (v: number) => String(+v.toPrecision(4))
 
 // Check identifiers locally, including incomplete rows. A clean check cannot
 // establish independence when identifiers are missing or independently assigned.
-function checkOverlap(training: Dataset, test: Dataset) {
+export function checkOverlap(training: Dataset, test: Dataset) {
   const normal = (s: string) => s.toLowerCase().replace(/[ _-]/g, '')
   let checked = false
   training.columns.forEach((name, j) => {
@@ -41,19 +41,17 @@ function checkOverlap(training: Dataset, test: Dataset) {
   return checked
 }
 
-function validationInput(training: Dataset, test: Dataset, input: Input) {
+function validationInput(training: Dataset, test: Dataset, input: Input, role: string) {
   if (!training.sha256 || !test.sha256 || training.sha256 === test.sha256)
-    throw Error('Choose a different validation file with independent observations.')
+    throw Error('Choose a different ' + role.toLowerCase() + ' file with independent observations.')
   const risk = independentRisk(test, profile(test, 'common'))
-  if (risk) throw Error('Validation cohort · ' + risk)
+  if (risk) throw Error(role + ' cohort · ' + risk)
   const idsChecked = checkOverlap(training, test)
   const indices = input.selected.map((c) => {
     const j = test.columns.indexOf(c.name)
     if (j < 0)
       throw Error(
-        'Validation table needs the exact column name “' +
-          c.name +
-          '”. Check units and definitions.',
+        role + ' table needs the exact column name “' + c.name + '”. Check units and definitions.',
       )
     return j
   })
@@ -67,46 +65,61 @@ function validationInput(training: Dataset, test: Dataset, input: Input) {
         const level = c.levels.indexOf(value)
         if (level < 0)
           throw Error(
-            'Unknown validation level in ' + c.name + '. Expected ' + c.levels.join(' or ') + '.',
+            'Unknown ' +
+              role.toLowerCase() +
+              ' level in ' +
+              c.name +
+              '. Expected ' +
+              c.levels.join(' or ') +
+              '.',
           )
         return level
       }
       const x = measurement(value)
-      if (x === null) throw Error('Invalid number in validation column ' + c.name + '.')
+      if (x === null)
+        throw Error('Invalid number in ' + role.toLowerCase() + ' column ' + c.name + '.')
       return x
     })
     if (!mapped.includes(null)) mapped.forEach((x, j) => values[j].push(x!))
   }
   const n = values[0].length
-  if (n < 20) throw Error('External validation needs at least 20 complete rows. Found ' + n + '.')
+  if (n < 20) throw Error(role + ' needs at least 20 complete rows. Found ' + n + '.')
   if (input.selected[0].levels && Math.min(sum(values[0]), n - sum(values[0])) < 5)
-    throw Error('Validation needs at least five complete events and five non-events.')
+    throw Error(role + ' needs at least five complete events and five non-events.')
+  checkCopies(input.values, values, idsChecked)
+  return { values, n, idsChecked }
+}
+
+export function checkCopies(training: number[][], values: number[][], idsChecked: boolean) {
+  const n = values[0].length
   // Catch copies and subsets even after row reordering, relabeling IDs or changing delimiters.
   const signatures = (cols: number[][]) => cols[0].map((_, i) => cols.map((c) => c[i]).join('|'))
-  const source = signatures(input.values)
+  const source = signatures(training)
   const target = signatures(values)
   const distinct = new Set(source)
   // Low-cardinality designs can exhaust all possible combinations even in
   // small independent cohorts. Shared values alone cannot detect copied rows.
   if (
-    (distinct.size === input.n &&
+    (distinct.size === training[0].length &&
       new Set(target).size === n &&
       target.every((row) => distinct.has(row))) ||
-    (n === input.n && !idsChecked && source.sort().join(';') === target.sort().join(';'))
+    (n === training[0].length && !idsChecked && source.sort().join(';') === target.sort().join(';'))
   )
-    throw Error('All complete validation rows match training observations. Use a distinct cohort.')
-  return { values, n, idsChecked }
+    throw Error(
+      'All complete validation rows match training observations or a previous cohort. Use a distinct cohort.',
+    )
 }
 
-export type ExternalValidation = ReturnType<typeof validateCohort>
+export type ExternalValidation = ReturnType<typeof scoreCohort>['summary']
 
-export function validateCohort(
+export function scoreCohort(
   training: Dataset,
   test: Dataset,
   input: Input,
   refinement?: Refinement,
+  role: 'Validation' | 'Calibration' | 'Test' = 'Validation',
 ) {
-  const { values, n, idsChecked } = validationInput(training, test, input)
+  const { values, n, idsChecked } = validationInput(training, test, input, role)
   const [y, ...x] = values
   const binary = !!input.selected[0].levels
   const outside = Array<boolean>(n).fill(false)
@@ -180,7 +193,7 @@ export function validateCohort(
   ]
   if (all.some((v) => typeof v === 'number' && !(Math.abs(v) <= 1e100)))
     throw Error('Unstable validation calculation. Check units and measurement scales.')
-  return result
+  return { summary: result, main, values, outside }
 }
 
 export function validationNotes(v: ExternalValidation, input: Input, refinement?: Refinement) {

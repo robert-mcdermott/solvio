@@ -174,6 +174,7 @@ class Table(Settings):
 
 class RegressionPlan(Settings):
     external: Digest | None = None
+    transport: Digest | None = None
     refine: Literal[True] | None = None
     patterns: Literal["both", "curvature", "interactions"] | None = None
     investigation: Literal[True] | None = None
@@ -184,6 +185,8 @@ class RegressionPlan(Settings):
 
     @model_validator(mode="after")
     def check_columns(self):
+        if self.transport and (not self.external or self.transport == self.external):
+            raise ValueError("Recalibration requires separate calibration and test files.")
         if self.refine and not self.patterns:
             raise ValueError("Joint validation requires planned checks.")
         if self.patterns and not self.investigation:
@@ -339,6 +342,9 @@ class AnalysisRecord(Settings):
 
     @model_validator(mode="after")
     def distinct_inputs(self):
-        if isinstance(self.settings, Regression) and self.settings.plan.external == self.input:
+        if isinstance(self.settings, Regression) and self.input in (
+            self.settings.plan.external,
+            self.settings.plan.transport,
+        ):
             raise ValueError("Validation requires a different cohort.")
         return self

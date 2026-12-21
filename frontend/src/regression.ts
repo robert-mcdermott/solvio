@@ -1,4 +1,5 @@
-import { validateCohort, validationNotes, type ExternalValidation } from './externalValidation.ts'
+import { investigateTransport, transportNotes, type Transport } from './transport.ts'
+import { scoreCohort, validationNotes, type ExternalValidation } from './externalValidation.ts'
 import { modelInvestigation, type ModelComparison } from './modelInvestigation.ts'
 import { logisticModel } from './logisticModel.ts'
 import { linearModel } from './linearModel.ts'
@@ -10,6 +11,7 @@ import type { Dataset } from './dataset.ts'
 type Interval = { label: string; estimate: number; lower: number; upper: number }
 export type RegressionFigure = {
   kind: 'regression'
+  transport?: Transport
   external?: ExternalValidation
   comparison?: ModelComparison
   pythonJob?: string
@@ -27,26 +29,48 @@ export function fitSize(f: RegressionFigure, label: string) {
 export const intervalText = (i: Omit<Interval, 'label'>) =>
   numberText(i.estimate) + ' (95% CI ' + numberText(i.lower) + ' to ' + numberText(i.upper) + ')'
 
-export function runRegression(table: Dataset, plan: RegressionPlan, validation?: Dataset) {
+export function runRegression(
+  table: Dataset,
+  plan: RegressionPlan,
+  validation?: Dataset,
+  test?: Dataset,
+) {
+  if (
+    (plan.transport || test) &&
+    (!plan.transport || !plan.external || !test || test.sha256 !== plan.transport)
+  )
+    throw Error('Choose the unchanged third cohort. Its fingerprint must match the saved run.')
   if (!plan.external && !validation) return fitTraining(table, plan)
   if (!validation || !plan.external || validation.sha256 !== plan.external)
     throw Error('Choose the unchanged validation table. Its fingerprint must match the saved run.')
   const training = fitTraining(table, plan)
   const input = regressionInput(table, plan)
   const refinement = training.figure.comparison?.refinement
-  const external = validateCohort(table, validation, input, refinement)
-  const figure = { ...training.figure, external }
+  const second = scoreCohort(
+    table,
+    validation,
+    input,
+    refinement,
+    test ? 'Calibration' : 'Validation',
+  )
+  const external = second.summary
+  const transport = test
+    ? investigateTransport(table, validation, test, input, second, refinement)
+    : undefined
+  const figure = { ...training.figure, external, ...(transport ? { transport } : {}) }
   const chart = training.snapshot.chart
   return {
     ...training,
     figure,
     report: { ...training.report, figure },
     snapshot: snapshot(
-      'External validation',
+      transport ? 'Recalibration tested on a third cohort' : 'External validation',
       'Training · ' + chart.axis,
       chart.rows,
-      validationNotes(external, input, refinement),
-      chart.synthetic || isSample(validation),
+      transport
+        ? transportNotes(transport, second, input)
+        : validationNotes(external, input, refinement),
+      chart.synthetic || isSample(validation) || (!!test && isSample(test)),
     ),
   }
 }
