@@ -5881,3 +5881,147 @@ def test_mixed_trajectory_chat(chat, tmp_path, dataset, monkeypatch):
         else "No terminal shift applies" in page.locator("body").inner_text()
     )
     assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("dataset,winner", [("Oxboys", "quadraticSlope"), ("Orthodont", "linear")])
+def test_trajectory_comparison(chat, tmp_path, dataset, winner, monkeypatch):
+    """Run the downloaded script on the same public data as the browser."""
+    import shutil
+    import subprocess
+    from copy import deepcopy
+    from math import sqrt
+
+    from solvio.access import Attachment
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R")
+    command = ["Rscript", "--vanilla"]
+    prepare = tmp_path / "prepare.R"
+    prepare.write_text(
+        f'if (!requireNamespace("nlme",quietly=TRUE)) quit(status=77)\nwrite.csv(as.data.frame(nlme::{dataset}),"data.csv",row.names=FALSE)\n'
+    )
+    result = subprocess.run([*command, prepare], cwd=tmp_path)
+    if result.returncode == 77:
+        pytest.skip("Requires nlme")
+    result.check_returncode()
+    data = tmp_path / "data.csv"
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    ox = dataset == "Oxboys"
+    outcome = "height" if ox else "distance"
+    box.fill(
+        f"Compare longitudinal models for {outcome} by age in my CSV. Try random slopes and nonlinear trajectories at irregular visits."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(data)
+    page.get_by_label("Time unit", exact=True).fill("standardized" if ox else "years")
+    page.get_by_label("Outcome unit", exact=True).fill("cm" if ox else "mm")
+    page.get_by_role("checkbox", name="I checked the continuous outcome", exact=False).check()
+    page.get_by_text("Participant trajectories · local only").click()
+    if ox:
+        slopes = {}
+        selector = page.get_by_label("Inspect a participant locally", exact=False)
+        for ident in selector.locator("option").all_text_contents():
+            selector.select_option(label=ident)
+            detail = page.get_by_text("Estimated slope deviation", exact=False).inner_text()
+            slopes[ident] = float(detail.split(" · ")[1].split()[0])
+    page.get_by_role("button", name="Verify and save to chat").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    item = posts[-1]["attachment"]
+    assert all(v not in json.dumps(posts) for v in ["M01", "F01", "individuals"])
+    (tmp_path / "aggregate.json").write_text(json.dumps(item))
+    f = item["figure"]
+    assert f["kind"] == "trajectory" and f["selected"] == winner
+    assert len(f["fits"]) == 4
+    for key in ("effect", "half", "selected", "aic", "beta", "moment", "triples", "compare"):
+        invalid = deepcopy(item)
+        g = invalid["figure"]
+        candidate = g["fits"][0]
+        if key == "moment":
+            candidate[key]["a"] += 1
+        elif key == "beta":
+            candidate["blocks"][0][key][1] += 1
+        elif key == "aic":
+            candidate[key] += 1
+        elif key == "selected":
+            g[key] = "quadratic"
+        elif key == "triples":
+            g["groups"][0][key] = 0
+        elif key == "compare":
+            del invalid["run"]["settings"]["plan"][key]
+        else:
+            g[key] += 1
+        with pytest.raises(ValueError):
+            Attachment.model_validate(invalid)
+    page.get_by_label("Compare fitted curves").select_option("quadratic")
+    page.get_by_text("Preview only. Saved estimates", exact=False).wait_for()
+    page.get_by_label("Compare fitted curves").select_option(winner)
+    page.get_by_label("Inspect the selected trend").select_option("7")
+    for name, button in [
+        ("study.R", "Reproduce in R"),
+        ("report.html", "Study report HTML"),
+        ("trajectory.svg", "Trajectory SVG"),
+    ]:
+        (tmp_path / name).write_text(download(page, button))
+    assert outcome in (tmp_path / "trajectory.svg").read_text()
+    assert "AIC" in (tmp_path / "report.html").read_text()
+    reference = subprocess.check_output([*command, tmp_path / "study.R", data], text=True)
+    if ox:
+        subprocess.run(
+            [
+                *command,
+                "-e",
+                'source("study.R"); write.table(cbind(rownames(nlme::ranef(models[[winner]])),deviations),"local.tsv",quote=FALSE,row.names=FALSE,col.names=FALSE)',
+                data,
+            ],
+            cwd=tmp_path,
+            stdout=subprocess.DEVNULL,
+            check=True,
+        )
+        independent = dict(
+            line.split() for line in (tmp_path / "local.tsv").read_text().splitlines()
+        )
+        assert len(slopes) == 26
+        assert slopes == pytest.approx({k: float(v) for k, v in independent.items()}, abs=2e-5)
+    assert f"Selected {winner}" in reference
+    rows = {
+        parts[1]: list(map(float, parts[2:]))
+        for line in reference.splitlines()
+        if (parts := line.split()) and parts[0] == "Candidate"
+    }
+    span = f["groups"][0]["last"] - f["groups"][0]["first"]
+    for fit in f["fits"]:
+        blocks = fit["blocks"]
+        change = 2 * (blocks[-1]["beta"][1] - (0 if ox else blocks[0]["beta"][1]))
+        se = 2 * sqrt(sum(b["cov"][1][1] for b in blocks))
+        slope = 2 * sqrt(fit["noise"] * fit["random"]["c"]) / span
+        assert rows[fit["id"]] == pytest.approx(
+            [fit["aic"], change, se, fit["noise"], slope], rel=2e-4, abs=1e-5
+        )
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_label("Original table").set_input_files(data)
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    page.reload()
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("No inference needed to check saved estimates")
+
+    monkeypatch.setattr("solvio.agent.generate", forbidden)
+
+    def guard(route):
+        payload = route.request.post_data_json
+        posts.append(payload)
+        return (
+            route.continue_()
+            if payload.get("analysisRef") and payload["mode"] == "chat"
+            else route.abort()
+        )
+
+    page.route("**/api/chat", guard)
+    box.fill("Which model fit best and why?")
+    box.press("Enter")
+    page.get_by_text("I checked the longitudinal comparison", exact=False).last.wait_for()
+    assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")

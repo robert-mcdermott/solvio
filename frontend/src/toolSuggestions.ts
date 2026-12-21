@@ -30,7 +30,7 @@ const excludesTools = (q: string) =>
 // Advisory only. Keystrokes never trigger inference, uploads, or lookups.
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
-  if (mixedGoal(q)) return {kind:'table',id:'plan_browser',name:'Model repeated measurements and check dropout',requires:'One row per participant and scheduled visit, a continuous outcome and an optional two-level group'}
+  if (mixedGoal(q)) return {kind:'table',id:'plan_browser',name:'Model and compare repeated measurements',requires:'One row per participant and scheduled visit, a continuous outcome and an optional two-level group'}
   if (multivariableGoal(q)) return {
     kind: 'table', id: 'plan_browser', name: poolingGoal(q) && autoMissingGoal(q) ? 'Choose a missing-data strategy for regression' : poolingGoal(q) ? 'Fit and pool regression models with multiple imputation' : strategyGoal(q) ? 'Test model alternatives on independent data' : siteGoal(q) && transportGoal(q) ? 'Test recalibration across sites' : siteGoal(q) ? 'Compare model performance across sites' : transportGoal(q) ? 'Test recalibration across three cohorts' : validationGoal(q) ? 'Validate a model on a separate cohort' : patternGoal(q) ? 'Check the adjusted relationship' : 'Investigate competing explanations',
     requires: 'Independent rows, an outcome, a primary predictor and one to four possible adjustment variables',

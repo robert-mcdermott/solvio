@@ -179,7 +179,23 @@ export function transportGoal(q: string) {
   )
 }
 
-export function outcomeFollowup(text: string, survival: boolean, mixed = false) {
+export function outcomeFollowup(
+  text: string,
+  survival: boolean,
+  mixed = false,
+  trajectory = false,
+) {
+  if (
+    trajectory &&
+    /\b(?:which|why|what|did|how|is|compare|are)\b/i.test(text) &&
+    /\b(?:model\w*|aic|slopes?|quadratic|nonlinear|curvature|trajector\w*|changes?|visits?|dropout)\b/i.test(
+      text,
+    ) &&
+    !/\b(?:refit|rerun|new|paper\w*|pubmed|literature|studies|code|search|plot|define|what is a|fit a)\b/i.test(
+      text,
+    )
+  )
+    return true
   if (
     /\b(?:search|papers?|publications?|literature|pubmed|code|plot|replot|rerun|refit|new data|upload|define|explain how|what is (?:a|an)|do not|don't|never|without|fit|make|draw|create)\b/i.test(
       text,

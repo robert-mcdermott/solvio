@@ -35,7 +35,7 @@ const methods = {
 }
 function describe(s: Settings) {
   switch (s.kind) {
-    case 'mixed': return ['Linear mixed model', 'Participant random intercept', 'Final outcome sensitivity']
+    case 'mixed': return s.plan.compare ? ['Trajectory model comparison', 'Recorded visit times', 'Maximum likelihood and AIC'] : ['Linear mixed model', 'Participant random intercept', 'Final outcome sensitivity']
     case 'exploratory':
       return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
     case 'regression':

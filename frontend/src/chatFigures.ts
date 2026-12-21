@@ -1,3 +1,4 @@
+import { trajectoryPoint, type Trajectory } from './trajectory.ts'
 import {mixedPoint, type MixedFigure} from './mixed.ts'
 import { exploreDetail, exploreLabels, type ExploreFigure } from './exploration.ts'
 import { fitSize, intervalText, type RegressionFigure } from './regression.ts'
@@ -76,6 +77,7 @@ export type GroupedFigure = {
 export const followupLabels = [recorded, absent]
 export type ChatFigure =
   | MixedFigure
+  | Trajectory
   | AssociationFigure
   | ProteinFigure
   | Volcano
@@ -219,6 +221,7 @@ export function boxLabel(data: FollowupFigure | GroupedFigure, i: number) {
 
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
+    case 'trajectory': return 'Group labels, time ranges, counts, aggregate model equations and fit statistics. Individual trajectories remain in this tab.'
     case 'mixed': return 'Group labels, visit means and counts, model estimates and grouped cross-products. Small cells can reveal individual measurements. Use public data.'
     case 'exploration': return 'Column and category labels, aggregate measurements and diagnostics. Small groups and ranges may identify individuals.'
     case 'regression':
@@ -331,6 +334,7 @@ export function selectedValue(
     return { index, label, detail: chart.axis + ' = ' + display(value) }
   }
   switch (fig.kind) {
+    case 'trajectory': return trajectoryPoint(fig,index)
     case 'mixed': {
       const g=fig.arms[Math.floor(index/fig.times.length)], i=index%fig.times.length
       const v=g.visits[i],p=mixedPoint(fig,g,i)

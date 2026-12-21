@@ -20,7 +20,7 @@ export function StudyText({
   lead?: boolean
 }) {
   const { text, chart, figure } = snapshot
-  if (figure?.kind !== 'mixed' && figure?.kind !== 'regression' && figure?.kind !== 'exploration')
+  if (figure?.kind !== 'trajectory' && figure?.kind !== 'mixed' && figure?.kind !== 'regression' && figure?.kind !== 'exploration')
     return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
   const lines = text.split('\n')
   const tail = lines.length - chart.rows.length - 1
@@ -165,7 +165,7 @@ export function StudyDownloads({
           plots[dropout || (!patterns && !validation && figure.kind === 'regression' && figure.external) ? 1 : 0]
         if (!plot) throw Error()
         return download(
-          dropout ? 'dropout.svg' : figure.kind==='mixed' ? 'trajectory.svg' : validation ? 'validation.svg' : patterns ? 'conditional-effects.svg' : 'study-figure.svg',
+          dropout ? 'dropout.svg' : (figure.kind==='mixed'||figure.kind==='trajectory') ? 'trajectory.svg' : validation ? 'validation.svg' : patterns ? 'conditional-effects.svg' : 'study-figure.svg',
           new XMLSerializer().serializeToString(plot),
           'image/svg+xml',
         )
@@ -204,7 +204,7 @@ export function StudyDownloads({
                 <p>
                   Keep all original files unchanged. Use Reproduce analysis in the saved chat to
                   verify fingerprints, or run the independent R calculation below. Column positions
-                  start at one.
+                  start at {settings?.kind==='mixed'?'zero':'one'}.
                 </p>
                 <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
                 <pre>{script}</pre>
@@ -230,11 +230,11 @@ export function StudyDownloads({
       <button type="button" className="subtle" onClick={() => save()}>
         Study report HTML
       </button>
-      {(figure?.kind === 'mixed' || figure?.kind === 'scatter' ||
+      {(figure?.kind === 'trajectory' || figure?.kind === 'mixed' || figure?.kind === 'scatter' ||
         figure?.kind === 'regression' ||
         figure?.kind === 'exploration') && (
         <button type="button" className="subtle" onClick={() => save(true)}>
-          {figure.kind === 'mixed' ? 'Trajectory SVG' : figure.kind === 'regression'
+          {figure.kind === 'mixed' || figure.kind==='trajectory' ? 'Trajectory SVG' : figure.kind === 'regression'
             ? figure.odds
               ? 'Odds ratio SVG'
               : 'Coefficient SVG'

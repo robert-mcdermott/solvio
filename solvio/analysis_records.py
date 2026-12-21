@@ -330,6 +330,7 @@ class Cohort(Settings):
 
 
 class MixedPlan(Settings):
+    compare: Literal[True] | None = None
     timeUnit: str | None = Field(default=None, max_length=24)
     outcomeUnit: str | None = Field(default=None, max_length=24)
     subject: Column
@@ -340,6 +341,8 @@ class MixedPlan(Settings):
 
     @model_validator(mode="after")
     def distinct(self):
+        if self.compare and self.delta is not None:
+            raise ValueError("Dropout shifts require a shared visit schedule.")
         if len({self.subject, self.time, self.outcome, self.group}) != 4:
             raise ValueError("Mixed model requires distinct columns.")
         return self

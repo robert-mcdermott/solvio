@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from .chat_figures import FIGURE, chi_probability
 from .interval_review import label, number
 
-KINDS = {"mixed", "survival", "followup", "cohort", "coverage"}
+KINDS = {"trajectory", "mixed", "survival", "followup", "cohort", "coverage"}
 UNIT = r"(hours?|days?|weeks?|months?|years?)"
 VALUE = r"(-?(?:\d+(?:\.\d+)?|\.\d+))"
 TIME = re.compile(rf"(?<![\w.]){VALUE}[ -]*{UNIT}\b|\b{UNIT}\s+{VALUE}\b", re.I)
@@ -301,6 +301,61 @@ def mixed(f, focus):
     return "\n\n".join(lines)
 
 
+def trajectory(f, focus):
+    def name(model):
+        return ("Quadratic" if model.startswith("quadratic") else "Linear") + (
+            " with participant intercepts and slopes"
+            if model.endswith("Slope")
+            else " with participant intercepts"
+        )
+
+    fit = next(m for m in f.fits if m.id == f.selected)
+    best = min(m.aic for m in f.fits)
+    lo, hi = f.interval
+    summary = [
+        f"I checked the longitudinal comparison. **{name(fit.id)}** was selected.",
+        "Among models within 2 AIC units of the minimum, Solvio prefers fewer parameters, then lower AIC."
+        if len(f.fits) > 1
+        else "Only one model qualified. There is no ranking.",
+        "| Model | Parameters | AIC | Δ AIC |\n|---|---:|---:|---:|\n"
+        + "\n".join(
+            f"| {name(m.id)} | {m.parameters} | {m.aic:.3f} | {m.aic - best:.3f} |"
+            for m in sorted(f.fits, key=lambda m: m.aic)
+        ),
+    ]
+    reasons = {
+        "support": "insufficient repeated measurements or distinct times",
+        "boundary": "a variance or correlation near its boundary",
+        "unstable": "an unstable fit",
+    }
+    summary.extend(f"{name(m.id)} was withheld due to {reasons[m.reason]}." for m in f.skipped)
+    span = max(g.last for g in f.groups) - min(g.first for g in f.groups)
+    for g, b in zip(f.groups, fit.blocks, strict=True):
+        rate = 2 * b.beta[1] / span
+        if len(b.beta) == 3:
+            change = 4 * b.beta[2] / span
+            summary.append(
+                f"For {label(g.name)}, the fitted mean rate of change goes from {rate + change * f.scale(lo):.5g} to {rate + change * f.scale(hi):.5g} per time unit over the comparison range."
+            )
+        else:
+            summary.append(
+                f"For {label(g.name)}, the fitted mean rate of change is {rate:.5g} per time unit."
+            )
+    if fit.random.c:
+        summary.append(
+            f"The estimated participant slope SD was {2 * sqrt(fit.random.c * fit.noise) / span:.5g} per time unit."
+        )
+    if isinstance(focus, int) and 0 <= focus < 11 * len(f.groups):
+        summary.append(" · ".join(label(v) for v in f.select(focus)))
+    summary.append(
+        f"{label(f.label)} change in {label(f.outcome)} from {label(f.time)} {lo:.6g} to {hi:.6g} was {f.effect:.6g} (conditional 95% CI {f.effect - f.half:.6g} to {f.effect + f.half:.6g})."
+    )
+    summary.append(
+        f"All fits used the same {sum(g.observations for g in f.groups)} measurements. {f.omitted} missing outcomes were omitted. Irregular timing alone cannot establish dropout. This assumes ignorable timing and missingness. The interval excludes selection uncertainty and AIC cannot establish external predictive accuracy."
+    )
+    return "\n\n".join(summary)
+
+
 def answer(turn):
     if turn.mode != "chat" or turn.sources or turn.plan.get("reuseFrom"):
         return
@@ -314,12 +369,16 @@ def answer(turn):
     ):
         return
     q = turn.question.lower()
+    if raw["kind"] == "trajectory":
+        q = re.sub(r"\bfit (best|better)\b", r"\1", q)
     if re.search(
         r"\b(?:search|papers?|literature|pubmed|publications?|code|plot|rerun|replot|refit|new data|upload|define|explain how|what is (?:a|an)|do not|don't|never|without|fit|make|draw|create)\b",
         q,
     ):
         return
     topic = SURVIVAL if raw["kind"] == "survival" else VISITS
+    if raw["kind"] == "trajectory":
+        topic += r"|\b(?:aic|models?|slopes?|trends?|trajector\w*|mixed|changes?|attrition|linear|quadratic|curvature|nonlinear)\b"
     if raw["kind"] == "mixed":
         topic += r"|\b(?:slopes?|trends?|trajector\w*|shift|mixed|change|drop[ -]?out|tipping|attrition|sensitivity|retention)\b"
     if not re.search(topic, q) and not re.fullmatch(
@@ -329,6 +388,8 @@ def answer(turn):
         return
     try:
         f = FIGURE.validate_python(raw)
+        if f.kind == "trajectory":
+            return trajectory(f, turn.plan.get("analysisFocus"))
         if f.kind == "mixed":
             return mixed(f, turn.plan.get("analysisFocus"))
         return (

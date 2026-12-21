@@ -489,6 +489,7 @@ def previous_turns(turn):
                 "bootstrap",
                 "exploration",
                 "mixed",
+                "trajectory",
                 "grouped",
                 "survival",
                 "cohort",

@@ -1,3 +1,4 @@
+import {trajectoryPoint} from './trajectory.ts'
 import { exploreTitles, exploreLabels } from './exploration.ts'
 import { coveragePoints } from './workflowCoverage.ts'
 import { intervalLabels } from './intervalFigure.ts'
@@ -57,6 +58,7 @@ export function resultDescription({ source, kind }: SavedResult) {
       return 'Grouped box plot · ' + f.measure + ' by ' + f.groupBy
     case 'followup':
       return 'Follow-up box plot · ' + f.baseline + ' by availability of ' + f.followup
+    case 'trajectory': return 'Longitudinal model comparison · '+f.outcome+' by '+f.time
     case 'mixed': return 'Mixed effects · '+f.outcome+' by '+f.time
     case 'exploration':
       return exploreTitles[f.method] + ' · ' + f.n + ' rows'
@@ -94,6 +96,7 @@ function pointLabels({ figure: f, chart }: Snapshot) {
       return f.groups.map((g) => g.value ?? 'Missing label')
     case 'followup':
       return followupLabels
+    case 'trajectory': return Array.from({length:f.groups.length*11},(_,i)=>trajectoryPoint(f,i).label)
     case 'mixed': return f.arms.flatMap(g=>f.times.map(t=>g.name+' · '+f.time+' '+t))
     case 'exploration': return exploreLabels(f)
     case 'regression':

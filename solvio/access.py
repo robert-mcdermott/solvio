@@ -202,7 +202,34 @@ class Attachment(BaseModel):
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
         f = self.figure
-        if (f and f.kind == "mixed") or (self.run and self.run.settings.kind == "mixed"):
+        mixed_plan = (
+            self.run.settings.plan if self.run and self.run.settings.kind == "mixed" else None
+        )
+        if (f and f.kind == "trajectory") or (mixed_plan and mixed_plan.compare):
+            if (
+                not f
+                or f.kind != "trajectory"
+                or not mixed_plan
+                or not mixed_plan.compare
+                or not self.chart
+                or len(f.groups) != (1 if mixed_plan.group == -1 else 2)
+                or any(
+                    unit and unit.strip() and not title.endswith(f" ({unit.strip()})")
+                    for unit, title in [
+                        (mixed_plan.timeUnit, f.time),
+                        (mixed_plan.outcomeUnit, f.outcome),
+                    ]
+                )
+                or len(self.chart.rows) != 1
+                or self.chart.rows[0].label != f.label
+                or not isclose(self.chart.rows[0].value, f.effect, abs_tol=1e-10)
+                or self.chart.axis != f.outcome + " · change over common time range"
+                or self.chart.title != "Longitudinal model comparison"
+            ):
+                raise ValueError(
+                    "Trajectory comparison differs from the saved summary or settings."
+                )
+        elif (f and f.kind == "mixed") or mixed_plan:
             if (
                 not f
                 or f.kind != "mixed"

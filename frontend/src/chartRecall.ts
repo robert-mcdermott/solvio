@@ -41,6 +41,7 @@ export function plotKind(source: Snapshot) {
 }
 
 export const plotNames = {
+  trajectory: 'trajectory comparison',
   mixed: 'trajectory plot',
   exploration: 'exploratory analysis',
   regression: 'regression plot',
@@ -191,7 +192,7 @@ export function recallSource(
   if (selected && !entries.some(({ turn }) => turn.id === selected)) return
   const matches = entries.flatMap(({ turn, source, kind: actual }) => {
     const box = kind === 'box' && (actual === 'grouped' || actual === 'followup')
-    if (!actual || (!box && kind !== 'latest' && kind !== actual)) return []
+    if (!actual || (!box && !(kind==='mixed' && actual==='trajectory') && kind !== 'latest' && kind !== actual)) return []
     if (kind === 'exploration' && source.figure?.kind === 'exploration') {
       const { method } = source.figure
       if (/\b(residual|curve)\b/i.test(question) && method !== 'curve') return []

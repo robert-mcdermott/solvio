@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from .mixed import MixedFigure
+from .trajectory import Trajectory
 
 Number = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e100, le=1e100)]
 Probability = Annotated[Number, Field(ge=0, le=1)]
@@ -2195,6 +2196,7 @@ Figure = Annotated[
     | Scatter
     | ExploreFigure
     | MixedFigure
+    | Trajectory
     | RegressionFigure
     | AnnDataFigure
     | CoverageFigure

@@ -1,3 +1,4 @@
+import { TrajectoryPlot } from './TrajectoryPlot'
 import { useContext, useMemo, useState } from 'react'
 import { ResultBridge, ResultCard } from './ChatResult'
 import { StudyDownloads } from './StudyDownloads'
@@ -22,12 +23,13 @@ export function MixedStudy({
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const study = useMemo(() => {
+    if (plan.compare && !checked) return {}
     try {
       return { result: runMixed(table, plan) }
     } catch (e) {
       return { error: (e as Error).message }
     }
-  }, [table, plan])
+  }, [table, plan, checked])
   const result = study.result
   const source: RunSource = {
     input: table.sha256,
@@ -62,9 +64,27 @@ export function MixedStudy({
           Back to table
         </button>
       </div>
+      <label>
+        Analysis{' '}
+        <select
+          value={plan.compare ? 'compare' : 'scheduled'}
+          disabled={busy}
+          onChange={(e) =>
+            update({
+              ...plan,
+              compare: e.target.value === 'compare' ? true : undefined,
+              delta: null,
+            })
+          }
+        >
+          <option value="compare">Compare trajectories at recorded times</option>
+          <option value="scheduled">Common schedule and dropout sensitivity</option>
+        </select>
+      </label>
       <p>
-        Fit a linear trend with a random intercept for each participant. Two groups add a
-        group-by-time interaction. Use one row per participant and scheduled time.
+        {plan.compare
+          ? 'Compare linear and quadratic trends with and without participant-specific slopes. Use actual numeric visit times. Scheduling gaps alone cannot establish dropout.'
+          : 'Fit a linear trend with a random intercept for each participant. Two groups add a group-by-time interaction. Use one row per participant and scheduled time.'}
       </p>
       <div className="task-actions">
         {(['subject', 'time', 'outcome', 'group'] as const).map((key, i) => (
@@ -96,46 +116,67 @@ export function MixedStudy({
             />
           </label>
         ))}
-        <label>
-          Missing final outcome shift (±){' '}
-          <input
-            type="number"
-            step="any"
-            min="0"
-            placeholder="1 residual SD"
-            disabled={busy}
-            value={plan.delta ?? ''}
-            onChange={(e) =>
-              update({ ...plan, delta: e.target.value === '' ? null : e.target.valueAsNumber })
-            }
-          />
-        </label>
+        {!plan.compare && (
+          <label>
+            Missing final outcome shift (±){' '}
+            <input
+              type="number"
+              step="any"
+              min="0"
+              placeholder="1 residual SD"
+              disabled={busy}
+              value={plan.delta ?? ''}
+              onChange={(e) =>
+                update({ ...plan, delta: e.target.value === '' ? null : e.target.valueAsNumber })
+              }
+            />
+          </label>
+        )}
       </div>
+      {plan.compare && (
+        <label>
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={checked}
+            onChange={(e) => confirm(e.target.checked)}
+          />{' '}
+          I checked the continuous outcome, participant IDs, actual visit times and group
+          assignment.
+        </label>
+      )}
       {(error || study.error) && <p role="alert">{error || study.error}</p>}
       {result && (
         <>
-          <p>
-            {result.figure.arms.map((a) => a.name + ' · ' + a.n + ' participants').join(' / ')} ·{' '}
-            {result.figure.times.length} visits from {result.figure.times[0]} to{' '}
-            {result.figure.times.at(-1)}. Absent rows count as missing measurements. The default
-            sensitivity shift is one residual standard deviation.
-          </p>
-          <label>
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={busy}
-              onChange={(e) => confirm(e.target.checked)}
-            />{' '}
-            I checked the continuous outcome, independent participant IDs, common schedule and group
-            assignment.
-          </label>
+          {result.figure.kind === 'mixed' && (
+            <>
+              <p>
+                {result.figure.arms.map((a) => a.name + ' · ' + a.n + ' participants').join(' / ')}{' '}
+                · {result.figure.times.length} visits from {result.figure.times[0]} to{' '}
+                {result.figure.times.at(-1)}. Absent rows count as missing measurements. The default
+                sensitivity shift is one residual standard deviation.
+              </p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={busy}
+                  onChange={(e) => confirm(e.target.checked)}
+                />{' '}
+                I checked the continuous outcome, independent participant IDs, common schedule and
+                group assignment.
+              </label>
+            </>
+          )}
           {checked && (
             <>
               <p>
-                Calculated in this browser. Saving sends labels, group and visit summaries,
-                cross-products by measurement count, settings and fingerprints for independent
-                checks. IDs stay here. Small cells can reveal individual values. Use public data.
+                Calculated in this browser. Saving sends labels, summaries,
+                {plan.compare
+                  ? ' model equations and scores'
+                  : ' cross-products by measurement count'}
+                , settings and fingerprints for independent checks. IDs stay here. Small cells can
+                reveal individual values. Use public data.
               </p>
               <div className="task-actions">
                 {save && (
@@ -149,6 +190,12 @@ export function MixedStudy({
                   preview
                 />
               </div>
+              {result.figure.kind === 'trajectory' && 'individuals' in result && (
+                <details>
+                  <summary>Participant trajectories · local only</summary>
+                  <TrajectoryPlot figure={result.figure} individuals={result.individuals} />
+                </details>
+              )}
               <ResultCard result={{ ...result.snapshot, figure: result.figure }} preview />
             </>
           )}

@@ -416,7 +416,7 @@ function App() {
     ? turns.find(t => t.id === latest.plan.analysisRef)
     : latest
   const comparison = linkedResult?.attachment?.figure
-  const checkOutcome = comparison?.kind === 'mixed' || comparison?.kind === 'survival' || comparison?.kind === 'coverage' ||
+  const checkOutcome = comparison?.kind === 'trajectory' || comparison?.kind === 'mixed' || comparison?.kind === 'survival' || comparison?.kind === 'coverage' ||
     comparison?.kind === 'followup' || (comparison?.kind === 'cohort' && !!comparison.visits.length)
   const checkIntervals =
     (comparison?.kind === 'regression' && !comparison.transport?.strategies) ||
@@ -430,7 +430,7 @@ function App() {
     (linkedResult.project_origin ?? undefined) === project?.id &&
     (latest.project_origin ?? undefined) === project?.id &&
     ((comparison?.kind === 'regression' && comparison.transport?.strategies && predictionFollowup(text)) ||
-      (checkOutcome && outcomeFollowup(text, comparison?.kind === 'survival', comparison?.kind === 'mixed')) ||
+      (checkOutcome && outcomeFollowup(text, comparison?.kind === 'survival', comparison?.kind === 'mixed', comparison?.kind === 'trajectory')) ||
       (checkIntervals && intervalFollowup(text))) ? linkedResult : undefined
   const discussionOnly = mode === 'chat' || noLookup(text) || !!statisticResult
   const canPlan = planReady && !file && target && ws.searchPolicy && (ws.name || ws.guests)
@@ -3895,6 +3895,7 @@ function App() {
                                 survival: 'kaplan_meier',
                                 forest: 'forest_plot',
                                 regression: undefined,
+                                trajectory: undefined,
                                 mixed: undefined,
                                 exploration: undefined,
                                 scatter: undefined,

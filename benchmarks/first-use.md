@@ -237,6 +237,21 @@ Ridge increased error on the heart split (paired reduction −0.01139, approxima
 
 In two aggregate-only Haiku 5.5 follow-ups on the later samples and the heart split, all five error comparisons per prompt agreed with the independent check of saved scores and interval widths. The automated tests also supply an invented benefit and check that the draft stays out of chat. These checks assess the direction of the comparison conditional on the supplied results. They provide no estimate of broader model accuracy.
 
+## Longitudinal model comparison
+
+Run `uv run pytest benchmarks/chat_journey.py -k test_trajectory_comparison` after building the frontend and installing the browser test dependencies, R and `nlme`. The journeys use [Oxboys](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/Oxboys.html) and [Orthodont](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/Orthodont.html) from R. They ask a question in chat, attach a CSV, inspect the local participant view, verify the saved comparison, preview a different fit, export the report and figure, execute the downloaded R script, replay the analysis and ask which model fit best. The follow-up uses the saved estimates without calling a language model.
+
+| Candidate | Oxboys height AIC | Orthodont distance by sex AIC |
+| --- | ---: | ---: |
+| Linear with random intercept | 948.569 | **440.639** |
+| Quadratic with random intercept | 940.019 | 443.215 |
+| Linear with random intercept and slope | 737.968 | 443.806 |
+| Quadratic with random intercept and slope | **694.195** | 446.242 |
+
+Oxboys includes 234 measurements on 26 participants at 16 distinct standardized ages. The selected model estimates a 13.0776 cm increase over the observed range (conditional 95% CI 11.7813 to 14.3739). Orthodont includes 108 measurements on 27 participants. The estimated difference in changes from age 8 to 14, male minus female, was 1.8290 mm (SE 0.7195). All candidates use maximum likelihood for comparability of different fixed effects. The scheduled analysis below uses restricted maximum likelihood, so its standard error can differ.
+
+The tests compare each candidate’s AIC, change, standard error, residual variance and random slope SD against an independent `nlme::lme` fit (relative tolerance 0.0002 or absolute 0.00001). They check model selection, compare participant slope deviations on Oxboys and reject altered summaries. These are numerical and workflow checks on public datasets. They do not validate inference after model selection, informative visits or performance in new populations.
+
 ## Repeated measurements and dropout
 
 The [Orthodont data](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/Orthodont.html) contain 108 measurements on 27 participants at ages 8, 10, 12 and 14. Run `Rscript --vanilla benchmarks/mixed_reference.R output` to reproduce the original table and a second copy with six final measurements and two earlier measurements deliberately masked. The gaps are an engineering test. They are not evidence of actual dropout.

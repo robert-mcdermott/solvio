@@ -289,6 +289,8 @@ def calculations(item):
     f = item.figure
     if f is None:
         return []
+    if f.kind == "trajectory":
+        return [" · ".join(f.select(i)) for i in range(11 * len(f.groups))]
     if f.kind == "mixed":
         return [" · ".join(f.select(i)) for i in range(len(f.arms) * len(f.times))]
     if f.kind == "coverage":

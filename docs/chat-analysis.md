@@ -255,6 +255,28 @@ Each completed table gets its own additive linear or logistic fit. [Rubin’s po
 
 **What to review.** Compare the pooled estimate with the same model on complete cases. Check how often recipient scores fell outside the donor score range. Extreme matches can be poor even when every value comes from an observed row. The results depend on plausible conditional models and missingness at random given the variables included. These assumptions cannot be confirmed by a successful fit. The fixed 20 draws can leave appreciable simulation uncertainty with extensive missing data.
 
+## Compare longitudinal trajectories in chat
+
+Ask “Compare longitudinal models for height by age in my CSV. Try random slopes and nonlinear trajectories at irregular visits.” Choose your table and check the suggested columns and units. **Compare trajectories at recorded times** uses actual numeric times. You can also start with a saved scheduled analysis and ask “Try random slopes” with the original file available for recalculation.
+
+Use a long-format CSV or TSV with one continuous outcome, a stable participant ID and one row per participant and time. Use a common time origin and unit across participants. You may choose one fixed grouping column with two levels. Resolve duplicates and participants without any measured outcome first. Blanks, NA, N/A and NULL in the outcome are omitted and counted. Solvio does not assume that one participant’s appointment belongs on anyone else’s schedule.
+
+| Check | What Solvio does |
+| --- | --- |
+| Data support | The browser accepts up to 1,000 participants and 10,000 rows. Each group needs eight participants with repeated observations and at least three distinct times. |
+| Shape | Compare linear time with quadratic time when every group has four distinct times and at least five participants with three or more measurements. |
+| Participant variation | Every fit has a random intercept at the midpoint of the pooled time range. Correlated participant intercepts and slopes require eight participants per group with three or more observations. The curvature is shared within each group. |
+| Ranking | Fit the eligible models by Gaussian maximum likelihood on identical rows. Each group has its own trend. Groups share the variance components. Withhold unstable and near-boundary fits. Among fits within two AIC units of the minimum, prefer fewer parameters, then lower AIC. With only one eligible model, no ranking is possible. |
+| Change | For two groups, subtract the first group’s fitted change from the second group’s over the overlap of their observed ranges. Check for sparse regions inside that interval. Disjoint ranges stop the comparison. |
+
+**Read the curves.** Open **Participant trajectories · local only** before saving to compare a participant’s measurements with their fitted curve. Their slope deviation is a partially pooled estimate relative to the group trend, in outcome units per time unit. For a quadratic trend, the group rate also varies with time. The report gives rates at the start and end of the comparison window.
+
+**Verify and save to chat** sends aggregate equations, fit summaries, group and column labels, settings and fingerprints. Participant IDs and individual curves stay in the browser. Use public or synthetic inputs and avoid identifying labels. The server checks the equations, variance summaries, AIC, selection and change interval. Use **Compare fitted curves** to preview alternatives without changing the saved selection. Ask “Which model fit best and why?” to review the checked comparison.
+
+Download **Study report HTML**, **Trajectory SVG** or **Reproduce in R**. Run `Rscript --vanilla study.R original.csv` with R and `nlme` on the unchanged input. This independently refits the candidates. Check group order, convergence and any differences near selection thresholds. See the [public comparison checks](../benchmarks/first-use.md#longitudinal-model-comparison).
+
+**Interpret cautiously.** The model assumes independent participants, Gaussian random effects, constant residual variance, conditionally independent errors and ignorable visit timing and missingness. Pointwise 95% Wald intervals describe uncertainty in fitted population means. The change interval also conditions on the selected model. These intervals omit selection uncertainty and can be unreliable in small samples. AIC measures relative fit. It cannot establish causality or performance in a new population. If worsening outcomes influence visits, investigate the observation process separately. For planned visits with missing final outcomes, use [common schedule and dropout sensitivity](#model-repeated-measurements-in-chat).
+
 ## Model repeated measurements in chat
 
 Ask “How did score change over time by treatment arm in my CSV? Check dropout and plot the trajectories.” You can also ask for a mixed-effects model. Choose a long-format CSV or TSV with one row per participant and scheduled time. Solvio suggests columns in your browser. Check the participant ID, numeric time, continuous outcome and optional two-level group. Enter units for the plot if the headers omit them.

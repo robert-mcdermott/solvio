@@ -1,5 +1,6 @@
+import { compare } from './trajectory.ts'
 import type { Dataset } from './dataset.ts'
-import { isMissing, measurement } from './descriptive.ts'
+import { isMissing, boundedMeasurement } from './descriptive.ts'
 import { isSample, snapshot } from './resultSummary.ts'
 import { privateColumn } from './tableGuide.ts'
 
@@ -9,6 +10,7 @@ export type MixedPlan = {
   outcome: number
   group: number
   delta: number | null
+  compare?: true
   timeUnit?: string
   outcomeUnit?: string
 }
@@ -50,7 +52,7 @@ export const fmtMixed = (v: number) => String(+v.toPrecision(5))
 const z = 1.959963984540054
 export function mixedGoal(q: string, attached = false) {
   return (
-    /\b(?:mixed[ -](?:effects?|models?)|random intercepts?|longitudinal|repeated[ -](?:measures?|measurements?|visits?)|informative dropout|(?:trajectories|trends?|change[ds]?|vary|varied) (?:over time|across visits))\b/i.test(
+    /\b(?:mixed[ -](?:effects?|models?)|random (?:intercepts?|slopes?)|(?:quadratic|nonlinear) (?:trajector(?:y|ies)|growth|trends?)|irregular (?:visits?|times?|schedules?)|longitudinal|repeated[ -](?:measures?|measurements?|visits?)|informative dropout|(?:trajectories|trends?|change[ds]?|vary|varied) (?:over time|across visits))\b/i.test(
       q,
     ) &&
     (attached ||
@@ -82,13 +84,20 @@ export function mixedPlan(t: Dataset, q: string): MixedPlan {
   const group = /\b(?:no group(?:ing)?|without group(?:ing)?|overall only)\b/i.test(q)
     ? -1
     : find(/^(?:arm|group|sex|treatment|condition|treatmentarm|cohort)$/i)
+  const times = new Map<number, number>()
+  if (time >= 0)
+    for (const row of t.rows) {
+      const at = boundedMeasurement(row[time], 17)
+      if (at !== null) times.set(at, (times.get(at) ?? 0) + 1)
+    }
+  const irregular = times.size > 40 || (times.size >= 3 && [...times.values()].some((n) => n < 3))
   const choices = t.columns
     .map((_, i) => i)
     .filter(
       (i) =>
         ![subject, time, group].includes(i) &&
         !privateColumn(t.columns[i]) &&
-        t.rows.every((r) => isMissing(r[i], 'common') || measurement(r[i]) !== null),
+        t.rows.every((r) => isMissing(r[i], 'common') || boundedMeasurement(r[i], 17) !== null),
     )
   const named = choices.filter((i) => mentioned(t.columns[i]))
   return {
@@ -97,9 +106,20 @@ export function mixedPlan(t: Dataset, q: string): MixedPlan {
     group,
     outcome: named.length === 1 ? named[0] : choices.length === 1 ? choices[0] : -1,
     delta: null,
+    ...(compareGoal(q) ||
+    (time >= 0 &&
+      !/\b(?:dropout|scheduled|common schedule|random intercept)\b/i.test(q) &&
+      irregular)
+      ? { compare: true as const }
+      : {}),
   }
 }
-type Person = { name: string; values: Map<number, number | null> }
+export function compareGoal(q: string) {
+  return /\b(?:random slopes?|individual slopes?|participant[ -]specific slopes?|non[ -]?linear|quadratic|irregular|uneven|unbalanced|varying (?:times|schedules)|different (?:times|schedules)|curvature|model comparison|compare (?:the )?(?:longitudinal |trajectory )?(?:mixed[ -]effects? )?models?|best (?:fit|model)|aic)\b/i.test(
+    q,
+  )
+}
+export type Person = { name: string; values: Map<number, number | null> }
 function summarize(name: string, people: Person[], times: number[], center: number) {
   const n = people.length
   if (n < 8)
@@ -398,8 +418,8 @@ export function runMixed(table: Dataset, p: MixedPlan) {
   for (const row of table.rows) {
     const id = row[subject],
       name = group === -1 ? 'All participants' : row[group]
-    const t = measurement(row[time]),
-      y = measurement(row[outcome])
+    const t = boundedMeasurement(row[time], 17),
+      y = boundedMeasurement(row[outcome], 17)
     if (
       isMissing(id, 'common') ||
       isMissing(name, 'common') ||
@@ -416,7 +436,7 @@ export function runMixed(table: Dataset, p: MixedPlan) {
     if (person.name !== name)
       throw Error('A participant changes groups. Use one fixed group per participant.')
     if (person.values.has(t))
-      throw Error('Duplicate visit. Supply one row per participant and scheduled time.')
+      throw Error('Duplicate visit. Supply one row per participant and time.')
     person.values.set(t, y)
     people.set(id, person)
     schedule.add(t)
@@ -430,6 +450,7 @@ export function runMixed(table: Dataset, p: MixedPlan) {
     throw Error('Choose a continuous outcome with more than two distinct measurements.')
   if (group !== -1 && levels.size !== 2)
     throw Error('Select a two-level group or fit a single trend with no grouping.')
+  if (p.compare) return compare(table, p, people, center)
   if (schedule.size < 3 || schedule.size > 40)
     throw Error('Use 3 to 40 shared, scheduled times in one numeric unit.')
   const times = [...schedule].sort((a, b) => a - b)
