@@ -13,6 +13,7 @@ export type RegressionPlan = {
   transport?: string
   strategies?: true
   predictive?: true
+  selectFill?: true
   pool?: true
   external?: string
   site?: string
@@ -102,16 +103,28 @@ export function siteGoal(q: string) {
 const predictionMethod =
   /\b(?:multiple imputations?|ridge(?: (?:linear |logistic )?regression)?|regulari[sz]ed (?:linear |logistic )?regression)\b/i
 
+export function autoMissingGoal(q: string) {
+  return (
+    /\b(?:regress\w*|fit|model|adjust\w*|association)\b/i.test(q) &&
+    /\b(?:handle|address|allow for|account for|manage|deal with|choose|select|compare|assess)\b[^.?!]{0,45}\b(?:missing[ -](?:data|values|predictors|covariates)|imputation strateg(?:ies|y))\b/i.test(
+      q,
+    ) &&
+    !/\b(?:mean fill|median fill|multiple imputations?|knn|mice|complete cases? only|chained equations)\b/i.test(
+      q,
+    )
+  )
+}
+
 export function poolingGoal(q: string) {
   return (
-    /\bmultiple imputations?\b/i.test(q) &&
+    (autoMissingGoal(q) || /\bmultiple imputations?\b/i.test(q)) &&
     /\b(?:use|using|apply|with|run|fit|refit|pool\w*|regress\w*|adjust\w*|estim\w*|model\w*)\b/i.test(
       q,
     ) &&
     !/^\s*(?:explain|define|why|did|what (?:is|was|does|did|about)|how (?:to|did|much|well|does|do|can))\b/i.test(
       q,
     ) &&
-    !/\b(?:third|three|3rd|calibrat\w*|held[ -]?out|hold[ -]?out|cross[ -]?validat\w*|(?:another|independent|unseen|separate|second|new|test|two|both|external|validation) (?:test |validation )?(?:cohorts?|data ?sets?|samples?|tables?|files?|rows|set|sites?|data)|external(?:ly)? validat\w*|across (?:sites|hospitals)|ridge|regulari[sz]ed|predictive (?:accuracy|performance)|prediction error|without|do not|don['’]t|avoid|never|literature|pubmed|papers?)\b/i.test(
+    !/\b(?:third|three|3rd|generaliz\w*|generalis\w*|alternative models?|calibrat\w*|held[ -]?out|hold[ -]?out|cross[ -]?validat\w*|(?:another|independent|unseen|separate|second|new|test|two|both|external|validation) (?:test |validation )?(?:cohorts?|data ?sets?|samples?|tables?|files?|rows|set|sites?|data)|external(?:ly)? validat\w*|across (?:sites|hospitals)|ridge|regulari[sz]ed|predictive (?:accuracy|performance)|prediction error|without|do not|don['’]t|avoid|never|literature|pubmed|papers?)\b/i.test(
       q,
     )
   )
@@ -166,6 +179,30 @@ export function transportGoal(q: string) {
   )
 }
 
+export function outcomeFollowup(text: string, survival: boolean) {
+  if (
+    /\b(?:search|papers?|publications?|literature|pubmed|code|plot|replot|rerun|refit|new data|upload|define|explain how|what is (?:a|an)|do not|don't|never|without|fit|make|draw|create)\b/i.test(
+      text,
+    )
+  )
+    return false
+  if (
+    /^(?:(?:can you|please) )?(?:(?:interpret|summari[sz]e) (?:these|the|my|this) (?:results?|findings?|estimates?|analysis|intervals?)|what (?:does this|do these(?: results| estimates| intervals)?) mean|what can (?:we|i) conclude(?: from (?:these|the) results)?|is (?:it|this) (?:statistically )?significant)[?.! ]*$/i.test(
+      text.trim(),
+    )
+  )
+    return true
+  const topic = survival
+    ? /\b(?:survival|log[ -]?rank|km|median|at risk|incidence|competing|hazards?|cox|fine[– -]?gray|curves?)\b/i
+    : /\b(?:visits?|follow[ -]?up|missing|returned|gaps?|complete pairs?|dropout|coverage)\b/i
+  return (
+    topic.test(text) &&
+    /\b(?:interpret\w*|summari[sz]\w*|check|verif\w*|compare|what|which|how|when|significant|conclu\w*|is there|did|does|are)\b/i.test(
+      text,
+    )
+  )
+}
+
 export function intervalFollowup(text: string) {
   if (
     /\b(?:search|papers?|publications?|literature|pubmed|code|plot|rerun|new data|upload|do not|don't|never|without)\b/i.test(
@@ -195,6 +232,9 @@ export function predictionFollowup(q: string) {
   )
     return false
   return (
+    /\b(?:which|what|did|how)\b.*\b(?:missing[ -]data (?:method|strateg\w*)|fill(?:ing)? (?:method|strateg\w*)|imputation (?:method|strateg\w*))\b/i.test(
+      text,
+    ) ||
     /^(?:which changes helped.*|what (?:does this|do these) mean|interpret (?:these|the|my) results|what (?:helped|improved)|which (?:model|method|one) (?:worked|was|performed) (?:best|better))[?.! ]*$/i.test(
       text,
     ) ||
@@ -241,6 +281,7 @@ export function unsupportedRegression(
       )
     )
       return 'Use an additive model with continuous missing predictors and observed outcomes. Chained equations and outcome imputation are unavailable.'
+    if (autoMissingGoal(q)) q = q.replace(/\bimputation strateg(?:ies|y)\b/gi, '')
     q = q.replace(/\bmultiple imputations?\b/gi, '')
   }
   if (
@@ -326,7 +367,7 @@ export function unmatchedTerms(question: string, selected: string[]) {
   const names = selected.map(fieldName)
   let remainder = normalized(
     clause.split(
-      /[;?!]|\.(?!\w)|\b(?:and |then )?(?:(?:use|using|with|apply) multiple imputations?|compare (?:adjusted )?models|plot|draw|show|report|write|check|graph|give|visualize|include|make|in (?:my|our|the|this))\b/i,
+      /[;?!]|\.(?!\w)|\b(?:and |then )?(?:(?:use|using|with|apply) multiple imputations?|(?:handle|compare|address|account for|manage) missing[ -](?:data|values|predictors|covariates)|compare (?:adjusted )?models|plot|draw|show|report|write|check|graph|give|visualize|include|make|in (?:my|our|the|this))\b/i,
     )[0],
   )
   for (const name of names.sort((a, b) => b.length - a.length))
@@ -583,7 +624,10 @@ function investigationQuestion(question: string) {
 }
 
 export function investigationDraft(question: string, cols: Columns) {
-  if (poolingGoal(question)) return { ...regressionDraft(question, cols), pool: true as const }
+  if (poolingGoal(question))
+    return autoMissingGoal(question)
+      ? regressionDraft(question, cols)
+      : { ...regressionDraft(question, cols), pool: true as const }
   if (!multivariableGoal(question, true)) return regressionDraft(question, cols)
   const requested = investigationQuestion(question)
   const patterns = patternGoal(requested)

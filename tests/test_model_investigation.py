@@ -617,3 +617,37 @@ def test_agent_never_streams_an_unchecked_comparison(monkeypatch):
     turn.question = "Interpret the results"
     turn.attachment = {"text": "unrelated file"}
     assert prediction_review.requested(turn, [prior]) is None
+
+
+def test_selection_checked_before_reporting():
+    from solvio import prediction_review
+
+    item = predictive_result()
+    item["run"]["settings"]["plan"]["selectFill"] = True
+    item["figure"]["external"]["total"] = 40
+    selected = dict(
+        n=20,
+        constant=0.23,
+        methods=[
+            dict(method="mean", score=0.22),
+            dict(method="median", score=0.21),
+            dict(method="multiple", score=0.18),
+        ],
+        selected="multiple",
+        test=dict(score=0.23, gain=-0.06, margin=0.02),
+    )
+    item["figure"]["transport"]["strategies"]["selection"] = selected
+    f = Attachment.model_validate(item).figure
+    text = prediction_review.publish(f, "{}", "Which missing-data strategy was selected?")
+    assert "higher error than constant training mean" in text
+    for target, key, bad in [
+        (selected, "n", 21),
+        (selected, "selected", "median"),
+        (selected["test"], "score", 0.2),
+        (selected["test"], "gain", 0.06),
+    ]:
+        old = target[key]
+        target[key] = bad
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(item)
+        target[key] = old

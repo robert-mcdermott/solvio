@@ -27,6 +27,7 @@ from . import (
     interval_review,
     inventory_review,
     orchestrator,
+    outcome_review,
     pathway_articles,
     pathway_followup,
     pathway_review,
@@ -1554,6 +1555,11 @@ async def synthesize(turn, history, route):
         )
         yield turn
         await draft_scatter(turn, route)
+        return
+    if checked := outcome_review.answer(turn):
+        turn.stage = "Checking saved outcome summaries"
+        turn.answer = checked
+        yield turn
         return
     prediction = prediction_review.requested(turn, history)
     if figure := prediction or interval_review.requested(turn):

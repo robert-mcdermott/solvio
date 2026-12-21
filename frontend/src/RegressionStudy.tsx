@@ -7,6 +7,8 @@ import type { Dataset } from './dataset'
 import { id } from './dataPlans'
 import type { profile } from './descriptive'
 import { runRegression } from './regression'
+import { chooseMissingMethod } from './pooledRegression'
+import { autoMissingGoal, poolingGoal } from './regressionPlan'
 import {
   eventFor,
   siteGoal,
@@ -38,7 +40,20 @@ export function RegressionStudy({
   back: () => void
   exit: () => void
 }) {
-  const [plan, setPlan] = useState(() => verified ?? investigationDraft(question, columns))
+  const [draft, setPlan] = useState(() => verified ?? investigationDraft(question, columns))
+  const decision = useMemo(() => {
+    if (verified || !autoMissingGoal(question) || !poolingGoal(question)) return
+    try {
+      return chooseMissingMethod(table, regressionInput(table, draft, columns), draft.event)
+    } catch {
+      // The regular input preview displays the exact problem until the user corrects the roles.
+      return
+    }
+  }, [verified, question, table, draft, columns])
+  const plan = useMemo(
+    () => (decision ? { ...draft, pool: decision.pool } : draft),
+    [decision, draft],
+  )
   const [running, run] = useState(!!verified)
   const [accepted, accept] = useState(false)
   const [point, pick] = useState(0)
@@ -83,6 +98,7 @@ export function RegressionStudy({
             ...(transport
               ? {
                   predictive: true as const,
+                  selectFill: true as const,
                   strategies: true as const,
                   transport: validation.test?.sha256 ?? undefined,
                 }
@@ -301,6 +317,7 @@ export function RegressionStudy({
                   : 'Unadjusted'}
                 . Blanks, NA, N/A and NULL count as missing.
               </p>
+              {decision && <p>{decision.reason}</p>}
               {view.selected.map(
                 (c) =>
                   c.levels && (

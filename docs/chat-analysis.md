@@ -229,6 +229,18 @@ Ask “Regress score on dose in my dataset adjusting for age and sex. Compare al
 
 Save the comparison in chat to revisit the figures and ask follow-up questions. The HTML report and R download retain the comparison design. The exported script refits the eligible candidates, repeats calibration selection and evaluates the original tables. See [public benchmarks and limitations](../benchmarks/first-use.md#generalization-checks).
 
+## Choose a missing-data strategy
+
+**Estimating an association from one table.** Attach a CSV or TSV and ask “Regress Temp on Ozone in my table adjusting for Wind. Handle missing data.” Solvio checks the observed outcomes, predictor types, nested missingness and available sample size before proposing a method. Review the columns and selection rationale. When supported, the report compares complete cases with [pooled estimates from 20 completed tables](#fit-and-pool-regressions-with-missing-predictors). Otherwise it explains why it proposes complete cases and warns about selection bias. An explicit request for multiple imputation still requires an eligible table. A failed fit cannot establish a result.
+
+**Predicting in another population.** For a [three-cohort comparison](#compare-model-specifications-on-independent-data), ask “Which missing-data strategy was selected and did it help on the test cohort?” after saving the result. This question concerns predictions for people with observed outcomes and incomplete predictors. It excludes people missing their outcome.
+
+1. Solvio fits the additive model on complete training rows. It uses training means, medians or binary modes and, where supported, [20 joint donor draws](#ridge-regression-and-multiple-imputation) to predict incomplete calibration rows.
+2. The lowest calibration RMSE for a continuous outcome or Brier score for a binary outcome selects a rule. Near ties favor the earlier method in the order mean, median, donor draws. The constant training outcome mean provides a baseline.
+3. Solvio freezes the choice and compares it with that baseline on the same incomplete test rows. A positive reduction in mean squared error favors the selected rule. An approximate 95% interval spanning zero leaves the direction uncertain. This does not show that the selected rule beats every other rule.
+
+Each evaluation requires 20 incomplete rows with observed outcomes, including five of each class for a binary outcome. Without adequate calibration support there is no selection. If test data cannot support the selected rule, Solvio withholds the comparison. It never replaces the rule based on test scores. Keep participants separate across cohorts and reserve new observations for future changes. Selection cannot establish why values are missing.
+
 ## Fit and pool regressions with missing predictors
 
 Ask “Regress response on dose in my table adjusting for age and baseline. Use multiple imputation.” Attach one CSV or TSV. You can also ask “Refit it with multiple imputation” after saving a simple additive regression. Confirm the columns, adjustment set and event coding, then choose **Fit and pool 20 models**. Keep the original file and row order for replay.
@@ -242,6 +254,23 @@ Ask “Regress response on dose in my table adjusting for age and baseline. Use 
 Each completed table gets its own additive linear or logistic fit. [Rubin’s pooling rules](https://amices.org/mice/reference/pool.scalar.html) give each coefficient estimate equal weight. Total variance equals the average within-fit variance plus 1.05 times the between-fit variance. Pointwise 95% t intervals use Barnard–Rubin degrees of freedom. Logistic models pool on the log odds scale before converting to odds ratios. Use the coefficient plot, HTML report and R download to inspect and reproduce the estimates.
 
 **What to review.** Compare the pooled estimate with the same model on complete cases. Check how often recipient scores fell outside the donor score range. Extreme matches can be poor even when every value comes from an observed row. The results depend on plausible conditional models and missingness at random given the variables included. These assumptions cannot be confirmed by a successful fit. The fixed 20 draws can leave appreciable simulation uncertainty with extensive missing data.
+
+## Verify survival and visit results in chat
+
+Save the analysis in chat and ask a follow-up in the same conversation. Solvio checks supported questions directly against the saved aggregate figure without a model call. If the estimates disagree with the counts or model summaries, it asks for recalculation from the original table.
+
+| Ask about the saved result | What Solvio checks |
+| --- | --- |
+| “What was survival at 180 days?” | Kaplan–Meier survival, median and pointwise log-log intervals from event and censor counts. For multiple groups the unadjusted log-rank test compares the full curves. |
+| “What was the cumulative incidence at 12 months?” | Target, competing and event-free probabilities from the first-event risk sets. Separate group intervals cannot test a group difference. |
+| “How did the hazard ratios differ?” | Saved Cox, cause-specific and Fine–Gray summaries. Solvio checks exponentiation, interval bounds, test probabilities and available proportional hazards diagnostics. It flags sparse events and evidence of time variation. |
+| “How many returned after missing a visit?” | Where visit patterns are available, counts of first and last pairs, complete records and measurements after gaps. Marginal totals alone cannot identify returning participants. |
+
+Ask about one time in the recorded unit. A group with no remaining follow-up cannot support extrapolation. Standardized incidence curves come from the saved fit. Verifying model summaries cannot refit a model or prove its assumptions. Earlier saves without coefficient summaries need a new fit for hazard ratio checks.
+
+For longitudinal project comparisons, Solvio independently recalculates visit coverage and changes using participants with both measurements. It also checks the subset observed at every visit. Differences between visit means can reflect a changing mix of participants. Missing visits alone cannot establish dropout. For paired bootstrap results, ask “Interpret these results” to see exclusions alongside the change estimate.
+
+See the R survival references for [survival and multi-state curves](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/survfit.formula.html), [log-rank comparisons](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/survdiff.html) and [Fine–Gray models](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/finegray.html).
 
 ## Check an interpretation in chat
 

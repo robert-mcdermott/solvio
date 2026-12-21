@@ -104,7 +104,7 @@ test('replay requires the original three fingerprints and checks external and co
   )
   assert.equal(proposal.transport, true)
   const result = (await previewRevision(a, saved, proposal, b, c)).snapshot
-  assert.deepEqual(result.figure, run().figure)
+  assert.deepEqual(result.figure, runRegression(a, {...settings, selectFill:true}, b, c).figure)
   assert.equal(saved.run.settings.plan.transport, undefined)
   await reproduce(a, result, b, c)
   await assert.rejects(reproduce(a, result, c, b), /third cohort/)
@@ -287,4 +287,30 @@ test('ridge and multiple imputation requests are separate from explanations and 
   const legacy = runRegression(a, { ...settings, predictive: undefined }, b, c)
   assert.equal(legacy.figure.transport.strategies.ridge, undefined)
   assert.doesNotMatch(legacy.snapshot.text, /Ridge|Multiple imputation/)
+})
+
+test('incomplete calibration rows select the filling method independently of test outcomes', () => {
+  function gaps(data, count) {
+    const rows = structuredClone(data.rows)
+    for (let i = 0; i < count; i++) rows[i][1] = 'NA'
+    return { ...data, rows }
+  }
+  const score = (cal, test) =>
+    runRegression(a, { ...settings, selectFill: true }, cal, test).figure.transport.strategies
+  const cal = gaps(b, 35),
+    test = gaps(c, 30)
+  const first = score(cal, test)
+  const changed = gaps(c, 30)
+  for (let i = 0; i < 30; i++) changed.rows[i][0] = String(10 + i)
+  const later = score(cal, changed)
+  assert.deepEqual(later.selection.methods, first.selection.methods)
+  assert.equal(first.selection.selected, later.selection.selected)
+  assert.equal(first.selection.n, 35)
+  assert.ok(first.selection.methods.length === 3)
+  assert.notEqual(first.selection.test.gain, later.selection.test.gain)
+  assert.equal(score(gaps(b, 6), test).selection.selected, undefined)
+  const sparse = score(cal, gaps(c, 10))
+  assert.equal(sparse.selection.selected, first.selection.selected)
+  assert.equal(sparse.selection.test, undefined)
+  assert.ok(!runRegression(a, settings, cal, test).figure.transport.strategies.selection)
 })

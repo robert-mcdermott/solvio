@@ -489,6 +489,10 @@ def previous_turns(turn):
                 "bootstrap",
                 "exploration",
                 "grouped",
+                "survival",
+                "cohort",
+                "followup",
+                "coverage",
             }:
                 turn._statistic_figure = figure
         if (

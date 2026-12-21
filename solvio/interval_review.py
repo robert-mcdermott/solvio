@@ -226,6 +226,14 @@ def publish(f, raw, focus=None):
         )
     elif f.kind == "bootstrap":
         scale = f.statistic
+        if f.statistic == "Mean paired change":
+            notes.append(
+                f"Only {f.included} complete pairs contribute to the change. This interval does not account for missing visits."
+            )
+            if pair := f.pairMissing:
+                notes.append(
+                    f"{pair.missingBaseline} missing baseline only, {pair.missingFollowup} missing follow-up only, {pair.missingBoth} missing both."
+                )
         title = f"{label(f.measure)} ({label(f.unit)})"
         notes.append(
             f"Percentile bootstrap on {f.included} observations with {f.excluded} excluded. A missing interval cannot support a directional conclusion."

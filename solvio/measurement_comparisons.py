@@ -78,9 +78,11 @@ def summary(turn, item, project, *, visits=False):
     # Derive these separately so existing run approvals and saved snapshots remain valid.
     if isinstance(data, measurements.LongitudinalInput):
         row["completeChanges"] = data.complete_changes()
+        data.verify_contrasts(spec["paired"]["longitudinal"], row["completeChanges"])
     if visits:
         if "completeChanges" not in row or review["action"] != "measure":
             raise ValueError
+        row["verifiedVisits"] = True
         row["reviewDigest"] = review["digest"]
         return {**row, "checksum": fingerprint(row)}
     if review["action"] != "runMean":

@@ -363,6 +363,9 @@ export function VisitComparisonPanel({
           A dash indicates fewer than two participants. The mean is unavailable.
         </p>
       )}
+      {rows.every(r => r.verifiedVisits) && (
+        <p>Visit counts and changes were independently checked against the paired and complete records when this comparison was saved.</p>
+      )}
       <p>
         Complete cases can differ systematically from the wider cohort. This check cannot rule out
         bias from missing visits. Participant overlap is unknown.

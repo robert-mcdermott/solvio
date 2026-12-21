@@ -31,7 +31,22 @@ type Forest = Pick<ForestPlan, 'measure' | 'units' | 'level' | 'outcome' | 'comp
   total: number
   studies: { study: string; size: number | null; values: [number, number, number] }[]
 }
+type HazardTerm = {
+  name: string
+  estimate: number
+  se: number
+  hr: number
+  lower: number
+  upper: number
+  p: number
+}
+type HazardSummary = {
+  model: 'cox' | 'gray' | 'target' | 'other'
+  terms: HazardTerm[]
+  ph?: ({ statistic: number; df: number; p: number } | null)[]
+}
 type Survival = {
+  hazards?: HazardSummary[]
   kind: 'survival'
   competing?: string
   adjusted?: Adjusted
@@ -119,9 +134,20 @@ export function forestData(report: ForestReport): Forest {
 export function survivalData(report: SurvivalReport, initial: number): Survival {
   const { unit, origin, endpoint } = report.plan
   const adjusted = report.models?.gray?.result?.adjusted
+  const hazards: HazardSummary[] = []
+  for (const model of ['cox', 'gray', 'target', 'other'] as const) {
+    const fit = model === 'cox' ? report.inference?.cox?.result : report.models?.[model]?.result
+    if (!fit) continue
+    const terms = fit.coefficients.map(({ name, estimate, se, hr, lower, upper, p }) =>
+      ({ name, estimate, se, hr, lower, upper, p }))
+    const ph = 'ph' in fit ? [fit.ph, ...fit.coefficients.map(c => c.ph),
+      ...(fit.km ? [fit.km.global, ...fit.km.individual] : [])] : undefined
+    hazards.push({ model, terms, ...(ph ? { ph } : {}) })
+  }
   return {
     kind: 'survival',
     ...(adjusted ? { adjusted } : {}),
+    ...(hazards.length ? { hazards } : {}),
     unit,
     origin,
     endpoint,
@@ -245,6 +271,7 @@ export function disclosure(fig: ChatFigure) {
         ' gene labels, fold changes, raw and adjusted p-values and display cutoffs.'
       )
     case 'survival':
+      if (fig.hazards) return 'Saves cohort labels, follow-up times, risk sets, event counts, estimates, model terms and diagnostics. Small risk sets may identify individuals.'
       if (fig.competing)
         return 'Stores cohort labels, both event names, times, counts, risk sets and incidence estimates. Small risk sets may identify individuals.'
       return 'Cohort labels, follow-up times, risk sets, event and censor counts, survival estimates and intervals. Small risk sets may identify individuals.'

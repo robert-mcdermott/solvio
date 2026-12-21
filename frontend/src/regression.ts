@@ -1,5 +1,5 @@
 import { pooledRegression, type Pool } from './pooledRegression.ts'
-import { strategyNotes, predictionNotes } from './generalization.ts'
+import { selectionText, strategyNotes, predictionNotes } from './generalization.ts'
 import { checkTestSites, correctionNotes } from './siteCorrection.ts'
 import { investigateSites, siteNotes, type SiteComparison } from './siteValidation.ts'
 import { investigateTransport, transportNotes, type Transport } from './transport.ts'
@@ -47,6 +47,8 @@ export function runRegression(
     (!plan.transport || !plan.external || !test || test.sha256 !== plan.transport)
   )
     throw Error('Choose the unchanged third cohort. Its fingerprint must match the saved run.')
+  if (plan.selectFill && !plan.predictive)
+    throw Error('Select missing-data strategies on independent calibration data.')
   if (plan.pool) {
     if (
       plan.external ||
@@ -91,6 +93,7 @@ export function runRegression(
         refinement,
         plan.strategies,
         plan.predictive,
+        plan.selectFill,
       )
     : undefined
   const transport = trial?.summary
@@ -146,6 +149,9 @@ export function runRegression(
       split + 2,
       0,
       ...predictionNotes(transport.strategies, transport.test.score, !!figure.odds),
+      ...(transport.strategies.selection
+        ? [selectionText(transport.strategies, !!figure.odds)]
+        : []),
     )
     notes.push(
       'Training coefficients below describe the original fit only. Test comparisons use separate observations.',

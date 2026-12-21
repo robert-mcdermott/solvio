@@ -235,6 +235,9 @@ export async function replayCalculation(
   const fitted =
     run.settings.kind === 'survival' ? await runSurvival(table, run.settings.plan) : undefined
   const rebuilt = recalculate(table, run.settings, !!saved.figure, fitted, validation, test)
+  // Earlier saved curves include risk sets but no structured hazard summaries.
+  if (saved.figure?.kind === 'survival' && !saved.figure.hazards && rebuilt.figure?.kind === 'survival')
+    delete rebuilt.figure.hazards
   // Older Welch charts contained box summaries alone.
   if(saved.figure?.kind==='grouped' && !saved.figure.welch && rebuilt.figure?.kind==='grouped')delete rebuilt.figure.welch
   const pathways =

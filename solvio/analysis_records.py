@@ -179,6 +179,7 @@ class RegressionPlan(Settings):
     transport: Digest | None = None
     strategies: Literal[True] | None = None
     predictive: Literal[True] | None = None
+    selectFill: Literal[True] | None = None
     refine: Literal[True] | None = None
     patterns: Literal["both", "curvature", "interactions"] | None = None
     investigation: Literal[True] | None = None
@@ -193,6 +194,8 @@ class RegressionPlan(Settings):
             raise ValueError("Pooled inference requires a single additive model.")
         if self.site and not self.external:
             raise ValueError("A site comparison needs an independent validation table.")
+        if self.selectFill and not self.predictive:
+            raise ValueError("Missing-data selection requires prediction checks.")
         if self.predictive and not self.strategies:
             raise ValueError("Prediction checks need independent model comparison.")
         if self.strategies and not self.transport:

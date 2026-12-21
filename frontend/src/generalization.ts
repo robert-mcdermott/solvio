@@ -40,6 +40,7 @@ export function lockStrategies(
   cal: Scored,
   refinement?: Refinement,
   predictive = false,
+  calibration?: Dataset,
 ) {
   const binary = !!input.selected[0].levels
   const [trainY, ...trainX] = input.values
@@ -143,18 +144,36 @@ export function lockStrategies(
     const mi = pooled && loss(y, pooled)
     const med = errors(0),
       avg = errors(1)
+    const constant = loss(y, Array(y.length).fill(cal.summary.trainMean))
     return {
+      losses: { mean: avg, median: med, multiple: mi, constant },
       n: y.length,
       scores: {
         ...(mi ? { multiple: { draws: imputations, score: metric(mi), ...paired(avg, mi) } } : {}),
         median: metric(med),
         mean: metric(avg),
-        constant: metric(loss(y, Array(y.length).fill(cal.summary.trainMean))),
+        constant: metric(constant),
         ...paired(avg, med),
       },
     }
   }
+  // Lock the fill rule before touching any test rows. Compare only within the
+  // additional rows with measured outcomes, never against complete-row losses.
+  const choose = (data: Dataset) => {
+    const { n, scores } = extra(data)
+    if (!scores) return { n }
+    const methods = [
+      { method: 'mean' as const, score: scores.mean },
+      { method: 'median' as const, score: scores.median },
+      ...(scores.multiple ? [{ method: 'multiple' as const, score: scores.multiple.score }] : []),
+    ]
+    const best = methods.reduce((a, b) => (b.score < a.score * (1 - 1e-10) ? b : a))
+    return { n, methods, constant: scores.constant, selected: best.method }
+  }
+  const locked = calibration ? choose(calibration) : undefined
   return (data: Dataset, test: Scored) => {
+    const { losses, ...missing } = extra(data)
+    const chosenLoss = locked?.selected && losses?.[locked.selected]
     const y = test.values[0]
     const challenger = chosen && loss(y, chosen.predict(test.values.slice(1)))
     const ridgeLoss = regularized && loss(y, regularized.predict(test.values.slice(1)))
@@ -185,7 +204,17 @@ export function lockStrategies(
       ...(origin && destination
         ? { population: { cut, calibration: origin, test: destination } }
         : {}),
-      missing: extra(data),
+      missing,
+      ...(locked
+        ? {
+            selection: {
+              ...locked,
+              ...(chosenLoss && losses
+                ? { test: { score: metric(chosenLoss), ...paired(losses.constant, chosenLoss) } }
+                : {}),
+            },
+          }
+        : {}),
     }
     const verify = (v: unknown) => {
       if (typeof v === 'number' && !(Math.abs(v) <= 1e100))
@@ -204,6 +233,42 @@ export function mixEffect(p: NonNullable<Strategies['population']>) {
   const mix = (weight(t) - weight(c)) * (t.high.mse - t.low.mse)
   const within = weight(c) * (t.high.mse - c.high.mse) + (1 - weight(c)) * (t.low.mse - c.low.mse)
   return { mix, within }
+}
+export const fillLabels = {
+  mean: 'Mean fill',
+  median: 'Median fill',
+  multiple: 'Multiple imputation',
+}
+export function selectionText(s: Strategies, binary: boolean) {
+  const choice = s.selection
+  if (!choice) return ''
+  const intro = choice.n + ' calibration rows with observed outcomes and missing predictors. '
+  if (!choice.selected)
+    return intro + 'Insufficient support to select a method. Test scores are descriptive only.'
+  const selected = fillLabels[choice.selected]
+  const test = choice.test
+  const verdict = !test
+    ? 'Insufficient test rows or donor support. No substitute selected.'
+    : 'On ' +
+      s.missing.n +
+      ' independent incomplete test rows, ' +
+      (binary ? 'Brier score ' : 'RMSE ') +
+      fmt(test.score) +
+      ' vs ' +
+      fmt(s.missing.scores!.constant) +
+      ' for the training mean. Paired MSE reduction ' +
+      fmt(test.gain) +
+      ' (approx. 95% interval ' +
+      fmt(test.gain - test.margin) +
+      ' to ' +
+      fmt(test.gain + test.margin) +
+      '). ' +
+      (test.margin > 0 && Math.abs(test.gain) > test.margin
+        ? test.gain > 0
+          ? 'Lower error than the constant.'
+          : 'Higher error than the constant.'
+        : 'Difference uncertain.')
+  return intro + selected + ' selected before testing. ' + verdict
 }
 export function strategyNotes(s: Strategies, v: Scored['summary'], binary: boolean) {
   const a = s.alternative,

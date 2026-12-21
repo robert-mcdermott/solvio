@@ -3,7 +3,7 @@
 import json
 from bisect import bisect_left, bisect_right
 from itertools import combinations
-from math import exp, fsum, isclose, lgamma, log, log1p, pi, sqrt
+from math import erfc, exp, fsum, isclose, lgamma, log, log1p, pi, sqrt
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -544,7 +544,75 @@ class StandardizedIncidence(Data):
         return self.values[i][idx - 1] if idx else 0.0
 
 
+def chi_probability(value, df):
+    """Upper tail for the small integer df used by fitted survival models."""
+    x = value / 2
+    odd = df % 2
+    tail = erfc(sqrt(x)) if odd else exp(-x)
+    for j in range(1 if odd else 2, df, 2):
+        tail += x ** (j / 2) * exp(-x - lgamma(j / 2 + 1))
+    return min(1.0, tail)
+
+
+class HazardTerm(Data):
+    name: Annotated[str, Field(min_length=1, max_length=400, pattern=r"\S")]
+    estimate: Number
+    se: Annotated[Number, Field(gt=0)]
+    hr: Annotated[Number, Field(gt=0)]
+    lower: Annotated[Number, Field(gt=0)]
+    upper: Annotated[Number, Field(gt=0)]
+    p: Probability
+
+    @model_validator(mode="after")
+    def check(self):
+        z = abs(self.estimate) / self.se
+        if (
+            not self.lower < self.hr < self.upper
+            or not isclose(log(self.hr), self.estimate, abs_tol=1e-10)
+            or not isclose(
+                log(self.lower), self.estimate - 1.959963984540054 * self.se, abs_tol=1e-10
+            )
+            or not isclose(
+                log(self.upper), self.estimate + 1.959963984540054 * self.se, abs_tol=1e-10
+            )
+            or not isclose(self.p, erfc(z / sqrt(2)), abs_tol=1e-9)
+        ):
+            raise ValueError(
+                "Hazard ratio, interval or Wald test disagrees with the log coefficient and standard error."
+            )
+        return self
+
+
+class PHScore(Data):
+    statistic: Annotated[Number, Field(ge=0)]
+    df: Annotated[int, Field(strict=True, ge=1, le=6)]
+    p: Probability
+
+
+class HazardSummary(Data):
+    model: Literal["cox", "gray", "target", "other"]
+    terms: list[HazardTerm] = Field(min_length=1, max_length=6)
+    ph: list[PHScore | None] | None = Field(default=None, max_length=14)
+
+    @model_validator(mode="after")
+    def check(self):
+        k = len(self.terms)
+        if self.model == "gray":
+            if self.ph is not None:
+                raise ValueError("Unexpected Cox checks for Fine–Gray.")
+        elif not self.ph or len(self.ph) not in (k + 1, 2 * (k + 1)):
+            raise ValueError("Missing model diagnostics.")
+        for i, test in enumerate(self.ph or []):
+            if test and (
+                test.df != (1 if i % (k + 1) else k)
+                or not isclose(test.p, chi_probability(test.statistic, test.df), abs_tol=1e-9)
+            ):
+                raise ValueError("Inconsistent proportional hazards score test.")
+        return self
+
+
 class Survival(Data):
+    hazards: list[HazardSummary] | None = Field(default=None, min_length=1, max_length=3)
     adjusted: StandardizedIncidence | None = None
     competing: Label | None = None
     kind: Literal["survival"]
@@ -556,6 +624,11 @@ class Survival(Data):
 
     @model_validator(mode="after")
     def validate_followup(self):
+        models = [h.model for h in self.hazards or []]
+        if len(set(models)) != len(models) or any(
+            (m == "cox") == bool(self.competing) for m in models
+        ):
+            raise ValueError("Model type differs from the saved endpoint.")
         if a := self.adjusted:
             targets = sorted({s.time for c in self.curves for s in c.steps if s.events})
             if not self.competing or a.times != targets or len(a.values) != len(self.curves):
@@ -1315,7 +1388,45 @@ class PopulationSplit(Data):
     test: PopulationErrors
 
 
+FillMethod = Literal["mean", "median", "multiple"]
+
+
+class FillCandidate(Data):
+    method: FillMethod
+    score: Loss
+
+
+class FillSelection(Data):
+    n: Count
+    methods: list[FillCandidate] | None = Field(default=None, min_length=2, max_length=3)
+    constant: Loss | None = None
+    selected: FillMethod | None = None
+    test: PredictionScore | None = None
+
+    def description(self):
+        if not self.selected:
+            return f"Insufficient support on {self.n} incomplete calibration rows. Test comparisons are descriptive only."
+        name = {"mean": "Mean fill", "median": "Median fill", "multiple": "Multiple imputation"}[
+            self.selected
+        ]
+        scores = ", ".join(f"{r.method} {r.score:.5g}" for r in self.methods)
+        result = f"{name} was selected before testing on the basis of {self.n} incomplete calibration rows ({scores}, constant {self.constant:.5g})."
+        if not self.test:
+            return result + " Test support was insufficient. No alternative was substituted."
+        gain, margin = self.test.gain, self.test.margin
+        verdict = (
+            "Difference uncertain."
+            if not margin or abs(gain) <= margin
+            else ("Lower error." if gain > 0 else "Higher error.")
+        )
+        return (
+            result
+            + f" Test MSE reduction versus the training mean {gain:.5g} (approximate paired 95% interval {gain - margin:.5g} to {gain + margin:.5g}). {verdict}"
+        )
+
+
 class Strategies(Data):
+    selection: FillSelection | None = None
     ridge: RidgeScore | None = None
     predictor: Count
     candidates: list[CalibrationCandidate] = Field(max_length=4)
@@ -1395,6 +1506,45 @@ class Strategies(Data):
                 if not self.ridge or (f.odds and mi.margin > 1.96 / sqrt(m.n - 1)):
                     raise ValueError("Inconsistent multiple imputation.")
                 difference(z.mean, mi.score, mi.gain)
+        if choice := self.selection:
+            if not self.ridge or choice.n > c.total - c.n:
+                raise ValueError("Invalid calibration subset.")
+            if not choice.methods:
+                if any(v is not None for v in (choice.selected, choice.test, choice.constant)) or (
+                    not f.odds and choice.n >= 20
+                ):
+                    raise ValueError("Missing calibration scores.")
+            else:
+                if (
+                    choice.n < 20
+                    or choice.constant is None
+                    or [r.method for r in choice.methods]
+                    not in (["mean", "median"], ["mean", "median", "multiple"])
+                ):
+                    raise ValueError("Invalid calibration candidates.")
+                mse(choice.constant)
+                best = choice.methods[0]
+                for r in choice.methods:
+                    mse(r.score)
+                    if r.score < best.score * (1 - 1e-10):
+                        best = r
+                if best.method != choice.selected:
+                    raise ValueError("Method disagrees with calibration scores.")
+                expected_score = None
+                if z := m.scores:
+                    expected_score = {
+                        "mean": z.mean,
+                        "median": z.median,
+                        "multiple": z.multiple.score if z.multiple else None,
+                    }[choice.selected]
+                if (expected_score is None) != (choice.test is None):
+                    raise ValueError("Missing or unsupported selected test score.")
+                if v := choice.test:
+                    if v.score != expected_score or (f.odds and v.margin > 1.96 / sqrt(m.n - 1)):
+                        raise ValueError(
+                            "Selected method score disagrees with the test comparison."
+                        )
+                    difference(m.scores.constant, v.score, v.gain)
         if p := self.population:
             for group, cohort in [(p.calibration, c), (p.test, t)]:
                 lo, hi = group.low, group.high

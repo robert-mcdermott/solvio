@@ -1,5 +1,7 @@
 """Validate the anonymous visit grid and summarize coverage before any runner request."""
 
+from decimal import Decimal
+from math import isclose
 from statistics import fmean
 from typing import Annotated
 
@@ -98,3 +100,52 @@ class VisitGrid(Contract):
             fmean(row[i] - row[0] for row in complete) if len(complete) >= 2 else None
             for i in range(len(self.schedule.days))
         ]
+
+    def verify_contrasts(self, coverage, complete_changes):
+        """Cross-check displayed changes using separate marginal sums on identical IDs."""
+        days = self.schedule.days
+        rows = len(self.tracks)
+        by_day = [
+            {
+                i: Decimal.from_float(cell.score)
+                for i, row in enumerate(self.tracks)
+                if (cell := row[j]) is not None and cell.score is not None
+            }
+            for j in range(len(days))
+        ]
+        complete = set.intersection(*(set(v) for v in by_day))
+        if (
+            coverage["participants"] != rows
+            or len(complete) != coverage["complete"]
+            or coverage["schedule"] != self.schedule.model_dump()
+        ):
+            raise ValueError("Inconsistent longitudinal denominators.")
+
+        def check(value, ids, current, prior=None):
+            if not ids:
+                if value is not None:
+                    raise ValueError("Unreportable visit estimate.")
+                return
+            total = sum(current[i] for i in ids)
+            if prior is not None:
+                total -= sum(prior[i] for i in ids)
+            if value is None or not isclose(
+                value, float(total / len(ids)), abs_tol=1e-10, rel_tol=1e-10
+            ):
+                raise ValueError("Visit estimate differs from matched records.")
+
+        for j, (day, values, visit, change) in enumerate(
+            zip(days, by_day, coverage["visits"], complete_changes, strict=True)
+        ):
+            ids = by_day[0].keys() & values.keys()
+            if (
+                visit["day"] != day
+                or visit["observed"] != len(values)
+                or visit["retained"] != len(ids)
+                or visit["absent"] != sum(row[j] is None for row in self.tracks)
+                or visit["missingScore"] != rows - len(values) - visit["absent"]
+            ):
+                raise ValueError("Visit coverage differs from recorded assessments.")
+            check(visit["mean"], values.keys(), values)
+            check(visit["change"], ids, values, by_day[0])
+            check(change, complete if len(complete) >= 2 else set(), values, by_day[0])

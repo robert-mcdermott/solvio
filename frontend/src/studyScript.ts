@@ -547,6 +547,7 @@ co <- chooseCorrection(link(predicted),z$outcome)
 cat("Frozen correction",co,intToUtf8(10))
 ${strategies?freezeAlternatives(strategies):''}
 ${strategies?.ridge?freezePredictive:''}
+${strategies?.selection?chooseFill:''}
 test <- readCohort(commandArgs(trailingOnly=TRUE)[3]${sites?',TRUE':''})
 original <- if(length(omitted)>0) predictFrom(train,extend(test)) else predictFrom(d,test)
 updated <- corrected(co,link(original))
@@ -568,6 +569,7 @@ if(min(sum(outside),sum(!outside))>=10)
               corrected=c(score(after[!outside]),score(after[outside]))))
 ${strategies?testAlternatives:''}
 ${strategies?.ridge?testPredictive:''}
+${strategies?.selection?testFill:''}
 ${sites?`z <- test
 predicted <- original
 loss <- before
@@ -638,6 +640,14 @@ twoLevel <- vapply(rawTrain,function(v) length(unique(na.omit(v)))==2,logical(1)
 shiftSize <- sapply(2:ncol(d),function(j) abs(mean(z[[j]])-mean(d[[j]]))/sd(d[[j]]))
 splitCol <- 1+which.max(shiftSize)
 boundary <- if(twoLevel[splitCol]) 0.5 else median(d[[splitCol]])
+imputedLoss <- function(extra,center) {
+    a <- extra
+    for(j in 2:ncol(a)){
+      v <- d[[j]]
+      a[[j]][is.na(a[[j]])] <- if(twoLevel[j]) as.numeric(mean(v)>0.5) else center(v)
+    }
+    (a$outcome-predictFrom(d,a))^2
+  }
 supported <- function(y) length(y)>=20 && (!binary || min(sum(y),sum(1-y))>=5)
 groups <- function(a,e) {
   high <- a[[splitCol]]>boundary
@@ -662,16 +672,8 @@ if(!is.null(origin) && !is.null(destination)) {
 extra <- attr(test,"extra")
 cat("Additional rows",nrow(extra),intToUtf8(10))
 if(supported(extra$outcome)){
-  imputedLoss <- function(center) {
-    a <- extra
-    for(j in 2:ncol(a)){
-      v <- d[[j]]
-      a[[j]][is.na(a[[j]])] <- if(twoLevel[j]) as.numeric(mean(v)>0.5) else center(v)
-    }
-    (a$outcome-predictFrom(d,a))^2
-  }
-  med <- imputedLoss(median)
-  avg <- imputedLoss(mean)
+  med <- imputedLoss(extra,median)
+  avg <- imputedLoss(extra,mean)
   cat("Missing predictors",score(med),score(avg),score((extra$outcome-mean(d$outcome))^2),
       pairedGain(avg-med),intToUtf8(10))
 }
@@ -715,13 +717,7 @@ ridgeScores <- vapply(fits,function(b) score(ridgeLoss(z,b)),numeric(1))
 selected <- 1
 for(i in seq_along(grid)) if(ridgeScores[i]<ridgeScores[selected]*(1-1e-10)) selected <- i
 cat("Ridge calibration",ridgeScores,intToUtf8(10))
-`
-
-const testPredictive = `
-ridgeErrors <- ridgeLoss(test,fits[[selected]])
-cat("Ridge test",grid[selected],score(ridgeErrors),pairedGain(before-ridgeErrors),intToUtf8(10))
-# Multiple imputation for prediction only, averaging responses from the fixed additive fit.
-if(supported(extra$outcome)) {
+drawLoss <- function(extra) {
   x <- as.matrix(extra[-1])
   cutoffs <- ifelse(twoLevel[-1],0.5,apply(trainX,2,median))
   strataKey <- apply(sweep(x,2,cutoffs,">"),1,function(v) paste(ifelse(is.na(v),"*",as.integer(v)),collapse=""))
@@ -754,7 +750,41 @@ if(supported(extra$outcome)) {
       a[-1] <- as.data.frame(completed)
       pooled <- pooled+predictFrom(d,a)/20
     }
-    miErrors <- (extra$outcome-pooled)^2
+    return((extra$outcome-pooled)^2)
+  }
+  NULL
+}
+`
+
+const chooseFill = `
+# Select only on incomplete calibration cases with known outcomes.
+incomplete <- attr(z,"extra")
+frozen <- NULL
+if(supported(incomplete$outcome)) {
+  candidates <- c(mean=score(imputedLoss(incomplete,mean)),median=score(imputedLoss(incomplete,median)))
+  multiple <- drawLoss(incomplete)
+  if(!is.null(multiple)) candidates <- c(candidates,multiple=score(multiple))
+  frozen <- "mean"
+  for(method in names(candidates)) if(candidates[method]<candidates[frozen]*(1-1e-10)) frozen <- method
+  cat("Frozen fill",frozen,nrow(incomplete),candidates,intToUtf8(10))
+} else cat("No calibration selection",nrow(incomplete),intToUtf8(10))
+`
+
+const testFill = `
+if(!is.null(frozen) && supported(extra$outcome)) {
+  err <- switch(frozen,mean=avg,median=med,multiple=miErrors)
+  if(!is.null(err)) cat("Selected fill test",score(err),pairedGain((extra$outcome-mean(d$outcome))^2-err),intToUtf8(10))
+  else cat("Selected fill unavailable",intToUtf8(10))
+}
+`
+
+const testPredictive = `
+ridgeErrors <- ridgeLoss(test,fits[[selected]])
+cat("Ridge test",grid[selected],score(ridgeErrors),pairedGain(before-ridgeErrors),intToUtf8(10))
+# Multiple imputation for prediction only, averaging responses from the fixed additive fit.
+if(supported(extra$outcome)) {
+  miErrors <- drawLoss(extra)
+  if(!is.null(miErrors)){
     cat("Multiple imputation",score(miErrors),pairedGain(avg-miErrors),intToUtf8(10))
   } else cat("Donor support insufficient",intToUtf8(10))
 }

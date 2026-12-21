@@ -28,7 +28,7 @@ def requested(turn, history):
         r"improv\w*|outperform\w*|generaliz\w*|generalis\w*|deteriorat\w*|which model|"
         r"what (?:does|do|can) (?:this|these|we)|did .{0,50}(?:work|help|reduce|beat)|"
         r"how (?:well )?did .{0,45}(?:perform|do|compare)|lower error|which (?:one|method|change)|"
-        r"what about (?:the )?(?:multiple imputation|imputation|ridge|recalibration|test|population mix|mean fill|brier|rmse)|what improved|"
+        r"missing[ -]data (?:method|strateg\w*)|(?:imputation|filling|fill) (?:method|strateg\w*)|what about (?:the )?(?:multiple imputation|imputation|ridge|recalibration|test|population mix|mean fill|brier|rmse)|what improved|"
         r"compare (?:the )?(?:models?|ridge|imputation|errors?))\b",
         q,
     ):
@@ -92,6 +92,24 @@ def contrasts(f):
         yield compare("median", "Median fill", m, missing=True)
         if mi := m.multiple:
             yield compare("multiple", f"Multiple imputation ({mi.draws} draws)", mi, missing=True)
+        if s.selection and (v := s.selection.test):
+            gain = m.constant - v.score if f.odds else m.constant**2 - v.score**2
+            name = {
+                "mean": "Mean fill",
+                "median": "Median fill",
+                "multiple": "Multiple imputation",
+            }[s.selection.selected]
+            yield Contrast(
+                "selected",
+                name + " selected on calibration",
+                "constant training mean",
+                s.missing.n,
+                v.score,
+                m.constant,
+                gain,
+                gain - v.margin,
+                gain + v.margin,
+            )
 
 
 def payload(question, f):
@@ -113,6 +131,10 @@ def publish(f, raw, question=""):
     # A verified draft may prioritize a result. No model prose or numbers are echoed.
     first = draft.get("first") if checked else None
     for name, pattern in (
+        (
+            "selected",
+            r"\b(?:selected|missing[ -]data|imputation strateg\w*|filling method|fill method)\b",
+        ),
         ("ridge", r"\bridge\b"),
         ("multiple", r"\bmultiple imputation\b"),
         ("recalibration", r"\brecalibration\b"),
@@ -131,7 +153,7 @@ def publish(f, raw, question=""):
         "uncertain": "showed no clear error difference from",
     }[focus.verdict()]
     group = (
-        "rows with missing predictors" if focus.comparator == "mean fill" else "complete test rows"
+        "rows with missing predictors" if focus.comparator != "original" else "complete test rows"
     )
     lines = [
         f"**{focus.candidate}** {reading} {focus.comparator} on {focus.n} {group}.",
@@ -150,6 +172,8 @@ def publish(f, raw, question=""):
             f"Comparisons with the original use {t.test.n} complete rows. Positive reductions favor the candidate.",
         ]
     )
+    if s.selection:
+        lines.append(s.selection.description())
     if m := s.missing.scores:
         methods = [("Mean fill", m.mean), ("Median fill", m.median)]
         if m.multiple:

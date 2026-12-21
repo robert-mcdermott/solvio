@@ -1,8 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { poolTerm } from '../src/pooledRegression.ts'
+import { chooseMissingMethod, poolTerm } from '../src/pooledRegression.ts'
 import { runRegression } from '../src/regression.ts'
 import {
+  outcomeFollowup,
+  predictionFollowup,
+  regressionInput,
+  autoMissingGoal,
   poolingGoal,
   unmatchedTerms,
   strategyGoal,
@@ -113,4 +117,23 @@ test('a conversational refit preserves variable roles without touching held-out 
     unmatchedTerms('Adjust for age and weight with multiple imputation', ['age']),
     /weight/,
   )
+})
+
+test('automatic selection depends on actual missingness and keeps external tests separate', () => {
+  const q = 'Regress response on dose adjusting for baseline. Handle missing data.'
+  assert.ok(autoMissingGoal(q) && poolingGoal(q))
+  assert.match(suggestTool(q, []).name, /missing-data strategy/)
+  const t = table()
+  const choose = () => chooseMissingMethod(t, regressionInput(t, plan))
+  assert.ok(choose().pool)
+  t.rows[1][2] = 'NA'
+  assert.equal(choose().pool, undefined)
+  assert.match(choose().reason, /nested/)
+  assert.ok(!poolingGoal(q + ' Test on a separate dataset.'))
+  assert.ok(predictionFollowup('Which missing-data strategy was selected?'))
+  assert.ok(outcomeFollowup('What was the cumulative incidence at 12 months?', true))
+  assert.ok(outcomeFollowup('How many returned after missing a visit?', false))
+  assert.ok(outcomeFollowup('How did survival differ on day 2?', true))
+  assert.ok(!outcomeFollowup('Which studies support this?', true))
+  assert.ok(!outcomeFollowup('Search papers on survival', true))
 })

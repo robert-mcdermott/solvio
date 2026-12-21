@@ -237,6 +237,21 @@ Ridge increased error on the heart split (paired reduction −0.01139, approxima
 
 In two aggregate-only Haiku 5.5 follow-ups on the later samples and the heart split, all five error comparisons per prompt agreed with the independent check of saved scores and interval widths. The automated tests also supply an invented benefit and check that the draft stays out of chat. These checks assess the direction of the comparison conditional on the supplied results. They provide no estimate of broader model accuracy.
 
+## Outcome and missing-data checks
+
+The Chromium journeys in `chat_journey.py` use `survival::lung` for a saved 180-day survival question, a synthetic first-event table for competing risks and `airquality` for automatic selection of pooled regression. The survival test compares Solvio’s reconstructed global log-rank statistic with `survival::survdiff`. The numerical checks in `tests/test_outcome_review.py` also change counts, intervals, model probabilities and matched visit changes to check that inconsistent summaries fail.
+
+For prediction, `temporal_reference.R` creates three tables from `survival::flchain`. Predict kappa using creatinine, age and sex. Train through 1996, select a fill rule on 1997 and test from 1998 onward. The table below covers only rows with an observed outcome and at least one missing predictor. Lower RMSE is better.
+
+| Rule | Calibration, 167 rows | Test, 448 rows |
+| --- | ---: | ---: |
+| Mean | 0.6681 | 0.6277 |
+| Median | 0.6649 | 0.6702 |
+| Multiple imputation | 0.6577 | 0.6387 |
+| Constant training mean | 0.7122 | 0.6133 |
+
+Multiple imputation won on calibration. The test MSE reduction relative to the constant was −0.03187 (approximate 95% interval −0.06597 to 0.00223). The observed error increased, with no clear direction after accounting for uncertainty. The journey reruns the exported R script and checks the frozen choice, scores and paired comparison. This temporal split cannot establish performance at a different institution. The test cohort must stay out of subsequent model selection.
+
 ## Pooled inference in chat
 
 Run `uv run pytest benchmarks/chat_journey.py -k pooled_regression_chat` with a built frontend, Chromium, Rscript and MASS. The browser fits 20 models and exports the report, chart and R script. R independently fits the matched completions with the same draw sequence. The test compares all five coefficients or odds ratios, both limits, both variance components and degrees of freedom. It also reloads the saved result and supplies a deliberately inconsistent interpretation to check that draft text stays hidden.

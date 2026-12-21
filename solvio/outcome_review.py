@@ -1,0 +1,292 @@
+"""Reconstruct time-to-event and visit results from authorized aggregate data."""
+
+import re
+from math import exp, fsum, isclose, isfinite, log, sqrt
+from sys import float_info
+
+from pydantic import ValidationError
+
+from .chat_figures import FIGURE, chi_probability
+from .interval_review import label, number
+
+KINDS = {"survival", "followup", "cohort", "coverage"}
+UNIT = r"(hours?|days?|weeks?|months?|years?)"
+VALUE = r"(-?(?:\d+(?:\.\d+)?|\.\d+))"
+TIME = re.compile(rf"(?<![\w.]){VALUE}[ -]*{UNIT}\b|\b{UNIT}\s+{VALUE}\b", re.I)
+SURVIVAL = r"\b(?:survival|log[ -]?rank|km|median|at risk|incidence|competing|hazards?|cox|fine[– -]?gray|curves?)\b"
+VISITS = r"\b(?:visits?|follow[ -]?up|missing|returned|gaps?|complete pairs?|dropout|coverage)\b"
+
+
+def checked_curve(curve):
+    """Independently rebuild KM and its log-log interval. AJ is checked by Curve."""
+    if curve.steps[0].incidence:
+        return
+    prob, greenwood, median = 1.0, 0.0, None
+    for step in curve.steps:
+        n, d = step.risk, step.events
+        prob *= (n - d) / n
+        if prob <= 0.5 + 8 * float_info.epsilon and median is None:
+            median = step.time
+        if not isclose(prob, step.survival, abs_tol=1e-10):
+            raise ValueError("Survival differs from risk sets.")
+        if 0 < prob < 1:
+            greenwood += d / (n * (n - d))
+            width = 1.959963984540054 * sqrt(greenwood) / (-log(prob))
+            if step.lower is None or not (
+                isclose(step.lower, prob ** exp(width), abs_tol=1e-9)
+                and isclose(step.upper, prob ** exp(-width), abs_tol=1e-9)
+            ):
+                raise ValueError("Survival interval differs from risk sets.")
+        elif step.lower is not None:
+            raise ValueError("Interval unavailable at boundary.")
+    if curve.median != median:
+        raise ValueError("Median differs from first crossing.")
+
+
+def log_rank(curves):
+    """Global log-rank, with tied failures counted before censoring."""
+    k = len(curves) - 1
+    if not k:
+        return
+    risk = [c.n for c in curves]
+    rows = {}
+    for i, c in enumerate(curves):
+        for s in c.steps:
+            rows.setdefault(s.time, []).append((i, s))
+    # Augmented covariance system for all but the reference group.
+    matrix = [[0.0] * (k + 1) for _ in range(k)]
+    for time in sorted(rows):
+        steps = rows[time]
+        failures = sum(s.events for _, s in steps)
+        total = sum(risk)
+        if total > 1 and failures:
+            factor = failures * (total - failures) / (total**2 * (total - 1))
+            for i, row in enumerate(matrix):
+                row[-1] -= risk[i] * failures / total
+                for j in range(k):
+                    row[j] += factor * risk[i] * ((total if i == j else 0) - risk[j])
+        for i, s in steps:
+            if i < k:
+                matrix[i][-1] += s.events
+            risk[i] -= s.censored + s.events
+    score = [r[-1] for r in matrix]
+    for i in range(k):
+        pivot = max(range(i, k), key=lambda j: abs(matrix[j][i]))
+        matrix[i], matrix[pivot] = matrix[pivot], matrix[i]
+        divisor = matrix[i][i]
+        if abs(divisor) < 1e-10:
+            return
+        matrix[i] = [x / divisor for x in matrix[i]]
+        for j in range(k):
+            if i != j:
+                matrix[j] = [
+                    x - matrix[j][i] * y for x, y in zip(matrix[j], matrix[i], strict=True)
+                ]
+    stat = fsum(v * r[-1] for v, r in zip(score, matrix, strict=True))
+    if stat >= 0:
+        return stat, k, chi_probability(stat, k)
+
+
+def hazards(f):
+    names = {
+        "gray": "Fine–Gray subdistribution",
+        "target": "Target cause-specific",
+        "other": "Competing cause-specific",
+        "cox": "Cox",
+    }
+    for h in f.hazards or []:
+        metric = "sHR" if h.model == "gray" else "HR"
+        yield f"**{names[h.model]} model**"
+        yield ""
+        yield f"| Term | {metric} | 95% CI | Interval relative to 1 |"
+        yield "|---|---:|---:|---|"
+        for t in h.terms:
+            direction = (
+                "above"
+                if t.lower > 1
+                else "below"
+                if t.upper < 1
+                else "includes 1, direction uncertain"
+            )
+            yield f"| {label(t.name)} | {number(t.hr, 1)} | {number(t.lower, 1)} to {number(t.upper, 1)} | {direction} |"
+        yield ""
+        events = (
+            sum(c.events for c in f.curves)
+            if h.model != "other"
+            else sum(s.incidence.competing for c in f.curves for s in c.steps)
+        )
+        if events < 10 * len(h.terms):
+            yield "Few events per coefficient. Estimates may be unstable."
+        if h.ph:
+            flagged = any(t and t.p < 0.05 for t in h.ph)
+            if flagged:
+                yield "A proportional hazards check flagged time variation at p < 0.05. A single hazard ratio may hide changes over time."
+            elif None in h.ph:
+                yield "Some proportional hazards checks were unavailable."
+            else:
+                yield "No time trend flagged at p < 0.05. This does not establish proportional hazards."
+        yield ""
+    if f.hazards:
+        yield "Hazard ratios describe rates on their respective scales. They cannot be read as risk ratios or causal effects. I checked the interval arithmetic and test probabilities from saved model summaries. Refitting needs the original table."
+        yield ""
+
+
+def survival(f, q, focus):
+    for c in f.curves:
+        checked_curve(c)
+    unit = f.unit
+    time = f.initial
+    if focus is not None:
+        times = sorted({0.0, f.initial} | {s.time for c in f.curves for s in c.steps})
+        time = times[focus]
+    requested = TIME.findall(q)
+    if requested:
+        before, suffix, prefix, after = requested[0]
+        time = float(before or after)
+        if (
+            len(requested) != 1
+            or not isfinite(time)
+            or time < 0
+            or (suffix or prefix).lower().rstrip("s") != unit.rstrip("s")
+            or re.search(r"\d\s*(?:,|and|or|to|[-–])\s*\d", q)
+        ):
+            return f"Choose one time in {unit}, the unit recorded for this endpoint. Use a nonnegative value."
+    method = "Aalen–Johansen cumulative incidence" if f.competing else "Kaplan–Meier survival"
+    lines = [f"**{method} · {label(f.endpoint)} at {time:g} {unit} from {label(f.origin)}**", ""]
+    for i, c in enumerate(f.curves):
+        name = label(c.name)
+        point = c.point(time)
+        if point is None:
+            lines.append(f"- {name} · Beyond observed follow-up. No estimate.")
+            continue
+        row, step, prob = point
+        ci = (
+            f"95% CI {step.lower:.3%} to {step.upper:.3%}"
+            if step and step.lower is not None
+            else "interval unavailable"
+        )
+        note = f"- {name} · {prob:.3%} ({ci}), {row.risk} at risk just before this time, {c.n} initially."
+        if f.competing:
+            other = step.incidence.other if step else 0
+            free = step.survival if step else 1
+            note += f" {label(f.competing)} {other:.3%}, event-free {free:.3%}."
+            if f.adjusted:
+                note += (
+                    f" Standardized target incidence {f.adjusted.at(i, time):.3%}"
+                    + f.adjusted.uncertainty(i, time)
+                    + "."
+                )
+        else:
+            median = f"{c.median:g} {unit}" if c.median is not None else "not reached"
+            note += f" Median survival {median}."
+        if row.risk < 10:
+            note += " Fewer than ten remain at risk. Interpret this estimate cautiously."
+        lines.append(note)
+    lines.append("")
+    if f.competing:
+        lines.append(
+            "The competing event precludes the target as a first event. Group differences are descriptive. Separate bands do not test a difference."
+        )
+        if f.adjusted:
+            lines.append(
+                "Standardized probabilities come from the saved Fine–Gray fit. The risk sets alone cannot reproduce that fit."
+            )
+    elif len(f.curves) > 1:
+        test = log_rank(f.curves)
+        if test:
+            stat, df, p = test
+            lines.append(
+                f"Unadjusted global log-rank χ² {stat:.5g} on {df} df, p {number(p, 0.05)}. This compares entire curves. It cannot establish equivalence or identify a particular time of separation."
+            )
+        else:
+            lines.append("The risk sets do not support a global log-rank comparison.")
+    lines += ["", *hazards(f)]
+    if not f.hazards and re.search(r"hazard|cox|fine[ –-]?gray", q, re.I):
+        lines.append(
+            "No structured model coefficients were saved. Refit the requested model to check the ratios."
+        )
+    lines.append(
+        "_Curve estimates and pointwise intervals checked against saved event and censor counts._"
+    )
+    return "\n".join(lines)
+
+
+def longitudinal(f):
+    if f.kind == "followup":
+        recorded, absent = f.groups
+        total = recorded.count + absent.count
+        return (
+            f"**{label(f.followup)} · follow-up availability**\n\n"
+            f"{recorded.count} of {total} have follow-up. {recorded.observed} have both measurements. "
+            f"{recorded.count - recorded.observed} lack baseline only, {absent.observed} lack follow-up only and {absent.count - absent.observed} lack both. "
+            "Availability does not establish the size of a within-person change."
+        )
+    if f.kind == "coverage":
+        return "\n\n".join(
+            [
+                f"**{s.version}** · "
+                + ", ".join(
+                    f"{label(step.measure)} {step.observed}/{s.total} recorded" for step in s.steps
+                )
+                for s in f.series
+            ]
+            + [
+                "Marginal counts cannot identify complete pairs or who returned after a missed visit."
+            ]
+        )
+    complete = sum(p.count for p in f.patterns if "0" not in p.mask)
+    intermittent = sum(p.count for p in f.patterns if "01" in p.mask)
+    lines = [
+        f"**Visit coverage · {complete} of {f.total} complete across all visits**",
+        "",
+        "| Visit | Recorded | Missing | Recorded after a gap |",
+        "|---|---:|---:|---:|",
+    ]
+    for i, v in enumerate(f.visits):
+        seen = sum(p.count for p in f.patterns if p.mask[i] == "1")
+        resumed = sum(p.count for p in f.patterns if i and p.mask[i - 1 : i + 1] == "01")
+        lines.append(f"| {label(v)} | {seen} | {f.total - seen} | {resumed if i else '—'} |")
+    lines.append("")
+    if len(f.visits) > 1:
+        pairs = sum(p.count for p in f.patterns if p.mask[0] == p.mask[-1] == "1")
+        lines.append(
+            f"{pairs} rows have both first and last measurements. {intermittent} had a recorded visit after a gap. Counts use the saved visit order."
+        )
+    lines.append(
+        "These counts cannot distinguish dropout from missed measurement or determine whether missingness is random."
+    )
+    return "\n".join(lines)
+
+
+def answer(turn):
+    if turn.mode != "chat" or turn.sources or turn.plan.get("reuseFrom"):
+        return
+    raw = getattr(turn, "_statistic_figure", None) or (getattr(turn, "attachment", None) or {}).get(
+        "figure"
+    )
+    if (
+        not raw
+        or raw.get("kind") not in KINDS
+        or (raw["kind"] == "cohort" and not raw.get("visits"))
+    ):
+        return
+    q = turn.question.lower()
+    if re.search(
+        r"\b(?:search|papers?|literature|pubmed|publications?|code|plot|rerun|replot|refit|new data|upload|define|explain how|what is (?:a|an)|do not|don't|never|without|fit|make|draw|create)\b",
+        q,
+    ):
+        return
+    if not re.search(SURVIVAL if raw["kind"] == "survival" else VISITS, q) and not re.fullmatch(
+        r"(?:(?:can you|please) )?(?:(?:interpret|summari[sz]e) (?:these|the|my|this) (?:results?|findings?|estimates?|analysis|intervals?)|what (?:does this|do these(?: results| estimates| intervals)?) mean|what can (?:we|i) conclude(?: from (?:these|the) results)?|is (?:it|this) (?:statistically )?significant)[?.! ]*",
+        q.strip(),
+    ):
+        return
+    try:
+        f = FIGURE.validate_python(raw)
+        return (
+            survival(f, q, turn.plan.get("analysisFocus"))
+            if f.kind == "survival"
+            else longitudinal(f)
+        )
+    except (ValueError, IndexError, ValidationError, OverflowError):
+        return "I couldn’t reconcile the saved estimates with their counts or model summaries. Recalculate the analysis from the original table before interpreting it."

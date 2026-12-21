@@ -1,5 +1,5 @@
 import { penalties } from './predictionChecks'
-import { modelLabels, mixEffect, predictionNotes, type Strategies } from './generalization'
+import { fillLabels, selectionText, modelLabels, mixEffect, predictionNotes, type Strategies } from './generalization'
 import { siteChange, deterioration } from './siteCorrection'
 import { siteFlag, type SiteComparison } from './siteValidation'
 import { patternName } from './patternChecks'
@@ -515,6 +515,11 @@ function StrategyResults({
           </details>
         </>
       )}
+      {s.selection && <>
+        <h4>Which missing-data strategy held up?</h4>
+        <p>{selectionText(s, !!figure.odds)}</p>
+        {s.selection.methods && <p>Calibration {figure.odds?'Brier score':'RMSE'} · {s.selection.methods.map(x=>fillLabels[x.method]+' '+fmt(x.score)).join(' · ')} · Training mean baseline {fmt(s.selection.constant!)}. Lowest error among eligible filling methods wins. Binary predictors use the training mode for either single fill.</p>}
+      </>}
       <h4>Who was excluded?</h4>
       <p>
         Of {t.total} test rows, {t.n} were complete, {m.n} lacked predictors with a known outcome

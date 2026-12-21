@@ -612,6 +612,7 @@ def test_visit_sensitivity_uses_a_fixed_population(client, project, settings, mo
     assert not results(client, project)
     rows = visit_results(client, project)
     assert len(rows) == 2 and rows[1]["run"] == str(first.pk)
+    assert all(r["verifiedVisits"] for r in rows)
     assert rows[1]["completeChanges"] == [0, 1, 1, -2]
     assert rows[0]["completeChanges"] == [0, 1, 1.5, 1.5]
     coverage = rows[1]["spec"]["paired"]["longitudinal"]

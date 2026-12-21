@@ -3572,7 +3572,7 @@ def test_data_first_binary_regression_in_chat(chat):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("investigate", [None, "unchecked", "supported"])
+@pytest.mark.parametrize("investigate", [None, "unchecked", "supported", "verify"])
 def test_event_outcomes_in_chat(chat, monkeypatch, investigate):
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
@@ -3620,6 +3620,15 @@ def test_event_outcomes_in_chat(chat, monkeypatch, investigate):
     ).wait_for()
     page.get_by_role("img", name="Standardized cumulative incidence for", exact=False).wait_for()
     assert "private0" not in json.dumps(posts)
+    if investigate == "verify":
+        verify_saved_outcome(
+            page,
+            posts,
+            monkeypatch,
+            "What was the cumulative incidence at 12 months?",
+            "Fine–Gray subdistribution model",
+        )
+        return
     if investigate:
         lookups = []
         synth = []
@@ -3732,6 +3741,75 @@ def test_event_outcomes_in_chat(chat, monkeypatch, investigate):
     assert "Manuscript draft" in html and "with cohort alone" in html
     assert "Death before relapse" in html and "PH score checks" in html
     assert "different input files" in html and "private0" not in html
+
+
+def verify_saved_outcome(page, posts, monkeypatch, question, expected):
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("No model should see these raw summaries.")
+        yield
+
+    monkeypatch.setattr("solvio.agent.generate", forbidden)
+
+    def guard(route):
+        data = route.request.post_data_json
+        posts.append(data)
+        return (
+            route.continue_()
+            if data.get("analysisRef") and data["mode"] == "chat"
+            else route.abort()
+        )
+
+    page.route("**/api/chat", guard)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(question)
+    box.press("Enter")
+    page.get_by_text("Curve estimates and pointwise intervals checked", exact=False).last.wait_for()
+    assert expected in page.locator("body").inner_text()
+    assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_public_survival_verification(chat, monkeypatch):
+    import shutil
+    import subprocess
+
+    from solvio import outcome_review
+    from solvio.chat_figures import FIGURE
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R")
+    script = """
+    if(!requireNamespace("survival", quietly=TRUE)) quit(status=77)
+    d=survival::lung
+    g=survival::survdiff(survival::Surv(time,status==2)~sex,data=d)
+    cat(sprintf("%.14f",g$chisq),intToUtf8(10))
+    write.csv(data.frame(id=seq_len(nrow(d)),time=d$time,status=d$status-1,arm=d$sex,age=d$age),row.names=FALSE)
+    """
+    run = subprocess.run(["Rscript", "--vanilla", "-e", script], capture_output=True)
+    if run.returncode == 77:
+        pytest.skip("Requires survival")
+    run.check_returncode()
+    expected, data = run.stdout.split(b"\n", 1)
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Fit a Cox model by arm adjusting for age in my CSV and check proportional hazards.")
+    page.get_by_label("Choose a skill table").set_input_files(
+        dict(name="survival.csv", mimeType="text/csv", buffer=data)
+    )
+    page.get_by_label("Time origin", exact=True).fill("Entry")
+    page.get_by_label("Event of interest", exact=True).fill("Death")
+    page.get_by_role("combobox", name="Time unit", exact=True).select_option("days")
+    page.get_by_role("combobox", name="Event code", exact=True).select_option("1")
+    page.get_by_role("combobox", name="Right-censored code", exact=True).select_option("0")
+    page.get_by_role("checkbox", name="I checked the time origin").check()
+    for name in ("Estimate survival", "Survival curves", "Save chart and settings"):
+        page.get_by_role("button", name=name, exact=True).click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    f = FIGURE.validate_python(posts[-1]["attachment"]["figure"])
+    assert outcome_review.log_rank(f.curves)[0] == pytest.approx(float(expected), abs=1e-8)
+    page.reload()
+    verify_saved_outcome(page, posts, monkeypatch, "What was survival at 180 days?", "Cox model")
+    assert "at 180 days from Entry" in page.locator("body").inner_text()
 
 
 @pytest.mark.django_db(transaction=True)
@@ -5312,6 +5390,16 @@ def check_prediction_replay(replay, strategies):
         line = next(row for row in replay.splitlines() if row.startswith(prefix))
         assert list(map(float, line[len(prefix) :].split())) == pytest.approx(expected, abs=1e-7)
 
+    if selection := strategies.get("selection"):
+        if selection.get("selected"):
+            compare(
+                "Frozen fill " + selection["selected"],
+                [selection["n"], *[x["score"] for x in selection["methods"]]],
+            )
+            if test := selection.get("test"):
+                compare("Selected fill test", [test["score"], test["gain"], test["margin"]])
+        else:
+            compare("No calibration selection", [selection["n"]])
     r = strategies["ridge"]
     compare("Ridge calibration", r["calibration"])
     compare("Ridge test", [r["penalty"], r["score"], r["gain"], r["margin"]])
@@ -5618,6 +5706,14 @@ def test_temporal_generalization_chat(chat, tmp_path, monkeypatch):
     page.get_by_text("Conclusions calculated from saved scores", exact=False).nth(1).wait_for()
     assert posts[-1]["analysisRef"] == posts[-2]["analysisRef"]
     assert "showed no clear error difference from mean fill" in page.locator("body").inner_text()
+    box.fill("Which missing-data strategy was selected?")
+    box.press("Enter")
+    page.get_by_text("Conclusions calculated from saved scores", exact=False).nth(2).wait_for()
+    assert (
+        "showed no clear error difference from constant training mean"
+        in page.locator("body").inner_text()
+    )
+    assert posts[-1]["analysisRef"] == posts[-2]["analysisRef"]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -5656,7 +5752,7 @@ def test_pooled_regression_chat(chat, tmp_path, binary, monkeypatch):
     box.fill(
         "Regress low on smoking in my CSV adjusting for age and weight. Use multiple imputation and pool the estimates."
         if binary
-        else "Regress Temp on Ozone in my table adjusting for Wind. Use multiple imputation."
+        else "Regress Temp on Ozone in my table adjusting for Wind. Handle missing data."
     )
     box.press("Enter")
     (tmp_path / "input.csv").write_bytes(source.stdout)

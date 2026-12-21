@@ -184,6 +184,8 @@ def external_reading(f):
             f"MSE reduction vs original {r.gain:.5g} (approximate paired 95% interval "
             f"{r.gain - r.margin:.5g} to {r.gain + r.margin:.5g})."
         )
+    if s.selection:
+        text += " " + s.selection.description()
     text += f" Additional test rows with known outcomes and missing predictors · {s.missing.n}."
     if m := s.missing.scores:
         text += (

@@ -202,6 +202,8 @@ class Attachment(BaseModel):
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
         f = self.figure
+        if f and f.kind == "survival" and f.hazards and not self.run:
+            raise ValueError("Model summaries require saved settings.")
         if f and f.kind == "survival" and self.run:
             s = self.run.settings
             if (
@@ -209,6 +211,16 @@ class Attachment(BaseModel):
                 or (s.plan.competing.name if s.plan.competing else None) != f.competing
             ):
                 raise ValueError("Survival settings differ from chart.")
+            for h in f.hazards or []:
+                spec = s.plan.risks if f.competing else s.plan.comparison
+                if (
+                    not spec
+                    or len(h.terms) != len(f.curves) - 1 + len(spec.covariates)
+                    or (h.model == "cox" and not spec.cox)
+                    or (h.model == "gray" and not spec.fineGray)
+                    or (h.model in {"target", "other"} and not spec.causeSpecific)
+                ):
+                    raise ValueError("Hazard model differs from saved settings.")
             if f.adjusted and not (s.plan.risks and s.plan.risks.fineGray):
                 raise ValueError("Standardized curves require Fine–Gray settings.")
             if r := s.plan.risks:
@@ -277,6 +289,12 @@ class Attachment(BaseModel):
                         or bool(self.run.settings.plan.external) != bool(f.external)
                         or self.run.settings.plan.site != (f.sites.column if f.sites else None)
                         or bool(self.run.settings.plan.transport) != bool(f.transport)
+                        or bool(self.run.settings.plan.selectFill)
+                        != bool(
+                            f.transport
+                            and f.transport.strategies
+                            and f.transport.strategies.selection
+                        )
                         or bool(self.run.settings.plan.predictive)
                         != bool(
                             f.transport and f.transport.strategies and f.transport.strategies.ridge

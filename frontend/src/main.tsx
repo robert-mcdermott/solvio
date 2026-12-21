@@ -1,4 +1,4 @@
-import { predictionFollowup, intervalFollowup } from './regressionPlan'
+import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
 import { FastaPreview } from './FastaPreview'
 import { fastaFile, fastaSummary, fastaTypes } from './fasta'
 import type { PaperRequest } from './projectLinks'
@@ -416,6 +416,8 @@ function App() {
     ? turns.find(t => t.id === latest.plan.analysisRef)
     : latest
   const comparison = linkedResult?.attachment?.figure
+  const checkOutcome = comparison?.kind === 'survival' || comparison?.kind === 'coverage' ||
+    comparison?.kind === 'followup' || (comparison?.kind === 'cohort' && !!comparison.visits.length)
   const checkIntervals =
     (comparison?.kind === 'regression' && !comparison.transport?.strategies) ||
     comparison?.kind === 'forest' || comparison?.kind === 'bootstrap' ||
@@ -428,6 +430,7 @@ function App() {
     (linkedResult.project_origin ?? undefined) === project?.id &&
     (latest.project_origin ?? undefined) === project?.id &&
     ((comparison?.kind === 'regression' && comparison.transport?.strategies && predictionFollowup(text)) ||
+      (checkOutcome && outcomeFollowup(text, comparison?.kind === 'survival')) ||
       (checkIntervals && intervalFollowup(text))) ? linkedResult : undefined
   const discussionOnly = mode === 'chat' || noLookup(text) || !!statisticResult
   const canPlan = planReady && !file && target && ws.searchPolicy && (ws.name || ws.guests)
@@ -772,7 +775,7 @@ function App() {
   const suggestion =
     statisticResult
       ? {
-          label: checkIntervals ? 'Check the latest result · Send interval bounds to the model' : 'Check the latest model comparison · Send aggregate scores to the model',
+          label: checkOutcome ? 'Check the latest result against saved counts' : checkIntervals ? 'Check the latest result · Send interval bounds to the model' : 'Check the latest model comparison · Send aggregate scores to the model',
           table: false,
           search: false,
           action: 'View result',

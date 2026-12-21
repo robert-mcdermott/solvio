@@ -6,6 +6,7 @@ export type ReviewedInput = {
   date: string
   spec: MeasurementSpec
   completeChanges?: (number | null)[]
+  verifiedVisits?: boolean
   reviewDigest?: string
   checksum: string
 }

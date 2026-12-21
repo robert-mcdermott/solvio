@@ -116,7 +116,7 @@ export function poolTerm(
   return { within, between, df, estimate, lower, upper }
 }
 
-export function pooledRegression(table: Dataset, input: Input, event?: 0 | 1) {
+function preparePool(table: Dataset, input: Input, event?: 0 | 1) {
   const { values, selected, n: complete } = input
   const binary = event !== undefined
   const eligible = table.rows.filter((row) => !isMissing(row[selected[0].index], 'common'))
@@ -151,6 +151,40 @@ export function pooledRegression(table: Dataset, input: Input, event?: 0 | 1) {
         'Overlapping gaps need a different imputation model. The observed sets must be nested after ordering predictors by missing count.',
       )
   }
+  return { values, selected, complete, binary, n, excluded, data, missing, order }
+}
+
+// Decide on eligibility before fitting. A failed model never triggers a
+// second attempt with a more favorable estimate or a smaller adjustment set.
+export function chooseMissingMethod(table: Dataset, input: Input, event?: 0 | 1) {
+  try {
+    const { n, complete } = preparePool(table, input, event)
+    return {
+      pool: true as const,
+      reason:
+        'Compare ' +
+        complete +
+        ' complete cases with ' +
+        n +
+        ' observed outcomes using multiple imputation. Missing continuous predictors follow a nested pattern.',
+    }
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    return {
+      pool: undefined,
+      reason:
+        error.message +
+        ' Proposed method · complete cases. Check for selection bias before interpreting this fit.',
+    }
+  }
+}
+
+export function pooledRegression(table: Dataset, input: Input, event?: 0 | 1) {
+  const { values, selected, complete, binary, n, excluded, data, missing, order } = preparePool(
+    table,
+    input,
+    event,
+  )
   function fit([y, ...x]: number[][]) {
     const model = binary ? logisticModel(y, x) : linearModel(y, x)
     checkFit(y, x, model.terms, model)
@@ -194,7 +228,7 @@ export function pooledRegression(table: Dataset, input: Input, event?: 0 | 1) {
     exposure: intervals[0].label,
     outcome: label(selected[0]),
     intervals,
-    ...(binary ? { odds: { eventIndex: event, events: sum(data[0]) } } : {}),
+    ...(event !== undefined ? { odds: { eventIndex: event, events: sum(data[0]) } } : {}),
   }
   const primary = intervals[0],
     zero = binary ? 1 : 0
