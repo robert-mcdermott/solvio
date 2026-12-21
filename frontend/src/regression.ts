@@ -1,3 +1,4 @@
+import { pooledRegression, type Pool } from './pooledRegression.ts'
 import { strategyNotes, predictionNotes } from './generalization.ts'
 import { checkTestSites, correctionNotes } from './siteCorrection.ts'
 import { investigateSites, siteNotes, type SiteComparison } from './siteValidation.ts'
@@ -14,6 +15,7 @@ import type { Dataset } from './dataset.ts'
 type Interval = { label: string; estimate: number; lower: number; upper: number }
 export type RegressionFigure = {
   kind: 'regression'
+  pool?: Pool
   transport?: Transport
   external?: ExternalValidation
   sites?: SiteComparison
@@ -27,6 +29,7 @@ export type RegressionFigure = {
 }
 export const numberText = (v: number) => String(+v.toPrecision(5))
 export function fitSize(f: RegressionFigure, label: string) {
+  if (f.pool) return f.n
   if (f.comparison && label.startsWith('All pairs ·')) return f.comparison.available
   return label === 'Omit highest Cook’s D' && (!f.odds || f.comparison) ? f.n - 1 : f.n
 }
@@ -44,6 +47,20 @@ export function runRegression(
     (!plan.transport || !plan.external || !test || test.sha256 !== plan.transport)
   )
     throw Error('Choose the unchanged third cohort. Its fingerprint must match the saved run.')
+  if (plan.pool) {
+    if (
+      plan.external ||
+      plan.investigation ||
+      validation ||
+      test ||
+      plan.site ||
+      plan.transport ||
+      plan.strategies ||
+      plan.predictive
+    )
+      throw Error('Use a separate one-table additive analysis for pooled inference.')
+    return pooledRegression(table, regressionInput(table, plan), plan.event)
+  }
   if (plan.predictive && !plan.strategies)
     throw Error('Prediction checks need a three-cohort comparison.')
   if (plan.strategies && !plan.transport) throw Error('An independent test cohort is required.')

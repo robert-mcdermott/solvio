@@ -24,6 +24,7 @@ from . import (
     finding_evidence,
     funding,
     genomic_evidence,
+    interval_review,
     inventory_review,
     orchestrator,
     pathway_articles,
@@ -1554,19 +1555,29 @@ async def synthesize(turn, history, route):
         yield turn
         await draft_scatter(turn, route)
         return
-    if figure := prediction_review.requested(turn, history):
-        turn.stage = "Checking statistical interpretations against test scores"
+    prediction = prediction_review.requested(turn, history)
+    if figure := prediction or interval_review.requested(turn):
+        if figure.kind == "exploration" and not interval_review.consistent_contrasts(figure):
+            turn.answer = (
+                "I couldn’t reproduce all the saved group comparisons from their sample sizes, means and standard deviations. "
+                "Recalculate the analysis from the original table before interpreting these intervals."
+            )
+            yield turn
+            return
+        review = prediction_review if prediction else interval_review
+        turn.stage = "Checking statistical interpretations against saved estimates"
         yield turn
         try:
             raw = await cohort_call(
-                turn,
-                route,
-                prediction_review.PROMPT,
-                prediction_review.payload(turn.question, figure),
+                turn, route, review.PROMPT, review.payload(turn.question, figure)
             )
         except (ProviderError, TimeoutError):
             raw = ""
-        turn.answer = prediction_review.publish(figure, raw, turn.question)
+        turn.answer = (
+            prediction_review.publish(figure, raw, turn.question)
+            if prediction
+            else interval_review.publish(figure, raw, turn.plan.get("analysisFocus"))
+        )
         yield turn
         return
     turn.stage = "Reviewing sources" if turn.sources else "Preparing an answer"

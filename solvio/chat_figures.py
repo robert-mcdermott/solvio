@@ -3,7 +3,7 @@
 import json
 from bisect import bisect_left, bisect_right
 from itertools import combinations
-from math import exp, fsum, isclose, lgamma, sqrt
+from math import exp, fsum, isclose, lgamma, log, log1p, pi, sqrt
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -732,7 +732,34 @@ class NamedGroup(FollowupGroup):
     value: Label | None
 
 
+class WelchCheck(Data):
+    means: tuple[Number, Number]
+    sd: tuple[Number, Number]
+    lower: Number
+    upper: Number
+
+    def check(self, groups):
+        if len(groups) != 2 or min(self.sd) <= 0 or min(g.observed for g in groups) < 2:
+            raise ValueError("Invalid Welch samples.")
+        if any(
+            not g.statistics.min <= m <= g.statistics.max
+            for g, m in zip(groups, self.means, strict=True)
+        ):
+            raise ValueError("Group means outside observed values.")
+        n, k = (g.observed for g in groups)
+        a, b = self.sd[0] ** 2 / n, self.sd[1] ** 2 / k
+        if not a or not b:
+            raise ValueError("Invalid group variances.")
+        df = 1 / ((a / (a + b)) ** 2 / (n - 1) + (b / (a + b)) ** 2 / (k - 1))
+        d = self.means[1] - self.means[0]
+        if not isclose(self.upper - d, d - self.lower, rel_tol=1e-6) or not check_t_interval(
+            (self.upper - self.lower) / (2 * sqrt(a + b)), df
+        ):
+            raise ValueError("Invalid Welch bounds.")
+
+
 class GroupedFigure(Data):
+    welch: WelchCheck | None = None
     kind: Literal["grouped"]
     measure: Label
     groupBy: Label
@@ -742,6 +769,8 @@ class GroupedFigure(Data):
     @model_validator(mode="after")
     def validate_groups(self):
         validate_box_groups(self.groups)
+        if self.welch:
+            self.welch.check([g for g in self.groups if g.value is not None])
         labels = {group.value for group in self.groups}
         if len(labels) != len(self.groups) or not 2 <= len(labels - {None}) <= 12:
             raise ValueError("Expected two to twelve distinct group labels.")
@@ -1599,7 +1628,84 @@ class SiteComparison(Data):
                 raise ValueError("Site results disagree with pooled validation.")
 
 
+class PooledTerm(Data):
+    missing: Count
+    outside: Annotated[int, Field(strict=True, ge=0, le=200000)]
+    reference: Number
+    within: Annotated[Number, Field(gt=0)]
+    between: Loss
+    df: Annotated[Number, Field(ge=1, le=10000)]
+
+
+def check_t_interval(width, df):
+    # Independently integrate the Student density at the reported half-width.
+    # The browser uses inversion of an incomplete beta tail.
+    if not 1.95 < width < 12.71:
+        return False
+    dx = width / 256
+    density = exp(lgamma((df + 1) / 2) - lgamma(df / 2)) / sqrt(df * pi)
+    area = (
+        fsum(
+            (1 if i in (0, 256) else 4 if i % 2 else 2)
+            * exp(-(df + 1) / 2 * log1p((i * dx) ** 2 / df))
+            for i in range(257)
+        )
+        * dx
+        * density
+        / 3
+    )
+    return abs(area - 0.475) < 1e-7
+
+
+class PooledFit(Data):
+    draws: Literal[20]
+    complete: Count
+    excluded: Count
+    terms: list[PooledTerm] = Field(min_length=1, max_length=5)
+
+    def check(self, f):
+        k = len(self.terms)
+        if (
+            f.comparison
+            or f.external
+            or f.pythonJob
+            or f.transport
+            or f.sites
+            or f.n + self.excluded > 10000
+            or not max(20, 5 * (k + 1)) <= self.complete < f.n
+            or len(f.intervals) != k
+            or len({r.label for r in f.intervals}) != k
+            or f.intervals[0].label != f.exposure
+            or (not f.odds and k < 2)
+            or (f.odds and min(f.odds.events, f.n - f.odds.events) < 5 * k)
+            or max(t.missing for t in self.terms) != f.n - self.complete
+        ):
+            raise ValueError("Inconsistent pooled regression design.")
+        dfcom = f.n - k - 1
+        for t, r in zip(self.terms, f.intervals, strict=True):
+            if t.outside > self.draws * t.missing or (f.odds and min(t.reference, r.lower) <= 0):
+                raise ValueError("Invalid pooled estimate or draw count.")
+            total = t.within + (1 + 1 / self.draws) * t.between
+            if not 0 < t.within / total <= 1:
+                raise ValueError("Invalid within-fit variance fraction.")
+            fraction = 1 - t.within / total
+            observed = t.within / total * dfcom * (dfcom + 1) / (dfcom + 3)
+            df = 1 / (1 / observed + fraction**2 / (self.draws - 1))
+            lo, x, hi = (r.lower, r.estimate, r.upper)
+            if f.odds:
+                lo, x, hi = log(lo), log(x), log(hi)
+            if (
+                not isclose(df, t.df, rel_tol=1e-8)
+                or not isclose(hi - x, x - lo, rel_tol=1e-6)
+                or not check_t_interval((hi - lo) / (2 * sqrt(total)), df)
+            ):
+                raise ValueError(
+                    "Interval disagrees with the pooled variance and degrees of freedom."
+                )
+
+
 class RegressionFigure(Data):
+    pool: PooledFit | None = None
     sites: SiteComparison | None = None
     transport: Transport | None = None
     external: ExternalValidation | None = None
@@ -1614,6 +1720,9 @@ class RegressionFigure(Data):
 
     @model_validator(mode="after")
     def check_models(self):
+        if self.pool:
+            self.pool.check(self)
+            return self
         if self.external:
             self.external.check(self)
         if self.transport:
@@ -1686,6 +1795,8 @@ class RegressionFigure(Data):
         return self
 
     def sample_size(self, index):
+        if self.pool:
+            return self.n
         label = self.intervals[index].label
         if self.comparison and label.startswith("All pairs ·"):
             return self.comparison.available
@@ -1695,6 +1806,12 @@ class RegressionFigure(Data):
 
     def select(self, index):
         row = self.intervals[index]
+        if self.pool:
+            metric = "odds ratio" if self.odds else "coefficient"
+            return row.label, (
+                f"{self.outcome} · pooled {metric} {row.estimate:.6g} "
+                f"(95% CI {row.lower:.6g} to {row.upper:.6g}) · n={self.n}"
+            )
         if self.comparison:
             metric = "odds ratio" if self.odds else "coefficient"
             return row.label, (

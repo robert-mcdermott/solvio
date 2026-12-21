@@ -134,6 +134,31 @@ def joint_reading(f):
     return f" Five-fold held-out {metric} · additive {base:.5g}, joint {joint:.5g}. Lower joint error in {wins}/5 folds. {verdict} Independent replication remains open."
 
 
+def pooled_methods(f):
+    family = "logistic" if f.odds else "linear"
+    support = [
+        f"{r.label} ({t.outside} of {t.missing * f.pool.draws} matches)"
+        for r, t in zip(f.intervals, f.pool.terms, strict=True)
+        if t.outside
+    ]
+    return (
+        f"We fitted additive {family} regression in {f.pool.draws} completed datasets "
+        f"({f.n} observed outcomes, {f.pool.complete} complete cases, {f.pool.excluded} missing outcomes excluded). "
+        "Sequential predictive mean matching (five donors with Bayesian regression draws) included the observed outcome and preceding predictors "
+        "in order of increasing missingness (seed 2417). We combined "
+        + ("log odds coefficients before exponentiation" if f.odds else "coefficients")
+        + " using Rubin’s rules and Barnard–Rubin degrees of freedom for pointwise 95% t intervals."
+        + " This assumes independent rows, compatible models and missingness at random conditional on the included variables."
+        + (
+            " Some predicted means lay outside the donor score range for "
+            + ", ".join(support)
+            + ". These matches may be unreliable."
+            if support
+            else ""
+        )
+    )
+
+
 def external_reading(f):
     text = original_reading(f)
     if not f.transport or not (s := f.transport.strategies):
@@ -464,6 +489,12 @@ def endpoint_reading(item):
         else:
             direction = f"the interval lies {'above' if term.lower > null else 'below'} {null}"
         reading = f"{f.outcome} · {f.exposure} {measure} {term.estimate:.4g}. For this model, {direction}."
+        if f.pool:
+            reading = (
+                "After multiple imputation, "
+                + reading
+                + f" The complete-case estimate was {f.pool.terms[0].reference:.4g}."
+            )
         if f.comparison and (checks := f.comparison.checks):
             tests = [c for c in checks if hasattr(c, "test")]
             hits = [c for c in tests if c.test.holm <= 0.05]
@@ -796,6 +827,8 @@ def statistical_draft(raw, escape, evidence=None):
                 f"We examined {f.outcome} in {f.sample_size(k)} complete observations using "
                 + ("logistic regression." if f.odds else "ordinary least squares regression.")
             ]
+            if f.pool:
+                methods = [pooled_methods(f)]
             results = [f"{label} · {detail}."]
             if k == 0:
                 results.append(endpoint_reading(item))
@@ -869,6 +902,12 @@ def standalone(raw, escape, *, draft=True):
         line = f"**A{i} · {escape(title)}**"
         if item.figure and item.figure.kind == "survival" and item.figure.competing:
             line += " · Aalen–Johansen cumulative incidence with one competing event and right censoring."
+        elif item.figure and item.figure.kind == "regression" and item.figure.pool:
+            line += (
+                " · "
+                + pooled_methods(item.figure)
+                + " Check missing-at-random and conditional model assumptions."
+            )
         elif item.figure and item.figure.kind == "regression" and item.figure.odds:
             line += (
                 f" · Binary logistic regression with {item.figure.odds.events} events in "

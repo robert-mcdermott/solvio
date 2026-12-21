@@ -229,6 +229,26 @@ Ask “Regress score on dose in my dataset adjusting for age and sex. Compare al
 
 Save the comparison in chat to revisit the figures and ask follow-up questions. The HTML report and R download retain the comparison design. The exported script refits the eligible candidates, repeats calibration selection and evaluates the original tables. See [public benchmarks and limitations](../benchmarks/first-use.md#generalization-checks).
 
+## Fit and pool regressions with missing predictors
+
+Ask “Regress response on dose in my table adjusting for age and baseline. Use multiple imputation.” Attach one CSV or TSV. You can also ask “Refit it with multiple imputation” after saving a simple additive regression. Confirm the columns, adjustment set and event coding, then choose **Fit and pool 20 models**. Keep the original file and row order for replay.
+
+- Solvio excludes missing outcomes and uses the observed outcome in each imputation model. Use this for estimating associations. For an independent prediction check, use the [separate cohort workflow](#ridge-regression-and-multiple-imputation) below.
+- Only continuous predictors may have gaps. Observed binary predictors are allowed. After ordering by increasing missing count, every row observed for a predictor must also be observed for all earlier predictors. For example, if age and baseline have gaps, every row missing age must also lack baseline, or the reverse. Crossed gaps, unstable fits and unsupported designs stop the analysis.
+- Use independent rows and at most four adjustments. Linear regression requires at least one adjustment. Solvio requires at least 20 complete rows and five per fitted parameter including the intercept. Logistic models also need at least five events and five non-events per predictor among complete rows.
+
+**How the estimate is computed.** The browser creates 20 completed datasets in order of increasing missingness, breaking ties by predictor order. For each incomplete column it uses [predictive mean matching](https://amices.org/mice/reference/mice.impute.pmm.html) with the outcome and earlier predictors. It compares fitted donor scores with recipient scores from a posterior regression draw and samples an observed value from the five closest donors. The exported R script reproduces the draw sequence with seed 2417.
+
+Each completed table gets its own additive linear or logistic fit. [Rubin’s pooling rules](https://amices.org/mice/reference/pool.scalar.html) give each coefficient estimate equal weight. Total variance equals the average within-fit variance plus 1.05 times the between-fit variance. Pointwise 95% t intervals use Barnard–Rubin degrees of freedom. Logistic models pool on the log odds scale before converting to odds ratios. Use the coefficient plot, HTML report and R download to inspect and reproduce the estimates.
+
+**What to review.** Compare the pooled estimate with the same model on complete cases. Check how often recipient scores fell outside the donor score range. Extreme matches can be poor even when every value comes from an observed row. The results depend on plausible conditional models and missingness at random given the variables included. These assumptions cannot be confirmed by a successful fit. The fixed 20 draws can leave appreciable simulation uncertainty with extensive missing data.
+
+## Check an interpretation in chat
+
+Save a result and ask “Interpret these results” or “Which intervals cross the null?” Solvio checks eligible follow-ups for ordinary and pooled regressions, forest plots, bootstrap summaries and paired changes, saved Welch differences and exploratory group comparisons. The model receives the question and numbered interval bounds, null values and adjusted p-values where applicable. The verification step keeps uploaded rows and variable labels out of that payload unless you type them in the question.
+
+Solvio checks the proposed directions locally before showing the answer. The table uses the saved estimates even when the draft fails. Differences use zero and ratios use one. Touching or crossing that value leaves the direction uncertain. Unpaired bootstrap means and medians are descriptive. For exploratory groups, Solvio independently checks every Welch interval and p-value against group summaries before applying a Holm correction across all pairs. An inconsistent comparison stops interpretation of that family. A forest plot check interprets the displayed studies individually. These checks verify interpretation of saved numbers. They cannot establish data quality, causal effects or whether the study design was appropriate.
+
 ## Ridge regression and multiple imputation
 
 Ask “Regress score on dose in my dataset adjusting for age and sex. Compare ridge regression and multiple imputation on an independent cohort.” Supply the three tables above. Choose **Compare models on independent data** and save the comparison in chat. After saving, ask “Did ridge help on the test cohort?” or “Which changes helped and how uncertain are they?”

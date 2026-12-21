@@ -257,6 +257,12 @@ function comparisonScript(cols: number[], plan: RegressionPlan) {
 
 function trainingScript(plan: RegressionPlan) {
   const cols = [plan.outcome, plan.exposure, ...plan.adjust].map((k) => index(k) + 1)
+  if (plan.pool) return [
+    ...readScript(cols).filter(line=>!line.startsWith('# Recalculate') && !line.startsWith('print(c(included')),
+    ...encodeColumns(plan),
+    'binary <- '+(plan.event===undefined?'FALSE':'TRUE'),
+    pooledScript,
+  ].join('\n')
   if (plan.investigation) return comparisonScript(cols, plan)
   if (plan.event !== undefined)
     return [
@@ -751,5 +757,78 @@ if(supported(extra$outcome)) {
     miErrors <- (extra$outcome-pooled)^2
     cat("Multiple imputation",score(miErrors),pairedGain(avg-miErrors),intToUtf8(10))
   } else cat("Donor support insufficient",intToUtf8(10))
+}
+`
+
+const pooledScript = `
+# Reproduce the pooled slope estimates and 95% intervals in original file order.
+options(digits=15)
+d <- as.matrix(d[!is.na(d$outcome),,drop=FALSE])
+missing <- colSums(is.na(d))
+ord <- order(missing,seq_along(missing))
+complete <- complete.cases(d)
+stopifnot(sum(complete)>=max(20,5*ncol(d)),any(!complete))
+if(binary) stopifnot(min(table(d[complete,1]))>=5*(ncol(d)-1))
+cat("Complete, analyzed",sum(complete),nrow(d),intToUtf8(10))
+# Draw standard normals in exactly the same order as the browser.
+state <- 2417
+uniform <- function(n) {
+  u <- numeric(n)
+  for(i in seq_along(u)){
+    state <<- (state*16807)%%2147483647
+    u[i] <- state/2147483647
+  }
+  u
+}
+normal <- function(n) {
+  u <- uniform(2*n)
+  sqrt(-2*log(u[seq(1,2*n,2)]))*cos(2*pi*u[seq(2,2*n,2)])
+}
+fit <- function(x) {
+  dat <- as.data.frame(x)
+  m <- if(binary) glm(outcome~.,data=dat,family=binomial(),control=glm.control(epsilon=1e-14,maxit=50)) else lm(outcome~.,data=dat)
+  stopifnot(!anyNA(coef(m)),!binary || m$converged)
+  cbind(coef(m)[-1],diag(vcov(m))[-1])
+}
+display <- function(x) if(binary) exp(x) else x
+print(display(fit(d[complete,,drop=FALSE])[,1]))
+M <- 20
+fits <- replicate(M,{
+  x <- d
+  for(i in which(missing[ord]>0)) {
+    j <- ord[i]
+    ok <- !is.na(d[,j])
+    prev <- ord[seq_len(i-1)]
+    stopifnot(!anyNA(d[ok,prev]),length(unique(d[ok,j]))>2)
+    X <- cbind(1,x[,prev,drop=FALSE])
+    A <- X[ok,,drop=FALSE]
+    model <- lm.fit(A,x[ok,j])
+    stopifnot(model$rank==ncol(A))
+    sigma <- sqrt(sum(model$residuals^2)/sum(normal(model$df.residual)^2))
+    beta <- model$coefficients+sigma*qr.solve(A,normal(sum(ok)))
+    donor <- drop(A%*%model$coefficients)
+    tie <- uniform(sum(ok))
+    target <- drop(X[!ok,,drop=FALSE]%*%beta)
+    picks <- floor(uniform(length(target))*5)+1
+    x[!ok,j] <- vapply(seq_along(target),function(k) {
+      closest <- order(abs(donor-target[k]),donor,ifelse(donor<target[k],-tie,tie))[1:5]
+      sorted <- closest[order(donor[closest],tie[closest])]
+      x[ok,j][sorted[picks[k]]]
+    },numeric(1))
+  }
+  fit(x)
+},simplify=FALSE)
+dfcom <- nrow(d)-ncol(d)
+for(j in seq_len(ncol(d)-1)) {
+  q <- vapply(fits,function(f) f[j,1],numeric(1))
+  U <- mean(vapply(fits,function(f) f[j,2],numeric(1)))
+  B <- var(q)
+  Tvar <- U+(1+1/M)*B
+  lambda <- (1+1/M)*B/Tvar
+  dfobserved <- (1-lambda)*dfcom*(dfcom+1)/(dfcom+3)
+  df <- 1/(1/dfobserved+lambda^2/(M-1))
+  bounds <- mean(q)+c(-1,1)*qt(.975,df)*sqrt(Tvar)
+  # estimate, lower and upper bounds, within and between variance, degrees of freedom
+  cat("Pooled",j,display(mean(q)),display(bounds),U,B,df,intToUtf8(10))
 }
 `

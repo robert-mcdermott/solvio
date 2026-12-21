@@ -275,6 +275,16 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
     : q
   if (s.kind === 'regression') {
+    if (/^(?:use|apply|try|refit(?: it| the model)? (?:with|using)) multiple imputations?(?: and pool (?:the )?(?:estimates|results))?$/.test(goal)) {
+      if (s.plan.external || s.plan.patterns || s.plan.investigation)
+        return { error: 'Start with a single additive regression. Pooled inference needs one table and a fixed adjustment set.' }
+      return {
+        settings: { kind: 'regression', plan: { ...s.plan, pool: true } },
+        note: 'Keep the outcome and predictors. Refit 20 times with multiple imputation and compare the pooled intervals with complete cases.',
+      }
+    }
+    if (s.plan.pool && (siteGoal(q) || transportGoal(q) || validationGoal(q) || refinementFollowUp(q) || patternFollowUp(q)))
+      return {error:'Use a separate original model for prediction checks. Outcome-informed imputations cannot be used to predict held-out outcomes.'}
     if (s.plan.transport && s.plan.site && /^(?:how|did|does|why|what|which|was|were|is|can you explain)\b/.test(q)) return
     if (siteGoal(q) && !/\b(?:adjust\w* for|regress\w* .+ on|train|refit|tune|add|remove)\b/.test(q)) {
       if (transportGoal(q)) {

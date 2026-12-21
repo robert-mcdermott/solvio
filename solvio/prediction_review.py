@@ -38,7 +38,7 @@ def requested(turn, history):
     )
     if not attachment:
         return None
-    raw = getattr(turn, "_prediction_figure", None) or attachment.get("figure") or {}
+    raw = getattr(turn, "_statistic_figure", None) or attachment.get("figure") or {}
     if raw.get("kind") == "regression" and (raw.get("transport") or {}).get("strategies"):
         return RegressionFigure.model_validate(raw)
     return None

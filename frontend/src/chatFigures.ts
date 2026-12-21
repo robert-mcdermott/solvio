@@ -50,6 +50,7 @@ export type FollowupFigure = {
   groups: BoxGroup[]
 }
 export type GroupedFigure = {
+  welch?: {means:number[]; sd:number[]; lower:number; upper:number}
   kind: 'grouped'
   measure: string
   groupBy: string
@@ -138,7 +139,7 @@ export function scatterData(report: Correlation): Scatter {
     pairs: report.points.map((p) => [p.x, p.y]),
   }
 }
-export function tableFigure(result: Result): Scatter | FollowupFigure | GroupedFigure | undefined {
+export function tableFigure(result: Result, effect?:{lower:number;upper:number}|null): Scatter | FollowupFigure | GroupedFigure | undefined {
   if ('points' in result) return scatterData(result)
   const r = result.report
   if (!('groups' in r) || !('groupBy' in r)) return
@@ -151,6 +152,11 @@ export function tableFigure(result: Result): Scatter | FollowupFigure | GroupedF
   if (r.version === 'solvio-grouped-1')
     return {
       kind: 'grouped',
+      ...(effect ? {welch:{
+        means:r.groups.filter(g=>g.value!==null).map(g=>g.statistics!.mean),
+        sd:r.groups.filter(g=>g.value!==null).map(g=>g.statistics!.sampleSD!),
+        lower:effect.lower,upper:effect.upper
+      }}:{}),
       measure,
       groupBy: r.groupBy.name,
       missingRule: r.missingRule,
@@ -302,7 +308,7 @@ export function selectedValue(
       return {
         index,
         label: term.label,
-        detail: fig.comparison
+        detail: fig.pool ? fig.outcome+' · pooled '+(fig.odds?'odds ratio ':'coefficient ')+intervalText(term)+' · n='+fig.n : fig.comparison
           ? fig.exposure + ' for ' + fig.outcome + ' · n=' + fitSize(fig, term.label) +
             ' · ' + (fig.odds ? 'odds ratio ' : 'coefficient ') + intervalText(term)
           : fig.odds

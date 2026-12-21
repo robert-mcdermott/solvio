@@ -179,7 +179,7 @@ export function recalculate(
           plan: settings.plan,
           method: settings.method,
           ...study,
-          figure: interactive ? tableFigure(study.result) : undefined,
+          figure: interactive ? tableFigure(study.result, 'effect' in study.report ? study.report.effect : null) : undefined,
         }
       }
       const issue = checkPlan(table, settings.plan)
@@ -235,6 +235,8 @@ export async function replayCalculation(
   const fitted =
     run.settings.kind === 'survival' ? await runSurvival(table, run.settings.plan) : undefined
   const rebuilt = recalculate(table, run.settings, !!saved.figure, fitted, validation, test)
+  // Older Welch charts contained box summaries alone.
+  if(saved.figure?.kind==='grouped' && !saved.figure.welch && rebuilt.figure?.kind==='grouped')delete rebuilt.figure.welch
   const pathways =
     saved.figure?.kind === 'volcano' && saved.figure.pathways
       ? await addPathways(rebuilt, saved.figure.pathways.library.sha256)
@@ -309,6 +311,7 @@ export function changes(before: Settings, after: Settings) {
     refine: 'Joint validation',
     external: 'Second cohort',
     transport: 'Third cohort',
+    pool: 'Pool regression after multiple imputation',
     predictive:'Ridge and multiple imputation',
     strategies: 'Compare alternative models and missing predictor strategies',
     exposure: 'Primary predictor',

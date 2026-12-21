@@ -13,6 +13,7 @@ export type RegressionPlan = {
   transport?: string
   strategies?: true
   predictive?: true
+  pool?: true
   external?: string
   site?: string
   refine?: true
@@ -92,16 +93,32 @@ export function siteGoal(q: string) {
     /\b(?:multi[ -]?(?:site|cent(?:er|re))|(?:across|by|between|different|multiple|several|each|per|other|new|separate)\s+(?:(?:multiple|different|several|independent|other|new|study|validation|research|the|all|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+)*(?:sites?|hospitals?|centers?|centres?|institutions?|populations|clinics?|regions?))\b/i.test(
       q,
     ) &&
-    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy|re[ -]?calibrat\w*|corrective strategies|multiple imputation|ridge|regulari[sz]ed|alternative models?|model specifications?|missing[ -]data strategies|deteriorat\w*)\b/i.test(
+    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy|re[ -]?calibrat\w*|corrective strategies|multiple imputations?|ridge|regulari[sz]ed|alternative models?|model specifications?|missing[ -]data strategies|deteriorat\w*)\b/i.test(
       q,
     )
   )
 }
 
 const predictionMethod =
-  /\b(?:multiple imputation|ridge(?: (?:linear |logistic )?regression)?|regulari[sz]ed (?:linear |logistic )?regression)\b/i
+  /\b(?:multiple imputations?|ridge(?: (?:linear |logistic )?regression)?|regulari[sz]ed (?:linear |logistic )?regression)\b/i
+
+export function poolingGoal(q: string) {
+  return (
+    /\bmultiple imputations?\b/i.test(q) &&
+    /\b(?:use|using|apply|with|run|fit|refit|pool\w*|regress\w*|adjust\w*|estim\w*|model\w*)\b/i.test(
+      q,
+    ) &&
+    !/^\s*(?:explain|define|why|did|what (?:is|was|does|did|about)|how (?:to|did|much|well|does|do|can))\b/i.test(
+      q,
+    ) &&
+    !/\b(?:third|three|3rd|calibrat\w*|held[ -]?out|hold[ -]?out|cross[ -]?validat\w*|(?:another|independent|unseen|separate|second|new|test|two|both|external|validation) (?:test |validation )?(?:cohorts?|data ?sets?|samples?|tables?|files?|rows|set|sites?|data)|external(?:ly)? validat\w*|across (?:sites|hospitals)|ridge|regulari[sz]ed|predictive (?:accuracy|performance)|prediction error|without|do not|don['’]t|avoid|never|literature|pubmed|papers?)\b/i.test(
+      q,
+    )
+  )
+}
 
 export function strategyGoal(q: string) {
+  if (poolingGoal(q)) return false
   return (
     !/^\s*(?:explain|define|why|did|what (?:is|was|does|did)|how (?:to|did|much|well|does|do|can))\b/i.test(
       q,
@@ -149,6 +166,26 @@ export function transportGoal(q: string) {
   )
 }
 
+export function intervalFollowup(text: string) {
+  if (
+    /\b(?:search|papers?|publications?|literature|pubmed|code|plot|rerun|new data|upload|do not|don't|never|without)\b/i.test(
+      text,
+    )
+  )
+    return false
+  return (
+    /^(?:(?:can you|please) )?(?:(?:interpret|summari[sz]e) (?:these|the|my|this)(?: (?:pooled|adjusted|regression|bootstrap|group|model))? (?:results?|estimates?|findings?|coefficients?|intervals?|odds ratios?|effects?|analysis)|what (?:does this|do these(?: results| estimates| intervals)?) mean|what can (?:we|i) conclude(?: from (?:these|the) results)?|is (?:it|this) (?:statistically )?significant)[?.! ]*$/i.test(
+      text.trim(),
+    ) ||
+    (/\b(?:coefficient|odds ratio|intervals?|pooled|paired change|bootstrap|group differences?|studies|predictors?|adjusted estimate)\b/i.test(
+      text,
+    ) &&
+      /\b(?:interpret|uncertain|direction|significant|support|include|exclude|cross|which|what about|conclude|prove|causal|cause)\w*\b/i.test(
+        text,
+      ))
+  )
+}
+
 export function predictionFollowup(q: string) {
   const text = q.trim()
   if (
@@ -171,7 +208,7 @@ export function predictionFollowup(q: string) {
 }
 
 export function validationGoal(q: string) {
-  if (predictionFollowup(q)) return false
+  if (predictionFollowup(q) || poolingGoal(q)) return false
   if (siteGoal(q) || transportGoal(q)) return true
   if (
     /^\s*(?:explain|define|what is|how to)\b/i.test(q) ||
@@ -197,6 +234,15 @@ export function unsupportedRegression(
   patterns?: RegressionPlan['patterns'],
   external = false,
 ) {
+  if (!external && poolingGoal(q)) {
+    if (
+      /\b(?:mice|chained equations|knn|lasso|bootstrap|interactions?|nonlinear|quadratic|impute (?:the )?outcomes?|outcome imputation|rubin.*prediction|imputation of (?:the )?outcome)\b/i.test(
+        q,
+      )
+    )
+      return 'Use an additive model with continuous missing predictors and observed outcomes. Chained equations and outcome imputation are unavailable.'
+    q = q.replace(/\bmultiple imputations?\b/gi, '')
+  }
   if (
     external &&
     transportGoal(q) &&
@@ -280,7 +326,7 @@ export function unmatchedTerms(question: string, selected: string[]) {
   const names = selected.map(fieldName)
   let remainder = normalized(
     clause.split(
-      /[;?!]|\.(?!\w)|\b(?:and |then )?(?:compare (?:adjusted )?models|plot|draw|show|report|write|check|graph|give|visualize|include|make|in (?:my|our|the|this))\b/i,
+      /[;?!]|\.(?!\w)|\b(?:and |then )?(?:(?:use|using|with|apply) multiple imputations?|compare (?:adjusted )?models|plot|draw|show|report|write|check|graph|give|visualize|include|make|in (?:my|our|the|this))\b/i,
     )[0],
   )
   for (const name of names.sort((a, b) => b.length - a.length))
@@ -432,6 +478,7 @@ export function multivariableGoal(question: string, attached = false) {
     )
   )
     return false
+  if (poolingGoal(q)) return true
   const data = /\b(?:csv|tsv|spreadsheet|table|data|dataset|file|cohort)\b/.test(q)
   if (
     (siteGoal(q) || transportGoal(q)) &&
@@ -536,6 +583,7 @@ function investigationQuestion(question: string) {
 }
 
 export function investigationDraft(question: string, cols: Columns) {
+  if (poolingGoal(question)) return { ...regressionDraft(question, cols), pool: true as const }
   if (!multivariableGoal(question, true)) return regressionDraft(question, cols)
   const requested = investigationQuestion(question)
   const patterns = patternGoal(requested)

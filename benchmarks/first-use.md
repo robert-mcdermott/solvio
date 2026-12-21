@@ -237,6 +237,17 @@ Ridge increased error on the heart split (paired reduction −0.01139, approxima
 
 In two aggregate-only Haiku 5.5 follow-ups on the later samples and the heart split, all five error comparisons per prompt agreed with the independent check of saved scores and interval widths. The automated tests also supply an invented benefit and check that the draft stays out of chat. These checks assess the direction of the comparison conditional on the supplied results. They provide no estimate of broader model accuracy.
 
+## Pooled inference in chat
+
+Run `uv run pytest benchmarks/chat_journey.py -k pooled_regression_chat` with a built frontend, Chromium, Rscript and MASS. The browser fits 20 models and exports the report, chart and R script. R independently fits the matched completions with the same draw sequence. The test compares all five coefficients or odds ratios, both limits, both variance components and degrees of freedom. It also reloads the saved result and supplies a deliberately inconsistent interpretation to check that draft text stays hidden.
+
+| Source | Complete / known outcomes | Primary complete-case estimate | Pooled estimate (95% interval) | Donor scores outside range |
+| --- | --- | --- | --- | --- |
+| R airquality, Temp on Ozone adjusting for Wind | 116 / 153 | 0.17615 | 0.17578 (0.12796 to 0.22361) | Ozone 1 of 740 |
+| MASS birthwt, low on smoking adjusting for age and weight | 150 / 188 | 1.41991 | 1.89212 (0.98322 to 3.64120) | age 242 of 380, weight 44 of 760 |
+
+Airquality retains its recorded gaps. The binary exercise masks age every tenth row and weight every fifth row, both starting at the first row. It excludes the final outcome. The odds ratio interval includes one and the age matches warrant particular caution. The exercises establish numerical agreement on two examples. They do not measure coverage or correct for bias. Separate live Haiku 5.5 follow-ups classified all five interval directions consistently with the local check.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.

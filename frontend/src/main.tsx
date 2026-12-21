@@ -1,4 +1,4 @@
-import { predictionFollowup } from './regressionPlan'
+import { predictionFollowup, intervalFollowup } from './regressionPlan'
 import { FastaPreview } from './FastaPreview'
 import { fastaFile, fastaSummary, fastaTypes } from './fasta'
 import type { PaperRequest } from './projectLinks'
@@ -416,15 +416,20 @@ function App() {
     ? turns.find(t => t.id === latest.plan.analysisRef)
     : latest
   const comparison = linkedResult?.attachment?.figure
-  const predictionResult =
+  const checkIntervals =
+    (comparison?.kind === 'regression' && !comparison.transport?.strategies) ||
+    comparison?.kind === 'forest' || comparison?.kind === 'bootstrap' ||
+    (comparison?.kind === 'grouped' && comparison.welch) ||
+    (comparison?.kind === 'exploration' && comparison.method === 'groups')
+  const statisticResult =
     (automatic || mode === 'chat') && !file && !memory && !selection &&
     !info.active && skipDataset !== text &&
     latest?.status === 'complete' && linkedResult?.status === 'complete' && linkedResult.plan.savedAnalysis &&
     (linkedResult.project_origin ?? undefined) === project?.id &&
     (latest.project_origin ?? undefined) === project?.id &&
-    comparison?.kind === 'regression' && comparison.transport?.strategies &&
-    predictionFollowup(text) ? linkedResult : undefined
-  const discussionOnly = mode === 'chat' || noLookup(text) || !!predictionResult
+    ((comparison?.kind === 'regression' && comparison.transport?.strategies && predictionFollowup(text)) ||
+      (checkIntervals && intervalFollowup(text))) ? linkedResult : undefined
+  const discussionOnly = mode === 'chat' || noLookup(text) || !!statisticResult
   const canPlan = planReady && !file && target && ws.searchPolicy && (ws.name || ws.guests)
   const hint =
     canPlan && !info.active && skipDataset !== text && automatic && !discussionOnly
@@ -469,7 +474,7 @@ function App() {
       : undefined)
   const activeInvestigation = autoQuestion ? 'auto' : investigation
   const pilot =
-    !predictionResult &&
+    !statisticResult &&
     !autoQuestion &&
     !memory &&
     !!ws.scatterPilot &&
@@ -668,7 +673,7 @@ function App() {
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
   const proposal =
-    wantsReport || predictionResult || bypass === revisionKey
+    wantsReport || statisticResult || bypass === revisionKey
       ? undefined
       : savedRun
         ? proposeRevision(text, savedRun.settings)
@@ -765,13 +770,13 @@ function App() {
     !scatter &&
     !publicationScreen
   const suggestion =
-    predictionResult
+    statisticResult
       ? {
-          label: 'Check the latest model comparison · Send aggregate scores to the model',
+          label: checkIntervals ? 'Check the latest result · Send interval bounds to the model' : 'Check the latest model comparison · Send aggregate scores to the model',
           table: false,
           search: false,
           action: 'View result',
-          open: () => jumpToResult(predictionResult.id),
+          open: () => jumpToResult(statisticResult.id),
         }
       : offerTool && needsMethod
       ? {
@@ -1925,7 +1930,7 @@ function App() {
     return postTurn(question, submissionMode, requestedTools, !!batch, {
       ...context,
       noSearch: mode === 'chat' && fast && !file && !memory && !info.active ? true : undefined,
-      analysisRef: hasResult ? resultId : fast ? predictionResult?.id : undefined,
+      analysisRef: hasResult ? resultId : fast ? statisticResult?.id : undefined,
       analysisFocus: file?.selection?.index,
       attachment: hasResult ? undefined : file,
       reviewer: selectedReviewer && {

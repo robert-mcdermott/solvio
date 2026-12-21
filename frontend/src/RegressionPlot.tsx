@@ -37,10 +37,15 @@ export function RegressionPlot({
       >
         <rect width="570" height={bottom + 38} fill="white" />
         <text x={10} y={18} fontSize={13} fontWeight="bold">
-          {fit(f.odds && !f.comparison ? f.outcome : f.outcome + ' · ' + f.exposure, 550, 13)}
+          {fit(
+            (f.pool || f.odds) && !f.comparison ? f.outcome : f.outcome + ' · ' + f.exposure,
+            550,
+            13,
+          )}
         </text>
         <text x={10} y={36} fill="#36605e">
-          {f.comparison ? 'Main sample' : 'Complete rows'} · n = {f.n} ·{' '}
+          {f.pool ? 'Pooled · 20 fits' : f.comparison ? 'Main sample' : 'Complete rows'} · n = {f.n}{' '}
+          ·{' '}
           {f.odds
             ? f.odds.events +
               ' events · ' +
@@ -115,7 +120,7 @@ export function RegressionPlot({
       {select && (
         <div className="chart-controls">
           <label>
-            {f.odds && !f.comparison ? 'Inspect predictor' : 'Inspect fit'}{' '}
+            {(f.pool || f.odds) && !f.comparison ? 'Inspect predictor' : 'Inspect fit'}{' '}
             <select value={index} onChange={(e) => select(Number(e.target.value))}>
               {f.intervals.map((r, i) => (
                 <option value={i} key={i}>
@@ -125,6 +130,55 @@ export function RegressionPlot({
             </select>
           </label>
         </div>
+      )}
+      {f.pool && (
+        <details className="model-comparison" open={!select}>
+          <summary>Pooling uncertainty and complete-case sensitivity</summary>
+          <p>
+            {f.pool.complete} complete rows, {f.n - f.pool.complete} with missing predictors,{' '}
+            {f.pool.excluded} excluded for missing outcomes. Variances are on the{' '}
+            {f.odds ? 'log odds' : 'coefficient'} scale. The complete-case estimate uses the same
+            adjustment set.
+          </p>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="population-shifts">
+              <thead>
+                <tr>
+                  <th>Predictor</th>
+                  <th>Matches beyond donor score range</th>
+                  <th>Complete-case estimate</th>
+                  <th>Within variance</th>
+                  <th>Between variance</th>
+                  <th>Pooled SE</th>
+                  <th>Degrees of freedom</th>
+                </tr>
+              </thead>
+              <tbody>
+                {f.pool.terms.map((term, i) => (
+                  <tr key={i}>
+                    <th scope="row">{f.intervals[i].label}</th>
+                    <td>{term.missing ? term.outside + ' of ' + term.missing * 20 : 'No gaps'}</td>
+                    {[
+                      term.reference,
+                      term.within,
+                      term.between,
+                      Math.sqrt(term.within + 1.05 * term.between),
+                      term.df,
+                    ].map((v, j) => (
+                      <td key={j}>{numberText(v)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {f.pool.terms.some((t) => t.outside > 0) && (
+            <p>
+              Some predicted means were beyond the donor range. Matches at the extremes may be poor.
+              Check the complete-case comparison.
+            </p>
+          )}
+        </details>
       )}
       {comparison?.checks && <PatternResults figure={f} interactive={!!select} />}
       {comparison && (

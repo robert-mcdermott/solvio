@@ -173,6 +173,7 @@ class Table(Settings):
 
 
 class RegressionPlan(Settings):
+    pool: Literal[True] | None = None
     external: Digest | None = None
     site: ColumnId | None = None
     transport: Digest | None = None
@@ -188,6 +189,8 @@ class RegressionPlan(Settings):
 
     @model_validator(mode="after")
     def check_columns(self):
+        if self.pool and (self.external or self.investigation):
+            raise ValueError("Pooled inference requires a single additive model.")
         if self.site and not self.external:
             raise ValueError("A site comparison needs an independent validation table.")
         if self.predictive and not self.strategies:

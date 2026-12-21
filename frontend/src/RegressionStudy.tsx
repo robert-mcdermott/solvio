@@ -81,7 +81,11 @@ export function RegressionStudy({
             external: validation.table?.sha256 ?? undefined,
             ...(sites ? { site: validation.site } : {}),
             ...(transport
-              ? { predictive:true as const,strategies: true as const, transport: validation.test?.sha256 ?? undefined }
+              ? {
+                  predictive: true as const,
+                  strategies: true as const,
+                  transport: validation.test?.sha256 ?? undefined,
+                }
               : {}),
           }
         : plan
@@ -132,6 +136,7 @@ export function RegressionStudy({
             revise(
               key === 'outcome'
                 ? {
+                    ...(plan.pool ? { pool: true } : {}),
                     ...(plan.investigation
                       ? { investigation: true, patterns: plan.patterns, refine: plan.refine }
                       : {}),
@@ -306,9 +311,11 @@ export function RegressionStudy({
               )}
               <p>
                 Each row must be independent.{' '}
-                {binary
-                  ? 'Numeric predictors enter linearly on the log-odds scale. I’ll check sparse outcomes, influence and predictor overlap.'
-                  : 'Numeric predictors enter linearly. I’ll check influence, variance inflation, robust uncertainty and the effect of omitting each adjustment.'}
+                {plan.pool
+                  ? 'I’ll fit and pool 20 models. Missing continuous predictors must have nested gaps. Each imputation model uses the observed outcome. Predictive mean matching draws each value from five similar observed records. Rows without an outcome are excluded.'
+                  : binary
+                    ? 'Numeric predictors enter linearly on the log-odds scale. I’ll check sparse outcomes, influence and predictor overlap.'
+                    : 'Numeric predictors enter linearly. I’ll check influence, variance inflation, robust uncertainty and the effect of omitting each adjustment.'}
               </p>
               {plan.patterns && (
                 <p>
@@ -334,19 +341,21 @@ export function RegressionStudy({
                 disabled={(!!unmatched && !accepted) || (external && !validation.ready)}
                 onClick={() => run(true)}
               >
-                {transport && strategyGoal(question)
-                  ? 'Compare models on independent data'
-                  : sites && transport
-                    ? 'Test recalibration across sites'
-                    : sites
-                      ? 'Compare sites'
-                      : transport
-                        ? 'Recalibrate and test model'
-                        : external
-                          ? 'Train and validate model'
-                          : plan.investigation
-                            ? 'Confirm design and compare models'
-                            : 'Confirm independent rows and fit model'}
+                {plan.pool
+                  ? 'Fit and pool 20 models'
+                  : transport && strategyGoal(question)
+                    ? 'Compare models on independent data'
+                    : sites && transport
+                      ? 'Test recalibration across sites'
+                      : sites
+                        ? 'Compare sites'
+                        : transport
+                          ? 'Recalibrate and test model'
+                          : external
+                            ? 'Train and validate model'
+                            : plan.investigation
+                              ? 'Confirm design and compare models'
+                              : 'Confirm independent rows and fit model'}
               </button>
             </>
           )}
@@ -356,35 +365,41 @@ export function RegressionStudy({
       {external && running && view.error && validation.fields}
       {view.result && (
         <>
-          <p role="status">Fitted values and residual scores checked in this browser.</p>
+          <p role="status">
+            {plan.pool
+              ? 'All 20 models checked and pooled in this browser.'
+              : 'Fitted values and residual scores checked in this browser.'}
+          </p>
           <LocalSiteKey table={validation.test ?? validation.table} site={validation.site} />
           <ResultCard result={view.result} preview key={JSON.stringify(plan)} />
           <StudyDownloads snapshot={view.result} source={view.source} />
-          <details>
-            <summary>
-              {external && 'Training · '}Residuals versus fitted values · stays in this browser
-            </summary>
-            <p>
-              {binary
-                ? 'The two bands correspond to events and non-events. Large Pearson residuals identify outcomes that were unlikely under the fitted model.'
-                : 'Look for curvature or changing spread around zero. These can indicate an inadequate linear fit or unequal variance.'}
-            </p>
-            <PairPlot
-              figure={{
-                kind: 'scatter',
-                x: binary ? 'Fitted probability' : 'Fitted value',
-                y: binary ? 'Pearson residual' : 'Residual',
-                pairs: view.pairs,
-              }}
-              index={point}
-              select={pick}
-              synthetic={view.result.chart.synthetic}
-            />
-            <p>
-              Fitted {+view.pairs[point][0].toPrecision(6)} · residual{' '}
-              {+view.pairs[point][1].toPrecision(6)}
-            </p>
-          </details>
+          {!plan.pool && (
+            <details>
+              <summary>
+                {external && 'Training · '}Residuals versus fitted values · stays in this browser
+              </summary>
+              <p>
+                {binary
+                  ? 'The two bands correspond to events and non-events. Large Pearson residuals identify outcomes that were unlikely under the fitted model.'
+                  : 'Look for curvature or changing spread around zero. These can indicate an inadequate linear fit or unequal variance.'}
+              </p>
+              <PairPlot
+                figure={{
+                  kind: 'scatter',
+                  x: binary ? 'Fitted probability' : 'Fitted value',
+                  y: binary ? 'Pearson residual' : 'Residual',
+                  pairs: view.pairs,
+                }}
+                index={point}
+                select={pick}
+                synthetic={view.result.chart.synthetic}
+              />
+              <p>
+                Fitted {+view.pairs[point][0].toPrecision(6)} · residual{' '}
+                {+view.pairs[point][1].toPrecision(6)}
+              </p>
+            </details>
+          )}
           <BringToChat
             build={() => view.result}
             plot={() => view.result.figure}

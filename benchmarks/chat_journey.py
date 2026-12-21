@@ -3175,7 +3175,7 @@ def check_expression_exports(folder, paths, genes):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("grouped", [True, False])
-def test_measurement_study_in_chat(chat, grouped, tmp_path):
+def test_measurement_study_in_chat(chat, grouped, tmp_path, monkeypatch):
     import shutil
     import subprocess
 
@@ -3236,6 +3236,39 @@ def test_measurement_study_in_chat(chat, grouped, tmp_path):
         region.get_by_role("button", name="Reproduce in R").click()
     assert exported.value.path().read_text(encoding="utf-8-sig") == script
     assert len(posts) == 1 and not calls
+    if grouped:
+        assert attachment["figure"]["welch"]["lower"] > 0
+        page.reload()
+        check_interval_reply(
+            page,
+            posts,
+            monkeypatch,
+            "What do these results mean?",
+            "For B − A, the interval lies above 0",
+        )
+
+
+def check_interval_reply(page, posts, monkeypatch, question, expected):
+    box = page.get_by_role("textbox", name="Ask Solvio")
+
+    async def invented(*args, **kwargs):
+        yield '{"claims":{"1":"below"},"summary":"Invented claim"}'
+
+    monkeypatch.setattr("solvio.agent.generate", invented)
+
+    def allow(route):
+        data = route.request.post_data_json
+        posts.append(data)
+        return route.continue_() if data["mode"] == "chat" else route.abort()
+
+    page.route("**/api/chat", allow)
+    box.fill(question)
+    box.press("Enter")
+    page.get_by_text("Directions calculated from the saved intervals", exact=False).first.wait_for()
+    body = page.locator("body").inner_text()
+    assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")
+    assert "Invented claim" not in body
+    assert expected in body
 
 
 @pytest.mark.django_db(transaction=True)
@@ -5585,3 +5618,83 @@ def test_temporal_generalization_chat(chat, tmp_path, monkeypatch):
     page.get_by_text("Conclusions calculated from saved scores", exact=False).nth(1).wait_for()
     assert posts[-1]["analysisRef"] == posts[-2]["analysisRef"]
     assert "showed no clear error difference from mean fill" in page.locator("body").inner_text()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("binary", [False, True])
+def test_pooled_regression_chat(chat, tmp_path, binary, monkeypatch):
+    """Real gaps in airquality and controlled nested gaps in two birthwt predictors."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Needs R")
+    source = subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+        if(!requireNamespace("MASS",quietly=TRUE)) quit(status=77)
+        x <- MASS::birthwt
+        d <- data.frame(low=x$low,smoking=x$smoke,age=x$age,weight=x$lwt)
+        d$age[seq(1,nrow(d),10)] <- NA
+        d$weight[seq(1,nrow(d),5)] <- NA
+        d$low[nrow(d)] <- NA
+        write.csv(d,row.names=FALSE)
+    """
+            if binary
+            else 'write.csv(airquality[c("Temp","Ozone","Wind")],row.names=FALSE)',
+        ],
+        capture_output=True,
+    )
+    if source.returncode == 77:
+        pytest.skip("Needs MASS")
+    source.check_returncode()
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Regress low on smoking in my CSV adjusting for age and weight. Use multiple imputation and pool the estimates."
+        if binary
+        else "Regress Temp on Ozone in my table adjusting for Wind. Use multiple imputation."
+    )
+    box.press("Enter")
+    (tmp_path / "input.csv").write_bytes(source.stdout)
+    page.get_by_label("Planned analysis table").set_input_files(tmp_path / "input.csv")
+    page.get_by_role("button", name="Fit and pool 20 models").click()
+    page.get_by_role("button", name="Save chart and settings").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    item = posts[-1]["attachment"]
+    (tmp_path / "aggregate.json").write_text(json.dumps(item))
+    f = item["figure"]
+    assert f["n"] == (188 if binary else 153)
+    assert f["pool"]["complete"] == (150 if binary else 116)
+    assert f["pool"]["excluded"] == int(binary)
+    assert f["pool"]["draws"] == 20
+    assert [x["missing"] for x in f["pool"]["terms"]] == ([0, 19, 38] if binary else [37, 0])
+    page.reload()
+    for label, name in [
+        ("Study report HTML", "report.html"),
+        ("Reproduce in R", "study.R"),
+        ("Odds ratio SVG" if binary else "Coefficient SVG", "chart.svg"),
+    ]:
+        page.get_by_role("button", name=label, exact=True).wait_for()
+        (tmp_path / name).write_text(download(page, label))
+    assert "Between variance" in (tmp_path / "report.html").read_text()
+    replay = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "input.csv"], cwd=tmp_path, text=True
+    )
+    lines = [row.split()[2:] for row in replay.splitlines() if row.startswith("Pooled ")]
+    for row, term, stats in zip(lines, f["intervals"], f["pool"]["terms"], strict=True):
+        expected = [term[k] for k in ("estimate", "lower", "upper")] + [
+            stats[k] for k in ("within", "between", "df")
+        ]
+        assert list(map(float, row)) == pytest.approx(expected, rel=1e-6, abs=1e-10)
+
+    check_interval_reply(
+        page,
+        posts,
+        monkeypatch,
+        "Interpret the pooled results.",
+        "direction remains uncertain" if binary else "interval lies above 0",
+    )

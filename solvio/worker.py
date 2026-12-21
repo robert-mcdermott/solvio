@@ -469,7 +469,7 @@ def active_jobs(jobs):
 def previous_turns(turn):
     with job_scope(turn):
         # Question attachments intentionally omit plotting data. Resolve just the
-        # authorized saved regression for local verification, outside model history.
+        # authorized statistical result for local verification, outside model history.
         if turn.mode == "chat" and (ref := turn.plan.get("analysisRef")):
             saved_analysis = (
                 Turn.objects.filter(
@@ -483,10 +483,14 @@ def previous_turns(turn):
                 .first()
             )
             figure = (saved_analysis or {}).get("figure") or {}
-            if figure.get("kind") == "regression" and (figure.get("transport") or {}).get(
-                "strategies"
-            ):
-                turn._prediction_figure = figure
+            if figure.get("kind") in {
+                "regression",
+                "forest",
+                "bootstrap",
+                "exploration",
+                "grouped",
+            }:
+                turn._statistic_figure = figure
         if (
             turn.plan.get("brief")
             or turn.plan.get("fresh")

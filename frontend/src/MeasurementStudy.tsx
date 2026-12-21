@@ -48,7 +48,7 @@ export function MeasurementStudy({
       const result = runStudy(table, plan, method)
       return {
         ...result,
-        figure: tableFigure(result.result),
+        figure: tableFigure(result.result, 'effect' in result.report ? result.report.effect : null),
         source: {
           settings: { kind: 'table' as const, plan, method },
           input: table.sha256,
@@ -85,7 +85,9 @@ export function MeasurementStudy({
       <h2>{question}</h2>
       {!method ? (
         <>
-          {(!plan.x || !plan.y) && <p>Which columns should I use? Choose one comparison at a time.</p>}
+          {(!plan.x || !plan.y) && (
+            <p>Which columns should I use? Choose one comparison at a time.</p>
+          )}
           <div className="analysis-options">
             {settings('x', grouped ? 'Continuous outcome' : 'First measurement')}
             {settings('y', grouped ? 'Group by' : 'Second measurement')}
@@ -117,8 +119,8 @@ export function MeasurementStudy({
                 </p>
               )}
               <p>
-                {review.included} of {table.rows.length} rows have both values. I’ll use all complete
-                rows without adjustment. Blanks, NA, N/A and NULL count as missing.
+                {review.included} of {table.rows.length} rows have both values. I’ll use all
+                complete rows without adjustment. Blanks, NA, N/A and NULL count as missing.
               </p>
               <div className="analysis-actions">
                 <button className="primary" onClick={() => run(review.method)}>

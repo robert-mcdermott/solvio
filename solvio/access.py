@@ -261,7 +261,7 @@ class Attachment(BaseModel):
         if f and f.kind == "regression":
             if (
                 not self.chart
-                or (f.external and not self.run)
+                or ((f.pool or f.external) and not self.run)
                 or len(self.chart.rows) != len(f.intervals)
                 or any(
                     row.label != term.label or row.value != term.estimate
@@ -273,11 +273,14 @@ class Attachment(BaseModel):
                         self.run.settings.kind != "regression"
                         or f.n < len(self.run.settings.plan.adjust) + 5
                         or self.run.settings.plan.event != (f.odds.eventIndex if f.odds else None)
+                        or bool(self.run.settings.plan.pool) != bool(f.pool)
                         or bool(self.run.settings.plan.external) != bool(f.external)
                         or self.run.settings.plan.site != (f.sites.column if f.sites else None)
                         or bool(self.run.settings.plan.transport) != bool(f.transport)
                         or bool(self.run.settings.plan.predictive)
-                        != bool(f.transport and f.transport.strategies and f.transport.strategies.ridge)
+                        != bool(
+                            f.transport and f.transport.strategies and f.transport.strategies.ridge
+                        )
                         or bool(self.run.settings.plan.strategies)
                         != bool(f.transport and f.transport.strategies)
                         or (
@@ -296,7 +299,7 @@ class Attachment(BaseModel):
                             != len(self.run.settings.plan.adjust)
                             + (
                                 1
-                                if f.odds
+                                if f.odds or f.pool
                                 else 3 + int(f.intervals[-1].label == "Omit highest Cook’s D")
                             )
                         )
@@ -322,6 +325,15 @@ class Attachment(BaseModel):
                 percent = 100 * s.steps[i // 2].observed / s.total
                 if row.label != f.select(i)[0] or abs(row.value - percent) > 1e-10:
                     raise ValueError("Coverage counts and summary disagree.")
+        if f and f.kind == "grouped" and f.welch:
+            if (
+                not self.run
+                or self.run.settings.kind != "table"
+                or self.run.settings.method != "welch"
+                or not self.chart
+                or tuple(r.value for r in self.chart.rows) != f.welch.means
+            ):
+                raise ValueError("Welch check differs from the chart or method.")
         if f and f.kind == "bootstrap":
             chart = self.chart
             if (
