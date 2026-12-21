@@ -6,4 +6,5 @@
 !visits.py
 !scatter.py
 !bootstrap.py
+!generated.py
 !h5ad.py

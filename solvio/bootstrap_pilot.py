@@ -10,6 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from .access import body, error
 from .analysis_packages import package_request
 from .bootstrap_contract import BOOTSTRAP_SOCKET, TEMPLATE, BootstrapJob, Review
+from .generated_contract import GENERATOR
 from .pilot_http import listening, runner_request, runner_response
 from .visit_contract import Hex, RunKey, digest
 from .visit_pilot import local_access, permitted
@@ -36,6 +37,8 @@ async def choices():
                 "engine": p.get("engine", "podman"),
                 "image": p["image"],
                 "figure": "histogram" if "environment" in p else "none",
+                "generated": "environment" not in p
+                and p.get("generator") == digest(GENERATOR.read_text()),
             }
             for p in await installed()
         ],

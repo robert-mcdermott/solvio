@@ -52,7 +52,7 @@ export type BrowserProfile = {
 }
 export type Ticket = { key: string; approval: string; profile: Environment }
 
-export type Installed = EngineProfile & { profile: string; image: string; figure: Figure }
+export type Installed = EngineProfile & { profile: string; image: string; figure: Figure; generated?: boolean }
 export type Catalog = {
   options: Installed[]
   request: {

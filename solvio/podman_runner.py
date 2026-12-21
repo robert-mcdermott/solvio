@@ -20,6 +20,7 @@ from .bootstrap_contract import (
     FigureResult,
 )
 from .docker_runtime import ENTRY, EXTRA_LIMITS, Docker
+from .generated_contract import GENERATOR, GeneratedResult, GeneratedSettings
 from .podman_limits import COMMON_LIMITS, LIMITS
 from .scatter_contract import SCATTER_SOCKET, ScatterJob, ScatterResult
 from .visit_contract import SOCKET, Result, Submission, digest
@@ -174,6 +175,34 @@ class BootstrapRunner(Runner):
             raise HTTPException(409)
         rows = job.rows()
         s = job.selection
+        if isinstance(s, GeneratedSettings):
+            if (
+                self.profile.get("generator") != digest(GENERATOR.read_text())
+                or "environment" in self.profile
+            ):
+                raise HTTPException(409)
+            data = json.dumps(
+                {
+                    "stage": "regression",
+                    "template": self.profile["bootstrap"],
+                    "script": s.script,
+                    "transforms": s.transforms,
+                    "rows": rows,
+                },
+                allow_nan=False,
+            ).encode()
+            async with self.guard:
+                attempts = 1
+                try:
+                    output = await self.container(data)
+                except OSError:
+                    # Only transport failures and timeouts. Same job and input,
+                    # no retry on cancellation, policy or verification failure.
+                    await asyncio.sleep(0.25)
+                    attempts = 2
+                    output = await self.container(data)
+            result = GeneratedResult.model_validate_json(output).verify(s, rows)
+            return result.model_copy(update={"attempts": attempts})
         payload = {
             "template": self.profile["bootstrap"],
             "operation": s.operation,

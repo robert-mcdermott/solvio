@@ -299,7 +299,7 @@ export function ResultCard({
           table and save the chart and settings together.
         </p>
       )}
-      {!preview && result.run && <StudyDownloads snapshot={result} />}
+      {!preview && (result.run || figure?.kind === 'regression') && <StudyDownloads snapshot={result} />}
       {result.run && open && <RunReplay snapshot={result} open={open} />}
       {children}
     </section>

@@ -2,6 +2,7 @@ import { regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import { requestsPathways, wantsExpression } from './expressionIntent.ts'
 import { intervalExecution, routeLabel } from './execution.ts'
+import { generatedGoal } from './generatedAnalysis.ts'
 import { matchSkill, skills, type TableSkill } from './skillCatalog.ts'
 import { suggestsWorkflow } from './tableWorkflow.ts'
 
@@ -27,6 +28,10 @@ const excludesTools = (q: string) =>
 // Advisory only. Keystrokes never trigger inference, uploads, or lookups.
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
+  if (generatedGoal(q)) return {
+    kind: 'table', id: 'plan_browser', name: 'Generate Python for linear regression',
+    requires: 'Independent rows, a continuous outcome and one to five numeric predictors',
+  }
   if (
     regressionRequest(q) && !excludesTools(q) &&
     /\b(?:(?:fit|run|perform) (?:an? )?(?:binary )?logistic regression|csv|tsv|spreadsheet|(?:my|our|this|attached|uploaded) (?:[\w-]+ ){0,4}(?:table|data|cohort|dataset|file))\b/i.test(q) &&

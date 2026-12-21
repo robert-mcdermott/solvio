@@ -8,6 +8,7 @@ import type { Dataset } from './dataset.ts'
 type Interval = { label: string; estimate: number; lower: number; upper: number }
 export type RegressionFigure = {
   kind: 'regression'
+  pythonJob?: string
   exposure: string
   outcome: string
   n: number

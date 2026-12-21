@@ -1,0 +1,132 @@
+import json
+
+import pytest
+from django.test import Client
+
+from deploy.analysis.generated import generate
+from solvio import bootstrap_pilot, generated_pilot
+from solvio.bootstrap_contract import TEMPLATE, BootstrapJob, digest
+from solvio.generated_contract import GENERATOR, GeneratedSettings
+from solvio.podman_runner import BootstrapRunner
+
+DATA = "[[1,0],[2,1],[5,2],[7,3],[8,4],[11,5]]"
+PLAN = {
+    "table": "a" * 64,
+    "columns": [0, 1],
+    "transforms": ["raw", "raw"],
+    "included": 6,
+    "excluded": 0,
+}
+SETTINGS = {**PLAN, "script": digest(generate(PLAN["transforms"]))}
+PROFILE = {
+    "profile": "b" * 64,
+    "mode": "bootstrap",
+    "bootstrap": digest(TEMPLATE.read_text()),
+    "generator": digest(GENERATOR.read_text()),
+    "image": "c" * 64,
+}
+BASE = "/api/analysis/generated"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"columns": [0, 0]},
+        {"columns": [0, 1, 2]},
+        {"transforms": ["ln", "raw"]},
+        {"transforms": ["raw", "v1)"]},
+        {"script": "a" * 64},
+        {"code": "print(0)"},
+        {"included": 5},
+    ],
+)
+def test_reject_invalid_or_changed_program(change):
+    with pytest.raises(ValueError):
+        GeneratedSettings(**(SETTINGS | change))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        DATA.replace("11", "null"),
+        DATA.replace("11", "true"),
+        DATA.replace("11", "NaN"),
+        DATA.replace("11", "2e12"),
+        DATA.replace("11,5", "11"),
+        "[[1,0],[0,1],[1,2],[0,3],[1,4],[1,5]]",
+    ],
+)
+def test_reject_invalid_matrix(data):
+    with pytest.raises(ValueError):
+        GeneratedSettings(**SETTINGS).rows(data)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", ["timeout", "corruption", "unavailable"])
+async def test_retry_only_transient_failures(monkeypatch, error):
+    runner = BootstrapRunner(None, "d" * 64)
+    runner.profile = PROFILE
+    job = BootstrapJob(
+        key="e" * 32, profile=PROFILE["profile"], selection=SETTINGS, sha256=digest(DATA), data=DATA
+    )
+    calls = []
+
+    async def run(payload):
+        calls.append(payload)
+        if error == "unavailable" or (error == "timeout" and len(calls) == 1):
+            raise TimeoutError
+        b = 3 if error == "corruption" else 2
+        return json.dumps({"n": 6, "slopes": [b], "intervals": [[b, 1, 4], [b, 0.5, 4.5]]}).encode()
+
+    monkeypatch.setattr(runner, "container", run)
+    if error == "corruption":
+        with pytest.raises(ValueError, match="Slope check"):
+            await runner.execute(job)
+        assert len(calls) == 1
+        return
+    if error == "unavailable":
+        with pytest.raises(TimeoutError):
+            await runner.execute(job)
+    else:
+        result = await runner.execute(job)
+        assert result.attempts == 2 and result.slopes == [2]
+    assert len(calls) == 2 and calls[0] == calls[1]
+    assert json.loads(calls[0])["stage"] == "regression"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_review_binds_code_image_owner_and_projection(settings, monkeypatch):
+    settings.BOOTSTRAP_PILOT = True
+    monkeypatch.setattr(bootstrap_pilot, "listening", lambda endpoint: True)
+    sent = []
+    installed = PROFILE.copy()
+
+    async def forward(endpoint, method, path, payload=None):
+        if method == "GET":
+            assert path == "profiles"
+            return [installed]
+        sent.append(payload)
+        return {"key": payload["key"]}
+
+    for module in [bootstrap_pilot, generated_pilot]:
+        monkeypatch.setattr(module, "runner_request", forward)
+    browser = Client(HTTP_HOST="localhost")
+
+    def post(data, path="", client=browser, **kwargs):
+        return client.post(BASE + path, data, content_type="application/json", **kwargs)
+
+    spec = {"profile": PROFILE["profile"], "selection": PLAN, "sha256": digest(DATA)}
+    assert post(spec, "/review", HTTP_X_SOLVIO_LAB="lab").status_code == 404
+    assert post(spec, "/review", REMOTE_ADDR="192.0.2.1").status_code == 404
+    assert post(spec | {"code": "pass"}, "/review").status_code == 400
+    ticket = post(spec, "/review").json()
+    assert ticket["code"] == generate(PLAN["transforms"]) and "data" not in ticket
+    body = {"approval": ticket["approval"], "data": DATA}
+    assert post(body, client=Client(HTTP_HOST="localhost")).status_code == 409
+    assert post(body | {"data": DATA.replace("11", "13")}).status_code == 409
+    assert post(body | {"code": "pass"}).status_code == 400
+    assert not sent
+    assert post(body).json() == {"key": ticket["key"]}
+    assert sent[0]["selection"] == SETTINGS and "code" not in sent[0]
+    installed.pop("generator")
+    assert post(spec, "/review").status_code == 409

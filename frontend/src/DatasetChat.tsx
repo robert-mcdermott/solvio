@@ -11,6 +11,8 @@ import { regressionForTable } from './regressionPlan'
 import { MeasurementStudy } from './MeasurementStudy'
 import { studyColumns } from './studyAnalysis'
 import { tableExecution, type PythonRoute } from './execution'
+import { GeneratedAnalysis } from './GeneratedStudy'
+import type { GeneratedGoal } from './generatedAnalysis'
 import { analysisGoal } from './toolSuggestions'
 import { InvestigationAnalysis } from './InvestigationAnalysis'
 import { measurementIntent } from './measurementPlan'
@@ -411,6 +413,9 @@ function Conversation({
     tableSkill
   )
   const [execution] = useState(() => guideEnabled ? tableExecution(initial, fields) : undefined)
+  const [generated, generate] = useState<{goal: GeneratedGoal; text: string} | undefined>(
+    execution?.kind === 'generated' ? {goal: execution.goal, text: initial} : undefined,
+  )
   const projectNotice = 'This Nextflow task requires a project with measurement workflows enabled. No file was sent.'
   const guide = useMemo(
     () => (guideEnabled ? inspectTable(table, primary, secondary, common) : undefined),
@@ -627,6 +632,7 @@ function Conversation({
       setQuestion(text)
     }
     const target = tableExecution(text, fields)
+    if (target?.kind === 'generated') return generate({goal:target.goal,text})
     if (target?.kind === 'blocked') return setNotice(target.message)
     if (target?.kind === 'project') {
       if (planMeasurement && intro) return planMeasurement(table, text)
@@ -771,6 +777,12 @@ function Conversation({
   const repair = problem && plan && missingRepair(table, plan, common)
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
+  if (generated) return <GeneratedAnalysis {...generated} fields={fields} table={table}
+    enabled={!!bootstrapPilot} back={() => {
+      setQuestion(generated.text)
+      generate(undefined)
+      setPanel(undefined)
+    }} />
   if (manual)
     return (
       <div className="data-analysis">

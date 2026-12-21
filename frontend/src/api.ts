@@ -1128,6 +1128,14 @@ export type Workspace = {
   projects: Project[]
 }
 
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 export async function request(path: string, method = 'GET', data?: unknown, signal?: AbortSignal) {
   const token = document.cookie
     .split('; ')
@@ -1154,13 +1162,14 @@ export async function request(path: string, method = 'GET', data?: unknown, sign
   }
   if (!response.ok) {
     const failure = await response.json().catch(() => null)
-    throw new Error(
+    throw new ApiError(
       failure?.error ||
         (response.status === 403
           ? 'Session changed. Refresh this page.'
           : path === 'nfcore' && response.status === 404
             ? 'This server has no pipeline catalog endpoint. Ask the operator to restart the Solvio server and worker with the updated version.'
             : 'Request failed. Refresh the workspace and try again.'),
+      response.status,
     )
   }
   return response

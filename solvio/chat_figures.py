@@ -806,6 +806,7 @@ class RegressionFigure(Data):
     outcome: Label
     n: Annotated[int, Field(strict=True, ge=5, le=10000)]
     odds: Odds | None = None
+    pythonJob: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")] | None = None
     intervals: list[RegressionInterval] = Field(min_length=1, max_length=8)
 
     @model_validator(mode="after")
@@ -813,7 +814,8 @@ class RegressionFigure(Data):
         labels = [row.label for row in self.intervals]
         if self.odds:
             if (
-                len(labels) > 5
+                self.pythonJob is not None
+                or len(labels) > 5
                 or self.n < len(labels) + 4
                 or self.odds.events > self.n - 2
                 or labels[0] != self.exposure
@@ -821,6 +823,12 @@ class RegressionFigure(Data):
                 or any(row.lower <= 0 for row in self.intervals)
             ):
                 raise ValueError("Invalid logistic regression estimates.")
+            return self
+        if (
+            labels == ["Unadjusted", "Unadjusted · HC3"]
+            and self.n >= 6
+            and self.intervals[0].estimate == self.intervals[1].estimate
+        ):
             return self
         if (
             self.n < 6

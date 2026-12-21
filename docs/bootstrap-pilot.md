@@ -6,6 +6,12 @@ Estimate a mean, median or mean paired change from selected numeric columns. Sol
 
 For an additional distribution plot, the [optional Seaborn environment](analysis-environments.md) adds a 300 dpi PNG, the plotting script and package provenance. It uses the same approved numeric input. [Ask for a histogram](analysis-environments.md#ask-for-a-histogram) or switch environments before reviewing a run.
 
+## Generated regressions
+
+The same standard image and `--bootstrap` runner support [generated regression programs](chat-analysis.md#check-a-regression-in-a-container). Rebuild the standard image and restart the runner and web app after updating. A matching generator fingerprint is required. The optional histogram image cannot run these programs. The [Docker setup](execution-portability.md) uses the same approval path.
+
+The regression program is assembled from a fixed vocabulary of transformations and fits. The container regenerates the approved program and checks its hash before execution. Neither edited scripts nor arbitrary model output are accepted. The same isolation and queue retention apply. Regression has its own projection limits and independent browser check. The bootstrap instructions below for Pyodide replay, histogram recovery and the Python runs list apply to bootstrap jobs only.
+
 ## Try the sample
 
 1. Choose **Tools → Data → Example datasets → Try sample data**. For a manual run select **Bootstrap**. To try model planning, ask “Estimate the mean Week 8 fatigue and a 95% bootstrap interval. Treat NA as missing.” Review the question and selected column metadata, then choose **Send for planning**. Planning sends no rows or filename. The model selects a method and columns from the supported choices.
@@ -66,9 +72,11 @@ Build the standard image as above and run the following from the repository root
 ```sh
 (cd frontend && npm run build)
 SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_BOOTSTRAP_IMAGE="$image_id" SOLVIO_TEST_PODMAN_CONNECTION=podman-machine \
-  uv run --group website pytest -q benchmarks/chat_journey.py -k 'test_container_bootstrap_replay_in_chat or test_execution_'
+  uv run --group website pytest -q benchmarks/chat_journey.py -k 'test_container_bootstrap_replay_in_chat or test_execution_ or test_generated_regression_chat'
 ```
 
 Install the website test browser first with `uv run --group website playwright install chromium` if needed. The container checks skip when the image ID is unset. For a supported Docker installation, supply its image ID and set `SOLVIO_TEST_DOCKER_SOCKET` to the absolute socket path in place of the Podman connection.
 
 The public data check requires R with MASS installed. It requests a background calculation from a CSV, compares the median with R, checks the numeric projection and replays the interval in browser Python. A separate check requests an engine the test runner does not provide and verifies that no job is submitted.
+
+The regression check requires R and the standard image with the current generator. It compares the full-model temperature coefficient and confidence interval with R on `datasets::airquality`, interrupts a status request and checks the saved plot, report and program download after reload.

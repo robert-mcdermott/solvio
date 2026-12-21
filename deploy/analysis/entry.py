@@ -80,7 +80,11 @@ elif sys.argv[1:] == ["bootstrap"]:
     if job["template"] != hashlib.sha256(Path("bootstrap.py").read_bytes()).hexdigest():
         raise RuntimeError("Bootstrap source changed")
     stage = job.get("stage", "estimate")
-    if stage == "estimate":
+    if stage == "regression":
+        from generated import execute
+
+        result = execute(job)
+    elif stage == "estimate":
         result = analyze(job["rows"], job["operation"], job["seed"])
     elif stage == "histogram" and Path("environment.json").is_file():
         from histogram import render
@@ -101,6 +105,8 @@ elif sys.argv[1:] == ["probe"]:
             for p in ["numpy", "pandas", "scipy", "matplotlib", "statsmodels", "pyarrow"]
         },
     }
+    if Path("generated.py").is_file():
+        result["generator"] = hashlib.sha256(Path("generated.py").read_bytes()).hexdigest()
     if Path("environment.json").is_file():
         from histogram import render
 

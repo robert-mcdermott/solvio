@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, field_validator, model_validator
 
+from .generated_contract import GeneratedSettings
 from .visit_contract import SOCKET, Column, Contract, Hex, RunKey, Value, digest
 
 BOOTSTRAP_SOCKET = SOCKET.with_name("bootstrap.sock")
@@ -58,6 +59,7 @@ class Review(Contract):
 
 
 class BootstrapJob(Review):
+    selection: Settings | GeneratedSettings
     key: RunKey
     retry_of: RunKey | None = None
     profile: Hex
@@ -66,6 +68,8 @@ class BootstrapJob(Review):
     def rows(self):
         if digest(self.data) != self.sha256:
             raise ValueError("Input changed.")
+        if isinstance(self.selection, GeneratedSettings):
+            return self.selection.rows(self.data)
         rows = Rows.validate_json(self.data, strict=True)
         s = self.selection
         if (

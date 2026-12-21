@@ -52,6 +52,12 @@ These are automated Chromium checks starting in a fresh session. No researcher u
 
 The [container test instructions](../docs/bootstrap-pilot.md#test-the-complete-chat-workflow) cover setup and replay. R independently checks the median. Replaying the same Python template checks reproducibility across runtimes, leaving independent validation of interval coverage for separate work.
 
+## Generated Python in a fresh chat
+
+The automated `test_generated_regression_chat` asks for a sensitivity plot before attaching the public R `airquality` data with `Solar.R` renamed to `solar_r`. The runner received four numeric columns for 111 of 153 rows. The other 42 rows had missing measurements. The reference was `lm(log(Ozone) ~ Temp + Wind + solar_r, data = d)`. The temperature slope was approximately 0.04917 with a 95% interval of 0.03710 to 0.06124, in natural log units per degree Fahrenheit.
+
+Chromium dropped the first status request. Solvio polled the original job, submitted the projection once, verified the estimates and saved one figure. The test reopens it and checks the SVG and HTML exports. The five plotted intervals include two leave-one-covariate-out fits. R checks the main estimate and conventional interval. The independent browser calculation checks all five. This is a numerical test. Daily observations can be serially correlated, so the exercise does not validate the independence assumption or support a causal interpretation.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.

@@ -1,11 +1,19 @@
 import { useState } from 'react'
-import { download } from './api'
+import { api, download } from './api'
+import { hash } from './visits'
+import type { GeneratedOutput } from './generatedAnalysis'
 import { makeRecord, type RunSource } from './chatReplay'
 import type { Snapshot } from './resultSummary'
 import { ReportFigure } from './ReportFigure'
 import { regressionScript, studyScript } from './studyScript'
 
-export function StudyText({ snapshot, article = false }: { snapshot: Snapshot; article?: boolean }) {
+export function StudyText({
+  snapshot,
+  article = false,
+}: {
+  snapshot: Snapshot
+  article?: boolean
+}) {
   const { text, chart, figure } = snapshot
   if (figure?.kind !== 'regression') return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
   const lines = text.split('\n')
@@ -28,7 +36,15 @@ export function StudyText({ snapshot, article = false }: { snapshot: Snapshot; a
   )
 }
 
-export function StudyDownloads({ snapshot, source }: { snapshot: Snapshot; source?: RunSource }) {
+export function StudyDownloads({
+  snapshot,
+  source,
+  preview,
+}: {
+  snapshot: Snapshot
+  source?: RunSource
+  preview?: boolean
+}) {
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
@@ -38,15 +54,62 @@ export function StudyDownloads({ snapshot, source }: { snapshot: Snapshot; sourc
       : settings?.kind === 'table' && settings.method
         ? studyScript(settings.plan, settings.method)
         : undefined
-  if (!script) return null
+  if (!script && figure?.kind !== 'regression') return null
+  async function exportRun() {
+    if (
+      figure?.kind !== 'regression' ||
+      !figure.pythonJob ||
+      !/^[a-f0-9]{32}$/.test(figure.pythonJob)
+    )
+      return
+    fail('')
+    try {
+      const job = await api<{
+        code: string
+        key: string
+        state: string
+        selection: { script: string }
+        output: GeneratedOutput
+      }>('analysis/generated/' + figure.pythonJob)
+      if (
+        job.state !== 'completed' ||
+        job.key !== figure.pythonJob ||
+        (await hash(job.code)) !== job.selection.script ||
+        !snapshot.text.includes('Script SHA-256 ' + job.selection.script) ||
+        job.output.n !== figure.n ||
+        job.output.intervals.length !== figure.intervals.length ||
+        figure.intervals.some(({ estimate, lower, upper }, i) => {
+          const bounds = job.output.intervals[i]
+          return estimate !== bounds[0] || lower !== bounds[1] || upper !== bounds[2]
+        })
+      )
+        throw Error()
+      const labels = [
+        figure.outcome,
+        figure.exposure,
+        ...figure.intervals.slice(3).map((i) => i.label.slice(5)),
+      ]
+      download('analysis.json', JSON.stringify({ job, labels }, null, 2), 'application/json')
+    } catch {
+      fail(
+        'Could not verify the original run. Use the original account or guest session with the same runner within 24 hours. The saved figure and report remain available.',
+      )
+    }
+  }
   async function save(svg = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
       if (svg && figure) {
-        const markup = renderToStaticMarkup(<ReportFigure figure={figure} synthetic={chart.synthetic} />)
+        const markup = renderToStaticMarkup(
+          <ReportFigure figure={figure} synthetic={chart.synthetic} />,
+        )
         const plot = new DOMParser().parseFromString(markup, 'text/html').querySelector('svg')
         if (!plot) throw Error()
-        return download('study-figure.svg', new XMLSerializer().serializeToString(plot), 'image/svg+xml')
+        return download(
+          'study-figure.svg',
+          new XMLSerializer().serializeToString(plot),
+          'image/svg+xml',
+        )
       }
       const record = run ?? (source?.input && (await makeRecord(source)))
       const html = renderToStaticMarkup(
@@ -62,38 +125,54 @@ export function StudyDownloads({ snapshot, source }: { snapshot: Snapshot; sourc
             </style>
           </head>
           <body>
-            <small>SOLVIO · BROWSER ANALYSIS</small>
+            <small>SOLVIO · {script ? 'BROWSER ANALYSIS' : 'REGRESSION REPORT'}</small>
             <h1>{chart.title}</h1>
             <StudyText snapshot={snapshot} article />
             {figure && <ReportFigure figure={figure} synthetic={chart.synthetic} />}
-            <h2>Reproduce the analysis</h2>
-            <p>
-              Keep the unchanged original file. Use Reproduce analysis in the saved chat to verify
-              fingerprints, or run the independent R calculation below. Column positions start at one.
-            </p>
-            <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
-            <pre>{script}</pre>
+            {script && (
+              <>
+                <h2>Reproduce the analysis</h2>
+                <p>
+                  Keep the unchanged original file. Use Reproduce analysis in the saved chat to
+                  verify fingerprints, or run the independent R calculation below. Column positions
+                  start at one.
+                </p>
+                <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
+                <pre>{script}</pre>
+              </>
+            )}
           </body>
         </html>,
       )
       download('study-report.html', '<!doctype html>' + html, 'text/html')
     } catch {
-      fail('Could not create the report. Try downloading the R script.')
+      fail('Could not create the report. Try exporting the figure separately.')
     }
   }
   return (
     <div className="analysis-actions">
+      {!preview && figure?.kind === 'regression' && figure.pythonJob && (
+        <button type="button" className="subtle" onClick={exportRun}>
+          Python and run JSON
+        </button>
+      )}
       <button type="button" className="subtle" onClick={() => save()}>
         Study report HTML
       </button>
       {(figure?.kind === 'scatter' || figure?.kind === 'regression') && (
         <button type="button" className="subtle" onClick={() => save(true)}>
-          {figure.kind === 'regression' ? figure.odds ? 'Odds ratio SVG' : 'Coefficient SVG' : 'Scatter SVG'}
+          {figure.kind === 'regression'
+            ? figure.odds
+              ? 'Odds ratio SVG'
+              : 'Coefficient SVG'
+            : 'Scatter SVG'}
         </button>
       )}
-      <button type="button" className="subtle" onClick={() => download('study.R', script)}>
-        Reproduce in R
-      </button>
+      {script && (
+        <button type="button" className="subtle" onClick={() => download('study.R', script)}>
+          Reproduce in R
+        </button>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   )

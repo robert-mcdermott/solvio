@@ -6,6 +6,7 @@ import { providerNames } from './ResearchOptions'
 import { callLabel, type CallUsage } from './usage'
 import { skills } from './skillCatalog'
 import { intervalExecution, routeLabel } from './execution'
+import { generatedGoal } from './generatedAnalysis'
 import { asksAboutData } from './toolSuggestions'
 import type { Method, SearchPlan, SuggestedPlan } from './toolSuggestions'
 
@@ -49,6 +50,7 @@ export function ChatPlanner({
   const [plan, setPlan] = useState<Plan | undefined>(initial)
   const [local, setLocal] = useState(!!initial)
   const interval = plan?.kind === 'table' && plan.id === 'plan_browser' && intervalExecution(goal)
+  const generated = plan?.kind === 'table' && plan.id === 'plan_browser' && generatedGoal(goal)
   const offerTable = !plan || plan.kind === 'clarify'
   const [error, setError] = useState('')
   const [usage, setUsage] = useState('')
@@ -246,7 +248,7 @@ export function ChatPlanner({
             }}
           >
             <strong>
-              {interval
+              {generated ? 'Generate Python for linear regression' : interval
                 ? 'Bootstrap interval for the ' + interval.request.statistic + ' · ' + routeLabel(interval.route)
                 : plan.id === 'plan_workflow'
                   ? 'Multi-step table analysis'
@@ -257,7 +259,7 @@ export function ChatPlanner({
             <ol>
               <li>Choose or drop a CSV or TSV here. {plan.requires.replace(/\.$/, '')}.</li>
               <li>
-                {interval
+                {generated ? 'Check the transformations and complete rows. Review the generated Python and verify the coefficients in this browser.' : interval
                   ? 'Check the measurement, unit and missing values. Review the Python calculation before approving a run.'
                   : plan.id === 'plan_browser'
                     ? 'Review the suggested calculation here. If the columns are unclear, you can review labels before asking the model. Rows stay in the browser.'
@@ -266,7 +268,7 @@ export function ChatPlanner({
                       : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>
-                {interval && interval.route.target !== 'browser'
+                {generated || (interval && interval.route.target !== 'browser')
                   ? 'Check the installed runner. Only approved numeric inputs go to a container.'
                   : 'Run in this browser and inspect the results.'}
                 {!plan.evidence && !needsColumns(plan.id) && (

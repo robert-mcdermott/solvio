@@ -3,6 +3,7 @@ import { bootstrapDraft, bootstrapRequest } from './bootstrapRequest.ts'
 import { directWorkflow, suggestsWorkflow } from './tableWorkflow.ts'
 import { privateColumn } from './tableGuide.ts'
 import { measurementIntent, requestedSchedule } from './measurementPlan.ts'
+import { generatedGoal } from './generatedAnalysis.ts'
 
 export type PythonTarget = 'browser' | 'container' | 'podman' | 'docker'
 export type PythonRoute = { target: PythonTarget; histogram: boolean }
@@ -104,6 +105,8 @@ export function routeLabel(route: PythonRoute) {
 export function tableExecution(text: string, fields: Field[]) {
   const python = intervalPlan(text, fields)
   if (python) return { kind: 'python' as const, ...python }
+  const goal = generatedGoal(text)
+  if (goal) return { kind: 'generated' as const, goal }
   const measurement = measurementIntent(text)
   if (measurement === 'visits' && requestedSchedule(text)) return { kind: 'project' as const }
   if (/\b(?:slurm|nf[ -]?core|nextflow)\b/i.test(text)) {
@@ -118,7 +121,7 @@ export function tableExecution(text: string, fields: Field[]) {
     return {
       kind: 'blocked' as const,
       message:
-        'Container analysis supports a bootstrap interval for a mean, median or mean paired change. Specify the measurement and any paired direction. No calculation or transfer occurred.',
+        'For a container calculation, request a bootstrap interval or a linear regression. Name the outcome, primary predictor and any adjustment columns. No calculation or transfer occurred.',
     }
   if (suggestsWorkflow(text)) {
     const workflow = directWorkflow(text, fields)

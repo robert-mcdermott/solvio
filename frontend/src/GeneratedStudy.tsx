@@ -1,0 +1,418 @@
+import { useState, useMemo, useEffect, useRef, useContext } from 'react'
+import { api, ApiError, download } from './api'
+import type { Catalog, Installed } from './bootstrap'
+import { ResultBridge, BringToChat, ResultCard } from './ChatResult'
+import type { Dataset } from './dataset'
+import type { Field } from './dataPlans'
+import { engineName } from './runner'
+import { hash } from './visits'
+import { StudyDownloads } from './StudyDownloads'
+import {
+  prepareAnalysis,
+  verifiedAnalysis,
+  type GeneratedGoal,
+  type GeneratedOutput,
+  type Prepared,
+} from './generatedAnalysis'
+
+const endpoint = 'analysis/generated'
+type Settings = Prepared['selection'] & { script: string }
+type Ticket = {
+  key: string
+  code: string
+  approval: string
+  selection: Settings
+  sha256: string
+  profile: string
+}
+type Job = {
+  key: string
+  state: string
+  failure?: string
+  selection: Settings
+  sha256: string
+  profile: Installed
+  output: GeneratedOutput
+}
+type Result = ReturnType<typeof verifiedAnalysis>
+
+function matches(selection: Settings, local: Prepared['selection']) {
+  return (
+    selection.table === local.table &&
+    selection.included === local.included &&
+    selection.excluded === local.excluded &&
+    JSON.stringify(selection.columns) === JSON.stringify(local.columns) &&
+    JSON.stringify(selection.transforms) === JSON.stringify(local.transforms)
+  )
+}
+
+export function GeneratedAnalysis({
+  table,
+  fields,
+  goal,
+  text,
+  enabled,
+  back,
+}: {
+  table: Dataset
+  fields: Field[]
+  goal: GeneratedGoal
+  text: string
+  enabled: boolean
+  back: () => void
+}) {
+  const save = useContext(ResultBridge)
+  const [runner, setRunner] = useState<Installed>()
+  const [unavailable, explain] = useState('')
+  const [ticket, review] = useState<Ticket>()
+  const [result, show] = useState<Result>()
+  const [record, store] = useState('')
+  const [error, fail] = useState('')
+  const [progress, update] = useState('')
+  const [pending, track] = useState(false)
+  const [finished, stop] = useState(false)
+  const [revision, refresh] = useState(0)
+  const alive = useRef(true)
+  const saveOnCompletion = useRef(false)
+  const checked = useMemo(() => {
+    try {
+      return { plan: prepareAnalysis(goal, fields, table) }
+    } catch (e) {
+      return { error: (e as Error).message }
+    }
+  }, [goal, fields, table])
+  const plan = checked.plan
+  useEffect(() => {
+    alive.current = true
+    let stale = false
+    if (!enabled) explain('Container analysis is disabled or the local runner is offline.')
+    else if (plan)
+      api<Catalog>('analysis/bootstrap/environments').then(
+        (data) => {
+          if (stale) return
+          const found = data.options.find(
+            (item) =>
+              item.generated &&
+              item.figure === 'none' &&
+              (!goal.engine || goal.engine === item.engine),
+          )
+          if (found) setRunner(found)
+          else
+            explain(
+              'No compatible ' +
+                (goal.engine ? engineName({ engine: goal.engine }) + ' ' : '') +
+                'image. Start the local runner with a current standard analysis image.',
+            )
+        },
+        (e) => {
+          if (!stale) explain(e.message)
+        },
+      )
+    return () => {
+      alive.current = false
+      stale = true
+    }
+  }, [enabled, goal, plan, revision])
+
+  if (!plan)
+    return (
+      <section className="task-plan">
+        <h2>Check the regression request</h2>
+        <p role="alert">{checked.error}</p>
+        <button className="subtle" onClick={back}>
+          Revise question
+        </button>
+      </section>
+    )
+  const { selection, labels, data } = plan
+  async function preview() {
+    if (!plan || !runner) return
+    update('Checking the installed analysis image…')
+    fail('')
+    try {
+      const sha256 = await hash(data)
+      const response = await api<Ticket>(endpoint + '/review', 'POST', {
+        sha256,
+        selection,
+        profile: runner.profile,
+      })
+      if (
+        response.profile !== runner.profile ||
+        response.sha256 !== sha256 ||
+        !matches(response.selection, selection) ||
+        (await hash(response.code)) !== response.selection.script
+      )
+        throw Error('The program or selected input changed. Review the plan again.')
+      review(response)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      update('')
+    }
+  }
+
+  async function run(saveFigure: boolean) {
+    if (!ticket || !runner || !plan) return
+    fail('')
+    update(pending ? 'Reconnecting…' : 'Submitting the approved numeric columns…')
+    const path = endpoint + '/' + ticket.key
+    try {
+      if (!pending) {
+        saveOnCompletion.current = saveFigure
+        track(true)
+        try {
+          await api(endpoint, 'POST', { approval: ticket.approval, data })
+        } catch (e) {
+          if (e instanceof ApiError && [400, 403, 404, 409, 413, 429].includes(e.status)) {
+            track(false)
+            stop(true)
+            throw e
+          }
+          // A response can be lost after the queue accepted the job.
+          // Reconcile by key without resubmitting measurements.
+          update('Checking whether the runner accepted this job…')
+        }
+      }
+      let failures = 0
+      while (alive.current) {
+        let job: Job
+        try {
+          job = await api<Job>(path)
+          failures = 0
+        } catch {
+          if (++failures > 3)
+            throw Error(
+              'Could not confirm job status. Reconnect to this run before starting another one.',
+            )
+          update('Connection interrupted. Checking the same job…')
+          await new Promise((resolve) => setTimeout(resolve, 500 * failures))
+          continue
+        }
+        if (!alive.current) return
+        if (job.state === 'running' || job.state === 'queued') {
+          update(
+            job.state === 'queued'
+              ? 'Waiting for the container…'
+              : 'Fitting and checking the models…',
+          )
+          await new Promise((resolve) => setTimeout(resolve, 850))
+          continue
+        }
+        track(false)
+        stop(true)
+        if (job.state !== 'completed')
+          throw Error(
+            job.failure === 'validation'
+              ? 'The result failed validation. Check scales, column roles and collinearity. No figure was saved.'
+              : 'The run stopped (' +
+                  (job.failure || job.state) +
+                  '). Check the runner and review the analysis again.',
+          )
+        if (
+          job.key !== ticket.key ||
+          job.sha256 !== ticket.sha256 ||
+          job.profile.profile !== ticket.profile ||
+          job.profile.image !== runner.image ||
+          job.profile.engine !== runner.engine ||
+          job.selection.script !== ticket.selection.script ||
+          !matches(job.selection, selection)
+        )
+          throw Error('Run identity or inputs changed. No results displayed.')
+        const verified = verifiedAnalysis(
+          plan,
+          job.output,
+          'Generated Python · ' +
+            engineName(runner) +
+            ' · ' +
+            job.output.attempts +
+            ' attempt(s). Slopes and intervals checked by browser QR. Script SHA-256 ' +
+            ticket.selection.script,
+        )
+        verified.figure.pythonJob = ticket.key
+        store(JSON.stringify({ job, labels }, null, 2))
+        show(verified)
+        if (saveOnCompletion.current && save) {
+          update('Saving the checked figure…')
+          await save(verified)
+        }
+        return
+      }
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      update('')
+    }
+  }
+  return (
+    <section className="data-analysis analysis-start" aria-label="Generated Python analysis">
+      <div className="analysis-actions">
+        <button className="link" disabled={!!progress} onClick={back}>
+          Back to table
+        </button>
+        <small>
+          Linear regression · {selection.included} complete rows · {selection.excluded} excluded
+        </small>
+      </div>
+      <h2>{text}</h2>
+      <p>
+        Estimate the change in <strong>{labels[0]}</strong> per unit of <strong>{labels[1]}</strong>
+        {labels.length > 2 ? ' adjusting for ' + labels.slice(2).join(', ') : ''}. Compare
+        conventional and HC3 intervals
+        {labels.length > 2 ? ' and refit without each adjustment' : ''} on the same complete rows.
+      </p>
+      {!result && (
+        <>
+          <p>
+            Check that each row is independent and the outcome is continuous. I’ll treat every
+            predictor as numeric and fit an intercept. Only use public, non-sensitive data.
+          </p>
+          <ol>
+            {labels.map((label, i) => (
+              <li key={i}>
+                v{i} · {label}
+              </li>
+            ))}
+          </ol>
+          {unavailable ? (
+            <>
+              <p role="status">
+                {unavailable} The same model can run in this browser without an independent Python
+                check.
+              </p>
+              <button
+                className="subtle"
+                onClick={() =>
+                  show(
+                    verifiedAnalysis(
+                      plan,
+                      plan.expected,
+                      'Browser QR only. No container run or independent verification.',
+                    ),
+                  )
+                }
+              >
+                Calculate in browser only
+              </button>
+              {enabled && (
+                <button
+                  className="link"
+                  onClick={() => {
+                    explain('')
+                    refresh(revision + 1)
+                  }}
+                >
+                  Check runner again
+                </button>
+              )}
+            </>
+          ) : runner ? (
+            <>
+              <p>
+                {engineName(runner)} · Offline image {runner.image.slice(0, 12)}… · No model call.
+              </p>
+              {!ticket ? (
+                <>
+                  <p>
+                    Review sends column positions, transformations, counts and fingerprints to the
+                    local server. Measurements stay here until approval.
+                  </p>
+                  <button className="primary" disabled={!!progress} onClick={preview}>
+                    Review generated Python
+                  </button>
+                </>
+              ) : (
+                <>
+                  <details>
+                    <summary>Inspect analysis.py</summary>
+                    <pre>{ticket.code}</pre>
+                  </details>
+                  <p>
+                    Approval sends {selection.included} complete numeric rows to the local server.
+                    One automatic retry is allowed for a transport error or timeout. The browser
+                    checks every slope and interval before displaying a result.
+                  </p>
+                  {save && (
+                    <p>
+                      Saving keeps the aggregate figure, labels and methods in this chat. The
+                      original table stays in this tab.
+                    </p>
+                  )}
+                  <div className="analysis-actions">
+                    {finished ? (
+                      <button
+                        className="subtle"
+                        onClick={() => {
+                          review(undefined)
+                          stop(false)
+                          fail('')
+                        }}
+                      >
+                        Review again
+                      </button>
+                    ) : pending ? (
+                      <button className="subtle" disabled={!!progress} onClick={() => run(false)}>
+                        Reconnect to run
+                      </button>
+                    ) : (
+                      <>
+                        {save && (
+                          <button
+                            className="primary"
+                            disabled={!!progress}
+                            onClick={() => run(true)}
+                          >
+                            Approve, run and save figure to chat
+                          </button>
+                        )}
+                        <button className="subtle" disabled={!!progress} onClick={() => run(false)}>
+                          Approve and run without saving
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <p>Checking container availability…</p>
+          )}
+        </>
+      )}
+      {progress && <p role="status">{progress}</p>}
+      {error && (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      )}
+      {result && (
+        <>
+          {record && <p role="status">Verified against an independent fit in this browser.</p>}
+          <ResultCard result={result} preview />
+          <StudyDownloads snapshot={result} preview />
+          <BringToChat build={() => result} plot={() => result.figure} />
+        </>
+      )}
+      {ticket && (
+        <div className="analysis-actions">
+          <button className="link" onClick={() => download('analysis.py', ticket.code)}>
+            Download Python
+          </button>
+          <button
+            className="link"
+            onClick={() => download('measurements.json', data, 'application/json')}
+          >
+            Numeric input
+          </button>
+          {record && (
+            <button
+              className="link"
+              onClick={() => download('analysis.json', record, 'application/json')}
+            >
+              Run JSON
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

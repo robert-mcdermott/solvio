@@ -4207,3 +4207,163 @@ def test_execution_public_birth_weight_in_background(isolated_bootstrap, chat):
     assert "data" not in figure and "values" not in figure
     page.reload()
     page.locator(".chat-figure").first.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_generated_regression_chat(isolated_bootstrap, chat):
+    """Public data, fresh project-free chat, lost connection and independent R fit."""
+    import hashlib
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R for the reference analysis")
+
+    def r(expr):
+        return subprocess.check_output(
+            [
+                "Rscript",
+                "--vanilla",
+                "-e",
+                "options(digits=16); d=datasets::airquality; names(d)[2]='solar_r';" + expr,
+            ]
+        )
+
+    data = r("write.csv(d,row.names=FALSE)")
+    expected = list(
+        map(
+            float,
+            r(
+                "m=lm(log(Ozone)~Temp+Wind+solar_r,d);cat(nobs(m),coef(m)[2],confint(m)[2,])"
+            ).split(),
+        )
+    )
+    page, posts = chat
+    submitted = []
+    reads = []
+
+    def disconnect_once(route):
+        req = route.request
+        if req.method == "GET":
+            reads.append(req.url)
+            if len(reads) == 1:
+                return route.abort()
+        else:
+            submitted.append(req.post_data_json)
+        route.fallback()
+
+    page.route("**/api/analysis/generated**", disconnect_once)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        f"Use {isolated_bootstrap} to regress log(Ozone) on Temp, adjusting for Wind and solar_r. Show a sensitivity plot."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(name="air.csv", mimeType="text/csv", buffer=data)
+    )
+    page.get_by_text("111 complete rows", exact=False).first.wait_for()
+    page.get_by_role("button", name="Review generated Python").click()
+    script = download(page, "Download Python")
+    assert "np.log(a[:, 0])" in script and "fit(v0, [v1, v2, v3])" in script
+    assert len(submitted) == 1 and "data" not in submitted[0] and "Ozone" not in str(submitted)
+    page.get_by_role("button", name="Approve, run and save figure to chat").click()
+    page.get_by_text("Saved in chat", exact=False).first.wait_for(timeout=45000)
+    assert len(set(reads)) == 1 and len(reads) >= 2
+    assert len(submitted) == 2 and len(posts) == 1
+    projection = json.loads(submitted[1]["data"])
+    assert len(projection) == 111 and all(len(row) == 4 for row in projection)
+    result = posts[0]["attachment"]
+    assert hashlib.sha256(script.encode()).hexdigest() in result["text"]
+    assert "air.csv" not in str(result)
+    f = result["figure"]
+    assert f["outcome"] == "ln(Ozone)" and f["exposure"] == "Temp"
+    assert len(f["intervals"]) == 5
+    t = f["intervals"][0]
+    assert [f["n"], t["estimate"], t["lower"], t["upper"]] == pytest.approx(expected)
+    page.reload()
+    page.get_by_role(
+        "img", name="Primary coefficient and 95% confidence intervals"
+    ).first.wait_for()
+    assert "ln(Ozone)" in download(page, "Coefficient SVG")
+    report = download(page, "Study report HTML")
+    assert "ln(Ozone)" in report and "Script SHA-256" in report and "<svg" in report
+    record = json.loads(download(page, "Python and run JSON"))
+    assert record["job"]["code"] == script and "data" not in record["job"]
+    assert record["labels"] == ["ln(Ozone)", "Temp", "Wind", "solar_r"]
+    assert len(submitted) == 2
+    assert not page.get_by_role("button", name="Reproduce in R").count()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_execution_generated_browser_fallback(chat, settings):
+    settings.BOOTSTRAP_PILOT = False
+    page, posts = chat
+    calls = []
+    page.on("request", lambda req: calls.append(req.url) if "/analysis/" in req.url else None)
+    with page.expect_file_chooser() as picker:
+        page.get_by_role("button", name="Attach a public", exact=False).click()
+    picker.value.set_files(
+        dict(
+            name="measurements.csv",
+            mimeType="text/csv",
+            buffer=b"age,cholesterol\n63,150\n42,162\n56,177\n39,166\n52,179\n71,182\n58,NA\n",
+        )
+    )
+    box = page.get_by_role("textbox", name="Ask about this table")
+    box.fill("Is log(cholesterol) associated with age after adjusting for weight?")
+    box.press("Enter")
+    page.get_by_role("alert").filter(has_text="weight").wait_for()
+    page.get_by_role("button", name="Revise question").click()
+    box.fill("Is log(cholesterol) associated with age?")
+    box.press("Enter")
+    page.get_by_role("button", name="Calculate in browser only").click()
+    page.get_by_text("Browser QR only", exact=False).first.wait_for()
+    assert not posts and not calls
+    page.get_by_role("button", name="Save chart to chat").click()
+    page.get_by_text("Saved in chat", exact=False).first.wait_for()
+    result = posts[0]["attachment"]
+    assert result["figure"]["n"] == 6 and len(result["figure"]["intervals"]) == 2
+    assert "No container run" in result["text"] and not calls
+    assert not page.get_by_role("button", name="Python and run JSON").count()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_execution_rejects_stale_review_and_wrong_bounds(isolated_bootstrap, chat):
+    """Simulate an expired ticket, then change a completed interval in transit."""
+    page, posts = chat
+    launches = []
+
+    def intercept(route):
+        req = route.request
+        if req.method == "POST" and req.url.endswith("/generated"):
+            launches.append(req.post_data_json["approval"])
+            if len(launches) == 1:
+                return route.fulfill(status=409, json={"error": "Review expired."})
+        if req.method == "GET":
+            response = route.fetch()
+            job = response.json()
+            if job.get("state") == "completed":
+                job["output"]["intervals"][-1][2] += 0.25
+            return route.fulfill(response=response, json=job)
+        return route.fallback()
+
+    page.route("**/api/analysis/generated**", intercept)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(f"Use {isolated_bootstrap} to regress cholesterol on age.")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="measurements.csv",
+            mimeType="text/csv",
+            buffer=b"age,cholesterol\n63,150\n42,162\n56,177\n39,166\n52,179\n71,182\n",
+        )
+    )
+    for i in range(2):
+        page.get_by_role("button", name="Review generated Python").click()
+        page.get_by_role("button", name="Approve, run and save figure to chat").click()
+        if i == 0:
+            page.get_by_text("Review expired.", exact=True).wait_for()
+            page.get_by_role("button", name="Review again").click()
+    page.get_by_text("Results withheld", exact=False).wait_for(timeout=45000)
+    assert len(launches) == len(set(launches)) == 2
+    assert not posts and not page.get_by_role("button", name="Coefficient SVG").count()
