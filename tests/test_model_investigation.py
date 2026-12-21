@@ -174,3 +174,69 @@ def test_pattern_integrity(fault):
         obj["figure"]["odds"]["events"] = 12
     with pytest.raises(ValidationError):
         Attachment.model_validate(obj)
+
+
+def refined_result():
+    obj = pattern_result()
+    obj["run"]["settings"]["plan"]["refine"] = True
+    c = obj["figure"]["comparison"]
+    c["refinement"] = dict(
+        terms=[dict(target=1, **c["checks"][1]["test"])],
+        validation=dict(folds=[dict(n=10, base=0.2, joint=0.15, omitted=[0.2]) for _ in range(5)]),
+    )
+    return obj
+
+
+def test_joint_report_revises_when_held_out_error_increases():
+    from solvio.report_analysis import calculations, endpoint_reading
+
+    obj = refined_result()
+    saved = Attachment.model_validate(obj)
+    assert "Candidate for external validation" in endpoint_reading(saved)
+    assert "Joint fit" in " ".join(calculations(saved))
+    obj["figure"]["comparison"]["refinement"]["validation"]["folds"][1]["joint"] = 0.9
+    assert "No consistent advantage" in endpoint_reading(Attachment.model_validate(obj))
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "missing",
+        "settings",
+        "duplicate",
+        "correction",
+        "size",
+        "range",
+        "loss",
+        "partial",
+        "raw",
+        "reference",
+    ],
+)
+def test_refined_model_integrity(fault):
+    obj = refined_result()
+    comparison = obj["figure"]["comparison"]
+    result = comparison["refinement"]
+    folds = result["validation"]["folds"]
+    if fault == "missing":
+        del comparison["refinement"]
+    elif fault == "settings":
+        del obj["run"]["settings"]["plan"]["refine"]
+    elif fault == "duplicate":
+        result["terms"] *= 2
+    elif fault == "correction":
+        result["terms"][0]["holm"] = 0.02
+    elif fault == "size":
+        folds[1]["n"] = 9
+    elif fault == "range":
+        folds[2]["joint"] = 1.1
+    elif fault == "loss":
+        folds[0]["base"] = -1
+    elif fault == "partial":
+        folds.pop()
+    elif fault == "raw":
+        folds[0]["predictions"] = [0.1] * 10
+    elif fault == "reference":
+        folds[1]["omitted"] = [0.3]
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(obj)

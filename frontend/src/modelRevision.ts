@@ -109,7 +109,7 @@ export function reviseModel(table: Dataset, plan: RegressionPlan, change: ModelC
       adjust: plan.adjust,
       outcome,
       ...event,
-      ...(plan.investigation ? { investigation: true, patterns: plan.patterns } : {}),
+      ...(plan.investigation ? { investigation: true, patterns: plan.patterns, refine: plan.refine } : {}),
     }
   } else {
     if (action === 'remove' && keys.some((k) => !plan.adjust.includes(k)))

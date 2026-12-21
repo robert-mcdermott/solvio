@@ -78,7 +78,7 @@ function patternScript(plan: RegressionPlan) {
 binary <- ${plan.event !== undefined ? 'TRUE' : 'FALSE'}
 targets <- c(${family.join(',')})
 small <- function(y, n) length(y)<n || (binary && min(sum(y),sum(1-y))<5)
-check <- function(z, j) {
+support <- function(z, j) {
   x <- z$primary
   y <- z$outcome
   m <- z[[j+2]]
@@ -102,6 +102,12 @@ check <- function(z, j) {
     stopifnot(lo < hi)
     if (two[2] && !grouped) stopifnot(all(anchors>=lo & anchors<=hi))
   }
+  anchors
+}
+check <- function(z, j) {
+  anchors <- support(z,j)
+  x <- z$primary
+  m <- z[[j+2]]
   at <- function(a) {
     z$extra <- if (j==0) (x-a)^2 else (x-mean(x))*(m-a)
     model <- fit(z)
@@ -137,6 +143,66 @@ eligible <- familyCheck(d)
 cat("After omitting maximum Cook's distance",intToUtf8(10))
 invisible(familyCheck(d[-which.max(cook),,drop=FALSE],eligible))`
 }
+
+// Keep this fixed design and row permutation in sync with modelRefinement.ts.
+const refinementScript = `# Joint fit and internal validation. Every model keeps all main effects.
+active <- targets[targets!=0 | !two[2]]
+jointFit <- function(train, test=NULL) {
+  slopes <- ncol(train)-1+length(active)
+  stopifnot(length(active)>0, nrow(train)>=5*(slopes+1),
+    !binary || min(sum(train$outcome),sum(1-train$outcome))>=5*slopes)
+  for (j in active) support(train,j)
+  means <- colMeans(train)
+  extend <- function(z) {
+    for (j in active) z[[paste0("extra",j)]] <-
+      (z$primary-means[2])*(z[[j+2]]-means[j+2])
+    z
+  }
+  augmented <- extend(train)
+  keys <- paste0("extra",active)
+  checked <- function(z) {
+    model <- fit(z)
+    stopifnot(!anyNA(coef(model)), max(hatvalues(model))<1-1e-10)
+    if (binary) stopifnot(model$converged,!model$boundary,
+      min(fitted(model)*(1-fitted(model)))>=1e-14)
+    model
+  }
+  model <- checked(augmented)
+  if (is.null(test)) {
+    tab <- coef(summary(model))[keys,,drop=FALSE]
+    ci <- if (binary) confint.default(model) else confint(model)
+    return(cbind(tab,ci[keys,,drop=FALSE],adjusted=p.adjust(tab[,4],"holm",n=length(targets))))
+  }
+  held <- extend(test)
+  loss <- function(m) mean((test$outcome-predict(m,newdata=held,type="response"))^2)
+  omitted <- vapply(keys,function(key) loss(checked(augmented[names(augmented)!=key])),numeric(1))
+  c(n=nrow(test),base=loss(checked(train)),joint=loss(model),omitted)
+}
+validate <- function(d) {
+  seed <- 1701
+  order <- seq_len(nrow(d))
+  for (i in length(order):2) {
+    seed <- (seed*16807) %% 2147483647
+    j <- 1 + seed %% i
+    order[c(i,j)] <- order[c(j,i)]
+  }
+  fold <- integer(length(order))
+  fold[order] <- (seq_along(order)-1) %% 5
+  errors <- t(vapply(0:4,function(k) jointFit(d[fold!=k,],d[fold==k,]),numeric(3+length(active))))
+  stopifnot(all(is.finite(errors)))
+  pooled <- colSums(errors[,-1,drop=FALSE]*errors[,1])/nrow(d)
+  if (!binary) pooled <- sqrt(pooled)
+  cat("Per-fold mean squared errors",intToUtf8(10))
+  print(errors)
+  cat("Held-out",if(binary) "Brier" else "RMSE",pooled,intToUtf8(10))
+}
+joint <- tryCatch(jointFit(d),error=function(e) NULL)
+if (is.null(joint)) {
+  print("Joint model withheld")
+} else {
+  print(joint)
+  tryCatch(validate(d),error=function(e) print("Held-out comparison withheld"))
+}`
 
 function comparisonScript(cols: number[], plan: RegressionPlan) {
   const binary = plan.event !== undefined
@@ -183,6 +249,7 @@ function comparisonScript(cols: number[], plan: RegressionPlan) {
           'print(coef(full)[2]+c(-1,1)*qt(.975,df.residual(full))*hc3)',
         ]),
     ...(plan.patterns ? [patternScript(plan)] : []),
+    ...(plan.refine ? [refinementScript] : []),
     '',
   ].join('\n')
 }

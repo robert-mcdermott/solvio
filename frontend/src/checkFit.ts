@@ -37,4 +37,11 @@ export function checkFit(
     const score = sum(residuals.map((r, i) => r * ((x[i] - x[anchor]) / width)))
     if (!(Math.abs(score) <= tolerance)) throw Error(error)
   }
+  // Predict from a checked training row, preserving the training intercept.
+  const reference = binary ? offset : y[anchor] - residuals[anchor]
+  return (row: number[]) => {
+    const eta = reference + sum(slopes.map((b, j) => b * (row[j] - predictors[j][anchor])))
+    if (!Number.isFinite(eta)) throw Error(error)
+    return binary ? 1 / (1 + Math.exp(-eta)) : eta
+  }
 }

@@ -1,6 +1,6 @@
 import { sum } from './descriptive.ts'
 
-// The model has at most seven columns including the intercept and one exploratory term. Solve on a
+// The model has at most eleven columns including the intercept and five planned extensions. Solve on a
 // standardized design and reject weak pivots instead of adding a penalty.
 function inverse(matrix: number[][]) {
   const n = matrix.length
@@ -40,7 +40,7 @@ export function logisticModel(y: number[], predictors: number[][], extended = fa
     k = predictors.length + 1
   if (
     k < 2 ||
-    k > (extended ? 7 : 6) ||
+    k > (extended ? 11 : 6) ||
     n <= k ||
     !y.every((v) => v === 0 || v === 1) ||
     predictors.some((x) => x.length !== n)

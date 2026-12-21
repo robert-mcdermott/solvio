@@ -1,3 +1,4 @@
+import { refineModel, refinementReading, type Refinement } from './modelRefinement.ts'
 import { patternChecks, patternSummary, type PatternCheck } from './patternChecks.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, sum } from './descriptive.ts'
@@ -12,6 +13,7 @@ type Input = ReturnType<typeof regressionInput>
 type Estimate = { estimate: number; lower: number; upper: number }
 export type ModelComparison = {
   checks?: PatternCheck[]
+  refinement?: Refinement
   available: number
   deltaAic: number[]
   candidates: { name: string; exposureR: number; outcomeR: number; omitted: Estimate }[]
@@ -190,6 +192,9 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
   }
   const checks = plan.patterns ? patternChecks(input, plan, index) : undefined
   const extensions = checks ? patternSummary(checks, adjust) : undefined
+  const refinement = plan.refine && checks ? refineModel(input, checks, binary) : undefined
+  const revised =
+    refinement && checks ? refinementReading(refinement, checks, adjust, binary) : undefined
   const figure: RegressionFigure = {
     kind: 'regression',
     outcome: label(outcome),
@@ -199,7 +204,13 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
     ...('events' in model && plan.event !== undefined
       ? { odds: { events: model.events, eventIndex: plan.event } }
       : {}),
-    comparison: { available, deltaAic, candidates, ...(checks ? { checks } : {}) },
+    comparison: {
+      available,
+      deltaAic,
+      candidates,
+      ...(checks ? { checks } : {}),
+      ...(refinement ? { refinement } : {}),
+    },
   }
   const reversed = scale(full.effect.estimate) * scale(base.effect.estimate) < 0
   const shiftText =
@@ -253,7 +264,18 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
         : ' The adjusted interval excludes ' + nullValue + ' under this model.') +
       caution +
       sampleCheck,
-    ...(extensions ? [extensions.headline] : []),
+    ...(revised
+      ? [
+          ...(checks!.some((c) => 'test' in c && c.test.holm <= 0.05)
+            ? []
+            : [extensions!.headline]),
+          revised.headline,
+          ...revised.details,
+          'Internal validation only. External replication remains open.',
+        ]
+      : extensions
+        ? [extensions.headline]
+        : []),
     'Competing explanations',
     coverage,
     explanation,
@@ -273,7 +295,16 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
           binary
             ? 'Conditional estimates and added terms use log odds.'
             : 'Conditional estimates use outcome units.',
-          ...extensions.details,
+          ...(revised
+            ? checks!.map((c) => {
+                const name = c.target ? adjust[c.target - 1].name : 'Quadratic'
+                return (
+                  name +
+                  ' · separate ' +
+                  ('reason' in c ? 'withheld (' + c.reason + ')' : 'Holm p ' + fmt(c.test.holm))
+                )
+              })
+            : extensions.details),
         ]
       : candidates.map(
           (c, i) =>
@@ -310,6 +341,11 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
     'Complete cases, no imputation. Missing per field (blank, NA, N/A or NULL) · ' +
       selected.map((c) => c.name + ' ' + c.missing).join(', ') +
       '.',
+    ...(revised
+      ? [
+          'Jointly fit the planned terms, preserving main effects. Five-fold cross-validation on complete rows with training-only centering. Compare errors with the additive fit and each term omitted. Fold wins describe consistency, without a significance test.',
+        ]
+      : []),
     ...(checks
       ? [
           'Separate extensions of the full model on the same independent rows. ' +
@@ -324,11 +360,35 @@ export function modelInvestigation(table: Dataset, plan: RegressionPlan, input: 
           'Pearson correlations and changes in estimates flag possible explanations. They cannot establish timing, confounding or causality. Consider selection bias, unmeasured factors, mediators and colliders. Assume independent rows and linear predictor terms. These exploratory intervals are unadjusted for multiple comparisons.',
         ]),
   ]
+  // The attachment has a 4,000-character narrative budget. Preserve the
+  // decisions and coding, leaving the complete estimate tables in the figure.
+  const longReport =
+    revised &&
+    notes.join('\n').length + intervals.reduce((n, t) => n + t.label.length + 25, 100) > 4000
+  const compact = longReport
+    ? [
+        ...notes.slice(0, notes.indexOf('Competing explanations') + 1),
+        explanation,
+        'Sensitivity',
+        influence,
+        'Diagnostics',
+        diagnostics,
+        'Maximum VIF ' + fmt(maxVif) + ' · maximum Cook’s D ' + fmt(maxCook) + '.',
+        'Methods',
+        notes[notes.indexOf('Methods') + 1],
+        'Complete cases. Missing counts in model order (outcome first) · ' +
+          selected.map((c) => c.missing).join(', ') +
+          '.',
+        'Separate and joint extensions. Holm correction within each family of ' +
+          checks!.length +
+          ' planned checks. Pointwise 95% intervals. Sensitivity omits the highest Cook’s D row. Five-fold internal comparison with training-only centering. No causal inference.',
+      ]
+    : notes
   const summary = snapshot(
     'Multivariable investigation',
     binary ? 'Primary odds ratio' : 'Primary coefficient',
     intervals.map((t) => ({ label: t.label, value: t.estimate })),
-    notes,
+    compact,
     isSample(table),
   )
   const pairs: [number, number][] =

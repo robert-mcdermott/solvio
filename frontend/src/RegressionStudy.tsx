@@ -88,7 +88,9 @@ export function RegressionStudy({
             revise(
               key === 'outcome'
                 ? {
-                    ...(plan.investigation ? { investigation: true, patterns: plan.patterns } : {}),
+                    ...(plan.investigation
+                      ? { investigation: true, patterns: plan.patterns, refine: plan.refine }
+                      : {}),
                     outcome: value,
                     exposure: plan.exposure,
                     adjust,
@@ -274,7 +276,10 @@ export function RegressionStudy({
                         .join(', ') +
                       '). Two-level fields define subgroups. Continuous fields stay continuous. '}
                   I’ll correct for multiple tests and check sensitivity to the most influential
-                  observation. Confirm these roles match your question.
+                  observation.{' '}
+                  {plan.refine &&
+                    'I’ll also fit the terms together and compare predictions on five held-out folds. '}
+                  Confirm these roles match your question.
                 </p>
               )}
               <button

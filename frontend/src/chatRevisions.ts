@@ -89,6 +89,24 @@ export function exampleRevision(s: Settings) {
 }
 
 // Accept a whole request or none of it. Never silently drop a second instruction.
+function refinementFollowUp(goal: string) {
+  const request = goal
+    .replace(/^(?:now |also )/, '')
+    .replace(/(?:,? (?:and |then )?|[.?!] )(?:update|revise|refine) (?:the |this |my )?report$/, '')
+  return request.split(/,? (?:and|then) |, /).every((part) => {
+    const action = part.replace(/ (?:on|with|using) held[ -]?out (?:data|observations|rows)$/, '')
+    return (
+      /^(?:refine (?:this |the |my )?(?:adjusted )?model|cross[ -]?validate (?:it|this|that|(?:the |this |my )?model)|compare (?:the )?predictive performance)$/.test(
+        action,
+      ) ||
+      /^(?:fit|test|check|investigate) (?:all |these |the )?(?:patterns|terms|effects|findings|interactions) (?:together|jointly)$/.test(
+        action,
+      ) ||
+      /^(?:do|did) (?:these|the) (?:patterns|findings|results) (?:hold up|replicate)$/.test(action)
+    )
+  })
+}
+
 function patternFollowUp(goal: string) {
   const request = goal
     .replace(/^(?:now |also )/, '')
@@ -254,21 +272,23 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
     : q
   if (s.kind === 'regression') {
-    const followUp = patternFollowUp(goal)
+    const followUp = refinementFollowUp(goal)
+      ? { mode: s.plan.patterns ?? 'both', modifier: undefined }
+      : patternFollowUp(goal)
     if (followUp) {
       if (!s.plan.adjust.length)
         return { error: 'Add an adjustment variable before testing effect differences.' }
       const requested = followUp.mode
       const patterns = s.plan.patterns && s.plan.patterns !== requested ? 'both' : requested
       return {
-        settings: { kind: 'regression', plan: { ...s.plan, investigation: true, patterns } },
+        settings: { kind: 'regression', plan: { ...s.plan, investigation: true, patterns, refine: true } },
         patterns: true,
         modifier: followUp.modifier,
         note:
           'Repeat the adjusted analysis on the same rows. ' +
           (patterns !== 'curvature' ? 'Check interactions with each adjustment. ' : '') +
           (patterns !== 'interactions' ? 'Check curvature of the primary predictor. ' : '') +
-          'Include previous checks in the correction.',
+          'Include previous checks in the correction. Test the terms together and compare held-out predictions.',
       }
     }
   }

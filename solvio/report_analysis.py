@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .access import ChartSummary
 from .analysis_records import AnalysisRecord
-from .chat_figures import Figure, Volcano
+from .chat_figures import Figure, HeldOut, JointFit, Volcano
 from .correlation import verified_coefficients
 
 SCHEMA = "solvio.investigation.v2"
@@ -107,6 +107,31 @@ def collect(runs, selected, rounds):
     return results
 
 
+def joint_reading(f):
+    result = f.comparison.refinement
+    if not result:
+        return ""
+    if not isinstance(result, JointFit):
+        return f" Joint model withheld ({result.reason}). Separate signals remain exploratory."
+    if not isinstance(result.validation, HeldOut):
+        return f" Held-out comparison withheld ({result.validation.reason}). Predictive value remains unresolved."
+    folds = result.validation.folds
+
+    def score(field):
+        mse = sum(getattr(row, field) * row.n for row in folds) / f.n
+        return mse if f.odds else mse**0.5
+
+    base, joint = score("base"), score("joint")
+    wins = sum(row.joint < row.base * (1 - 1e-10) for row in folds)
+    metric = "Brier score" if f.odds else "RMSE"
+    verdict = (
+        "Candidate for external validation."
+        if joint < base * (1 - 1e-10) and wins >= 4
+        else "No consistent advantage. Retain the additive reference."
+    )
+    return f" Five-fold held-out {metric} · additive {base:.5g}, joint {joint:.5g}. Lower joint error in {wins}/5 folds. {verdict} Independent replication remains open."
+
+
 def calculations(item):
     """Use retained figure data only. Do not infer observations from rounded summaries."""
     f = item.figure
@@ -139,6 +164,18 @@ def calculations(item):
                     lines.append(
                         f"{name} {t.estimate:.4g} ({t.lower:.4g} to {t.upper:.4g}), p {t.p:.4g}, Holm p {t.holm:.4g}."
                     )
+            if isinstance(f.comparison.refinement, JointFit):
+                for t in f.comparison.refinement.terms:
+                    name = (
+                        "Interaction with " + f.comparison.candidates[t.target - 1].name
+                        if t.target
+                        else "Quadratic term"
+                    )
+                    lines.append(
+                        f"Joint fit · {name} {t.estimate:.4g} ({t.lower:.4g} to {t.upper:.4g}), Holm p {t.holm:.4g}."
+                    )
+            if f.comparison.refinement:
+                lines.append(joint_reading(f).strip())
         return lines
     if f.kind == "scatter":
         pearson, spearman = verified_coefficients(f.pairs, (row.value for row in item.chart.rows))
@@ -316,6 +353,7 @@ def endpoint_reading(item):
                 f"{stable} retained direction and cleared correction after influence deletion. "
                 "These checks cannot establish uniform effects or confirm a subgroup finding."
             )
+            reading += joint_reading(f)
         return reading
     if f.kind != "survival":
         return None

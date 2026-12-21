@@ -37,6 +37,7 @@ function describe(s: Settings) {
       return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
     case 'regression':
       return [
+        s.plan.refine ? 'Joint fit and five-fold cross-validation' : '',
         s.plan.patterns ? (s.plan.patterns === 'both' ? 'Interactions and curvature' : s.plan.patterns) : '',
         s.plan.investigation ? 'Multivariable investigation' : '',
         s.plan.event === undefined ? 'Linear regression' : 'Binary logistic regression',

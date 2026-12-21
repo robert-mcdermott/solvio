@@ -993,7 +993,35 @@ class TestedCheck(Data):
     deletion: PatternTest | None = None
 
 
+Loss = Annotated[Number, Field(ge=0)]
+
+
+class ValidationFold(Data):
+    n: Count
+    base: Loss
+    joint: Loss
+    omitted: list[Loss] = Field(min_length=1, max_length=5)
+
+
+class HeldOut(Data):
+    folds: list[ValidationFold] = Field(min_length=5, max_length=5)
+
+
+class JointTerm(PatternTest):
+    target: Annotated[int, Field(strict=True, ge=0, le=4)]
+
+
+class UnavailableFit(Data):
+    reason: Literal["support", "unstable"]
+
+
+class JointFit(Data):
+    terms: list[JointTerm] = Field(min_length=1, max_length=5)
+    validation: HeldOut | UnavailableFit
+
+
 class ModelComparison(Data):
+    refinement: JointFit | UnavailableFit | None = None
     checks: list[WithheldCheck | TestedCheck] | None = Field(
         default=None, min_length=1, max_length=5
     )
@@ -1016,6 +1044,8 @@ class ModelComparison(Data):
 
     def validate_checks(self, n, events):
         if not self.pattern_mode():
+            if self.refinement:
+                raise ValueError("Missing planned checks.")
             return
         tested = [c for c in self.checks if isinstance(c, TestedCheck)]
         for c in tested:
@@ -1042,7 +1072,38 @@ class ModelComparison(Data):
                 b.estimate - a.estimate, change, rel_tol=1e-6, abs_tol=1e-7
             ):
                 raise ValueError("Inconsistent conditional effects.")
-        for tests in ([c.test for c in tested], [c.deletion for c in tested if c.deletion]):
+        families = [[c.test for c in tested], [c.deletion for c in tested if c.deletion]]
+        if isinstance(self.refinement, JointFit):
+            joint = self.refinement
+            expected = [
+                c.target
+                for c in self.checks
+                if not (isinstance(c, WithheldCheck) and c.reason == "binary" and c.target == 0)
+            ]
+            slopes = 1 + len(self.candidates) + len(expected)
+            minimum = max(30, 5 * (slopes + 1))
+            if (
+                [t.target for t in joint.terms] != expected
+                or n < minimum
+                or any(
+                    isinstance(c, WithheldCheck) and c.reason not in ("unstable", "binary")
+                    for c in self.checks
+                )
+                or (events is not None and min(events, n - events) < 5 * slopes)
+            ):
+                raise ValueError("Invalid joint model.")
+            families.append(joint.terms)
+            if isinstance(joint.validation, HeldOut):
+                for i, fold in enumerate(joint.validation.folds):
+                    if (
+                        fold.n != (n + 4 - i) // 5
+                        or n - fold.n < minimum
+                        or len(fold.omitted) != len(expected)
+                        or (len(expected) == 1 and fold.omitted[0] != fold.base)
+                        or (events is not None and max(fold.base, fold.joint, *fold.omitted) > 1)
+                    ):
+                        raise ValueError("Invalid held-out errors or fold sizes.")
+        for tests in families:
             adjusted = 0
             for i, t in enumerate(sorted(tests, key=lambda t: t.p)):
                 adjusted = min(1, max(adjusted, t.p * (len(self.checks) - i)))

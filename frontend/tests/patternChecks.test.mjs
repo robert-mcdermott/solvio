@@ -39,6 +39,7 @@ const plan = {
   adjust: ['c3', 'c4'],
   investigation: true,
   patterns: 'both',
+  refine: true,
 }
 const analyze = (d, p = plan) => runRegression(d, p).figure.comparison.checks
 
@@ -75,7 +76,7 @@ test('a named modifier and a separate adjustment enter the reviewed family, with
 })
 test('separate extensions retain the adjusted model and account for the full family', () => {
   const fit = runRegression(data, plan)
-  const base = runRegression(data, { ...plan, patterns: undefined })
+  const base = runRegression(data, { ...plan, patterns: undefined, refine: undefined })
   assert.deepEqual(fit.figure.intervals, base.figure.intervals)
   const [curve, site, age] = fit.figure.comparison.checks
   assert.ok(Math.abs(curve.test.estimate - 1) < 0.05)
@@ -150,7 +151,7 @@ test('allow four adjustment terms and compare log-odds after reversing the event
 })
 
 test('conversational questions resolve named modifiers only against the verified adjustment set', async () => {
-  const settings = { kind: 'regression', plan: { ...plan, patterns: undefined } }
+  const settings = { kind: 'regression', plan: { ...plan, patterns: undefined, refine: undefined } }
   const { snapshot, figure, report } = runRegression(data, settings.plan)
   const run = await makeRecord({ settings, report, input: data.sha256 })
   const follow = (q) =>
@@ -160,4 +161,92 @@ test('conversational questions resolve named modifiers only against the verified
   const b = await follow('Could that relationship be nonlinear?')
   assert.equal(b.snapshot.run.settings.plan.patterns, 'curvature')
   await assert.rejects(follow('Does it differ by stage?'), /adjustment from the saved model/)
+})
+
+test('joint model separates a proxy interaction from curvature and a real modifier', () => {
+  const d = table((i, x, g, e) => [x * x + 2 * x * g + 3 * g + e, x, g, 40 + x + (i % 7)])
+  const { figure, snapshot } = runRegression(d, plan)
+  const { checks, refinement } = figure.comparison
+  assert.ok(checks[2].test.holm < 0.05)
+  assert.ok(refinement.terms[2].holm > 0.05)
+  assert.match(snapshot.text, /Interaction with age · Separate signal lost support/)
+  assert.ok(refinement.terms[0].holm < 0.05 && refinement.terms[1].holm < 0.05)
+  assert.match(snapshot.text, /candidate for external validation/)
+  assert.equal(refinement.validation.folds.length, 5)
+  assert.ok(refinement.validation.folds.every((f) => f.joint < f.base && f.joint < f.omitted[0]))
+})
+
+test('a training fold that loses subgroup support blocks the entire validation', () => {
+  const d = table((i, x, g, e) => [x * x + g + e, x, +(i < 10), i % 11])
+  const { figure, snapshot } = runRegression(d, plan)
+  assert.deepEqual(figure.comparison.refinement.validation, { reason: 'support' })
+  assert.match(snapshot.text, /Held-out comparison withheld/)
+  assert.doesNotMatch(snapshot.text, /candidate for external validation/)
+})
+
+test('refine legacy checked fits after fingerprint verification and preserve the requested family', async () => {
+  const legacy = { ...plan, patterns: 'interactions' }
+  delete legacy.refine
+  const settings = { kind: 'regression', plan: legacy }
+  const { snapshot, report, figure } = runRegression(data, legacy)
+  assert.equal(figure.comparison.refinement, undefined)
+  const run = await makeRecord({ settings, report, input: data.sha256 })
+  for (const q of [
+    'Refine the model and update the report.',
+    'Do these findings hold up on held-out data?',
+    'Test these patterns together.',
+  ]) {
+    const proposal = proposeRevision(q, settings)
+    assert.equal(proposal.settings.plan.patterns, 'interactions')
+    assert.equal(proposal.settings.plan.refine, true)
+  }
+  const result = await previewRevision(
+    data,
+    { ...snapshot, figure, run },
+    proposeRevision('Cross-validate the model', settings),
+  )
+  const saved = result.snapshot
+  await reproduce(data, saved)
+  const validation = saved.figure.comparison.refinement.validation
+  assert.deepEqual(Object.keys(validation.folds[0]).sort(), ['base', 'joint', 'n', 'omitted'])
+  validation.folds[0].omitted[1] += 1
+  await assert.rejects(reproduce(data, saved))
+})
+
+test('specific validation requests cannot silently become five shuffled folds', () => {
+  for (const q of [
+    '10-fold cross-validation',
+    'leave-one-out testing',
+    'external validation',
+    'blocked folds',
+  ]) {
+    assert.match(unsupportedRegression(q, 'both'), /unavailable/)
+  }
+  assert.equal(
+    unsupportedRegression('Compare predictive performance with five-fold cross-validation', 'both'),
+    '',
+  )
+  assert.equal(
+    proposeRevision('Test these patterns together and publish the report', {
+      kind: 'regression',
+      plan,
+    }),
+    undefined,
+  )
+})
+
+test('long headers preserve all joint estimates within the saved narrative limit', () => {
+  const names = Array.from({ length: 6 }, (_, i) => 'a'.repeat(59) + i)
+  const rows = Array.from({ length: 180 }, (_, i) =>
+    [+(i % 7 < 3), i % 19, i % 2, i % 13, i % 11, i % 17].join(','),
+  )
+  const d = parseTable([names.join(','), ...rows].join('\n'), ',')
+  const { figure, snapshot } = runRegression(d, {
+    ...plan,
+    adjust: ['c3', 'c4', 'c5', 'c6'],
+    event: 1,
+  })
+  assert.equal(figure.comparison.refinement.terms.length, 5)
+  assert.ok(snapshot.text.length <= 4000)
+  assert.match(snapshot.text, /Held-out Brier score/)
 })

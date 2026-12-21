@@ -92,10 +92,10 @@ These are computational comparisons. They cannot validate causal roles, independ
 
 ## Checking interactions and curvature
 
-`test_pattern_investigation` runs two Chromium journeys with public R tables. It checks the added coefficients, conditional estimates, raw and Holm-adjusted p-values and the deletion refits against independent models using uncentered products. It also downloads the conditional effects SVG and HTML report, executes the exported R script and verifies replay after reload.
+`test_pattern_investigation` runs two Chromium journeys with public R tables. It checks the added coefficients, conditional estimates, raw and Holm-adjusted p-values and the deletion refits against independent models using uncentered products. It compares joint estimates and Holm-adjusted p-values against uncentered R fits, downloads the conditional effects SVG and HTML report, executes the exported R script and verifies replay after reload. The script must reproduce the pooled held-out errors for the additive, joint and three reduced models. The sparse subgroup test checks that inadequate support leaves the primary fit available and withholds the joint comparison.
 
 - With `MASS::birthwt`, ask whether weight predicts low adjusting for age and smoking, including interactions, nonlinear effects and subgroup differences. This tests a mobile layout and binary outcome on 189 observations.
-- With `datasets::airquality`, regress Ozone on Temp adjusting for Wind and summer (June through August), save the fit, then ask chat to check interactions and nonlinear effects and update the report. This checks a revised linear analysis on 116 complete rows. Daily observations can be serially correlated. This exercise tests arithmetic and workflow only.
+- With `datasets::airquality`, regress Ozone on Temp adjusting for Wind and summer (June through August), save the fit, then ask chat to test the patterns together and compare predictive performance on held-out observations. This checks a revised linear analysis on 116 complete rows. Daily observations can be serially correlated. This exercise tests arithmetic and workflow only.
 
 ## Repeat the regression checks
 

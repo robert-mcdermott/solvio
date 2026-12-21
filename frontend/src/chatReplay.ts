@@ -302,6 +302,7 @@ export function changes(before: Settings, after: Settings) {
     method: 'Method',
     adjust: 'Adjustment variables',
     patterns: 'Exploratory checks',
+    refine: 'Joint validation',
     exposure: 'Primary predictor',
     correction: 'Correction',
   }

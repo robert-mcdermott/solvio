@@ -4760,7 +4760,9 @@ def test_pattern_investigation(chat, tmp_path, binary):
     if not binary:
         page.get_by_role("button", name="Save chart and settings").click()
         page.get_by_role("button", name="Reproduce analysis").wait_for()
-        box.fill("Check for interactions and nonlinear effects and update the report.")
+        box.fill(
+            "Test these patterns together and compare predictive performance on held-out observations."
+        )
         box.press("Enter")
         page.get_by_text("Original result verified", exact=False).wait_for()
     page.get_by_label("Inspect check").first.select_option("2")
@@ -4839,6 +4841,45 @@ def test_pattern_investigation(chat, tmp_path, binary):
     )
     adjusted = [float(line.split("Holm ")[1]) for line in out.splitlines() if "Holm " in line]
     assert adjusted == pytest.approx(numbers[24:27] + numbers[51:54], rel=1e-5)
+    assert "Which patterns hold up together?" in html
+    assert "Fold 5" in html and html.count("<svg") >= 3
+    assert attachment["run"]["settings"]["plan"]["refine"] is True
+    joint = f["comparison"]["refinement"]
+    assert [term["target"] for term in joint["terms"]] == [0, 1, 2]
+    folds = joint["validation"]["folds"]
+    assert len(folds) == 5 and sum(fold["n"] for fold in folds) == f["n"]
+    # Use uncentered products and independent fits in R for the joint coefficient tests.
+    reference = r(
+        (
+            "fit=function(z) glm(y~.,family=binomial(),data=z,control=glm.control(epsilon=1e-14));"
+            if binary
+            else "fit=function(z) lm(y~.,data=z);"
+        )
+        + """
+        d[[4]]=as.numeric(d[[4]]!=d[[4]][1])
+        names(d)=c("y","x","a","g")
+        z=na.omit(d)
+        t=coef(summary(fit(transform(z,xx=x*x,xa=x*a,xg=x*g))))[5:7,]
+        cat(t[,1],p.adjust(t[,4],"holm"))
+    """
+    )
+    observed = [t[k] for k in ("estimate", "holm") for t in joint["terms"]]
+    assert observed == pytest.approx(list(map(float, reference.split())), rel=1e-5, abs=1e-10)
+    errors = [
+        float(v)
+        for line in out.splitlines()
+        if line.startswith("Held-out ")
+        for v in line.split()[2:]
+    ]
+
+    def pooled(values):
+        mse = sum(v * fold["n"] for v, fold in zip(values, folds, strict=True)) / f["n"]
+        return mse if binary else mse**0.5
+
+    expected = [pooled([fold[k] for fold in folds]) for k in ("base", "joint")]
+    expected.extend(pooled([fold["omitted"][i] for fold in folds]) for i in range(3))
+    assert errors == pytest.approx(expected, rel=1e-6)
+    assert ("Held-out Brier score" if binary else "Held-out RMSE") in html
     page.get_by_role("button", name="Reproduce analysis").last.click()
     page.get_by_label("Original table").set_input_files(data)
     page.get_by_role("button", name="Recalculate in browser").click()

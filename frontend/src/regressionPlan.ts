@@ -10,6 +10,7 @@ export type RegressionPlan = {
   adjust: string[]
   event?: 0 | 1
   investigation?: true
+  refine?: true
   patterns?: 'interactions' | 'curvature' | 'both'
 }
 export const maxAdjust = 4
@@ -68,16 +69,30 @@ export function patternGoal(q: string): RegressionPlan['patterns'] {
   const curve = /\b(?:curvature|quadratic|non[ -]?linear(?:ity|ities)?|curved)\b/i.test(q)
   if (interaction) return curve ? 'both' : 'interactions'
   if (curve) return 'curvature'
+  if (
+    /\b(?:refine (?:the |my |this )?(?:adjusted )?model|cross[ -]?validat\w*|held[ -]?out|jointly test|test (?:the |these )?patterns together)\b/i.test(
+      q,
+    ) &&
+    /\b(?:adjust\w*|regress\w*|model|covariates?|confound\w*)\b/i.test(q)
+  )
+    return 'both'
 }
 
 export function unsupportedRegression(q: string, patterns?: RegressionPlan['patterns']) {
   if (patterns) {
+    if (
+      /\b(?:external validation|independent (?:validation|test) (?:data|set|cohort)|leave[ -]one[ -]out|time[ -]series|temporal|blocked|stratified|nested|repeated|(?:one|two|three|four|six|seven|eight|nine|ten|(?:[0-46-9]|\d{2,}))[ -]?fold)\b/i.test(
+        q,
+      )
+    )
+      return 'This comparison uses five shuffled folds of independent rows from one table. The requested validation design is unavailable.'
     if (
       /\b(?:three[ -]way|3[ -]way|higher[ -]order|cut[ -]?offs?|thresholds?|splits?|deciles?|tertiles?|quartile groups?|cubic|categorize|dichotomi\w*)\b/i.test(
         q,
       )
     )
       return 'Use a two-way interaction with the primary predictor or a quadratic check. Solvio does not search for cutoffs or divide continuous measurements into groups.'
+    q = q.replace(/\bpredictive (?:performance|accuracy)\b/gi, '')
     q = q.replace(/\b(?:interactions?|quadratic|nonlinear)\b/gi, '')
   }
   if (
@@ -210,6 +225,7 @@ export function regressionInput(
   cols = profile(table, 'common'),
 ) {
   const keys = [plan.outcome, plan.exposure, ...plan.adjust]
+  if (plan.refine && !plan.patterns) throw Error('Choose the patterns to validate.')
   if (plan.patterns && !plan.investigation)
     throw Error('Exploratory checks require the reviewed investigation design.')
   if (plan.investigation && !plan.adjust.length)
@@ -404,7 +420,7 @@ export function investigationDraft(question: string, cols: Columns) {
   return {
     ...plan,
     investigation: true as const,
-    ...(patterns ? { patterns } : {}),
+    ...(patterns ? { patterns, refine: true as const } : {}),
     adjust: propose ? candidates.map((c) => id(c.index)) : plan.adjust,
   }
 }

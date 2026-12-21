@@ -173,6 +173,7 @@ class Table(Settings):
 
 
 class RegressionPlan(Settings):
+    refine: Literal[True] | None = None
     patterns: Literal["both", "curvature", "interactions"] | None = None
     investigation: Literal[True] | None = None
     outcome: ColumnId
@@ -182,6 +183,8 @@ class RegressionPlan(Settings):
 
     @model_validator(mode="after")
     def check_columns(self):
+        if self.refine and not self.patterns:
+            raise ValueError("Joint validation requires planned checks.")
         if self.patterns and not self.investigation:
             raise ValueError("Pattern checks require an investigation.")
         if not self.adjust and (self.investigation or self.event is None):

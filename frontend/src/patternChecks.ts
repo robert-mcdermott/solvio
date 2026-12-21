@@ -6,7 +6,7 @@ import { chiTail } from './survivalInference.ts'
 import type { regressionInput, RegressionPlan } from './regressionPlan.ts'
 
 type Effect = { estimate: number; lower: number; upper: number }
-type Test = Effect & { p: number; holm: number }
+export type Test = Effect & { p: number; holm: number }
 type Point = Effect & { at: number; count?: number; level?: string }
 type Input = ReturnType<typeof regressionInput>
 export const withheld = {
@@ -29,7 +29,7 @@ export function targets(mode: NonNullable<RegressionPlan['patterns']>, count: nu
 }
 
 // Holm step down. Withheld hypotheses retain their slot in the planned family.
-function correct(tests: (Test | undefined)[]) {
+export function correct(tests: (Test | undefined)[]) {
   const sorted = tests.filter((t): t is Test => !!t).sort((a, b) => a.p - b.p)
   let previous = 0
   sorted.forEach((test, i) => {
@@ -54,7 +54,7 @@ function sparse(y: number[], binary: boolean, min: number) {
 
 // Check design support before examining the added coefficient. For a categorical
 // modifier, require support in both groups, including each binary exposure cell.
-function guard(
+export function guard(
   values: number[][],
   target: number,
   input: Input,
@@ -101,6 +101,20 @@ function guard(
   }
 }
 
+function effect(term: Effect, binary: boolean): Effect {
+  const values = [term.estimate, term.lower, term.upper].map((v) => (binary ? Math.log(v) : v))
+  if (!values.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e100))
+    throw Error('Unstable scale')
+  return { estimate: values[0], lower: values[1], upper: values[2] }
+}
+
+export function coefficientTest(term: Effect & { se: number; p?: number }): Test {
+  const added = effect(term, term.p === undefined)
+  const p = term.p ?? chiTail((added.estimate / term.se) ** 2, 1)
+  if (!Number.isFinite(p) || p < 0 || p > 1) throw Error('Unstable probability')
+  return { ...added, p, holm: 1 }
+}
+
 // Keep all main effects. Recenter the added term to recover the primary slope
 // and its full covariance-based interval at each anchor via the same model.
 function evaluate(input: Input, values: number[][], target: number, binary: boolean): PatternCheck {
@@ -117,24 +131,15 @@ function evaluate(input: Input, values: number[][], target: number, binary: bool
     const design = [...main, term]
     const model = binary ? logisticModel(y, design, true) : linearModel(y, design)
     checkFit(y, design, model.terms, model)
-    const effect = (i: number): Effect => {
-      const { estimate, lower, upper } = model.terms[i]
-      const values = [estimate, lower, upper].map((v) => (binary ? Math.log(v) : v))
-      if (!values.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e100))
-        throw Error('Unstable scale')
-      return { estimate: values[0], lower: values[1], upper: values[2] }
-    }
-    const last = model.terms[main.length]
-    const added = effect(main.length)
-    const p = 'p' in last ? last.p : chiTail((added.estimate / last.se) ** 2, 1)
-    if (!Number.isFinite(p) || p < 0 || p > 1) throw Error('Unstable probability')
+    const point = effect(model.terms[0], binary)
+    const test = coefficientTest(model.terms[main.length])
     return {
       point: {
-        ...effect(0),
+        ...point,
         at,
         ...(labels ? { level: labels[at], count: m.filter((v) => v === at).length } : {}),
       },
-      test: { ...added, p, holm: 1 },
+      test,
     }
   }
   try {
