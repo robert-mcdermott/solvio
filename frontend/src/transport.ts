@@ -144,13 +144,14 @@ export function investigateTransport(
   second: Scored,
   refinement?: Refinement,
   strategies = false,
+  predictive = false,
 ) {
   if (!test.sha256 || test.sha256 === training.sha256 || test.sha256 === calibration.sha256)
     throw Error('Choose an untouched third cohort, separate from both earlier files.')
   const binary = !!input.selected[0].levels
   const reference = trainingReference(input, binary, refinement)
   const correction = chooseCorrection(second.main, second.values[0], binary)
-  const evaluate = strategies ? lockStrategies(input, second, refinement) : undefined
+  const evaluate = strategies ? lockStrategies(input, second, refinement, predictive) : undefined
   const idsChecked = checkOverlap(calibration, test)
   const third = scoreCohort(training, test, input, refinement, 'Test')
   checkCopies(second.values, third.values, idsChecked)

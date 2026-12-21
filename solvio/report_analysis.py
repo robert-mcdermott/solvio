@@ -153,6 +153,12 @@ def external_reading(f):
                 )
                 + "."
             )
+    if r := s.ridge:
+        text += (
+            f" Ridge (λ {r.penalty:g} selected on calibration) scored {r.score:.5g} on complete test rows. "
+            f"MSE reduction vs original {r.gain:.5g} (approximate paired 95% interval "
+            f"{r.gain - r.margin:.5g} to {r.gain + r.margin:.5g})."
+        )
     text += f" Additional test rows with known outcomes and missing predictors · {s.missing.n}."
     if m := s.missing.scores:
         text += (
@@ -161,6 +167,14 @@ def external_reading(f):
             f"MSE reduction for median vs mean {m.gain:.5g} (approximate paired 95% interval "
             f"{m.gain - m.margin:.5g} to {m.gain + m.margin:.5g})."
         )
+        if mi := m.multiple:
+            text += (
+                f" Multiple imputation averaged {mi.draws} additive predictions per row and scored {mi.score:.5g}. "
+                f"MSE reduction vs mean filling {mi.gain:.5g} (approximate paired 95% interval "
+                f"{mi.gain - mi.margin:.5g} to {mi.gain + mi.margin:.5g}, conditional on these draws)."
+            )
+        elif s.ridge:
+            text += " Multiple imputation withheld for insufficient matching training donors."
     if p := s.population:
         c, t = p.calibration, p.test
         w = c.high.n / f.external.n

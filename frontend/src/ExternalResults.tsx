@@ -1,4 +1,5 @@
-import { modelLabels, mixEffect, type Strategies } from './generalization'
+import { penalties } from './predictionChecks'
+import { modelLabels, mixEffect, predictionNotes, type Strategies } from './generalization'
 import { siteChange, deterioration } from './siteCorrection'
 import { siteFlag, type SiteComparison } from './siteValidation'
 import { patternName } from './patternChecks'
@@ -17,6 +18,8 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
   ]
   if (v.omitted.length) rows.push(['Joint model', v.score])
   if (t) rows.push(['Recalibrated', t.score])
+  if (t?.strategies?.alternative) rows.push(['Alternative', t.strategies.alternative.score])
+  if (t?.strategies?.ridge) rows.push(['Ridge', t.strategies.ridge.score])
   const label = t ? 'Third cohort' : 'External'
   const cv = t?.correction.comparison
   const max = Math.max(...rows.map((r) => r[1])) || 1
@@ -405,6 +408,7 @@ function StrategyResults({
   const c = figure.external!
   const predictor = c.shifts[s.predictor]
   const mix = p && mixEffect(p)
+  const [ridgeNote, multipleNote] = predictionNotes(s, t.score, !!figure.odds)
   return (
     <>
       <h4>Did a different model generalize better?</h4>
@@ -485,6 +489,32 @@ function StrategyResults({
           </ul>
         </>
       )}
+      {s.ridge && (
+        <>
+          <h4>Did shrinkage help?</h4>
+          <p>
+            {ridgeNote}
+          </p>
+          <p>
+            Ridge {figure.odds ? 'logistic' : 'linear'} regression used all additive predictors
+            standardized on training rows. The intercept was unpenalized.
+          </p>
+          <details>
+            <summary>Compare ridge penalties</summary>
+            <p>
+              Lower calibration {metric} determines the penalty. Only the chosen penalty is tested.
+            </p>
+            <ul>
+              {s.ridge.calibration.map((score, i) => (
+                <li key={i}>
+                  λ {penalties[i]} · {fmt(score)}{' '}
+                  {s.ridge!.penalty === penalties[i] ? '(selected)' : ''}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
       <h4>Who was excluded?</h4>
       <p>
         Of {t.total} test rows, {t.n} were complete, {m.n} lacked predictors with a known outcome
@@ -505,6 +535,21 @@ function StrategyResults({
           <p>Separate scores need 20 rows and, for binary outcomes, five of each outcome.</p>
         )
       )}
+      {s.ridge &&
+        m.scores &&
+        (m.scores.multiple ? (
+          <p>
+            {multipleNote} The additive fit stayed fixed. Missing values were sampled together from complete training rows
+            matching observed binary levels and sides of training medians. Each draw used Bayesian
+            bootstrap weights. The interval reflects test sampling conditional on the fit and draws.
+            This check cannot establish unbiased coefficients.
+          </p>
+        ) : (
+          <p>
+            Multiple imputation was withheld because a matching group contained fewer than five
+            complete training rows.
+          </p>
+        ))}
       {p && mix && (
         <>
           <h4>How much changed with population mix?</h4>

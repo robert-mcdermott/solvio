@@ -309,6 +309,7 @@ export function changes(before: Settings, after: Settings) {
     refine: 'Joint validation',
     external: 'Second cohort',
     transport: 'Third cohort',
+    predictive:'Ridge and multiple imputation',
     strategies: 'Compare alternative models and missing predictor strategies',
     exposure: 'Primary predictor',
     correction: 'Correction',

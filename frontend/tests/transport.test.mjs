@@ -33,7 +33,13 @@ function cohort(key, slope, offset, n = 120) {
 const a = cohort('a', 1, 0)
 const b = cohort('b', 2, 12)
 const c = cohort('c', 2, 12)
-const settings = { ...plan, strategies: true, external: b.sha256, transport: c.sha256 }
+const settings = {
+  ...plan,
+  predictive: true,
+  strategies: true,
+  external: b.sha256,
+  transport: c.sha256,
+}
 const run = (third = c, second = b) => runRegression(a, settings, second, third)
 test('third-cohort outcomes cannot influence the frozen correction or predictions', () => {
   const good = run(),
@@ -157,7 +163,8 @@ test('future observations can overturn the calibration result but never choose t
     first.candidates.reduce((a, b) => (a.score < b.score ? a : b)).model,
   )
   assert.equal(
-    runRegression(a, { ...settings, strategies: undefined }, b, c).figure.transport.strategies,
+    runRegression(a, { ...settings, predictive: undefined, strategies: undefined }, b, c).figure
+      .transport.strategies,
     undefined,
   )
   assert.doesNotMatch(JSON.stringify(good.figure), /challenger|alternativeLoss|private.csv/)
@@ -211,4 +218,73 @@ test('the population mix and within-group components reconstruct the original MS
     r[1] = '6'
   })
   assert.equal(run(third).figure.transport.strategies.population, undefined)
+})
+
+import { ridge, imputePredictions } from '../src/predictionChecks.ts'
+import { strategyGoal, unsupportedRegression } from '../src/regressionPlan.ts'
+
+test('ridge slopes shrink on the training scale without penalizing the intercept', () => {
+  const x = [1, 1, 5, 5],
+    y = [3, 3, 11, 11]
+  const fit = ridge([y, x], false, 1)
+  assert.deepEqual(fit([[1, 3, 5]]), [5, 7, 9])
+  assert.deepEqual(fit([[5]]), [9])
+  const predict = ridge([[0, 0, 1, 1], x], true, 0.1)
+  const [a, b] = predict([[1, 5]])
+  assert.ok(a > 0 && b < 1 && Math.abs(a + b - 1) < 1e-10)
+  assert.ok(Math.abs(1 - b - 0.1 * Math.log(b / (1 - b))) < 1e-9)
+})
+
+test('imputation jointly draws matching training values and withholds the entire sparse comparison', () => {
+  const x = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
+  const v = x.map((_, i) => i)
+  const train = [x, v, v.map((i) => 2 * i)]
+  const check = () =>
+    imputePredictions(
+      train,
+      [0.5, 4, 8],
+      [
+        [1, null, null],
+        [0, null, null],
+      ],
+      ([col, a, b]) => {
+        assert.deepEqual(col, [1, 0])
+        assert.ok(a[0] >= 5 && a[1] < 5)
+        assert.deepEqual(
+          b,
+          a.map((v) => 2 * v),
+        )
+        return a
+      },
+    )
+  const pooled = check()
+  assert.deepEqual(pooled, check())
+  assert.equal(
+    imputePredictions(
+      train.map((c) => c.slice(1)),
+      [0.5, 4, 8],
+      [
+        [1, null, null],
+        [0, null, null],
+      ],
+      () => assert.fail(),
+    ),
+    undefined,
+  )
+})
+
+test('ridge and multiple imputation requests are separate from explanations and unsupported methods', () => {
+  for (const q of [
+    'Test ridge regression on my dataset',
+    'Compare multiple imputation on independent data',
+  ]) {
+    assert.equal(strategyGoal(q), true)
+    assert.equal(unsupportedRegression(q, 'both', true), '')
+  }
+  assert.equal(strategyGoal('Explain how to use ridge regression'), false)
+  assert.equal(strategyGoal('Compare ridge and lasso'), false)
+  assert.ok(unsupportedRegression('Compare multiple imputation by chained equations', 'both', true))
+  const legacy = runRegression(a, { ...settings, predictive: undefined }, b, c)
+  assert.equal(legacy.figure.transport.strategies.ridge, undefined)
+  assert.doesNotMatch(legacy.snapshot.text, /Ridge|Multiple imputation/)
 })

@@ -509,3 +509,111 @@ def test_reject_inconsistent_strategies(change):
     item["figure"]["transport"]["strategies"].update(change)
     with pytest.raises(ValidationError):
         Attachment.model_validate(item)
+
+
+def predictive_result():
+    item = strategy_result()
+    item["run"]["settings"]["plan"]["predictive"] = True
+    transport = item["figure"]["transport"]
+    transport["test"]["total"] = 40
+    transport["strategies"].update(
+        ridge=dict(
+            penalty=0.1,
+            calibration=[0.2, 0.18, 0.16, 0.17, 0.18],
+            score=0.19,
+            gain=0.01,
+            margin=0.02,
+        ),
+        missing=dict(
+            n=20,
+            scores=dict(
+                mean=0.22,
+                median=0.2,
+                constant=0.17,
+                gain=0.02,
+                margin=0.01,
+                multiple=dict(draws=20, score=0.23, gain=-0.01, margin=0.03),
+            ),
+        ),
+    )
+    return item
+
+
+@pytest.mark.parametrize("fault", ["grid", "wrong", "score", "extra", "gain", "draws", "plan"])
+def test_reject_invalid_prediction_checks(fault):
+    obj = predictive_result()
+    s = obj["figure"]["transport"]["strategies"]
+    if fault == "grid":
+        s["ridge"]["calibration"].pop()
+    elif fault == "wrong":
+        s["ridge"]["penalty"] = 0.01
+    elif fault == "score":
+        s["ridge"]["calibration"][0] = 1.1
+    elif fault == "extra":
+        s["ridge"]["predictions"] = [0.1, 0.2]
+    elif fault == "gain":
+        s["missing"]["scores"]["multiple"]["gain"] = 0.1
+    elif fault == "draws":
+        s["missing"]["scores"]["multiple"]["draws"] = 1
+    else:
+        del obj["run"]["settings"]["plan"]["predictive"]
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(obj)
+
+
+def test_prediction_check_only_renders_verified_comparisons():
+    import json
+
+    from solvio import prediction_review
+    from solvio.report_analysis import external_reading
+
+    f = Attachment.model_validate(predictive_result()).figure
+    assert "Multiple imputation averaged 20" in external_reading(f)
+    assert "Ridge" in external_reading(f)
+    claims = dict(
+        recalibration="uncertain",
+        alternative="higher",
+        ridge="uncertain",
+        median="lower",
+        multiple="uncertain",
+    )
+    raw = json.dumps(dict(first="ridge", claims=claims, comment="private invented conclusion"))
+    text = prediction_review.publish(f, raw)
+    assert text.startswith("**Ridge (λ 0.1)** showed no clear error difference")
+    assert "private invented" not in text and "directions checked" in text
+    assert "none scored lower" in text
+    assert "Multiple imputation (20 draws) vs mean fill" in text
+    assert "inconsistent" in prediction_review.publish(f, "truncated")
+
+
+def test_agent_never_streams_an_unchecked_comparison(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from solvio import agent, prediction_review
+
+    turn = SimpleNamespace(
+        plan={}, mode="chat", sources=[], attachment=None, answer="", question="Did ridge help?"
+    )
+    prior = SimpleNamespace(attachment=predictive_result())
+
+    async def draft(turn, route, system, payload):
+        assert "test" not in payload and len(payload["comparisons"]) == 5
+        return '{"claims":{"ridge":"lower"},"first":"ridge","summary":"invented result"}'
+
+    monkeypatch.setattr(agent, "cohort_call", draft)
+
+    async def stream():
+        return [x.answer async for x in agent.synthesize(turn, [prior], None)]
+
+    progress, answer = asyncio.run(stream())
+    assert progress == ""
+    assert "inconsistent" in answer and "invented result" not in answer
+    assert (
+        "Ridge (λ 0.1) vs original | 20 | 0.19 vs 0.2 | 0.01 (-0.01 to 0.03) | uncertain" in answer
+    )
+    turn.question = "What is ridge regression?"
+    assert prediction_review.requested(turn, [prior]) is None
+    turn.question = "Interpret the results"
+    turn.attachment = {"text": "unrelated file"}
+    assert prediction_review.requested(turn, [prior]) is None

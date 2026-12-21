@@ -5274,6 +5274,21 @@ def test_site_chat(chat, tmp_path, binary):
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
 
 
+def check_prediction_replay(replay, strategies):
+    def compare(prefix, expected):
+        line = next(row for row in replay.splitlines() if row.startswith(prefix))
+        assert list(map(float, line[len(prefix) :].split())) == pytest.approx(expected, abs=1e-7)
+
+    r = strategies["ridge"]
+    compare("Ridge calibration", r["calibration"])
+    compare("Ridge test", [r["penalty"], r["score"], r["gain"], r["margin"]])
+    if m := strategies["missing"].get("scores"):
+        if mi := m.get("multiple"):
+            compare("Multiple imputation", [mi["score"], mi["gain"], mi["margin"]])
+        else:
+            assert "Donor support insufficient" in replay
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.skipif(
     not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R survival"
@@ -5391,6 +5406,7 @@ def test_institution_chat(chat, tmp_path, dataset):
         text=True,
     )
     strategies = t["strategies"]
+    check_prediction_replay(replay, strategies)
     assert "Did a different model generalize better?" in report
 
     def compare_line(prefix, expected):
@@ -5450,7 +5466,7 @@ def test_institution_chat(chat, tmp_path, dataset):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_temporal_generalization_chat(chat, tmp_path):
+def test_temporal_generalization_chat(chat, tmp_path, monkeypatch):
     """Previously unseen time split with natural predictor missingness and a separate R fit."""
     import shutil
     import subprocess
@@ -5469,7 +5485,7 @@ def test_temporal_generalization_chat(chat, tmp_path):
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
-        "Regress kappa on creatinine in my dataset adjusting for age and sex. Compare alternative models and missing-data strategies on an independent cohort."
+        "Regress kappa on creatinine in my dataset adjusting for age and sex. Compare ridge regression and multiple imputation on an independent cohort."
     )
     box.press("Enter")
     page.get_by_label("Planned analysis table").set_input_files(tmp_path / "train.csv")
@@ -5536,9 +5552,36 @@ def test_temporal_generalization_chat(chat, tmp_path):
         cwd=tmp_path,
         text=True,
     )
+    assert "Ridge" in (tmp_path / "chart.svg").read_text()
+    check_prediction_replay(replay, t["strategies"])
     for prefix, values in [
         ("Test alternative " + a["model"], [a["score"], a["gain"], a["margin"]]),
         ("Missing predictors", [m["median"], m["mean"], m["constant"], m["gain"], m["margin"]]),
     ]:
         line = next(row for row in replay.splitlines() if row.startswith(prefix))
         assert list(map(float, line[len(prefix) :].split())) == pytest.approx(values, abs=1e-7)
+
+    # Ask in the same chat after reload. A confidently incorrect draft must stay private.
+    async def wrong_direction(*args, **kwargs):
+        yield '{"first":"ridge","claims":{"ridge":"lower"},"comment":"Invented assertion"}'
+
+    def allow_review(route):
+        data = route.request.post_data_json
+        posts.append(data)
+        if data["mode"] == "chat":
+            return route.continue_()
+        return route.abort()
+
+    monkeypatch.setattr("solvio.agent.generate", wrong_direction)
+    page.route("**/api/chat", allow_review)
+    box.fill("Did ridge regression help on the test cohort?")
+    box.press("Enter")
+    page.get_by_text("Conclusions calculated from saved scores", exact=False).first.wait_for()
+    assert "Invented assertion" not in page.locator("body").inner_text()
+    assert "Ridge (λ 0.1) vs original" in page.locator("body").inner_text()
+    assert posts[-1].get("analysisRef") and not posts[-1].get("attachment")
+    box.fill("What about multiple imputation?")
+    box.press("Enter")
+    page.get_by_text("Conclusions calculated from saved scores", exact=False).nth(1).wait_for()
+    assert posts[-1]["analysisRef"] == posts[-2]["analysisRef"]
+    assert "showed no clear error difference from mean fill" in page.locator("body").inner_text()

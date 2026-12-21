@@ -160,8 +160,8 @@ export function useValidationTable(
           )}
           {!expected && transport && (
             <p>
-              Compare alternative models on calibration rows. Test the selected model, recalibration
-              and missing predictor strategies on separate data.
+              Choose an alternative model and ridge penalty on calibration rows. Check those
+              predictions, recalibration and multiple imputation on separate test data.
             </p>
           )}
           {second.fields}
@@ -198,9 +198,9 @@ export function useValidationTable(
     fields: (
       <>
         <p>
-          Train on the original file. Choose an alternative model and a correction on the second.
-          Test both on the third file and check predictors with missing values. All three tables
-          stay in your browser. Match headers, units and category labels.
+          Train on the original file. Choose an alternative model, ridge penalty and correction on
+          the second. Test on the third file and check multiple imputation for missing predictors.
+          All three tables stay in your browser. Match headers, units and category labels.
         </p>
         {second.fields}
         {second.ready && third.fields}

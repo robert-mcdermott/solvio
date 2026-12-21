@@ -2,7 +2,7 @@ import { sum } from './descriptive.ts'
 
 // The model has at most eleven columns including the intercept and five planned extensions. Solve on a
 // standardized design and reject weak pivots instead of adding a penalty.
-function inverse(matrix: number[][]) {
+export function inverse(matrix: number[][]) {
   const n = matrix.length
   const l = matrix.map((row) => row.slice())
   for (let j = 0; j < n; j++) {

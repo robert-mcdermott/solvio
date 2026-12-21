@@ -12,6 +12,7 @@ export type RegressionPlan = {
   investigation?: true
   transport?: string
   strategies?: true
+  predictive?: true
   external?: string
   site?: string
   refine?: true
@@ -91,29 +92,40 @@ export function siteGoal(q: string) {
     /\b(?:multi[ -]?(?:site|cent(?:er|re))|(?:across|by|between|different|multiple|several|each|per|other|new|separate)\s+(?:(?:multiple|different|several|independent|other|new|study|validation|research|the|all|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+)*(?:sites?|hospitals?|centers?|centres?|institutions?|populations|clinics?|regions?))\b/i.test(
       q,
     ) &&
-    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy|re[ -]?calibrat\w*|corrective strategies|alternative models?|model specifications?|missing[ -]data strategies|deteriorat\w*)\b/i.test(
+    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy|re[ -]?calibrat\w*|corrective strategies|multiple imputation|ridge|regulari[sz]ed|alternative models?|model specifications?|missing[ -]data strategies|deteriorat\w*)\b/i.test(
       q,
     )
   )
 }
 
+const predictionMethod =
+  /\b(?:multiple imputation|ridge(?: (?:linear |logistic )?regression)?|regulari[sz]ed (?:linear |logistic )?regression)\b/i
+
 export function strategyGoal(q: string) {
   return (
-    !/^\s*(?:explain|define|why|did|what (?:is|was|does|did)|how (?:to|did|much|well))\b/i.test(
+    !/^\s*(?:explain|define|why|did|what (?:is|was|does|did)|how (?:to|did|much|well|does|do|can))\b/i.test(
       q,
     ) &&
     !/\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed|survival|cox|bootstrap|paired|clustered|repeated)\b/i.test(
       q,
     ) &&
     !/\b(?:two|both) (?:cohorts?|tables?|datasets?|files?)\b/i.test(q) &&
-    !/\b(?:multiple|iterative|stochastic|knn|regression) imputation\b/i.test(q) &&
-    /\b(?:alternative (?:model\w*|specifications?)|model specifications?|missing[ -](?:data|predictors?|values?) (?:strateg\w*|methods?|approaches?)|imputation strategies)\b/i.test(
+    !/\b(?:lasso|elastic net|mice|chained equations|(?:iterative|stochastic|knn|regression) imputation)\b/i.test(
       q,
     ) &&
-    /\b(?:third|three|3rd|3 cohorts|untouched|fresh|calibration|independent|new sites|across (?:hospitals|sites|institutions)|population differences|generaliz\w*|generalis\w*|alternative models?.{0,70}missing[ -]data)\b/i.test(
-      q,
-    ) &&
-    /\b(?:investigat\w*|compar\w*|test\w*|evaluat\w*|assess\w*|check\w*|try|explore)\b/i.test(q)
+    ((predictionMethod.test(q) &&
+      /\b(?:fit|use|run|add|apply|investigat\w*|compar\w*|test\w*|evaluat\w*|assess\w*|check\w*|try|explore)\b/i.test(
+        q,
+      )) ||
+      (/\b(?:alternative (?:model\w*|specifications?)|model specifications?|missing[ -](?:data|predictors?|values?) (?:strateg\w*|methods?|approaches?)|imputation strategies)\b/i.test(
+        q,
+      ) &&
+        /\b(?:third|three|3rd|3 cohorts|untouched|fresh|calibration|independent|new sites|across (?:hospitals|sites|institutions)|population differences|generaliz\w*|generalis\w*|alternative models?.{0,70}missing[ -]data)\b/i.test(
+          q,
+        ) &&
+        /\b(?:investigat\w*|compar\w*|test\w*|evaluat\w*|assess\w*|check\w*|try|explore)\b/i.test(
+          q,
+        )))
   )
 }
 
@@ -137,7 +149,29 @@ export function transportGoal(q: string) {
   )
 }
 
+export function predictionFollowup(q: string) {
+  const text = q.trim()
+  if (
+    /\b(?:another|rerun|retrain|refit|upload|search|papers?|pubmed|literature|code|plot|don't|never|do not|without|new (?:data|table|file|cohort)|LLM|language model|AI model)\b/i.test(
+      text,
+    )
+  )
+    return false
+  return (
+    /^(?:which changes helped.*|what (?:does this|do these) mean|interpret (?:these|the|my) results|what (?:helped|improved)|which (?:model|method|one) (?:worked|was|performed) (?:best|better))[?.! ]*$/i.test(
+      text,
+    ) ||
+    (/\b(?:ridge|imputation|recalibrat\w*|mean fill\w*|test (?:cohort|rows|error)|alternative model|Brier|RMSE|population mix)\b/i.test(
+      text,
+    ) &&
+      /\b(?:did .{0,50}(?:help|work|reduce|beat|improve|perform)|which (?:model|method|changes?|one)|interpret|what (?:about|helped|improved)|how (?:well )?did .{0,45}(?:perform|do|compare)|was .{0,45}(?:better|worse)|lower error)\b/i.test(
+        text,
+      ))
+  )
+}
+
 export function validationGoal(q: string) {
+  if (predictionFollowup(q)) return false
   if (siteGoal(q) || transportGoal(q)) return true
   if (
     /^\s*(?:explain|define|what is|how to)\b/i.test(q) ||
@@ -166,9 +200,11 @@ export function unsupportedRegression(
   if (
     external &&
     transportGoal(q) &&
-    !/\b(?:multiple|iterative|knn|regression|mice|stochastic) imputation\b/i.test(q)
+    !/\b(?:chained equations|(?:iterative|knn|regression|mice|stochastic) imputation)\b/i.test(q)
   )
-    q = q.replace(/\bimputation strategies\b/gi, '')
+    q = q
+      .replace(/\bimputation strategies\b/gi, '')
+      .replace(new RegExp(predictionMethod.source, 'gi'), '')
   if (external)
     q = q.replace(
       /\b(?:external validation|independent (?:validation|test) (?:data|set|cohort)|predictive (?:performance|accuracy))\b/gi,
@@ -191,7 +227,7 @@ export function unsupportedRegression(
     q = q.replace(/\b(?:interactions?|quadratic|nonlinear)\b/gi, '')
   }
   if (
-    /[<>=]|\b(?:conditional logistic|case[ -]crossover|multinomial|ordinal|firth|penalized|relative risk|risk ratio|poisson|negative binomial|mixed|random effects?|repeated|longitudinal|paired|cluster\w*|weighted|matched|spline\w*|interactions?|interacting|quadratic|nonlinear|mediat\w*|imput\w*|stratif\w*|only|where|among|over \d|under \d|below|above|filter\w*|subset|excluding|exclude|transform\w*|log\d*|bootstrap|lasso|ridge|predictive|causal)\b/i.test(
+    /[<>=]|\b(?:conditional logistic|case[ -]crossover|multinomial|ordinal|firth|penalized|relative risk|risk ratio|poisson|negative binomial|mixed|random effects?|repeated|longitudinal|paired|cluster\w*|weighted|matched|spline\w*|interactions?|interacting|quadratic|nonlinear|mediat\w*|imput\w*|stratif\w*|only|where|among|over \d|under \d|below|above|filter\w*|subset|excluding|exclude|transform\w*|log\d*|bootstrap|lasso|ridge|regulari[sz]ed|elastic net|mice|predictive|causal)\b/i.test(
       q,
     )
   )
@@ -399,7 +435,7 @@ export function multivariableGoal(question: string, attached = false) {
   const data = /\b(?:csv|tsv|spreadsheet|table|data|dataset|file|cohort)\b/.test(q)
   if (
     (siteGoal(q) || transportGoal(q)) &&
-    (attached || data || /\b(?:models?|regress\w*|cohorts|datasets)\b/.test(q))
+    (attached || data || /\b(?:models?|regress\w*|cohorts|datasets|ridge|imputation)\b/.test(q))
   )
     return true
   const comparison =

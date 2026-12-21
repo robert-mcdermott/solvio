@@ -1,3 +1,4 @@
+import { predictionFollowup } from './regressionPlan'
 import { FastaPreview } from './FastaPreview'
 import { fastaFile, fastaSummary, fastaTypes } from './fasta'
 import type { PaperRequest } from './projectLinks'
@@ -409,7 +410,21 @@ function App() {
   const [skipDataset, setSkipDataset] = useState('')
   const allowInvestigation = !!(pubmed && ws.searchPolicy && planReady && !file)
   const automatic = mode === 'research' && !sources.length
-  const discussionOnly = mode === 'chat' || noLookup(text)
+  const latest = turns.at(-1)
+  // Keep consecutive questions scoped to one saved comparison, even after a reload.
+  const linkedResult = latest?.plan.analysisRef
+    ? turns.find(t => t.id === latest.plan.analysisRef)
+    : latest
+  const comparison = linkedResult?.attachment?.figure
+  const predictionResult =
+    (automatic || mode === 'chat') && !file && !memory && !selection &&
+    !info.active && skipDataset !== text &&
+    latest?.status === 'complete' && linkedResult?.status === 'complete' && linkedResult.plan.savedAnalysis &&
+    (linkedResult.project_origin ?? undefined) === project?.id &&
+    (latest.project_origin ?? undefined) === project?.id &&
+    comparison?.kind === 'regression' && comparison.transport?.strategies &&
+    predictionFollowup(text) ? linkedResult : undefined
+  const discussionOnly = mode === 'chat' || noLookup(text) || !!predictionResult
   const canPlan = planReady && !file && target && ws.searchPolicy && (ws.name || ws.guests)
   const hint =
     canPlan && !info.active && skipDataset !== text && automatic && !discussionOnly
@@ -454,6 +469,7 @@ function App() {
       : undefined)
   const activeInvestigation = autoQuestion ? 'auto' : investigation
   const pilot =
+    !predictionResult &&
     !autoQuestion &&
     !memory &&
     !!ws.scatterPilot &&
@@ -652,7 +668,7 @@ function App() {
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
   const proposal =
-    wantsReport || bypass === revisionKey
+    wantsReport || predictionResult || bypass === revisionKey
       ? undefined
       : savedRun
         ? proposeRevision(text, savedRun.settings)
@@ -749,7 +765,15 @@ function App() {
     !scatter &&
     !publicationScreen
   const suggestion =
-    offerTool && needsMethod
+    predictionResult
+      ? {
+          label: 'Check the latest model comparison · Send aggregate scores to the model',
+          table: false,
+          search: false,
+          action: 'View result',
+          open: () => jumpToResult(predictionResult.id),
+        }
+      : offerTool && needsMethod
       ? {
           label: askForTable ? 'Start with your table' : 'Plan an analysis',
           table: true,
@@ -1901,7 +1925,7 @@ function App() {
     return postTurn(question, submissionMode, requestedTools, !!batch, {
       ...context,
       noSearch: mode === 'chat' && fast && !file && !memory && !info.active ? true : undefined,
-      analysisRef: hasResult ? resultId : undefined,
+      analysisRef: hasResult ? resultId : fast ? predictionResult?.id : undefined,
       analysisFocus: file?.selection?.index,
       attachment: hasResult ? undefined : file,
       reviewer: selectedReviewer && {

@@ -81,7 +81,7 @@ export function RegressionStudy({
             external: validation.table?.sha256 ?? undefined,
             ...(sites ? { site: validation.site } : {}),
             ...(transport
-              ? { strategies: true as const, transport: validation.test?.sha256 ?? undefined }
+              ? { predictive:true as const,strategies: true as const, transport: validation.test?.sha256 ?? undefined }
               : {}),
           }
         : plan

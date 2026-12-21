@@ -223,6 +223,20 @@ SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 
 
 **Interpretation spot check.** In a separate live test, Haiku 5.5 received the public aggregate summary. Its first answer incorrectly grouped the two filling methods together in the opening. After the summary explicitly separated the additional rows and the constant reference, a repeat identified the mean versus median advantage and the lower constant error. It still described an uncertain interaction comparison too definitively in the opening and exceeded the requested length. Use the paired intervals and comparison tables when checking the interpretation. This single prompt does not measure model accuracy.
 
+## Ridge and imputation checks
+
+The same three browser journeys above compare all five calibration scores, the selected penalty, held-out scores, paired MSE reductions and interval widths with the exported R script. R uses matrix equations for linear ridge and BFGS for logistic ridge. The browser uses Newton updates. Both reproduce the same weighted donor draws in input order.
+
+| Test set | Selected λ | Original → ridge | Separate rows | Mean fill → multiple imputation | Constant on separate rows |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Heart · Brier | 0.1 | 0.15706 → 0.16845 | 54 | 0.21719 → 0.21869 | 0.26393 |
+| Lung · RMSE | 0.001 | 11.33282 → 11.33214 | 0 | — | — |
+| Later samples · RMSE | 0.1 | 0.91434 → 0.91254 | 448 | 0.62774 → 0.63874 | 0.61329 |
+
+Ridge increased error on the heart split (paired reduction −0.01139, approximate 95% interval −0.01929 to −0.00349). The other two ridge intervals included zero. Neither multiple imputation comparison showed a clear improvement over mean filling. The constant baseline scored better than all three filling methods on the later samples. These are software checks on previously examined splits.
+
+In two aggregate-only Haiku 5.5 follow-ups on the later samples and the heart split, all five error comparisons per prompt agreed with the independent check of saved scores and interval widths. The automated tests also supply an invented benefit and check that the draft stays out of chat. These checks assess the direction of the comparison conditional on the supplied results. They provide no estimate of broader model accuracy.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.

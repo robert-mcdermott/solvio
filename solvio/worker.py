@@ -468,6 +468,25 @@ def active_jobs(jobs):
 @sync_to_async
 def previous_turns(turn):
     with job_scope(turn):
+        # Question attachments intentionally omit plotting data. Resolve just the
+        # authorized saved regression for local verification, outside model history.
+        if turn.mode == "chat" and (ref := turn.plan.get("analysisRef")):
+            saved_analysis = (
+                Turn.objects.filter(
+                    pk=ref,
+                    thread_id=turn.thread_id,
+                    project_origin=turn.project_origin,
+                    status="complete",
+                    plan__savedAnalysis=True,
+                )
+                .values_list("attachment", flat=True)
+                .first()
+            )
+            figure = (saved_analysis or {}).get("figure") or {}
+            if figure.get("kind") == "regression" and (figure.get("transport") or {}).get(
+                "strategies"
+            ):
+                turn._prediction_figure = figure
         if (
             turn.plan.get("brief")
             or turn.plan.get("fresh")

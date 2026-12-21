@@ -29,6 +29,7 @@ from . import (
     pathway_articles,
     pathway_followup,
     pathway_review,
+    prediction_review,
     project_papers,
     pubmed_inventory,
     ratio_comparison,
@@ -1552,6 +1553,21 @@ async def synthesize(turn, history, route):
         )
         yield turn
         await draft_scatter(turn, route)
+        return
+    if figure := prediction_review.requested(turn, history):
+        turn.stage = "Checking statistical interpretations against test scores"
+        yield turn
+        try:
+            raw = await cohort_call(
+                turn,
+                route,
+                prediction_review.PROMPT,
+                prediction_review.payload(turn.question, figure),
+            )
+        except (ProviderError, TimeoutError):
+            raw = ""
+        turn.answer = prediction_review.publish(figure, raw, turn.question)
+        yield turn
         return
     turn.stage = "Reviewing sources" if turn.sources else "Preparing an answer"
     if "screeningReview" in turn.plan:

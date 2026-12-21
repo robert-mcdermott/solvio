@@ -540,6 +540,7 @@ chooseCorrection <- function(x,y) {
 co <- chooseCorrection(link(predicted),z$outcome)
 cat("Frozen correction",co,intToUtf8(10))
 ${strategies?freezeAlternatives(strategies):''}
+${strategies?.ridge?freezePredictive:''}
 test <- readCohort(commandArgs(trailingOnly=TRUE)[3]${sites?',TRUE':''})
 original <- if(length(omitted)>0) predictFrom(train,extend(test)) else predictFrom(d,test)
 updated <- corrected(co,link(original))
@@ -560,6 +561,7 @@ if(min(sum(outside),sum(!outside))>=10)
   print(rbind(original=c(score(before[!outside]),score(before[outside])),
               corrected=c(score(after[!outside]),score(after[outside]))))
 ${strategies?testAlternatives:''}
+${strategies?.ridge?testPredictive:''}
 ${sites?`z <- test
 predicted <- original
 loss <- before
@@ -673,5 +675,81 @@ const alternativeSiteScript = `
 if(!is.null(choice)) for(i in eligible){
   k <- siteMap$used==keys[i]
   cat("Site alternative",i,score(errorsAlt[k]),sd(before[k]-errorsAlt[k])/sqrt(sum(k)),intToUtf8(10))
+}
+`
+
+const freezePredictive = `
+# Fit standardized ridge models using only complete training observations.
+trainX <- as.matrix(d[-1])
+centers <- colMeans(trainX)
+scales <- sqrt(colMeans(scale(trainX,centers,FALSE)^2))
+designMatrix <- function(x) cbind(1,scale(as.matrix(x[-1]),centers,scales))
+X <- designMatrix(d)
+ridgeFit <- function(lambda) {
+  penalty <- diag(c(0,rep(nrow(X)*lambda,ncol(X)-1)))
+  y <- d$outcome
+  if(!binary) return(solve(crossprod(X)+penalty,crossprod(X,y)))
+  objective <- function(b) {
+    eta <- drop(X%*%b)
+    sum(pmax(eta,0)-y*eta+log1p(exp(-abs(eta))))+sum(b*(penalty%*%b))/2
+  }
+  gradient <- function(b) drop(crossprod(X,plogis(X%*%b)-y)+penalty%*%b)
+  fit <- optim(rep(0,ncol(X)),objective,gradient,method="BFGS",
+               control=list(maxit=500,reltol=1e-14))
+  stopifnot(fit$convergence==0,max(abs(gradient(fit$par)))/nrow(X)<1e-6)
+  fit$par
+}
+ridgeLoss <- function(x,b) {
+  eta <- drop(designMatrix(x)%*%b)
+  (x$outcome-(if(binary) plogis(eta) else eta))^2
+}
+grid <- c(.001,.01,.1,1,10)
+fits <- lapply(grid,ridgeFit)
+ridgeScores <- vapply(fits,function(b) score(ridgeLoss(z,b)),numeric(1))
+selected <- 1
+for(i in seq_along(grid)) if(ridgeScores[i]<ridgeScores[selected]*(1-1e-10)) selected <- i
+cat("Ridge calibration",ridgeScores,intToUtf8(10))
+`
+
+const testPredictive = `
+ridgeErrors <- ridgeLoss(test,fits[[selected]])
+cat("Ridge test",grid[selected],score(ridgeErrors),pairedGain(before-ridgeErrors),intToUtf8(10))
+# Multiple imputation for prediction only, averaging responses from the fixed additive fit.
+if(supported(extra$outcome)) {
+  x <- as.matrix(extra[-1])
+  cutoffs <- ifelse(twoLevel[-1],0.5,apply(trainX,2,median))
+  strataKey <- apply(sweep(x,2,cutoffs,">"),1,function(v) paste(ifelse(is.na(v),"*",as.integer(v)),collapse=""))
+  strataIndex <- match(strataKey,unique(strataKey))
+  pools <- lapply(which(!duplicated(strataKey)),function(i) {
+    ok <- rep(TRUE,nrow(trainX))
+    for(j in which(!is.na(x[i,]))) ok <- ok & ((x[i,j]>cutoffs[j])==(trainX[,j]>cutoffs[j]))
+    which(ok)
+  })
+  if(min(lengths(pools))>=5) {
+    state <- 1701
+    pooled <- numeric(nrow(x))
+    for(draw in 1:20) {
+      u <- numeric(nrow(trainX)+nrow(x))
+      for(i in seq_along(u)) {
+        state <- (state*16807)%%2147483647
+        u[i] <- state/2147483647
+      }
+      weights <- -log(head(u,nrow(trainX)))
+      sums <- lapply(pools,function(pool) cumsum(weights[pool]))
+      completed <- x
+      for(i in seq_len(nrow(x))) {
+        k <- strataIndex[i]
+        cdf <- sums[[k]]
+        donor <- pools[[k]][which(cdf>=u[nrow(trainX)+i]*tail(cdf,1))[1]]
+        missing <- is.na(x[i,])
+        completed[i,missing] <- trainX[donor,missing]
+      }
+      a <- extra
+      a[-1] <- as.data.frame(completed)
+      pooled <- pooled+predictFrom(d,a)/20
+    }
+    miErrors <- (extra$outcome-pooled)^2
+    cat("Multiple imputation",score(miErrors),pairedGain(avg-miErrors),intToUtf8(10))
+  } else cat("Donor support insufficient",intToUtf8(10))
 }
 `

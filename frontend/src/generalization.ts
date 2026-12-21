@@ -1,3 +1,4 @@
+import { selectRidge, imputePredictions, imputations } from './predictionChecks.ts'
 import { guard } from './patternChecks.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, sum } from './descriptive.ts'
@@ -34,7 +35,12 @@ function paired(before: number[], after: number[]) {
 export type Strategies = ReturnType<ReturnType<typeof lockStrategies>>['summary']
 // Freeze the entire candidate list, contrast, grouping rule and imputation values
 // before seeing any values from the independent test file.
-export function lockStrategies(input: Input, cal: Scored, refinement?: Refinement) {
+export function lockStrategies(
+  input: Input,
+  cal: Scored,
+  refinement?: Refinement,
+  predictive = false,
+) {
   const binary = !!input.selected[0].levels
   const [trainY, ...trainX] = input.values
   const metric = (errors: number[]) => (binary ? mean(errors) : Math.sqrt(mean(errors)))
@@ -95,6 +101,7 @@ export function lockStrategies(input: Input, cal: Scored, refinement?: Refinemen
       ? [Number(mean(v) > 0.5), Number(mean(v) > 0.5)]
       : [median(v), mean(v)],
   )
+  const regularized = predictive ? selectRidge(input.values, cal.values, binary) : undefined
   const additive = fitPrediction(input.values, [], binary)
   const extra = (data: Dataset) => {
     // scoreCohort has already validated all numeric values and category levels.
@@ -121,11 +128,25 @@ export function lockStrategies(input: Input, cal: Scored, refinement?: Refinemen
           ),
         ),
       )
+    const pooled = predictive
+      ? imputePredictions(
+          trainX,
+          trainX.map((v, i) => (input.selected[i + 1].levels ? 0.5 : median(v))),
+          rows.map((row) =>
+            trainX.map((_, j) =>
+              isMissing(row[indices[j + 1]], 'common') ? null : value(row, j + 1),
+            ),
+          ),
+          additive.predictions,
+        )
+      : undefined
+    const mi = pooled && loss(y, pooled)
     const med = errors(0),
       avg = errors(1)
     return {
       n: y.length,
       scores: {
+        ...(mi ? { multiple: { draws: imputations, score: metric(mi), ...paired(avg, mi) } } : {}),
         median: metric(med),
         mean: metric(avg),
         constant: metric(loss(y, Array(y.length).fill(cal.summary.trainMean))),
@@ -136,8 +157,19 @@ export function lockStrategies(input: Input, cal: Scored, refinement?: Refinemen
   return (data: Dataset, test: Scored) => {
     const y = test.values[0]
     const challenger = chosen && loss(y, chosen.predict(test.values.slice(1)))
+    const ridgeLoss = regularized && loss(y, regularized.predict(test.values.slice(1)))
     const destination = strata(test)
     const result = {
+      ...(regularized && ridgeLoss
+        ? {
+            ridge: {
+              penalty: regularized.lambda,
+              calibration: regularized.scores,
+              score: metric(ridgeLoss),
+              ...paired(loss(y, test.main), ridgeLoss),
+            },
+          }
+        : {}),
       candidates: candidates.map(({ model, score }) => ({ model, score })),
       unavailable,
       ...(chosen && challenger
@@ -257,5 +289,50 @@ export function strategyNotes(s: Strategies, v: Scored['summary'], binary: boole
         fmt(mix.within) +
         '. Descriptive only.'
       : 'Limited overlap or sparse groups for ' + name + '. Population decomposition withheld.',
+  ]
+}
+
+export function predictionNotes(s: Strategies, original: number, binary: boolean) {
+  const r = s.ridge
+  if (!r) return []
+  const metric = binary ? 'Brier' : 'RMSE'
+  const summary = (score: number, base: number, gain: number, margin: number) =>
+    metric +
+    ' ' +
+    fmt(score) +
+    ' vs ' +
+    fmt(base) +
+    '. MSE reduction ' +
+    fmt(gain) +
+    ' (approx. paired 95% interval ' +
+    fmt(gain - margin) +
+    ' to ' +
+    fmt(gain + margin) +
+    '). ' +
+    (margin > 0 && Math.abs(gain) > margin
+      ? gain > 0
+        ? 'Lower error.'
+        : 'Higher error.'
+      : 'Difference uncertain.')
+  const m = s.missing.scores,
+    mi = m?.multiple
+  return [
+    'Ridge vs original on complete test rows · λ ' +
+      r.penalty +
+      ' selected on calibration. ' +
+      summary(r.score, original, r.gain, r.margin),
+    ...(m
+      ? [
+          mi
+            ? 'Multiple imputation vs mean filling on ' +
+              s.missing.n +
+              ' separate test rows · ' +
+              mi.draws +
+              ' draws. ' +
+              summary(mi.score, m.mean, mi.gain, mi.margin) +
+              (mi.score >= m.constant ? ' No gain over the constant baseline.' : '')
+            : 'Multiple imputation withheld. At least one row had fewer than five matching training donors.',
+        ]
+      : ['Multiple imputation needs enough test rows with known outcomes and missing predictors.']),
   ]
 }

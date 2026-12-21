@@ -1,4 +1,4 @@
-import { strategyNotes } from './generalization.ts'
+import { strategyNotes, predictionNotes } from './generalization.ts'
 import { checkTestSites, correctionNotes } from './siteCorrection.ts'
 import { investigateSites, siteNotes, type SiteComparison } from './siteValidation.ts'
 import { investigateTransport, transportNotes, type Transport } from './transport.ts'
@@ -44,6 +44,8 @@ export function runRegression(
     (!plan.transport || !plan.external || !test || test.sha256 !== plan.transport)
   )
     throw Error('Choose the unchanged third cohort. Its fingerprint must match the saved run.')
+  if (plan.predictive && !plan.strategies)
+    throw Error('Prediction checks need a three-cohort comparison.')
   if (plan.strategies && !plan.transport) throw Error('An independent test cohort is required.')
   if (plan.site && !plan.external)
     throw Error('Site comparisons require a separate validation table and a frozen model.')
@@ -63,7 +65,16 @@ export function runRegression(
   const external = second.summary
   if (test && plan.site) checkTestSites(table, validation, test, plan.site)
   const trial = test
-    ? investigateTransport(table, validation, test, input, second, refinement, plan.strategies)
+    ? investigateTransport(
+        table,
+        validation,
+        test,
+        input,
+        second,
+        refinement,
+        plan.strategies,
+        plan.predictive,
+      )
     : undefined
   const transport = trial?.summary
   const sites = plan.site
@@ -114,6 +125,11 @@ export function runRegression(
     const split = notes.indexOf('Competing explanations')
     notes.splice(split, 0, additions[0], additions[1])
     notes.splice(split + 3, 0, additions[2])
+    notes.splice(
+      split + 2,
+      0,
+      ...predictionNotes(transport.strategies, transport.test.score, !!figure.odds),
+    )
     notes.push(
       'Training coefficients below describe the original fit only. Test comparisons use separate observations.',
     )

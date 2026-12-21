@@ -443,7 +443,7 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     if (proposal.transport && !transport) throw Error('Choose the third cohort.')
     s = {
       ...s,
-      plan: { ...s.plan, external: validation.sha256, ...(proposal.sites ? {site}:{}), ...(transport ? { transport, strategies:true } : {}) },
+      plan: { ...s.plan, external: validation.sha256, ...(proposal.sites ? {site}:{}), ...(transport ? { transport, strategies:true,predictive:true } : {}) },
     }
   }
   const updated = recalculate(table, s, true, fit, validation, test)

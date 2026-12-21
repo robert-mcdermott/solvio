@@ -1238,7 +1238,26 @@ class AlternativeScore(CalibrationCandidate):
     margin: Loss
 
 
+RIDGE_GRID = (0.001, 0.01, 0.1, 1, 10)
+
+
+class PredictionScore(Data):
+    score: Loss
+    gain: Number
+    margin: Loss
+
+
+class RidgeScore(PredictionScore):
+    penalty: Loss
+    calibration: list[Loss] = Field(min_length=5, max_length=5)
+
+
+class MultipleScore(PredictionScore):
+    draws: Literal[20]
+
+
 class FillScores(Data):
+    multiple: MultipleScore | None = None
     median: Loss
     mean: Loss
     constant: Loss
@@ -1268,6 +1287,7 @@ class PopulationSplit(Data):
 
 
 class Strategies(Data):
+    ridge: RidgeScore | None = None
     predictor: Count
     candidates: list[CalibrationCandidate] = Field(max_length=4)
     unavailable: list[Specification] = Field(max_length=4)
@@ -1321,6 +1341,17 @@ class Strategies(Data):
             difference(t.score, alt.score, alt.gain)
             if alt.model == "additive" and not isclose(alt.score, t.additive, abs_tol=1e-12):
                 raise ValueError("Inconsistent test score.")
+        if ridge := self.ridge:
+            best = 0
+            for i, score in enumerate(ridge.calibration):
+                mse(score)
+                if score < ridge.calibration[best] * (1 - 1e-10):
+                    best = i
+            if ridge.penalty != RIDGE_GRID[best]:
+                raise ValueError("Ridge penalty differs from calibration selection.")
+            difference(t.score, ridge.score, ridge.gain)
+            if f.odds and ridge.margin > 1.96 / sqrt(t.n - 1):
+                raise ValueError("Invalid ridge uncertainty.")
         m = self.missing
         if (
             m.n > t.total - t.n
@@ -1331,6 +1362,10 @@ class Strategies(Data):
         if z := m.scores:
             mse(z.constant)
             difference(z.mean, z.median, z.gain)
+            if mi := z.multiple:
+                if not self.ridge or (f.odds and mi.margin > 1.96 / sqrt(m.n - 1)):
+                    raise ValueError("Inconsistent multiple imputation.")
+                difference(z.mean, mi.score, mi.gain)
         if p := self.population:
             for group, cohort in [(p.calibration, c), (p.test, t)]:
                 lo, hi = group.low, group.high
