@@ -1,3 +1,4 @@
+import { ExplorePlot } from './ExplorePlot'
 import { RegressionPlot } from './RegressionPlot'
 import { PathwayPlot } from './PathwayPlot'
 import { CoveragePlot } from './CoveragePlot'
@@ -55,6 +56,7 @@ function Estimates({ axis, rows }: { axis: string; rows: Row[] }) {
 
 export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; synthetic: boolean }) {
   switch (f.kind) {
+    case 'exploration': return <ExplorePlot figure={f} />
     case 'regression':
       return <RegressionPlot figure={f} />
     case 'coverage':

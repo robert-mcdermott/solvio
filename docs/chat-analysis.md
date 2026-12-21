@@ -38,6 +38,9 @@ Describe the result you need in chat. For a public CSV or TSV, you can attach th
 | --- | --- |
 | “Using this table, summarize cholesterol, compare cholesterol by arm, then plot cholesterol versus age.” | Review all three steps together. Run them in the browser and inspect the group summaries and scatter plot. The automatic match requires every step and column to resolve. |
 | “Estimate the median cholesterol with a 95% bootstrap confidence interval.” | Review a generated Python script and run it in the browser with Pyodide. |
+| “Profile my dataset for missing values and outliers.” | [Review coverage and distributions](#explore-a-new-table) across eligible fields. |
+| “Explore CRP by arm in my CSV.” | Compare means and uncertainty across independent groups. |
+| “Is the relationship between CRP and age nonlinear? Show diagnostic plots.” | Compare predictions from a line and a quadratic and examine the residuals. |
 | “Regress log(Ozone) on Temp, adjusting for Wind and Solar.R.” | [Review a generated Python regression](#check-a-regression-in-a-container) and compare its coefficient intervals with an independent browser fit. |
 | “Estimate the median cholesterol with a 95% bootstrap CI in the background.” | Solvio checks the installed [container runner](bootstrap-pilot.md). You can also specify “in Podman” or “in Docker” to require that engine. |
 | “Estimate the mean cholesterol with a 95% bootstrap CI and include a histogram.” | The additional plot requires the [Seaborn image](analysis-environments.md). If the runner is unavailable, you can review a browser alternative that produces the interval plot alone. |
@@ -75,6 +78,26 @@ These are single, unadjusted comparisons. Do not use them for subset-specific, p
 **Study report HTML** includes the figure, estimates, limitations, settings and, when available, SHA-256 fingerprints. **Reproduce in R** downloads a base R script. Run `Rscript --vanilla study.R original.csv` with your original CSV or TSV. The script recalculates the estimates. Figure styling and quartile conventions may differ.
 
 Choose **Save chart and settings** to keep the interactive result and enable **Reproduce analysis** after reloading the chat. The original file stays in the browser. Grouped plots store labels and aggregates. Scatter plots store the individual plotted pairs, up to 3,000 pairs within the chart size limit. Review the disclosure before saving. Keep the unchanged original file for verification.
+
+## Explore a new table
+
+Attach a public, non-sensitive CSV or TSV in chat. You can also ask first and attach it at the prompt. Use the column headers and put the outcome first. Solvio checks your question and column types locally. You do not need to select a model for the statistical calculation.
+
+| Ask in chat | How to read the result |
+| --- | --- |
+| “What stands out in my dataset?” | Check the missing count and percentage for each column. Inspect a field for its distinct count, median, quartiles and range. Flags count values more than 1.5 interquartile ranges outside the quartiles. Investigate flagged values before removing any. |
+| “Explore CRP vs arm in my CSV.” | A category, a binary predictor or a recognized group header leads to independent group comparisons. The dots and bars show group means and individual 95% t intervals. Use the contrast table to check the direction of each difference, its interval and the Holm-adjusted p-value. |
+| “Explore CRP vs age in my CSV.” | A continuous predictor leads to a comparison of linear and quadratic fits. The upper panel shows both fits over the observed predictor range and observed means in ordered bins. The lower panel shows mean residuals. Positive residuals indicate underprediction. Inspect each bin for exact values and counts. |
+
+**Choosing the design.** Before running, check the proposed method and the role of each field. For numeric group codes, you can explicitly ask “Compare CRP across dose in my CSV.” For curvature, ask “Is the relationship between CRP and dose nonlinear?” Use **Back to table** or **Revise question** to change the request. An ambiguous column, an entire group missing its outcome or signs of repeated observations can stop a comparison. Confirm that rows are independent. Use a separate design for repeated measures or covariate adjustment.
+
+**Coverage and limits.** The profile includes up to 30 columns after skipping likely identifiers. Blanks, NA, N/A and NULL count as missing. Fields containing nonnumeric entries or leading zeros can be treated as categories. They receive coverage and distinct counts. Comparisons and curves require a continuous outcome and use complete pairs. Two to eight groups are supported, each with at least two observations and nonzero variation. Welch tests are two-sided. Holm correction covers all pairs. The 95% intervals are unadjusted for multiplicity. Curves require 12 complete rows and five distinct predictor values. All fits use individual rows. Only the display uses bins, which can split tied predictor values in file order.
+
+**Prediction error.** Leave-one-out root mean squared error (RMSE) estimates how far predictions miss withheld observations in outcome units. Smaller is better for this sample. A modest reduction is weak evidence for adding curvature. The comparison does not validate predictions in a new population. Binned residual means can hide extreme observations and patterns of unequal variance.
+
+**Running and saving.** With an updated [personal analysis runner](bootstrap-pilot.md#start-the-pilot-on-macos), review the Python and approve the projected input. Column labels stay in the browser during computation. Categories become numeric codes. Profiles retain missing markers. Inputs are limited to 10,000 rows and 240,000 characters of projected JSON. The browser independently checks coverage and numerical results before showing a container figure. When a compatible runner is unavailable, **Calculate in browser only** produces a local calculation without the second check. Save the figure to ask about a selected field, group, contrast or bin. Select a contrast in the pairwise table, then choose **Ask about selection** to discuss its estimate and adjusted p-value. Saving includes column labels, group names and summaries. Ranges and small groups can reveal individual values.
+
+Use **Diagnostic SVG** for the figure and **Study report HTML** for the methods, figure and tables. Container runs have the same [program and input download options](#check-a-regression-in-a-container) as regression. Keep the numeric input separately.
 
 ## Check a regression in a container
 

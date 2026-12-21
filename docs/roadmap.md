@@ -22,6 +22,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [ ] Observe researchers tackling their own unfamiliar questions without coaching. Record first-attempt completion, misrouting, unnecessary approvals and recovery separately.
 - [x] Take a [public birth-weight table](../benchmarks/first-use.md#choosing-where-to-run-a-calculation) through a reviewed bootstrap script, rootless Podman, an independent median check in R, replay in browser Python and a saved chat figure.
 - [x] Generate [transformed linear regressions](chat-analysis.md#check-a-regression-in-a-container) in personal chat, verify results independently in the browser and return an interactive coefficient plot. Tested against R on a public table with a dropped status connection.
+- [x] [Explore a new table in chat](chat-analysis.md#explore-a-new-table). Use the question and predictor type to select profiling, pairwise group comparisons or linear and quadratic diagnostics. Check public R reference results and reopen interactive figures, reports and code in chat.
 - [ ] Test unfamiliar researcher-supplied analysis goals beyond the reviewed bootstrap templates. Check script selection, reported assumptions and numerical results against independent analyses.
 - [ ] Validate one versioned Nextflow workflow with researcher inputs through institutional Slurm. Confirm authorization, cancellation, recovery without duplicate jobs and return of verified results to chat.
 
@@ -175,7 +176,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 | Order | Status | Completion test |
 | --- | --- | --- |
-| 3 · Computational analysis | Local preview | Reviewed bootstrap and generated regression programs run in isolated containers. Extend revision history, cancellation and replay across restarts. Evaluate R execution separately. |
+| 3 · Computational analysis | Local preview | Reviewed bootstrap, regression and exploratory programs run in isolated containers. Extend revision history, cancellation and replay across restarts. Evaluate R execution separately. |
 | 4 · Reusable workflows | Planned | Run one approved workflow with validated researcher inputs, recover an interruption without duplicate submission and return verified results to the original chat. Test access revocation and runner outages. |
 | 5 · Independent evaluation | Beta gate | Use unseen datasets and blinded scientific review. Measure correctness, unsupported claims, completion without assistance and reproducibility across installations. Publish failures and limits. |
 

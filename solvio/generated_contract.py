@@ -40,6 +40,9 @@ class AnalysisPlan(Contract):
             raise ValueError("Check column roles and sample size")
         return self
 
+    def program(self):
+        return generated.generate(self.transforms)
+
 
 class GeneratedSettings(AnalysisPlan):
     script: Hex
@@ -107,4 +110,125 @@ class GeneratedResult(Contract):
             score = math.fsum((v - m) * e for v, e in zip(x, residuals, strict=True))
             if abs(score) > tolerance * (max(x) - min(x)):
                 raise ValueError("Slope check failed")
+        return self
+
+
+class ExplorePlan(Contract):
+    method: Literal["profile", "groups", "curve"]
+    table: Hex
+    columns: list[Column] = Field(min_length=1, max_length=30)
+    transforms: list[Literal["raw", "category"]] = Field(min_length=1, max_length=30)
+    included: int = Field(ge=1, le=10000)
+    excluded: int = Field(ge=0, le=9999)
+
+    @model_validator(mode="after")
+    def aligned(self):
+        if (
+            len(set(self.columns)) != len(self.columns)
+            or len(self.transforms) != len(self.columns)
+            or self.included + self.excluded > 10000
+            or (self.method == "profile" and self.excluded)
+            or (self.method == "groups" and self.included < 4)
+            or (self.method == "curve" and self.included < 12)
+        ):
+            raise ValueError("Check the analysis dimensions")
+        self.program()
+        return self
+
+    def program(self):
+        return generated.exploration(self.method, self.transforms)
+
+
+Projection = TypeAdapter(
+    Annotated[
+        list[Annotated[list[Numeric | None], Field(min_length=1, max_length=30)]],
+        Field(min_length=1, max_length=10000),
+    ]
+)
+
+
+class ExploreSettings(ExplorePlan):
+    script: Hex
+
+    @model_validator(mode="after")
+    def verify_script(self):
+        if self.script != digest(self.program()):
+            raise ValueError("Program changed")
+        return self
+
+    def rows(self, data):
+        rows = Projection.validate_json(data, strict=True)
+        if len(rows) != self.included or any(len(row) != len(self.columns) for row in rows):
+            raise ValueError("Wrong dimensions")
+        for col, op in zip(zip(*rows, strict=True), self.transforms, strict=True):
+            seen = set(col) - {None}
+            if self.method != "profile" and None in col:
+                raise ValueError("Incomplete projection")
+            if op == "category" and seen != set(range(len(seen))):
+                raise ValueError("Expected contiguous category codes")
+        if self.method == "groups":
+            groups = {}
+            for y, c in rows:
+                groups.setdefault(c, set()).add(y)
+            if not 2 <= len(groups) <= 8 or any(len(v) < 2 for v in groups.values()):
+                raise ValueError("Insufficient groups or within-group variation")
+        if self.method == "curve" and len({r[1] for r in rows}) < 5:
+            raise ValueError("Insufficient exposure values")
+        if self.method != "profile" and len({r[0] for r in rows}) < 3:
+            raise ValueError("Use a continuous outcome")
+        return rows
+
+
+class ExploreResult(Contract):
+    n: int = Field(ge=1, le=10000)
+    attempts: Literal[1, 2] = 1
+    series: list[Annotated[list[Number], Field(min_length=2, max_length=8)]] = Field(
+        min_length=1, max_length=30
+    )
+    metrics: list[Annotated[list[Number], Field(min_length=4, max_length=10)]] = Field(
+        max_length=28
+    )
+
+    def verify(self, plan, rows):
+        if self.n != len(rows):
+            raise ValueError("Wrong row count")
+        if plan.method == "profile":
+            if self.metrics or len(self.series) != len(plan.columns):
+                raise ValueError("Unexpected profile")
+            for stats, op, col in zip(
+                self.series, plan.transforms, zip(*rows, strict=True), strict=True
+            ):
+                values = [x for x in col if x is not None]
+                if stats[:2] != [len(values), len(set(values))] or len(stats) != (
+                    8 if values and op == "raw" else 2
+                ):
+                    raise ValueError("Invalid data coverage")
+                if len(stats) == 8 and (stats[2] != min(values) or stats[6] != max(values)):
+                    raise ValueError("Invalid range")
+        elif plan.method == "groups":
+            size = len({r[1] for r in rows})
+            if len(self.series) != size or len(self.metrics) != size * (size - 1) // 2:
+                raise ValueError("Wrong number of contrasts")
+            for i, stats in enumerate(self.series):
+                v = [row[0] for row in rows if row[1] == i]
+                if (
+                    len(stats) != 5
+                    or stats[0] != len(v)
+                    or not math.isclose(stats[1], math.fsum(v) / len(v), abs_tol=1e-10)
+                ):
+                    raise ValueError("Group estimate changed")
+        else:
+            if (
+                len(self.metrics) != 1
+                or len(self.metrics[0]) != 10
+                or len(self.series) != min(10, self.n // 3)
+            ):
+                raise ValueError("Invalid curve")
+            if any(len(s) != 5 for s in self.series) or sum(s[0] for s in self.series) != self.n:
+                raise ValueError("Invalid diagnostic bins")
+            for j in (0, 1):
+                if not math.isclose(
+                    self.metrics[0][j], math.fsum(r[1 - j] for r in rows) / self.n, abs_tol=1e-10
+                ):
+                    raise ValueError("Invalid center")
         return self

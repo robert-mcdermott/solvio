@@ -58,6 +58,18 @@ The automated `test_generated_regression_chat` asks for a sensitivity plot befor
 
 Chromium dropped the first status request. Solvio polled the original job, submitted the projection once, verified the estimates and saved one figure. The test reopens it and checks the SVG and HTML exports. The five plotted intervals include two leave-one-covariate-out fits. R checks the main estimate and conventional interval. The independent browser calculation checks all five. This is a numerical test. Daily observations can be serially correlated, so the exercise does not validate the independence assumption or support a causal interpretation.
 
+## Exploratory analysis checks
+
+The automated Chromium test `test_execution_explore_in_chat` starts with a question, then attaches one public table per session. The checks ran with rootless Podman. Each reopens the figure, selects another point and downloads the SVG, HTML report and Python record.
+
+| Public R data | Independent check |
+| --- | --- |
+| `airquality` | Ozone had 116 observed values, 37 missing and two outside the 1.5 IQR fences. Compare distinct counts and all five distribution summaries with R. |
+| `iris` | Three species yielded three pairwise comparisons. The setosa minus versicolor mean sepal length difference was −0.93, with an individual 95% interval of −1.106 to −0.754. Compare the difference, confidence bounds and raw p-value with `t.test`. The interface applies Holm correction over the three pairs. |
+| `cars` | Compare the leave-one-out RMSE with R using residuals divided by one minus leverage. The straight line yielded 15.697 and the quadratic 15.589, a reduction of 0.69%. The example tests a small improvement that should be interpreted cautiously. |
+
+The first curve request failed to open the file prompt when the question ended in a question mark followed by “Show diagnostic plots.” That exact wording is now tested. The checks establish behavior for these examples. They do not measure unaided researcher success on new datasets.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.

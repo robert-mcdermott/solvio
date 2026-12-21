@@ -3860,6 +3860,7 @@ function App() {
                                 survival: 'kaplan_meier',
                                 forest: 'forest_plot',
                                 regression: undefined,
+                                exploration: undefined,
                                 scatter: undefined,
                                 cohort: undefined,
                                 coverage: undefined,

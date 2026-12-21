@@ -40,6 +40,7 @@ export function plotKind(source: Snapshot) {
 }
 
 export const plotNames = {
+  exploration: 'exploratory analysis',
   regression: 'regression plot',
   cohort: 'cohort review',
   anndata: 'AnnData chart',
@@ -72,6 +73,7 @@ export function plotRequest(text: string) {
   )
   if (!match) return
   const noun = match[1]
+  if (/^(?:exploratory analysis|diagnostic plot|residual plot|data profile|curve diagnostics|group comparison plot)$/.test(noun)) return 'exploration'
   if (/^(?:workflow )?(?:coverage|missingness) (?:plot|chart)$/.test(noun)) return 'coverage'
   if (/^bootstrap (?:interval(?: plot)?|plot|chart)$/.test(noun)) return 'bootstrap'
   if (
@@ -187,6 +189,12 @@ export function recallSource(
   const matches = entries.flatMap(({ turn, source, kind: actual }) => {
     const box = kind === 'box' && (actual === 'grouped' || actual === 'followup')
     if (!actual || (!box && kind !== 'latest' && kind !== actual)) return []
+    if (kind === 'exploration' && source.figure?.kind === 'exploration') {
+      const { method } = source.figure
+      if (/\b(residual|curve)\b/i.test(question) && method !== 'curve') return []
+      if (/\bgroup comparison\b/i.test(question) && method !== 'groups') return []
+      if (/\bdata profile\b/i.test(question) && method !== 'profile') return []
+    }
     if (actual === 'regression') {
       const logistic = source.figure?.kind === 'regression'
         ? !!source.figure.odds

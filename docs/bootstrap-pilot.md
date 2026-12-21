@@ -8,9 +8,9 @@ For an additional distribution plot, the [optional Seaborn environment](analysis
 
 ## Generated regressions
 
-The same standard image and `--bootstrap` runner support [generated regression programs](chat-analysis.md#check-a-regression-in-a-container). Rebuild the standard image and restart the runner and web app after updating. A matching generator fingerprint is required. The optional histogram image cannot run these programs. The [Docker setup](execution-portability.md) uses the same approval path.
+The same standard image and `--bootstrap` runner support [exploratory profiles, group comparisons and curve diagnostics](chat-analysis.md#explore-a-new-table) and [generated regression programs](chat-analysis.md#check-a-regression-in-a-container). Rebuild the standard image and restart the runner and web app after updating. A matching generator fingerprint is required. The optional histogram image cannot run these programs. The [Docker setup](execution-portability.md) uses the same approval path.
 
-The regression program is assembled from a fixed vocabulary of transformations and fits. The container regenerates the approved program and checks its hash before execution. Neither edited scripts nor arbitrary model output are accepted. The same isolation and queue retention apply. Regression has its own projection limits and independent browser check. The bootstrap instructions below for Pyodide replay, histogram recovery and the Python runs list apply to bootstrap jobs only.
+Each program is assembled from a fixed set of operations and validated column roles. The container regenerates the approved program and checks its hash before execution. Neither edited scripts nor arbitrary model output are accepted. The same isolation and queue retention apply. Regression has its own projection limits and independent browser check. The bootstrap instructions below for Pyodide replay, histogram recovery and the Python runs list apply to bootstrap jobs only.
 
 ## Try the sample
 
@@ -80,3 +80,5 @@ Install the website test browser first with `uv run --group website playwright i
 The public data check requires R with MASS installed. It requests a background calculation from a CSV, compares the median with R, checks the numeric projection and replays the interval in browser Python. A separate check requests an engine the test runner does not provide and verifies that no job is submitted.
 
 The regression check requires R and the standard image with the current generator. It compares the full-model temperature coefficient and confidence interval with R on `datasets::airquality`, interrupts a status request and checks the saved plot, report and program download after reload.
+
+The exploratory tests use the public R datasets `airquality`, `iris` and `cars`. They check profile statistics, a Welch comparison and leave-one-out prediction error against R. Each test also selects a diagnostic after reloading the thread and downloads the SVG, illustrated report and run record.

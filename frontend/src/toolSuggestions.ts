@@ -28,7 +28,19 @@ const excludesTools = (q: string) =>
 // Advisory only. Keystrokes never trigger inference, uploads, or lookups.
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
-  if (generatedGoal(q)) return {
+  const generated = generatedGoal(q)
+  if (generated?.explore) {
+    const profile = generated.explore.method === 'profile'
+    return {
+      kind: 'table',
+      id: 'plan_browser',
+      name: profile ? 'Profile data quality' : 'Explore measurements and check model assumptions',
+      requires: profile
+        ? 'A table with labeled columns'
+        : 'Independent observations with a continuous outcome',
+    }
+  }
+  if (generated) return {
     kind: 'table', id: 'plan_browser', name: 'Generate Python for linear regression',
     requires: 'Independent rows, a continuous outcome and one to five numeric predictors',
   }

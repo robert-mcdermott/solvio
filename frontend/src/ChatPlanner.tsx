@@ -248,7 +248,7 @@ export function ChatPlanner({
             }}
           >
             <strong>
-              {generated ? 'Generate Python for linear regression' : interval
+              {generated ? plan.name : interval
                 ? 'Bootstrap interval for the ' + interval.request.statistic + ' · ' + routeLabel(interval.route)
                 : plan.id === 'plan_workflow'
                   ? 'Multi-step table analysis'
@@ -259,7 +259,7 @@ export function ChatPlanner({
             <ol>
               <li>Choose or drop a CSV or TSV here. {plan.requires.replace(/\.$/, '')}.</li>
               <li>
-                {generated ? 'Check the transformations and complete rows. Review the generated Python and verify the coefficients in this browser.' : interval
+                {generated ? 'Check the selected method, columns and missing values. The browser independently checks the Python results.' : interval
                   ? 'Check the measurement, unit and missing values. Review the Python calculation before approving a run.'
                   : plan.id === 'plan_browser'
                     ? 'Review the suggested calculation here. If the columns are unclear, you can review labels before asking the model. Rows stay in the browser.'

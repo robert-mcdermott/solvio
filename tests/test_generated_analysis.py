@@ -130,3 +130,55 @@ def test_review_binds_code_image_owner_and_projection(settings, monkeypatch):
     assert sent[0]["selection"] == SETTINGS and "code" not in sent[0]
     installed.pop("generator")
     assert post(spec, "/review").status_code == 409
+
+
+@pytest.mark.parametrize(
+    "method,transforms,rows",
+    [
+        ("groups", ["raw", "category"], [[1, 0], [2, 1], [3, 1], [4, 2]]),
+        ("groups", ["raw", "category"], [[1, 0], [2, 0], [3, 2], [4, 2]]),
+        ("groups", ["raw", "category"], [[1, 0], [2, 0], [3, 1], [None, 1]]),
+        ("profile", ["raw", "category"], [[1, "label"], [2, 0]]),
+        ("curve", ["raw", "raw"], [[n, n % 4] for n in range(12)]),
+    ],
+)
+def test_explore_projection_rejects_invalid_data(method, transforms, rows):
+    from solvio.generated_contract import ExplorePlan, ExploreSettings
+
+    plan = ExplorePlan(
+        **(PLAN | {"method": method, "transforms": transforms, "included": len(rows)})
+    )
+    approved = ExploreSettings(**plan.model_dump(), script=digest(plan.program()))
+    with pytest.raises(ValueError):
+        approved.rows(json.dumps(rows))
+
+
+def test_explore_program_and_saved_chart_integrity():
+    from solvio.chat_figures import FIGURE
+    from solvio.generated_contract import ExplorePlan, ExploreResult, ExploreSettings
+
+    plan = ExplorePlan(**(PLAN | {"method": "groups", "transforms": ["raw", "category"]}))
+    with pytest.raises(ValueError):
+        ExploreSettings(**plan.model_dump(), script=digest(generate(["raw", "raw"])))
+    result = dict(n=6, series=[[3, 2, 0, 4, 1], [3, 5, 3, 7, 1]], metrics=[[-3, -5, -1, 0.02]])
+    output = ExploreResult(**result)
+    rows = [[i + 1, i // 3] for i in range(6)]
+    output.verify(plan, rows)
+    with pytest.raises(ValueError):
+        output.verify(plan, rows[1:] + [rows[-1]])
+    fig = dict(
+        **result, kind="exploration", method="groups", labels=["CRP", "arm"], levels=["A", "B"]
+    )
+    assert FIGURE.validate_python(fig).select(1)[0] == "B"
+    assert FIGURE.validate_python(fig).select(2) == (
+        "A − B",
+        "CRP mean difference -3 (individual 95% CI -5 to -1) · Holm p = 0.02",
+    )
+    for changed in [
+        {"n": 7},
+        {"metrics": []},
+        {"levels": ["A", "A"]},
+        {"metrics": [[-1, -2, 0, 0.02]]},
+    ]:
+        with pytest.raises(ValueError):
+            FIGURE.validate_python(fig | changed)

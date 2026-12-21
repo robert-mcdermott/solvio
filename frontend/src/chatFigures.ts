@@ -1,3 +1,4 @@
+import { exploreDetail, exploreLabels, type ExploreFigure } from './exploration.ts'
 import { intervalText, type RegressionFigure } from './regression.ts'
 import type { PathwaySummary } from './expressionPathways.ts'
 import { compactVolcano, type Overview } from './volcanoOverview.ts'
@@ -64,6 +65,7 @@ export type ChatFigure =
   | Survival
   | Scatter
   | RegressionFigure
+  | ExploreFigure
   | AnnDataFigure
   | CoverageFigure
   | IntervalFigure
@@ -183,6 +185,7 @@ export function boxLabel(data: FollowupFigure | GroupedFigure, i: number) {
 
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
+    case 'exploration': return 'Column and category labels, aggregate measurements and diagnostics. Small groups and ranges may identify individuals.'
     case 'regression':
       return 'Stores model estimates, variable names and coding, missing counts and diagnostics. Row values and residuals stay in this tab.'
     case 'association':
@@ -290,6 +293,8 @@ export function selectedValue(
     return { index, label, detail: chart.axis + ' = ' + display(value) }
   }
   switch (fig.kind) {
+    case 'exploration':
+      return { index, label: exploreLabels(fig)[index], detail: exploreDetail(fig, index) }
     case 'regression': {
       const term = fig.intervals[index]
       return {

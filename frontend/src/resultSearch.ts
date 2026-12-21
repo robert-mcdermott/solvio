@@ -1,3 +1,4 @@
+import { exploreTitles, exploreLabels } from './exploration.ts'
 import { coveragePoints } from './workflowCoverage.ts'
 import { intervalLabels } from './intervalFigure.ts'
 import { rowName } from './cohort.ts'
@@ -56,6 +57,8 @@ export function resultDescription({ source, kind }: SavedResult) {
       return 'Grouped box plot · ' + f.measure + ' by ' + f.groupBy
     case 'followup':
       return 'Follow-up box plot · ' + f.baseline + ' by availability of ' + f.followup
+    case 'exploration':
+      return exploreTitles[f.method] + ' · ' + f.n + ' rows'
     case 'regression':
       return (f.odds ? 'Logistic regression · odds ratios · ' : 'Adjusted regression · ') + f.outcome + ' on ' + f.exposure
     case 'scatter':
@@ -90,6 +93,7 @@ function pointLabels({ figure: f, chart }: Snapshot) {
       return f.groups.map((g) => g.value ?? 'Missing label')
     case 'followup':
       return followupLabels
+    case 'exploration': return exploreLabels(f)
     case 'regression':
       return f.intervals.map((i) => i.label)
     case 'scatter':

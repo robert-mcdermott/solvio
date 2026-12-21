@@ -1,3 +1,4 @@
+import type { ExploreOutput } from './exploration'
 import { useState } from 'react'
 import { api, download } from './api'
 import { hash } from './visits'
@@ -15,7 +16,8 @@ export function StudyText({
   article?: boolean
 }) {
   const { text, chart, figure } = snapshot
-  if (figure?.kind !== 'regression') return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
+  if (figure?.kind !== 'regression' && figure?.kind !== 'exploration')
+    return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
   const lines = text.split('\n')
   const tail = lines.length - chart.rows.length - 1
   if (lines[tail] !== chart.axis || lines[1] !== 'Results') return <p>{text}</p>
@@ -54,10 +56,10 @@ export function StudyDownloads({
       : settings?.kind === 'table' && settings.method
         ? studyScript(settings.plan, settings.method)
         : undefined
-  if (!script && figure?.kind !== 'regression') return null
+  if (!script && figure?.kind !== 'regression' && figure?.kind !== 'exploration') return null
   async function exportRun() {
     if (
-      figure?.kind !== 'regression' ||
+      (figure?.kind !== 'regression' && figure?.kind !== 'exploration') ||
       !figure.pythonJob ||
       !/^[a-f0-9]{32}$/.test(figure.pythonJob)
     )
@@ -69,27 +71,46 @@ export function StudyDownloads({
         key: string
         state: string
         selection: { script: string }
-        output: GeneratedOutput
+        output: GeneratedOutput | ExploreOutput
       }>('analysis/generated/' + figure.pythonJob)
       if (
         job.state !== 'completed' ||
         job.key !== figure.pythonJob ||
         (await hash(job.code)) !== job.selection.script ||
         !snapshot.text.includes('Script SHA-256 ' + job.selection.script) ||
-        job.output.n !== figure.n ||
-        job.output.intervals.length !== figure.intervals.length ||
-        figure.intervals.some(({ estimate, lower, upper }, i) => {
-          const bounds = job.output.intervals[i]
-          return estimate !== bounds[0] || lower !== bounds[1] || upper !== bounds[2]
-        })
+        job.output.n !== figure.n
       )
         throw Error()
-      const labels = [
-        figure.outcome,
-        figure.exposure,
-        ...figure.intervals.slice(3).map((i) => i.label.slice(5)),
-      ]
-      download('analysis.json', JSON.stringify({ job, labels }, null, 2), 'application/json')
+      const output = job.output
+      if (figure.kind === 'exploration') {
+        if (
+          !('series' in output) ||
+          JSON.stringify(output.series) !== JSON.stringify(figure.series) ||
+          JSON.stringify(output.metrics) !== JSON.stringify(figure.metrics)
+        )
+          throw Error()
+        download(
+          'analysis.json',
+          JSON.stringify({ job, labels: figure.labels, levels: figure.levels }, null, 2),
+          'application/json',
+        )
+      } else {
+        if (
+          !('intervals' in output) ||
+          output.intervals.length !== figure.intervals.length ||
+          figure.intervals.some(({ estimate, lower, upper }, i) => {
+            const bounds = output.intervals[i]
+            return estimate !== bounds[0] || lower !== bounds[1] || upper !== bounds[2]
+          })
+        )
+          throw Error()
+        const labels = [
+          figure.outcome,
+          figure.exposure,
+          ...figure.intervals.slice(3).map((i) => i.label.slice(5)),
+        ]
+        download('analysis.json', JSON.stringify({ job, labels }, null, 2), 'application/json')
+      }
     } catch {
       fail(
         'Could not verify the original run. Use the original account or guest session with the same runner within 24 hours. The saved figure and report remain available.',
@@ -120,12 +141,19 @@ export function StudyDownloads({
             <title>{chart.title} · Solvio</title>
             <style>
               {
-                'body{max-width:48rem;margin:3rem auto;padding:0 1rem;font:16px/1.55 system-ui;color:#173543;overflow-wrap:anywhere}h1,h2{line-height:1.15}h2,small{color:#076960}pre{white-space:pre-wrap;background:#f2f7f7;padding:1em;font-size:13px}svg{display:block;width:100%;height:auto;break-inside:avoid}'
+                'body{max-width:48rem;margin:3rem auto;padding:0 1rem;font:16px/1.55 system-ui;color:#173543;overflow-wrap:anywhere}h1,h2{line-height:1.15}h2,small{color:#076960}pre{white-space:pre-wrap;background:#f2f7f7;padding:1em;font-size:13px}table{width:100%;border-collapse:collapse}td,th{padding:.4em;text-align:left;border-bottom:1px solid #ddd}svg{display:block;width:100%;height:auto;break-inside:avoid}'
               }
             </style>
           </head>
           <body>
-            <small>SOLVIO · {script ? 'BROWSER ANALYSIS' : 'REGRESSION REPORT'}</small>
+            <small>
+              SOLVIO ·{' '}
+              {script
+                ? 'BROWSER ANALYSIS'
+                : figure?.kind === 'exploration'
+                  ? 'EXPLORATORY REPORT'
+                  : 'REGRESSION REPORT'}
+            </small>
             <h1>{chart.title}</h1>
             <StudyText snapshot={snapshot} article />
             {figure && <ReportFigure figure={figure} synthetic={chart.synthetic} />}
@@ -151,21 +179,27 @@ export function StudyDownloads({
   }
   return (
     <div className="analysis-actions">
-      {!preview && figure?.kind === 'regression' && figure.pythonJob && (
-        <button type="button" className="subtle" onClick={exportRun}>
-          Python and run JSON
-        </button>
-      )}
+      {!preview &&
+        (figure?.kind === 'regression' || figure?.kind === 'exploration') &&
+        figure.pythonJob && (
+          <button type="button" className="subtle" onClick={exportRun}>
+            Python and run JSON
+          </button>
+        )}
       <button type="button" className="subtle" onClick={() => save()}>
         Study report HTML
       </button>
-      {(figure?.kind === 'scatter' || figure?.kind === 'regression') && (
+      {(figure?.kind === 'scatter' ||
+        figure?.kind === 'regression' ||
+        figure?.kind === 'exploration') && (
         <button type="button" className="subtle" onClick={() => save(true)}>
           {figure.kind === 'regression'
             ? figure.odds
               ? 'Odds ratio SVG'
               : 'Coefficient SVG'
-            : 'Scatter SVG'}
+            : figure.kind === 'exploration'
+              ? 'Diagnostic SVG'
+              : 'Scatter SVG'}
         </button>
       )}
       {script && (

@@ -1,3 +1,4 @@
+import { exploreTitles, type ExploreOutput } from './exploration'
 import { useState, useMemo, useEffect, useRef, useContext } from 'react'
 import { api, ApiError, download } from './api'
 import type { Catalog, Installed } from './bootstrap'
@@ -32,12 +33,14 @@ type Job = {
   selection: Settings
   sha256: string
   profile: Installed
-  output: GeneratedOutput
+  output: GeneratedOutput | ExploreOutput
 }
 type Result = ReturnType<typeof verifiedAnalysis>
 
 function matches(selection: Settings, local: Prepared['selection']) {
   return (
+    ('method' in selection ? selection.method : undefined) ===
+      ('method' in local ? local.method : undefined) &&
     selection.table === local.table &&
     selection.included === local.included &&
     selection.excluded === local.excluded &&
@@ -117,7 +120,7 @@ export function GeneratedAnalysis({
   if (!plan)
     return (
       <section className="task-plan">
-        <h2>Check the regression request</h2>
+        <h2>Check the analysis request</h2>
         <p role="alert">{checked.error}</p>
         <button className="subtle" onClick={back}>
           Revise question
@@ -125,6 +128,7 @@ export function GeneratedAnalysis({
       </section>
     )
   const { selection, labels, data } = plan
+  const profile = plan.method === 'profile'
   async function preview() {
     if (!plan || !runner) return
     update('Checking the installed analysis image…')
@@ -193,7 +197,7 @@ export function GeneratedAnalysis({
           update(
             job.state === 'queued'
               ? 'Waiting for the container…'
-              : 'Fitting and checking the models…',
+              : 'Calculating and checking the results…',
           )
           await new Promise((resolve) => setTimeout(resolve, 850))
           continue
@@ -225,11 +229,13 @@ export function GeneratedAnalysis({
             engineName(runner) +
             ' · ' +
             job.output.attempts +
-            ' attempt(s). Slopes and intervals checked by browser QR. Script SHA-256 ' +
+            (plan.method
+              ? ' attempt(s). Independently checked in the browser. Script SHA-256 '
+              : ' attempt(s). Slopes and intervals checked by browser QR. Script SHA-256 ') +
             ticket.selection.script,
         )
         verified.figure.pythonJob = ticket.key
-        store(JSON.stringify({ job, labels }, null, 2))
+        store(JSON.stringify({ job, labels, levels: plan.levels }, null, 2))
         show(verified)
         if (saveOnCompletion.current && save) {
           update('Saving the checked figure…')
@@ -250,34 +256,49 @@ export function GeneratedAnalysis({
           Back to table
         </button>
         <small>
-          Linear regression · {selection.included} complete rows · {selection.excluded} excluded
+          {plan.method ? exploreTitles[plan.method] : 'Linear regression'} · {selection.included}{' '}
+          {profile ? 'rows' : 'complete rows'} · {selection.excluded} excluded
         </small>
       </div>
       <h2>{text}</h2>
       <p>
-        Estimate the change in <strong>{labels[0]}</strong> per unit of <strong>{labels[1]}</strong>
-        {labels.length > 2 ? ' adjusting for ' + labels.slice(2).join(', ') : ''}. Compare
-        conventional and HC3 intervals
-        {labels.length > 2 ? ' and refit without each adjustment' : ''} on the same complete rows.
+        {plan.method ? (
+          plan.reason
+        ) : (
+          <>
+            Estimate the change in <strong>{labels[0]}</strong> per unit of{' '}
+            <strong>{labels[1]}</strong>
+            {labels.length > 2 ? ' adjusting for ' + labels.slice(2).join(', ') : ''}. Compare
+            conventional and HC3 intervals
+            {labels.length > 2 ? ' and refit without each adjustment' : ''} on the same complete
+            rows.
+          </>
+        )}
       </p>
       {!result && (
         <>
           <p>
-            Check that each row is independent and the outcome is continuous. I’ll treat every
-            predictor as numeric and fit an intercept. Only use public, non-sensitive data.
+            {!profile && 'Check that each row is independent and the outcome is continuous. '}
+            {!plan.method && 'I’ll treat every predictor as numeric and fit an intercept. '}Only use
+            public, non-sensitive data.
           </p>
-          <ol>
-            {labels.map((label, i) => (
-              <li key={i}>
-                v{i} · {label}
-              </li>
-            ))}
-          </ol>
+          <details open={!profile}>
+            <summary>{labels.length} selected columns</summary>
+            <ol>
+              {labels.map((label, i) => (
+                <li key={i}>
+                  {label} · {selection.transforms[i]}
+                </li>
+              ))}
+            </ol>
+          </details>
           {unavailable ? (
             <>
               <p role="status">
-                {unavailable} The same model can run in this browser without an independent Python
-                check.
+                {plan.method && !goal.engine && !/\b(?:python|container|background)\b/i.test(text)
+                  ? 'Ready to calculate locally. Your rows stay in this browser. Independent container verification is unavailable.'
+                  : unavailable +
+                    ' The same analysis can run in this browser without an independent Python check.'}
               </p>
               <button
                 className="subtle"
@@ -286,7 +307,9 @@ export function GeneratedAnalysis({
                     verifiedAnalysis(
                       plan,
                       plan.expected,
-                      'Browser QR only. No container run or independent verification.',
+                      plan.method
+                        ? 'Browser calculation only. No container run or independent verification.'
+                        : 'Browser QR only. No container run or independent verification.',
                     ),
                   )
                 }
@@ -327,14 +350,18 @@ export function GeneratedAnalysis({
                     <pre>{ticket.code}</pre>
                   </details>
                   <p>
-                    Approval sends {selection.included} complete numeric rows to the local server.
-                    One automatic retry is allowed for a transport error or timeout. The browser
-                    checks every slope and interval before displaying a result.
+                    Approval sends {selection.included}{' '}
+                    {profile
+                      ? 'rows with numeric values, category codes and missing markers'
+                      : 'complete numeric rows'}{' '}
+                    to the local server. One automatic retry is allowed for a transport error or
+                    timeout. The browser checks the returned estimates before displaying a result.
                   </p>
                   {save && (
                     <p>
-                      Saving keeps the aggregate figure, labels and methods in this chat. The
-                      original table stays in this tab.
+                      Saving keeps the figure, labels and methods in this chat. The original table
+                      stays in this tab.{' '}
+                      {plan.method && 'Small groups, ranges or bins can reveal individual values.'}
                     </p>
                   )}
                   <div className="analysis-actions">
@@ -386,7 +413,9 @@ export function GeneratedAnalysis({
       )}
       {result && (
         <>
-          {record && <p role="status">Verified against an independent fit in this browser.</p>}
+          {record && (
+            <p role="status">Verified against an independent calculation in this browser.</p>
+          )}
           <ResultCard result={result} preview />
           <StudyDownloads snapshot={result} preview />
           <BringToChat build={() => result} plot={() => result.figure} />

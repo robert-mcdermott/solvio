@@ -105,7 +105,7 @@ export function routeLabel(route: PythonRoute) {
 export function tableExecution(text: string, fields: Field[]) {
   const python = intervalPlan(text, fields)
   if (python) return { kind: 'python' as const, ...python }
-  const goal = generatedGoal(text)
+  const goal = generatedGoal(text,true)
   if (goal) return { kind: 'generated' as const, goal }
   const measurement = measurementIntent(text)
   if (measurement === 'visits' && requestedSchedule(text)) return { kind: 'project' as const }
@@ -121,7 +121,7 @@ export function tableExecution(text: string, fields: Field[]) {
     return {
       kind: 'blocked' as const,
       message:
-        'For a container calculation, request a bootstrap interval or a linear regression. Name the outcome, primary predictor and any adjustment columns. No calculation or transfer occurred.',
+        'For a container calculation, request a data profile, a group comparison, a curve check, a bootstrap interval or a linear regression. Name the outcome, primary predictor and any adjustment columns. No calculation or transfer occurred.',
     }
   if (suggestsWorkflow(text)) {
     const workflow = directWorkflow(text, fields)

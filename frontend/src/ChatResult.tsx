@@ -139,6 +139,7 @@ export function ResultCard({
 }) {
   const { chart, text, figure } = result
   const kind = plotKind(result)
+  const study = figure?.kind === 'regression' || figure?.kind === 'exploration'
   const [picked, select] = useState<number | undefined>(initial)
   const index = picked ?? (figure ? initialIndex(figure) : 0)
   const point = selectedValue(chart, figure, index)
@@ -279,9 +280,9 @@ export function ResultCard({
           Analyze another cohort
         </button>
       )}
-      <details open={preview || (result.run?.settings.kind === 'survival' && !!result.run.settings.plan.comparison?.kmCheck) || figure?.kind === 'regression' || (result.run?.settings.kind === 'table' && !!result.run.settings.method)}>
-        <summary>{figure?.kind === 'regression' ? 'Model results and methods' : 'Summary and values'}</summary>
-        {figure?.kind === 'regression' ? <StudyText snapshot={result} /> : <p>{text}</p>}
+      <details open={preview || (result.run?.settings.kind === 'survival' && !!result.run.settings.plan.comparison?.kmCheck) || study || (result.run?.settings.kind === 'table' && !!result.run.settings.method)}>
+        <summary>{study ? 'Model results and methods' : 'Summary and values'}</summary>
+        {study ? <StudyText snapshot={result} /> : <p>{text}</p>}
       </details>
       {ask && (
         <button type="button" className="subtle" onClick={() => ask()}>
@@ -299,7 +300,7 @@ export function ResultCard({
           table and save the chart and settings together.
         </p>
       )}
-      {!preview && (result.run || figure?.kind === 'regression') && <StudyDownloads snapshot={result} />}
+      {!preview && (result.run || study) && <StudyDownloads snapshot={result} />}
       {result.run && open && <RunReplay snapshot={result} open={open} />}
       {children}
     </section>

@@ -2,6 +2,7 @@
 
 import json
 from bisect import bisect_left, bisect_right
+from itertools import combinations
 from math import exp, fsum, isclose, lgamma, sqrt
 from pathlib import Path
 from typing import Annotated, Literal
@@ -782,6 +783,116 @@ class FollowupFigure(Data):
         return label, detail
 
 
+class ExploreFigure(Data):
+    kind: Literal["exploration"]
+    method: Literal["profile", "groups", "curve"]
+    labels: list[Label] = Field(min_length=1, max_length=30)
+    levels: list[Label] = Field(max_length=8)
+    pythonJob: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")] | None = None
+    n: Annotated[int, Field(strict=True, ge=1, le=10000)]
+    series: list[Annotated[list[Number], Field(min_length=2, max_length=8)]] = Field(
+        min_length=1, max_length=30
+    )
+    metrics: list[Annotated[list[Number], Field(min_length=4, max_length=10)]] = Field(
+        max_length=28
+    )
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if len(set(self.labels)) != len(self.labels) or len(set(self.levels)) != len(self.levels):
+            raise ValueError("Ambiguous labels")
+        if any(not s[0].is_integer() or not 0 <= s[0] <= self.n for s in self.series):
+            raise ValueError("Invalid counts")
+        k = len(self.series)
+        if self.method == "profile":
+            if self.levels or self.metrics or len(self.labels) != k:
+                raise ValueError("Invalid profile")
+            for s in self.series:
+                if (
+                    len(s) not in (2, 8)
+                    or not s[1].is_integer()
+                    or not int(s[0] > 0) <= s[1] <= s[0]
+                ):
+                    raise ValueError("Invalid distinct values")
+                if len(s) == 8 and (
+                    not s[0]
+                    or s[2:7] != sorted(s[2:7])
+                    or not s[7].is_integer()
+                    or not 0 <= s[7] <= s[0]
+                ):
+                    raise ValueError("Invalid profile distribution")
+            return self
+        if (
+            len(self.labels) != 2
+            or any(len(s) != 5 for s in self.series)
+            or sum(s[0] for s in self.series) != self.n
+        ):
+            raise ValueError("Invalid coverage")
+        if self.method == "groups":
+            if k < 2 or len(self.levels) != k or len(self.metrics) != k * (k - 1) // 2:
+                raise ValueError("Invalid group count")
+            if any(n < 2 or sd <= 0 or not lo <= m <= hi for n, m, lo, hi, sd in self.series):
+                raise ValueError("Invalid mean")
+            for (a, b), stats in zip(combinations(self.series, 2), self.metrics, strict=True):
+                d, lo, hi, p = stats
+                if (
+                    not 0 <= p <= 1
+                    or not lo <= d <= hi
+                    or not isclose(d, a[1] - b[1], abs_tol=1e-10)
+                ):
+                    raise ValueError("Invalid contrast")
+        else:
+            if (
+                self.levels
+                or self.n < 12
+                or k != min(10, self.n // 3)
+                or len(self.metrics) != 1
+                or len(self.metrics[0]) != 10
+            ):
+                raise ValueError("Invalid curve")
+            m = self.metrics[0]
+            if (
+                not m[8] < m[0] < m[9]
+                or m[2] <= 0
+                or min(m[6:8]) < 0
+                or any(s[0] < 3 for s in self.series)
+            ):
+                raise ValueError("Invalid range")
+        return self
+
+    def select(self, index):
+        if self.method == "groups" and index >= len(self.series):
+            pair = index - len(self.series)
+            left, right = list(combinations(self.levels, 2))[pair]
+            delta, low, high, _ = self.metrics[pair]
+            adjusted = 0.0
+            for rank, k in enumerate(
+                sorted(range(len(self.metrics)), key=lambda i: self.metrics[i][3])
+            ):
+                adjusted = max(adjusted, (len(self.metrics) - rank) * self.metrics[k][3])
+                if k == pair:
+                    break
+            return f"{left} − {right}", (
+                f"{self.labels[0]} mean difference {delta:.6g} (individual 95% CI {low:.6g} to {high:.6g})"
+                f" · Holm p = {min(1, adjusted):.6g}"
+            )
+        s = self.series[index]
+        if self.method == "profile":
+            stats = f"{s[0]:g} observed, {self.n - s[0]:g} missing, {s[1]:g} distinct"
+            if len(s) == 8:
+                stats += f" · median {s[4]:.6g}, quartiles {s[3]:.6g} and {s[5]:.6g}, {s[7]:g} outside fences"
+            return self.labels[index], stats
+        if self.method == "groups":
+            return (
+                self.levels[index],
+                f"{self.labels[0]} mean {s[1]:.6g} (95% CI {s[2]:.6g} to {s[3]:.6g}), SD {s[4]:.6g}, n={s[0]:g}",
+            )
+        return (
+            f"Bin {index + 1}",
+            f"n={s[0]:g} · {self.labels[1]} mean {s[1]:.6g}, {self.labels[0]} mean {s[2]:.6g}, mean residuals (line {s[3]:.6g}, quadratic {s[4]:.6g})",
+        )
+
+
 class RegressionInterval(Data):
     label: Label
     lower: Number
@@ -1066,6 +1177,7 @@ Figure = Annotated[
     | Forest
     | Survival
     | Scatter
+    | ExploreFigure
     | RegressionFigure
     | AnnDataFigure
     | CoverageFigure

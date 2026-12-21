@@ -5,13 +5,18 @@ import uuid
 from django.core import signing
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods, require_POST
-
-from deploy.analysis.generated import generate
+from pydantic import TypeAdapter
 
 from . import bootstrap_pilot
 from .access import body, error
 from .bootstrap_contract import BootstrapJob
-from .generated_contract import GENERATOR, AnalysisPlan, GeneratedSettings
+from .generated_contract import (
+    GENERATOR,
+    AnalysisPlan,
+    ExplorePlan,
+    ExploreSettings,
+    GeneratedSettings,
+)
 from .pilot_http import runner_request, runner_response
 from .visit_contract import Contract, Hex, RunKey, digest
 from .visit_pilot import permitted
@@ -21,7 +26,7 @@ SALT = "solvio.generated.v1"
 
 class Review(Contract):
     profile: Hex
-    selection: AnalysisPlan
+    selection: AnalysisPlan | ExplorePlan
     sha256: Hex
 
 
@@ -32,8 +37,10 @@ async def dispatch(request, owner, review=False, key=None):
         if request.method == "GET" and item.get("state") == "completed":
             # Keep code out of the transcript. Regenerate the download only
             # for the owner and only when it is byte-identical after upgrades.
-            spec = GeneratedSettings.model_validate(item["selection"])
-            item["code"] = generate(spec.transforms)
+            spec = TypeAdapter(GeneratedSettings | ExploreSettings).validate_python(
+                item["selection"]
+            )
+            item["code"] = spec.program()
         return item
     if request.method == "GET":
         return await runner_request(socket, "GET", owner)
@@ -51,7 +58,7 @@ async def dispatch(request, owner, review=False, key=None):
             or "environment" in profile
         ):
             return error("This program needs a current standard analysis image.", 409)
-        code = generate(spec.selection.transforms)
+        code = spec.selection.program()
         ticket = spec.model_dump()
         ticket["key"] = uuid.uuid4().hex
         ticket["selection"]["script"] = digest(code)
@@ -65,7 +72,7 @@ async def dispatch(request, owner, review=False, key=None):
     try:
         ticket = signing.loads(data["approval"], salt=SALT + owner, max_age=600)
         job = BootstrapJob(**ticket, data=data["data"])
-        if not isinstance(job.selection, GeneratedSettings):
+        if not isinstance(job.selection, GeneratedSettings | ExploreSettings):
             raise ValueError
         job.rows()
     except (ValueError, signing.BadSignature):

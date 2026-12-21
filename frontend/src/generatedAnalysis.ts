@@ -1,3 +1,10 @@
+import {
+  exploreGoal,
+  prepareExplore,
+  exploreSummary,
+  type ExploreGoal,
+  type ExploreOutput,
+} from './exploration.ts'
 import { checkFit } from './checkFit.ts'
 import { index, type Field } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
@@ -18,17 +25,14 @@ const transformations = {
 }
 type Transform = keyof typeof transformations
 type Term = { name: string; transform: Transform }
-export type GeneratedGoal = { terms: Term[]; engine?: 'docker' | 'podman' }
+export type GeneratedGoal = { explore?: ExploreGoal; terms: Term[]; engine?: 'docker' | 'podman' }
 const normalize = (s: string) => s.trim().toLowerCase().replace(/[ _]+/g, ' ')
 
 // Parse the complete model, including every adjustment. Never interpolate these
 // names into Python or silently reduce a complex request to a smaller model.
-export function generatedGoal(text: string): GeneratedGoal | undefined {
+export function generatedGoal(text: string, attached = false): GeneratedGoal | undefined {
   if (
     text.length > 2000 ||
-    !/\b(?:python|docker|container|podman|background)\b|\b(?:log2|log10|log|ln|sqrt)\(/i.test(
-      text,
-    ) ||
     /[=<>;]|\b(?:not|never|without|avoid|only|if|where|among|filter|excluding|subset|instead|weighted|logistic|mixed|clustered|random effects|slurm|nextflow|interactions?|papers?|published|literature|don['’]t)\b/i.test(
       text,
     )
@@ -66,6 +70,23 @@ export function generatedGoal(text: string): GeneratedGoal | undefined {
       .replace(/ (?:in|using|from) (?:my|our|the|this) (?:csv|tsv|table|dataset|data)$/, '')
   }
   if (/\b(?:python|podman|docker|container|background)\b/.test(q)) return
+  const explicit = /\b(?:python|docker|container|podman|background)\b/i.test(text)
+  const explore = exploreGoal(
+    q,
+    explicit || /\b(?:diagnostic|diagnostics|pairwise|welch)\b/i.test(text),
+  )
+  if (
+    explore &&
+    (explicit ||
+      attached ||
+      explore.method === 'profile' ||
+      /\b(?:csv|tsv|dataset|table|my data|our data|non[- ]?linear|quadratic|diagnostic|diagnostics)\b/i.test(
+        text,
+      ))
+  ) {
+    return { explore, terms: [], engine: podman ? 'podman' : docker ? 'docker' : undefined }
+  }
+  if (!explicit && !/\b(?:log2|log10|log|ln|sqrt)\(/i.test(text)) return
   const parts =
     /^(?:regress|(?:run|fit|perform) (?:a )?(?:linear regression|ols)(?: of| for)?) (.+?) (?:on|against|~) (.+)$/.exec(
       q,
@@ -94,6 +115,7 @@ export type GeneratedOutput = {
   attempts?: number
 }
 export function prepareAnalysis(goal: GeneratedGoal, fields: Field[], table: Dataset) {
+  if (goal.explore) return prepareExplore(goal.explore, fields, table)
   if (!table.sha256) throw Error('Reattach the original table to verify its fingerprint.')
   const risk = independentRisk(table, profile(table, 'common'))
   if (risk) throw Error(risk)
@@ -171,6 +193,8 @@ export function prepareAnalysis(goal: GeneratedGoal, fields: Field[], table: Dat
   return {
     labels,
     checks,
+    method: undefined,
+    levels: undefined,
     data,
     expected,
     synthetic: isSample(table),
@@ -179,7 +203,14 @@ export function prepareAnalysis(goal: GeneratedGoal, fields: Field[], table: Dat
 }
 export type Prepared = ReturnType<typeof prepareAnalysis>
 
-export function verifiedAnalysis(plan: Prepared, output: GeneratedOutput, provenance: string) {
+export function verifiedAnalysis(
+  plan: Prepared,
+  output: GeneratedOutput | ExploreOutput,
+  provenance: string,
+) {
+  if ('method' in plan && plan.method && 'series' in output)
+    return exploreSummary(plan, output, provenance)
+  if (plan.method || 'series' in output) throw Error('Unexpected result type. Results withheld.')
   const { expected, checks, labels, selection } = plan
   const matches = (values: number[], ref: number[]) =>
     Array.isArray(values) &&

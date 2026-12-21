@@ -4367,3 +4367,79 @@ def test_execution_rejects_stale_review_and_wrong_bounds(isolated_bootstrap, cha
     page.get_by_text("Results withheld", exact=False).wait_for(timeout=45000)
     assert len(launches) == len(set(launches)) == 2
     assert not posts and not page.get_by_role("button", name="Coefficient SVG").count()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("method", ["profile", "groups", "curve"])
+def test_execution_explore_in_chat(isolated_bootstrap, chat, method):
+    """Compare public data with independent R summaries, Welch tests and PRESS."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R required")
+    question, source, reference = {
+        "profile": (
+            "Profile my dataset for missing values and outliers.",
+            "airquality",
+            "x=na.omit(d$Ozone); cat(length(x),length(unique(x)),quantile(x),sum(x<quantile(x,.25)-1.5*IQR(x)|x>quantile(x,.75)+1.5*IQR(x)))",
+        ),
+        "groups": (
+            "Explore Sepal.Length by Species in my CSV.",
+            "iris",
+            "a=t.test(d$Sepal.Length[d$Species=='setosa'],d$Sepal.Length[d$Species=='versicolor']);cat(diff(rev(a$estimate)),a$conf.int,a$p.value)",
+        ),
+        "curve": (
+            "Is the relationship between dist and speed nonlinear? Show diagnostic plots.",
+            "cars",
+            "e=function(m) sqrt(mean((resid(m)/(1-hatvalues(m)))^2));cat(e(lm(dist~speed,d)),e(lm(dist~speed+I(speed^2),d)))",
+        ),
+    }[method]
+
+    def r(expr):
+        return subprocess.check_output(
+            ["Rscript", "--vanilla", "-e", f"options(digits=16);d=datasets::{source};" + expr]
+        )
+
+    expected = list(map(float, r(reference).split()))
+    page, posts = chat
+    inputs = []
+    page.on(
+        "request",
+        lambda req: (
+            inputs.append(req.post_data_json)
+            if req.method == "POST" and "/analysis/generated" in req.url
+            else None
+        ),
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(question)
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(name="study.csv", mimeType="text/csv", buffer=r("write.csv(d,row.names=FALSE)"))
+    )
+    page.get_by_role("button", name="Review generated Python").click()
+    page.get_by_role("button", name="Approve, run and save figure to chat").click()
+    page.get_by_text("Saved in chat", exact=False).first.wait_for(timeout=30000)
+    assert len(inputs) == 2 and "data" not in inputs[0] and "setosa" not in str(inputs)
+    assert len(posts) == 1
+    f = posts[0]["attachment"]["figure"]
+    assert f["method"] == method and f["kind"] == "exploration"
+    check = (
+        f["series"][0]
+        if method == "profile"
+        else f["metrics"][0]
+        if method == "groups"
+        else f["metrics"][0][6:8]
+    )
+    assert check == pytest.approx(expected, rel=1e-7, abs=1e-35)
+    page.reload()
+    page.get_by_role("combobox", name="Inspect", exact=False).first.select_option("1")
+    if method == "groups":
+        page.get_by_role("button", name="setosa − versicolor").click()
+        assert "Holm p = 7.4935e-17" in page.locator(".chart-choice").first.inner_text()
+        assert "mean difference -0.93" in page.locator(".chart-choice").first.inner_text()
+    assert "<svg" in download(page, "Diagnostic SVG")
+    assert "Script SHA-256" in download(page, "Study report HTML")
+    record = json.loads(download(page, "Python and run JSON"))
+    assert record["job"]["output"]["series"] == f["series"]
