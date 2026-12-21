@@ -274,6 +274,7 @@ class Attachment(BaseModel):
                         or f.n < len(self.run.settings.plan.adjust) + 5
                         or self.run.settings.plan.event != (f.odds.eventIndex if f.odds else None)
                         or bool(self.run.settings.plan.external) != bool(f.external)
+                        or self.run.settings.plan.site != (f.sites.column if f.sites else None)
                         or bool(self.run.settings.plan.transport) != bool(f.transport)
                         or (
                             f.external

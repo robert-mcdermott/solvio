@@ -360,3 +360,68 @@ def test_distinct_transport_inputs(digest):
     item["run"]["settings"]["plan"]["transport"] = digest
     with pytest.raises(ValidationError):
         Attachment.model_validate(item)
+
+
+def site_result():
+    item = external_result()
+    item["run"]["settings"]["plan"]["site"] = "c4"
+    item["figure"]["external"].update(n=40, total=44, outside=20)
+    item["figure"]["external"]["shifts"][1]["beyond"] = 20
+    item["figure"]["sites"] = dict(
+        column="c4",
+        groups=[
+            dict(
+                n=20,
+                total=22,
+                stats=dict(
+                    score=score,
+                    constant=0.2644,
+                    predicted=0.4,
+                    observed=0.5,
+                    outside=outside,
+                    se=0.02,
+                    gap=gap,
+                    margin=3 * (2 * 0.02**2) ** 0.5,
+                ),
+            )
+            for score, outside, gap in [(0.1, 0, -0.2), (0.3, 20, 0.2)]
+        ],
+    )
+    return item
+
+
+def test_site_report():
+    from solvio.report_analysis import calculations
+
+    text = calculations(Attachment.model_validate(site_result()))[0]
+    assert "Site 2 (20/22) 0.3 vs site baseline 0.2644" in text
+    assert "MSE gap 0.2" in text
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"column": "c3"},
+        {"gap": 0.1},
+        {"margin": 0},
+        {"predicted": 1.5},
+        {"outside": 1},
+        {"score": 0.11},
+        {"observed": 0.4},
+        {"constant": 0.26},
+        {"n": 19},
+        {"total": 21},
+        {"name": "private site"},
+        {"predictions": [0.4]},
+    ],
+)
+def test_reject_inconsistent_site_results(change):
+    item = site_result()
+    sites = item["figure"]["sites"]
+    group = sites["groups"][0]
+    target = (
+        sites if "column" in change else group if {"n", "total"} & change.keys() else group["stats"]
+    )
+    target.update(change)
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(item)

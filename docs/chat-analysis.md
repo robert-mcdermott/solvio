@@ -211,6 +211,22 @@ Check the average prediction offset, changes in predictor distributions, errors 
 
 **Save and reproduce.** Save the chart and settings to retain aggregate results and all three fingerprints. The original rows and individual predictions stay in the browser. Use **Reproduce analysis** with the same files in the same roles. Download **Study report HTML**, **Validation SVG** or **Reproduce in R**. Run `Rscript study.R training.csv calibration.tsv test.csv` with your filenames in that order. The [three-cohort checks](../benchmarks/first-use.md#testing-recalibration) describe the public data and independent calculations.
 
+## Compare model performance across sites
+
+Ask “Regress score on dose in my dataset adjusting for age. Compare model performance across hospitals.” You can also follow up on a saved regression with “How well does this model generalize across sites?”
+
+1. Choose the training table and review the model. For validation, combine the independent sites in one CSV or TSV. Match the training headers, units, outcome definition and category labels. Keep the site field separate from the outcome and predictors.
+2. Select **Site column** and check the local key. Solvio suggests common headers such as `site` or `hospital` when there is one clear match. Every row needs a label. Site 1 is the first distinct label in file order, including incomplete rows. Site names stay in the browser. Keep the mapping with your data or recover it during replay.
+3. Confirm independent participants and choose **Compare sites**. A previously saved validation requires the same two files. If you need to supply a different validation file, start from the training fit.
+
+The model stays fixed. Compare the bars with the vertical marks for a constant prediction equal to the training outcome mean. Each mark scores that same constant on the corresponding site's rows. Lower root mean squared error (RMSE) or Brier score is better. A low pooled score can hide poor performance at a smaller site. Positive bias means average overprediction. Check predictors outside training ranges and review local coding and case mix before drawing conclusions.
+
+**Coverage.** Supply 2–12 sites. At least two need 20 complete observations each, including five events and five non-events for a binary outcome. Sites below these thresholds contribute to the pooled score. Their scores are withheld from site comparisons. These checks do not establish statistical power or guarantee anonymity. Review counts and aggregate results before sharing.
+
+**How the flags work.** For each eligible site, Solvio subtracts the mean squared prediction error over all other eligible rows from that site's mean squared error. For continuous outcomes this gap uses squared units, unlike the bars. The standard error combines the sampling variances of each site's mean loss, weighting the other sites by their share of the remaining rows and squaring those weights. The report flags gaps beyond three standard errors in either direction. A zero estimated standard error or a smaller gap leaves the result uncertain. These are exploratory checks conditional on the training fit and observed site sizes. They assume independent rows, omit model selection uncertainty and can be unstable with rare outcomes, outliers or small groups. They cannot establish equivalence or generalization to new settings.
+
+**Save chart and settings** retains aggregate scores and both file fingerprints. Use **Reproduce analysis** with the same files, or download **Study report HTML**, **Validation SVG** and **Reproduce in R**. Run `Rscript study.R training.csv sites.tsv` with the original column order in each file. See the [public replication checks](../benchmarks/first-use.md#testing-site-comparisons). Use fresh data to evaluate changes motivated by this comparison.
+
 ## Adjust for multiple variables
 
 In the [synthetic CRP example](examples/synthetic-crp.csv), age is in years and body mass index (BMI) is in kg/m². Three different participants lack CRP, age or BMI. The model uses 21 complete rows. On those same rows the mean difference between arms B and A is 0.593 mg/L before adjustment and 0.319 mg/L after adjustment. The adjusted 95% interval runs from −0.206 to 0.844 mg/L and includes zero.

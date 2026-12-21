@@ -1,3 +1,4 @@
+import { investigateSites, siteNotes, type SiteComparison } from './siteValidation.ts'
 import { investigateTransport, transportNotes, type Transport } from './transport.ts'
 import { scoreCohort, validationNotes, type ExternalValidation } from './externalValidation.ts'
 import { modelInvestigation, type ModelComparison } from './modelInvestigation.ts'
@@ -13,6 +14,7 @@ export type RegressionFigure = {
   kind: 'regression'
   transport?: Transport
   external?: ExternalValidation
+  sites?: SiteComparison
   comparison?: ModelComparison
   pythonJob?: string
   exposure: string
@@ -40,6 +42,8 @@ export function runRegression(
     (!plan.transport || !plan.external || !test || test.sha256 !== plan.transport)
   )
     throw Error('Choose the unchanged third cohort. Its fingerprint must match the saved run.')
+  if (plan.site && (!plan.external || plan.transport))
+    throw Error('Site comparisons require a separate validation table and a frozen model.')
   if (!plan.external && !validation) return fitTraining(table, plan)
   if (!validation || !plan.external || validation.sha256 !== plan.external)
     throw Error('Choose the unchanged validation table. Its fingerprint must match the saved run.')
@@ -57,19 +61,31 @@ export function runRegression(
   const transport = test
     ? investigateTransport(table, validation, test, input, second, refinement)
     : undefined
-  const figure = { ...training.figure, external, ...(transport ? { transport } : {}) }
+  const sites = plan.site ? investigateSites(validation, plan.site, input, second) : undefined
+  const figure = {
+    ...training.figure,
+    external,
+    ...(sites ? { sites } : {}),
+    ...(transport ? { transport } : {}),
+  }
   const chart = training.snapshot.chart
   return {
     ...training,
     figure,
     report: { ...training.report, figure },
     snapshot: snapshot(
-      transport ? 'Recalibration tested on a third cohort' : 'External validation',
+      sites
+        ? 'Site validation and training estimates'
+        : transport
+          ? 'Recalibration tested on a third cohort'
+          : 'External validation',
       'Training · ' + chart.axis,
       chart.rows,
-      transport
-        ? transportNotes(transport, second, input)
-        : validationNotes(external, input, refinement),
+      sites
+        ? siteNotes(sites, external, input)
+        : transport
+          ? transportNotes(transport, second, input)
+          : validationNotes(external, input, refinement),
       chart.synthetic || isSample(validation) || (!!test && isSample(test)),
     ),
   }

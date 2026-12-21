@@ -1,3 +1,4 @@
+import { siteFlag, type SiteComparison } from './siteValidation'
 import { patternName } from './patternChecks'
 import type { RegressionFigure } from './regression'
 
@@ -19,43 +20,47 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
   const max = Math.max(...rows.map((r) => r[1])) || 1
   return (
     <section className="model-comparison" aria-label="External validation results">
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox={'0 0 470 ' + (56 + rows.length * 30)}
-        width="100%"
-        role="img"
-        aria-label={label + ' ' + metric}
-        fontFamily="Arial, sans-serif"
-        fontSize="12"
-        fill="#14313d"
-      >
-        <rect width="100%" height="100%" fill="white" />
-        <text x="12" y="21" fontWeight="bold" fontSize="14">
-          {label} {metric} · lower is better
-        </text>
-        <text x="12" y="39">
-          Training n = {figure.n} · {t ? 'Calibration n = ' + second.n + ' · Test' : 'Validation'} n
-          = {v.n} of {v.total}
-        </text>
-        {rows.map(([name, value], i) => (
-          <g key={name} transform={'translate(12 ' + (54 + i * 30) + ')'}>
-            <title>
-              {name} · {metric} {fmt(value)}
-            </title>
-            <text y="13">{name}</text>
-            <rect
-              x="112"
-              width={(246 * value) / max}
-              height="17"
-              rx="2"
-              fill={i === rows.length - 1 ? '#046961' : '#526889'}
-            />
-            <text x="368" y="13">
-              {fmt(value)}
-            </text>
-          </g>
-        ))}
-      </svg>
+      {figure.sites ? (
+        <SiteResults sites={figure.sites} metric={metric} />
+      ) : (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox={'0 0 470 ' + (56 + rows.length * 30)}
+          width="100%"
+          role="img"
+          aria-label={label + ' ' + metric}
+          fontFamily="Arial, sans-serif"
+          fontSize="12"
+          fill="#14313d"
+        >
+          <rect width="100%" height="100%" fill="white" />
+          <text x="12" y="21" fontWeight="bold" fontSize="14">
+            {label} {metric} · lower is better
+          </text>
+          <text x="12" y="39">
+            Training n = {figure.n} · {t ? 'Calibration n = ' + second.n + ' · Test' : 'Validation'}{' '}
+            n = {v.n} of {v.total}
+          </text>
+          {rows.map(([name, value], i) => (
+            <g key={name} transform={'translate(12 ' + (54 + i * 30) + ')'}>
+              <title>
+                {name} · {metric} {fmt(value)}
+              </title>
+              <text y="13">{name}</text>
+              <rect
+                x="112"
+                width={(246 * value) / max}
+                height="17"
+                rx="2"
+                fill={i === rows.length - 1 ? '#046961' : '#526889'}
+              />
+              <text x="368" y="13">
+                {fmt(value)}
+              </text>
+            </g>
+          ))}
+        </svg>
+      )}
       {t && (
         <>
           <h4>How was the correction chosen?</h4>
@@ -137,5 +142,112 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
       )}
       <h4>Training cohort estimates</h4>
     </section>
+  )
+}
+
+function SiteResults({ sites, metric }: { sites: SiteComparison; metric: string }) {
+  const { groups } = sites
+  const max =
+    Math.max(...groups.flatMap((g) => (g.stats ? [g.stats.score, g.stats.constant] : []))) || 1
+  return (
+    <>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox={'0 0 470 ' + (60 + groups.length * 32)}
+        width="100%"
+        role="img"
+        aria-label={'Site comparison · ' + metric}
+        fontFamily="Arial, sans-serif"
+        fontSize="12"
+        fill="#14313d"
+      >
+        <rect width="100%" height="100%" fill="white" />
+        <text x="12" y="20" fontSize="14" fontWeight="bold">
+          {metric} by site · lower is better
+        </text>
+        <text x="12" y="39">
+          Bar = frozen model · vertical mark = training mean baseline
+        </text>
+        {groups.map(({ stats: s }, i) => (
+          <g key={i} transform={'translate(12 ' + (53 + i * 32) + ')'}>
+            <text y="14">Site {i + 1}</text>
+            {s ? (
+              <>
+                <title>
+                  {metric} {fmt(s.score)} vs {fmt(s.constant)} for training mean
+                </title>
+                <rect
+                  x="55"
+                  width={(200 * s.score) / max}
+                  height="17"
+                  rx="2"
+                  fill={siteFlag(s) === 'Higher error' ? '#a24417' : '#046961'}
+                />
+                <path
+                  d={'M' + (55 + (200 * s.constant) / max) + ' -3v23'}
+                  stroke="#142c3c"
+                  strokeWidth="2"
+                />
+                <text x="270" y="14">
+                  {fmt(s.score)}
+                </text>
+                <text x="361" y="14">
+                  {siteFlag(s)}
+                </text>
+              </>
+            ) : (
+              <text x="55" y="14">
+                Insufficient data
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <h4>Where does the model lose accuracy?</h4>
+      <p>
+        Flags compare each site with other eligible sites. Gap is the difference in mean squared
+        error ± three standard errors. Positive means worse. Bias is predicted minus observed.
+        Outside counts rows beyond training ranges.
+      </p>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="population-shifts">
+          <thead>
+            <tr>
+              {['Site', 'Used', 'Model', 'Baseline', 'Gap', 'Bias', 'Outside'].map((x) => (
+                <th key={x}>{x}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map(({ n, total, stats: s }, i) => (
+              <tr key={i}>
+                <th scope="row">Site {i + 1}</th>
+                <td data-column="Used">
+                  {n}/{total}
+                </td>
+                {s ? (
+                  <>
+                    <td data-column="Model">{fmt(s.score)}</td>
+                    <td data-column="Baseline">{fmt(s.constant)}</td>
+                    <td data-column="Gap">
+                      {fmt(s.gap)} ± {fmt(s.margin)}
+                    </td>
+                    <td data-column="Bias">{fmt(s.predicted - s.observed)}</td>
+                    <td data-column="Outside">{s.outside}</td>
+                  </>
+                ) : (
+                  <td colSpan={5}>Withheld</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Sites need 20 complete rows
+        {metric === 'RMSE' ? '' : ' and at least five events and five non-events'}. Numbering
+        follows first appearance in the validation table.
+      </p>
+    </>
   )
 }

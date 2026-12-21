@@ -5162,3 +5162,113 @@ def test_transport_chat(chat, tmp_path, binary):
     page.get_by_label("Test table", exact=True).set_input_files(tmp_path / "test.csv")
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("binary", [False, True])
+def test_site_chat(chat, tmp_path, binary):
+    """Public partitions exercise both loss scales, ordinal site keys and independent R fits."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R required")
+    if binary and subprocess.call(
+        ["Rscript", "--vanilla", "-e", "quit(status=!requireNamespace('MASS',quietly=TRUE))"]
+    ):
+        pytest.skip("MASS is unavailable")
+    page, posts = chat
+    reference = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            "options(digits=16);"
+            + (
+                """
+            d=with(MASS::birthwt,data.frame(low,weight=lwt,age,smoking=smoke))
+            g=seq_len(nrow(d))%%4
+            a=d[g<2,]; b=d[g>=2,]; b$site=paste0("private",g[g>=2])
+            model=glm(low~weight+age+smoking,data=a,family=binomial())
+            loss=(b$low-predict(model,b,type="response"))^2
+            metric=mean
+            """
+                if binary
+                else """
+            d=with(iris,data.frame(width=Petal.Width,length=Petal.Length,depth=Sepal.Width,size=Sepal.Length))
+            a=d[1:50,]; b=d[51:150,]; b$site=iris$Species[51:150]
+            model=lm(width~length+depth+size,a)
+            loss=(b$width-predict(model,b))^2
+            metric=function(x) sqrt(mean(x))
+            """
+            )
+            + """
+            write.csv(a,"train.csv",row.names=FALSE)
+            write.table(b[rev(names(b))],"sites.tsv",sep="\t",row.names=FALSE)
+            cat(metric(loss),sapply(unique(b$site),function(k) metric(loss[b$site==k])))
+            """,
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Does weight predict low in my dataset adjusting for age and smoking? Validate on another cohort."
+        if binary
+        else "Regress width on length in my dataset adjusting for depth and size. Compare model performance across sites."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(tmp_path / "train.csv")
+    page.get_by_label("Validation table").set_input_files(tmp_path / "sites.tsv")
+    page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
+    if binary:
+        page.get_by_role("button", name="Train and validate model").click()
+        page.get_by_role("button", name="Save chart and settings").click()
+        page.get_by_role("button", name="Reproduce analysis").wait_for()
+        box.fill("How well does this model generalize across hospitals?")
+        box.press("Enter")
+        page.get_by_role("button", name="Use table from this tab").click()
+        page.get_by_label("Validation table").set_input_files(tmp_path / "sites.tsv")
+    page.get_by_text("Local key", exact=False).wait_for()
+    page.get_by_role("button", name="Compare sites", exact=True).click()
+    page.get_by_text("Where does the model lose accuracy?", exact=True).wait_for()
+    page.get_by_role(
+        "button", name="Save revision to chat" if binary else "Save chart and settings"
+    ).click()
+    page.get_by_role("button", name="Reproduce analysis").nth(int(binary)).wait_for()
+    assert len(posts) == 1 + int(binary)
+    attachment = posts[-1]["attachment"]
+    assert all(
+        label not in str(attachment)
+        for label in ["versicolor", "virginica", "private2", "private3", "sites.tsv"]
+    )
+    f = attachment["figure"]
+    rows = [g["stats"] for g in f["sites"]["groups"]]
+    assert [f["external"]["score"], *[r["score"] for r in rows]] == pytest.approx(
+        list(map(float, reference.split()))
+    )
+    page.reload()
+
+    def latest(label):
+        with page.expect_download() as event:
+            page.get_by_role("button", name=label, exact=True).last.click()
+        return event.value.path().read_text()
+
+    assert "by site" in latest("Validation SVG")
+    assert "Where does the model lose accuracy?" in latest("Study report HTML")
+    (tmp_path / "study.R").write_text(latest("Reproduce in R"))
+    exported = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "train.csv", "sites.tsv"], cwd=tmp_path, text=True
+    )
+    for i, row in enumerate(rows, 1):
+        line = next(
+            line for line in exported.splitlines() if line.startswith(f"Site comparison {i} ")
+        )
+        assert list(map(float, line.split()[3:])) == pytest.approx(
+            [row["score"], row["gap"], row["margin"]], rel=1e-5, abs=1e-8
+        )
+    page.get_by_role("button", name="Reproduce analysis").last.click()
+    page.get_by_label("Original table").set_input_files(tmp_path / "train.csv")
+    page.get_by_label("Validation table").set_input_files(tmp_path / "sites.tsv")
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()

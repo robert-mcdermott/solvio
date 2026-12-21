@@ -56,7 +56,8 @@ function validationInput(training: Dataset, test: Dataset, input: Input, role: s
     return j
   })
   const values = indices.map(() => [] as number[])
-  for (const row of test.rows) {
+  const complete: number[] = []
+  for (const [i, row] of test.rows.entries()) {
     const mapped = indices.map((k, j) => {
       const value = row[k],
         c = input.selected[j]
@@ -80,14 +81,16 @@ function validationInput(training: Dataset, test: Dataset, input: Input, role: s
         throw Error('Invalid number in ' + role.toLowerCase() + ' column ' + c.name + '.')
       return x
     })
-    if (!mapped.includes(null)) mapped.forEach((x, j) => values[j].push(x!))
+    if (mapped.includes(null)) continue
+    complete.push(i)
+    mapped.forEach((x, j) => values[j].push(x!))
   }
   const n = values[0].length
   if (n < 20) throw Error(role + ' needs at least 20 complete rows. Found ' + n + '.')
   if (input.selected[0].levels && Math.min(sum(values[0]), n - sum(values[0])) < 5)
     throw Error(role + ' needs at least five complete events and five non-events.')
   checkCopies(input.values, values, idsChecked)
-  return { values, n, idsChecked }
+  return { values, n, idsChecked, complete }
 }
 
 export function checkCopies(training: number[][], values: number[][], idsChecked: boolean) {
@@ -119,7 +122,7 @@ export function scoreCohort(
   refinement?: Refinement,
   role: 'Validation' | 'Calibration' | 'Test' = 'Validation',
 ) {
-  const { values, n, idsChecked } = validationInput(training, test, input, role)
+  const { values, n, idsChecked, complete } = validationInput(training, test, input, role)
   const [y, ...x] = values
   const binary = !!input.selected[0].levels
   const outside = Array<boolean>(n).fill(false)
@@ -193,7 +196,7 @@ export function scoreCohort(
   ]
   if (all.some((v) => typeof v === 'number' && !(Math.abs(v) <= 1e100)))
     throw Error('Unstable validation calculation. Check units and measurement scales.')
-  return { summary: result, main, values, outside }
+  return { summary: result, main, values, outside, complete }
 }
 
 export function validationNotes(v: ExternalValidation, input: Input, refinement?: Refinement) {

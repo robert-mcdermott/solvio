@@ -12,6 +12,7 @@ export type RegressionPlan = {
   investigation?: true
   transport?: string
   external?: string
+  site?: string
   refine?: true
   patterns?: 'interactions' | 'curvature' | 'both'
 }
@@ -80,7 +81,23 @@ export function patternGoal(q: string): RegressionPlan['patterns'] {
     return 'both'
 }
 
+export function siteGoal(q: string) {
+  return (
+    !/^\s*(?:explain|define|what is|how to|why)\b/i.test(q) &&
+    !/\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed|recalibrat\w*|third|clustered|paired|repeated)\b/i.test(
+      q,
+    ) &&
+    /\b(?:multi[ -]?(?:site|cent(?:er|re))|(?:across|by|between|different|multiple|several|each|per|other|new|separate)\s+(?:(?:multiple|different|several|independent|other|new|study|validation|research|the|all|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+)*(?:sites?|hospitals?|centers?|centres?|institutions?|populations|clinics?|regions?))\b/i.test(
+      q,
+    ) &&
+    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy)\b/i.test(
+      q,
+    )
+  )
+}
+
 export function transportGoal(q: string) {
+  if (siteGoal(q)) return false
   if (
     /^\s*(?:explain|define|why|did|what (?:is|was|does|did)|how (?:to|did|much|well))\b/i.test(q) ||
     /\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed|survival|cox|bootstrap|paired|clustered|repeated)\b/i.test(
@@ -96,7 +113,7 @@ export function transportGoal(q: string) {
 }
 
 export function validationGoal(q: string) {
-  if (transportGoal(q)) return true
+  if (siteGoal(q) || transportGoal(q)) return true
   if (
     /^\s*(?:explain|define|what is|how to)\b/i.test(q) ||
     /\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed)\b/i.test(q)
@@ -349,7 +366,10 @@ export function multivariableGoal(question: string, attached = false) {
   )
     return false
   const data = /\b(?:csv|tsv|spreadsheet|table|data|dataset|file|cohort)\b/.test(q)
-  if (transportGoal(q) && (attached || data || /\b(?:model|regress\w*|cohorts|datasets)\b/.test(q)))
+  if (
+    (siteGoal(q) || transportGoal(q)) &&
+    (attached || data || /\b(?:model|regress\w*|cohorts|datasets)\b/.test(q))
+  )
     return true
   const comparison =
     (validationGoal(q) && /\b(?:fit|train\w*|predict\w*|model|regress\w*|adjust\w*)\b/.test(q)) ||

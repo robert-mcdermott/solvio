@@ -8,7 +8,7 @@ import {
 } from './chatReplay.ts'
 import { id } from './dataPlans.ts'
 import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
-import { transportGoal, validationGoal, multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
+import { siteGoal, transportGoal, validationGoal, multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { measurement } from './descriptive.ts'
@@ -24,6 +24,7 @@ export type Proposal = {
   pathways?: boolean
   inquiry?: { role: 'outcome' | 'predictor'; name: string }
   model?: ModelChange
+  sites?: boolean
   transport?: boolean
   external?: boolean
   patterns?: boolean
@@ -274,8 +275,13 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
     : q
   if (s.kind === 'regression') {
+    if (siteGoal(q) && !/\b(?:adjust\w* for|regress\w* .+ on|train|refit|tune|add|remove)\b/.test(q)) {
+      if (s.plan.site && !/\b(?:new|fresh|another|different|repeat|rerun)\b/.test(q)) return
+      if(s.plan.transport || s.plan.site) return {error:'Return to the original training fit to compare a new set of sites.'}
+      return { settings:s,external:true,sites:true,note:'Verify the saved model and compare its errors across sites in a separate validation table.' }
+    }
     if (transportGoal(q) && !/\b(?:adjust\w* for|regress\w* .+ on|train|refit|add|remove)\b/.test(q)) {
-      if (s.plan.transport)
+      if (s.plan.transport || s.plan.site)
         return { error: 'Return to the original fit and supply a fresh test cohort before evaluating any further changes.' }
       return {
         settings: s, external: true, transport: true,
@@ -378,7 +384,7 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
 }
 
 // Always reproduce before changing settings. The preview stays in the tab until explicit save.
-export async function previewRevision(table: Dataset, saved: Snapshot, proposal: Proposal, validation?: Dataset, test?: Dataset) {
+export async function previewRevision(table: Dataset, saved: Snapshot, proposal: Proposal, validation?: Dataset, test?: Dataset, site?:string) {
   const savedSettings = saved.run?.settings
   const original = await reproduce(table, saved,
     savedSettings?.kind === 'regression' && savedSettings.plan.external ? validation : undefined)
@@ -426,10 +432,11 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
   if (proposal.external) {
     if (s.kind !== 'regression' || !validation?.sha256) throw Error('Choose a validation table.')
     const transport = proposal.transport ? test?.sha256 : undefined
+    if(proposal.sites && !site) throw Error('Choose a site column.')
     if (proposal.transport && !transport) throw Error('Choose the third cohort.')
     s = {
       ...s,
-      plan: { ...s.plan, external: validation.sha256, ...(transport ? { transport } : {}) },
+      plan: { ...s.plan, external: validation.sha256, ...(proposal.sites ? {site}:{}), ...(transport ? { transport } : {}) },
     }
   }
   const updated = recalculate(table, s, true, fit, validation, test)

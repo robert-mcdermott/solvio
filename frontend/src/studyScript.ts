@@ -387,6 +387,8 @@ z <- read.table(path,header=TRUE,sep=if(endsWith(tolower(path),".tsv")) "\\t" el
                 check.names=FALSE,fileEncoding="UTF-8-BOM")
 names(z) <- trimws(names(z))
 stopifnot(!anyDuplicated(names(z)))
+${plan.site ? `site <- trimws(z[[${Number(plan.site.slice(1))}]])
+stopifnot(!any(toupper(site) %in% c("", "NA", "N/A", "NULL")),length(unique(site)) %in% 2:12)` : ''}
 z <- z[names(rawTrain)]
 for (j in seq_along(z)) {
   v <- trimws(z[[j]])
@@ -401,7 +403,9 @@ for (j in seq_along(z)) {
   }
 }
 names(z) <- names(d)
-z <- z[complete.cases(z),,drop=FALSE]
+keep <- complete.cases(z)
+z <- z[keep,,drop=FALSE]
+${plan.site ? 'attr(z,"siteMap") <- list(all=site,used=site[keep])' : ''}
 stopifnot(nrow(z)>=20,!binary || min(sum(z$outcome),sum(1-z$outcome))>=5)
 z
 }
@@ -451,7 +455,7 @@ print(c(observed=mean(z$outcome),predicted=mean(predicted),outside=sum(outside),
         gain=mean(delta),margin=1.96*sd(delta)/sqrt(nrow(z))))
 if (min(sum(outside),sum(!outside))>=10) print(c(inside=score(loss[!outside]),outside=score(loss[outside])))
 ` +
-    (plan.transport ? transportScript : '')
+    (plan.transport ? transportScript : plan.site ? siteScript : '')
   )
 }
 
@@ -546,4 +550,30 @@ for(j in 2:ncol(test)) {
 if(min(sum(outside),sum(!outside))>=10)
   print(rbind(original=c(score(before[!outside]),score(before[outside])),
               corrected=c(score(after[!outside]),score(after[outside]))))
+`
+
+
+const siteScript = `
+siteMap <- attr(z,"siteMap")
+keys <- unique(siteMap$all)
+summaries <- do.call(rbind,lapply(seq_along(keys),function(i){
+  k <- siteMap$used==keys[i]
+  n <- sum(k)
+  total <- sum(siteMap$all==keys[i])
+  if(n<20 || (binary && min(sum(z$outcome[k]),sum(1-z$outcome[k]))<5))
+    return(c(i,n,total,rep(NA_real_,7)))
+  c(i,n,total,score(loss[k]),score(constant[k]),mean(z$outcome[k]),mean(predicted[k]),
+    sum(outside[k]),mean(loss[k]),sd(loss[k])/sqrt(n))
+}))
+colnames(summaries) <- c("site","n","total","model","baseline","observed","predicted","outside","mse","se")
+eligible <- which(!is.na(summaries[,"model"]))
+stopifnot(length(eligible)>=2)
+print(summaries)
+for(i in eligible){
+  rest <- summaries[setdiff(eligible,i),,drop=FALSE]
+  w <- rest[,"n"]/sum(rest[,"n"])
+  gap <- summaries[i,"mse"]-sum(w*rest[,"mse"])
+  margin <- 3*sqrt(summaries[i,"se"]^2+sum((w*rest[,"se"])^2))
+  cat("Site comparison",i,summaries[i,"model"],gap,margin,intToUtf8(10))
+}
 `

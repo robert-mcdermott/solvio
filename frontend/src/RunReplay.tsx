@@ -1,4 +1,4 @@
-import { useValidationTable } from './ValidationTable'
+import { LocalSiteKey, useValidationTable } from './ValidationTable'
 import { RegressionPlot } from './RegressionPlot'
 import { studyMethods } from './studyAnalysis'
 import { cohortFile } from './cohort'
@@ -39,7 +39,7 @@ function describe(s: Settings) {
       return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
     case 'regression':
       return [
-        s.plan.transport?'Training, calibration and independent test':s.plan.external ? 'Separate validation cohort' : '',
+        s.plan.site?'Validation by site · column '+s.plan.site.slice(1):s.plan.transport?'Training, calibration and independent test':s.plan.external ? 'Separate validation cohort' : '',
         s.plan.refine ? 'Joint fit and five-fold cross-validation' : '',
         s.plan.patterns ? (s.plan.patterns === 'both' ? 'Interactions and curvature' : s.plan.patterns) : '',
         s.plan.investigation ? 'Multivariable investigation' : '',
@@ -307,6 +307,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   <CheckCircle2 size={16} /> Result fingerprint and saved values match. Check the
                   method and assumptions before interpretation.
                 </p>
+                {run.settings.kind==='regression' && <LocalSiteKey table={validation.table} site={run.settings.plan.site} />}
                 {external && verified.kind === 'regression' ?
                   <RegressionPlot figure={verified.report.figure} /> :
                 <button

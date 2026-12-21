@@ -1,4 +1,4 @@
-import { useValidationTable } from './ValidationTable'
+import { LocalSiteKey, useValidationTable } from './ValidationTable'
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { BringToChat, ResultCard } from './ChatResult'
 import { PairPlot } from './ChatFigureView'
@@ -9,6 +9,7 @@ import type { profile } from './descriptive'
 import { runRegression } from './regression'
 import {
   eventFor,
+  siteGoal,
   validationGoal,
   transportGoal,
   maxAdjust,
@@ -50,7 +51,8 @@ export function RegressionStudy({
   const binary = outcome?.distinct === 2
   const external = !verified && validationGoal(question)
   const transport = external && transportGoal(question)
-  const validation = useValidationTable(undefined, () => run(false), transport)
+  const sites = external && siteGoal(question)
+  const validation = useValidationTable(undefined, () => run(false), transport, undefined, sites)
   const limitation = unsupportedRegression(question, plan.patterns, external)
   const conflict = !outcome
     ? ''
@@ -76,6 +78,7 @@ export function RegressionStudy({
         ? {
             ...plan,
             external: validation.table?.sha256 ?? undefined,
+            ...(sites ? { site: validation.site } : {}),
             ...(transport ? { transport: validation.test?.sha256 ?? undefined } : {}),
           }
         : plan
@@ -108,6 +111,8 @@ export function RegressionStudy({
     conflict,
     external,
     transport,
+    sites,
+    validation.site,
     validation.table,
     validation.test,
   ])
@@ -326,13 +331,15 @@ export function RegressionStudy({
                 disabled={(!!unmatched && !accepted) || (external && !validation.ready)}
                 onClick={() => run(true)}
               >
-                {transport
-                  ? 'Recalibrate and test model'
-                  : external
-                    ? 'Train and validate model'
-                    : plan.investigation
-                      ? 'Confirm design and compare models'
-                      : 'Confirm independent rows and fit model'}
+                {sites
+                  ? 'Compare sites'
+                  : transport
+                    ? 'Recalibrate and test model'
+                    : external
+                      ? 'Train and validate model'
+                      : plan.investigation
+                        ? 'Confirm design and compare models'
+                        : 'Confirm independent rows and fit model'}
               </button>
             </>
           )}
@@ -343,6 +350,7 @@ export function RegressionStudy({
       {view.result && (
         <>
           <p role="status">Fitted values and residual scores checked in this browser.</p>
+          <LocalSiteKey table={validation.table} site={validation.site} />
           <ResultCard result={view.result} preview key={JSON.stringify(plan)} />
           <StudyDownloads snapshot={view.result} source={view.source} />
           <details>

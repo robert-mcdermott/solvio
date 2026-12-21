@@ -1289,7 +1289,93 @@ class Transport(Data):
             raise ValueError("Inconsistent third-cohort scores.")
 
 
+class SiteScores(Data):
+    score: Loss
+    constant: Loss
+    predicted: Number
+    observed: Number
+    outside: Count
+    se: Loss
+    gap: Number
+    margin: Loss
+
+
+class ValidationSite(Data):
+    total: Count
+    n: Count
+    stats: SiteScores | None = None
+
+
+class SiteComparison(Data):
+    column: Annotated[str, Field(pattern=r"^c(?:[1-9][0-9]?|100)$")]
+    groups: list[ValidationSite] = Field(min_length=2, max_length=12)
+
+    def check(self, f):
+        v = f.external
+        valid = [g for g in self.groups if g.stats]
+        if (
+            not v
+            or f.transport
+            or len(valid) < 2
+            or sum(g.total for g in self.groups) != v.total
+            or sum(g.n for g in self.groups) != v.n
+            or any(
+                not g.total or g.n > g.total or (not g.stats and not f.odds and g.n >= 20)
+                for g in self.groups
+            )
+        ):
+            raise ValueError("Inconsistent site coverage.")
+
+        def mse(score):
+            return score if f.odds else score**2
+
+        for g in valid:
+            a = g.stats
+            if g.n < 20 or a.outside > g.n or (a.observed - a.predicted) ** 2 > mse(a.score) + 1e-9:
+                raise ValueError("Invalid site scores.")
+            if f.odds:
+                events = g.n * a.observed
+                if (
+                    not 0 <= a.predicted <= 1
+                    or a.score > 1
+                    or not isclose(events, round(events))
+                    or not 5 <= round(events) <= g.n - 5
+                    or not isclose(
+                        a.constant,
+                        a.observed * (1 - v.trainMean) ** 2 + (1 - a.observed) * v.trainMean**2,
+                    )
+                ):
+                    raise ValueError("Invalid site event counts or baseline.")
+            others = [h for h in valid if h is not g]
+            n = sum(h.n for h in others)
+            gap = mse(a.score) - fsum(h.n / n * mse(h.stats.score) for h in others)
+            margin = 3 * sqrt(a.se**2 + fsum((h.n / n * h.stats.se) ** 2 for h in others))
+            if not isclose(gap, a.gap, abs_tol=1e-10) or not isclose(
+                margin, a.margin, abs_tol=1e-10
+            ):
+                raise ValueError("Inconsistent site contrast.")
+        omitted = v.n - sum(g.n for g in valid)
+        if not 0 <= v.outside - sum(g.stats.outside for g in valid) <= omitted:
+            raise ValueError("Inconsistent site ranges.")
+        for key in ("observed", "predicted", "score", "constant"):
+
+            def value(row, field=key):
+                x = getattr(row, field)
+                return mse(x) if field in ("score", "constant") else x
+
+            pooled = value(v)
+            partial = fsum(g.n / v.n * value(g.stats) for g in valid)
+            if (not omitted and not isclose(pooled, partial, abs_tol=1e-9)) or (
+                (f.odds or key in ("score", "constant"))
+                and (
+                    partial > pooled + 1e-9 or (f.odds and pooled > partial + omitted / v.n + 1e-9)
+                )
+            ):
+                raise ValueError("Site results disagree with pooled validation.")
+
+
 class RegressionFigure(Data):
+    sites: SiteComparison | None = None
     transport: Transport | None = None
     external: ExternalValidation | None = None
     comparison: ModelComparison | None = None
@@ -1307,6 +1393,8 @@ class RegressionFigure(Data):
             self.external.check(self)
         if self.transport:
             self.transport.check(self)
+        if self.sites:
+            self.sites.check(self)
         labels = [row.label for row in self.intervals]
         if c := self.comparison:
             c.validate_checks(self.n, self.odds.events if self.odds else None)

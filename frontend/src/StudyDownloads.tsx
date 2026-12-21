@@ -28,6 +28,9 @@ export function StudyText({
     figure.kind === 'regression' && (figure.comparison || figure.external)
       ? lines.indexOf('Competing explanations')
       : -1
+  // The diagnostic table is already in SiteResults. Keep its compact text equivalent
+  // in the snapshot for follow-up questions and text-only exports.
+  const hideSiteRows = figure.kind === 'regression' && figure.sites && lines.indexOf('Diagnostics') > split
   const intro = split > 2 ? lines.slice(2, split).map((line, i) => <p key={i}>{line}</p>) : null
   if (lead) return intro
   const Heading = article ? 'h2' : 'h4'
@@ -45,6 +48,7 @@ export function StudyText({
       )}
       {lines
         .slice(split > 2 ? split : 1, tail)
+        .filter((_,i) => !hideSiteRows || i+split < lines.indexOf('Diagnostics') || i+split >= lines.indexOf('Methods'))
         .map((line, i) =>
           [
             'Results',

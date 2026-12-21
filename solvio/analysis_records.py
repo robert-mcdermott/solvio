@@ -174,6 +174,7 @@ class Table(Settings):
 
 class RegressionPlan(Settings):
     external: Digest | None = None
+    site: ColumnId | None = None
     transport: Digest | None = None
     refine: Literal[True] | None = None
     patterns: Literal["both", "curvature", "interactions"] | None = None
@@ -185,6 +186,8 @@ class RegressionPlan(Settings):
 
     @model_validator(mode="after")
     def check_columns(self):
+        if self.site and (not self.external or self.transport):
+            raise ValueError("A site comparison needs an independent validation table.")
         if self.transport and (not self.external or self.transport == self.external):
             raise ValueError("Recalibration requires separate calibration and test files.")
         if self.refine and not self.patterns:

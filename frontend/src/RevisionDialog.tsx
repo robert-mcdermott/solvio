@@ -1,4 +1,4 @@
-import { useValidationTable } from './ValidationTable'
+import { LocalSiteKey, useValidationTable } from './ValidationTable'
 import { useEffect, useState } from 'react'
 import { useReplayInput, SettingsPreview } from './RunReplay'
 import { InteractiveOption, ResultCard } from './ChatResult'
@@ -27,7 +27,7 @@ export function RevisionDialog({
 }) {
   const { fields, input, error, fail, pending, wait } = useReplayInput(source, localFile)
   const prior = source.run?.settings
-  const validation = useValidationTable(prior?.kind==='regression'?prior.plan.external:undefined,undefined,proposal.transport)
+  const validation = useValidationTable(prior?.kind==='regression'?prior.plan.external:undefined,undefined,proposal.transport,undefined,proposal.sites)
   const [result, show] = useState<Awaited<ReturnType<typeof previewRevision>>>()
   const [interactive, include] = useState(
     !!proposal.external || !!proposal.patterns || !!proposal.model || !!proposal.pathways || !!source.figure || source.chart.synthetic,
@@ -78,7 +78,7 @@ export function RevisionDialog({
           input?.file,
         )
       else if (input && proposal.newStudy) study(input.file, input.table)
-      else if (input) show(await previewRevision(input.table, source, proposal, validation.table,validation.test))
+      else if (input) show(await previewRevision(input.table, source, proposal, validation.table,validation.test,validation.site))
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -91,7 +91,7 @@ export function RevisionDialog({
       <div className="question">{question}</div>
       <div className="study-actions">
         <h3>
-          {proposal.transport ? 'Test recalibration' : proposal.external ? 'External validation' : proposal.newStudy
+          {proposal.sites ? 'Site comparison' : proposal.transport ? 'Test recalibration' : proposal.external ? 'External validation' : proposal.newStudy
             ? 'New analysis on the same table'
             : result
               ? 'Review revised result'
@@ -132,6 +132,7 @@ export function RevisionDialog({
               {settings.kind === 'regression' && 'Fitted values and residual scores checked. '}This
               preview is local.
             </p>
+            <LocalSiteKey table={validation.table} site={validation.site} />
             <ResultCard preview result={result.snapshot} />
             {(proposal.external || proposal.model || proposal.patterns || proposal.inquiry) && <StudyDownloads snapshot={result.snapshot} />}
             <SettingsPreview {...result.snapshot.run} compact={!!result.modelSummary} />
@@ -173,7 +174,7 @@ export function RevisionDialog({
                 : 'Save revision to chat'
               : pending
                 ? 'Checking…'
-                : proposal.transport ? 'Recalibrate and test model' : proposal.external ? 'Validate on second cohort' : proposal.newStudy
+                : proposal.sites ? 'Compare sites' : proposal.transport ? 'Recalibrate and test model' : proposal.external ? 'Validate on second cohort' : proposal.newStudy
                   ? 'Review new analysis'
                   : 'Verify and preview change'}
           </button>

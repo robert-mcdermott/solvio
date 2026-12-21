@@ -1,3 +1,5 @@
+import { id } from './dataPlans'
+import { siteKeys } from './siteValidation'
 import { useState } from 'react'
 import { readDataset, type Dataset } from './dataset'
 
@@ -93,13 +95,75 @@ export function useValidationTable(
   onChange?: () => void,
   transport = false,
   expectedTest?: string,
+  sites = false,
 ) {
+  const [choice, select] = useState('')
   const third = useTable('Test', expectedTest, onChange)
   const second = useTable(transport ? 'Calibration' : 'Validation', expected, () => {
     third.clear()
+    select('')
     onChange?.()
   })
-  if (!transport) return { ...second, test: undefined }
+  if (sites) {
+    const table = second.table
+    const candidates =
+      table?.columns.flatMap((name, i) =>
+        /^(?:site|hospital|cent(?:er|re)|institution|clinic|population|region)(?:[ _-]?(?:id|code|name))?$/i.test(
+          name,
+        )
+          ? [id(i)]
+          : [],
+      ) ?? []
+    const site = choice || (candidates.length === 1 ? candidates[0] : '')
+    let labels: string[] = []
+    let error = ''
+    if (table && site) {
+      try {
+        labels = siteKeys(table, site)
+      } catch (e) {
+        error = (e as Error).message
+      }
+    }
+    return {
+      ...second,
+      site,
+      test: undefined,
+      ready: second.ready && !!labels.length,
+      fields: (
+        <>
+          <p>
+            Combine all validation sites in one file with a site column. Use one independent row per
+            participant. Site names stay in your browser.
+          </p>
+          {second.fields}
+          {table && (
+            <label>
+              Site column
+              <select
+                value={site}
+                onChange={(e) => {
+                  select(e.target.value)
+                  onChange?.()
+                }}
+              >
+                <option value="" disabled>
+                  Choose the grouping field
+                </option>
+                {table.columns.map((c, i) => (
+                  <option key={i} value={id(i)}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {!!labels.length && <SiteKey labels={labels} />}
+        </>
+      ),
+    }
+  }
+  if (!transport) return { ...second, site: undefined, test: undefined }
   return {
     fields: (
       <>
@@ -112,6 +176,7 @@ export function useValidationTable(
         {second.ready && third.fields}
       </>
     ),
+    site: undefined,
     ready: second.ready && third.ready,
     table: second.table,
     test: third.table,
@@ -120,4 +185,17 @@ export function useValidationTable(
       third.clear()
     },
   }
+}
+
+function SiteKey({ labels }: { labels: string[] }) {
+  return (
+    <p>
+      Local key · {labels.map((name, i) => 'Site ' + (i + 1) + ' = ' + name).join(' · ')}. Keep this
+      key with your data.
+    </p>
+  )
+}
+
+export function LocalSiteKey({ table, site }: { table?: Dataset; site?: string }) {
+  return table && site ? <SiteKey labels={siteKeys(table, site)} /> : null
 }

@@ -137,6 +137,22 @@ def joint_reading(f):
 def external_reading(f):
     v = f.external
     metric = "Brier score" if f.odds else "RMSE"
+    if sites := f.sites:
+        scores = []
+        for i, g in enumerate(sites.groups, 1):
+            label = f"Site {i} ({g.n}/{g.total})"
+            if a := g.stats:
+                scores.append(
+                    f"{label} {a.score:.5g} vs site baseline {a.constant:.5g}, bias {a.predicted - a.observed:.5g}, outside {a.outside}, MSE gap {a.gap:.5g} ± {a.margin:.5g}"
+                )
+            else:
+                scores.append(f"{label} withheld")
+        return (
+            f"Frozen model · pooled {metric} {v.score:.5g}, training mean baseline {v.constant:.5g}. "
+            + ". ".join(scores)
+            + ". Gaps compare each site with all other eligible rows using three standard errors. "
+            "Positive means higher error. Exploratory comparisons cannot establish causes or transfer to new sites."
+        )
     if t := f.transport:
         c = t.correction
         result = (

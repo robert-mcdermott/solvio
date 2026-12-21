@@ -135,13 +135,37 @@ Ask “Regress width on length in my dataset adjusting for depth and size. Recal
 
 `frontend/tests/transport.test.mjs` also reverses the outcome shift in a simulated third cohort. The correction and mean prediction must remain identical while the assessment changes from benefit to harm. Additional checks cover inconclusive gains, insufficient support, overlap, fingerprint mismatch and a modified saved result.
 
+## Testing site comparisons
+
+`test_site_chat` uses two public datasets shipped with R and MASS. For the continuous case, use the iris training table from the recalibration check above. Combine the other rows with the original species label as the grouping column.
+
+```r
+b <- d[51:150,]
+b$site <- iris$Species[51:150]
+write.table(b[rev(names(b))], "sites.tsv", sep="\t", row.names=FALSE)
+```
+
+Ask “Regress width on length in my dataset adjusting for depth and size. Compare model performance across sites.” RMSE is 0.5931 and 1.0578 across the two groups. Every validation row is outside at least one training predictor range. Both scores improve on the corresponding constant predictions. The second group has higher error by 0.7671 in squared units, with a three-standard-error margin of 0.2351.
+
+The binary check reopens the saved external validation of `MASS::birthwt`. Row numbers modulo four assign residues 0 and 1 to training and the remaining residues to separate validation groups. Ask “How well does this model generalize across hospitals?” The pooled Brier score of 0.2169 is worse than the constant baseline of 0.2134. The second group's observed excess error of 0.03895 is smaller than the three-standard-error margin of 0.13254.
+
+These are species and artificial partitions, respectively. Neither test establishes performance across hospitals. Both check direct R fits, local label handling, reload, chart export, report export, execution of the downloaded R script and browser replay. The browser tests use no live model for calculation.
+
+### Live interpretation checks
+
+Use the public attachments from the two site tests only. Ask where the model performs worse, whether it beats the constant overall and at each site, and what can be concluded about transfer. Check the answer against the R results above. Require correct site and pooled comparisons, a distinction between observed differences and uncertain gaps, and no inference to untested sites. The site-specific constant score must come from the corresponding rows.
+
+A development check used the direct Anthropic provider with response model IDs `claude-haiku-5-5` and `claude-sonnet-5-5`. Each received two aggregate summaries and then the two chat attachments through Solvio’s synthesis path. Both identified the higher-error group and the direction of the pooled comparisons. Haiku inferred a site-specific improvement from a pooled baseline in the initial summary. With baseline scores added, it misread a three-standard-error margin as one standard error and mistook a site count for the pooled count. The saved text now separates the baseline comparisons, gives explicit gap bounds and reports the total outside training ranges.
+
+Two additional Haiku follow-ups explicitly requested Site 2 bounds and total rows outside training ranges. Both recovered the reported values (100/100 and 1/94 outside, respectively). The binary answer called the comparison a flag even though its bounds included zero and the software did not flag excess error. Both answers exceeded the requested 120 words. These are diagnostic examples using two datasets and evolving prompts. They do not measure comparative accuracy or establish readiness for institutional use.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_transport_chat or test_external_cohort or test_pattern_investigation or test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_site_chat or test_transport_chat or test_external_cohort or test_pattern_investigation or test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
 SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py tests/test_conversation_routing.py
 ```
 
