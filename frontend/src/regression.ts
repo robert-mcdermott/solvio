@@ -1,3 +1,4 @@
+import { strategyNotes } from './generalization.ts'
 import { checkTestSites, correctionNotes } from './siteCorrection.ts'
 import { investigateSites, siteNotes, type SiteComparison } from './siteValidation.ts'
 import { investigateTransport, transportNotes, type Transport } from './transport.ts'
@@ -43,6 +44,7 @@ export function runRegression(
     (!plan.transport || !plan.external || !test || test.sha256 !== plan.transport)
   )
     throw Error('Choose the unchanged third cohort. Its fingerprint must match the saved run.')
+  if (plan.strategies && !plan.transport) throw Error('An independent test cohort is required.')
   if (plan.site && !plan.external)
     throw Error('Site comparisons require a separate validation table and a frozen model.')
   if (!plan.external && !validation) return fitTraining(table, plan)
@@ -61,7 +63,7 @@ export function runRegression(
   const external = second.summary
   if (test && plan.site) checkTestSites(table, validation, test, plan.site)
   const trial = test
-    ? investigateTransport(table, validation, test, input, second, refinement)
+    ? investigateTransport(table, validation, test, input, second, refinement, plan.strategies)
     : undefined
   const transport = trial?.summary
   const sites = plan.site
@@ -71,6 +73,7 @@ export function runRegression(
         input,
         trial?.third ?? second,
         trial?.adjusted,
+        trial?.alternativeLoss,
       )
     : undefined
   const figure = {
@@ -80,27 +83,71 @@ export function runRegression(
     ...(transport ? { transport } : {}),
   }
   const chart = training.snapshot.chart
+  const notes = sites
+    ? transport
+      ? correctionNotes(sites, transport, external, input)
+      : siteNotes(sites, external, input)
+    : transport
+      ? transportNotes(transport, second, input)
+      : validationNotes(external, input, refinement)
+  if (transport?.strategies) {
+    const additions = strategyNotes(transport.strategies, transport.test, !!figure.odds)
+    if (sites && transport.strategies.alternative) {
+      const gains = sites.groups.flatMap(({ stats }, i) => {
+        if (!stats?.alternative) return []
+        const loss = (v: number) => (figure.odds ? v : v * v)
+        const gain = loss(stats.score) - loss(stats.alternative.score)
+        return [
+          'Site ' +
+            (i + 1) +
+            ' · ' +
+            numberText(gain) +
+            ' ± ' +
+            numberText(3 * stats.alternative.se),
+        ]
+      })
+      const line =
+        'Alternative vs original · site MSE reductions ± 3 SE · ' + gains.join(', ') + '.'
+      if (notes.join('').length + additions.join('').length + line.length < 3250)
+        additions[0] += ' ' + line
+    }
+    const split = notes.indexOf('Competing explanations')
+    notes.splice(split, 0, additions[0], additions[1])
+    notes.splice(split + 3, 0, additions[2])
+    notes.push(
+      'Training coefficients below describe the original fit only. Test comparisons use separate observations.',
+    )
+    // Keep the full per-site table in the figure even when the chat text is bounded.
+    const reserved =
+      chart.axis.length + chart.rows.reduce((n, r) => n + r.label.length + 32, 0) + 100
+    if (sites && notes.join('\n').length + reserved > 4000) {
+      const start = notes.indexOf('Diagnostics')
+      notes.splice(
+        start,
+        notes.indexOf('Methods') - start,
+        'See the saved table for individual site comparisons.',
+      )
+    }
+  }
   return {
     ...training,
     figure,
     report: { ...training.report, figure },
     snapshot: snapshot(
-      sites
-        ? transport
-          ? 'Recalibration across independent sites'
-          : 'Site validation and training estimates'
-        : transport
-          ? 'Recalibration tested on a third cohort'
-          : 'External validation',
+      transport?.strategies
+        ? sites
+          ? 'Model comparison across independent sites'
+          : 'Model comparison on an independent cohort'
+        : sites
+          ? transport
+            ? 'Recalibration across independent sites'
+            : 'Site validation and training estimates'
+          : transport
+            ? 'Recalibration tested on a third cohort'
+            : 'External validation',
       'Training · ' + chart.axis,
       chart.rows,
-      sites
-        ? transport
-          ? correctionNotes(sites, transport, external, input)
-          : siteNotes(sites, external, input)
-        : transport
-          ? transportNotes(transport, second, input)
-          : validationNotes(external, input, refinement),
+      notes,
       chart.synthetic || isSample(validation) || (!!test && isSample(test)),
     ),
   }

@@ -83,7 +83,7 @@ export function StudyDownloads({
     settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
       ? inquiryScript(settings.plan, figure)
       : settings?.kind === 'regression'
-        ? regressionScript(settings.plan)
+        ? regressionScript(settings.plan,figure?.kind==='regression'?figure.transport?.strategies:undefined)
         : settings?.kind === 'table' && settings.method
           ? studyScript(settings.plan, settings.method)
           : undefined

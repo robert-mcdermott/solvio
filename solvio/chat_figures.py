@@ -1225,7 +1225,128 @@ class Correction(Data):
     comparison: CalibrationScores | None = None
 
 
+Specification = Literal["primary", "additive", "quadratic", "interaction"]
+
+
+class CalibrationCandidate(Data):
+    model: Specification
+    score: Loss
+
+
+class AlternativeScore(CalibrationCandidate):
+    gain: Number
+    margin: Loss
+
+
+class FillScores(Data):
+    median: Loss
+    mean: Loss
+    constant: Loss
+    gain: Number
+    margin: Loss
+
+
+class MissingPredictors(Data):
+    n: Count
+    scores: FillScores | None = None
+
+
+class ErrorGroup(Data):
+    n: Annotated[Count, Field(ge=20)]
+    mse: Loss
+
+
+class PopulationErrors(Data):
+    low: ErrorGroup
+    high: ErrorGroup
+
+
+class PopulationSplit(Data):
+    cut: Number
+    calibration: PopulationErrors
+    test: PopulationErrors
+
+
+class Strategies(Data):
+    predictor: Count
+    candidates: list[CalibrationCandidate] = Field(max_length=4)
+    unavailable: list[Specification] = Field(max_length=4)
+    alternative: AlternativeScore | None = None
+    population: PopulationSplit | None = None
+    missing: MissingPredictors
+
+    def check(self, f, t):
+        c = f.external
+        shifts = c.shifts
+        if self.predictor != max(range(len(shifts)), key=lambda i: abs(shifts[i].shift)):
+            raise ValueError("Unexpected population split.")
+        joint = f.comparison and f.comparison.refinement
+        targets = [x.target for x in joint.terms] if isinstance(joint, JointFit) else []
+        expected = []
+        if len(shifts) > 1:
+            expected.append("primary")
+        if targets:
+            expected.append("additive")
+        if not shifts[0].level and targets != [0]:
+            expected.append("quadratic")
+        if len(shifts) > 1 and targets != [1]:
+            expected.append("interaction")
+        models = [a.model for a in self.candidates]
+        if sorted(models + self.unavailable) != sorted(expected) or models != [
+            k for k in expected if k not in self.unavailable
+        ]:
+            raise ValueError("Inconsistent model specifications.")
+
+        def mse(x):
+            if f.odds and x > 1:
+                raise ValueError("Invalid Brier score.")
+            return x if f.odds else x * x
+
+        def difference(before, after, gain):
+            x, y = mse(before), mse(after)
+            if abs(x - y - gain) > 1e-8 * max(1, x, y):
+                raise ValueError("Inconsistent paired loss reduction.")
+
+        chosen = None
+        for a in self.candidates:
+            mse(a.score)
+            if a.model == "additive" and not isclose(a.score, c.additive, abs_tol=1e-12):
+                raise ValueError("Inconsistent additive score.")
+            if not chosen or a.score < chosen.score * (1 - 1e-10):
+                chosen = a
+        alt = self.alternative
+        if (chosen and chosen.model) != (alt and alt.model):
+            raise ValueError("The independent test must use the calibration selection.")
+        if alt:
+            difference(t.score, alt.score, alt.gain)
+            if alt.model == "additive" and not isclose(alt.score, t.additive, abs_tol=1e-12):
+                raise ValueError("Inconsistent test score.")
+        m = self.missing
+        if (
+            m.n > t.total - t.n
+            or (m.scores and m.n < 20)
+            or (not f.odds and m.n >= 20 and not m.scores)
+        ):
+            raise ValueError("Invalid missing predictor subset.")
+        if z := m.scores:
+            mse(z.constant)
+            difference(z.mean, z.median, z.gain)
+        if p := self.population:
+            for group, cohort in [(p.calibration, c), (p.test, t)]:
+                lo, hi = group.low, group.high
+                weighted = (lo.n * lo.mse + hi.n * hi.mse) / cohort.n
+                var = cohort.shifts[self.predictor]
+                if (
+                    lo.n + hi.n != cohort.n
+                    or not isclose(weighted, mse(cohort.score), abs_tol=1e-12)
+                    or (f.odds and max(lo.mse, hi.mse) > 1)
+                    or (var.level and (p.cut != 0.5 or not isclose(hi.n / cohort.n, var.test)))
+                ):
+                    raise ValueError("Population groups disagree with the original model.")
+
+
 class Transport(Data):
+    strategies: Strategies | None = None
     reference: Loss | None = None
     correction: Correction
     test: ExternalValidation
@@ -1261,6 +1382,8 @@ class Transport(Data):
         def mse(score):
             return score if f.odds else score**2
 
+        if self.strategies:
+            self.strategies.check(f, t)
         before, after = mse(t.score), mse(self.score)
         if (
             (
@@ -1289,13 +1412,17 @@ class Transport(Data):
             raise ValueError("Inconsistent third-cohort scores.")
 
 
-class SiteCorrection(Data):
+class SiteAlternative(Data):
     score: Loss
-    predicted: Number
     se: Loss
 
 
+class SiteCorrection(SiteAlternative):
+    predicted: Number
+
+
 class SiteScores(Data):
+    alternative: SiteAlternative | None = None
     correction: SiteCorrection | None = None
     score: Loss
     constant: Loss
@@ -1336,8 +1463,15 @@ class SiteComparison(Data):
         def mse(score):
             return score if f.odds else score**2
 
+        alt = t and t.strategies and t.strategies.alternative
         for g in valid:
             a = g.stats
+            if bool(a.alternative) != bool(alt) or (
+                a.alternative
+                and f.odds
+                and (a.alternative.score > 1 or a.alternative.se > 1 / sqrt(max(1, g.n - 1)))
+            ):
+                raise ValueError("Inconsistent alternative site scores.")
             if g.n < 20 or a.outside > g.n or (a.observed - a.predicted) ** 2 > mse(a.score) + 1e-9:
                 raise ValueError("Invalid site scores.")
             c = a.correction
@@ -1377,18 +1511,37 @@ class SiteComparison(Data):
         omitted = v.n - sum(g.n for g in valid)
         if not 0 <= v.outside - sum(g.stats.outside for g in valid) <= omitted:
             raise ValueError("Inconsistent site ranges.")
+        if alt:
+            partial = fsum(g.n / v.n * mse(g.stats.alternative.score) for g in valid)
+            pooled = mse(alt.score)
+            if (not omitted and not isclose(partial, pooled, abs_tol=1e-9)) or (
+                omitted
+                and (
+                    partial > pooled + 1e-9 or (f.odds and pooled > partial + omitted / v.n + 1e-9)
+                )
+            ):
+                raise ValueError("Alternative scores disagree with pooled validation.")
         if t and not omitted:
             # Reconstruct the variance of individual paired losses across sites.
             # Include between-site variation, not just the within-site standard errors.
-            squares = fsum(
-                (g.n - 1) * g.n * g.stats.correction.se**2
-                + g.n * (mse(g.stats.score) - mse(g.stats.correction.score) - t.gain) ** 2
-                for g in valid
-            )
-            if not isclose(
-                t.margin, 1.96 * sqrt(squares / (v.n * (v.n - 1))), abs_tol=1e-9, rel_tol=1e-7
-            ):
-                raise ValueError("Site corrections disagree with paired uncertainty.")
+            def paired_check(result, field):
+                squares = fsum(
+                    (g.n - 1) * g.n * getattr(g.stats, field).se ** 2
+                    + g.n
+                    * (mse(g.stats.score) - mse(getattr(g.stats, field).score) - result.gain) ** 2
+                    for g in valid
+                )
+                if not isclose(
+                    result.margin,
+                    1.96 * sqrt(squares / (v.n * (v.n - 1))),
+                    abs_tol=1e-9,
+                    rel_tol=1e-7,
+                ):
+                    raise ValueError("Site comparisons disagree with paired uncertainty.")
+
+            paired_check(t, "correction")
+            if alt:
+                paired_check(alt, "alternative")
         fields = [("observed", False), ("predicted", False), ("score", False), ("constant", False)]
         if t:
             fields.extend([("score", True), ("predicted", True)])

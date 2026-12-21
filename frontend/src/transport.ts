@@ -1,3 +1,4 @@
+import { lockStrategies } from './generalization.ts'
 import type { Dataset } from './dataset.ts'
 import { sum } from './descriptive.ts'
 import { checkCopies, checkOverlap, scoreCohort } from './externalValidation.ts'
@@ -142,12 +143,14 @@ export function investigateTransport(
   input: ReturnType<typeof regressionInput>,
   second: Scored,
   refinement?: Refinement,
+  strategies = false,
 ) {
   if (!test.sha256 || test.sha256 === training.sha256 || test.sha256 === calibration.sha256)
     throw Error('Choose an untouched third cohort, separate from both earlier files.')
   const binary = !!input.selected[0].levels
   const reference = trainingReference(input, binary, refinement)
   const correction = chooseCorrection(second.main, second.values[0], binary)
+  const evaluate = strategies ? lockStrategies(input, second, refinement) : undefined
   const idsChecked = checkOverlap(calibration, test)
   const third = scoreCohort(training, test, input, refinement, 'Test')
   checkCopies(second.values, third.values, idsChecked)
@@ -169,7 +172,9 @@ export function investigateTransport(
         outside: metric(losses.filter((_, i) => third.outside[i])),
       }
     : undefined
+  const comparison = evaluate?.(test, third)
   const result = {
+    ...(comparison ? { strategies: comparison.summary } : {}),
     correction,
     ...(reference === undefined ? {} : { reference }),
     test: third.summary,
@@ -189,7 +194,7 @@ export function investigateTransport(
   if (numbers.some((x) => typeof x === 'number' && !(Math.abs(x) <= 1e100)))
     throw Error('Unstable transport estimates. Check measurement scales.')
   // Only summary may be persisted. Row-level values are for in-tab site checks.
-  return { summary: result, third, adjusted }
+  return { summary: result, third, adjusted, alternativeLoss: comparison?.challenger }
 }
 
 export function transportNotes(

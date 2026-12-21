@@ -464,3 +464,48 @@ def test_site_correction_needs_every_eligible_site():
     del item["figure"]["sites"]["groups"][0]["stats"]["correction"]
     with pytest.raises(ValidationError):
         Attachment.model_validate(item)
+
+
+def strategy_result():
+    item = transport_result()
+    item["run"]["settings"]["plan"]["strategies"] = True
+    item["figure"]["transport"]["strategies"] = dict(
+        predictor=1,
+        candidates=[dict(model="primary", score=0.17), dict(model="interaction", score=0.18)],
+        unavailable=[],
+        alternative=dict(model="primary", score=0.25, gain=-0.05, margin=0.03),
+        missing=dict(n=2),
+    )
+    return item
+
+
+def test_report_generalization():
+    from solvio.report_analysis import external_reading
+
+    item = Attachment.model_validate(strategy_result())
+    assert "primary alternative" in external_reading(item.figure)
+    assert "missing predictors · 2" in external_reading(item.figure)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"alternative": dict(model="interaction", score=0.25, gain=-0.05, margin=0.03)},
+        {"alternative": dict(model="primary", score=0.25, gain=0.05, margin=0.03)},
+        {"predictor": 0},
+        {"missing": {"n": 3}},
+        {"unavailable": ["primary"]},
+        {"alternative": None},
+        {
+            "missing": {
+                "n": 1,
+                "scores": {"mean": 0.2, "median": 0.2, "constant": 0.4, "gain": 0, "margin": 0},
+            }
+        },
+    ],
+)
+def test_reject_inconsistent_strategies(change):
+    item = strategy_result()
+    item["figure"]["transport"]["strategies"].update(change)
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(item)

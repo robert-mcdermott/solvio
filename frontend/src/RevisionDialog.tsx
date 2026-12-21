@@ -1,3 +1,4 @@
+import { strategyGoal } from './regressionPlan'
 import { LocalSiteKey, useValidationTable } from './ValidationTable'
 import { useEffect, useState } from 'react'
 import { useReplayInput, SettingsPreview } from './RunReplay'
@@ -91,7 +92,7 @@ export function RevisionDialog({
       <div className="question">{question}</div>
       <div className="study-actions">
         <h3>
-          {proposal.sites ? 'Site comparison' : proposal.transport ? 'Test recalibration' : proposal.external ? 'External validation' : proposal.newStudy
+          {proposal.transport && strategyGoal(question) ? 'Compare models' : proposal.sites ? 'Site comparison' : proposal.transport ? 'Test recalibration' : proposal.external ? 'External validation' : proposal.newStudy
             ? 'New analysis on the same table'
             : result
               ? 'Review revised result'
@@ -174,7 +175,7 @@ export function RevisionDialog({
                 : 'Save revision to chat'
               : pending
                 ? 'Checking…'
-                : proposal.sites && proposal.transport ? 'Test recalibration across sites' : proposal.sites ? 'Compare sites' : proposal.transport ? 'Recalibrate and test model' : proposal.external ? 'Validate on second cohort' : proposal.newStudy
+                : proposal.transport && strategyGoal(question) ? 'Compare models on independent data' : proposal.sites && proposal.transport ? 'Test recalibration across sites' : proposal.sites ? 'Compare sites' : proposal.transport ? 'Recalibrate and test model' : proposal.external ? 'Validate on second cohort' : proposal.newStudy
                   ? 'Review new analysis'
                   : 'Verify and preview change'}
           </button>

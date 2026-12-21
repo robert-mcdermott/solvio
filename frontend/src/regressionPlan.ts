@@ -11,6 +11,7 @@ export type RegressionPlan = {
   event?: 0 | 1
   investigation?: true
   transport?: string
+  strategies?: true
   external?: string
   site?: string
   refine?: true
@@ -90,13 +91,34 @@ export function siteGoal(q: string) {
     /\b(?:multi[ -]?(?:site|cent(?:er|re))|(?:across|by|between|different|multiple|several|each|per|other|new|separate)\s+(?:(?:multiple|different|several|independent|other|new|study|validation|research|the|all|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+)*(?:sites?|hospitals?|centers?|centres?|institutions?|populations|clinics?|regions?))\b/i.test(
       q,
     ) &&
-    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy|re[ -]?calibrat\w*|corrective strategies|deteriorat\w*)\b/i.test(
+    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy|re[ -]?calibrat\w*|corrective strategies|alternative models?|model specifications?|missing[ -]data strategies|deteriorat\w*)\b/i.test(
       q,
     )
   )
 }
 
+export function strategyGoal(q: string) {
+  return (
+    !/^\s*(?:explain|define|why|did|what (?:is|was|does|did)|how (?:to|did|much|well))\b/i.test(
+      q,
+    ) &&
+    !/\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed|survival|cox|bootstrap|paired|clustered|repeated)\b/i.test(
+      q,
+    ) &&
+    !/\b(?:two|both) (?:cohorts?|tables?|datasets?|files?)\b/i.test(q) &&
+    !/\b(?:multiple|iterative|stochastic|knn|regression) imputation\b/i.test(q) &&
+    /\b(?:alternative (?:model\w*|specifications?)|model specifications?|missing[ -](?:data|predictors?|values?) (?:strateg\w*|methods?|approaches?)|imputation strategies)\b/i.test(
+      q,
+    ) &&
+    /\b(?:third|three|3rd|3 cohorts|untouched|fresh|calibration|independent|new sites|across (?:hospitals|sites|institutions)|population differences|generaliz\w*|generalis\w*|alternative models?.{0,70}missing[ -]data)\b/i.test(
+      q,
+    ) &&
+    /\b(?:investigat\w*|compar\w*|test\w*|evaluat\w*|assess\w*|check\w*|try|explore)\b/i.test(q)
+  )
+}
+
 export function transportGoal(q: string) {
+  if (strategyGoal(q)) return true
   if (siteGoal(q))
     return /\b(?:re[ -]?calibrat\w*|corrective strategies|(?:test|assess|evaluat\w*|try) (?:an? |the )?correction|calibration (?:cohort|file|table|data))\b/i.test(
       q,
@@ -141,6 +163,12 @@ export function unsupportedRegression(
   patterns?: RegressionPlan['patterns'],
   external = false,
 ) {
+  if (
+    external &&
+    transportGoal(q) &&
+    !/\b(?:multiple|iterative|knn|regression|mice|stochastic) imputation\b/i.test(q)
+  )
+    q = q.replace(/\bimputation strategies\b/gi, '')
   if (external)
     q = q.replace(
       /\b(?:external validation|independent (?:validation|test) (?:data|set|cohort)|predictive (?:performance|accuracy))\b/gi,
@@ -371,7 +399,7 @@ export function multivariableGoal(question: string, attached = false) {
   const data = /\b(?:csv|tsv|spreadsheet|table|data|dataset|file|cohort)\b/.test(q)
   if (
     (siteGoal(q) || transportGoal(q)) &&
-    (attached || data || /\b(?:model|regress\w*|cohorts|datasets)\b/.test(q))
+    (attached || data || /\b(?:models?|regress\w*|cohorts|datasets)\b/.test(q))
   )
     return true
   const comparison =

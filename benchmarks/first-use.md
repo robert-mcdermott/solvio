@@ -197,6 +197,32 @@ SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 
 
 The [independent R script](institution_reference.R) uses base R model formulas and the same deterministic fold assignment as the browser. It generates three input tables and reference scores for each study. The heart check starts from a new chat. The lung check starts from a saved external validation and asks to recalibrate across new sites. Both compare the pooled and site results with R, inspect the aggregate attachment, reload, run the exported script, check mobile layout and replay in the browser. These tests make no live model requests.
 
+## Generalization checks
+
+The two institution splits above are regression checks on previously inspected examples. A separate time split of the [free light chain assay sample](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/flchain.html) tests a new question. Predict measured serum kappa from creatinine, age and sex. Use the original measurement scale. Keep the earliest collection years 1995–96 for fitting, 1997 for choosing the alternative and 1998–2003 for testing. These dates were selected after inspecting year counts and creatinine availability, before inspecting prediction errors. The tables come from one observational study. This checks prediction across collection periods and cannot establish performance at a different institution.
+
+| Test set | Complete rows | Original | Recalibrated | Selected alternative | Alternative score |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Heart · Brier | 269 | 0.15706 | 0.21868 | Add squared pulse | 0.15415 |
+| Lung · RMSE | 59 | 11.33282 | 11.40145 | Add squared clinician rating | 11.31684 |
+| Later samples · RMSE | 1,279 | 0.91434 | 0.90403 | Add creatinine × age | 0.91659 |
+
+Each alternative is fitted on the same complete training observations as its original. Only the alternative with the lowest calibration score proceeds to independent scoring. The recalibration is evaluated separately. No test-based model switch is made. The heart alternative reduced MSE by 0.00291 (approximate paired 95% interval 0.00057 to 0.00525). Neither site alone cleared the three-standard-error threshold. The lung alternative moved the two sites in opposite directions and the pooled reduction was uncertain. Comparisons are exploratory, conditional on the fits and unadjusted for multiplicity.
+
+For the later samples, the original model used 4,031 of 4,766 training rows and had 1,214 of 1,381 complete calibration observations. An intercept correction reduced test MSE by 0.01874 (0.01354 to 0.02394). The alternative had an estimated reduction of −0.00413 (−0.01132 to 0.00307). Changing age group proportions contributed −0.03530 to the original model's change in MSE from calibration to test. The change within age groups contributed +0.39648. These components depend on the split and reference weights. They cannot identify a mechanism.
+
+Of 1,727 test observations, 448 lacked creatinine. On those 448 only, inserting the training predictor mean gave RMSE 0.62774 compared with 0.67017 for median filling. The training outcome mean alone scored 0.61329. The simpler reference had the lowest observed error. The paired interval for the difference between filling methods does not test the difference from that reference. The two methods were inconclusive on 54 extra heart rows. The lung test data had no additional rows to compare.
+
+**Reproduction.** Run the institution checks above and the following commands. The [temporal reference script](temporal_reference.R) independently fits model formulas, selects the alternative and scores both filling strategies. The browser check asks the research question in chat, saves results, reloads the conversation, compares the predictions with R and executes the exported R script. The institution checks also compare site-specific errors and uncertainty with the exported R analysis. These checks use public observations locally. The reproduction scripts use the original role order and require the same measurements and independent participants.
+
+```sh
+Rscript --vanilla benchmarks/temporal_reference.R output/validation/temporal
+npm run build --prefix frontend
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k test_temporal_generalization_chat
+```
+
+**Interpretation spot check.** In a separate live test, Haiku 5.5 received the public aggregate summary. Its first answer incorrectly grouped the two filling methods together in the opening. After the summary explicitly separated the additional rows and the constant reference, a repeat identified the mean versus median advantage and the lower constant error. It still described an uncertain interaction comparison too definitively in the opening and exceeded the requested length. Use the paired intervals and comparison tables when checking the interpretation. This single prompt does not measure model accuracy.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.

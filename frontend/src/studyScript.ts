@@ -1,3 +1,4 @@
+import type { Strategies } from './generalization.ts'
 import { targets } from './patternChecks.ts'
 import type { ExploreFigure } from './exploration.ts'
 import type { InquiryPlan } from './exploratoryGoal.ts'
@@ -364,7 +365,8 @@ score <- cooks.distance(lm(y~z+I(z^2)))`,
   ].join('\n')
 }
 
-export function regressionScript(plan: RegressionPlan) {
+export function regressionScript(plan: RegressionPlan, strategies?: Strategies) {
+  if(plan.strategies && !strategies) throw Error('Missing the saved model comparison.')
   const script = trainingScript(plan)
   if (!plan.external) return script
   // Capture the original labels before either complete-case filtering or recoding.
@@ -406,7 +408,8 @@ for (j in seq_along(z)) {
 }
 names(z) <- names(d)
 keep <- complete.cases(z)
-z <- z[keep,,drop=FALSE]
+${strategies?'extra <- z[!keep & !is.na(z$outcome),,drop=FALSE]\n':''}z <- z[keep,,drop=FALSE]
+${strategies?'attr(z,"extra") <- extra':''}
 ${plan.site ? 'if(sites) attr(z,"siteMap") <- list(all=site,used=site[keep])' : ''}
 stopifnot(nrow(z)>=20,!binary || min(sum(z$outcome),sum(1-z$outcome))>=5)
 z
@@ -457,14 +460,15 @@ print(c(observed=mean(z$outcome),predicted=mean(predicted),outside=sum(outside),
         gain=mean(delta),margin=1.96*sd(delta)/sqrt(nrow(z))))
 if (min(sum(outside),sum(!outside))>=10) print(c(inside=score(loss[!outside]),outside=score(loss[outside])))
 ` +
-    (plan.transport ? transportScript(!!plan.site) : '') +
+    (plan.transport ? transportScript(!!plan.site, strategies) : '') +
     (plan.site ? siteScript : '') +
-    (plan.transport && plan.site ? pairedSiteScript : '')
+    (plan.transport && plan.site ? pairedSiteScript : '') +
+    (strategies && plan.site ? alternativeSiteScript : '')
   )
 }
 
 // Select the correction before reading the third file.
-const transportScript = (sites:boolean) => `
+const transportScript = (sites:boolean, strategies?:Strategies) => `
 link <- function(p) if(binary) qlogis(pmin(1-1e-12,pmax(1e-12,p))) else p
 corrected <- function(co,x) {
   eta <- co[1]+co[2]*x
@@ -535,6 +539,7 @@ chooseCorrection <- function(x,y) {
 }
 co <- chooseCorrection(link(predicted),z$outcome)
 cat("Frozen correction",co,intToUtf8(10))
+${strategies?freezeAlternatives(strategies):''}
 test <- readCohort(commandArgs(trailingOnly=TRUE)[3]${sites?',TRUE':''})
 original <- if(length(omitted)>0) predictFrom(train,extend(test)) else predictFrom(d,test)
 updated <- corrected(co,link(original))
@@ -554,6 +559,7 @@ for(j in 2:ncol(test)) {
 if(min(sum(outside),sum(!outside))>=10)
   print(rbind(original=c(score(before[!outside]),score(before[outside])),
               corrected=c(score(after[!outside]),score(after[outside]))))
+${strategies?testAlternatives:''}
 ${sites?`z <- test
 predicted <- original
 loss <- before
@@ -593,5 +599,79 @@ for(i in eligible){
   biasGain <- mean(original[k]-test$outcome[k])^2-mean(updated[k]-test$outcome[k])^2
   cat("Site update",i,score(after[k]),mean(updated[k]),gain,
       3*sd(delta[k])/sqrt(sum(k)),biasGain,gain-biasGain,intToUtf8(10))
+}
+`
+
+// Refit the eligible designs from the saved plan. Only fixed model names enter R.
+function freezeAlternatives(s:Strategies) {
+  const models=['primary','additive','quadratic','interaction']
+    .filter(k=>s.candidates.some(c=>c.model===k)).map(k=>'"'+k+'"')
+  return `
+# Same eligible specifications as the browser after training support and stability checks.
+designs <- c(${models.join(',')})
+design <- function(a,k) {
+  if(k=="primary") return(a[1:2])
+  if(k=="quadratic") a$extra <- (a$primary-mean(d$primary))^2
+  if(k=="interaction") a$extra <- (a$primary-mean(d$primary))*(a$cov1-mean(d$cov1))
+  a
+}
+alternative <- function(a,k) predictFrom(design(d,k),design(a,k))
+best <- Inf
+choice <- NULL
+for(k in designs) {
+  metric <- score((z$outcome-alternative(z,k))^2)
+  cat("Calibration candidate",k,metric,intToUtf8(10))
+  if(metric<best*(1-1e-10)) {
+    best <- metric
+    choice <- k
+  }
+}
+twoLevel <- vapply(rawTrain,function(v) length(unique(na.omit(v)))==2,logical(1))
+shiftSize <- sapply(2:ncol(d),function(j) abs(mean(z[[j]])-mean(d[[j]]))/sd(d[[j]]))
+splitCol <- 1+which.max(shiftSize)
+boundary <- if(twoLevel[splitCol]) 0.5 else median(d[[splitCol]])
+supported <- function(y) length(y)>=20 && (!binary || min(sum(y),sum(1-y))>=5)
+groups <- function(a,e) {
+  high <- a[[splitCol]]>boundary
+  if(supported(a$outcome[high]) && supported(a$outcome[!high]))
+    c(mean(high),mean(e[!high]),mean(e[high]))
+}
+origin <- groups(z,loss)
+`
+}
+
+const testAlternatives=`
+pairedGain <- function(x) c(mean(x),1.96*sd(x)/sqrt(length(x)))
+if(!is.null(choice)) {
+  errorsAlt <- (test$outcome-alternative(test,choice))^2
+  cat("Test alternative",choice,score(errorsAlt),pairedGain(before-errorsAlt),intToUtf8(10))
+}
+destination <- groups(test,before)
+if(!is.null(origin) && !is.null(destination)) {
+  mix <- (destination[1]-origin[1])*(destination[3]-destination[2])
+  cat("Population MSE",mix,mean(before)-mean(loss)-mix,intToUtf8(10))
+}
+extra <- attr(test,"extra")
+cat("Additional rows",nrow(extra),intToUtf8(10))
+if(supported(extra$outcome)){
+  imputedLoss <- function(center) {
+    a <- extra
+    for(j in 2:ncol(a)){
+      v <- d[[j]]
+      a[[j]][is.na(a[[j]])] <- if(twoLevel[j]) as.numeric(mean(v)>0.5) else center(v)
+    }
+    (a$outcome-predictFrom(d,a))^2
+  }
+  med <- imputedLoss(median)
+  avg <- imputedLoss(mean)
+  cat("Missing predictors",score(med),score(avg),score((extra$outcome-mean(d$outcome))^2),
+      pairedGain(avg-med),intToUtf8(10))
+}
+`
+
+const alternativeSiteScript = `
+if(!is.null(choice)) for(i in eligible){
+  k <- siteMap$used==keys[i]
+  cat("Site alternative",i,score(errorsAlt[k]),sd(before[k]-errorsAlt[k])/sqrt(sum(k)),intToUtf8(10))
 }
 `

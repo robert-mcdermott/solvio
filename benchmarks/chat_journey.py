@@ -5307,7 +5307,7 @@ def test_institution_chat(chat, tmp_path, dataset):
     box.fill(
         "Regress rating on clinician in my dataset adjusting for age and sex. Validate on another cohort."
         if follow
-        else "Does pulse predict disease in my dataset adjusting for age and sex? Test recalibration across hospitals."
+        else "Does pulse predict disease in my dataset adjusting for age and sex? Compare alternative models and missing-data strategies across hospitals."
     )
     box.press("Enter")
     page.get_by_label("Planned analysis table").set_input_files(root / "train.csv")
@@ -5317,7 +5317,9 @@ def test_institution_chat(chat, tmp_path, dataset):
         page.get_by_role("button", name="Train and validate model").click()
         page.get_by_role("button", name="Save chart and settings").click()
         page.get_by_role("button", name="Reproduce analysis").wait_for()
-        box.fill("Recalibrate this model and test it across new sites.")
+        box.fill(
+            "Test alternative model specifications and population differences across new sites."
+        )
         box.press("Enter")
         page.get_by_role("button", name="Use table from this tab").click()
     page.get_by_label("Calibration table").set_input_files(root / "calibration.csv")
@@ -5325,7 +5327,7 @@ def test_institution_chat(chat, tmp_path, dataset):
     page.get_by_text("Local key", exact=False).wait_for()
     # Distinct source cohorts are a benchmark assumption. No cross-site IDs are supplied.
     page.get_by_role("checkbox", name="All three cohorts", exact=False).check()
-    page.get_by_role("button", name="Test recalibration across sites", exact=True).click()
+    page.get_by_role("button", name="Compare models on independent data", exact=True).click()
     page.get_by_text("What changed at each site?", exact=True).wait_for()
     page.get_by_role(
         "button", name="Save revision to chat" if follow else "Save chart and settings"
@@ -5388,8 +5390,37 @@ def test_institution_chat(chat, tmp_path, dataset):
         cwd=root,
         text=True,
     )
+    strategies = t["strategies"]
+    assert "Did a different model generalize better?" in report
+
+    def compare_line(prefix, expected):
+        line = next(row for row in replay.splitlines() if row.startswith(prefix))
+        assert list(map(float, line[len(prefix) :].split())) == pytest.approx(expected, abs=1e-7)
+
+    for candidate in strategies["candidates"]:
+        compare_line("Calibration candidate " + candidate["model"], [candidate["score"]])
+    a = strategies["alternative"]
+    compare_line("Test alternative " + a["model"], [a["score"], a["gain"], a["margin"]])
+    missing = strategies["missing"]
+    compare_line("Additional rows", [missing["n"]])
+    if not follow:
+        assert missing["n"] == 54
+        compare_line(
+            "Missing predictors",
+            [missing["scores"][key] for key in ("median", "mean", "constant", "gain", "margin")],
+        )
+    if p := strategies.get("population"):
+        c, test = p["calibration"], p["test"]
+        w = c["high"]["n"] / figure["external"]["n"]
+        mix = (test["high"]["n"] / t["test"]["n"] - w) * (test["high"]["mse"] - test["low"]["mse"])
+        within = sum(
+            weight * (test[k]["mse"] - c[k]["mse"]) for k, weight in (("low", 1 - w), ("high", w))
+        )
+        compare_line("Population MSE", [mix, within])
     for i, r in enumerate(ref[1:], 1):
         line = next(line for line in replay.splitlines() if line.startswith(f"Site update {i} "))
+        alt = groups[i - 1]["stats"]["alternative"]
+        compare_line(f"Site alternative {i} ", [alt["score"], alt["se"]])
         bias = float(r["bias"]) ** 2 - float(r["newBias"]) ** 2
         assert list(map(float, line.split()[3:])) == pytest.approx(
             [
@@ -5416,3 +5447,98 @@ def test_institution_chat(chat, tmp_path, dataset):
     page.get_by_label("Test table", exact=True).set_input_files(root / "test.csv")
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_temporal_generalization_chat(chat, tmp_path):
+    """Previously unseen time split with natural predictor missingness and a separate R fit."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    if not shutil.which("Rscript") or subprocess.call(
+        ["Rscript", "--vanilla", "-e", "quit(status=!requireNamespace('survival',quietly=TRUE))"]
+    ):
+        pytest.skip("requires R with survival")
+    subprocess.run(
+        ["Rscript", "--vanilla", Path(__file__).with_name("temporal_reference.R"), tmp_path],
+        check=True,
+    )
+    with (tmp_path / "reference.csv").open() as f:
+        ref = next(csv.DictReader(f))
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Regress kappa on creatinine in my dataset adjusting for age and sex. Compare alternative models and missing-data strategies on an independent cohort."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(tmp_path / "train.csv")
+    page.get_by_label("Calibration table").set_input_files(tmp_path / "calibration.csv")
+    page.get_by_label("Test table", exact=True).set_input_files(tmp_path / "test.csv")
+    page.get_by_role("checkbox", name="All three cohorts", exact=False).check()
+    page.get_by_role("button", name="Compare models on independent data").click()
+    page.get_by_text("Did a different model generalize better?", exact=True).wait_for()
+    page.get_by_role("button", name="Save chart and settings").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    item = posts[-1]["attachment"]
+    (tmp_path / "aggregate.json").write_text(json.dumps(item))
+    t = item["figure"]["transport"]
+    s = t["strategies"]
+    a = s["alternative"]
+    m = s["missing"]["scores"]
+    assert a["model"] == ref["choice"]
+    assert m["constant"] == pytest.approx(float(ref["constant"]))
+    assert "Neither beat the training mean" in item["text"]
+    assert [
+        item["figure"]["n"],
+        item["figure"]["external"]["n"],
+        t["test"]["n"],
+        t["test"]["score"],
+        a["score"],
+        a["gain"],
+        a["margin"],
+        s["missing"]["n"],
+        m["median"],
+        m["mean"],
+        m["gain"],
+        m["margin"],
+    ] == pytest.approx(
+        [
+            float(ref[k])
+            for k in (
+                "train",
+                "calibration",
+                "n",
+                "original",
+                "alternative",
+                "gain",
+                "margin",
+                "missing",
+                "median",
+                "average",
+                "extraGain",
+                "extraMargin",
+            )
+        ],
+        abs=1e-7,
+    )
+    page.reload()
+    for label, name in [
+        ("Study report HTML", "report.html"),
+        ("Reproduce in R", "study.R"),
+        ("Validation SVG", "chart.svg"),
+    ]:
+        with page.expect_download() as event:
+            page.get_by_role("button", name=label, exact=True).last.click()
+        event.value.save_as(tmp_path / name)
+    replay = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "train.csv", "calibration.csv", "test.csv"],
+        cwd=tmp_path,
+        text=True,
+    )
+    for prefix, values in [
+        ("Test alternative " + a["model"], [a["score"], a["gain"], a["margin"]]),
+        ("Missing predictors", [m["median"], m["mean"], m["constant"], m["gain"], m["margin"]]),
+    ]:
+        line = next(row for row in replay.splitlines() if row.startswith(prefix))
+        assert list(map(float, line[len(prefix) :].split())) == pytest.approx(values, abs=1e-7)

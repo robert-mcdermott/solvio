@@ -10,6 +10,7 @@ import { runRegression } from './regression'
 import {
   eventFor,
   siteGoal,
+  strategyGoal,
   validationGoal,
   transportGoal,
   maxAdjust,
@@ -79,7 +80,9 @@ export function RegressionStudy({
             ...plan,
             external: validation.table?.sha256 ?? undefined,
             ...(sites ? { site: validation.site } : {}),
-            ...(transport ? { transport: validation.test?.sha256 ?? undefined } : {}),
+            ...(transport
+              ? { strategies: true as const, transport: validation.test?.sha256 ?? undefined }
+              : {}),
           }
         : plan
       if (transport && !settings.transport) throw Error('Choose a test cohort.')
@@ -331,17 +334,19 @@ export function RegressionStudy({
                 disabled={(!!unmatched && !accepted) || (external && !validation.ready)}
                 onClick={() => run(true)}
               >
-                {sites && transport
-                  ? 'Test recalibration across sites'
-                  : sites
-                    ? 'Compare sites'
-                    : transport
-                      ? 'Recalibrate and test model'
-                      : external
-                        ? 'Train and validate model'
-                        : plan.investigation
-                          ? 'Confirm design and compare models'
-                          : 'Confirm independent rows and fit model'}
+                {transport && strategyGoal(question)
+                  ? 'Compare models on independent data'
+                  : sites && transport
+                    ? 'Test recalibration across sites'
+                    : sites
+                      ? 'Compare sites'
+                      : transport
+                        ? 'Recalibrate and test model'
+                        : external
+                          ? 'Train and validate model'
+                          : plan.investigation
+                            ? 'Confirm design and compare models'
+                            : 'Confirm independent rows and fit model'}
               </button>
             </>
           )}

@@ -1,3 +1,4 @@
+import { mixEffect } from '../src/generalization.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runRegression } from '../src/regression.ts'
@@ -32,7 +33,7 @@ function cohort(key, slope, offset, n = 120) {
 const a = cohort('a', 1, 0)
 const b = cohort('b', 2, 12)
 const c = cohort('c', 2, 12)
-const settings = { ...plan, external: b.sha256, transport: c.sha256 }
+const settings = { ...plan, strategies: true, external: b.sha256, transport: c.sha256 }
 const run = (third = c, second = b) => runRegression(a, settings, second, third)
 test('third-cohort outcomes cannot influence the frozen correction or predictions', () => {
   const good = run(),
@@ -137,4 +138,77 @@ test('interpretation questions and invalid test data do not silently trigger ano
   bad.columns[0] = 'other'
   assert.throws(() => run(bad), /Test table needs/)
   assert.throws(() => run(c, cohort('b', 1, 1, 10)), /Calibration needs/)
+})
+
+test('future observations can overturn the calibration result but never choose the specification', () => {
+  const compare = (test) => runRegression(a, { ...settings, refine: undefined }, b, test)
+  const good = compare(c)
+  const changed = structuredClone(c)
+  for (const [i, row] of changed.rows.entries()) row[0] = String(+row[1] * 3 + (i % 3))
+  const bad = compare(changed)
+  const first = good.figure.transport.strategies,
+    later = bad.figure.transport.strategies
+  assert.deepEqual(first.candidates, later.candidates)
+  assert.equal(first.alternative.model, later.alternative.model)
+  assert.equal(first.predictor, later.predictor)
+  assert.notEqual(first.alternative.gain, later.alternative.gain)
+  assert.equal(
+    first.alternative.model,
+    first.candidates.reduce((a, b) => (a.score < b.score ? a : b)).model,
+  )
+  assert.equal(
+    runRegression(a, { ...settings, strategies: undefined }, b, c).figure.transport.strategies,
+    undefined,
+  )
+  assert.doesNotMatch(JSON.stringify(good.figure), /challenger|alternativeLoss|private.csv/)
+})
+
+test('missing predictors are evaluated only on separate rows with observed outcomes', () => {
+  const rows = structuredClone(c.rows)
+  for (let i = 0; i < 30; i++) rows[i][1] = 'NA'
+  for (let i = 0; i < 7; i++) rows[i][0] = ''
+  const output = run({ ...c, rows })
+  const t = output.figure.transport
+  assert.equal(t.test.n, 90)
+  assert.equal(t.strategies.missing.n, 23)
+  // Training dose has the same mean and median.
+  assert.equal(t.strategies.missing.scores.gain, 0)
+  assert.match(output.snapshot.text, /No clear difference/)
+  for (let i = 7; i < 11; i++) rows[i][0] = 'NA'
+  const smaller = run({ ...c, rows }).figure.transport.strategies.missing
+  assert.deepEqual(smaller, { n: 19 })
+  const reordered = { ...c, rows: rows.map((r) => r.toReversed()), columns: c.columns.toReversed() }
+  assert.deepEqual(run(reordered).figure.transport.strategies.missing, smaller)
+})
+
+test('three-cohort comparisons route from a direct goal and from saved studies', () => {
+  const question = 'Compare alternative models and missing-data strategies to check generalization.'
+  assert.match(suggestTool(question, []).name, /independent data/)
+  assert.equal(proposeRevision(question, { kind: 'regression', plan }).transport, true)
+  assert.equal(
+    proposeRevision('Explain the alternative models tested on independent data.', {
+      kind: 'regression',
+      plan: settings,
+    }),
+    undefined,
+  )
+})
+
+test('the population mix and within-group components reconstruct the original MSE change', () => {
+  const third = structuredClone(c)
+  // Move the predictor distribution while retaining support in both strata.
+  third.rows.forEach((r, i) => {
+    if (i % 4 === 0) r[1] = '6'
+  })
+  const { figure } = run(third)
+  const data = figure.transport.strategies
+  const { mix, within } = mixEffect(data.population)
+  assert.ok(Math.abs(mix) > 1e-7)
+  assert.ok(
+    Math.abs(mix + within - (figure.transport.test.score ** 2 - figure.external.score ** 2)) < 1e-9,
+  )
+  third.rows.forEach((r) => {
+    r[1] = '6'
+  })
+  assert.equal(run(third).figure.transport.strategies.population, undefined)
 })

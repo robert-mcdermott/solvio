@@ -10,6 +10,7 @@ type Site = {
   n: number
   total: number
   stats?: {
+    alternative?: { score: number; se: number }
     correction?: { score: number; predicted: number; se: number }
     score: number
     constant: number
@@ -49,6 +50,7 @@ export function investigateSites(
   input: Input,
   second: ReturnType<typeof scoreCohort>,
   adjusted?: number[],
+  alternativeLoss?: number[],
 ): SiteComparison {
   const keys = siteKeys(table, column)
   const j = index(column)
@@ -73,6 +75,10 @@ export function investigateSites(
       const m = mean(values)
       return Math.sqrt(sum(values.map((l) => (l - m) ** 2)) / (n * (n - 1)))
     }
+    const alt = alternativeLoss && ids.map((i) => alternativeLoss[i])
+    const alternative = alt && { score: score(mean(alt)), se: se(losses.map((v, i) => v - alt[i])) }
+    if (alternative && Object.values(alternative).some((v) => !(Math.abs(v) <= 1e100)))
+      throw Error('Unstable site comparison.')
     const correction =
       update && after && change
         ? { score: score(mean(after)), predicted: mean(update), se: se(change) }
@@ -83,6 +89,7 @@ export function investigateSites(
       n,
       total,
       stats: {
+        ...(alternative ? { alternative } : {}),
         ...(correction ? { correction } : {}),
         score: score(mse),
         constant: score(mean(y.map((a) => (a - second.summary.trainMean) ** 2))),

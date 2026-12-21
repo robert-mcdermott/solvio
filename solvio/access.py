@@ -276,6 +276,8 @@ class Attachment(BaseModel):
                         or bool(self.run.settings.plan.external) != bool(f.external)
                         or self.run.settings.plan.site != (f.sites.column if f.sites else None)
                         or bool(self.run.settings.plan.transport) != bool(f.transport)
+                        or bool(self.run.settings.plan.strategies)
+                        != bool(f.transport and f.transport.strategies)
                         or (
                             f.external
                             and len(f.external.shifts) != len(self.run.settings.plan.adjust) + 1

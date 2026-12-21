@@ -135,6 +135,45 @@ def joint_reading(f):
 
 
 def external_reading(f):
+    text = original_reading(f)
+    if not f.transport or not (s := f.transport.strategies):
+        return text
+    if a := s.alternative:
+        text += (
+            f" The {a.model} alternative selected on calibration scored {a.score:.5g} on complete test rows. "
+            f"MSE reduction vs original {a.gain:.5g} (approximate paired 95% interval "
+            f"{a.gain - a.margin:.5g} to {a.gain + a.margin:.5g})."
+        )
+        if f.sites:
+            text += (
+                " Alternative test scores · "
+                + ", ".join(
+                    f"Site {i} {g.stats.alternative.score:.5g}" if g.stats else f"Site {i} withheld"
+                    for i, g in enumerate(f.sites.groups, 1)
+                )
+                + "."
+            )
+    text += f" Additional test rows with known outcomes and missing predictors · {s.missing.n}."
+    if m := s.missing.scores:
+        text += (
+            f" On these rows alone, additive predictions with training medians scored {m.median:.5g}, "
+            f"means {m.mean:.5g} and constant {m.constant:.5g}. Binary predictors use the mode. "
+            f"MSE reduction for median vs mean {m.gain:.5g} (approximate paired 95% interval "
+            f"{m.gain - m.margin:.5g} to {m.gain + m.margin:.5g})."
+        )
+    if p := s.population:
+        c, t = p.calibration, p.test
+        w = c.high.n / f.external.n
+        mix = (t.high.n / f.transport.test.n - w) * (t.high.mse - t.low.mse)
+        within = w * (t.high.mse - c.high.mse) + (1 - w) * (t.low.mse - c.low.mse)
+        text += (
+            f" Original MSE change from calibration to test by {f.external.shifts[s.predictor].name} "
+            f"split at {p.cut:.5g} · mix {mix:.5g}, within groups {within:.5g}."
+        )
+    return text + " Exploratory comparisons. No multiplicity adjustment or causal inference."
+
+
+def original_reading(f):
     v = f.external
     metric = "Brier score" if f.odds else "RMSE"
     if sites := f.sites:

@@ -158,6 +158,12 @@ export function useValidationTable(
               per participant. Site names stay in your browser.
             </p>
           )}
+          {!expected && transport && (
+            <p>
+              Compare alternative models on calibration rows. Test the selected model, recalibration
+              and missing predictor strategies on separate data.
+            </p>
+          )}
           {second.fields}
           {transport && second.ready && third.fields}
           {table && (
@@ -192,9 +198,9 @@ export function useValidationTable(
     fields: (
       <>
         <p>
-          Train on the original file. Use the second file to choose a correction and the third to
-          measure whether it helps. All three tables stay in your browser. Match headers, units and
-          category labels.
+          Train on the original file. Choose an alternative model and a correction on the second.
+          Test both on the third file and check predictors with missing values. All three tables
+          stay in your browser. Match headers, units and category labels.
         </p>
         {second.fields}
         {second.ready && third.fields}

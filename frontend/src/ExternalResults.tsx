@@ -1,3 +1,4 @@
+import { modelLabels, mixEffect, type Strategies } from './generalization'
 import { siteChange, deterioration } from './siteCorrection'
 import { siteFlag, type SiteComparison } from './siteValidation'
 import { patternName } from './patternChecks'
@@ -91,6 +92,7 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
           </p>
         </>
       )}
+      {t?.strategies && <StrategyResults s={t.strategies} figure={figure} metric={metric} />}
       <h4>Population differences</h4>
       <p>
         Complete-case means or fractions for the indicated level. Shift uses the training standard
@@ -385,6 +387,143 @@ function CorrectionResults({ sites, metric }: { sites: SiteComparison; metric: s
         Outside counts complete rows beyond training predictor ranges. Site numbers follow first
         appearance in the test file. Withheld sites still contribute to pooled results.
       </p>
+    </>
+  )
+}
+
+function StrategyResults({
+  s,
+  figure,
+  metric,
+}: {
+  s: Strategies
+  figure: RegressionFigure
+  metric: string
+}) {
+  const { alternative: a, missing: m, population: p } = s
+  const t = figure.transport!.test
+  const c = figure.external!
+  const predictor = c.shifts[s.predictor]
+  const mix = p && mixEffect(p)
+  return (
+    <>
+      <h4>Did a different model generalize better?</h4>
+      <p>
+        Training used the same complete rows. Solvio took the alternative with the lowest
+        calibration {metric} forward, even if the original scored better. Each comparison uses the
+        original model before recalibration.
+      </p>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="population-shifts">
+          <thead>
+            <tr>
+              <th>Specification</th>
+              <th>Calibration</th>
+              <th>Independent test</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Original</th>
+              <td data-column="Calibration">{fmt(c.score)}</td>
+              <td data-column="Independent test">{fmt(t.score)}</td>
+            </tr>
+            {s.candidates.map(({ model, score }) => (
+              <tr key={model}>
+                <th scope="row">{modelLabels[model]}</th>
+                <td data-column="Calibration">{fmt(score)}</td>
+                <td data-column="Independent test">
+                  {model === a?.model ? fmt(a.score) : 'Held back'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!!s.unavailable.length && (
+        <p>
+          Insufficient data or unstable fit · {s.unavailable.map((x) => modelLabels[x]).join(', ')}
+        </p>
+      )}
+      {a && (
+        <p>
+          {a.margin > 0 && a.gain > a.margin
+            ? a.score < t.constant
+              ? 'The selected alternative reduced error on these test rows. Confirm the gain in another population.'
+              : 'The alternative improved on the original but failed to beat the training mean.'
+            : a.margin > 0 && a.gain < -a.margin
+              ? 'The alternative increased error. Retain the original reference.'
+              : 'No clear advantage for the alternative.'}{' '}
+          Approximate paired intervals condition on the fitted models. These exploratory comparisons
+          have no multiplicity adjustment.
+        </p>
+      )}
+      {a && figure.sites && (
+        <>
+          <p>
+            Alternative vs original by site · positive reductions in MSE favor the alternative.
+            Bounds use three standard errors.
+          </p>
+          <ul>
+            {figure.sites.groups.map(({ stats }, i) => {
+              if (!stats?.alternative) return <li key={i}>Site {i + 1} · withheld</li>
+              const loss = (v: number) => (figure.odds ? v : v * v)
+              const gain = loss(stats.score) - loss(stats.alternative.score)
+              const width = 3 * stats.alternative.se
+              return (
+                <li key={i}>
+                  Site {i + 1} · {fmt(stats.score)} to {fmt(stats.alternative.score)} · MSE
+                  reduction {fmt(gain)} ({fmt(gain - width)} to {fmt(gain + width)}) ·{' '}
+                  {width > 0 && Math.abs(gain) > width
+                    ? gain > 0
+                      ? 'Improved'
+                      : 'Worse'
+                    : 'Uncertain'}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      <h4>Who was excluded?</h4>
+      <p>
+        Of {t.total} test rows, {t.n} were complete, {m.n} lacked predictors with a known outcome
+        and {t.total - t.n - m.n} lacked the outcome. Outcomes were never imputed.
+      </p>
+      {m.scores ? (
+        <p>
+          On the {m.n} additional rows alone, the frozen additive model scored{' '}
+          {fmt(m.scores.median)} with training medians and {fmt(m.scores.mean)} with training means.
+          Both use the training mode for binary values. A constant prediction scored{' '}
+          {fmt(m.scores.constant)}.{' '}
+          {m.scores.constant <= Math.min(m.scores.median, m.scores.mean) &&
+            'Neither strategy beat that baseline. '}
+          Compare these scores only within this subset. Single imputation can distort associations.
+        </p>
+      ) : (
+        m.n > 0 && (
+          <p>Separate scores need 20 rows and, for binary outcomes, five of each outcome.</p>
+        )
+      )}
+      {p && mix && (
+        <>
+          <h4>How much changed with population mix?</h4>
+          <p>
+            {predictor.name} had the largest absolute standardized shift from training to
+            calibration.{' '}
+            {predictor.level
+              ? 'The share coded as ' + predictor.level
+              : 'The share above the training median (' + fmt(p.cut) + ')'}{' '}
+            changed from {fmt((100 * p.calibration.high.n) / c.n)}% to{' '}
+            {fmt((100 * p.test.high.n) / t.n)}% between calibration and testing.
+          </p>
+          <p>
+            Original model MSE changed by {fmt(mix.mix + mix.within)}. Holding each group’s test
+            error fixed, the change in proportions accounts for {fmt(mix.mix)}. Changes in error
+            within groups account for {fmt(mix.within)}. This single split cannot identify causes.
+          </p>
+        </>
+      )}
     </>
   )
 }

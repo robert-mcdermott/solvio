@@ -280,8 +280,8 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
       if (transportGoal(q)) {
         if (s.plan.transport) return {error:'Use the original fit and untouched test sites to evaluate another correction.'}
         return {settings:s,external:true,sites:true,transport:true,note:s.plan.external
-          ? 'Verify the earlier result. Use the previous validation data to choose a correction and supply fresh test sites.'
-          : 'Keep the original fit. Choose a correction in a separate calibration cohort and evaluate it on untouched sites.'}
+          ? 'Verify the earlier result. Use the previous validation data to select an alternative model and a correction. Supply fresh test sites.'
+          : 'Keep the original fit. Select an alternative and a correction in a separate calibration cohort and evaluate both on untouched sites.'}
       }
       if (s.plan.site && !/\b(?:new|fresh|another|different|repeat|rerun)\b/.test(q)) return
       if(s.plan.transport || s.plan.site) return {error:'Return to the original training fit to compare a new set of sites.'}
@@ -443,7 +443,7 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     if (proposal.transport && !transport) throw Error('Choose the third cohort.')
     s = {
       ...s,
-      plan: { ...s.plan, external: validation.sha256, ...(proposal.sites ? {site}:{}), ...(transport ? { transport } : {}) },
+      plan: { ...s.plan, external: validation.sha256, ...(proposal.sites ? {site}:{}), ...(transport ? { transport, strategies:true } : {}) },
     }
   }
   const updated = recalculate(table, s, true, fit, validation, test)

@@ -1564,6 +1564,20 @@ async def synthesize(turn, history, route):
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if any(
+        ((item.attachment.get("figure") or {}).get("transport") or {}).get("strategies")
+        for item in (turn, *history[:1])
+        if getattr(item, "attachment", None)
+    ):
+        system += """
+When interpreting model comparisons, scope the opening finding to each population.
+On complete test rows compare recalibration and the alternative separately with the
+original fit. Training coefficient sensitivity cannot demonstrate test improvement.
+For additional rows missing predictors, name which filling strategy had lower error,
+its uncertainty and how both scored against the constant baseline. They have no
+complete-case comparator. Do not rank scores across these subsets. Preserve the
+sign and direction of each paired reduction. Population splits are descriptive."""
+
     if turn.plan.get("reuseFrom"):
         system += """
 Use the preceding answer only to understand the requested transformation. Restrict
