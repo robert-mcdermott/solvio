@@ -1,3 +1,4 @@
+import { MixedPlot } from './MixedPlot'
 import { ExplorePlot } from './ExplorePlot'
 import { RegressionPlot } from './RegressionPlot'
 import { PathwayTable } from './PathwayTable'
@@ -42,6 +43,7 @@ export const ChatFigureView = memo(function ChatFigureView({
     () => (figure.kind === 'volcano' ? figure.genes.map((gene, row) => ({ ...gene, row })) : []),
     [figure],
   )
+  if (figure.kind === 'mixed') return <MixedPlot figure={figure} index={index} select={select} />
   if (figure.kind === 'exploration') return <ExplorePlot figure={figure} index={index} select={select} />
   if (figure.kind === 'regression')
     return <RegressionPlot figure={figure} index={index} select={select} />

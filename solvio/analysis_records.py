@@ -329,6 +329,27 @@ class Cohort(Settings):
     plan: CohortPlan
 
 
+class MixedPlan(Settings):
+    timeUnit: str | None = Field(default=None, max_length=24)
+    outcomeUnit: str | None = Field(default=None, max_length=24)
+    subject: Column
+    time: Column
+    outcome: Column
+    group: OptionalColumn
+    delta: float | None = Field(gt=0, le=1e12)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if len({self.subject, self.time, self.outcome, self.group}) != 4:
+            raise ValueError("Mixed model requires distinct columns.")
+        return self
+
+
+class Mixed(Settings):
+    kind: Literal["mixed"]
+    plan: MixedPlan
+
+
 class InquiryPlan(Settings):
     outcome: ColumnId
     predictor: ColumnId
@@ -351,7 +372,15 @@ class AnalysisRecord(Settings):
     input: Digest
     output: Digest
     settings: Annotated[
-        Expression | Survival | Forest | Table | Workflow | Cohort | Regression | Exploratory,
+        Expression
+        | Survival
+        | Forest
+        | Table
+        | Workflow
+        | Cohort
+        | Regression
+        | Exploratory
+        | Mixed,
         Field(discriminator="kind"),
     ]
 

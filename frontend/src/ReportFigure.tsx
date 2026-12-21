@@ -1,3 +1,4 @@
+import { MixedPlot } from './MixedPlot'
 import { ExplorePlot } from './ExplorePlot'
 import { RegressionPlot } from './RegressionPlot'
 import { PathwayPlot } from './PathwayPlot'
@@ -56,6 +57,7 @@ function Estimates({ axis, rows }: { axis: string; rows: Row[] }) {
 
 export function ReportFigure({ figure: f, synthetic }: { figure: ChatFigure; synthetic: boolean }) {
   switch (f.kind) {
+    case 'mixed': return <MixedPlot figure={f} />
     case 'exploration': return <ExplorePlot figure={f} />
     case 'regression':
       return <RegressionPlot figure={f} />

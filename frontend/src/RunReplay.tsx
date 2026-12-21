@@ -35,6 +35,7 @@ const methods = {
 }
 function describe(s: Settings) {
   switch (s.kind) {
+    case 'mixed': return ['Linear mixed model', 'Participant random intercept', 'Final outcome sensitivity']
     case 'exploratory':
       return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
     case 'regression':
@@ -196,6 +197,7 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
   async function chooseExample() {
     if (!run) return
     const kind = run.settings.kind
+    if (kind === 'mixed') return choose(walkingFile())
     if (kind === 'cohort') return choose(cohortFile())
     if (kind === 'table' || kind === 'workflow' || kind === 'regression' || kind === 'exploratory') {
       const file = walkingFile()

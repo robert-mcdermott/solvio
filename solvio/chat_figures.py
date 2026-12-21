@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+from .mixed import MixedFigure
+
 Number = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e100, le=1e100)]
 Probability = Annotated[Number, Field(ge=0, le=1)]
 Label = Annotated[str, Field(min_length=1, max_length=180, pattern=r"\S")]
@@ -2192,6 +2194,7 @@ Figure = Annotated[
     | Survival
     | Scatter
     | ExploreFigure
+    | MixedFigure
     | RegressionFigure
     | AnnDataFigure
     | CoverageFigure

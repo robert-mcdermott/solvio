@@ -140,7 +140,7 @@ export function ResultCard({
   const { chart, text, figure } = result
   const kind = plotKind(result)
   const comparison = figure?.kind === 'regression' && (figure.comparison || figure.external)
-  const study = figure?.kind === 'regression' || figure?.kind === 'exploration'
+  const study = figure?.kind === 'mixed' || figure?.kind === 'regression' || figure?.kind === 'exploration'
   const expanded = !comparison && (
     preview || study ||
     (result.run?.settings.kind === 'survival' && !!result.run.settings.plan.comparison?.kmCheck) ||

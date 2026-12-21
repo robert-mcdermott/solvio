@@ -1,3 +1,4 @@
+import { mixedGoal } from './mixed.ts'
 import { requestsPathways } from './expressionIntent'
 import { useEffect, useRef, useState } from 'react'
 import { Route, X } from 'lucide-react'
@@ -255,7 +256,7 @@ export function ChatPlanner({
             }}
           >
             <strong>
-              {multi || inquiry || generated ? plan.name : interval
+              {mixedGoal(goal) || multi || inquiry || generated ? plan.name : interval
                 ? 'Bootstrap interval for the ' + interval.request.statistic + ' · ' + routeLabel(interval.route)
                 : plan.id === 'plan_workflow'
                   ? 'Multi-step table analysis'
@@ -266,7 +267,7 @@ export function ChatPlanner({
             <ol>
               <li>{external ? 'Start with the training CSV or TSV.' : 'Choose or drop a CSV or TSV here.'} {plan.requires.replace(/\.$/, '')}.</li>
               <li>
-                {poolingGoal(goal) && autoMissingGoal(goal) ? 'Inspect missingness and check which methods are supported.' : poolingGoal(goal) ? 'Check outcome coding and predictors. Only continuous predictors with nested gaps can be imputed.' : sites && transport ? 'Choose a separate calibration table to compare alternative models and corrections.' : sites ? 'Choose one independent validation table containing a site column and the same measurements as training.' : transport ? 'Confirm the model and choose a second table to compare alternative models and corrections.' : external ? 'Review the outcome, predictor and adjustments. Then choose a second cohort with matching headers, units and coding.' : multi ? 'Check the proposed adjustments and confirm that they precede the exposure. Solvio compares models on the same rows.' : inquiry ? 'Solvio profiles the table and checks the roles of the columns in this browser.' : generated ? 'Check the selected method, columns and missing values. The browser independently checks the Python results.' : interval
+                {mixedGoal(goal) ? 'Review the participant ID, numeric time, continuous outcome and optional group.' : poolingGoal(goal) && autoMissingGoal(goal) ? 'Inspect missingness and check which methods are supported.' : poolingGoal(goal) ? 'Check outcome coding and predictors. Only continuous predictors with nested gaps can be imputed.' : sites && transport ? 'Choose a separate calibration table to compare alternative models and corrections.' : sites ? 'Choose one independent validation table containing a site column and the same measurements as training.' : transport ? 'Confirm the model and choose a second table to compare alternative models and corrections.' : external ? 'Review the outcome, predictor and adjustments. Then choose a second cohort with matching headers, units and coding.' : multi ? 'Check the proposed adjustments and confirm that they precede the exposure. Solvio compares models on the same rows.' : inquiry ? 'Solvio profiles the table and checks the roles of the columns in this browser.' : generated ? 'Check the selected method, columns and missing values. The browser independently checks the Python results.' : interval
                   ? 'Check the measurement, unit and missing values. Review the Python calculation before approving a run.'
                   : plan.id === 'plan_browser'
                     ? 'Review the suggested calculation here. If the columns are unclear, you can review labels before asking the model. Rows stay in the browser.'
@@ -275,7 +276,7 @@ export function ChatPlanner({
                       : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>
-                {poolingGoal(goal) && autoMissingGoal(goal) ? 'Compare complete cases with pooled fits when supported. Review any exclusions before fitting.' : poolingGoal(goal) ? 'Fit 20 completed datasets, pool uncertainty and compare against complete cases.' : sites && transport ? 'Add one untouched test table with a site column. Compare the frozen models at each site.' : sites ? 'Compare errors across sites without changing the training model. Both tables stay in this browser.' : transport ? 'Supply a third, untouched cohort to evaluate the frozen alternatives and missing predictor strategies.' : external ? 'Compare predictions on the second cohort and check population differences. Both files stay in this browser.' : multi ? 'Inspect changes in the estimate, missing data and influential rows. Export the full report or save it in chat.' : inquiry ? 'Review the primary analysis, sensitivity check and illustrated report. Save the results to this chat when ready.' : generated || (interval && interval.route.target !== 'browser')
+                {mixedGoal(goal) ? 'Fit a random intercept, compare trajectories and test sensitivity to missing final outcomes.' : poolingGoal(goal) && autoMissingGoal(goal) ? 'Compare complete cases with pooled fits when supported. Review any exclusions before fitting.' : poolingGoal(goal) ? 'Fit 20 completed datasets, pool uncertainty and compare against complete cases.' : sites && transport ? 'Add one untouched test table with a site column. Compare the frozen models at each site.' : sites ? 'Compare errors across sites without changing the training model. Both tables stay in this browser.' : transport ? 'Supply a third, untouched cohort to evaluate the frozen alternatives and missing predictor strategies.' : external ? 'Compare predictions on the second cohort and check population differences. Both files stay in this browser.' : multi ? 'Inspect changes in the estimate, missing data and influential rows. Export the full report or save it in chat.' : inquiry ? 'Review the primary analysis, sensitivity check and illustrated report. Save the results to this chat when ready.' : generated || (interval && interval.route.target !== 'browser')
                   ? 'Check the installed runner. Only approved numeric inputs go to a container.'
                   : 'Run in this browser and inspect the results.'}
                 {!plan.evidence && !needsColumns(plan.id) && (

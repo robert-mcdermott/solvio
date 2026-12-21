@@ -179,7 +179,7 @@ export function transportGoal(q: string) {
   )
 }
 
-export function outcomeFollowup(text: string, survival: boolean) {
+export function outcomeFollowup(text: string, survival: boolean, mixed = false) {
   if (
     /\b(?:search|papers?|publications?|literature|pubmed|code|plot|replot|rerun|refit|new data|upload|define|explain how|what is (?:a|an)|do not|don't|never|without|fit|make|draw|create)\b/i.test(
       text,
@@ -196,8 +196,12 @@ export function outcomeFollowup(text: string, survival: boolean) {
     ? /\b(?:survival|log[ -]?rank|km|median|at risk|incidence|competing|hazards?|cox|fine[– -]?gray|curves?)\b/i
     : /\b(?:visits?|follow[ -]?up|missing|returned|gaps?|complete pairs?|dropout|coverage)\b/i
   return (
-    topic.test(text) &&
-    /\b(?:interpret\w*|summari[sz]\w*|check|verif\w*|compare|what|which|how|when|significant|conclu\w*|is there|did|does|are)\b/i.test(
+    (topic.test(text) ||
+      (mixed &&
+        /\b(?:slopes?|trends?|trajector\w*|shift|mixed|change|drop[ -]?out|tipping|attrition|sensitivity|retention)\b/i.test(
+          text,
+        ))) &&
+    /\b(?:interpret\w*|summari[sz]\w*|check|verif\w*|compare|what|which|how|could|would|when|significant|conclu\w*|is there|did|does|are)\b/i.test(
       text,
     )
   )

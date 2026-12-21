@@ -1,3 +1,4 @@
+import { runMixed, type MixedPlan } from './mixed.ts'
 import type { InquiryPlan } from './exploratoryGoal.ts'
 import { investigateTable } from './exploratoryStudy.ts'
 import { runRegression } from './regression.ts'
@@ -35,6 +36,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
+  | { kind: 'mixed'; plan: MixedPlan }
   | { kind: 'exploratory'; plan: InquiryPlan }
   | { kind: 'regression'; plan: RegressionPlan }
   | { kind: 'cohort'; plan: CohortPlan }
@@ -93,6 +95,8 @@ export function recalculate(
 ) {
   const kind = settings.kind
   switch (kind) {
+    case 'mixed':
+      return {kind, plan:settings.plan, ...runMixed(table,settings.plan)}
     case 'exploratory': {
       const result = investigateTable(table, settings.plan)
       return { kind, plan: settings.plan, ...result, figure: interactive ? result.figure : undefined }
@@ -301,6 +305,7 @@ export function changes(before: Settings, after: Settings) {
   const a = fields(before),
     b = fields(after)
   const labels: Record<string, string> = {
+    delta: 'Missing final outcome shift',
     time: 'Follow-up time',
     omitted: 'Excluded study rows',
     x: 'First column',

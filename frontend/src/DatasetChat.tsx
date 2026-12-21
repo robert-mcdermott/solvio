@@ -1,3 +1,4 @@
+import { MixedStudy } from './MixedStudy'
 import {
   asksForGuidance,
   clarificationChoices,
@@ -414,6 +415,9 @@ function Conversation({
     tableSkill
   )
   const [execution] = useState(() => guideEnabled ? tableExecution(initial, fields) : undefined)
+  const [mixed, setMixed] = useState(() =>
+    execution?.kind === 'mixed' || fromChat?.calculation.kind === 'mixed' ? initial : undefined,
+  )
   const [inquiry, investigate] = useState(() =>
     execution?.kind === 'exploratory' || fromChat?.calculation.kind === 'exploratory' ? initial : undefined,
   )
@@ -636,6 +640,7 @@ function Conversation({
       setQuestion(text)
     }
     const target = tableExecution(text, fields)
+    if (target?.kind === 'mixed') return setMixed(text)
     if (target?.kind === 'multivariable') return reviewRegression(text)
     if (target?.kind === 'exploratory') return investigate(text)
     if (target?.kind === 'generated') return generate({goal:target.goal,text})
@@ -783,6 +788,9 @@ function Conversation({
   const repair = problem && plan && missingRepair(table, plan, common)
   const questionShown = draft?.question ?? revision?.question
   const intro = !draft && !revision && !bootstrap
+  if (mixed !== undefined) return <MixedStudy table={table} text={mixed}
+    verified={restoredChat?.kind === 'mixed' ? restoredChat.plan : undefined}
+    back={() => { setQuestion(mixed); setMixed(undefined); setPanel(undefined) }} />
   if (inquiry !== undefined) return <ExploratoryStudy fields={fields} table={table} text={inquiry}
     verified={restoredChat?.kind === 'exploratory' ? restoredChat.plan : undefined}
     back={() => {

@@ -416,7 +416,7 @@ function App() {
     ? turns.find(t => t.id === latest.plan.analysisRef)
     : latest
   const comparison = linkedResult?.attachment?.figure
-  const checkOutcome = comparison?.kind === 'survival' || comparison?.kind === 'coverage' ||
+  const checkOutcome = comparison?.kind === 'mixed' || comparison?.kind === 'survival' || comparison?.kind === 'coverage' ||
     comparison?.kind === 'followup' || (comparison?.kind === 'cohort' && !!comparison.visits.length)
   const checkIntervals =
     (comparison?.kind === 'regression' && !comparison.transport?.strategies) ||
@@ -430,7 +430,7 @@ function App() {
     (linkedResult.project_origin ?? undefined) === project?.id &&
     (latest.project_origin ?? undefined) === project?.id &&
     ((comparison?.kind === 'regression' && comparison.transport?.strategies && predictionFollowup(text)) ||
-      (checkOutcome && outcomeFollowup(text, comparison?.kind === 'survival')) ||
+      (checkOutcome && outcomeFollowup(text, comparison?.kind === 'survival', comparison?.kind === 'mixed')) ||
       (checkIntervals && intervalFollowup(text))) ? linkedResult : undefined
   const discussionOnly = mode === 'chat' || noLookup(text) || !!statisticResult
   const canPlan = planReady && !file && target && ws.searchPolicy && (ws.name || ws.guests)
@@ -1413,6 +1413,7 @@ function App() {
       expression: 'differential_expression',
       forest: 'forest_plot',
       survival: 'kaplan_meier',
+      mixed: undefined,
       exploratory: undefined,
       regression: undefined,
       table: undefined,
@@ -1465,7 +1466,7 @@ function App() {
         : undefined
     const settings = result.run?.settings
     const draftText =
-      (settings?.kind === 'table' && settings.method) || settings?.kind === 'regression' || settings?.kind === 'exploratory' ||
+      (settings?.kind === 'table' && settings.method) || settings?.kind === 'regression' || settings?.kind === 'exploratory' || settings?.kind === 'mixed' ||
       (!dataset.fromChat &&
         (isAnnData(dataset.file) || dataset.tableSkill || dataset.initial.trim().startsWith('/')))
         ? ''
@@ -3894,6 +3895,7 @@ function App() {
                                 survival: 'kaplan_meier',
                                 forest: 'forest_plot',
                                 regression: undefined,
+                                mixed: undefined,
                                 exploration: undefined,
                                 scatter: undefined,
                                 cohort: undefined,

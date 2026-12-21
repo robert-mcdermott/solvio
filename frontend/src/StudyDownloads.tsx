@@ -1,3 +1,4 @@
+import { mixedScript } from './mixedScript'
 import { PatternPlot } from './PatternResults'
 import type { ExploreOutput } from './exploration'
 import { useState } from 'react'
@@ -19,7 +20,7 @@ export function StudyText({
   lead?: boolean
 }) {
   const { text, chart, figure } = snapshot
-  if (figure?.kind !== 'regression' && figure?.kind !== 'exploration')
+  if (figure?.kind !== 'mixed' && figure?.kind !== 'regression' && figure?.kind !== 'exploration')
     return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
   const lines = text.split('\n')
   const tail = lines.length - chart.rows.length - 1
@@ -79,7 +80,7 @@ export function StudyDownloads({
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
-  const script =
+  const script = settings?.kind === 'mixed' ? mixedScript(settings.plan) :
     settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
       ? inquiryScript(settings.plan, figure)
       : settings?.kind === 'regression'
@@ -148,7 +149,7 @@ export function StudyDownloads({
       )
     }
   }
-  async function save(svg = false, patterns = false, validation = false) {
+  async function save(svg = false, patterns = false, validation = false, dropout = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
       if (svg && figure) {
@@ -161,10 +162,10 @@ export function StudyDownloads({
         )
         const plots = new DOMParser().parseFromString(markup, 'text/html').querySelectorAll('svg')
         const plot =
-          plots[!patterns && !validation && figure.kind === 'regression' && figure.external ? 1 : 0]
+          plots[dropout || (!patterns && !validation && figure.kind === 'regression' && figure.external) ? 1 : 0]
         if (!plot) throw Error()
         return download(
-          validation ? 'validation.svg' : patterns ? 'conditional-effects.svg' : 'study-figure.svg',
+          dropout ? 'dropout.svg' : figure.kind==='mixed' ? 'trajectory.svg' : validation ? 'validation.svg' : patterns ? 'conditional-effects.svg' : 'study-figure.svg',
           new XMLSerializer().serializeToString(plot),
           'image/svg+xml',
         )
@@ -229,11 +230,11 @@ export function StudyDownloads({
       <button type="button" className="subtle" onClick={() => save()}>
         Study report HTML
       </button>
-      {(figure?.kind === 'scatter' ||
+      {(figure?.kind === 'mixed' || figure?.kind === 'scatter' ||
         figure?.kind === 'regression' ||
         figure?.kind === 'exploration') && (
         <button type="button" className="subtle" onClick={() => save(true)}>
-          {figure.kind === 'regression'
+          {figure.kind === 'mixed' ? 'Trajectory SVG' : figure.kind === 'regression'
             ? figure.odds
               ? 'Odds ratio SVG'
               : 'Coefficient SVG'
@@ -242,6 +243,8 @@ export function StudyDownloads({
               : 'Scatter SVG'}
         </button>
       )}
+      {figure?.kind==='mixed' && figure.arms.some(g=>g.visits.at(-1)!.terminal>0) &&
+        <button type="button" className="subtle" onClick={()=>save(true,false,false,true)}>Dropout sensitivity SVG</button>}
       {figure?.kind === 'regression' && figure.external && (
         <button type="button" className="subtle" onClick={() => save(true, false, true)}>
           Validation SVG

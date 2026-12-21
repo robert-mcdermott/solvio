@@ -5794,3 +5794,90 @@ def test_pooled_regression_chat(chat, tmp_path, binary, monkeypatch):
         "Interpret the pooled results.",
         "direction remains uncertain" if binary else "interval lies above 0",
     )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("dataset", ["full", "partial"])
+def test_mixed_trajectory_chat(chat, tmp_path, dataset, monkeypatch):
+    """Real repeated measures and deliberately introduced gaps, through chat and R."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R")
+    command = ["Rscript", "--vanilla"]
+    prepare = Path(__file__).with_name("mixed_reference.R")
+    result = subprocess.run([*command, prepare, tmp_path])
+    if result.returncode == 77:
+        pytest.skip("Requires nlme")
+    result.check_returncode()
+    data = tmp_path / f"{dataset}.csv"
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Fit a longitudinal mixed-effects model for distance by age and sex in my CSV. Check informative dropout and plot the trajectories."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(data)
+    page.get_by_label("Time unit", exact=True).fill("years")
+    page.get_by_label("Outcome unit", exact=True).fill("mm")
+    page.get_by_role("checkbox", name="I checked the continuous outcome", exact=False).check()
+    page.get_by_role("button", name="Verify and save to chat").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    item = posts[-1]["attachment"]
+    (tmp_path / "aggregate.json").write_text(json.dumps(item))
+    assert "M01" not in json.dumps(posts) and "F01" not in json.dumps(posts)
+    f = item["figure"]
+    a, b = f["arms"]
+    assert [a["gap"], b["gap"]] == ([1, 1] if dataset == "partial" else [0, 0])
+    assert a["visits"][-1]["terminal"] == (3 if dataset == "partial" else 0)
+    page.get_by_label("Inspect a measurement").select_option("7")
+    for name, button in [
+        ("study.R", "Reproduce in R"),
+        ("report.html", "Study report HTML"),
+        ("trajectory.svg", "Trajectory SVG"),
+    ]:
+        (tmp_path / name).write_text(download(page, button))
+    if dataset == "partial":
+        (tmp_path / "dropout.svg").write_text(download(page, "Dropout sensitivity SVG"))
+        assert "Shift to reach zero" in (tmp_path / "dropout.svg").read_text()
+    assert "distance (mm)" in (tmp_path / "trajectory.svg").read_text()
+    assert "Observed at each visit" in (tmp_path / "trajectory.svg").read_text()
+    assert "Intraclass correlation" in (tmp_path / "report.html").read_text()
+    reference = subprocess.check_output([*command, tmp_path / "study.R", data], text=True)
+    row = next(line.split() for line in reference.splitlines() if line.startswith("Contrast "))
+    assert [float(row[i]) for i in [1, 3, 6]] == pytest.approx(
+        [b["change"] - a["change"], (b["v11"] + a["v11"]) ** 0.5, f["noise"]], rel=1e-5
+    )
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_label("Original table").set_input_files(data)
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    page.reload()
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("No inference needed to check saved estimates")
+
+    monkeypatch.setattr("solvio.agent.generate", forbidden)
+
+    def guard(route):
+        payload = route.request.post_data_json
+        posts.append(payload)
+        return (
+            route.continue_()
+            if payload.get("analysisRef") and payload["mode"] == "chat"
+            else route.abort()
+        )
+
+    page.route("**/api/chat", guard)
+    box.fill("Could informative dropout reverse this result?")
+    box.press("Enter")
+    page.get_by_text("I checked the random-intercept model", exact=False).last.wait_for()
+    assert (
+        "3.454" in page.locator("body").inner_text()
+        if dataset == "partial"
+        else "No terminal shift applies" in page.locator("body").inner_text()
+    )
+    assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from .chat_figures import FIGURE, chi_probability
 from .interval_review import label, number
 
-KINDS = {"survival", "followup", "cohort", "coverage"}
+KINDS = {"mixed", "survival", "followup", "cohort", "coverage"}
 UNIT = r"(hours?|days?|weeks?|months?|years?)"
 VALUE = r"(-?(?:\d+(?:\.\d+)?|\.\d+))"
 TIME = re.compile(rf"(?<![\w.]){VALUE}[ -]*{UNIT}\b|\b{UNIT}\s+{VALUE}\b", re.I)
@@ -258,6 +258,49 @@ def longitudinal(f):
     return "\n".join(lines)
 
 
+def mixed(f, focus):
+    title, effect, variance = f.contrast()
+    half = 1.959963984540054 * sqrt(variance)
+    lines = [
+        f"**{label(f.outcome)} · {label(title)} change over follow-up**",
+        f"{effect:.5g} (approximate 95% CI {effect - half:.5g} to {effect + half:.5g}). "
+        + ("The interval includes zero." if abs(effect) <= half else "The interval excludes zero."),
+    ]
+    if focus is not None:
+        lines.append(" · ".join(label(s) for s in f.select(focus)))
+    weight = 0
+    for g in f.arms:
+        lost = g.visits[-1].terminal
+        weight += lost / g.n
+        slope = g.change / (f.times[-1] - f.times[0])
+        lines.append(
+            f"{label(g.name)} · slope {slope:.5g} per unit of {label(f.time)}. {lost} of {g.n} missing at the last visit. {g.gap} returned after an earlier gap."
+            + (
+                f" Baseline mean difference by final absence (missing minus retained) {g.baselineGap:.5g}."
+                if g.baselineGap is not None
+                else ""
+            )
+        )
+    if weight:
+        shift = weight * f.delta
+        pattern = " in opposite directions across groups" if len(f.arms) > 1 else ""
+        lines.append(
+            f"Shifting missing final outcomes by up to ±{f.delta:.5g} from model expectations{pattern} gives {effect - shift:.5g} to {effect + shift:.5g}. "
+            + (
+                "The scenario range reaches zero."
+                if abs(effect) <= shift
+                else "The scenario range stays on one side of zero."
+            )
+            + f" A shift of {abs(effect) / weight:.5g} would reach zero. This range describes assumptions, without sampling uncertainty."
+        )
+    else:
+        lines.append("All participants have a final measurement. No terminal shift applies.")
+    lines.append(
+        "I checked the random-intercept model against saved aggregate moments. The fit assumes missing at random given modeled data. Final absence alone cannot establish informative dropout. Review visit timing and recorded reasons for loss to follow-up."
+    )
+    return "\n\n".join(lines)
+
+
 def answer(turn):
     if turn.mode != "chat" or turn.sources or turn.plan.get("reuseFrom"):
         return
@@ -276,13 +319,18 @@ def answer(turn):
         q,
     ):
         return
-    if not re.search(SURVIVAL if raw["kind"] == "survival" else VISITS, q) and not re.fullmatch(
+    topic = SURVIVAL if raw["kind"] == "survival" else VISITS
+    if raw["kind"] == "mixed":
+        topic += r"|\b(?:slopes?|trends?|trajector\w*|shift|mixed|change|drop[ -]?out|tipping|attrition|sensitivity|retention)\b"
+    if not re.search(topic, q) and not re.fullmatch(
         r"(?:(?:can you|please) )?(?:(?:interpret|summari[sz]e) (?:these|the|my|this) (?:results?|findings?|estimates?|analysis|intervals?)|what (?:does this|do these(?: results| estimates| intervals)?) mean|what can (?:we|i) conclude(?: from (?:these|the) results)?|is (?:it|this) (?:statistically )?significant)[?.! ]*",
         q.strip(),
     ):
         return
     try:
         f = FIGURE.validate_python(raw)
+        if f.kind == "mixed":
+            return mixed(f, turn.plan.get("analysisFocus"))
         return (
             survival(f, q, turn.plan.get("analysisFocus"))
             if f.kind == "survival"

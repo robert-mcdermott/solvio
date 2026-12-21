@@ -237,6 +237,21 @@ Ridge increased error on the heart split (paired reduction −0.01139, approxima
 
 In two aggregate-only Haiku 5.5 follow-ups on the later samples and the heart split, all five error comparisons per prompt agreed with the independent check of saved scores and interval widths. The automated tests also supply an invented benefit and check that the draft stays out of chat. These checks assess the direction of the comparison conditional on the supplied results. They provide no estimate of broader model accuracy.
 
+## Repeated measurements and dropout
+
+The [Orthodont data](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/Orthodont.html) contain 108 measurements on 27 participants at ages 8, 10, 12 and 14. Run `Rscript --vanilla benchmarks/mixed_reference.R output` to reproduce the original table and a second copy with six final measurements and two earlier measurements deliberately masked. The gaps are an engineering test. They are not evidence of actual dropout.
+
+The `test_mixed_trajectory_chat` journeys in `chat_journey.py` fit distance by age and sex, check the saved contrast, export SVG and HTML, run the downloaded R script, reload the thread, reproduce the result and ask about sensitivity. The follow-up uses no model call. The contrast is change in the male group minus change in the female group over six years.
+
+| Data | Measurements | Difference in changes (mm) | Standard error (mm) | Residual variance (mm²) |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 108 | 1.82898 | 0.72853 | 1.92205 |
+| Deliberately masked | 100 | 1.58961 | 0.80222 | 1.99610 |
+
+Browser estimates agreed with the independent R `nlme::lme` fit within relative tolerance 0.00001 for these three quantities. In the masked run, shifting missing final outcomes by one residual standard deviation in opposite directions gave a contrast range of 0.93938 to 2.23983 mm. A 3.454 mm shift would bring the estimate to zero. This is a sensitivity scenario. The small dataset and artificial gaps do not validate an assumption about real loss to follow-up.
+
+The browser and Python tests also cover a balanced design with known variance components, zero random-intercept variance, duplicate visits, missing baselines, changing group assignment, altered model summaries and replay after changing the sensitivity shift.
+
 ## Outcome and missing-data checks
 
 The Chromium journeys in `chat_journey.py` use `survival::lung` for a saved 180-day survival question, a synthetic first-event table for competing risks and `airquality` for automatic selection of pooled regression. The survival test compares Solvio’s reconstructed global log-rank statistic with `survival::survdiff`. The numerical checks in `tests/test_outcome_review.py` also change counts, intervals, model probabilities and matched visit changes to check that inconsistent summaries fail.

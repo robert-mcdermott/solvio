@@ -255,6 +255,31 @@ Each completed table gets its own additive linear or logistic fit. [Rubin’s po
 
 **What to review.** Compare the pooled estimate with the same model on complete cases. Check how often recipient scores fell outside the donor score range. Extreme matches can be poor even when every value comes from an observed row. The results depend on plausible conditional models and missingness at random given the variables included. These assumptions cannot be confirmed by a successful fit. The fixed 20 draws can leave appreciable simulation uncertainty with extensive missing data.
 
+## Model repeated measurements in chat
+
+Ask “How did score change over time by treatment arm in my CSV? Check dropout and plot the trajectories.” You can also ask for a mixed-effects model. Choose a long-format CSV or TSV with one row per participant and scheduled time. Solvio suggests columns in your browser. Check the participant ID, numeric time, continuous outcome and optional two-level group. Enter units for the plot if the headers omit them.
+
+| Input | Check before fitting |
+| --- | --- |
+| Participants | Use independent participants with stable IDs, one group per ID and an observed outcome at the first time. Resolve duplicate visits first. |
+| Time | Use 3–40 distinct scheduled times shared across groups. Spacing may vary. Every participant must have been scheduled for the full period. |
+| Outcome | Use one continuous measure in consistent units. Absent rows, blanks, NA, N/A and NULL count as missing. A visit absent from the entire file cannot be inferred. |
+| Support | Each group needs eight participants and three observations per scheduled time. These are computational checks. Wald intervals may be unreliable in small samples. |
+
+**Read the result.** Lines show fitted population means and pointwise 95% intervals. Symbols show observed means. The lower panel shows coverage at each visit. Select a point or use **Inspect a measurement** to see its denominator. A single group gives a baseline-to-final change. With two groups the primary contrast is the second group's change minus the first group's change in the displayed order. Check this direction before quoting it.
+
+**Check dropout.** Solvio counts final absence separately from gaps followed by a return. A participant can have both. When at least three people have and three lack a final measurement, it compares their baseline means. Recorded attendance cannot tell whether a missing final visit reflects dropout, administrative censoring or another cause.
+
+For the [sensitivity analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC6021473/), choose a plausible shift in the missing final outcomes relative to model expectations. The default is one residual standard deviation in either direction. A group with a missing fraction *p* moves by *p* times that shift. For a two-group contrast the extremes use opposite shifts, so the fractions add. The tipping value divides the absolute estimated change contrast by that sum. It describes when the point estimate reaches zero. It does not test significance or model a dropout process. Intermittent gaps retain the primary assumptions.
+
+**Keep working in chat.** Choose **Verify and save to chat** to check the model from aggregate summaries. Ask “Could dropout reverse this result?” or “Set the dropout shift to 2”. A revision requires the original table. Use **Trajectory SVG**, **Dropout sensitivity SVG** when final measurements are missing, **Study report HTML** or **Reproduce in R**. The report contains a run fingerprint, settings and script. Keep the unchanged input for replay.
+
+**Methods and limits.** Solvio fits a Gaussian linear mixed model by restricted maximum likelihood. Each participant has a random intercept. Residuals have constant variance and are conditionally independent. Time is linear. The two-group model includes group and its interaction with time and uses common variance components. The likelihood uses observed outcomes and assumes missingness is ignorable given the modeled data. Check the shape and measurement process. Random slopes, nonlinear time, binary responses, staggered schedules and joint dropout models require other methods.
+
+Before saving, the server reconstructs fixed effects, variance and covariance from within- and between-participant sums and checks the restricted likelihood around the fitted variance ratio and on a wider grid. It also checks visit totals, coverage and the reported change. These checks cannot validate the original measurements. The [independent R implementation](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/lme.html) uses the original file. See [validation results](../benchmarks/first-use.md#repeated-measurements-and-dropout).
+
+Participant IDs and individual records stay in the browser. Saving shares labels, group summaries, counts and cross-products grouped by measurement count, settings and fingerprints. Small cells can disclose individual measurements. Use public data and review labels before sharing.
+
 ## Verify survival and visit results in chat
 
 Save the analysis in chat and ask a follow-up in the same conversation. Solvio checks supported questions directly against the saved aggregate figure without a model call. If the estimates disagree with the counts or model summaries, it asks for recalculation from the original table.

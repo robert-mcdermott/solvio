@@ -1,3 +1,4 @@
+import {mixedPoint, type MixedFigure} from './mixed.ts'
 import { exploreDetail, exploreLabels, type ExploreFigure } from './exploration.ts'
 import { fitSize, intervalText, type RegressionFigure } from './regression.ts'
 import type { PathwaySummary } from './expressionPathways.ts'
@@ -74,6 +75,7 @@ export type GroupedFigure = {
 }
 export const followupLabels = [recorded, absent]
 export type ChatFigure =
+  | MixedFigure
   | AssociationFigure
   | ProteinFigure
   | Volcano
@@ -217,6 +219,7 @@ export function boxLabel(data: FollowupFigure | GroupedFigure, i: number) {
 
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
+    case 'mixed': return 'Group labels, visit means and counts, model estimates and grouped cross-products. Small cells can reveal individual measurements. Use public data.'
     case 'exploration': return 'Column and category labels, aggregate measurements and diagnostics. Small groups and ranges may identify individuals.'
     case 'regression':
       if (fig.comparison)
@@ -328,6 +331,11 @@ export function selectedValue(
     return { index, label, detail: chart.axis + ' = ' + display(value) }
   }
   switch (fig.kind) {
+    case 'mixed': {
+      const g=fig.arms[Math.floor(index/fig.times.length)], i=index%fig.times.length
+      const v=g.visits[i],p=mixedPoint(fig,g,i)
+      return {index,label:g.name+' · '+fig.time+' '+fig.times[i],detail:v.n+'/'+g.n+' observed · mean '+display(v.mean)+' · fitted '+display(p.fit)+' (95% CI '+display(p.lower)+' to '+display(p.upper)+') · '+v.terminal+' past last observation'}
+    }
     case 'exploration':
       return { index, label: exploreLabels(fig)[index], detail: exploreDetail(fig, index) }
     case 'regression': {

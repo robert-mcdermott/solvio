@@ -202,6 +202,31 @@ class Attachment(BaseModel):
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
         f = self.figure
+        if (f and f.kind == "mixed") or (self.run and self.run.settings.kind == "mixed"):
+            if (
+                not f
+                or f.kind != "mixed"
+                or not self.run
+                or self.run.settings.kind != "mixed"
+                or not self.chart
+            ):
+                raise ValueError("Mixed model requires estimates, summary and settings.")
+            spec = self.run.settings.plan
+            title, value, _ = f.contrast()
+            if (
+                len(f.arms) != (1 if spec.group == -1 else 2)
+                or any(
+                    unit and unit.strip() and not title.endswith(f" ({unit.strip()})")
+                    for unit, title in [(spec.timeUnit, f.time), (spec.outcomeUnit, f.outcome)]
+                )
+                or not isclose(f.delta, spec.delta if spec.delta is not None else f.noise**0.5)
+                or len(self.chart.rows) != 1
+                or self.chart.rows[0].label != title
+                or not isclose(self.chart.rows[0].value, value, abs_tol=1e-10)
+                or self.chart.axis != f.outcome + " · change over follow-up"
+                or self.chart.title != "Longitudinal mixed-effects model"
+            ):
+                raise ValueError("Mixed results differ from the saved summary.")
         if f and f.kind == "survival" and f.hazards and not self.run:
             raise ValueError("Model summaries require saved settings.")
         if f and f.kind == "survival" and self.run:

@@ -66,6 +66,7 @@ export function missingExpressionSettings(text: string) {
 
 export function exampleRevision(s: Settings) {
   switch (s.kind) {
+    case 'mixed': return 'Set the dropout shift to 2'
     case 'exploratory':
       return 'Change the predictor to [column name]'
     case 'regression':
@@ -167,6 +168,11 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     /^(?:change|set|use|adjust|switch|tighten|lower|raise)(?: the| an?)? /,
     '',
   )
+  if (s.kind === 'mixed' && command !== q) {
+    const m=command.match(/^(?:dropout |final outcome )?(?:shift|delta)(?: to| of)? (\d+(?:\.\d+)?|\.\d+)(?: units?)?$/)
+    if(m) return +m[1]>0 && +m[1]<=1e12 ? change({...s,plan:{...s.plan,delta:+m[1]}},'Repeat the sensitivity analysis with a final outcome shift of ±'+m[1]+'.') : {error:'Use a positive shift in outcome units.'}
+    return
+  }
   if (s.kind === 'expression' && command !== q) {
     const m = command.match(
       /^((?:absolute )?(?:log[₂2] )?(?:fold[- ]change|fc)|adjusted p(?:[- ]value)?|fdr)(?: cutoff| threshold)?(?: to| at| of| =)? (-?(?:\d+(?:\.\d+)?|\.\d+))( ?%)?$/,

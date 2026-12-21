@@ -488,6 +488,7 @@ def previous_turns(turn):
                 "forest",
                 "bootstrap",
                 "exploration",
+                "mixed",
                 "grouped",
                 "survival",
                 "cohort",

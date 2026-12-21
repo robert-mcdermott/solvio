@@ -41,6 +41,7 @@ export function plotKind(source: Snapshot) {
 }
 
 export const plotNames = {
+  mixed: 'trajectory plot',
   exploration: 'exploratory analysis',
   regression: 'regression plot',
   cohort: 'cohort review',
@@ -74,6 +75,7 @@ export function plotRequest(text: string) {
   )
   if (!match) return
   const noun = match[1]
+  if (/^(?:mixed[ -]effects?|longitudinal|trajectory|repeated measures?) (?:plot|chart|figure)$/.test(noun)) return 'mixed'
   if (/^(?:exploratory analysis|diagnostic plot|residual plot|data profile|curve diagnostics|group comparison plot)$/.test(noun)) return 'exploration'
   if (/^(?:workflow )?(?:coverage|missingness) (?:plot|chart)$/.test(noun)) return 'coverage'
   if (/^bootstrap (?:interval(?: plot)?|plot|chart)$/.test(noun)) return 'bootstrap'
