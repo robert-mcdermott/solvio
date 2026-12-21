@@ -1266,7 +1266,9 @@ export function Exchange({
       ) : turn.plan.terms || turn.plan.queries?.length ? (
         <div className="plan">
           <b>
-            {turn.plan.orchestrated
+            {turn.plan.reuseFrom
+              ? 'Previous sources'
+              : turn.plan.orchestrated
               ? 'Auto investigation'
               : turn.plan.multiStep
                 ? 'Multi-step research'

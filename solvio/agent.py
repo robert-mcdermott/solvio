@@ -69,6 +69,7 @@ from .outbound import AccessChanged, required_reviews, services
 from .providers import IncompleteResponse, ProviderError, generate, output_limit
 from .review import assess, can_recheck
 from .sources import REPORTER, WEB
+from .tool_registry import SearchArguments
 
 REVIEW_WINDOW = timedelta(hours=24)
 logger = logging.getLogger(__name__)
@@ -257,6 +258,8 @@ def prior_answer(prior, current_sources):
 
 def dialogue(turn, history, *, include_findings=True):
     messages = []
+    if turn.plan.get("reuseFrom"):
+        history = history[:1]
     for prior in reversed([] if turn.plan.get("orchestrated") else history):
         if (
             any(s.get("kind") == WEB for s in getattr(prior, "sources", []))
@@ -509,12 +512,54 @@ def check_markers(answer, count):
     return ""
 
 
+def previous_web_terms(turn, history):
+    """Only reuse previously sent public concepts from the same web provider."""
+    if (
+        not history
+        or turn.tools != [WEB]
+        or not re.match(
+            r"^(?:and\b|what about\b|how about\b|what if\b|does that\b|is that\b|for (?:a |an )?resubmission\b)",
+            turn.question.strip(),
+            re.I,
+        )
+    ):
+        return []
+    prior = history[0]
+    if (
+        prior.tools != [WEB]
+        or prior.attachment
+        or not prior.sources
+        or not turn.plan.get("policy")
+        or prior.plan.get("policy") != turn.plan["policy"]
+        or len(prior.searches) != 1
+        or prior.searches[0]["kind"] != WEB
+        or prior.searches[0].get("service") != services().get(WEB)
+    ):
+        return []
+    try:
+        query = " ".join(SearchArguments(terms=prior.plan.get("terms")).terms)
+    except ValueError:
+        return []
+    return [query] if prior.searches[0].get("query") == query else []
+
+
 def reuse_records(turn, history):
     """Preserve the numbering of an explicitly referenced prior evidence set."""
     if not history or not history[0].sources:
         return False
     prior = history[0]
-    if not re.search(
+    ref = turn.plan.get("reuseFrom")
+    if ref and (
+        str(prior.pk) != ref
+        or prior.attachment
+        or prior.mode not in ("research", "papers", "trials")
+        or not prior.searches
+        or not turn.plan.get("policy")
+        or turn.plan["policy"] != prior.plan.get("policy")
+        or set(turn.tools) != {s["kind"] for s in prior.sources}
+    ):
+        return False
+    if not ref and not re.search(
         r"\[\d+\]|\b(?:source|record|study|citation|trial|paper|reference)\s*#?\d+\b",
         turn.question,
         re.I,
@@ -536,6 +581,8 @@ def reuse_records(turn, history):
     turn.plan = {k: prior.plan[k] for k in ("terms", "sources") if k in prior.plan}
     if policy and policy == prior.plan.get("policy"):
         turn.plan["policy"] = policy
+    if ref:
+        turn.plan["reuseFrom"] = ref
     turn.notice = (
         "Using the previous evidence set and its original search dates."
         if prior.searches
@@ -1038,16 +1085,24 @@ async def search(
             and reuse_records(turn, history)
         ):
             return
+        if "reuseFrom" in turn.plan:
+            turn.status = "failed"
+            turn.answer = "The earlier sources are no longer available in this context. No new search was sent. Open the original answer to check its sources."
+            yield turn
+            return
         turn.stage = "Planning the search"
         yield turn
         # A model-only conversation or attached file does not authorize deriving
         # public queries from it when the next message asks for published work.
-        previous = [
-            t.question
-            for t in reversed(history[:2])
-            if WEB not in turn.tools
-            if t.mode not in ("chat", "collection") and not t.attachment
-        ]
+        previous = (
+            previous_web_terms(turn, history)
+            if WEB in turn.tools
+            else [
+                t.question
+                for t in reversed(history[:2])
+                if t.mode not in ("chat", "collection") and not t.attachment
+            ]
+        )
         policy = turn.plan.get("policy")
         tracing = turn.plan.get("traceTrial")
         adapting = turn.plan.get("adaptive")
@@ -1077,6 +1132,13 @@ async def search(
             turn.plan = {"terms": [spec["recipient"]], "sources": [REPORTER], "portfolio": spec}
         else:
             turn.plan = await prepare(mode, turn.question, previous, turn.tools, route)
+        if unavailable := turn.plan.get("unavailableReference"):
+            turn.status = "failed"
+            turn.answer = (
+                f"{unavailable} is unavailable in this workspace. No public search was sent."
+            )
+            yield turn
+            return
         # A suggested inventory must never silently become a ranked sample.
         if inventory_from and not inventory_key(turn.plan):
             turn.plan = {"inventoryFrom": inventory_from}
@@ -1502,6 +1564,12 @@ async def synthesize(turn, history, route):
         turn.stage = "Comparing findings across searches"
     yield turn
     system = SYSTEM + study_review.GUIDANCE if turn.plan.get("studyReview") else SYSTEM
+    if turn.plan.get("reuseFrom"):
+        system += """
+Use the preceding answer only to understand the requested transformation. Restrict
+the answer to the supplied records. Preserve their numbering and cite individual
+rows when making a table. Explicitly mark missing fields and distinguish missing
+information from evidence of absence. No new retrieval occurred."""
     if turn.plan.get("publishedPoint"):
         system += """
 Explain the selected observation in the attachment first. The numbered records are

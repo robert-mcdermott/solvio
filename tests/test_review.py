@@ -42,7 +42,7 @@ def test_duplicate_and_failed_sources():
 
 async def test_explicit_plan(monkeypatch):
     async def fake(*args):
-        return ["BRCA1", "breast cancer"], True
+        return ["BRCA1", "breast cancer"], "ClinicalTrials.gov"
 
     monkeypatch.setattr(evidence, "plan", fake)
     assert (await evidence.prepare("deep", "example", [], [], None))["sources"] == [

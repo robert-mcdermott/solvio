@@ -2,8 +2,36 @@ import type { Mode, Turn } from './api'
 import { trialSiteRequest } from './trialInventoryData.ts'
 import type { SuggestedPlan } from './toolSuggestions'
 
-type Route = { mode: Mode; tools: string[]; unavailable?: string }
+type Route = { mode: Mode; tools: string[]; unavailable?: string; reuseFrom?: string }
 const discussion: Route = { mode: 'chat', tools: [] }
+
+const references = [
+  ['GEO', /\b(?:GEO|GSE\d+|gene expression omnibus)\b/i],
+  ['NCBI Gene', /\bNCBI Gene\b/i],
+  ['UniProt', /\bUniProt(?:KB)?\b/i],
+  ['Reactome', /\bReactome\b/i],
+  ['Ensembl', /\bEnsembl\b/i],
+  ['ChEMBL', /\bChEMBL\b/i],
+] as const
+
+export function reusesEvidence(q: string, prior?: Turn) {
+  if (
+    !prior?.sources?.length ||
+    prior.status !== 'complete' ||
+    !prior.searches.length ||
+    !['research', 'papers', 'trials'].includes(prior.mode) ||
+    prior.attachment ||
+    /\b(?:new|latest|update|search|look up|find|additional|instead|more studies|only use|exclude|without|only|uploaded|attached|my|our|against|with other)\b/i.test(
+      q,
+    )
+  )
+    return false
+  return (
+    /^(?:(?:can|could|would) you |please ){0,2}(?:put|turn|format|reformat|organize|summari[sz]e|compare|tabulate|list|make a table (?:of|from)|make) (?:these|those|them|that|this|the (?:above|previous|same|last) (?:answer|results|studies|sources|papers|datasets))\b/i.test(
+      q,
+    ) || /^(?:which|how many|do any|did any|are any) of (?:these|those|them)\b/i.test(q)
+  )
+}
 
 export function noLookup(text: string) {
   return /\b(?:no (?:public |external |database |web )?(?:search(?:es)?|lookups?|retrieval|sources)|(?:don['’]t|do not|never|without|avoid) (?:a |any )?(?:search(?:es|ing)?|brows(?:e|ing)|look(?:ing)? up|query(?:ing)?|retriev(?:e|ing)|us(?:e|ing) (?:the )?(?:web|internet|pubmed|external|public|online|database))|offline only|from (?:your )?memory only|use only (?:my|these|this|our|the(?! (?:pubmed|clinicaltrials\.gov|nih reporter)\b)))\b/i.test(
@@ -21,6 +49,12 @@ export function conversationRoute(
 ): Route {
   const q = text.trim().replace(/\s+/g, ' ')
   if (!q || noLookup(q)) return discussion
+  if (previous && reusesEvidence(q, previous)) {
+    const tools = [...new Set(previous.sources.map((s) => s.kind))]
+    const unavailable = tools.filter((name) => !enabled.includes(name))
+    if (unavailable.length) return { ...discussion, unavailable: unavailable.join(', ') }
+    return { mode: 'research', tools, reuseFrom: previous.id }
+  }
   if (
     /^(?:please )?(?:translate|proofread|rewrite|rephrase|edit|shorten|draft|format|paraphrase|summari[sz]e (?:this|that|the above|your)|explain (?:this|that|your))\b/i.test(
       q,
@@ -46,8 +80,16 @@ export function conversationRoute(
     (!sources.has('PubMed') && /\bclinical trials?\b/i.test(q))
   )
     sources.add('ClinicalTrials.gov')
-  const namedDatabase = /\b(?:pubmed|clinicaltrials\.gov|nih reporter)\b/i.test(q)
+  const named = references.filter(([, pattern]) => pattern.test(q)).map(([source]) => source)
+  const namedDatabase =
+    named.length > 0 || /\b(?:pubmed|clinicaltrials\.gov|nih reporter)\b/i.test(q)
+  const grantSchedule =
+    /\b(?:[RKUPFT]\d{2}|NIH|NOFO|grants?|fellowships?|funding)\b/i.test(q) &&
+    /\b(?:due dates?|deadlines?|when .{0,50}\b(?:due|submit|apply)|submission dates?|application cycles?|receipt dates?|official schedule)\b/i.test(
+      q,
+    )
   const publicInfo =
+    grantSchedule ||
     /\b(?:(?:funding|grants?|application) (?:announcements?|opportunit(?:y|ies)|deadlines?|cycles?|calls?|reporting requirements?)|calls? for proposals|official (?:website|site|guidance)|press releases?|latest (?:news|guidelines|release)|current (?:guidelines|policy|policies)|data sharing polic(?:y|ies))\b/i.test(
       q,
     )
@@ -60,10 +102,20 @@ export function conversationRoute(
       q,
     )
   const personal =
-    /\b(?:private|confidential|patient id|(?:my|our) (?:patients?|data|results|files?|cohort)|uploaded|attached|this file)\b/i.test(
+    /\b(?:private|confidential|patient id|(?:my|our) (?:[\w-]+ ){0,4}(?:patients?|data|datasets?|results|files?|cohort|tables?|samples?)|uploaded|attached|this file)\b/i.test(
       q,
     )
-  if (personal && !namedDatabase) return discussion
+  if (personal && (!namedDatabase || named.length)) return discussion
+  if (!webRequest && !sources.size) {
+    for (const source of named) sources.add(source)
+    if (
+      !namedDatabase &&
+      !publicInfo &&
+      /\b(?:expression|transcriptom\w*|rna[ -]?seq|microarray)\b/i.test(q) &&
+      /\b(?:data ?sets?|accessions?|public data|downloadable data)\b/i.test(q)
+    )
+      sources.add('GEO')
+  }
   const publicLookup =
     publicInfo &&
     !namedDatabase &&
@@ -99,12 +151,24 @@ export function conversationRoute(
   if (
     !sources.size &&
     previous?.status === 'complete' &&
-    /^(?:and |what about |how about |only |now |show |filter |narrow |which of |among |any |limit |restrict |break |of (?:these|those)|are (?:they|any))\b/i.test(
+    /^(?:and |what about |how about |what if |does that |is that |only |now |show |filter |narrow |which of |among |any |limit |restrict |break |of (?:these|those)|are (?:they|any))\b/i.test(
       q,
     )
   ) {
     const prior = new Set(previous.searches.map((s) => s.kind))
-    for (const source of ['PubMed', 'ClinicalTrials.gov', 'NIH RePORTER'])
+    if (
+      prior.size === 1 &&
+      prior.has('Web search') &&
+      !restricted &&
+      /^(?:and |how about |what about |what if |is that |does that )/i.test(q)
+    )
+      sources.add('Web search')
+    for (const source of [
+      'PubMed',
+      'ClinicalTrials.gov',
+      'NIH RePORTER',
+      ...references.map(([name]) => name),
+    ])
       if (prior.size === 1 && prior.has(source)) sources.add(source)
   }
   if (!sources.size) {

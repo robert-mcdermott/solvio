@@ -68,7 +68,7 @@ async def test_reviewed_affiliation_keeps_field_and_date_on_both_services(monkey
 
 async def test_topic_retry_uses_frozen_bounds_and_only_filters_publications(monkeypatch):
     async def plan(*args):
-        return ["artificial intelligence", "medical imaging", "segmentation"], False
+        return ["artificial intelligence", "medical imaging", "segmentation"], None
 
     monkeypatch.setattr(evidence, "plan", plan)
     planned = await evidence.prepare(
@@ -131,7 +131,7 @@ def test_no_automatic_term_removal_for_unresolved_scope(question):
 @pytest.mark.parametrize("count", [None, 0, 1, 2, 3, 80])
 async def test_sparse_topic_search_keeps_originals_and_bounds(monkeypatch, count):
     async def plan(*args):
-        return TERMS, False
+        return TERMS, None
 
     calls = []
 
@@ -177,7 +177,7 @@ async def test_sparse_topic_search_keeps_originals_and_bounds(monkeypatch, count
 
 async def test_explicit_third_term_is_required_even_at_zero(monkeypatch):
     async def plan(*args):
-        return TERMS, False
+        return TERMS, None
 
     calls = []
 

@@ -182,7 +182,7 @@ async def test_scope_requires_explicit_pubmed_and_review_matches_filters(monkeyp
         return PROPOSAL
 
     async def ordinary(*args):
-        return ["melanoma"], True
+        return ["melanoma"], "ClinicalTrials.gov"
 
     monkeypatch.setattr(evidence, "proposal", propose)
     monkeypatch.setattr(evidence, "plan", ordinary)

@@ -15,14 +15,25 @@ These observations come from a developer testing the chat with public inputs and
 | List breast cancer trials open at Massachusetts General Hospital with registry links | Incorrect scope | The first answer sampled five studies without checking site status. After repair, the registry inventory checked the named location and flagged differences in overall status. This checks registry reporting only. |
 | Find official NIH grant application deadline pages | Completed | The web search led to the [NIH Standard Due Dates page](https://grants.nih.gov/grants-process/submit/submission-policies/standard-due-dates). The answer identified the limits of snippets for verifying current dates. |
 
+## Follow-up conversations
+
+These checks used the default composer in an isolated guest session with Haiku 5.5 and live public services. Each row started in a new chat.
+
+| Task | First outcome | Retest or continuation |
+| --- | --- | --- |
+| Ask for the next R01 application date, then “And for a resubmission?” | Incorrect source. Both questions went to PubMed. | Partial. Both went to web search and the second query retained the grant type. The retrieved snippets did not verify the next date. A table reused the last set of snippets. |
+| Find public gene expression datasets for psoriatic skin with healthy controls | Incorrect source. Six articles supplied no accessions. | GEO returned three series descriptions. Asking which of them included healthy controls produced a cited table using the same records. Check the series and sample metadata before selecting a dataset. |
+| Locate HBB in the human genome, including the assembly | Partial. Ensembl was selected but the excerpt omitted coordinates. | The revised answer matched the original record for the gene ID, assembly, chromosome, start, end and strand. |
+| Ask for the reviewed human protein accession and function of transthyretin without naming the source | Completed. Solvio selected UniProt. | A one-row table reused the records. Asking about papers on “this protein” in the past year switched to PubMed and produced cited titles. The check covered routing and continuity. It did not grade every claim. |
+
 ## Repeat the regression checks
 
 With Chromium for Playwright and R installed, run in a test environment.
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'first_use_adjust or direct_grant or plan_recruiting'
-SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'first_use or direct_grant or plan_recruiting'
+SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py tests/test_conversation_routing.py
 ```
 
 The automated search checks use fixtures. The adjustment check uses the 60 public observations and compares the saved estimate and both confidence limits with R’s `lm(len ~ supp + dose)`, taking VC as the reference. The estimated OJ minus VC difference is 3.70 with a 95% interval of 1.51 to 5.89. Check for a skipped test if R is missing. Future first attempts should use different questions from these regression cases.

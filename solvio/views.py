@@ -541,6 +541,7 @@ class Question(BaseModel):
     evidence_plan: bool = Field(default=False, alias="evidencePlan", strict=True)
     investigation_ref: uuid.UUID | None = Field(default=None, alias="investigationRef")
     replay_of: uuid.UUID | None = Field(default=None, alias="replayOf")
+    reuse_from: uuid.UUID | None = Field(default=None, alias="reuseFrom")
     analysis_focus: int | None = Field(
         default=None, alias="analysisFocus", ge=0, lt=3000, strict=True
     )
@@ -614,6 +615,25 @@ def chat(request):
     target = routes().get(data.route)
     if not target or not target.accepts(data.reasoning):
         return error("Select an available model and supported reasoning setting.")
+    if data.reuse_from and (
+        not data.thread
+        or not data.search_policy
+        or data.mode != "research"
+        or not data.tools
+        or data.model_fields_set
+        - {
+            "question",
+            "thread",
+            "project",
+            "mode",
+            "tools",
+            "route",
+            "reasoning",
+            "search_policy",
+            "reuse_from",
+        }
+    ):
+        return error("Use the previous search results in the same conversation.")
     if data.retry_search and (
         not data.thread
         or not data.review_search
@@ -1695,6 +1715,8 @@ def chat(request):
                 plan["traceTrial"] = True
             if data.inventory_from:
                 plan["inventoryFrom"] = data.inventory_from
+            if data.reuse_from:
+                plan["reuseFrom"] = str(data.reuse_from)
             if data.review_search or data.mode == "investigation":
                 plan["checkpoint"] = "requested"
             if screening:

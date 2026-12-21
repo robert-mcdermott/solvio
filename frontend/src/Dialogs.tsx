@@ -400,6 +400,19 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           Type @ to choose a file, open Data Chat or add context from the current project. Use the
           arrow keys and Enter to select an action.
         </p>
+        {ws.tools.length > 0 && (
+          <>
+            <h3>Follow up on an answer</h3>
+            <p>
+              Ask for the records you need, such as articles or dataset accessions.
+              {ws.tools.some((t) => t.toolId === 'search_geo') &&
+                ' Solvio can look up public expression datasets in GEO.'}{' '}
+              Ask “Put those in a table with citations.” When you see <strong>Use previous sources</strong>,
+              Solvio uses the last answer’s records without another search.
+              Ask for new studies to search again.
+            </p>
+          </>
+        )}
         <h3>Choose your evidence</h3>
         <p>
           {automatic}{' '}

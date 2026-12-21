@@ -62,7 +62,14 @@ TOOLS = {
         Tool("search_semantic_scholar", SEMANTIC, "Papers and citation counts"),
         Tool("search_gene", GENE, "Human gene summaries", single=True),
         Tool("search_uniprot", UNIPROT, "Reviewed human protein functions", single=True),
-        Tool("search_ensembl", ENSEMBL, "Human gene annotations by symbol", 1, True),
+        Tool(
+            "search_ensembl",
+            ENSEMBL,
+            "Human gene annotations and coordinates by symbol",
+            1,
+            True,
+            version=2,
+        ),
         Tool("search_reactome", REACTOME, "Human pathway summaries", single=True),
         Tool("search_open_targets", TARGETS, "Target and disease descriptions", single=True),
         Tool("search_chembl", CHEMBL, "Compound identifiers and classifications", single=True),
@@ -233,6 +240,25 @@ def summaries_for(kind, ids, summaries):
     return items
 
 
+def gene_location(row):
+    """Keep a build, region and interval together or omit the entire location."""
+    assembly, region = row.get("assembly_name"), row.get("seq_region_name")
+    start, end, strand = row.get("start"), row.get("end"), row.get("strand")
+    if (
+        row.get("species") != "homo_sapiens"
+        or row.get("object_type") != "Gene"
+        or not isinstance(assembly, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,39}", assembly)
+        or not isinstance(region, str)
+        or not re.fullmatch(r"(?:[1-9]|1[0-9]|2[0-2]|X|Y|MT)", region)
+        or not all(type(n) is int for n in (start, end, strand))
+        or not 1 <= start <= end <= 1_000_000_000
+        or strand not in (-1, 1)
+    ):
+        return ""
+    return f"Gene span on {assembly}, chromosome {region}, start {start}, end {end}, strand {strand:+d}."
+
+
 def annotation(kind, data, limit):
     items = []
     if kind == ENSEMBL:
@@ -245,7 +271,7 @@ def annotation(kind, data, limit):
                     uid,
                     "https://www.ensembl.org/Homo_sapiens/Gene/Summary?g=" + uid,
                     row["display_name"],
-                    row.get("description"),
+                    " ".join(filter(None, (gene_location(row), row.get("description")))),
                     row["biotype"],
                     category="Human gene annotation",
                 )

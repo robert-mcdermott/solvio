@@ -823,6 +823,7 @@ export type Turn = {
       source: number | null
     }
     savedAnalysis?: boolean
+    reuseFrom?: string
     evidencePlan?: boolean
     cohortEvidence?: import('./CohortLiterature').CohortEvidence
     pipelineReview?: PipelineReview

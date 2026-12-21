@@ -187,7 +187,7 @@ async def test_registry_plan_is_scoped_and_review_bound(monkeypatch):
         return PROPOSAL
 
     async def ordinary(*a):
-        return ["example"], True
+        return ["example"], "ClinicalTrials.gov"
 
     monkeypatch.setattr(evidence, "proposal", propose)
     monkeypatch.setattr(evidence, "plan", ordinary)
@@ -291,7 +291,7 @@ async def test_direct_site_search_uses_both_filters_without_inference(monkeypatc
 
 async def test_site_intent_respects_explicit_sources_and_policy(monkeypatch):
     async def basic(*args):
-        return ["cancer", "trials"], True
+        return ["cancer", "trials"], "ClinicalTrials.gov"
 
     monkeypatch.setattr(evidence, "plan", basic)
     for tools in ([PUBMED], [PUBMED, TRIALS]):

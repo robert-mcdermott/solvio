@@ -107,7 +107,7 @@ def test_web_optional_review(client, settings, monkeypatch, decision):
     calls = []
 
     async def plan(*args, **kwargs):
-        return ["NIH", "grant", "updates"], False
+        return ["NIH", "grant", "updates"], None
 
     async def respond(self, request):
         calls.append(request.url.host)

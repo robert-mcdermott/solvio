@@ -18,6 +18,18 @@ For an institutional search, try “What research articles have been published b
 - For an earlier unsourced answer, clear the composer and look for **Review** with the database name below that answer. The new search appears in the same chat.
 - A narrower tool choice such as **Clinical trials** applies to the next request. Afterward the composer returns to **Auto**. [Check how site and overall status differ](#clinical-trial-inventories).
 
+### Ask for records and follow up in chat
+
+Describe the output you need. Solvio can select a reference database when you ask for an accession, gene location or other annotation. Here are three ways to start.
+
+| Request | What to check |
+| --- | --- |
+| “Find public gene expression datasets for human skin with healthy controls. Include accession numbers.” | Check the GEO series descriptions for tissue, organism and comparison groups. Solvio reads dataset metadata. The expression matrix requires a separate analysis. |
+| “Where in the human genome is HBB? Include the assembly and stable ID.” | Look for the Ensembl record, gene symbol, assembly, chromosome, interval and strand. Check that the build matches your data. |
+| “What is the reviewed human protein accession for transthyretin?” | Inspect the UniProt citation and symbol. Search hits can include other proteins that mention the query. |
+
+Ask “Which of those include controls?” or “Put those in a table with citations.” When the composer says **Use previous sources**, Solvio sends the retained records to the model with their original numbering. It makes no fresh database request. The answer covers only those records. If the original set is unavailable, reopen the original answer. A new question such as “Find recent papers about this protein” can switch sources in the same chat.
+
 ## Explore ranked PubMed abstracts
 
 Ask “What evidence links shift work to sleep duration?” Open **Explore ranked abstracts** under the answer. The database match count covers the full query. Solvio inspects up to 48 candidates per eligible PubMed topic query and keeps up to six for the answer. The list shows the usable candidates once per PMID, with links to PubMed. Numbers identify papers retained for the answer. Filter by title, year, publication type or PMID.
@@ -332,7 +344,7 @@ To include the web manually for one question, use **General web search**. This c
 
 For example, ask “Where does the funding agency post changes to grant reporting requirements? Point me to the original notices and identify what I still need to check.” Use the resulting links to read the full notices and confirm their effective dates.
 
-1. The model generates search terms from the current question. The web query planner excludes earlier turns. Keep sensitive details out of your message. In a personal chat, Send starts the search. Enable **Review searches** for a preview. Lab web searches pause before sending terms.
+1. The model generates search terms from the current question. For a direct follow-up such as “And for a resubmission?” after an R01 deadline search, the web planner can also use the immediately preceding public web query. This requires the same provider and workspace policy. Previous chat text, file contents and result snippets stay out of the web query planner. Keep sensitive details out of your message. In a personal chat, Send starts the search. Enable **Review searches** for a preview. Lab web searches pause before sending terms.
 2. Solvio requests one page of results from the configured search provider. It retains up to five distinct HTTPS links with titles and snippets. Solvio never follows these links automatically. A listing count describes the returned page. Retrieval time records when Solvio searched. It cannot establish publication time or guarantee the newest result.
 3. **Web** citations are labeled in amber. Open one to see the domain, provider, retrieval date and unverified snippet. Select **Open original page** to visit that site in your browser. Check authorship, publication date and subsequent changes before relying on a claim. Even a link to a journal or agency remains a web snippet when found this way.
 4. **PubMed** marks an indexed abstract, **PMC** an article excerpt and **Trial registry** a registration. Review study quality and applicability separately. A registration describes planned work and does not establish results. Deep research leaves web citations for manual review. Publication timelines and study evidence tables exclude web snippets.

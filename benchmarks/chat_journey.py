@@ -3731,8 +3731,11 @@ def test_direct_grant_and_web_search_in_chat(chat, monkeypatch):
         )
 
     async def plan(question, previous, route):
+        if "resubmission" in question:
+            assert previous == ["funding opportunities"]
+            return ["funding", "resubmission"], None
         assert not previous and "web" in question
-        return ["funding", "opportunities"], False
+        return ["funding", "opportunities"], None
 
     async def reply(*args, **kwargs):
         yield "Here is the announcement [1]."
@@ -3759,6 +3762,17 @@ def test_direct_grant_and_web_search_in_chat(chat, monkeypatch):
     assert [post["tools"] for post in posts] == [["NIH RePORTER"], ["Web search"]]
     assert not any(post["reviewSearch"] for post in posts)
     assert calls == ["api.reporter.nih.gov", "html.duckduckgo.com"]
+    box.fill("And for a resubmission?")
+    box.press("Enter")
+    page.get_by_text("Here is the announcement", exact=False).nth(1).wait_for()
+    assert posts[-1]["tools"] == ["Web search"]
+    assert calls.count("html.duckduckgo.com") == 2
+    box.fill("Put those in a table with links.")
+    page.get_by_text("Use previous sources", exact=False).wait_for()
+    box.press("Enter")
+    page.get_by_text("Using the previous evidence set", exact=False).wait_for()
+    page.get_by_text("Here is the announcement", exact=False).nth(2).wait_for()
+    assert posts[-1]["reuseFrom"] and len(calls) == 3
 
 
 @pytest.mark.django_db(transaction=True)
@@ -3809,3 +3823,81 @@ def test_first_use_adjust_group_result(chat):
     page.reload()
     page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
     assert page.locator(".chat-figure").count() >= 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_first_use_protein_to_table_to_publications(chat, monkeypatch):
+    """No source settings or shortcuts. The third turn must switch databases."""
+    from solvio.sources import PUBMED, UNIPROT, record
+
+    page, posts = chat
+    lookups = []
+    questions = []
+    first = "What is the reviewed human protein accession for transthyretin?"
+    table = "Put that in a single row with the accession and protein name."
+    papers = "What papers were published about this protein in the past year?"
+
+    async def propose(prompt, question, previous, route):
+        questions.append(question)
+        if question == first:
+            assert not previous
+            return {"terms": ["TTR"], "resource": "protein_function"}
+        assert question == papers and first in previous
+        return {"terms": ["transthyretin"], "resource": "literature"}
+
+    async def lookup(kind, terms, **options):
+        lookups.append(kind)
+        if kind == UNIPROT:
+            assert terms == ["TTR"]
+            item = record(
+                kind,
+                "P02766",
+                "https://www.uniprot.org/uniprotkb/P02766/entry",
+                "Transthyretin",
+                "Example record for a protein",
+            )
+        else:
+            assert kind == PUBMED and terms == ["transthyretin"] and options["published"]
+            item = record(
+                kind,
+                "PMID 123",
+                "https://pubmed.ncbi.nlm.nih.gov/123/",
+                "Example article",
+                "Example abstract",
+            )
+        return [{"kind": kind, "count": 1, "kept": 1, "query": terms[0]}], [item]
+
+    async def answer(system, messages, **kwargs):
+        payload = json.loads(messages[-1]["content"])
+        if payload["question"] == papers:
+            assert payload["records"][0]["kind"] == PUBMED
+            yield "Example article [1]."
+        else:
+            assert payload["records"][0]["key"] == "P02766"
+            if payload["question"] == table:
+                yield "| Accession | Name |\n| --- | --- |\n| P02766 | Transthyretin [1] |"
+            else:
+                yield "The accession is P02766 [1]."
+
+    def allow(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+
+    monkeypatch.setattr("solvio.evidence.proposal", propose)
+    monkeypatch.setattr("solvio.evidence.retrieve", lookup)
+    monkeypatch.setattr("solvio.agent.generate", answer)
+    page.route("**/api/chat", allow)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(first)
+    box.press("Enter")
+    page.get_by_text("The accession is P02766", exact=False).first.wait_for()
+    box.fill(table)
+    page.get_by_text("Use previous sources", exact=False).wait_for()
+    box.press("Enter")
+    page.get_by_role("cell", name="P02766").wait_for()
+    box.fill(papers)
+    box.press("Enter")
+    page.get_by_text("Example article", exact=False).first.wait_for()
+    assert [p["mode"] for p in posts] == ["research", "research", "papers"]
+    assert not posts[0]["tools"] and posts[1]["reuseFrom"]
+    assert lookups == [UNIPROT, PUBMED] and questions == [first, papers]

@@ -84,7 +84,7 @@ def test_skip_incomplete_identity(changes):
 
 async def test_automatic_search_and_lab_access(monkeypatch):
     async def plan(*args):
-        return ["fatigue", "survivorship"], False
+        return ["fatigue", "survivorship"], None
 
     monkeypatch.setattr(evidence, "plan", plan)
     for mode in ("research", "deep"):
@@ -104,7 +104,7 @@ def test_approved_award_search_and_evidence_export(client, monkeypatch):
     calls = []
 
     async def plan(*args, **kwargs):
-        return ["cancer", "fatigue"], False
+        return ["cancer", "fatigue"], None
 
     async def respond(self, request):
         calls.append(request.url.host)

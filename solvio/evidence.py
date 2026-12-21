@@ -45,7 +45,23 @@ from .search_http import (
     registry_disclosure,
     route_for,
 )
-from .sources import PMC, PUBMED, REPORTER, TOOLS, TRIALS, WEB, plain, publication_year, query_for
+from .sources import (
+    CHEMBL,
+    ENSEMBL,
+    GENE,
+    GEO,
+    PMC,
+    PUBMED,
+    REACTOME,
+    REPORTER,
+    TOOLS,
+    TRIALS,
+    UNIPROT,
+    WEB,
+    plain,
+    publication_year,
+    query_for,
+)
 from .tool_registry import SearchArguments, validate_result
 
 
@@ -79,9 +95,29 @@ def inventory_query(key, spec, kind, service, terms):
     return module.describe(spec)
 
 
+REFERENCE_SOURCES = {
+    "expression_data": GEO,
+    "gene_summary": GENE,
+    "gene_location": ENSEMBL,
+    "protein_function": UNIPROT,
+    "pathway": REACTOME,
+    "compound": CHEMBL,
+    "awards": REPORTER,
+}
+
 PLANNER = """Extract search concepts from the latest biomedical question, using previous
 questions only to resolve references. Put an exact human gene symbol or compound name first when relevant. Return only JSON with this shape:
-{"terms":["melanoma","immunotherapy","survival"],"trials":false}
+{"terms":["melanoma","immunotherapy","survival"],"trials":false,"resource":"literature"}
+Choose the requested deliverable, not just the topic. Default to literature for research
+findings, methods, associations, disease mechanisms or papers. For a reference lookup
+choose exactly one resource:
+expression_data for public gene expression series or accessions (use short disease and tissue
+terms, omit generic words like dataset, accession and controls, put an exact GSE ID first);
+gene_summary for a human gene record, gene_location for its coordinates,
+protein_function for a reviewed human protein record or function,
+pathway for a named human pathway record, compound for a chemical identifier or classification,
+awards for funded projects. For single-record reference lookups give the exact symbol,
+compound or pathway name first. Keep trials separate. Never invent an identifier.
 Choose 2 or 3 short, specific, complementary search terms, most important first.
 For publication searches omit publication dates, relative time periods and database names.
 Use two terms when two cover the question. Each extra term requires another match.
@@ -140,9 +176,11 @@ def search_terms(terms):
         return []
 
 
-async def plan(question, previous, route=None):
+async def plan(question, previous, route=None) -> tuple[list[str], str | None]:
     data = await proposal(PLANNER, question, previous, route)
-    return search_terms(data.get("terms")), data.get("trials") is True
+    resource = data.get("resource")
+    source = REFERENCE_SOURCES.get(resource) if isinstance(resource, str) else None
+    return search_terms(data.get("terms")), TRIALS if data.get("trials") is True else source
 
 
 def investigation_steps(data):
@@ -1124,7 +1162,7 @@ async def prepare(mode, question, previous, tools, route):
             if REPORTER not in services():
                 return {}
             return {"terms": [spec["recipient"]], "sources": [REPORTER], "portfolio": spec}
-    terms, wants_trials = await plan(question, previous, route)
+    terms, suggested = await plan(question, previous, route)
     if not terms:
         return {}
     kinds = [PUBMED]
@@ -1133,10 +1171,18 @@ async def prepare(mode, question, previous, tools, route):
     elif mode in ("research", "deep"):
         if mode == "deep" and PMC in services():
             kinds.insert(0, PMC)
-        if wants_trials and TRIALS in services():
+        if suggested == TRIALS and TRIALS in services():
             kinds.append(TRIALS)
         if tools:
             kinds = tools
+        elif mode == "research" and suggested in REFERENCE_SOURCES.values():
+            # A model can suggest a registered read-only reference, never a
+            # web search, execution tool, custom endpoint or disabled service.
+            if suggested not in services():
+                return {"unavailableReference": suggested}
+            kinds = [suggested]
+    if len(kinds) == 1 and TOOLS[kinds[0]].single:
+        terms = terms[:1]
     if kinds == [REPORTER] and (spec := funding.scope(question, previous, terms)):
         return {"terms": [spec["recipient"]], "sources": kinds, "portfolio": spec}
     result = {"terms": terms, "sources": kinds}

@@ -2,7 +2,7 @@ import { FastaPreview } from './FastaPreview'
 import { fastaFile, fastaSummary, fastaTypes } from './fasta'
 import type { PaperRequest } from './projectLinks'
 import { composerOrigin, evidenceLink, type GrantChoice, type PaperChoice } from './evidenceLinks'
-import { conversationRoute, noLookup, resumeMode } from './conversationRoute'
+import { conversationRoute, noLookup, resumeMode, reusesEvidence } from './conversationRoute'
 import { inventoryRoute } from './inventoryRouting'
 import { requestsPathways } from './expressionIntent'
 import { expressionCohorts, expressionComparisonRequest, investigationOrigins, reportRequest } from './investigationPlan'
@@ -691,6 +691,16 @@ function App() {
     !publicationScreen &&
     skipDataset !== text
   const lastResult = turns.at(-1)
+  // A web turn can inform a direct follow-up without becoming part of a
+  // compacted history or crossing a model, project or attachment boundary.
+  const previousSearch =
+    lastResult?.status === 'complete' &&
+    (lastResult.project_origin ?? null) === (project?.id ?? null) &&
+    lastResult.route === target?.id && lastResult.contextVersion === target.version &&
+    !lastResult.attachment && !Object.keys(lastResult.project_context ?? {}).length &&
+    !lastResult.plan.reviewOf && !lastResult.plan.analysisRef
+      ? lastResult
+      : undefined
   const linkIntent =
     canSuggest && lastResult && lastResult === info.basis[0] && automatic
       ? evidenceLink(text, lastResult)
@@ -702,7 +712,7 @@ function App() {
       ? linkIntent
       : undefined
   const inventoryPreview =
-    canSuggest && !combined && !linkPreview
+    canSuggest && !combined && !linkPreview && !reusesEvidence(text.trim(), previousSearch)
       ? inventoryRoute(text, ws.tools, mode, sources, info.basis[0])
       : undefined
   // Dispatch the displayed route on Send. Previewing a plan is optional.
@@ -721,7 +731,7 @@ function App() {
             text,
             ws.tools.map((tool) => tool.name),
             hint,
-            info.basis[0],
+            previousSearch,
           )
       : undefined
   const offerTool =
@@ -745,6 +755,15 @@ function App() {
           submit: askForTable ? undefined : () => setPlanning({ submitGoal: true }),
           open: () => setPlanning({}),
         }
+      : offerTool && routeChoice?.reuseFrom
+        ? {
+            label: 'Use previous sources · No new search' +
+              (routeChoice.tools.includes(WEB) ? ' · Web snippets are unverified' : ''),
+            table: false,
+            search: false,
+            open: () => show('sources'),
+            action: 'Choose sources',
+          }
       : offerTool && routeChoice && routeChoice.tools.length > 0 && !routeChoice.unavailable && (routeChoice.tools.includes(WEB) || !hint)
         ? {
             label: 'Search ' + routeChoice.tools.map((tool) => tool === WEB ? 'the web' : tool).join(' + ') +
@@ -1857,6 +1876,8 @@ function App() {
       return report('Remove the attachment before planning a public investigation.')
     const question = batch?.question ?? autoQuestion ?? text.trim()
     if (!question || busy || pending) return
+    if (!batch && routeChoice?.reuseFrom)
+      return postTurn(question, 'research', requestedTools, false, { reuseFrom: routeChoice.reuseFrom })
     if (followup && !base)
       return report(
         'Wait for the previous 3D plot to load, or finish editing it before revising in chat.',

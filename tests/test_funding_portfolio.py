@@ -140,7 +140,7 @@ def test_reviewed_recipient_chat_with_pagination(client, monkeypatch):
     calls = []
 
     async def plan(*args):
-        return [NAME, "cancer research"], False
+        return [NAME, "cancer research"], None
 
     async def fast():
         pass
@@ -304,7 +304,7 @@ def test_unresolved_suggestion_never_uses_sample(client, monkeypatch):
     from solvio.search_policy import signature
 
     async def unsupported(*args):
-        return ["melanoma"], False
+        return ["melanoma"], None
 
     monkeypatch.setattr(evidence, "plan", unsupported)
     response = client.post(

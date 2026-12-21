@@ -443,7 +443,7 @@ def test_automatic_search_filters_and_rechecks_between_requests(team, monkeypatc
     calls = []
 
     async def plan(*args):
-        return ["example"], True
+        return ["example"], "ClinicalTrials.gov"
 
     async def respond(self, request):
         calls.append(request.url.path)
@@ -899,7 +899,7 @@ def test_planned_sources_drive_mandatory_review(team, monkeypatch, mode, tools, 
 
     async def plan(*args):
         calls.append("plan")
-        return ["example", "terms"], trials
+        return ["example", "terms"], "ClinicalTrials.gov" if trials else None
 
     async def retrieve(kind, terms, *, screen=False):
         assert screen == (mode == "research" and not tools and not trials)
@@ -938,7 +938,7 @@ def test_review_change_revokes_queued_and_pending_but_preserves_chat(team, monke
     assert limits(owner, names, review=names).status_code == 200
 
     async def plan(*args):
-        return ["example", "terms"], False
+        return ["example", "terms"], None
 
     monkeypatch.setattr(evidence, "plan", plan)
     pending = post(editor, "chat", question="example").json()

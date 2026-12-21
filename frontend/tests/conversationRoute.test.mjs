@@ -18,7 +18,12 @@ test('lookup requests work without a slash command or planner click', () => {
   ])
     assert.equal(route(question).mode, 'papers', question)
   assert.equal(route('Which studies are enrolling in Seattle?').mode, 'trials')
-  assert.equal(route('Which breast cancer trials are open at Example Hospital? Give me a list with registry links.').mode, 'trials')
+  assert.equal(
+    route(
+      'Which breast cancer trials are open at Example Hospital? Give me a list with registry links.',
+    ).mode,
+    'trials',
+  )
   assert.deepEqual(route('Show me NIH grants for imaging').tools, ['NIH RePORTER'])
   assert.deepEqual(route('Find papers and clinical trials on melanoma').tools, [
     'PubMed',
@@ -98,4 +103,60 @@ test('distinguish award inventories, open calls, web discovery and publications'
     'No web search for vitamins',
   ])
     assert.ok(!route(q).tools.includes('Web search'), q)
+})
+
+test('a funding deadline follows the public schedule, not the award database', () => {
+  const previous = {
+    status: 'complete',
+    mode: 'research',
+    id: 'current',
+    sources: [{ kind: 'Web search' }],
+    searches: [{ kind: 'Web search' }],
+  }
+  for (const question of [
+    "I'm putting together an R01. When is the next due date for a new application? Please link the official schedule.",
+    'When can we submit an NIH fellowship application?',
+    'And for a resubmission?',
+  ])
+    assert.deepEqual(route(question, previous).tools, ['Web search'], question)
+  assert.equal(route('What papers compare funding rates?', previous).mode, 'papers')
+  assert.equal(route('And for my confidential proposal?', previous).mode, 'chat')
+  assert.deepEqual(route('Put those in a table with links.', previous), {
+    mode: 'research',
+    tools: ['Web search'],
+    reuseFrom: 'current',
+  })
+  assert.equal(route('Find new articles on those grants', previous).reuseFrom, undefined)
+})
+
+test('dataset discovery, publication retrieval and follow-up tables are distinct intents', () => {
+  const enabled = [...sources, 'GEO', 'UniProt', 'Ensembl']
+  const ask = (q, last) => conversationRoute(q, enabled, suggestTool(q, enabled), last)
+  const previous = {
+    status: 'complete',
+    mode: 'research',
+    id: 'results',
+    sources: [{ kind: 'GEO' }, { kind: 'GEO' }],
+    searches: [{ kind: 'GEO' }],
+  }
+  assert.deepEqual(
+    ask('I need public gene expression datasets for human skin. Which include controls?').tools,
+    ['GEO'],
+  )
+  assert.equal(ask('Papers about public gene expression datasets').mode, 'papers')
+  assert.equal(ask('Analyze my gene expression dataset').mode, 'chat')
+  assert.deepEqual(ask('Find the UniProt entry for human albumin.').tools, ['UniProt'])
+  assert.deepEqual(ask('What about liver?', previous).tools, ['GEO'])
+  assert.deepEqual(ask('Which of those include healthy controls?', previous), {
+    mode: 'research',
+    tools: ['GEO'],
+    reuseFrom: 'results',
+  })
+  assert.equal(
+    ask('Which of those include healthy controls?', { ...previous, attachment: {} }).reuseFrom,
+    undefined,
+  )
+  assert.equal(ask('Compare those with my data', previous).mode, 'chat')
+  assert.equal(ask('Now find published papers on this.', previous).mode, 'papers')
+  assert.equal(route('Find GEO datasets on lung function').unavailable, 'GEO')
 })
