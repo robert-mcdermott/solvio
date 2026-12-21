@@ -5272,3 +5272,147 @@ def test_site_chat(chat, tmp_path, binary):
     page.get_by_label("Validation table").set_input_files(tmp_path / "sites.tsv")
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R survival"
+)
+@pytest.mark.parametrize("dataset", ["heart", "lung"])
+def test_institution_chat(chat, tmp_path, dataset):
+    """Separate sources for training, calibration and two test sites. No clinical use."""
+    import hashlib
+    import subprocess
+    from pathlib import Path
+
+    archive = Path(os.environ["SOLVIO_TEST_HEART_ARCHIVE"])
+    assert (
+        hashlib.sha256(archive.read_bytes()).hexdigest()
+        == "b17cd273da9ce1caa4710fce80227ea454d4dbf9fcbc8e6a9121672751563adc"
+    )
+    subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            Path(__file__).with_name("institution_reference.R"),
+            archive,
+            tmp_path,
+        ],
+        check=True,
+    )
+    root = tmp_path / dataset
+    page, posts = chat
+    follow = dataset == "lung"
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Regress rating on clinician in my dataset adjusting for age and sex. Validate on another cohort."
+        if follow
+        else "Does pulse predict disease in my dataset adjusting for age and sex? Test recalibration across hospitals."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(root / "train.csv")
+    if follow:
+        page.get_by_label("Validation table").set_input_files(root / "calibration.csv")
+        page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
+        page.get_by_role("button", name="Train and validate model").click()
+        page.get_by_role("button", name="Save chart and settings").click()
+        page.get_by_role("button", name="Reproduce analysis").wait_for()
+        box.fill("Recalibrate this model and test it across new sites.")
+        box.press("Enter")
+        page.get_by_role("button", name="Use table from this tab").click()
+    page.get_by_label("Calibration table").set_input_files(root / "calibration.csv")
+    page.get_by_label("Test table", exact=True).set_input_files(root / "test.csv")
+    page.get_by_text("Local key", exact=False).wait_for()
+    # Distinct source cohorts are a benchmark assumption. No cross-site IDs are supplied.
+    page.get_by_role("checkbox", name="All three cohorts", exact=False).check()
+    page.get_by_role("button", name="Test recalibration across sites", exact=True).click()
+    page.get_by_text("What changed at each site?", exact=True).wait_for()
+    page.get_by_role(
+        "button", name="Save revision to chat" if follow else "Save chart and settings"
+    ).click()
+    page.get_by_role("button", name="Reproduce analysis").nth(int(follow)).wait_for()
+    assert len(posts) == 1 + int(follow)
+    attachment = posts[-1]["attachment"]
+    assert all(
+        label not in str(attachment)
+        for label in ["switzerland", "hungarian", "cleveland", "test.csv", "calibration.csv"]
+    )
+    assert ("pooled change is uncertain" if follow else "Error increased overall") in attachment[
+        "text"
+    ]
+    if follow:
+        assert "Site 2 had the highest corrected RMSE" in attachment["text"]
+        assert "Site 1 had the largest observed MSE increase" in attachment["text"]
+        assert "12.31005 to 12.31254" in attachment["text"]
+    assert "bias reversed direction" in attachment["text"]
+    figure = attachment["figure"]
+    t = figure["transport"]
+    groups = figure["sites"]["groups"]
+    with (root / "reference.csv").open() as f:
+        ref = list(csv.DictReader(f))
+    for row, before, after, n in [
+        (ref[0], t["test"], t, t["test"]["n"]),
+        *[
+            (r, g["stats"], g["stats"]["correction"], g["n"])
+            for r, g in zip(ref[1:], groups, strict=True)
+        ],
+    ]:
+        assert [
+            n,
+            before["score"],
+            before["constant"],
+            before["predicted"] - before["observed"],
+            after["score"],
+            after["predicted"] - before["observed"],
+            after["se"] if "se" in after else t["margin"] / 1.96,
+        ] == pytest.approx(
+            [
+                float(row[k])
+                for k in ("n", "score", "baseline", "bias", "corrected", "newBias", "se")
+            ],
+            abs=1e-7,
+        )
+    page.reload()
+
+    def latest(label):
+        with page.expect_download() as event:
+            page.get_by_role("button", name=label, exact=True).last.click()
+        return event.value.path().read_text()
+
+    svg = latest("Validation SVG")
+    report = latest("Study report HTML")
+    assert "Mean squared error reduction" in svg and "What changed at each site?" in report
+    (root / "study.R").write_text(latest("Reproduce in R"))
+    replay = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "train.csv", "calibration.csv", "test.csv"],
+        cwd=root,
+        text=True,
+    )
+    for i, r in enumerate(ref[1:], 1):
+        line = next(line for line in replay.splitlines() if line.startswith(f"Site update {i} "))
+        bias = float(r["bias"]) ** 2 - float(r["newBias"]) ** 2
+        assert list(map(float, line.split()[3:])) == pytest.approx(
+            [
+                float(r["corrected"]),
+                groups[i - 1]["stats"]["correction"]["predicted"],
+                float(r["gain"]),
+                3 * float(r["se"]),
+                bias,
+                float(r["gain"]) - bias,
+            ],
+            abs=1e-7,
+        )
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= 390")
+    (root / "report.html").write_text(report)
+    (root / "chart.svg").write_text(svg)
+    (root / "aggregate.json").write_text(json.dumps(attachment))
+    page.get_by_role("img", name="Change in prediction error by test site").last.screenshot(
+        path=str(root / "mobile.png")
+    )
+    page.get_by_role("button", name="Reproduce analysis").last.click()
+    page.get_by_label("Original table").set_input_files(root / "train.csv")
+    page.get_by_label("Calibration table").set_input_files(root / "calibration.csv")
+    page.get_by_label("Test table", exact=True).set_input_files(root / "test.csv")
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()

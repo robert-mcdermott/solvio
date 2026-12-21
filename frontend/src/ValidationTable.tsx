@@ -7,6 +7,7 @@ function useTable(
   role: 'Validation' | 'Calibration' | 'Test',
   expected?: string,
   onChange?: () => void,
+  testSites = false,
 ) {
   const [table, setTable] = useState<Dataset>()
   const [error, fail] = useState('')
@@ -76,6 +77,7 @@ function useTable(
           {role === 'Test'
             ? 'All three cohorts are independent. The test cohort was reserved before model selection. '
             : ''}
+          {testSites && 'The test sites were absent from training and calibration. '}
           The cohorts have no participants in common and use the same units, coding and outcome
           definition.
         </label>
@@ -98,14 +100,22 @@ export function useValidationTable(
   sites = false,
 ) {
   const [choice, select] = useState('')
-  const third = useTable('Test', expectedTest, onChange)
+  const third = useTable(
+    'Test',
+    expectedTest,
+    () => {
+      select('')
+      onChange?.()
+    },
+    sites,
+  )
   const second = useTable(transport ? 'Calibration' : 'Validation', expected, () => {
     third.clear()
     select('')
     onChange?.()
   })
   if (sites) {
-    const table = second.table
+    const table = transport ? third.table : second.table
     const candidates =
       table?.columns.flatMap((name, i) =>
         /^(?:site|hospital|cent(?:er|re)|institution|clinic|population|region)(?:[ _-]?(?:id|code|name))?$/i.test(
@@ -127,15 +137,29 @@ export function useValidationTable(
     return {
       ...second,
       site,
-      test: undefined,
-      ready: second.ready && !!labels.length,
+      test: transport ? third.table : undefined,
+      clear() {
+        second.clear()
+        third.clear()
+        select('')
+      },
+      ready: second.ready && (!transport || third.ready) && !!labels.length,
       fields: (
         <>
-          <p>
-            Combine all validation sites in one file with a site column. Use one independent row per
-            participant. Site names stay in your browser.
-          </p>
+          {transport ? (
+            <p>
+              Choose a calibration table, then a separate test table with a site column. Reserve at
+              least two test sites absent from training and calibration. Use consistent site codes
+              across files. All tables stay in this tab.
+            </p>
+          ) : (
+            <p>
+              Combine all validation sites in one file with a site column. Use one independent row
+              per participant. Site names stay in your browser.
+            </p>
+          )}
           {second.fields}
+          {transport && second.ready && third.fields}
           {table && (
             <label>
               Site column

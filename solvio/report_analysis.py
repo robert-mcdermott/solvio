@@ -138,6 +138,32 @@ def external_reading(f):
     v = f.external
     metric = "Brier score" if f.odds else "RMSE"
     if sites := f.sites:
+        if t := f.transport:
+
+            def loss(x):
+                return x if f.odds else x * x
+
+            rows = []
+            for i, g in enumerate(sites.groups, 1):
+                label = f"Site {i} ({g.n}/{g.total})"
+                if not g.stats:
+                    rows.append(f"{label} withheld")
+                    continue
+                a = g.stats
+                c = a.correction
+                gain = loss(a.score) - loss(c.score)
+                bias = (a.predicted - a.observed) ** 2 - (c.predicted - a.observed) ** 2
+                rows.append(
+                    f"{label} {a.score:.5g} to {c.score:.5g}, constant {a.constant:.5g}, "
+                    f"MSE reduction {gain:.5g} (three-SE bounds {gain - 3 * c.se:.5g} to {gain + 3 * c.se:.5g}), "
+                    f"from squared bias {bias:.5g} and residual variance {gain - bias:.5g}"
+                )
+            return (
+                f"Test {metric} {t.test.score:.5g} to {t.score:.5g} using the frozen {t.correction.method} correction from {v.n} calibration rows. "
+                f"Pooled MSE reduction {t.gain:.5g} (approximate paired 95% interval {t.gain - t.margin:.5g} to {t.gain + t.margin:.5g}). "
+                + ". ".join(rows)
+                + ". Positive reductions favor correction. Exploratory comparisons cannot establish causes or transfer to new sites."
+            )
         scores = []
         for i, g in enumerate(sites.groups, 1):
             label = f"Site {i} ({g.n}/{g.total})"

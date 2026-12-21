@@ -134,7 +134,7 @@ function trainingReference(
   }
 }
 
-export type Transport = ReturnType<typeof investigateTransport>
+export type Transport = ReturnType<typeof investigateTransport>['summary']
 export function investigateTransport(
   training: Dataset,
   calibration: Dataset,
@@ -188,7 +188,8 @@ export function investigateTransport(
   ]
   if (numbers.some((x) => typeof x === 'number' && !(Math.abs(x) <= 1e100)))
     throw Error('Unstable transport estimates. Check measurement scales.')
-  return result
+  // Only summary may be persisted. Row-level values are for in-tab site checks.
+  return { summary: result, third, adjusted }
 }
 
 export function transportNotes(

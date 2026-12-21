@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runRegression } from '../src/regression.ts'
+import { siteChange, errorGap } from '../src/siteCorrection.ts'
 import { siteGoal } from '../src/regressionPlan.ts'
 import { makeRecord, reproduce } from '../src/chatReplay.ts'
 import { previewRevision, proposeRevision } from '../src/chatRevisions.ts'
@@ -73,7 +74,7 @@ test('site scoring checks labels, roles, repeated subjects and cohort distinctne
         ...table(),
         sha256: 'c'.repeat(64),
       }),
-    /frozen model/,
+    /overlapping site codes/,
   )
   b.rows[0][3] = b.rows[1][3]
   assert.throws(() => run(b), /repeated identifiers/)
@@ -109,4 +110,82 @@ test('replay verifies both cohorts and never serializes the local site key', asy
   assert.equal(siteGoal('Validate on a new population'), false)
   assert.equal(siteGoal('Explain multi-site validation'), false)
   assert.equal(siteGoal('What papers tested this across hospitals?'), false)
+})
+
+function calibration() {
+  const b = table()
+  b.rows.forEach((r, i) => {
+    r[0] = String(+(+r[1] * 2 + +r[2] + 4 + Math.sin(i * 3) * 0.15).toFixed(7))
+    r[3] = 'cohort' + i
+    r[4] = 'cal' + (i % 2)
+  })
+  return b
+}
+function untouched() {
+  const t = table()
+  t.sha256 = 'c'.repeat(64)
+  t.rows.forEach((r, i) => {
+    r[0] = String(+(+r[1] * 2 + +r[2] + (i < 30 ? -1 : 4) + Math.cos(i) * 0.05).toFixed(7))
+    r[4] = 'new' + r[4]
+  })
+  return t
+}
+const combined = { ...settings, transport: 'c'.repeat(64) }
+test('a pooled improvement can conceal harm. Test outcomes cannot select the correction', () => {
+  const c = untouched()
+  const { figure, snapshot } = runRegression(a, combined, calibration(), c)
+  const { sites, transport } = figure
+  assert.ok(transport.gain > transport.margin)
+  assert.match(snapshot.text, /Higher error after correction at Site 1/)
+  assert.match(snapshot.text, /differed in direction/)
+  assert.equal(siteChange(sites.groups[0].stats, false).verdict, 'Worse')
+  assert.equal(siteChange(sites.groups[1].stats, false).verdict, 'Improved')
+  assert.equal(sites.groups[3].stats, undefined)
+  const { bias, spread } = errorGap(sites, 0)
+  assert.ok(Math.abs(bias + spread - sites.groups[0].stats.gap) < 1e-9)
+  assert.doesNotMatch(JSON.stringify(figure), /newPrivate|cohort0|"adjusted"|"main"|"values"/)
+  for (const r of c.rows) r[0] = String(+(+r[0] + 10).toFixed(7))
+  const again = runRegression(a, combined, calibration(), c)
+  assert.deepEqual(again.figure.transport.correction, transport.correction)
+  assert.equal(
+    again.figure.sites.groups[0].stats.correction.predicted,
+    sites.groups[0].stats.correction.predicted,
+  )
+})
+test('shared test sites are checked even on excluded rows', () => {
+  for (const code of ['CAL1', 'Private1', 'NA']) {
+    const t = untouched()
+    t.rows[0][0] = 'NA'
+    t.rows[0][4] = code
+    assert.throws(
+      () => runRegression(a, combined, calibration(), t),
+      /overlapping site|Supply a site/,
+    )
+  }
+})
+test('the saved evaluation can become calibration only with fresh test sites', async () => {
+  const b = calibration(),
+    c = untouched()
+  const prior = { kind: 'regression', plan: settings }
+  const { figure, report, snapshot } = runRegression(a, settings, b)
+  const saved = {
+    ...snapshot,
+    figure,
+    run: await makeRecord({ settings: prior, input: a.sha256, report }),
+  }
+  const q = 'Recalibrate this model and test it across new sites'
+  const proposal = proposeRevision(q, prior)
+  assert.equal(proposal.sites, true)
+  assert.equal(proposal.transport, true)
+  assert.equal(suggestTool(q, []).name, 'Test recalibration across sites')
+  const result = (await previewRevision(a, saved, proposal, b, c, 'c5')).snapshot
+  await reproduce(a, result, b, c)
+  assert.ok(proposeRevision(q, result.run.settings).error)
+  assert.equal(
+    proposeRevision('Did recalibration improve performance across sites?', result.run.settings),
+    undefined,
+  )
+  assert.equal(saved.run.settings.plan.transport, undefined)
+  result.figure.sites.groups[0].stats.correction.se += 1
+  await assert.rejects(reproduce(a, result, b, c), /differs/)
 })

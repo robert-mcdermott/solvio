@@ -132,7 +132,7 @@ export function RevisionDialog({
               {settings.kind === 'regression' && 'Fitted values and residual scores checked. '}This
               preview is local.
             </p>
-            <LocalSiteKey table={validation.table} site={validation.site} />
+            <LocalSiteKey table={validation.test ?? validation.table} site={validation.site} />
             <ResultCard preview result={result.snapshot} />
             {(proposal.external || proposal.model || proposal.patterns || proposal.inquiry) && <StudyDownloads snapshot={result.snapshot} />}
             <SettingsPreview {...result.snapshot.run} compact={!!result.modelSummary} />
@@ -174,7 +174,7 @@ export function RevisionDialog({
                 : 'Save revision to chat'
               : pending
                 ? 'Checking…'
-                : proposal.sites ? 'Compare sites' : proposal.transport ? 'Recalibrate and test model' : proposal.external ? 'Validate on second cohort' : proposal.newStudy
+                : proposal.sites && proposal.transport ? 'Test recalibration across sites' : proposal.sites ? 'Compare sites' : proposal.transport ? 'Recalibrate and test model' : proposal.external ? 'Validate on second cohort' : proposal.newStudy
                   ? 'Review new analysis'
                   : 'Verify and preview change'}
           </button>

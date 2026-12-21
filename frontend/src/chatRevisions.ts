@@ -275,7 +275,14 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
     : q
   if (s.kind === 'regression') {
+    if (s.plan.transport && s.plan.site && /^(?:how|did|does|why|what|which|was|were|is|can you explain)\b/.test(q)) return
     if (siteGoal(q) && !/\b(?:adjust\w* for|regress\w* .+ on|train|refit|tune|add|remove)\b/.test(q)) {
+      if (transportGoal(q)) {
+        if (s.plan.transport) return {error:'Use the original fit and untouched test sites to evaluate another correction.'}
+        return {settings:s,external:true,sites:true,transport:true,note:s.plan.external
+          ? 'Verify the earlier result. Use the previous validation data to choose a correction and supply fresh test sites.'
+          : 'Keep the original fit. Choose a correction in a separate calibration cohort and evaluate it on untouched sites.'}
+      }
       if (s.plan.site && !/\b(?:new|fresh|another|different|repeat|rerun)\b/.test(q)) return
       if(s.plan.transport || s.plan.site) return {error:'Return to the original training fit to compare a new set of sites.'}
       return { settings:s,external:true,sites:true,note:'Verify the saved model and compare its errors across sites in a separate validation table.' }

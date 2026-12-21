@@ -10,6 +10,7 @@ type Site = {
   n: number
   total: number
   stats?: {
+    correction?: { score: number; predicted: number; se: number }
     score: number
     constant: number
     observed: number
@@ -47,6 +48,7 @@ export function investigateSites(
   column: string,
   input: Input,
   second: ReturnType<typeof scoreCohort>,
+  adjusted?: number[],
 ): SiteComparison {
   const keys = siteKeys(table, column)
   const j = index(column)
@@ -64,16 +66,30 @@ export function investigateSites(
     const pred = ids.map((i) => second.main[i])
     const losses = y.map((a, i) => (a - pred[i]) ** 2)
     const mse = mean(losses)
+    const update = adjusted && ids.map((i) => adjusted[i])
+    const after = update && y.map((a, i) => (a - update[i]) ** 2)
+    const change = after && losses.map((v, i) => v - after[i])
+    const se = (values: number[]) => {
+      const m = mean(values)
+      return Math.sqrt(sum(values.map((l) => (l - m) ** 2)) / (n * (n - 1)))
+    }
+    const correction =
+      update && after && change
+        ? { score: score(mean(after)), predicted: mean(update), se: se(change) }
+        : undefined
+    if (correction && Object.values(correction).some((v) => !(Math.abs(v) <= 1e100)))
+      throw Error('Unstable site correction.')
     return {
       n,
       total,
       stats: {
+        ...(correction ? { correction } : {}),
         score: score(mse),
         constant: score(mean(y.map((a) => (a - second.summary.trainMean) ** 2))),
         observed: mean(y),
         predicted: mean(pred),
         outside: ids.filter((i) => second.outside[i]).length,
-        se: Math.sqrt(sum(losses.map((l) => (l - mse) ** 2)) / (n * (n - 1))),
+        se: se(losses),
         gap: 0,
         margin: 0,
       },
@@ -94,7 +110,7 @@ export function investigateSites(
     const s = g.stats!
     s.gap = mse(s.score) - sum(others.map((a) => (a.n / n) * mse(a.stats!.score)))
     s.margin = 3 * Math.hypot(s.se, ...others.map((a) => (a.n / n) * a.stats!.se))
-    if (Object.values(s).some((v) => !(Math.abs(v) <= 1e100)))
+    if (Object.values(s).some((v) => typeof v === 'number' && !(Math.abs(v) <= 1e100)))
       throw Error('Unstable site comparison. Check measurement scales.')
   }
   return { column, groups }

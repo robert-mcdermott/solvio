@@ -83,21 +83,24 @@ export function patternGoal(q: string): RegressionPlan['patterns'] {
 
 export function siteGoal(q: string) {
   return (
-    !/^\s*(?:explain|define|what is|how to|why)\b/i.test(q) &&
-    !/\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed|recalibrat\w*|third|clustered|paired|repeated)\b/i.test(
+    !/^\s*(?:explain|define|what is|how to|why|did|how did|how well did)\b/i.test(q) &&
+    !/\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed|clustered|paired|repeated)\b/i.test(
       q,
     ) &&
     /\b(?:multi[ -]?(?:site|cent(?:er|re))|(?:across|by|between|different|multiple|several|each|per|other|new|separate)\s+(?:(?:multiple|different|several|independent|other|new|study|validation|research|the|all|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+)*(?:sites?|hospitals?|centers?|centres?|institutions?|populations|clinics?|regions?))\b/i.test(
       q,
     ) &&
-    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy)\b/i.test(
+    /\b(?:validat\w*|generaliz\w*|generalis\w*|perform\w*|replicat\w*|hold up|test\w*|transport\w*|evaluat\w*|prediction error|accuracy|re[ -]?calibrat\w*|corrective strategies|deteriorat\w*)\b/i.test(
       q,
     )
   )
 }
 
 export function transportGoal(q: string) {
-  if (siteGoal(q)) return false
+  if (siteGoal(q))
+    return /\b(?:re[ -]?calibrat\w*|corrective strategies|(?:test|assess|evaluat\w*|try) (?:an? |the )?correction|calibration (?:cohort|file|table|data))\b/i.test(
+      q,
+    )
   if (
     /^\s*(?:explain|define|why|did|what (?:is|was|does|did)|how (?:to|did|much|well))\b/i.test(q) ||
     /\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed|survival|cox|bootstrap|paired|clustered|repeated)\b/i.test(

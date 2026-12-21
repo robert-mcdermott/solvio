@@ -186,7 +186,7 @@ class RegressionPlan(Settings):
 
     @model_validator(mode="after")
     def check_columns(self):
-        if self.site and (not self.external or self.transport):
+        if self.site and not self.external:
             raise ValueError("A site comparison needs an independent validation table.")
         if self.transport and (not self.external or self.transport == self.external):
             raise ValueError("Recalibration requires separate calibration and test files.")

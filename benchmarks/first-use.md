@@ -159,6 +159,44 @@ A development check used the direct Anthropic provider with response model IDs `
 
 Two additional Haiku follow-ups explicitly requested Site 2 bounds and total rows outside training ranges. Both recovered the reported values (100/100 and 1/94 outside, respectively). The binary answer called the comparison a flag even though its bounds included zero and the software did not flag excess error. Both answers exceeded the requested 120 words. These are diagnostic examples using two datasets and evolving prompts. They do not measure comparative accuracy or establish readiness for institutional use.
 
+## Independent institution checks
+
+These development checks use source institutions to separate the model fit, correction and test. Neither dataset supplies usable cross-site participant identifiers. Separation by institution is verified in the input tables. Participant independence and comparable measurements across institutions are assumptions. The checks exercise software and numerical agreement only. They do not establish clinical utility.
+
+**Binary outcome.** The [UCI Heart Disease archive](https://archive.ics.uci.edu/dataset/45/heart+disease) contains databases collected in four settings. Use the processed files. Fit logistic regression in Cleveland with recorded disease status (values 1–4 versus 0) as the outcome, maximum heart rate as the primary predictor and age and sex as adjustments. Use Hungary for calibration and reserve Switzerland and VA Long Beach as test sites 1 and 2. Complete rows were 303/303 in training, 293/294 in calibration and 269/323 in testing. Site 2 lacked the heart-rate measurement for 53 of 200 rows. Differences in missingness and patient selection limit comparisons.
+
+**Continuous outcome.** In the [NCCTG lung data from R survival](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/lung.html), estimate patient-rated Karnofsky score from the clinician rating, age and sex with a linear regression. Treat the bounded ratings as numerical for this check. Drop the single row with unknown institution. Use institution codes 2–11 for training, codes above 12 for calibration and codes 1 and 12 for testing, in that order. Complete rows were 80/81, 84/87 and 59/59 respectively with survival 3.8.6. This checks agreement in a score prediction task. It does not model survival.
+
+| Dataset and test group | Complete rows | Original | Recalibrated | Reduction in mean squared error |
+| --- | ---: | ---: | ---: | ---: |
+| Heart · Switzerland | 122 | 0.13416 | 0.22713 | −0.09297 |
+| Heart · VA Long Beach | 147 | 0.17606 | 0.21167 | −0.03562 |
+| Heart · pooled Brier score | 269 | 0.15706 | 0.21868 | −0.06163 |
+| Lung · institution 1 | 36 | 10.66169 | 10.77912 | −2.51792 |
+| Lung · institution 12 | 23 | 12.31005 | 12.31254 | −0.06136 |
+| Lung · pooled RMSE | 59 | 11.33282 | 11.40145 | −1.56028 |
+
+Both calibrations selected an intercept adjustment. The heart model overpredicted in calibration and underpredicted on the test data. The correction shifted predictions further down. Pooled error increased, with an approximate paired 95% interval for the reduction of −0.07681 to −0.04644. Both sites also crossed the exploratory threshold for worsening. The lung study interval was −7.049 to 3.928 squared points, so the change is uncertain. The original predictions beat the corresponding constant training means in both studies. These results describe the chosen splits and models.
+
+### Chat interpretation check
+
+In separate live checks, Claude Haiku 5.5 and Sonnet 5.5 received only the aggregate summaries through Solvio. Both distinguished the increase in pooled heart error from uncertainty in the lung results. Initial lung answers exposed two problems. The highest final error could be confused with the largest increase, and rounding could hide a small change. After labeling both rankings and retaining extra digits for close scores, a targeted follow-up asked both models to distinguish the sites. Both identified Site 2 as having the highest final RMSE, Site 1 as having the largest observed increase and the change at Site 2 as 12.31005 to 12.31254. Neither claimed clear worsening at either lung site. Responses exceeded the requested 120 words. These spot checks used a more specific follow-up and cannot measure general accuracy.
+
+### Repeat the institution checks
+
+Download the [public UCI archive](https://archive.ics.uci.edu/static/public/45/heart+disease.zip) to an ignored location. The test checks its SHA-256. Use R with survival, Playwright Chromium and a disposable test database.
+
+```sh
+mkdir -p output/validation/institutions
+curl --fail --location 'https://archive.ics.uci.edu/static/public/45/heart+disease.zip' -o output/validation/institutions/heart.zip
+export SOLVIO_TEST_HEART_ARCHIVE="$PWD/output/validation/institutions/heart.zip"
+Rscript --vanilla benchmarks/institution_reference.R "$SOLVIO_TEST_HEART_ARCHIVE" output/validation/institutions
+npm run build --prefix frontend
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k test_institution_chat
+```
+
+The [independent R script](institution_reference.R) uses base R model formulas and the same deterministic fold assignment as the browser. It generates three input tables and reference scores for each study. The heart check starts from a new chat. The lung check starts from a saved external validation and asks to recalibrate across new sites. Both compare the pooled and site results with R, inspect the aggregate attachment, reload, run the exported script, check mobile layout and replay in the browser. These tests make no live model requests.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.

@@ -381,14 +381,16 @@ export function regressionScript(plan: RegressionPlan) {
     `# External validation. Score fixed training fits without tuning.
 options(digits=12)
 binary <- ${plan.event !== undefined ? 'TRUE' : 'FALSE'}
-readCohort <- function(path) {
+readCohort <- function(path,sites=FALSE) {
 z <- read.table(path,header=TRUE,sep=if(endsWith(tolower(path),".tsv")) "\\t" else ",",
                 quote='"',comment.char="",colClasses="character",na.strings=NULL,
                 check.names=FALSE,fileEncoding="UTF-8-BOM")
 names(z) <- trimws(names(z))
 stopifnot(!anyDuplicated(names(z)))
-${plan.site ? `site <- trimws(z[[${Number(plan.site.slice(1))}]])
-stopifnot(!any(toupper(site) %in% c("", "NA", "N/A", "NULL")),length(unique(site)) %in% 2:12)` : ''}
+${plan.site ? `if(sites){
+site <- trimws(z[[${Number(plan.site.slice(1))}]])
+stopifnot(!any(toupper(site) %in% c("", "NA", "N/A", "NULL")),length(unique(site)) %in% 2:12)
+}` : ''}
 z <- z[names(rawTrain)]
 for (j in seq_along(z)) {
   v <- trimws(z[[j]])
@@ -405,11 +407,11 @@ for (j in seq_along(z)) {
 names(z) <- names(d)
 keep <- complete.cases(z)
 z <- z[keep,,drop=FALSE]
-${plan.site ? 'attr(z,"siteMap") <- list(all=site,used=site[keep])' : ''}
+${plan.site ? 'if(sites) attr(z,"siteMap") <- list(all=site,used=site[keep])' : ''}
 stopifnot(nrow(z)>=20,!binary || min(sum(z$outcome),sum(1-z$outcome))>=5)
 z
 }
-z <- readCohort(commandArgs(trailingOnly=TRUE)[2])
+z <- readCohort(commandArgs(trailingOnly=TRUE)[2]${plan.site && !plan.transport ? ",TRUE":""})
 outside <- rep(FALSE,nrow(z))
 for (j in 2:ncol(z)) {
   x <- d[[j]]
@@ -455,12 +457,14 @@ print(c(observed=mean(z$outcome),predicted=mean(predicted),outside=sum(outside),
         gain=mean(delta),margin=1.96*sd(delta)/sqrt(nrow(z))))
 if (min(sum(outside),sum(!outside))>=10) print(c(inside=score(loss[!outside]),outside=score(loss[outside])))
 ` +
-    (plan.transport ? transportScript : plan.site ? siteScript : '')
+    (plan.transport ? transportScript(!!plan.site) : '') +
+    (plan.site ? siteScript : '') +
+    (plan.transport && plan.site ? pairedSiteScript : '')
   )
 }
 
 // Select the correction before reading the third file.
-const transportScript = `
+const transportScript = (sites:boolean) => `
 link <- function(p) if(binary) qlogis(pmin(1-1e-12,pmax(1e-12,p))) else p
 corrected <- function(co,x) {
   eta <- co[1]+co[2]*x
@@ -531,7 +535,7 @@ chooseCorrection <- function(x,y) {
 }
 co <- chooseCorrection(link(predicted),z$outcome)
 cat("Frozen correction",co,intToUtf8(10))
-test <- readCohort(commandArgs(trailingOnly=TRUE)[3])
+test <- readCohort(commandArgs(trailingOnly=TRUE)[3]${sites?',TRUE':''})
 original <- if(length(omitted)>0) predictFrom(train,extend(test)) else predictFrom(d,test)
 updated <- corrected(co,link(original))
 before <- (test$outcome-original)^2
@@ -550,6 +554,10 @@ for(j in 2:ncol(test)) {
 if(min(sum(outside),sum(!outside))>=10)
   print(rbind(original=c(score(before[!outside]),score(before[outside])),
               corrected=c(score(after[!outside]),score(after[outside]))))
+${sites?`z <- test
+predicted <- original
+loss <- before
+constant <- (z$outcome-mean(d$outcome))^2`:''}
 `
 
 
@@ -575,5 +583,15 @@ for(i in eligible){
   gap <- summaries[i,"mse"]-sum(w*rest[,"mse"])
   margin <- 3*sqrt(summaries[i,"se"]^2+sum((w*rest[,"se"])^2))
   cat("Site comparison",i,summaries[i,"model"],gap,margin,intToUtf8(10))
+}
+`
+
+const pairedSiteScript = `
+for(i in eligible){
+  k <- siteMap$used==keys[i]
+  gain <- mean(delta[k])
+  biasGain <- mean(original[k]-test$outcome[k])^2-mean(updated[k]-test$outcome[k])^2
+  cat("Site update",i,score(after[k]),mean(updated[k]),gain,
+      3*sd(delta[k])/sqrt(sum(k)),biasGain,gain-biasGain,intToUtf8(10))
 }
 `

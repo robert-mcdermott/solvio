@@ -1,3 +1,4 @@
+import { siteChange, deterioration } from './siteCorrection'
 import { siteFlag, type SiteComparison } from './siteValidation'
 import { patternName } from './patternChecks'
 import type { RegressionFigure } from './regression'
@@ -20,7 +21,9 @@ export function ExternalResults({ figure }: { figure: RegressionFigure }) {
   const max = Math.max(...rows.map((r) => r[1])) || 1
   return (
     <section className="model-comparison" aria-label="External validation results">
-      {figure.sites ? (
+      {figure.sites && t ? (
+        <CorrectionResults sites={figure.sites} metric={metric} />
+      ) : figure.sites ? (
         <SiteResults sites={figure.sites} metric={metric} />
       ) : (
         <svg
@@ -204,6 +207,7 @@ function SiteResults({ sites, metric }: { sites: SiteComparison; metric: string 
         ))}
       </svg>
       <h4>Where does the model lose accuracy?</h4>
+      <p>{deterioration(sites)}</p>
       <p>
         Flags compare each site with other eligible sites. Gap is the difference in mean squared
         error ± three standard errors. Positive means worse. Bias is predicted minus observed.
@@ -247,6 +251,139 @@ function SiteResults({ sites, metric }: { sites: SiteComparison; metric: string 
         Sites need 20 complete rows
         {metric === 'RMSE' ? '' : ' and at least five events and five non-events'}. Numbering
         follows first appearance in the validation table.
+      </p>
+    </>
+  )
+}
+
+function CorrectionResults({ sites, metric }: { sites: SiteComparison; metric: string }) {
+  const rows = sites.groups.map((g) =>
+    g.stats ? siteChange(g.stats, metric === 'Brier score') : undefined,
+  )
+  const size = Math.max(...rows.map((r) => (r ? Math.abs(r.gain) + r.margin : 0))) || 1
+  const x = (v: number) => 200 + (120 * v) / size
+  return (
+    <>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="100%"
+        viewBox={'0 0 460 ' + (88 + rows.length * 35)}
+        role="img"
+        aria-label="Change in prediction error by test site"
+        fontFamily="Arial, sans-serif"
+        fontSize="12"
+        fill="#14313d"
+      >
+        <rect width="100%" height="100%" fill="white" />
+        <text x="12" y="20" fontWeight="bold" fontSize="14">
+          Mean squared error reduction by test site
+        </text>
+        <text x="80" y="42">
+          Worse
+        </text>
+        <text x="200" y="42" textAnchor="middle">
+          0
+        </text>
+        <text x="320" y="42" textAnchor="end">
+          Better
+        </text>
+        <path d={'M200 48v' + rows.length * 35} stroke="#62768a" strokeDasharray="4 3" />
+        {rows.map((r, i) => (
+          <g key={i} transform={'translate(0 ' + (65 + i * 35) + ')'}>
+            <text x="12" y="4">
+              Site {i + 1}
+            </text>
+            {r ? (
+              <>
+                <title>
+                  {fmt(r.gain)} ({fmt(r.gain - r.margin)} to {fmt(r.gain + r.margin)})
+                </title>
+                <line
+                  x1={x(r.gain - r.margin)}
+                  x2={x(r.gain + r.margin)}
+                  stroke="#486078"
+                  strokeWidth="2.5"
+                />
+                <circle
+                  cx={x(r.gain)}
+                  r="5"
+                  fill={
+                    r.verdict === 'Worse'
+                      ? '#a24417'
+                      : r.verdict === 'Improved'
+                        ? '#046961'
+                        : '#526889'
+                  }
+                />
+                <text x="336" y="4">
+                  {fmt(r.gain)}
+                </text>
+                <text x="336" y="16" fontSize="10">
+                  {r.verdict}
+                </text>
+              </>
+            ) : (
+              <text x="80" y="4">
+                Withheld
+              </text>
+            )}
+          </g>
+        ))}
+        <text x="12" y={74 + 35 * rows.length}>
+          Original minus recalibrated loss · bars extend three standard errors
+        </text>
+      </svg>
+      <h4>What changed at each site?</h4>
+      <p>
+        Lower {metric} is better. The two contributions add up to the reduction in mean squared
+        error. Negative values indicate increased error. Bias measures average overprediction or
+        underprediction. Spread measures remaining variation around that average.
+      </p>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="population-shifts">
+          <thead>
+            <tr>
+              {[
+                'Site',
+                'Used',
+                'Original',
+                'Updated',
+                'Constant',
+                'Squared bias',
+                'Spread',
+                'Outside',
+              ].map((h) => (
+                <th key={h}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sites.groups.map(({ n, total, stats: s }, i) => (
+              <tr key={i}>
+                <th scope="row">Site {i + 1}</th>
+                <td data-column="Used">
+                  {n}/{total}
+                </td>
+                {s?.correction ? (
+                  <>
+                    <td data-column="Original">{+s.score.toPrecision(6)}</td>
+                    <td data-column="Updated">{+s.correction.score.toPrecision(6)}</td>
+                    <td data-column="Constant">{fmt(s.constant)}</td>
+                    <td data-column="Squared bias">{fmt(rows[i]!.biasGain)}</td>
+                    <td data-column="Spread">{fmt(rows[i]!.spreadGain)}</td>
+                    <td data-column="Outside">{s.outside}</td>
+                  </>
+                ) : (
+                  <td colSpan={6}>Withheld</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Outside counts complete rows beyond training predictor ranges. Site numbers follow first
+        appearance in the test file. Withheld sites still contribute to pooled results.
       </p>
     </>
   )

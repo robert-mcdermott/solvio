@@ -331,15 +331,17 @@ export function RegressionStudy({
                 disabled={(!!unmatched && !accepted) || (external && !validation.ready)}
                 onClick={() => run(true)}
               >
-                {sites
-                  ? 'Compare sites'
-                  : transport
-                    ? 'Recalibrate and test model'
-                    : external
-                      ? 'Train and validate model'
-                      : plan.investigation
-                        ? 'Confirm design and compare models'
-                        : 'Confirm independent rows and fit model'}
+                {sites && transport
+                  ? 'Test recalibration across sites'
+                  : sites
+                    ? 'Compare sites'
+                    : transport
+                      ? 'Recalibrate and test model'
+                      : external
+                        ? 'Train and validate model'
+                        : plan.investigation
+                          ? 'Confirm design and compare models'
+                          : 'Confirm independent rows and fit model'}
               </button>
             </>
           )}
@@ -350,7 +352,7 @@ export function RegressionStudy({
       {view.result && (
         <>
           <p role="status">Fitted values and residual scores checked in this browser.</p>
-          <LocalSiteKey table={validation.table} site={validation.site} />
+          <LocalSiteKey table={validation.test ?? validation.table} site={validation.site} />
           <ResultCard result={view.result} preview key={JSON.stringify(plan)} />
           <StudyDownloads snapshot={view.result} source={view.source} />
           <details>

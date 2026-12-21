@@ -1289,7 +1289,14 @@ class Transport(Data):
             raise ValueError("Inconsistent third-cohort scores.")
 
 
+class SiteCorrection(Data):
+    score: Loss
+    predicted: Number
+    se: Loss
+
+
 class SiteScores(Data):
+    correction: SiteCorrection | None = None
     score: Loss
     constant: Loss
     predicted: Number
@@ -1311,11 +1318,11 @@ class SiteComparison(Data):
     groups: list[ValidationSite] = Field(min_length=2, max_length=12)
 
     def check(self, f):
-        v = f.external
+        t = f.transport
+        v = t.test if t else f.external
         valid = [g for g in self.groups if g.stats]
         if (
             not v
-            or f.transport
             or len(valid) < 2
             or sum(g.total for g in self.groups) != v.total
             or sum(g.n for g in self.groups) != v.n
@@ -1333,6 +1340,19 @@ class SiteComparison(Data):
             a = g.stats
             if g.n < 20 or a.outside > g.n or (a.observed - a.predicted) ** 2 > mse(a.score) + 1e-9:
                 raise ValueError("Invalid site scores.")
+            c = a.correction
+            if bool(c) != bool(t):
+                raise ValueError("Each eligible test site needs one frozen correction.")
+            if c:
+                if (c.predicted - a.observed) ** 2 > mse(c.score) + 1e-9 * max(1, mse(c.score)) or (
+                    f.odds
+                    and (not 0 <= c.predicted <= 1 or c.score > 1 or c.se > 1 / sqrt(g.n - 1))
+                ):
+                    raise ValueError("Invalid corrected site scores.")
+                if not f.odds:
+                    expected = t.correction.intercept + t.correction.slope * a.predicted
+                    if not isclose(expected, c.predicted, abs_tol=1e-9):
+                        raise ValueError("Site correction does not match the frozen model.")
             if f.odds:
                 events = g.n * a.observed
                 if (
@@ -1357,14 +1377,31 @@ class SiteComparison(Data):
         omitted = v.n - sum(g.n for g in valid)
         if not 0 <= v.outside - sum(g.stats.outside for g in valid) <= omitted:
             raise ValueError("Inconsistent site ranges.")
-        for key in ("observed", "predicted", "score", "constant"):
+        if t and not omitted:
+            # Reconstruct the variance of individual paired losses across sites.
+            # Include between-site variation, not just the within-site standard errors.
+            squares = fsum(
+                (g.n - 1) * g.n * g.stats.correction.se**2
+                + g.n * (mse(g.stats.score) - mse(g.stats.correction.score) - t.gain) ** 2
+                for g in valid
+            )
+            if not isclose(
+                t.margin, 1.96 * sqrt(squares / (v.n * (v.n - 1))), abs_tol=1e-9, rel_tol=1e-7
+            ):
+                raise ValueError("Site corrections disagree with paired uncertainty.")
+        fields = [("observed", False), ("predicted", False), ("score", False), ("constant", False)]
+        if t:
+            fields.extend([("score", True), ("predicted", True)])
+        for key, corrected in fields:
 
             def value(row, field=key):
                 x = getattr(row, field)
                 return mse(x) if field in ("score", "constant") else x
 
-            pooled = value(v)
-            partial = fsum(g.n / v.n * value(g.stats) for g in valid)
+            pooled = value(t if corrected else v)
+            partial = fsum(
+                g.n / v.n * value(g.stats.correction if corrected else g.stats) for g in valid
+            )
             if (not omitted and not isclose(pooled, partial, abs_tol=1e-9)) or (
                 (f.odds or key in ("score", "constant"))
                 and (

@@ -1,3 +1,4 @@
+import { checkTestSites, correctionNotes } from './siteCorrection.ts'
 import { investigateSites, siteNotes, type SiteComparison } from './siteValidation.ts'
 import { investigateTransport, transportNotes, type Transport } from './transport.ts'
 import { scoreCohort, validationNotes, type ExternalValidation } from './externalValidation.ts'
@@ -42,7 +43,7 @@ export function runRegression(
     (!plan.transport || !plan.external || !test || test.sha256 !== plan.transport)
   )
     throw Error('Choose the unchanged third cohort. Its fingerprint must match the saved run.')
-  if (plan.site && (!plan.external || plan.transport))
+  if (plan.site && !plan.external)
     throw Error('Site comparisons require a separate validation table and a frozen model.')
   if (!plan.external && !validation) return fitTraining(table, plan)
   if (!validation || !plan.external || validation.sha256 !== plan.external)
@@ -58,10 +59,20 @@ export function runRegression(
     test ? 'Calibration' : 'Validation',
   )
   const external = second.summary
-  const transport = test
+  if (test && plan.site) checkTestSites(table, validation, test, plan.site)
+  const trial = test
     ? investigateTransport(table, validation, test, input, second, refinement)
     : undefined
-  const sites = plan.site ? investigateSites(validation, plan.site, input, second) : undefined
+  const transport = trial?.summary
+  const sites = plan.site
+    ? investigateSites(
+        test ?? validation,
+        plan.site,
+        input,
+        trial?.third ?? second,
+        trial?.adjusted,
+      )
+    : undefined
   const figure = {
     ...training.figure,
     external,
@@ -75,14 +86,18 @@ export function runRegression(
     report: { ...training.report, figure },
     snapshot: snapshot(
       sites
-        ? 'Site validation and training estimates'
+        ? transport
+          ? 'Recalibration across independent sites'
+          : 'Site validation and training estimates'
         : transport
           ? 'Recalibration tested on a third cohort'
           : 'External validation',
       'Training · ' + chart.axis,
       chart.rows,
       sites
-        ? siteNotes(sites, external, input)
+        ? transport
+          ? correctionNotes(sites, transport, external, input)
+          : siteNotes(sites, external, input)
         : transport
           ? transportNotes(transport, second, input)
           : validationNotes(external, input, refinement),

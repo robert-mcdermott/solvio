@@ -30,7 +30,7 @@ const excludesTools = (q: string) =>
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
   if (multivariableGoal(q)) return {
-    kind: 'table', id: 'plan_browser', name: siteGoal(q) ? 'Compare model performance across sites' : transportGoal(q) ? 'Test recalibration across three cohorts' : validationGoal(q) ? 'Validate a model on a separate cohort' : patternGoal(q) ? 'Check the adjusted relationship' : 'Investigate competing explanations',
+    kind: 'table', id: 'plan_browser', name: siteGoal(q) && transportGoal(q) ? 'Test recalibration across sites' : siteGoal(q) ? 'Compare model performance across sites' : transportGoal(q) ? 'Test recalibration across three cohorts' : validationGoal(q) ? 'Validate a model on a separate cohort' : patternGoal(q) ? 'Check the adjusted relationship' : 'Investigate competing explanations',
     requires: 'Independent rows, an outcome, a primary predictor and one to four possible adjustment variables',
   }
   if (exploratoryGoal(q)) return {

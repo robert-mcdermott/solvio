@@ -425,3 +425,42 @@ def test_reject_inconsistent_site_results(change):
     target.update(change)
     with pytest.raises(ValidationError):
         Attachment.model_validate(item)
+
+
+def correction_sites():
+    item = transport_result()
+    item["run"]["settings"]["plan"]["site"] = "c4"
+    f = item["figure"]
+    f["sites"] = site_result()["figure"]["sites"]
+    f["transport"]["test"] = site_result()["figure"]["external"]
+    f["transport"]["margin"] = 1.96 * (2 * 19 * 20 * 0.01**2 / (40 * 39)) ** 0.5
+    for g in f["sites"]["groups"]:
+        a = g["stats"]
+        a["correction"] = dict(score=a["score"] - 0.02, predicted=0.45, se=0.01)
+    return item
+
+
+def test_site_correction_report():
+    from solvio.report_analysis import calculations
+
+    text = calculations(Attachment.model_validate(correction_sites()))[0]
+    assert "Site 2 (20/22) 0.3 to 0.28" in text
+    assert "20 calibration rows" in text
+    assert "squared bias" in text
+
+
+@pytest.mark.parametrize(
+    "key,value", [("predicted", 0.52), ("score", 0.04), ("se", 0.02), ("rows", [0.2])]
+)
+def test_reject_mismatched_site_updates(key, value):
+    item = correction_sites()
+    item["figure"]["sites"]["groups"][0]["stats"]["correction"][key] = value
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(item)
+
+
+def test_site_correction_needs_every_eligible_site():
+    item = correction_sites()
+    del item["figure"]["sites"]["groups"][0]["stats"]["correction"]
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(item)
