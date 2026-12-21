@@ -1,3 +1,4 @@
+import { validateCohort, validationNotes, type ExternalValidation } from './externalValidation.ts'
 import { modelInvestigation, type ModelComparison } from './modelInvestigation.ts'
 import { logisticModel } from './logisticModel.ts'
 import { linearModel } from './linearModel.ts'
@@ -9,6 +10,7 @@ import type { Dataset } from './dataset.ts'
 type Interval = { label: string; estimate: number; lower: number; upper: number }
 export type RegressionFigure = {
   kind: 'regression'
+  external?: ExternalValidation
   comparison?: ModelComparison
   pythonJob?: string
   exposure: string
@@ -25,7 +27,31 @@ export function fitSize(f: RegressionFigure, label: string) {
 export const intervalText = (i: Omit<Interval, 'label'>) =>
   numberText(i.estimate) + ' (95% CI ' + numberText(i.lower) + ' to ' + numberText(i.upper) + ')'
 
-export function runRegression(table: Dataset, plan: RegressionPlan) {
+export function runRegression(table: Dataset, plan: RegressionPlan, validation?: Dataset) {
+  if (!plan.external && !validation) return fitTraining(table, plan)
+  if (!validation || !plan.external || validation.sha256 !== plan.external)
+    throw Error('Choose the unchanged validation table. Its fingerprint must match the saved run.')
+  const training = fitTraining(table, plan)
+  const input = regressionInput(table, plan)
+  const refinement = training.figure.comparison?.refinement
+  const external = validateCohort(table, validation, input, refinement)
+  const figure = { ...training.figure, external }
+  const chart = training.snapshot.chart
+  return {
+    ...training,
+    figure,
+    report: { ...training.report, figure },
+    snapshot: snapshot(
+      'External validation',
+      'Training · ' + chart.axis,
+      chart.rows,
+      validationNotes(external, input, refinement),
+      chart.synthetic || isSample(validation),
+    ),
+  }
+}
+
+function fitTraining(table: Dataset, plan: RegressionPlan) {
   const { values, selected, n } = regressionInput(table, plan)
   if (plan.investigation) return modelInvestigation(table, plan, { values, selected, n })
   const [y, ...x] = values

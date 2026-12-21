@@ -1,3 +1,4 @@
+import { useValidationTable } from './ValidationTable'
 import { useEffect, useState } from 'react'
 import { useReplayInput, SettingsPreview } from './RunReplay'
 import { InteractiveOption, ResultCard } from './ChatResult'
@@ -25,9 +26,10 @@ export function RevisionDialog({
   save: (result: Snapshot, file?: File) => Promise<void>
 }) {
   const { fields, input, error, fail, pending, wait } = useReplayInput(source, localFile)
+  const validation = useValidationTable()
   const [result, show] = useState<Awaited<ReturnType<typeof previewRevision>>>()
   const [interactive, include] = useState(
-    !!proposal.patterns || !!proposal.model || !!proposal.pathways || !!source.figure || source.chart.synthetic,
+    !!proposal.external || !!proposal.patterns || !!proposal.model || !!proposal.pathways || !!source.figure || source.chart.synthetic,
   )
   const run = source.run
   // The parent keys the dialog by the source turn and submitted request. Capture
@@ -75,7 +77,7 @@ export function RevisionDialog({
           input?.file,
         )
       else if (input && proposal.newStudy) study(input.file, input.table)
-      else if (input) show(await previewRevision(input.table, source, proposal))
+      else if (input) show(await previewRevision(input.table, source, proposal, validation.table))
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -88,7 +90,7 @@ export function RevisionDialog({
       <div className="question">{question}</div>
       <div className="study-actions">
         <h3>
-          {proposal.newStudy
+          {proposal.external ? 'External validation' : proposal.newStudy
             ? 'New analysis on the same table'
             : result
               ? 'Review revised result'
@@ -120,6 +122,7 @@ export function RevisionDialog({
             ) : (
               fields
             )}
+            {proposal.external && input && validation.fields}
           </div>
         ) : (
           <>
@@ -129,7 +132,7 @@ export function RevisionDialog({
               preview is local.
             </p>
             <ResultCard preview result={result.snapshot} />
-            {(proposal.model || proposal.patterns || proposal.inquiry) && <StudyDownloads snapshot={result.snapshot} />}
+            {(proposal.external || proposal.model || proposal.patterns || proposal.inquiry) && <StudyDownloads snapshot={result.snapshot} />}
             <SettingsPreview {...result.snapshot.run} compact={!!result.modelSummary} />
             {result.snapshot.figure && (
               <InteractiveOption
@@ -160,7 +163,7 @@ export function RevisionDialog({
             key={result ? 'save' : 'verify'}
             className="primary"
             type="button"
-            disabled={(!input && !result) || pending}
+            disabled={(!input && !result) || pending || (!!proposal.external && !validation.ready)}
             onClick={() => void apply()}
           >
             {result
@@ -169,7 +172,7 @@ export function RevisionDialog({
                 : 'Save revision to chat'
               : pending
                 ? 'Checking…'
-                : proposal.newStudy
+                : proposal.external ? 'Validate on second cohort' : proposal.newStudy
                   ? 'Review new analysis'
                   : 'Verify and preview change'}
           </button>

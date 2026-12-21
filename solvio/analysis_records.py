@@ -173,6 +173,7 @@ class Table(Settings):
 
 
 class RegressionPlan(Settings):
+    external: Digest | None = None
     refine: Literal[True] | None = None
     patterns: Literal["both", "curvature", "interactions"] | None = None
     investigation: Literal[True] | None = None
@@ -335,3 +336,9 @@ class AnalysisRecord(Settings):
         Expression | Survival | Forest | Table | Workflow | Cohort | Regression | Exploratory,
         Field(discriminator="kind"),
     ]
+
+    @model_validator(mode="after")
+    def distinct_inputs(self):
+        if isinstance(self.settings, Regression) and self.settings.plan.external == self.input:
+            raise ValueError("Validation requires a different cohort.")
+        return self

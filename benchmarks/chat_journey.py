@@ -4911,3 +4911,120 @@ def test_pattern_investigation_sparse_subgroup(chat):
     assert not page.get_by_role("button", name="Conditional effects SVG").count()
     report = download(page, "Study report HTML")
     assert "Withheld" in report and "Too few observations" in report
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("binary", [False, True])
+def test_external_cohort(chat, tmp_path, binary):
+    """Two-file plumbing on disjoint public-data partitions, not external scientific evidence."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R required")
+    if binary and subprocess.call(
+        ["Rscript", "--vanilla", "-e", "quit(status=!requireNamespace('MASS',quietly=TRUE))"]
+    ):
+        pytest.skip("MASS is unavailable")
+    page, posts = chat
+    data = (
+        "d=with(MASS::birthwt,data.frame(low,weight=lwt,age,smoking=smoke));"
+        if binary
+        else "d=with(datasets::airquality,data.frame(Ozone,Temp,Wind));"
+    )
+    reference = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            data
+            + """
+         options(digits=16)
+         hold=seq_len(nrow(d))%%3==0
+         a=d[!hold,]
+         b=d[hold,]
+         write.csv(a,"first.csv",row.names=FALSE)
+         write.table(b[rev(names(b))],"second.tsv",sep="\t",row.names=FALSE)
+         a=na.omit(a)
+         b=na.omit(b)
+         """
+            + (
+                """
+         base=glm(low~weight+age+smoking,data=a,family=binomial())
+         p=predict(base,b,type="response")
+         cat(mean((p-b$low)^2),mean(p),mean(b$low))
+         """
+                if binary
+                else """
+         joint=lm(Ozone~Temp*Wind+I(Temp^2),data=a)
+         p=predict(joint,b)
+         cat(sqrt(mean((p-b$Ozone)^2)),mean(p),mean(b$Ozone))
+         """
+            ),
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Does weight predict low in my dataset adjusting for age and smoking? Compare adjusted models."
+        if binary
+        else "Regress Ozone on Temp in my dataset adjusting for Wind. Check interactions and curvature. Validate on another cohort."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(tmp_path / "first.csv")
+    if binary:
+        page.get_by_role("button", name="Confirm design and compare models").click()
+        page.get_by_role("button", name="Save chart and settings").click()
+        page.get_by_role("button", name="Reproduce analysis").wait_for()
+        box.fill("Does this model replicate in an independent cohort?")
+        box.press("Enter")
+        page.get_by_role("button", name="Use table from this tab").click()
+    if not binary:
+        page.get_by_label("Validation table").set_input_files(tmp_path / "first.csv")
+        page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
+        page.get_by_role("button", name="Train and validate model").click()
+        page.get_by_text("Choose a different validation file", exact=False).wait_for()
+    page.get_by_label("Validation table").set_input_files(tmp_path / "second.tsv")
+    page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
+    page.get_by_role(
+        "button", name="Validate on second cohort" if binary else "Train and validate model"
+    ).click()
+    page.get_by_label("External validation results").wait_for()
+    assert page.get_by_role("button", name="Save chart only").count() == 0
+    page.get_by_role(
+        "button", name="Save revision to chat" if binary else "Save chart and settings"
+    ).click()
+    page.get_by_role("button", name="Reproduce analysis").nth(int(binary)).wait_for()
+    assert len(posts) == 1 + int(binary)
+    attachment = posts[-1]["attachment"]
+    result = attachment["figure"]["external"]
+    assert [result[k] for k in ("score", "predicted", "observed")] == pytest.approx(
+        list(map(float, reference.split())), rel=1e-5
+    )
+    assert "first.csv" not in str(attachment) and "second.tsv" not in str(attachment)
+    page.reload()
+
+    def latest(label):
+        with page.expect_download() as event:
+            page.get_by_role("button", name=label, exact=True).last.click()
+        return event.value.path().read_text()
+
+    assert "Population differences" in latest("Study report HTML")
+    assert "External " in latest("Validation SVG")
+    assert "confidence intervals" in latest("Odds ratio SVG" if binary else "Coefficient SVG")
+    (tmp_path / "study.R").write_text(latest("Reproduce in R"))
+    exported = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "first.csv", "second.tsv"], cwd=tmp_path, text=True
+    )
+    scores = next(line for line in exported.splitlines() if line.startswith("External scores"))
+    assert list(map(float, scores.split()[2:])) == pytest.approx(
+        [result["constant"], result["additive"], result["score"], *result["omitted"]], rel=1e-6
+    )
+    page.get_by_role("button", name="Reproduce analysis").last.click()
+    page.get_by_label("Original table").set_input_files(tmp_path / "first.csv")
+    page.get_by_label("Validation table").set_input_files(tmp_path / "first.csv")
+    page.get_by_text("Validation fingerprint differs", exact=False).wait_for()
+    page.get_by_label("Validation table").set_input_files(tmp_path / "second.tsv")
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()

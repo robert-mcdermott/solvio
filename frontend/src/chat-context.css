@@ -632,3 +632,24 @@ dialog:has(.result-card) {
 .inquiry-panel details {
   overflow-x: auto;
 }
+
+@media (max-width: 600px) {
+  .model-comparison .population-shifts thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .population-shifts tr, .population-shifts th {
+    display: block;
+  }
+  .population-shifts td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .population-shifts td::before {
+    content: attr(data-column);
+  }
+}

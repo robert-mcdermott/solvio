@@ -124,12 +124,26 @@ def joint_reading(f):
     base, joint = score("base"), score("joint")
     wins = sum(row.joint < row.base * (1 - 1e-10) for row in folds)
     metric = "Brier score" if f.odds else "RMSE"
+    if f.external:
+        return f" Internal five-fold {metric} · additive {base:.5g}, joint {joint:.5g}. Lower joint error in {wins}/5 folds."
     verdict = (
         "Candidate for external validation."
         if joint < base * (1 - 1e-10) and wins >= 4
         else "No consistent advantage. Retain the additive reference."
     )
     return f" Five-fold held-out {metric} · additive {base:.5g}, joint {joint:.5g}. Lower joint error in {wins}/5 folds. {verdict} Independent replication remains open."
+
+
+def external_reading(f):
+    v = f.external
+    metric = "Brier score" if f.odds else "RMSE"
+    joint = f", joint {v.score:.5g}" if v.omitted else ""
+    return (
+        f"External {metric} on {v.n}/{v.total} complete rows · training mean {v.constant:.5g}, additive {v.additive:.5g}{joint}. "
+        f"Mean observed {v.observed:.5g}, predicted {v.predicted:.5g}. "
+        f"{v.outside} rows outside training ranges. Lower error is better. "
+        "Models were frozen on the training cohort. Prediction alone cannot confirm an effect."
+    )
 
 
 def calculations(item):
@@ -146,6 +160,8 @@ def calculations(item):
         return [" · ".join(f.select(i)) for i in range(3 if f.pairMissing else 2)]
     if f.kind == "regression":
         lines = [" · ".join(f.select(i)) for i in range(len(f.intervals))]
+        if f.external:
+            lines = [external_reading(f), "Training cohort estimates", *lines]
         if f.comparison and f.comparison.checks:
             scale = "log odds" if f.odds else "outcome units"
             lines.append(
@@ -354,6 +370,8 @@ def endpoint_reading(item):
                 "These checks cannot establish uniform effects or confirm a subgroup finding."
             )
             reading += joint_reading(f)
+        if f.external:
+            reading = external_reading(f) + " Training cohort · " + reading
         return reading
     if f.kind != "survival":
         return None

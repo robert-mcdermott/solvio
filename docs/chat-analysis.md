@@ -175,6 +175,22 @@ Solvio calls a gain consistent when pooled error decreases and at least four of 
 
 **Study report HTML** includes the chart, joint estimates, revised assessment and the R script. The saved comparison includes aggregate fold errors and counts. Per-row predictions remain local. **Reproduce in R** uses the same row order and split. [See the public data checks](../benchmarks/first-use.md#checking-interactions-and-curvature).
 
+## Validate a model on another cohort
+
+Ask “Regress score on dose in my dataset adjusting for age and site. Check interactions and curvature. Validate on another cohort.” Replace the field names with your headers. For an additive model, leave out the interaction and curvature request. You can also start from a saved browser regression and ask “Does this model replicate in an independent cohort?” Solvio checks the original result before evaluating the second file.
+
+1. Choose the **training** CSV or TSV first. Check the outcome, event level for binary outcomes, predictor and adjustments. Set the design before examining validation results.
+2. Choose a **validation** file with observed outcomes. Headers must match exactly for all model fields. Their order may differ. Use the same measurement units, outcome horizon and category labels. Confirm the cohorts have no participants in common. Solvio checks matching identifier fields when available and rejects identical files. Different files alone cannot prove independence.
+3. Select **Train and validate model**, or **Validate on second cohort** for a saved fit. Inspect the prediction error and population differences before saving. Rows and individual predictions stay in the browser. Saved summaries and figures can include field names, category labels, counts and aggregate statistics. Keep both original files to reproduce the calculation.
+
+**What transfers?** Training determines the coding, centering, coefficients and planned terms. A validation value outside a training range is retained and flagged. An unknown category or invalid measurement blocks scoring. Both files use complete cases on the model fields. Validation requires at least 20 complete rows and, for logistic regression, at least five events and five non-events. These minimums do not ensure adequate precision.
+
+**How to read the results.** Compare the fixed model with a constant prediction equal to the training outcome mean. When a joint fit is available, compare it with the additive model on exactly the same validation rows. Both RMSE and Brier score favor smaller values. The paired comparison uses the mean difference in *squared* errors, with an approximate normal interval of 1.96 standard errors on each side. For linear models this difference is in squared outcome units. The interval conditions on the training fits and can be unreliable for small samples or extreme errors.
+
+**When performance falls.** Check how much of the mean squared error comes from the squared average prediction offset. Compare predictor means and binary proportions in units of the training standard deviation. Review exclusions and the number of people outside at least one training range. Solvio compares errors inside and outside those ranges when each group has at least ten observations. It also checks whether removing individual joint terms during training improves prediction in the second cohort. These clues cannot identify the cause of a discrepancy or establish replication of a particular coefficient. If you use them to change the model, reserve a fresh cohort for the next evaluation.
+
+**Reproduction.** Use **Reproduce analysis** and supply both unchanged files. The saved settings include both SHA-256 fingerprints. **Validation SVG** exports the error comparison. **Study report HTML** includes the training fits, population differences and R calculation. Run the downloaded script with `Rscript study.R training.csv validation.tsv` using the actual files in that order. The browser checks fingerprints. The R calculation assumes you supplied the same disjoint inputs. [See the checks against R](../benchmarks/first-use.md#checking-two-cohorts).
+
 ## Adjust for multiple variables
 
 In the [synthetic CRP example](examples/synthetic-crp.csv), age is in years and body mass index (BMI) is in kg/m². Three different participants lack CRP, age or BMI. The model uses 21 complete rows. On those same rows the mean difference between arms B and A is 0.593 mg/L before adjustment and 0.319 mg/L after adjustment. The adjusted 95% interval runs from −0.206 to 0.844 mg/L and includes zero.

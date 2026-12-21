@@ -1,3 +1,5 @@
+import { useValidationTable } from './ValidationTable'
+import { RegressionPlot } from './RegressionPlot'
 import { studyMethods } from './studyAnalysis'
 import { cohortFile } from './cohort'
 import { useState } from 'react'
@@ -37,6 +39,7 @@ function describe(s: Settings) {
       return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
     case 'regression':
       return [
+        s.plan.external ? 'Separate validation cohort' : '',
         s.plan.refine ? 'Joint fit and five-fold cross-validation' : '',
         s.plan.patterns ? (s.plan.patterns === 'both' ? 'Interactions and curvature' : s.plan.patterns) : '',
         s.plan.investigation ? 'Multivariable investigation' : '',
@@ -110,6 +113,9 @@ export function SettingsPreview({
         <p>
           Input SHA-256 <code>{input}</code>
         </p>
+        {settings.kind === 'regression' && settings.plan.external && (
+          <p>Validation SHA-256 <code>{settings.plan.external}</code></p>
+        )}
         {output && (
           <p>
             Result SHA-256 <code>{output}</code>
@@ -244,13 +250,15 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
   const { fields, input, clear, error, fail, pending, wait } = useReplayInput(snapshot)
   const [verified, setVerified] = useState<ReopenedRun['calculation']>()
   const run = snapshot.run
+  const external = run?.settings.kind === 'regression' && run.settings.plan.external
+  const validation = useValidationTable(external || undefined)
   if (!run) return null
   async function verify() {
     if (!input) return
     wait(true)
     fail('')
     try {
-      setVerified(await reproduce(input.table, snapshot))
+      setVerified(await reproduce(input.table, snapshot, validation.table))
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -264,6 +272,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
         className="subtle"
         onClick={() => {
           clear()
+          validation.clear()
           setVerified(undefined)
           show(true)
         }}
@@ -276,6 +285,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
           close={() => {
             if (!pending) {
               clear()
+              validation.clear()
               setVerified(undefined)
               show(false)
             }
@@ -285,6 +295,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
             <h3>{snapshot.chart.title}</h3>
             <SettingsPreview {...run} />
             {!verified && fields}
+            {!verified && external && validation.fields}
             {error && <p role="alert">{error}</p>}
             {verified && input ? (
               <>
@@ -292,6 +303,8 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   <CheckCircle2 size={16} /> Result fingerprint and saved values match. Check the
                   method and assumptions before interpretation.
                 </p>
+                {external && verified.kind === 'regression' ?
+                  <RegressionPlot figure={verified.report.figure} /> :
                 <button
                   type="button"
                   className="primary"
@@ -304,13 +317,13 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   }}
                 >
                   Open full analysis
-                </button>
+                </button>}
               </>
             ) : (
               <button
                 type="button"
                 className="primary"
-                disabled={!input || pending}
+                disabled={!input || pending || (!!external && !validation.ready)}
                 onClick={() => void verify()}
               >
                 {pending ? 'Checking…' : 'Recalculate in browser'}

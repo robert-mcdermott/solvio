@@ -10,6 +10,7 @@ export type RegressionPlan = {
   adjust: string[]
   event?: 0 | 1
   investigation?: true
+  external?: string
   refine?: true
   patterns?: 'interactions' | 'curvature' | 'both'
 }
@@ -78,7 +79,34 @@ export function patternGoal(q: string): RegressionPlan['patterns'] {
     return 'both'
 }
 
-export function unsupportedRegression(q: string, patterns?: RegressionPlan['patterns']) {
+export function validationGoal(q: string) {
+  if (
+    /^\s*(?:explain|define|what is|how to)\b/i.test(q) ||
+    /\b(?:don't|don’t|do not|without|never|avoid|no|papers?|literature|pubmed)\b/i.test(q)
+  )
+    return false
+  return (
+    /\b(?:one|first) (?:cohort|dataset|table|file)\b.*\b(?:evaluat\w*|validat\w*|test\w*) (?:on |in )?(?:another|the other|the second)\b/i.test(q) ||
+    /\b(?:external(?:ly)? validat\w*|independent validation|validat\w* externally)\b/i.test(q) ||
+    (/\b(?:validat\w*|evaluat\w*|test|replicat\w*|generaliz\w*|generalis\w*|transfer\w*|hold up|perform\w*)\b/i.test(
+      q,
+    ) &&
+      /\b(?:another|other|second|separate|external|independent|new|different|validation|test|unseen|two|both) (?:research |patient |test |validation )?(?:cohorts?|data ?sets?|files?|tables?|populations?|samples?|data|csv|tsv)\b/i.test(
+        q,
+      ))
+  )
+}
+
+export function unsupportedRegression(
+  q: string,
+  patterns?: RegressionPlan['patterns'],
+  external = false,
+) {
+  if (external)
+    q = q.replace(
+      /\b(?:external validation|independent (?:validation|test) (?:data|set|cohort)|predictive (?:performance|accuracy))\b/gi,
+      '',
+    )
   if (patterns) {
     if (
       /\b(?:external validation|independent (?:validation|test) (?:data|set|cohort)|leave[ -]one[ -]out|time[ -]series|temporal|blocked|stratified|nested|repeated|(?:one|two|three|four|six|seven|eight|nine|ten|(?:[0-46-9]|\d{2,}))[ -]?fold)\b/i.test(
@@ -303,6 +331,7 @@ export function multivariableGoal(question: string, attached = false) {
     return false
   const data = /\b(?:csv|tsv|spreadsheet|table|data|dataset|file|cohort)\b/.test(q)
   const comparison =
+    (validationGoal(q) && /\b(?:fit|train\w*|predict\w*|model|regress\w*|adjust\w*)\b/.test(q)) ||
     ((attached || data) &&
       /\b(?:explain(?:s|ed)? (?:the |this )?(?:association|relationship|difference)|explained by)\b/.test(
         q,

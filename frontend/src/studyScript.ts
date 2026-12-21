@@ -254,7 +254,7 @@ function comparisonScript(cols: number[], plan: RegressionPlan) {
   ].join('\n')
 }
 
-export function regressionScript(plan: RegressionPlan) {
+function trainingScript(plan: RegressionPlan) {
   const cols = [plan.outcome, plan.exposure, ...plan.adjust].map((k) => index(k) + 1)
   if (plan.investigation) return comparisonScript(cols, plan)
   if (plan.event !== undefined)
@@ -362,4 +362,88 @@ score <- cooks.distance(lm(y~z+I(z^2)))`,
       : 'cat("Sensitivity fit withheld. See study report.\\n")',
     '',
   ].join('\n')
+}
+
+export function regressionScript(plan: RegressionPlan) {
+  const script = trainingScript(plan)
+  if (!plan.external) return script
+  // Capture the original labels before either complete-case filtering or recoding.
+  return (
+    script
+      .replace(
+        '# Rscript study.R original.csv   (or original.tsv)',
+        '# Rscript study.R training.csv validation.csv   (or .tsv)\n# Verify both file fingerprints, compatible measurements and disjoint subjects first.',
+      )
+      .replace('ok <- complete.cases(d)', 'rawTrain <- d\nok <- complete.cases(d)') +
+    `# External validation. Score fixed training fits without tuning.
+options(digits=12)
+binary <- ${plan.event !== undefined ? 'TRUE' : 'FALSE'}
+path <- commandArgs(trailingOnly=TRUE)[2]
+z <- read.table(path,header=TRUE,sep=if(endsWith(tolower(path),".tsv")) "\\t" else ",",
+                quote='"',comment.char="",colClasses="character",na.strings=NULL,
+                check.names=FALSE,fileEncoding="UTF-8-BOM")
+names(z) <- trimws(names(z))
+stopifnot(!anyDuplicated(names(z)))
+z <- z[names(rawTrain)]
+for (j in seq_along(z)) {
+  v <- trimws(z[[j]])
+  v[toupper(v) %in% c("", "NA", "N/A", "NULL")] <- NA_character_
+  labs <- unique(na.omit(rawTrain[[j]]))
+  if (length(labs)==2) {
+    stopifnot(all(is.na(v) | v %in% labs))
+    z[[j]] <- as.numeric(v==labs[if (j==1) ${plan.event === 0 ? 1 : 2} else 2])
+  } else {
+    z[[j]] <- as.numeric(v)
+    stopifnot(all(is.na(v) | is.finite(z[[j]])))
+  }
+}
+names(z) <- names(d)
+z <- z[complete.cases(z),,drop=FALSE]
+stopifnot(nrow(z)>=20,!binary || min(sum(z$outcome),sum(1-z$outcome))>=5)
+outside <- rep(FALSE,nrow(z))
+for (j in 2:ncol(z)) {
+  x <- d[[j]]
+  v <- z[[j]]
+  beyond <- v<min(x) | v>max(x)
+  outside <- outside | beyond
+  print(c(train=mean(x),validation=mean(v),shift=(mean(v)-mean(x))/sd(x),outside=sum(beyond)))
+}
+score <- function(e) if (binary) mean(e) else sqrt(mean(e))
+predictFrom <- function(train,test) {
+  model <- if(binary) glm(outcome~.,train,family=binomial(),control=glm.control(epsilon=1e-14)) else lm(outcome~.,train)
+  stopifnot(!anyNA(coef(model)), !binary || model$converged)
+  predict(model,newdata=test,type="response")
+}
+errors <- function(pred) (z$outcome-pred)^2
+constant <- errors(mean(d$outcome))
+predicted <- predictFrom(d,z)
+base <- errors(predicted)
+reference <- constant
+omitted <- numeric()
+${
+  plan.refine
+    ? `if (!is.null(joint)) {
+  reference <- base
+  means <- colMeans(d)
+  extend <- function(a) {
+    for(j in active) a[[paste0("extra",j)]] <- (a$primary-means[2])*(a[[j+2]]-means[j+2])
+    a
+  }
+  train <- extend(d)
+  held <- extend(z)
+  predicted <- predictFrom(train,held)
+  omitted <- vapply(paste0("extra",active),function(key)
+    score(errors(predictFrom(train[names(train)!=key],held))),numeric(1))
+}`
+    : ''
+}
+loss <- errors(predicted)
+delta <- reference-loss
+cat("External scores",score(constant),score(base),score(loss),omitted,intToUtf8(10))
+print(c(observed=mean(z$outcome),predicted=mean(predicted),outside=sum(outside),
+        offsetShare=if(mean(loss)>0) mean(predicted-z$outcome)^2/mean(loss) else 0,
+        gain=mean(delta),margin=1.96*sd(delta)/sqrt(nrow(z))))
+if (min(sum(outside),sum(!outside))>=10) print(c(inside=score(loss[!outside]),outside=score(loss[outside])))
+`
+  )
 }

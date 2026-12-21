@@ -6,7 +6,7 @@ import { providerNames } from './ResearchOptions'
 import { callLabel, type CallUsage } from './usage'
 import { skills } from './skillCatalog'
 import { intervalExecution, routeLabel } from './execution'
-import { multivariableGoal } from './regressionPlan'
+import { multivariableGoal, validationGoal } from './regressionPlan'
 import { exploratoryGoal } from './exploratoryGoal'
 import { generatedGoal } from './generatedAnalysis'
 import { asksAboutData } from './toolSuggestions'
@@ -54,6 +54,7 @@ export function ChatPlanner({
   const interval = plan?.kind === 'table' && plan.id === 'plan_browser' && intervalExecution(goal)
   const generated = plan?.kind === 'table' && plan.id === 'plan_browser' && generatedGoal(goal)
   const multi = plan?.kind === 'table' && plan.id === 'plan_browser' && multivariableGoal(goal)
+  const external = multi && validationGoal(goal)
   const inquiry = plan?.kind === 'table' && plan.id === 'plan_browser' && exploratoryGoal(goal)
   const offerTable = !plan || plan.kind === 'clarify'
   const [error, setError] = useState('')
@@ -261,9 +262,9 @@ export function ChatPlanner({
                     : plan.name}
             </strong>
             <ol>
-              <li>Choose or drop a CSV or TSV here. {plan.requires.replace(/\.$/, '')}.</li>
+              <li>{external ? 'Start with the training CSV or TSV.' : 'Choose or drop a CSV or TSV here.'} {plan.requires.replace(/\.$/, '')}.</li>
               <li>
-                {multi ? 'Check the proposed adjustments and confirm that they precede the exposure. Solvio compares models on the same rows.' : inquiry ? 'Solvio profiles the table and checks the roles of the columns in this browser.' : generated ? 'Check the selected method, columns and missing values. The browser independently checks the Python results.' : interval
+                {external ? 'Review the outcome, predictor and adjustments. Then choose a second cohort with matching headers, units and coding.' : multi ? 'Check the proposed adjustments and confirm that they precede the exposure. Solvio compares models on the same rows.' : inquiry ? 'Solvio profiles the table and checks the roles of the columns in this browser.' : generated ? 'Check the selected method, columns and missing values. The browser independently checks the Python results.' : interval
                   ? 'Check the measurement, unit and missing values. Review the Python calculation before approving a run.'
                   : plan.id === 'plan_browser'
                     ? 'Review the suggested calculation here. If the columns are unclear, you can review labels before asking the model. Rows stay in the browser.'
@@ -272,7 +273,7 @@ export function ChatPlanner({
                       : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>
-                {multi ? 'Inspect changes in the estimate, missing data and influential rows. Export the full report or save it in chat.' : inquiry ? 'Review the primary analysis, sensitivity check and illustrated report. Save the results to this chat when ready.' : generated || (interval && interval.route.target !== 'browser')
+                {external ? 'Compare predictions on the second cohort and check population differences. Both files stay in this browser.' : multi ? 'Inspect changes in the estimate, missing data and influential rows. Export the full report or save it in chat.' : inquiry ? 'Review the primary analysis, sensitivity check and illustrated report. Save the results to this chat when ready.' : generated || (interval && interval.route.target !== 'browser')
                   ? 'Check the installed runner. Only approved numeric inputs go to a container.'
                   : 'Run in this browser and inspect the results.'}
                 {!plan.evidence && !needsColumns(plan.id) && (
@@ -328,7 +329,7 @@ export function ChatPlanner({
                 className={source ? 'subtle' : 'primary'}
                 onClick={() => file.current?.click()}
               >
-                Choose CSV or TSV
+                {external ? 'Choose training table' : 'Choose CSV or TSV'}
               </button>
               {!plan.evidence && !needsColumns(plan.id) && (
                 <button className="subtle" onClick={() => analyze(plan.id)}>

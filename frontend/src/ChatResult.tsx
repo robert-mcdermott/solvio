@@ -139,7 +139,7 @@ export function ResultCard({
 }) {
   const { chart, text, figure } = result
   const kind = plotKind(result)
-  const comparison = figure?.kind === 'regression' && figure.comparison
+  const comparison = figure?.kind === 'regression' && (figure.comparison || figure.external)
   const study = figure?.kind === 'regression' || figure?.kind === 'exploration'
   const expanded = !comparison && (
     preview || study ||
@@ -355,6 +355,7 @@ export function BringToChat({
   } catch (e) {
     return <p role="status">{(e as Error).message}</p>
   }
+  const validation = record?.settings.kind === 'regression' && !!record.settings.plan.external
   const replay = keep ?? summary.chart.synthetic
   const editable = !!record?.input && !!figure && !summary.chart.synthetic
   async function storeResult(withChart: boolean, withSettings = replay) {
@@ -376,7 +377,7 @@ export function BringToChat({
         <strong>
           <MessagesSquare size={16} /> Continue in chat
         </strong>
-        {editable && !replay && (
+        {(validation ? !!figure : editable && !replay) && (
           <button
             type="button"
             className="primary"
@@ -386,7 +387,7 @@ export function BringToChat({
             Save chart and settings
           </button>
         )}
-        {figure && (
+        {figure && !validation && (
           <button
             type="button"
             className={editable && !replay ? 'subtle' : 'primary'}
@@ -400,24 +401,26 @@ export function BringToChat({
           type="button"
           className={figure ? 'subtle' : 'primary'}
           disabled={busy}
-          onClick={() => void storeResult(false)}
+          onClick={() => void storeResult(false, validation ? false : replay)}
         >
           Save summary only
         </button>
       </div>
-      {editable && (
+      {editable && !validation && (
         <small>
           For follow-up changes, save settings with the chart. Chat stores settings and
           fingerprints. The original file stays in this tab. Keep it for replay after leaving.
         </small>
       )}
       <small>
-        {figure
+        {validation
+          ? 'Charts save aggregate results, labels, settings and both fingerprints. Keep both files for replay. Check small groups before saving.'
+          : figure
           ? disclosure(figure)
           : plot
             ? 'Chart too large for chat. Export it before leaving.'
             : 'Review the summary before saving.'}{' '}
-        {note} Saving calls no model.
+        {validation ? 'Both files stay local.' : note} Saving calls no model.
       </small>
       <details>
         <summary>Review summary and settings</summary>
@@ -437,7 +440,8 @@ export function BringToChat({
           Check for sensitive labels and small groups. Only the summary and a selection you choose
           go to the model when you ask about this result. Export full results before saving.
         </p>
-        {record?.input && (
+        {validation && record?.input && <SettingsPreview settings={record.settings} input={record.input} />}
+        {!validation && record?.input && (
           <>
             <label className="save-interactive">
               <input

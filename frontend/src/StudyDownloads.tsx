@@ -25,11 +25,14 @@ export function StudyText({
   const tail = lines.length - chart.rows.length - 1
   if (lines[tail] !== chart.axis || lines[1] !== 'Results') return <p>{text}</p>
   const split =
-    figure.kind === 'regression' && figure.comparison ? lines.indexOf('Competing explanations') : -1
+    figure.kind === 'regression' && (figure.comparison || figure.external)
+      ? lines.indexOf('Competing explanations')
+      : -1
   const intro = split > 2 ? lines.slice(2, split).map((line, i) => <p key={i}>{line}</p>) : null
   if (lead) return intro
   const Heading = article ? 'h2' : 'h4'
-  const comparison = article && figure.kind === 'regression' && figure.comparison
+  const comparison =
+    article && figure.kind === 'regression' && (figure.comparison || figure.external)
   return (
     <>
       {article && chart.synthetic && <strong>Synthetic example</strong>}
@@ -141,7 +144,7 @@ export function StudyDownloads({
       )
     }
   }
-  async function save(svg = false, patterns = false) {
+  async function save(svg = false, patterns = false, validation = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
       if (svg && figure) {
@@ -152,10 +155,12 @@ export function StudyDownloads({
             <ReportFigure figure={figure} synthetic={chart.synthetic} />
           ),
         )
-        const plot = new DOMParser().parseFromString(markup, 'text/html').querySelector('svg')
+        const plots = new DOMParser().parseFromString(markup, 'text/html').querySelectorAll('svg')
+        const plot =
+          plots[!patterns && !validation && figure.kind === 'regression' && figure.external ? 1 : 0]
         if (!plot) throw Error()
         return download(
-          patterns ? 'conditional-effects.svg' : 'study-figure.svg',
+          validation ? 'validation.svg' : patterns ? 'conditional-effects.svg' : 'study-figure.svg',
           new XMLSerializer().serializeToString(plot),
           'image/svg+xml',
         )
@@ -184,14 +189,15 @@ export function StudyDownloads({
             </small>
             <h1>{chart.title}</h1>
             <StudyText snapshot={snapshot} article />
-            {figure && !(figure.kind === 'regression' && figure.comparison) && (
-              <ReportFigure figure={figure} synthetic={chart.synthetic} />
-            )}
+            {figure &&
+              !(figure.kind === 'regression' && (figure.comparison || figure.external)) && (
+                <ReportFigure figure={figure} synthetic={chart.synthetic} />
+              )}
             {script && (
               <>
                 <h2>Reproduce the analysis</h2>
                 <p>
-                  Keep the unchanged original file. Use Reproduce analysis in the saved chat to
+                  Keep all original files unchanged. Use Reproduce analysis in the saved chat to
                   verify fingerprints, or run the independent R calculation below. Column positions
                   start at one.
                 </p>
@@ -230,6 +236,11 @@ export function StudyDownloads({
             : figure.kind === 'exploration'
               ? 'Diagnostic SVG'
               : 'Scatter SVG'}
+        </button>
+      )}
+      {figure?.kind === 'regression' && figure.external && (
+        <button type="button" className="subtle" onClick={() => save(true, false, true)}>
+          Validation SVG
         </button>
       )}
       {figure?.kind === 'regression' && figure.comparison?.checks?.some((row) => 'test' in row) && (

@@ -240,3 +240,69 @@ def test_refined_model_integrity(fault):
         folds[1]["omitted"] = [0.3]
     with pytest.raises(ValidationError):
         Attachment.model_validate(obj)
+
+
+def external_result():
+    item = result()
+    item["run"]["settings"]["plan"]["external"] = "c" * 64
+    item["figure"]["external"] = dict(
+        trainingTotal=61,
+        n=20,
+        total=22,
+        idsChecked=True,
+        trainMean=0.38,
+        observed=0.5,
+        predicted=0.4,
+        shifts=[
+            dict(name="arm", level="B", train=0.5, test=0.6, shift=0.2, beyond=0),
+            dict(name="age", train=51, test=65, shift=1.2, beyond=10),
+        ],
+        outside=10,
+        constant=0.2644,
+        additive=0.2,
+        score=0.2,
+        omitted=[],
+        gain=0.0644,
+        margin=0.04,
+        ranges=dict(inside=0.1, outside=0.3),
+    )
+    return item
+
+
+def test_external_validation_report():
+    from solvio.report_analysis import calculations, endpoint_reading
+
+    item = Attachment.model_validate(external_result())
+    assert "External Brier score" in calculations(item)[0]
+    assert "Training cohort" in endpoint_reading(item)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"n": 19},
+        {"predicted": 2},
+        {"score": 0.3},
+        {"outside": 7},
+        {"omitted": [0.1]},
+        {"gain": -0.1},
+        {"ranges": dict(inside=0.1, outside=0.7)},
+        {"trainMean": 0.5},
+        {"predictions": [0.4, 0.3]},
+        {"observed": 0.51},
+        {"constant": 0.2},
+    ],
+)
+def test_reject_invalid_external_results(change):
+    item = external_result()
+    item["figure"]["external"].update(change)
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(item)
+
+
+@pytest.mark.parametrize("digest", [None, "a" * 64, "invalid"])
+def test_external_file_required(digest):
+    item = external_result()
+    item["run"]["settings"]["plan"]["external"] = digest
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(item)

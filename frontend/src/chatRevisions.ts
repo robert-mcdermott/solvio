@@ -8,7 +8,7 @@ import {
 } from './chatReplay.ts'
 import { id } from './dataPlans.ts'
 import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
-import { multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
+import { validationGoal, multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
 import { studyIntent } from './studyAnalysis.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { measurement } from './descriptive.ts'
@@ -24,6 +24,7 @@ export type Proposal = {
   pathways?: boolean
   inquiry?: { role: 'outcome' | 'predictor'; name: string }
   model?: ModelChange
+  external?: boolean
   patterns?: boolean
   modifier?: string
   newStudy?: boolean
@@ -272,6 +273,19 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     ? q.replace(/\b(?:using|with|in|from|on) (?:the same|this|that|my|our) (?:data ?set|data|table|file|csv|tsv)\b,?/, '').trim()
     : q
   if (s.kind === 'regression') {
+    if (validationGoal(q) && !/\b(?:adjust\w* for|regress\w* .+ on|train|refit|tune|recalibrate|bootstrap|repeated|clustered|paired|change|add|remove)\b/.test(q)) {
+      if (s.plan.external)
+        return { error: 'Select the original training result to evaluate a fresh cohort with the same model.' }
+      return {
+        settings: s, external: true,
+        note: 'Verify the original fit, then score a separate cohort without changing the model.',
+      }
+    }
+    if (s.plan.external) {
+      if (refinementFollowUp(goal) || patternFollowUp(goal) || /^(?:add|remove|reverse|adjust|drop)\b/.test(goal))
+        return {error: 'Select the original training result to revise it. Use a fresh cohort after changing the model.'}
+      return
+    }
     const followUp = refinementFollowUp(goal)
       ? { mode: s.plan.patterns ?? 'both', modifier: undefined }
       : patternFollowUp(goal)
@@ -353,7 +367,7 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
 }
 
 // Always reproduce before changing settings. The preview stays in the tab until explicit save.
-export async function previewRevision(table: Dataset, saved: Snapshot, proposal: Proposal) {
+export async function previewRevision(table: Dataset, saved: Snapshot, proposal: Proposal, validation?: Dataset) {
   const original = await reproduce(table, saved)
   let s = proposal.settings
   if (original.kind !== s.kind) throw Error('Choose the original analysis type.')
@@ -396,7 +410,11 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
   // A different inspection time leaves the verified fit and every bootstrap draw intact.
   const fit = s.kind === 'survival' && original.kind === 'survival' &&
     JSON.stringify(s.plan) === JSON.stringify(original.report.plan) ? original.report : undefined
-  const updated = recalculate(table, s, true, fit)
+  if (proposal.external) {
+    if (s.kind !== 'regression' || !validation?.sha256) throw Error('Choose a validation table.')
+    s = { ...s, plan: { ...s.plan, external: validation.sha256 } }
+  }
+  const updated = recalculate(table, s, true, fit, validation)
   let modelSummary = ''
   if (original.kind === 'exploratory' && updated.kind === 'exploratory') {
     modelSummary = updated.report.labels.join(' by ')
@@ -414,6 +432,7 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     detail = 'Complete rows · ' + original.report.figure.n + ' → ' + updated.report.figure.n
   if (original.kind === 'table' && updated.kind === 'regression')
     detail = 'Complete rows · ' + updated.report.figure.n + ' of ' + table.rows.length
+  if (proposal.external) detail = 'Original training model verified · no refitting on validation rows'
   if (proposal.pathways) await addPathways(updated)
   else if (original.kind === 'expression' && original.figure?.pathways) {
     try {

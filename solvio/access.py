@@ -261,6 +261,7 @@ class Attachment(BaseModel):
         if f and f.kind == "regression":
             if (
                 not self.chart
+                or (f.external and not self.run)
                 or len(self.chart.rows) != len(f.intervals)
                 or any(
                     row.label != term.label or row.value != term.estimate
@@ -272,6 +273,11 @@ class Attachment(BaseModel):
                         self.run.settings.kind != "regression"
                         or f.n < len(self.run.settings.plan.adjust) + 5
                         or self.run.settings.plan.event != (f.odds.eventIndex if f.odds else None)
+                        or bool(self.run.settings.plan.external) != bool(f.external)
+                        or (
+                            f.external
+                            and len(f.external.shifts) != len(self.run.settings.plan.adjust) + 1
+                        )
                         or bool(self.run.settings.plan.investigation) != bool(f.comparison)
                         or bool(f.comparison and f.comparison.refinement)
                         != bool(self.run.settings.plan.refine)

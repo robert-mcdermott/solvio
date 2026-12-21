@@ -1116,7 +1116,104 @@ class Odds(Data):
     eventIndex: Annotated[int, Field(strict=True, ge=0, le=1)]
 
 
+class PredictorShift(Data):
+    name: Label
+    level: Label | None = None
+    train: Number
+    test: Number
+    shift: Number
+    beyond: Count
+
+
+class RangeScores(Data):
+    inside: Loss
+    outside: Loss
+
+
+class ExternalValidation(Data):
+    trainingTotal: Count
+    n: Count
+    total: Count
+    idsChecked: Annotated[bool, Field(strict=True)]
+    trainMean: Number
+    observed: Number
+    predicted: Number
+    shifts: list[PredictorShift] = Field(min_length=1, max_length=5)
+    outside: Count
+    constant: Loss
+    additive: Loss
+    score: Loss
+    omitted: list[Loss] = Field(max_length=5)
+    gain: Number
+    margin: Loss
+    ranges: RangeScores | None = None
+
+    def check(self, f):
+        joint = f.comparison and f.comparison.refinement
+        terms = len(joint.terms) if isinstance(joint, JointFit) else 0
+        if (
+            f.pythonJob
+            or self.trainingTotal < f.n
+            or not 20 <= self.n <= self.total
+            or len(self.omitted) != terms
+            or (not terms and self.score != self.additive)
+            or len({s.name for s in self.shifts}) != len(self.shifts)
+            or self.outside > self.n
+            or self.outside > sum(s.beyond for s in self.shifts)
+            or any(
+                s.beyond > self.outside
+                or (s.level and (s.beyond or not 0 < s.train < 1 or not 0 <= s.test <= 1))
+                for s in self.shifts
+            )
+            or bool(self.ranges) != (10 <= self.outside <= self.n - 10)
+            or (
+                f.comparison
+                and [s.name for s in self.shifts[1:]] != [c.name for c in f.comparison.candidates]
+            )
+        ):
+            raise ValueError("Inconsistent validation cohorts or predictors.")
+        scores = [self.constant, self.additive, self.score, *self.omitted]
+        if self.ranges:
+            scores.extend([self.ranges.inside, self.ranges.outside])
+
+        def mse(score):
+            return score if f.odds else score**2
+
+        if f.odds:
+            events = self.observed * self.n
+            if (
+                max(scores) > 1
+                or not 0 <= self.predicted <= 1
+                or not isclose(self.trainMean, f.odds.events / f.n)
+                or not isclose(events, round(events))
+                or not 5 <= round(events) <= self.n - 5
+                or not isclose(
+                    self.constant,
+                    self.observed * (1 - self.trainMean) ** 2
+                    + (1 - self.observed) * self.trainMean**2,
+                )
+            ):
+                raise ValueError("Invalid validation risk or event count.")
+        reference = mse(self.additive if terms else self.constant)
+        if abs(reference - mse(self.score) - self.gain) > 1e-8 * max(
+            1, reference, mse(self.score)
+        ) or (
+            self.ranges
+            and not isclose(
+                mse(self.score),
+                (
+                    self.outside * mse(self.ranges.outside)
+                    + (self.n - self.outside) * mse(self.ranges.inside)
+                )
+                / self.n,
+                abs_tol=1e-12,
+            )
+        ):
+            raise ValueError("Inconsistent validation scores.")
+
+
 class RegressionFigure(Data):
+    external: ExternalValidation | None = None
     comparison: ModelComparison | None = None
     kind: Literal["regression"]
     exposure: Label
@@ -1128,6 +1225,8 @@ class RegressionFigure(Data):
 
     @model_validator(mode="after")
     def check_models(self):
+        if self.external:
+            self.external.check(self)
         labels = [row.label for row in self.intervals]
         if c := self.comparison:
             c.validate_checks(self.n, self.odds.events if self.odds else None)

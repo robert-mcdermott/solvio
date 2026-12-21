@@ -1,3 +1,4 @@
+import { ExternalResults } from './ExternalResults'
 import { PatternResults } from './PatternResults'
 import { type RegressionFigure, fitSize, intervalText, numberText } from './regression'
 import { fit } from './PlotTools'
@@ -19,6 +20,7 @@ export function RegressionPlot({
   const bottom = 58 + f.intervals.length * 31
   return (
     <>
+      {f.external && <ExternalResults figure={f} />}
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width="100%"

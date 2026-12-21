@@ -88,6 +88,7 @@ export function recalculate(
   settings: Settings,
   interactive: boolean,
   fitted?: ReturnType<typeof survivalReport>,
+  validation?: Dataset,
 ) {
   const kind = settings.kind
   switch (kind) {
@@ -96,7 +97,7 @@ export function recalculate(
       return { kind, plan: settings.plan, ...result, figure: interactive ? result.figure : undefined }
     }
     case 'regression': {
-      const { report, snapshot, figure } = runRegression(table, settings.plan)
+      const { report, snapshot, figure } = runRegression(table, settings.plan, validation)
       return {
         kind,
         plan: settings.plan,
@@ -217,20 +218,21 @@ export async function addPathways(result: Recalculated, digest?: string) {
   return pathways
 }
 
-export async function reproduce(table: Dataset, saved: Snapshot): Promise<Recalculated> {
-  return (await replayCalculation(table, saved)).rebuilt
+export async function reproduce(table: Dataset, saved: Snapshot, validation?: Dataset): Promise<Recalculated> {
+  return (await replayCalculation(table, saved, validation)).rebuilt
 }
 
 export async function replayCalculation(
   table: Dataset,
   saved: Pick<Snapshot, 'run' | 'figure' | 'chart' | 'text'>,
+  validation?: Dataset,
 ) {
   const run = saved.run
   if (!run || run.version !== 'solvio.chat-run.v1' || table.sha256 !== run.input)
     throw Error('Check the run version and original file.')
   const fitted =
     run.settings.kind === 'survival' ? await runSurvival(table, run.settings.plan) : undefined
-  const rebuilt = recalculate(table, run.settings, !!saved.figure, fitted)
+  const rebuilt = recalculate(table, run.settings, !!saved.figure, fitted, validation)
   const pathways =
     saved.figure?.kind === 'volcano' && saved.figure.pathways
       ? await addPathways(rebuilt, saved.figure.pathways.library.sha256)

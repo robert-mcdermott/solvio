@@ -1,3 +1,4 @@
+import { useValidationTable } from './ValidationTable'
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { BringToChat, ResultCard } from './ChatResult'
 import { PairPlot } from './ChatFigureView'
@@ -8,6 +9,7 @@ import type { profile } from './descriptive'
 import { runRegression } from './regression'
 import {
   eventFor,
+  validationGoal,
   maxAdjust,
   candidateReason,
   investigationDraft,
@@ -45,7 +47,9 @@ export function RegressionStudy({
   const fields = regressionFields(columns)
   const outcome = fields.find((c) => id(c.index) === plan.outcome)
   const binary = outcome?.distinct === 2
-  const limitation = unsupportedRegression(question, plan.patterns)
+  const external = !verified && validationGoal(question)
+  const validation = useValidationTable(undefined, () => run(false))
+  const limitation = unsupportedRegression(question, plan.patterns, external)
   const conflict = !outcome
     ? ''
     : !binary && /\b(?:logistic|odds|binary outcome)\b/i.test(question)
@@ -55,6 +59,7 @@ export function RegressionStudy({
         : ''
   const unmatched = unmatchedAdjustments(question, columns, plan)
   function revise(next: RegressionPlan) {
+    run(false)
     accept(false)
     setPlan(next)
   }
@@ -65,16 +70,24 @@ export function RegressionStudy({
         const { selected, n, values } = regressionInput(table, plan, columns)
         return { selected, n, events: values[0].filter((v) => v === 1).length }
       }
-      const { report, snapshot, figure, pairs } = runRegression(table, plan)
+      const settings = external
+        ? { ...plan, external: validation.table?.sha256 ?? undefined }
+        : plan
+      if (external && !settings.external) throw Error('Choose a validation table.')
+      const { report, snapshot, figure, pairs } = runRegression(table, settings, validation.table)
       return {
         result: { ...snapshot, figure },
         pairs,
-        source: { input: table.sha256, settings: { kind: 'regression' as const, plan }, report },
+        source: {
+          input: table.sha256,
+          settings: { kind: 'regression' as const, plan: settings },
+          report,
+        },
       }
     } catch (e) {
       return { error: (e as Error).message }
     }
-  }, [table, plan, columns, running, limitation, conflict])
+  }, [table, plan, columns, running, limitation, conflict, external, validation.table])
   function choose(key: 'outcome' | 'exposure', label: string) {
     return (
       <label>
@@ -116,10 +129,12 @@ export function RegressionStudy({
         <button className="link" onClick={exit}>
           Close analysis
         </button>
-        <small>In this browser · {table.rows.length} rows</small>
+        <small>
+          {external ? 'Training · ' + table.name : 'In this browser'} · {table.rows.length} rows
+        </small>
       </div>
       <h2>{question}</h2>
-      {!running && !limitation && (
+      {(!running || (external && view.error)) && !limitation && (
         <>
           <p>
             {!outcome
@@ -282,27 +297,33 @@ export function RegressionStudy({
                   Confirm these roles match your question.
                 </p>
               )}
+              {external && validation.fields}
               <button
                 className="primary"
-                disabled={!!unmatched && !accepted}
+                disabled={(!!unmatched && !accepted) || (external && !validation.ready)}
                 onClick={() => run(true)}
               >
-                {plan.investigation
-                  ? 'Confirm design and compare models'
-                  : 'Confirm independent rows and fit model'}
+                {external
+                  ? 'Train and validate model'
+                  : plan.investigation
+                    ? 'Confirm design and compare models'
+                    : 'Confirm independent rows and fit model'}
               </button>
             </>
           )}
         </>
       )}
       {view.error && <p role="alert">{view.error}</p>}
+      {external && running && view.error && validation.fields}
       {view.result && (
         <>
           <p role="status">Fitted values and residual scores checked in this browser.</p>
           <ResultCard result={view.result} preview key={JSON.stringify(plan)} />
           <StudyDownloads snapshot={view.result} source={view.source} />
           <details>
-            <summary>Residuals versus fitted values · stays in this browser</summary>
+            <summary>
+              {external && 'Training · '}Residuals versus fitted values · stays in this browser
+            </summary>
             <p>
               {binary
                 ? 'The two bands correspond to events and non-events. Large Pearson residuals identify outcomes that were unlikely under the fitted model.'
@@ -332,9 +353,9 @@ export function RegressionStudy({
         </>
       )}
       <div className="analysis-actions">
-        {running && (
+        {running && !(external && view.error) && (
           <button className="subtle" onClick={() => run(false)}>
-            Revise model
+            {external ? 'Review design and files' : 'Revise model'}
           </button>
         )}
         <button className="link" onClick={back}>

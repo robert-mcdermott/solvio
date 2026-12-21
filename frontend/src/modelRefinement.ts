@@ -51,7 +51,7 @@ function supported(input: Input, values: number[][], targets: number[], binary: 
   )
 }
 
-function fit(values: number[][], targets: number[], binary: boolean) {
+export function fitPrediction(values: number[][], targets: number[], binary: boolean) {
   const [y, ...main] = values
   const means = main.map((col) => sum(col) / col.length)
   const products = targets.map((j) =>
@@ -64,18 +64,20 @@ function fit(values: number[][], targets: number[], binary: boolean) {
     target,
     ...coefficientTest(model.terms[main.length + i]),
   }))
+  function predictions(cols: number[][]) {
+    return cols[0].map((_, i) => {
+      const row = cols.map((col) => col[i])
+      const added = targets.map((j) => (row[0] - means[0]) * (row[j] - means[j]))
+      return predict([...row, ...added])
+    })
+  }
   return {
     terms,
+    predictions,
     loss(test: number[][]) {
       const [observed, ...cols] = test
-      const mse =
-        sum(
-          observed.map((v, i) => {
-            const row = cols.map((col) => col[i])
-            const added = targets.map((j) => (row[0] - means[0]) * (row[j] - means[j]))
-            return (v - predict([...row, ...added])) ** 2
-          }),
-        ) / observed.length
+      const predicted = predictions(cols)
+      const mse = sum(observed.map((v, i) => (v - predicted[i]) ** 2)) / observed.length
       if (!Number.isFinite(mse) || mse > 1e100) throw Error('Unstable held-out error')
       return mse
     },
@@ -90,12 +92,12 @@ function validate(input: Input, targets: number[], binary: boolean) {
       const train = input.values.map((v) => v.filter((_, i) => group[i] !== k))
       const test = input.values.map((v) => v.filter((_, i) => group[i] === k))
       if (!supported(input, train, targets, binary)) return { reason: 'support' as const }
-      const base = fit(train, [], binary).loss(test)
-      const joint = fit(train, targets, binary).loss(test)
+      const base = fitPrediction(train, [], binary).loss(test)
+      const joint = fitPrediction(train, targets, binary).loss(test)
       const omitted = targets.map((j) =>
         targets.length === 1
           ? base
-          : fit(
+          : fitPrediction(
               train,
               targets.filter((t) => t !== j),
               binary,
@@ -117,7 +119,7 @@ export function refineModel(input: Input, checks: PatternCheck[], binary: boolea
   if (!targets.length || !supported(input, input.values, targets, binary))
     return { reason: 'support' }
   try {
-    const { terms } = fit(input.values, targets, binary)
+    const { terms } = fitPrediction(input.values, targets, binary)
     correct(checks.map((c) => terms.find((t) => t.target === c.target)))
     return { terms, validation: validate(input, targets, binary) }
   } catch {

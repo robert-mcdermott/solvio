@@ -97,13 +97,33 @@ These are computational comparisons. They cannot validate causal roles, independ
 - With `MASS::birthwt`, ask whether weight predicts low adjusting for age and smoking, including interactions, nonlinear effects and subgroup differences. This tests a mobile layout and binary outcome on 189 observations.
 - With `datasets::airquality`, regress Ozone on Temp adjusting for Wind and summer (June through August), save the fit, then ask chat to test the patterns together and compare predictive performance on held-out observations. This checks a revised linear analysis on 116 complete rows. Daily observations can be serially correlated. This exercise tests arithmetic and workflow only.
 
+## Checking two cohorts
+
+`test_external_cohort` uses disjoint partitions of two public R tables. Every third row goes to a second file with the columns reversed. The continuous question starts with both files in the requested design. The binary question starts with a saved model and a follow-up in chat. Chromium compares scores and mean predictions against separate R fits, executes the downloaded script, checks both SVG exports and verifies both files on replay. Using the training file again must fail. These partitions test software behavior and cannot establish transportability.
+
+For a population shift check, run the following in R. Use only the three measurement columns for the fit.
+
+```r
+d <- with(MASS::crabs, data.frame(width=CW, length=CL, sex, sp))
+a <- subset(d, sp=="B")[1:3]
+b <- subset(d, sp=="O")[1:3]
+write.csv(a, "training.csv", row.names=FALSE)
+write.csv(b, "validation.csv", row.names=FALSE)
+for (form in list(width ~ length + sex, width ~ length * sex + I(length^2))) {
+  e <- predict(lm(form, a), b) - b$width
+  print(c(RMSE=sqrt(mean(e^2)), offset=mean(e), share=mean(e)^2/mean(e^2)))
+}
+```
+
+Ask “Regress width on length in my dataset adjusting for sex. Check interactions and curvature. Validate on another cohort.” Use B for training and O for validation, 100 observations each. The additive and joint models give external RMSE of 1.408 and 1.437 respectively. The joint model overpredicts by 1.319 on average. The two groups come from the same public dataset. This is a numerical check across populations, with no claim of independent replication across studies.
+
 ## Repeat the regression checks
 
 With Chromium for Playwright, R and the MASS package installed, run in a test environment.
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_pattern_investigation or test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_external_cohort or test_pattern_investigation or test_multivariable_investigation or test_exploratory_investigation_in_chat or first_use or direct_grant or plan_recruiting'
 SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_trial_registry.py tests/test_funding_portfolio.py tests/test_conversation_routing.py
 ```
 
