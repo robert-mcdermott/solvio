@@ -565,10 +565,17 @@ def eligible(turn, focus):
     )
 
 
+def screening_question(turn):
+    plan = turn.plan
+    if plan.get("findingRef", {}).get("stored"):
+        return stored_evidence.screening_question(plan["steps"][0]["terms"], turn.question)
+    return turn.question
+
+
 def payload(turn):
     plan = turn.plan
     return {
-        "question": turn.question,
+        "question": screening_question(turn),
         **research_questions.guide(turn.question),
         "priority": plan["discovery"]["priority"],
         "topic": plan["steps"][0]["terms"][0],

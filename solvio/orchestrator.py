@@ -441,7 +441,15 @@ If there is no relevant new phrase, finish."""
             p["steps"].append(query)
             p["sources"].append(decision.get("destination", PUBMED))
             return decision
-        except (ValueError, RecursionError, TimeoutError, ProviderError):
+        except (ValueError, RecursionError, TimeoutError, ProviderError) as error:
+            # A malformed lead is never sent. For stored models try the same
+            # allowlisted, passage-backed method check as on an early finish.
+            if isinstance(error, ValueError) and p.get("findingRef", {}).get("stored"):
+                if check := discovery.statistical_probe(turn):
+                    decision, query = check
+                    p["steps"].append(query)
+                    p["sources"].append(PUBMED)
+                    return decision
             return {"action": "unavailable"}
     remaining = {
         i: {**s, "source": p["sources"][i - 1]}

@@ -1,3 +1,4 @@
+import { exposureFirstOdds } from './investigationQuestion.ts'
 import { validateSavedTrajectory } from './trajectoryIntent.ts'
 import { columnKind, id, index } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
@@ -447,8 +448,9 @@ export function regressionDraft(question: string, cols: Columns): RegressionPlan
   const main = matches(parts[0])
   const named = matches(parts.slice(1).join(' '))
   const reverse =
-    /\b(?:predicts?|affects?|influences?|effect of|impact of|association of)\b/i.test(parts[0]) &&
-    !/\b(?:regress(?:ion)? .+ on|predicted by|predict .+ (?:from|using|with))\b/i.test(parts[0])
+    exposureFirstOdds.test(parts[0]) ||
+    (/\b(?:predicts?|affects?|influences?|effect of|impact of|association of)\b/i.test(parts[0]) &&
+      !/\b(?:regress(?:ion)? .+ on|predicted by|predict .+ (?:from|using|with))\b/i.test(parts[0]))
   const outcome = main[reverse ? 1 : 0]
   const adjust = parts.length > 1 ? named : main.slice(2)
   return {

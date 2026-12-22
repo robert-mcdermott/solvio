@@ -17,6 +17,19 @@ METHOD = {
 }
 
 
+def screening_question(terms, question):
+    """Give screeners the approved roles, withholding the fit to avoid anchoring."""
+    exposure, outcome = terms[:2]
+    return (
+        f"Does exposure to or variation in {exposure} predict or relate to the outcome {outcome}? "
+        f"Exposure: {exposure}. Outcome: {outcome}. "
+        "Require an observed result for that relationship to mark a study direct. "
+        "If both are predictors of a third outcome, or if the predictor and outcome "
+        "are reversed, use context unless the requested relationship is separately reported. "
+        "Seek contrary and null evidence. Researcher's request: " + question
+    )
+
+
 def fingerprint(plan, fit):
     return hashlib.sha256(
         json.dumps([plan.model_dump(), fit.model_dump()], sort_keys=True).encode()

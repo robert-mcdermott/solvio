@@ -6,7 +6,7 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 
-from solvio import agent, evidence, investigation_report, orchestrator, worker
+from solvio import agent, discovery, evidence, investigation_report, orchestrator, worker
 from solvio.meter import Meter
 from solvio.models import Lab, LabUsage, Turn
 from solvio.outbound import before_inference
@@ -3141,7 +3141,10 @@ def test_repair_after_six_batches_uses_one_approved_call_and_never_resubmits(
     assert investigation_report.render(report["replay"]["snapshot"])[0] == report["markdown"]
 
 
-def test_stored_model_investigates_disagreement(saved_finding, client, monkeypatch, tmp_path):
+@pytest.mark.parametrize("bad_lead", [False, True])
+def test_stored_model_investigates_disagreement(
+    saved_finding, client, monkeypatch, tmp_path, bad_lead
+):
     from solvio.management.commands.replay_investigation import verified_replay
 
     saved, params = saved_finding
@@ -3197,13 +3200,20 @@ def test_stored_model_investigates_disagreement(saved_finding, client, monkeypat
             if len(calls) == 1
             else "Temperature predicted ozone (beta 0.6, 95% CI 0.4 to 0.8)."
         )
+        if bad_lead and len(calls) == 1:
+            text = "A prospective cohort reported temperature and ozone."
         return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
             article(len(calls), text)
         ]
 
     async def plan(system, messages, **kw):
         assert "PrivateExposure" not in str(messages)
-        yield '{"action":"finish"}'
+        assert "Exposure: temperature. Outcome: ozone." in str(messages)
+        assert "beta 0.4" not in str(messages)
+        if bad_lead:
+            yield '{"action":"search","gap":"methods","concept":"invented method","basis":1}'
+        else:
+            yield '{"action":"finish"}'
 
     async def answer(system, messages, **kw):
         synth.append(json.loads(messages[0]["content"]))
@@ -3220,8 +3230,21 @@ def test_stored_model_investigates_disagreement(saved_finding, client, monkeypat
     assert approve(client, turn).status_code == 200
     finish(turn)
     assert calls == [["temperature", "ozone"], ["temperature", "ozone", "prospective cohort"]]
+    prompt = discovery.screening_question(turn)
+    assert "Exposure: temperature. Outcome: ozone." in prompt
+    assert turn.question in prompt and "third outcome" in prompt
+    assert "beta 0.4" not in prompt and "PrivateExposure" not in prompt
+    assert discovery.payload(turn)["question"] == prompt
+    assert (
+        discovery.screening_question(Turn(question="Other question", plan={})) == "Other question"
+    )
     assert "beta 0.4" in synth[0]["savedObservation"]["detail"]
     assert synth[0]["comparisonTerms"] == ["temperature", "ozone"]
+    if bad_lead:
+        assert turn.plan["decision"]["gap"] == "methods"
+        assert turn.plan["decision"]["concept"] == "prospective cohort"
+        assert "invented method" not in str(turn.plan)
+        return
     assert synth[0]["numericalLeads"][0] == {"source": 1, "relation": "Potential disagreement"}
     assert all(
         k not in str(synth)

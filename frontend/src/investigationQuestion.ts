@@ -1,9 +1,17 @@
 import type { StoragePlan } from './storageSummary'
 
+// In "Does X increase the odds of Y?" the first variable is the exposure.
+// Keep the same roles in the browser and in the stored-data runner.
+export const exposureFirstOdds =
+  /\bdoes (.+?) (?:increase|decrease|lower|raise|reduce|change|affect|predict) (?:the )?odds of (.+)$/i
+
 export function wantsInvestigation(goal: string) {
   return (
+    exposureFirstOdds.test(goal) ||
     (/\b(?:adjust(?:ed|ing)? for|controlling for|accounting for)\b/i.test(goal) &&
-      /\b(?:is .+? (?:associated with|related to|linked to)|does .+? predict)\b/i.test(goal)) ||
+      /\b(?:is .+? (?:associated with|related to|linked to)|does .+? predict|how (?:much )?does .+? change (?:with|over))\b/i.test(
+        goal,
+      )) ||
     /\b(?:diagnostics|logistic|binary outcome|survival|cox|time[- ]to[- ]event|longitudinal|repeated (?:measures?|measurements?|visits|observations)|event (?:indicator|column)|cluster(?:ed)? by|investigate|confound(?:ers?|ing)|missing[- ]data sensitivity|sensitivity analys(?:is|es)|alternative explanations?|subgroup (?:analysis|differences?)|interaction (?:with|by))\b/i.test(
       goal,
     )
@@ -26,7 +34,10 @@ export function investigationQuestion(
     )
     .replace(/^investigate (?:whether|if) (.+?) is /i, 'is $1 ')
     .replace(/^investigate (?:if )?/i, '')
-    .replace(/^how does (.+?) change (?:over|with|by) /i, 'is $1 associated with ')
+    .replace(/^how (?:much )?does (.+?) change (?:over|with|by) /i, 'is $1 associated with ')
+    .replace(/\s+after (?=(?:adjusting|controlling|accounting) for\b)/i, ' ')
+  const odds = q.match(exposureFirstOdds)
+  if (odds?.index === 0) q = q.replace(exposureFirstOdds, 'does $1 predict $2')
   const event = q.match(
     /(?:,? (?:with|using|where|and) )(?:the )?event(?: indicator| column)?(?: is| of| =)? ([\w.-]+)(?=[,? ]|$)/i,
   )
@@ -37,7 +48,7 @@ export function investigationQuestion(
   const repeated =
     !!participant ||
     /\b(?:longitudinal|repeated (?:measures?|measurements?|visits|observations))\b/i.test(q)
-  const logistic = /\b(?:logistic|binary outcome)\b/i.test(q)
+  const logistic = !!odds || /\b(?:logistic|binary outcome)\b/i.test(q)
   if ([survival, repeated, logistic].filter(Boolean).length > 1)
     throw Error(
       'Combined clustered, binary and survival models are unsupported. Specify one study design.',
@@ -57,7 +68,7 @@ export function investigationQuestion(
     .replace(/^(?:the )?(?:binary outcome|repeated measurements? of|longitudinal) /i, '')
     .replace(/^is (?:the )?(?:binary outcome|longitudinal) /i, 'is ')
     .replace(
-      /^does (.+?) predict (.+?)(?=,? (?:adjust|controlling)|$)/i,
+      /^does (.+?) predict (.+?)(?=,? (?:adjust|controlling|accounting)|$)/i,
       'is $2 associated with $1',
     )
     .replace(
@@ -126,7 +137,7 @@ export function investigationQuestion(
     event: event?.[1],
     participant: participant?.[1],
     simpleAssociation:
-      !/\b(?:investigate|diagnostic|confound|missing|sensitivity|alternative|subgroup|interaction|predict)\w*\b/i.test(
+      !/\b(?:investigate|diagnostic|confound|missing|sensitivity|alternative|subgroup|interaction|predict|change|odds)\w*\b/i.test(
         input,
       ),
     suggestGroup,

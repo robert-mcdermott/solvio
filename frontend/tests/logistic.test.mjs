@@ -106,3 +106,14 @@ test('require explicit coding for unfamiliar outcomes and reject unstable models
   assert.throws(() => logisticModel([0, 0, 0, 0, 0, 1], [y]), /Too few/)
   assert.throws(() => runRegression(table, { ...plan, outcome: 'c3' }), /two-level/)
 })
+
+test('odds questions keep the event as outcome even when both fields are binary', () => {
+  for (const q of [
+    'Does arm increase the odds of response after accounting for age?',
+    'Does arm lower odds of response controlling for age?',
+    'Does arm predict the odds of response after adjusting for age?',
+    'Estimate the odds of response by arm adjusting for age',
+  ]) {
+    assert.deepEqual(regressionDraft(q, cols), { ...plan, adjust: ['c3'] }, q)
+  }
+})

@@ -176,3 +176,26 @@ test('hazard ratio interpretation checks the null of one and flags a time trend'
   assert.match(result, /Ratio of hazard ratios/)
   assert.doesNotMatch(result, /includes zero|Cook’s/)
 })
+
+test('natural adjusted questions preserve variable roles and investigation follow-ups', () => {
+  const request = modelPlan(
+    ['births.csv'],
+    'this table Does smoking increase the odds of low birth weight after accounting for maternal age?',
+  )
+  const columns = [
+    col('low_birth_weight', 'binary_numeric'),
+    col('smoking', 'binary_numeric'),
+    col('maternal_age'),
+  ]
+  const { plan } = suggestions({ tables: [{ ...first, columns }], links: [] }, request).automatic
+  assert.equal(plan.family, 'logistic')
+  assert.equal(plan.field, 'low_birth_weight')
+  assert.deepEqual(plan.predictors, ['smoking', 'maternal_age'])
+  const trend = oneTable(
+    'How much does score change with dose after adjusting for age in this table?',
+    [col('score'), col('dose')],
+  )
+  assert.equal(trend.automatic.plan.method, 'investigation')
+  assert.equal(trend.automatic.plan.field, 'score')
+  assert.deepEqual(trend.automatic.plan.predictors, ['dose', 'age'])
+})

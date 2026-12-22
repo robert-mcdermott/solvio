@@ -1401,3 +1401,67 @@ SOLVIO_LIVE_CHAT=1 SOLVIO_CHAT_SUITE=findings SOLVIO_CHAT_OUTPUT=output/findings
 uv run -m benchmarks.followup_grading output/findings/diabetes --case diabetes --suite findings --route default
 SOLVIO_MATCHED_PUBLIC=output/findings uv run pytest -q -s benchmarks/matched_synthesis.py
 ```
+
+## Public data from first question to PubMed report
+
+The [live browser test](../benchmarks/live_stored.py) starts each case with an empty chat in a signed-in workspace. It uploads a real public CSV via **Data library**, selects **Use in chat**, leaves the file reference in the composer and asks the question without naming a statistical method. It clicks **Run from storage** and checks the saved fit before requesting a literature comparison. **Approve investigation** allows up to three PubMed searches using the displayed public terms. It then downloads the illustrated HTML report and checks that the saved snapshot reproduces the report. This is a scripted usability check. It does not test sign-up, runner setup or how often new users find the controls unaided.
+
+### Questions and independent reference fits
+
+The [R script](../benchmarks/stored_public.R) selects three columns from each dataset, gives them descriptive names and preserves the original values and missingness. It fits the reference models directly on the public data. The browser test pins the CSV hashes and compares the field roles, row counts, primary estimate and both 95% interval limits with R at relative tolerance 0.00001.
+
+| Public input | First message after the file reference | Follow-up |
+| --- | --- | --- |
+| [MASS birthwt](https://stat.ethz.ch/R-manual/R-devel/library/MASS/html/birthwt.html) | Does smoking increase the odds of low birth weight after accounting for maternal age? | How does this compare with published studies? Investigate disagreements and include an integrated report. |
+| [R airquality](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/airquality.html) | How much does ozone change with temperature after adjusting for wind speed? | Is this consistent with published research? Include a report and discuss limitations. |
+
+| Outcome | Fitted rows | Primary estimate from both Solvio and R | Independent calculation |
+| --- | ---: | --- | --- |
+| Birth weight below 2.5 kg | 189 of 189, 59 events | Adjusted odds ratio 1.9974 (1.0630 to 3.7531) for smoking 1 versus 0 | Binomial logistic regression adjusted for maternal age, exponentiated Wald interval |
+| Daily ozone | 116 of 153 | 1.8402 ppb per °F (1.3450 to 2.3354), holding wind speed fixed | Ordinary least squares with a residual t interval |
+
+The data dictionaries establish these units and definitions. The model sees the approved concepts, question and public passages, with an aggregate fit summary at synthesis. The birth data support an association under this adjustment set. They cannot establish causality or an absolute risk difference. The ozone slope summarizes a linear fit to complete days. Missing observations, temporal dependence, possible curvature and omitted predictors limit extrapolation. Agreement with R checks arithmetic under shared assumptions.
+
+### What broke on the first attempt
+
+Both questions initially took the browser calculation path and lost the link to the stored investigation. The birth question also reversed the outcome and exposure. It counted 74 smoking records as events and returned an odds ratio near 2, close enough to the intended answer to escape a rough numerical check. Tests now check event coding and field order explicitly. The browser and storage paths share the rule for questions phrased as “Does X increase the odds of Y?”
+
+The first successful stored ozone search retained six studies of other outcomes with ozone and temperature as predictors. Later searches found relevant papers. Passing the two approved roles to screening and follow-up planning helped the next run retrieve direct studies in the first search. The fit stays out of screening. One follow-up stopped as unavailable and the narrative missed checks already recorded in the fit. For invalid model proposals the planner now permits a narrower method search only if an eligible record supplies a permitted phrase within the existing budget. Synthesis receives explicit instructions to distinguish reported diagnostics from missing scientific context.
+
+### Live observations after the changes
+
+The browser used the standard local Podman image for both fits. No model response was observed before approval. The API endpoint was `https://api.anthropic.com/v1` and every recorded Anthropic message start identified `claude-haiku-5-5`. These are repeated tests of two known inputs. The publication choices changed between runs.
+
+| Case | PubMed searches | Abstract assessments completed | Retained records | Claims with provisional support | Anthropic message starts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Birth weight | 3 | 91/91 | 18 | 4/6 | 16 |
+| Ozone | 3 | 84/84 | 18 | 3/4 | 15 |
+
+Counts of abstract assessments include repeated records across searches. A claim counts as provisionally supported when Solvio's reviewer accepts it. The independent passage check verifies that each quoted segment occurs in the cited excerpt. Neither measure grades the scientific correctness of the entire answer.
+
+**Birth weight.** The adjusted direction agreed with the reported odds ratios in [one pooled analysis](https://pubmed.ncbi.nlm.nih.gov/35089538/) and [a review covering the Americas](https://pubmed.ncbi.nlm.nih.gov/28403455/). The reviews could overlap. One follow-up repeated much of the initial query and another pursued twins. The [twin comparison](https://pubmed.ncbi.nlm.nih.gov/8899353/) used a relative weight threshold, which cannot directly test the original endpoint. The draft mixed up locations in a sentence about [a study in Iran](https://pubmed.ncbi.nlm.nih.gov/17955766/). The report put that sentence under **Needs review**. Another check treated record numbers as measurements. A reader should inspect the [original exposure-specific intervals](https://pubmed.ncbi.nlm.nih.gov/9717882/) before calling a finding contradictory.
+
+**Ozone.** Follow-ups targeted the ozone climate penalty and high-temperature suppression. The answer correctly identified the 37 excluded rows and possible curvature. [Chengdu](https://pubmed.ncbi.nlm.nih.gov/40619081/), [California](https://pubmed.ncbi.nlm.nih.gov/21041679/) and [US site-level results](https://pubmed.ncbi.nlm.nih.gov/27378820/) concern changes at high temperatures. The chat opener overstated the conflict. A positive average slope can coexist with a plateau or reversal at one end of the temperature range. The checked report did not carry this characterization into its findings. The review also withheld a modeled sensitivity because the selected passage did not establish the year.
+
+**Verdict.** Both workflows produced illustrated reports that reproduced from their saved snapshots. The last live test initially failed a benchmark assertion on both reports because it looked for a continuous quote where the reviewer had joined separate passages. The corrected offline check located every accepted segment in the corresponding abstract on those same snapshots. These observations support using the tool for supervised exploration. They leave comparison of different estimands, attribution across studies and reliability on unseen data open.
+
+### Repeat the live check
+
+Run in a development checkout with R and MASS, Chromium for Playwright, a running Podman connection, the [standard image](bootstrap-pilot.md) and an exported `ANTHROPIC_API_KEY`. Set `image_id` to the immutable image ID and adjust the connection name as needed. This command makes **paid Anthropic requests** and live PubMed searches. The tests skip without the opt-in or runner configuration. A skip provides no validation.
+
+```sh
+npm run build --prefix frontend
+export SOLVIO_CLOUD_ONLY=1 SOLVIO_PROVIDER=anthropic SOLVIO_MODEL=claude-haiku-5-5
+export SOLVIO_BASE_URL=https://api.anthropic.com/v1
+export SOLVIO_TEST_BOOTSTRAP_IMAGE="$image_id" SOLVIO_TEST_PODMAN_CONNECTION=podman-machine
+export SOLVIO_CHAT_OUTPUT="$(mktemp -d)"
+SOLVIO_LIVE_STORED=1 uv run --group website pytest -q -s benchmarks/live_stored.py
+```
+
+Each case writes its fit, returned model IDs, Markdown, HTML and replay JSON under `SOLVIO_CHAT_OUTPUT`. Use a fresh directory each time. The benchmark fails if an event or model role changes, a reference interval falls outside tolerance, an accepted quote is missing from the cited excerpt, no claim passes citation review, or replay changes the report. Repeat runs can select different records, queries and wording. Inspect the saved passages and conclusions manually before drawing scientific inferences.
+
+To repeat the passage and replay checks without live calls, keep the saved directory and run the following.
+
+```sh
+SOLVIO_REPLAY_STORED="$SOLVIO_CHAT_OUTPUT" uv run --group website pytest -q benchmarks/live_stored.py -k replay_public_report
+```

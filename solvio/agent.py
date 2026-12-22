@@ -915,7 +915,7 @@ async def screen_abstracts(turn, route, order):
     for step, focus in enumerate(order, 1):
         attempts, original = turn.retrieval[focus]
         trace = attempts[-1]
-        question = turn.question
+        question = discovery.screening_question(turn)
         finding = turn.plan.get("findingRef", {})
         if finding.get("pathwaySet") or finding.get("cohort"):
             topic, context = turn.plan["steps"][step - 1]["terms"][:2]
@@ -1800,6 +1800,18 @@ results separately with their own citations. Preserve uncertainty where comparis
                 if turn.plan["findingRef"].get("stored"):
                     system += """
 In comparisonTerms the first term represents the exposure, the second the endpoint.
+Lead with a qualitative comparison to savedObservation. Treat the two public terms
+as known roles. Distinguish the named outcome from its exact definition or coding.
+Read savedObservation.detail before describing limitations. A missing-row count
+documents exclusions, not the cause of missingness. Possible exposure curvature
+means a shape check flagged a change in slope. Do not describe reported checks
+as unassessed. Separate uncertainty about comparability from uncertainty about
+what the saved model measured.
+Use one claim per citation. Report the estimate and interval in their own sentence.
+Keep study counts, other exposures and subgroup contrasts in separate sentences.
+Distinguish a change in odds from a change in absolute risk. A wide interval
+spanning the null is inconclusive, even if the point estimate agrees.
+Separate work measuring the outcome from studies using it as a predictor.
 Treat numericalLeads as possible leads only. Verify each estimate against its source.
 Do not cite a label as evidence or infer agreement from a lack of contrary leads.
 The saved fit is aggregate only. No units, population, category order or covariate
