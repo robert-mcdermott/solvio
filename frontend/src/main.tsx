@@ -1,4 +1,5 @@
-import { inspectLibraryFile } from './fileInspection'
+import { generatedGoal } from './generatedAnalysis'
+import { LibraryTask, type FileTask } from './LibraryTask'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { TableComposer, type TableDraft } from './TableComposer'
 import { calculateForChat, chatCalculationGoal, needsValidationFile } from './chatCalculation'
@@ -296,6 +297,7 @@ function App() {
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
   const localInput = useRef<{ hash: string; file: File; direct?: boolean } | undefined>(undefined)
+  const [fileTask, setFileTask] = useState<FileTask>()
   const [tableDraft, setTableDraft] = useState<TableDraft>()
   const [calculating, setCalculating] = useState(false)
   const [planning, setPlanning] = useState<
@@ -936,6 +938,7 @@ function App() {
         ) {
           clearSelection()
           localInput.current = undefined
+          setFileTask(undefined)
           setTableDraft(undefined)
           setMode('chat')
           setDataset((old) =>
@@ -1206,6 +1209,7 @@ function App() {
   function navigate(id: string, projectId = '') {
     setReportDraft(undefined)
     localInput.current = undefined
+    setFileTask(undefined)
     setTableDraft(undefined)
     setCalculating(false)
     reviewChange(undefined)
@@ -2214,12 +2218,28 @@ function App() {
     if (blockTable) throw Error('Finish the active task or clear attached context first.')
     const serial = generation.current
     const destination = inputs.find(f => f.project)?.project ?? undefined
+    const entry = inputs[0]
+    const question = text.trim()
     if (inspect) {
-      const entry = inputs[0]
+      const ann = /\.h5ad$/i.test(entry.name) && !/\b(?:header|signature)\b/i.test(goal)
+      const wantsRunner = /\b(?:podman|anndata|matrix|layers?|observations?|cells?|variables?|annotations?|missing|dimensions?)\b/i.test(goal)
+      if (ann && /\b(?:docker|slurm|nextflow|python)\b/i.test(goal))
+        throw Error('AnnData inspection supports the local Podman runner. No other engine was used.')
+      if (ann && !ws.anndataPilot && wantsRunner)
+        throw Error('Full AnnData inspection needs the local Podman runner in a personal workspace. Ask to check the header for a browser-only check.')
+      if (ann && ws.anndataPilot && entry.versions[0].size > 32 * 1024 ** 2)
+        throw Error('Podman inspection supports AnnData up to 32 MiB. Ask for a header check for larger files.')
+      setFileTask({ entry, question, goal, anndata: ann && !!ws.anndataPilot })
+      return
+    }
+    if (/\b(?:python|docker|podman|container)\b/i.test(goal)) {
+      const analysis = generatedGoal(goal, true)
+      if (!analysis) throw Error('Name the outcome and predictors for a supported Python analysis.')
       const v = entry.versions[0]
-      const result = await inspectLibraryFile(await libraryFile(v, entry.name), v)
-      if (serial === generation.current)
-        await persistResult(result, text.trim(), '', undefined, undefined, undefined, destination)
+      const table = await readDataset(await libraryFile(v, entry.name))
+      if (serial !== generation.current) return
+      if (table.sha256 !== v.sha256) throw Error('The input fingerprint does not match the selected file version.')
+      setFileTask({ entry, question, goal, program: { table, analysis } })
       return
     }
     const pins = inputs.map(({ name, versions: [v] }) => ({
@@ -2731,6 +2751,7 @@ function App() {
     !dataset
   const browsing = inventoryQuery !== undefined
   const workingInChat =
+    !!fileTask ||
     workflowName !== undefined ||
     (planning && !!target && !!ws.searchPolicy) ||
     !!measuring ||
@@ -2744,6 +2765,7 @@ function App() {
     if (!showResults) setResultList(undefined)
   }, [showResults])
   const tableBlocked =
+    !!fileTask ||
     workflowName !== undefined ||
     !!fasta ||
     !!measuring ||
@@ -2810,7 +2832,7 @@ function App() {
     if (!workingInChat) return
     atEnd.current = false
     draftStart.current?.scrollIntoView({ block: 'start' })
-  }, [dataset, restore, choosingData, measuring, workingInChat, inventoryQuery])
+  }, [dataset, restore, choosingData, measuring, workingInChat, inventoryQuery, fileTask])
 
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '') + (mobile ? ' mobile-open' : '')}>
@@ -3565,6 +3587,12 @@ function App() {
                 </div>
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">
+                    {fileTask && <LibraryTask task={fileTask} enabled={!!ws.bootstrapPilot}
+                      back={() => { setFileTask(undefined); focus() }}
+                      save={async result => {
+                        await persistResult(result, fileTask.question, '', undefined, undefined, undefined, fileTask.entry.project ?? undefined)
+                        setFileTask(current => current === fileTask ? undefined : current)
+                      }} />}
                     {measuring && !('analysis' in measuring) && project && (
                       <ComparisonPicker
                         key={project.id}

@@ -6,6 +6,7 @@ import csv
 import json
 import os
 import random
+import re
 import socket
 import threading
 import time
@@ -1810,8 +1811,6 @@ def test_bootstrap_from_question_runs_real_browser_python(chat):
 def isolated_bootstrap(settings, monkeypatch):
     """Only use an explicitly selected image and a disposable runner and spool."""
     import asyncio
-    from pathlib import Path
-    from tempfile import TemporaryDirectory
 
     from solvio import bootstrap_pilot
     from solvio.bootstrap_contract import BootstrapJob
@@ -1828,10 +1827,22 @@ def isolated_bootstrap(settings, monkeypatch):
     )
     asyncio.run(runner.prepare())
     assert "environment" not in runner.profile
+    for endpoint in private_endpoint(
+        lambda path: service(runner, path.with_suffix(".sqlite3"), BootstrapJob)
+    ):
+        monkeypatch.setattr(bootstrap_pilot, "BOOTSTRAP_SOCKET", endpoint)
+        settings.BOOTSTRAP_PILOT = True
+        yield "Docker" if runner.docker else "Podman"
+
+
+def private_endpoint(create_app):
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
     with TemporaryDirectory(dir="/tmp") as directory, socket.socket(socket.AF_UNIX) as sock:
         endpoint = Path(directory) / "test.sock"
         sock.bind(str(endpoint))
-        app = service(runner, endpoint.with_suffix(".sqlite3"), BootstrapJob)
+        app = create_app(endpoint)
         server = uvicorn.Server(uvicorn.Config(app, log_level="warning", proxy_headers=False))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         thread.start()
@@ -1841,9 +1852,7 @@ def isolated_bootstrap(settings, monkeypatch):
                     break
                 time.sleep(0.05)
             assert server.started
-            monkeypatch.setattr(bootstrap_pilot, "BOOTSTRAP_SOCKET", endpoint)
-            settings.BOOTSTRAP_PILOT = True
-            yield "Docker" if runner.docker else "Podman"
+            yield endpoint
         finally:
             server.should_exit = True
             thread.join(10)
@@ -6538,3 +6547,106 @@ def test_library_lab_file(chat):
     box.press("Enter")
     page.get_by_text("File not found here", exact=False).first.wait_for()
     assert len(posts) == 1
+
+
+def library_question(page, filename, data, question):
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        dict(name=filename, mimeType="application/octet-stream", buffer=data)
+    )
+    page.get_by_role("button", name=re.compile("^(Use|Reference) in chat$")).click(timeout=25000)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(question)
+    box.press("Enter")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_generated(isolated_bootstrap, chat):
+    page, posts = chat
+    data = "age,cholesterol\n" + "".join(f"{i},{3 * i + i % 7}\n" for i in range(25, 75))
+    library_question(
+        page,
+        "measure.csv",
+        data.encode(),
+        f"Use {isolated_bootstrap} to regress cholesterol on age in @me/measure.csv",
+    )
+    page.get_by_role("button", name="Review generated Python").click()
+    page.get_by_role("button", name="Approve, run and save figure to chat").click()
+    page.get_by_text("Saved in chat", exact=False).first.wait_for(timeout=45000)
+    saved = posts[0]["attachment"]
+    assert saved["figure"]["kind"] == "regression"
+    assert saved["librarySource"]["number"] == 1
+    page.reload()
+    page.get_by_role(
+        "img", name="Primary coefficient and 95% confidence intervals"
+    ).first.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_large_summary(chat):
+    page, posts = chat
+    data = b"score\tcomment\n" + ((b"1\t" + b"a" * 90 + b"\n3\t" + b"b" * 90 + b"\n") * 100000)
+    library_question(page, "large.tsv", data, "Plot a histogram of score in @me/large.tsv")
+    page.get_by_role("img", name="Distribution of score").wait_for(timeout=25000)
+    saved = posts[0]["attachment"]
+    assert "Observed 200000 · Missing 0 · Mean 2" in saved["text"]
+    assert saved["inspection"]["number"] == 1
+    assert sum(r["value"] for r in saved["chart"]["rows"]) == 200000
+    assert "aaaaaa" not in str(saved)
+    assert len(download(page, "Download bin counts").splitlines()) == 9
+    svg = download(page, "Download histogram SVG")
+    assert "<svg" in svg and "Distribution of score" in svg and "var(--accent)" not in svg
+    page.reload()
+    page.get_by_role("img", name="Distribution of score").wait_for()
+
+
+@pytest.fixture
+def isolated_inventory(settings, monkeypatch):
+    import asyncio
+
+    from solvio import anndata_pilot
+    from solvio.inspect_anndata import InspectionRunner, inspection_service
+
+    image = os.getenv("SOLVIO_TEST_BOOTSTRAP_IMAGE")
+    if not image or not os.getenv("SOLVIO_TEST_PODMAN_CONNECTION"):
+        pytest.skip("Provide an immutable analysis image and Podman connection")
+    runner = InspectionRunner(os.environ["SOLVIO_TEST_PODMAN_CONNECTION"], image)
+    asyncio.run(runner.prepare())
+    for endpoint in private_endpoint(lambda _: inspection_service(runner)):
+        monkeypatch.setattr(anndata_pilot, "SOCKET", endpoint)
+        settings.ANNDATA_PILOT = True
+        yield
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_inventory(isolated_inventory, chat, tmp_path):
+    ad = pytest.importorskip("anndata")
+    import numpy as np
+
+    data = ad.AnnData(np.zeros((5, 3)))
+    data.obs["private_score"] = [np.nan, 2, 3, 4, 5]
+    path = tmp_path / "example.h5ad"
+    data.write_h5ad(path)
+    page, posts = chat
+    library_question(page, path.name, path.read_bytes(), "Inspect @me/example.h5ad in Podman")
+    assert not posts
+    page.get_by_role("button", name="Run AnnData inspection").click()
+    page.get_by_role("heading", name="AnnData inventory").wait_for(timeout=35000)
+    saved = posts[0]["attachment"]
+    assert "Observations: 5. Variables: 3." in saved["text"]
+    assert "Missing annotation cells: 1" in saved["text"]
+    assert saved["inspection"]["number"] == 1
+    assert "private_score" not in str(saved)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_json_lines(chat):
+    import gzip
+
+    page, posts = chat
+    data = gzip.compress(b'{"obs":{"value":2}}\n{"obs":{}}\n{"obs":{"value":4}}')
+    library_question(
+        page, "visits.jsonl.gz", data, "What is the mean of obs.value in @me/visits.jsonl.gz?"
+    )
+    page.get_by_role("img", name="Distribution of obs.value").wait_for()
+    assert "Observed 2 · Missing 1 · Mean 3" in posts[0]["attachment"]["text"]

@@ -201,6 +201,7 @@ class FileInspection(BaseModel):
 
 class Attachment(BaseModel):
     inspection: FileInspection | None = None
+    librarySource: FileInspection | None = None
     model_config = {"extra": "forbid"}
     run: AnalysisRecord | None = None
     figure: Figure | None = None
@@ -210,6 +211,10 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.librarySource and (
+            not self.chart or not self.figure or self.inspection or self.run
+        ):
+            raise ValueError("A library program result requires a separate figure.")
         if self.inspection and (not self.chart or self.figure or self.run):
             raise ValueError("An inspection requires a separate file summary.")
         f = self.figure

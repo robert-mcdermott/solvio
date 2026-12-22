@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from pydantic import TypeAdapter
 
 from . import bootstrap_pilot
-from .access import body, error
+from .access import FileInspection, body, error
 from .bootstrap_contract import BootstrapJob
 from .generated_contract import (
     GENERATOR,
@@ -18,6 +18,7 @@ from .generated_contract import (
     GeneratedSettings,
 )
 from .pilot_http import runner_request, runner_response
+from .research_files import runner_source
 from .visit_contract import Contract, Hex, RunKey, digest
 from .visit_pilot import permitted
 
@@ -25,6 +26,7 @@ SALT = "solvio.generated.v1"
 
 
 class Review(Contract):
+    source: FileInspection | None = None
     profile: Hex
     selection: AnalysisPlan | ExplorePlan
     sha256: Hex
@@ -59,7 +61,11 @@ async def dispatch(request, owner, review=False, key=None):
         ):
             return error("This program needs a current standard analysis image.", 409)
         code = spec.selection.program()
-        ticket = spec.model_dump()
+        if spec.source:
+            if spec.selection.table != spec.source.sha256:
+                return error("The table fingerprint changed. Reopen this file.", 409)
+            await runner_source(request, spec.source)
+        ticket = spec.model_dump(exclude_none=True)
         ticket["key"] = uuid.uuid4().hex
         ticket["selection"]["script"] = digest(code)
         return {**ticket, "code": code, "approval": signing.dumps(ticket, salt=SALT + owner)}
@@ -71,6 +77,9 @@ async def dispatch(request, owner, review=False, key=None):
         return error("Review the generated program before submitting.")
     try:
         ticket = signing.loads(data["approval"], salt=SALT + owner, max_age=600)
+        source = ticket.pop("source", None)
+        if source:
+            await runner_source(request, FileInspection.model_validate(source))
         job = BootstrapJob(**ticket, data=data["data"])
         if not isinstance(job.selection, GeneratedSettings | ExploreSettings):
             raise ValueError

@@ -11,7 +11,8 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 
 from . import anndata_history as history
-from .access import error, is_guest, limited
+from . import library_storage
+from .access import FileInspection, body, error, is_guest, limited
 from .anndata_contract import (
     MAX_BYTES,
     PLAN_BYTES,
@@ -23,6 +24,7 @@ from .anndata_contract import (
 )
 from .artifacts import authorized
 from .pilot_http import listening
+from .research_files import runner_source
 from .visit_pilot import local_access
 
 
@@ -94,8 +96,29 @@ def aggregates(coverage):
 
 
 @require_POST
-async def inspect(request, grouped=False, pk=None, revision=None):
-    data = await read_approved(request, grouped)
+async def inspect(request, grouped=False, pk=None, revision=None, library_pk=None):
+    if library_pk is not None:
+        if not await sync_to_async(available)(request):
+            return error("Local AnnData inspection is unavailable.", 404)
+        if limited(request, "anndata-pilot", 12):
+            return error("Wait a minute before inspecting another dataset.", 429)
+        try:
+            pin = FileInspection.model_validate(body(request))
+        except ValueError:
+            return error("Choose a saved AnnData version.")
+        if pin.id != str(library_pk) or not pin.name.lower().endswith(".h5ad"):
+            return error("Choose the original AnnData file.")
+        version = await runner_source(request, pin)
+        if version.size > MAX_BYTES:
+            return error("AnnData inspection supports up to 32 MiB.", 413)
+        try:
+            data = await sync_to_async(library_storage.read, thread_sensitive=False)(version)
+        except library_storage.ERRORS:
+            return error("Could not verify the file. No analysis started.", 503)
+        await runner_source(request, pin)
+        data = (data, request.user.pk)
+    else:
+        data = await read_approved(request, grouped)
     if isinstance(data, JsonResponse):
         return data
     data, owner = data
@@ -169,6 +192,8 @@ async def inspect(request, grouped=False, pk=None, revision=None):
             return error("The saved review changed. Reopen the project.", 409)
         inventory = saved.report.model_dump(by_alias=True, exclude_unset=True)
         headers["X-Solvio-Inventory"] = history.signer(owner).sign(history.fingerprint(inventory))
+    if library_pk is not None:
+        await runner_source(request, pin)
     if owner:
         headers[history.RECEIPT] = history.signer(owner).sign(history.fingerprint(report))
     return JsonResponse(report, headers=headers)

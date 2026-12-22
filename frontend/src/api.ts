@@ -498,6 +498,7 @@ export type PipelineReview =
     }
 export type RecoveredRef = { artifact: string; manifest: string; kind?: 'expression' }
 export type Attachment = {
+  librarySource?: Attachment['inspection']
   inspection?: { id: string; number: number; sha256: string; name: string }
   publishedPoint?: string // Composer only. Resolve observations from the saved turn.
   pipelineResult?: import('./nfcore').ExpressionSelection & { record: string }

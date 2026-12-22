@@ -616,3 +616,35 @@ def test_checkpoint_removed_during_run_withholds_result(
     assert response.status_code == 404
     assert "X-Solvio-Inventory" not in response and pilot.history.RECEIPT not in response
     assert b"both_visits" not in response.content
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_inspection_rechecks_pinned_input(web, report, settings, monkeypatch, tmp_path):
+    settings.LIBRARY_ROOT = tmp_path
+    settings.LIBRARY_BUCKET = ""
+    web.force_login(User.objects.create_user("reader"))
+    item = web.post("/api/files", {"file": SimpleUploadedFile("cells.h5ad", DATA)}).json()["files"][
+        0
+    ]
+    version = item["versions"][0]
+    pin = {"name": item["name"], **{k: version[k] for k in ("id", "number", "sha256")}}
+    url = "/api/files/versions/" + pin["id"] + "/anndata"
+    runner = inspector.InspectionRunner(None, "a" * 64)
+    runner.inspect = AsyncMock(return_value=report)
+    monkeypatch.setattr(
+        httpx,
+        "AsyncHTTPTransport",
+        lambda **kwargs: httpx.ASGITransport(app=inspector.inspection_service(runner)),
+    )
+
+    def inspect(**changes):
+        return web.post(url, pin | changes, content_type="application/json")
+
+    assert inspect(number=2).status_code == 404
+    assert inspect(sha256="0" * 64).status_code == 404
+    assert inspect(name="different.h5ad").status_code == 404
+    runner.inspect.assert_not_awaited()
+    assert inspect().json() == report
+    web.delete("/api/files/" + item["id"], {"previous": pin["id"]}, content_type="application/json")
+    assert inspect().status_code == 404
+    runner.inspect.assert_awaited_once_with(DATA)

@@ -19,6 +19,7 @@ import {
 const endpoint = 'analysis/generated'
 type Settings = Prepared['selection'] & { script: string }
 type Ticket = {
+  source?: import('./api').Attachment['librarySource']
   key: string
   code: string
   approval: string
@@ -51,6 +52,7 @@ function matches(selection: Settings, local: Prepared['selection']) {
 
 export function GeneratedAnalysis({
   table,
+  source,
   fields,
   goal,
   text,
@@ -58,6 +60,7 @@ export function GeneratedAnalysis({
   back,
 }: {
   table: Dataset
+  source?: import('./api').Attachment['librarySource']
   fields: Field[]
   goal: GeneratedGoal
   text: string
@@ -136,11 +139,16 @@ export function GeneratedAnalysis({
     try {
       const sha256 = await hash(data)
       const response = await api<Ticket>(endpoint + '/review', 'POST', {
+        source,
         sha256,
         selection,
         profile: runner.profile,
       })
       if (
+        response.source?.id !== source?.id ||
+        response.source?.number !== source?.number ||
+        response.source?.name !== source?.name ||
+        response.source?.sha256 !== source?.sha256 ||
         response.profile !== runner.profile ||
         response.sha256 !== sha256 ||
         !matches(response.selection, selection) ||
@@ -253,7 +261,7 @@ export function GeneratedAnalysis({
     <section className="data-analysis analysis-start" aria-label="Generated Python analysis">
       <div className="analysis-actions">
         <button className="link" disabled={!!progress} onClick={back}>
-          Back to table
+          {source ? 'Return to question' : 'Back to table'}
         </button>
         <small>
           {plan.method ? exploreTitles[plan.method] : 'Linear regression'} · {selection.included}{' '}
@@ -337,7 +345,8 @@ export function GeneratedAnalysis({
                 <>
                   <p>
                     Review sends column positions, transformations, counts and fingerprints to the
-                    local server. Measurements stay here until approval.
+                    local server. {source && 'Review also checks the file name and version. '}Measurements
+                    are sent to the runner only after approval.
                   </p>
                   <button className="primary" disabled={!!progress} onClick={preview}>
                     Review generated Python
@@ -359,8 +368,7 @@ export function GeneratedAnalysis({
                   </p>
                   {save && (
                     <p>
-                      Saving keeps the figure, labels and methods in this chat. The original table
-                      stays in this tab.{' '}
+                      Saving keeps the figure, labels and methods in this chat. {source ? 'The source stays in the library.' : 'The original table stays in this tab.'}{' '}
                       {plan.method && 'Small groups, ranges or bins can reveal individual values.'}
                     </p>
                   )}

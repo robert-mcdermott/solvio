@@ -2,7 +2,9 @@
 
 import hashlib
 import os
+import shutil
 from pathlib import Path
+from tempfile import TemporaryFile
 
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
@@ -11,6 +13,7 @@ from django.db import transaction
 
 from .models import LibraryRemoval
 
+CHUNK = 512 * 1024
 ERRORS = (OSError, BotoCoreError, ClientError)
 
 
@@ -62,22 +65,43 @@ def put(version, data):
     path = root() / name
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
-        out.write(data)
+        if isinstance(data, bytes):
+            out.write(data)
+        else:
+            shutil.copyfileobj(data, out, length=CHUNK)
 
 
-def read(version):
+def verified_copy(version):
     name = key(version)
     if settings.LIBRARY_BUCKET:
         stream = client().get_object(Bucket=settings.LIBRARY_BUCKET, Key=name)["Body"]
     else:
         stream = (root() / name).open("rb")
     try:
-        data = stream.read(version.size + 1)
+        result = TemporaryFile()
+        try:
+            fingerprint = hashlib.sha256()
+            remaining = version.size
+            while chunk := stream.read(min(remaining + 1, CHUNK)):
+                remaining -= len(chunk)
+                if remaining < 0:
+                    raise OSError("Stored file exceeds expected size.")
+                result.write(chunk)
+                fingerprint.update(chunk)
+            if remaining or fingerprint.hexdigest() != version.sha256:
+                raise OSError("Stored file failed integrity check.")
+            result.seek(0)
+            return result
+        except BaseException:
+            result.close()
+            raise
     finally:
         stream.close()
-    if len(data) != version.size or digest(data) != version.sha256:
-        raise OSError("Stored file failed integrity check.")
-    return data
+
+
+def read(version):
+    with verified_copy(version) as data:
+        return data.read()
 
 
 def remove(ticket):

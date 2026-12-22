@@ -64,3 +64,16 @@
     display: none;
   }
 }
+
+.library-histogram {
+  max-width: 42rem;
+  margin: 1rem auto;
+}
+.library-histogram svg {
+  display: block;
+  width: 100%;
+}
+.library-histogram figcaption {
+  margin: .5rem 0;
+  font-variant-numeric: tabular-nums;
+}

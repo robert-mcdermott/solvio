@@ -31,7 +31,7 @@ class Bucket:
     def put_object(self, *, Bucket, Key, Body):
         assert Bucket == "test-research" and Key.startswith("solvio/files/")
         assert "measurements" not in Key
-        self.objects[Key] = Body
+        self.objects[Key] = Body if isinstance(Body, bytes) else Body.read()
 
     def get_object(self, *, Bucket, Key):
         return {"Body": BytesIO(self.objects[Key])}
@@ -264,3 +264,26 @@ def test_configured_endpoint(settings, monkeypatch):
     assert storage.read(version) == DATA
     storage.schedule_removal(version)
     assert calls == ["PUT", "GET", "DELETE"]
+
+
+def test_large_file_is_verified_before_streaming(store, owner, client, settings):
+    settings.LIBRARY_QUOTA = 24 * 1024**2
+    data = b"large\n" + b"1234567\n" * (2 * 1024**2)
+    version = upload(client, data=data).json()["files"][0]["versions"][0]
+    assert version["size"] == len(data)
+    assert version["sha256"] == hashlib.sha256(data).hexdigest()
+    response = client.get(path(version))
+    assert response.streaming and int(response["Content-Length"]) == len(data)
+    digest = hashlib.sha256()
+    for chunk in response.streaming_content:
+        assert 0 < len(chunk) <= storage.CHUNK
+        digest.update(chunk)
+    assert digest.hexdigest() == version["sha256"]
+    key = storage.key(LibraryVersion.objects.get(pk=version["id"]))
+    if isinstance(store, dict):
+        store[key] = data[:-1] + b"x"
+    else:
+        with (store / key).open("ab") as target:
+            target.write(b"x")
+    failure = client.get(path(version))
+    assert failure.status_code == 503 and not failure.streaming

@@ -112,6 +112,7 @@ urlpatterns = [
     path("api/conversations/<uuid:pk>", views.conversation),
     path("api/files", research_files.collection),
     path("api/files/<uuid:pk>", research_files.manage),
+    path("api/files/versions/<uuid:library_pk>/anndata", anndata_pilot.inspect),
     path("api/files/versions/<uuid:pk>", research_files.download),
     path("api/projects", projects.create_project),
     path("api/projects/<uuid:pk>", projects.project_detail),

@@ -1,68 +1,16 @@
-import { fastaFile, inspectFasta } from './fasta.ts'
-import { readDataset } from './dataset.ts'
+import { scanTable, sequences, variants, summaryField, type Inventory } from './fileScan.ts'
 import type { Snapshot } from './resultSummary'
 
-type Counts = Record<string, number>
-type Inventory = [string, Counts, string]
-const text = async (file: File) =>
-  new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-
-function variants(data: string): Inventory {
-  let width = 0,
-    rows = 0,
-    pass = 0,
-    unchecked = 0
-  for (const line of data.split(/\r?\n/)) {
-    if (!line) continue
-    if (!width && line.startsWith('##')) continue
-    const fields = line.split('\t')
-    if (!width) {
-      if (
-        fields.slice(0, 8).join('\t') !== '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO' ||
-        (fields.length > 8 && fields[8] !== 'FORMAT')
-      )
-        throw Error('Expected a tab-separated VCF header beginning with #CHROM.')
-      width = fields.length
-      continue
-    }
-    if (fields.length !== width || !fields[0] || !/^[0-9]+$/.test(fields[1]) || !fields[6])
-      throw Error('Check the columns and position in VCF record ' + (rows + 1) + '.')
-    rows++
-    if (fields[6] === 'PASS') pass++
-    if (fields[6] === '.') unchecked++
-  }
-  if (!width) throw Error('No VCF header found.')
-  return [
-    'VCF record inventory',
-    {
-      'Data records': rows,
-      'Sample columns': Math.max(0, width - 9),
-      'PASS records': pass,
-      'Filter unspecified': unchecked,
-      'Other filter values': rows - pass - unchecked,
-    },
-    'Counts reflect file rows. Multiallelic records count once. Genotypes and clinical significance were not evaluated.',
-  ]
-}
-
-async function describe(file: File): Promise<Inventory> {
-  if (fastaFile(file.name) && file.size <= 5 * 1024 ** 2) {
-    const s = await inspectFasta(file)
-    return [
-      'FASTA inventory',
-      {
-        Records: s.records,
-        'Repeated identifiers': s.repeats,
-        'Total symbols': s.total,
-        'Shortest record': s.min,
-        'Median length': s.median,
-        'Longest record': s.max,
-      },
-      'Lengths include * symbols. Identifiers and sequences are omitted.',
-    ]
-  }
-  if (/\.vcf$/i.test(file.name)) return variants(await text(file))
+async function describe(file: File, goal: string): Promise<Inventory> {
+  const name = file.name.replace(/\.gz$/i, '')
+  if (/\.(fa|faa|fna|fasta)$/i.test(name)) return sequences(file)
+  if (/\.vcf$/i.test(name)) return variants(file)
+  if (/\.(csv|tsv|ndjson|jsonl)$/i.test(name) || (/\.json$/i.test(name) && summaryField(goal)))
+    return scanTable(file, goal)
   if (/\.json$/i.test(file.name)) {
+    if (file.size > 16 * 1024 ** 2) throw Error('Use JSON Lines for JSON files above 16 MiB.')
+    const text = async (file: File) =>
+      new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
     let json: unknown
     try {
       json = JSON.parse(await text(file))
@@ -88,14 +36,6 @@ async function describe(file: File): Promise<Inventory> {
         'Nested properties and values are omitted.',
       ]
     return ['JSON scalar', { Values: 1 }, 'The scalar value is omitted.']
-  }
-  if (/\.(csv|tsv)$/i.test(file.name) && file.size <= 1024 ** 2) {
-    const table = await readDataset(file)
-    return [
-      'Table dimensions',
-      { 'Data rows': table.rows.length, Columns: table.columns.length },
-      'Headers are excluded from the row count.',
-    ]
   }
   const size = { 'File size in bytes': file.size }
   if (/\.(hdf5|h5|h5ad|hdf)$/i.test(file.name)) {
@@ -143,13 +83,14 @@ async function describe(file: File): Promise<Inventory> {
 export async function inspectLibraryFile(
   file: File,
   pin: { id: string; number: number; sha256: string },
+  goal = '',
 ): Promise<Snapshot> {
-  const [title, counts, note] = await describe(file)
+  const [title, counts, note, axis] = await describe(file, goal)
   const rows = Object.entries(counts).map(([label, value]) => ({ label, value }))
   return {
     name: 'file-inventory.txt',
     inspection: { id: pin.id, number: pin.number, sha256: pin.sha256, name: file.name },
-    chart: { title, axis: 'File inventory', synthetic: false, rows },
+    chart: { title, axis: axis ?? 'File inventory', synthetic: false, rows },
     text: note + '\n' + rows.map(({ label, value }) => label + ': ' + value).join('. ') + '.',
   }
 }

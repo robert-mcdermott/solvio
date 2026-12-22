@@ -182,3 +182,46 @@ def test_explore_program_and_saved_chart_integrity():
     ]:
         with pytest.raises(ValueError):
             FIGURE.validate_python(fig | changed)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_access_revoked_after_code_review(settings, monkeypatch, tmp_path):
+    from django.contrib.auth.models import User
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    settings.LIBRARY_ROOT = tmp_path
+    settings.LIBRARY_BUCKET = ""
+    settings.BOOTSTRAP_PILOT = True
+    monkeypatch.setattr(bootstrap_pilot, "listening", lambda endpoint: True)
+
+    async def forward(endpoint, method, path, payload=None):
+        assert method == "GET" and path == "profiles"
+        return [PROFILE]
+
+    for module in [bootstrap_pilot, generated_pilot]:
+        monkeypatch.setattr(module, "runner_request", forward)
+    client = Client(HTTP_HOST="localhost")
+    client.force_login(User.objects.create_user("analyst"))
+    data = "y,x\n" + "".join(f"{y},{x}\n" for y, x in json.loads(DATA))
+    entry = client.post(
+        "/api/files", {"file": SimpleUploadedFile("table.csv", data.encode())}
+    ).json()["files"][0]
+    v = entry["versions"][0]
+    source = {"name": entry["name"], **{k: v[k] for k in ("id", "sha256", "number")}}
+    spec = {
+        "profile": PROFILE["profile"],
+        "selection": PLAN,
+        "sha256": digest(DATA),
+        "source": source,
+    }
+
+    def post(payload, path=""):
+        return client.post(BASE + path, payload, content_type="application/json")
+
+    assert post(spec, "/review").status_code == 409
+    spec["selection"] = PLAN | {"table": source["sha256"]}
+    ticket = post(spec, "/review").json()
+    client.delete(
+        "/api/files/" + entry["id"], {"previous": source["id"]}, content_type="application/json"
+    )
+    assert post({"approval": ticket["approval"], "data": DATA}).status_code == 404

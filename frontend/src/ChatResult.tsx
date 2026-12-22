@@ -1,3 +1,4 @@
+import { LibraryHistogram } from './LibraryHistogram'
 import { StudyDownloads, StudyText } from './StudyDownloads'
 import { proteinInterpretation } from './proteomics'
 import { FindingInvestigation, type FindingAction } from './FindingInvestigation'
@@ -152,6 +153,7 @@ export function ResultCard({
       <small>File inspection · {result.inspection.name} · v{result.inspection.number}</small>
       <h3>{chart.title}</h3>
       <p>{text.split('\n')[0]}</p>
+      {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
       <table><tbody>{chart.rows.map(row => <tr key={row.label}>
         <th scope="row">{row.label}</th><td>{row.value.toLocaleString()}</td>
       </tr>)}</tbody></table>
@@ -182,6 +184,7 @@ export function ResultCard({
           {figure ? 'Interactive chart' : 'Analysis snapshot'}
         </small>
         <h3>{chart.title}</h3>
+        {result.librarySource && <details><summary>Library input · {result.librarySource.name} v{result.librarySource.number}</summary>SHA-256 <code>{result.librarySource.sha256}</code></details>}
         {comparison && <StudyText snapshot={result} lead />}
         {result.pipelineResult && figure?.kind === 'volcano' && (
           <PipelineRecord

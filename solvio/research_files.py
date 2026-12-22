@@ -1,15 +1,17 @@
 """Workspace-scoped native files and content-addressed chat inputs."""
 
+import hashlib
 import re
 import uuid
 from collections import Counter
 from urllib.parse import quote
 
+from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from django.utils.text import slugify
@@ -21,7 +23,7 @@ from .audit import record
 from .db_scope import bind_workspace
 from .models import LibraryFile, LibraryVersion
 
-MAX_SIZE = 16 * 1024**2
+MAX_SIZE = 256 * 1024**2
 MAX_FILES = 200
 MAX_VERSIONS = 50
 PRIVATE = {"Cache-Control": "private, no-store"}
@@ -111,6 +113,24 @@ def check_inspection(request, lab, project, pin):
     ).exists() and not is_guest(request.user)
 
 
+@sync_to_async
+@transaction.atomic
+def runner_source(request, pin):
+    """Revalidate the exact file in the loopback runner's personal workspace."""
+    lab = authorize(request)
+    if lab:
+        raise Http404
+    return get_object_or_404(
+        LibraryVersion,
+        pk=pin.id,
+        number=pin.number,
+        sha256=pin.sha256,
+        file__in=accessible(request, lab),
+        file__name=pin.name,
+        store=storage.store_id(),
+    )
+
+
 def check_pins(request, lab, project, run):
     expected = [run.input]
     if run.settings.kind in ("mixed", "regression") and run.settings.plan.external:
@@ -189,7 +209,7 @@ def collection(request):
 
     upload = request.FILES.get("file")
     if not upload or not upload.size or upload.size > MAX_SIZE:
-        return error("Choose a nonempty file up to 16 MiB.")
+        return error("Choose a nonempty file up to 256 MiB.")
     name = upload.name
     if not valid_name(name):
         return error(
@@ -201,11 +221,14 @@ def collection(request):
         project_id = uuid.UUID(project_id) if project_id else None
     except ValueError as exc:
         raise Http404 from exc
-    data = upload.read()
+    fingerprint = hashlib.sha256()
+    for chunk in upload.chunks(storage.CHUNK):
+        fingerprint.update(chunk)
+    upload.seek(0)
     version = LibraryVersion(
         uploader=request.user.pk,
-        size=len(data),
-        sha256=storage.digest(data),
+        size=upload.size,
+        sha256=fingerprint.hexdigest(),
         suffix="." + name.rsplit(".", 1)[1].lower(),
         store=storage.store_id(),
     )
@@ -217,7 +240,7 @@ def collection(request):
                 return pending
         # Never hold the SQLite write lock or a lab lock across an S3 transfer.
         cleanup = True
-        storage.put(version, data)
+        storage.put(version, upload.file)
         with transaction.atomic():
             lab = allocate(request, project_id, name, previous, version)
             if isinstance(lab, JsonResponse):
@@ -269,19 +292,46 @@ def download(request, pk):
         lab = authorize(request)
         version = get_object_or_404(LibraryVersion, pk=pk, file__in=accessible(request, lab))
     try:
-        data = storage.read(version)
+        data = storage.verified_copy(version)
     except storage.ERRORS:
         return error("File unavailable or checksum mismatch. No other version was used.", 503)
-    with transaction.atomic():
-        lab = authorize(request)
-        file = get_object_or_404(accessible(request, lab), versions=pk)
-        log(lab, request.user, "download", file, version)
-        return HttpResponse(
-            data,
-            content_type="application/octet-stream",
-            headers={
-                **PRIVATE,
-                "Content-Disposition": content_disposition_header(True, file.name),
-                "X-Content-Type-Options": "nosniff",
-            },
-        )
+    try:
+        with transaction.atomic():
+            lab = authorize(request)
+            file = get_object_or_404(accessible(request, lab), versions=pk)
+            log(lab, request.user, "download", file, version)
+        headers = {
+            **PRIVATE,
+            "Content-Disposition": content_disposition_header(True, file.name),
+            "Content-Length": str(version.size),
+            "X-Content-Type-Options": "nosniff",
+            "Content-Type": "application/octet-stream",
+        }
+        if version.size <= storage.CHUNK:
+            with data:
+                return HttpResponse(data.read(), headers=headers)
+        # A sync FileResponse would be materialized in full under ASGI.
+        if hasattr(request, "scope"):
+            return StreamingHttpResponse(AsyncChunks(data), headers=headers)
+        return StreamingHttpResponse(Chunks(data), headers=headers)
+    except BaseException:
+        data.close()
+        raise
+
+
+class AsyncChunks:
+    def __init__(self, data):
+        self.data = data
+
+    async def __aiter__(self):
+        read = sync_to_async(self.data.read, thread_sensitive=False)
+        while chunk := await read(storage.CHUNK):
+            yield chunk
+
+    def close(self):
+        self.data.close()
+
+
+class Chunks(AsyncChunks):
+    def __iter__(self):
+        return iter(lambda: self.data.read(storage.CHUNK), b"")

@@ -1,3 +1,5 @@
+import { generatedGoal } from './generatedAnalysis'
+import { summaryField } from './fileScan'
 import { request } from './api'
 import type { FilePin } from './chatReplay'
 import { chatCalculationGoal, needsValidationFile } from './chatCalculation'
@@ -25,9 +27,10 @@ export const tableFile = (file: Entry) =>
 export async function libraryFile(
   pin: FilePin | Version,
   name = 'input.' + ('format' in pin ? pin.format : 'csv'),
+  signal?: AbortSignal,
 ) {
   try {
-    const r = await request('files/versions/' + pin.id)
+    const r = await request('files/versions/' + pin.id, 'GET', undefined, signal)
     return new File([await r.blob()], name)
   } catch (e) {
     if (e instanceof Error && 'status' in e && (e.status === 404 || e.status === 403))
@@ -37,6 +40,12 @@ export async function libraryFile(
 }
 
 export function resolveFiles(text: string, inventory: Inventory, project?: string, fresh = false) {
+  if (
+    /\b(?:do not|don['’]t|never|without|no) (?:send|share|sav(?:e|ing)|stor(?:e|ing)|upload|run)|\b(?:sensitive|confidential|local only)\b/i.test(
+      text,
+    )
+  )
+    throw Error('Library results are saved in chat. No file was opened or result saved.')
   const inputs: Entry[] = []
   const goal = text
     .replace(/(?:^|(?<=[\s(]))@[^\s@/]*\/[^\s,;?!)]*/g, (token) => {
@@ -54,11 +63,35 @@ export function resolveFiles(text: string, inventory: Inventory, project?: strin
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (inputs.length === 1 && !hasMention(goal)) {
+    const entry = inputs[0]
+    if (
+      /\b(?:python|podman|docker|container)\b/i.test(goal) &&
+      tableFile(entry) &&
+      generatedGoal(goal, true)
+    )
+      return { goal, inputs }
+    if (/\.h5ad$/i.test(entry.name) && !/\b(?:header|signature)\b/i.test(goal))
+      return { goal, inputs, inspect: true }
+    if (/\b(?:python|docker|podman|container|slurm|nextflow)\b/i.test(goal))
+      throw Error(
+        'This runner request is unsupported. For generated Python, use a CSV or TSV up to 1 MiB with a supported regression or exploration request.',
+      )
+    if (
+      tableFile(entry) &&
+      summaryField(goal) &&
+      /\b(histogram|distribution|mean|average|minimum|maximum|standard deviation|summary statistics)\b/i.test(
+        goal,
+      ) &&
+      !/\b(by|versus|vs|grouped|adjusted|across|against)\b/i.test(goal)
+    )
+      return { goal, inputs, inspect: true }
+  }
   if (
     inputs.length === 1 &&
     !hasMention(goal) &&
     (!tableFile(inputs[0]) ||
-      /\b(?:inspect|inventory|dimensions|how many (?:rows|columns))\b/i.test(goal) ||
+      /\b(?:inspect|inventory|dimensions|how many (?:rows|columns|records))\b/i.test(goal) ||
       goal === 'this table')
   )
     return { goal, inputs, inspect: true }

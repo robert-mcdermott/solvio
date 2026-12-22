@@ -1133,10 +1133,16 @@ def chat(request):
                 if not lab:
                     available = available.select_for_update()
                 project = get_object_or_404(available, pk=data.project)
-            inspection = data.attachment and data.attachment.inspection
+            inspection = data.attachment and (
+                data.attachment.inspection or data.attachment.librarySource
+            )
             if inspection and not check_inspection(request, lab, project, inspection):
                 return error("This file or access changed. Reopen the library.", 409)
-            if run_record and run_record.files and not check_pins(request, lab, project, run_record):
+            if (
+                run_record
+                and run_record.files
+                and not check_pins(request, lab, project, run_record)
+            ):
                 return error("File version or project access changed. Reopen the library.", 409)
             context = {}
             records = []

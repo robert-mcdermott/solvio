@@ -22,10 +22,12 @@ export type LibraryContext = {
 
 function capability(file: Entry) {
   if (tableFile(file)) return 'Table analysis'
-  if (/\.(fa|faa|fna|fasta)$/i.test(file.name) && file.versions[0].size <= 5 * 1024 ** 2)
-    return 'Sequence counts and lengths'
-  if (/\.json$/i.test(file.name)) return 'JSON structure'
-  if (/\.vcf$/i.test(file.name)) return 'Record, sample and filter counts'
+  const name = file.name.replace(/\.gz$/i, '')
+  if (/\.(fa|faa|fna|fasta)$/i.test(name)) return 'Sequence lengths and N50'
+  if (/\.(csv|tsv|jsonl|ndjson)$/i.test(name)) return 'Streaming summaries and histograms'
+  if (/\.json$/i.test(file.name)) return 'JSON structure and numeric fields'
+  if (/\.vcf$/i.test(name)) return 'Variant and filter counts'
+  if (/\.h5ad$/i.test(file.name)) return 'AnnData · full inventory needs local Podman'
   if (/\.(h5ad|h5|hdf5|hdf|rda|rdata|rds)$/i.test(file.name)) return 'Header check only'
   return 'File metadata only'
 }
@@ -137,6 +139,10 @@ export function useResearchFiles(
     await scope.run(goal, inputs, inspect)
   }
   function upload(file: File, previous?: Entry) {
+    if (data && file.size > data.maxSize) {
+      fail('Choose a file up to ' + size(data.maxSize) + '.')
+      return
+    }
     const form = new FormData()
     form.append('file', file)
     if (previous && previous.name !== file.name) {
@@ -255,7 +261,7 @@ export function useResearchFiles(
               {data.write
                 ? 'Upload public, non-sensitive files up to ' + size(data.maxSize) + '.'
                 : 'Read-only access.'}{' '}
-              Type @ to inspect files or analyze CSV and TSV up to 1 MiB.
+              Type @ to inspect or summarize a file. Detailed table models support 1 MiB.
             </small>
             <div>
               {data.write && picker()}

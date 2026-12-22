@@ -20,7 +20,9 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [x] **Storage adapters.** Use private filesystem storage or S3-compatible storage with opaque keys and database metadata. Retry deferred object deletions.
 - [x] **Chat references.** Complete authorized filenames with `@`, calculate supported CSV and TSV results in chat, inspect JSON, FASTA and VCF, and check HDF5 and R file headers. A fresh chat can start in the referenced project.
 - [x] **Versioned replay.** Check the pinned version and digest for saved table calculations, including after replacement. Test browser replay, denied access, cross-project isolation, checksums and cleanup.
-- [ ] **Larger research files.** Support resumable uploads, range reads, compressed and indexed formats, and bounded reads of matrices and nested records. Validate large-file behavior on a live S3-compatible deployment.
+- [x] **Large file summaries.** Store up to 256 MiB per file, verify downloads in chunks and scan CSV, TSV, JSON Lines, FASTA and VCF in a browser worker, including gzip. Summarize nested numeric fields and export histograms and counts from chat.
+- [x] **Local runner integration.** Review and run generated Python against small library tables or inspect AnnData in Podman. Record the input version with the result. Tested in Chromium with an isolated Podman runner.
+- [ ] **Larger research files.** Support resumable uploads, range reads, indexed formats and bounded reads of general HDF5 datasets. Validate large-file behavior on a live S3-compatible deployment.
 - [ ] **Execution and governance.** Extend references to approved worker and cluster tasks, recheck permissions at dispatch and execution, and define library-specific retention and hold policies.
 
 ## Chat reliability and execution
