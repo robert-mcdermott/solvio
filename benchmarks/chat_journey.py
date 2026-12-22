@@ -7076,3 +7076,67 @@ def test_library_chat_investigation(isolated_inventory, chat):
     assert "private-" not in html
     report = json.loads(download(page, "Download estimates JSON"))
     assert report["fit"] == fit
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "family,question,title,diagnostic",
+    [
+        (
+            "logistic",
+            "Is readmission associated with dose adjusting for age in @me/cohort.csv?",
+            "Logistic regression",
+            "In-sample Brier score",
+        ),
+        (
+            "cox",
+            "Investigate whether days is associated with dose adjusting for age using event indicator death in @me/cohort.csv.",
+            "Cox survival analysis",
+            "Proportional hazards check",
+        ),
+        (
+            "repeated",
+            "Investigate whether score is associated with week adjusting for age in @me/cohort.csv.",
+            "Repeated measurements",
+            "independent participants",
+        ),
+    ],
+)
+def test_library_outcome_investigation(
+    isolated_inventory, chat, family, question, title, diagnostic
+):
+    import random
+
+    page, posts = chat
+    rng = random.Random(431)
+    rows = ["participant_id,score,week,dose,age,death,days,readmission"]
+    for i in range(180):
+        subject = i // 3 if family == "repeated" else i
+        values = [
+            f"hidden-{subject}",
+            50 + 2 * (i % 3) + rng.random(),
+            i % 3,
+            rng.randrange(15),
+            21 + subject % 45 if i % 17 else "",
+            rng.randrange(2),
+            rng.randrange(1, 55),
+            rng.randrange(2),
+        ]
+        rows.append(",".join(map(str, values)))
+    library_question(page, "cohort.csv", "\n".join(rows).encode(), question)
+    page.get_by_role("button", name="Run from storage").click()
+    figure = page.get_by_role("img", name=title + " with 95% confidence intervals")
+    figure.wait_for(timeout=45000)
+    page.get_by_role("heading", name="Model diagnostics", exact=True).wait_for()
+    assert len(posts) == 1 and "hidden-" not in str(posts)
+    checks = posts[0]["attachment"]["storedFit"]["investigation"]
+    assert checks["diagnostics"]["family"] == family
+    assert len(checks["scenarios"]) == 3
+    page.reload()
+    figure.wait_for()
+    html = download(page, "Download research report")
+    assert diagnostic in html and "hidden-" not in html and "<svg" in html
+    if family == "repeated":
+        assert "independent observations" not in html
+    else:
+        assert "log scale" in html and "Ordinary least squares" not in html

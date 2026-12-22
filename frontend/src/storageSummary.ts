@@ -12,7 +12,11 @@ export type StoragePlan = {
   otherSheet?: string
   discover?: 'explore' | 'resolve' | 'association'
   method?: 'groups' | 'correlation' | 'regression' | 'investigation'
+  family?: 'logistic' | 'cox' | 'repeated'
+  event?: string
+  participant?: string
   subgroup?: string
+  simpleAssociation?: boolean
   suggestGroup?: boolean
   suggestAdjust?: boolean
   categorical?: string[]
@@ -142,6 +146,10 @@ export function verifyStorage(
     plan.field !== target.field ||
     plan.format !== target.format ||
     (plan.method ?? undefined) !== target.method ||
+    (plan.family ?? undefined) !== target.family ||
+    (plan.event ?? undefined) !== target.event ||
+    (plan.participant ?? undefined) !== target.participant ||
+    (report.result.fit?.investigation?.diagnostics?.family ?? undefined) !== target.family ||
     (plan.subgroup ?? undefined) !== target.subgroup ||
     JSON.stringify(plan.categorical ?? []) !== JSON.stringify(target.categorical ?? []) ||
     Boolean(report.result.fit?.investigation) !== (target.method === 'investigation') ||
@@ -226,19 +234,25 @@ export function storageSnapshot(
           ' unmatched in file 2.'
         : '')
     const detail =
-      method === 'regression' || method === 'investigation'
-        ? 'Ordinary least squares with an intercept of ' +
-          fmt(fit.intercept!) +
-          ' · R² ' +
-          fmt(fit.r2!) +
-          '. Slopes use original units and classical t intervals assuming independent errors of equal variance.'
-        : method === 'groups'
-          ? 'Difference of independent means with a Welch t interval. ' +
-            fit.groups
-              .map((g) => g.label + ' mean ' + fmt(g.mean) + ' (n = ' + g.count + ')')
-              .join(' · ') +
-            '.'
-          : 'Pearson r with a Fisher z interval for independent pairs. Association alone does not establish causation.'
+      target.family === 'logistic'
+        ? 'Logistic regression with Wald 95% intervals. Odds ratios are per unit increase or the coded contrast.'
+        : target.family === 'cox'
+          ? 'Cox proportional hazards regression with right censoring, Breslow ties and Wald 95% intervals. Hazard ratios are per unit increase or the coded contrast.'
+          : target.family === 'repeated'
+            ? 'Marginal linear regression with participant-clustered CR1 standard errors and t intervals using the number of participants minus one degree of freedom.'
+            : method === 'regression' || method === 'investigation'
+              ? 'Ordinary least squares with an intercept of ' +
+                fmt(fit.intercept!) +
+                ' · R² ' +
+                fmt(fit.r2!) +
+                '. Slopes use original units and classical t intervals assuming independent errors of equal variance.'
+              : method === 'groups'
+                ? 'Difference of independent means with a Welch t interval. ' +
+                  fit.groups
+                    .map((g) => g.label + ' mean ' + fmt(g.mean) + ' (n = ' + g.count + ')')
+                    .join(' · ') +
+                  '.'
+                : 'Pearson r with a Fisher z interval for independent pairs. Association alone does not establish causation.'
     const note =
       target.field +
       ' · ' +
@@ -254,7 +268,19 @@ export function storageSnapshot(
       ...base,
       joinedSource: partner?.source,
       storedFit: fit,
-      chart: { title: methodName[method], axis: 'Estimate and 95% CI', synthetic: false, rows },
+      chart: {
+        title:
+          target.family === 'logistic'
+            ? 'Logistic regression'
+            : target.family === 'cox'
+              ? 'Cox survival analysis'
+              : target.family === 'repeated'
+                ? 'Repeated measurements'
+                : methodName[method],
+        axis: 'Estimate and 95% CI',
+        synthetic: false,
+        rows,
+      },
       text: [
         note,
         ...fit.terms.map(

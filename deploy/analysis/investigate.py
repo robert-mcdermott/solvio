@@ -1,4 +1,4 @@
-"""Bounded linear association investigation. Only aggregate results leave the runner."""
+"""Bounded association investigation. Only aggregate results leave the runner."""
 
 import math
 import re
@@ -7,9 +7,9 @@ from array import array
 import numpy as np
 
 if __package__:
-    from .stored import Unsupported, estimate, missing, number, require
+    from .stored import Unsupported, estimate, identifier, missing, number, require
 else:
-    from stored import Unsupported, estimate, missing, number, require
+    from stored import Unsupported, estimate, identifier, missing, number, require
 
 
 class Linear:
@@ -45,14 +45,34 @@ class Linear:
         return estimate(label, value, self.sigma * np.linalg.norm(row), self.df)
 
 
-def matrix(records, columns, categorical):
+def event_code(value):
+    if missing(value):
+        return math.nan
+    if isinstance(value, bool):
+        return float(value)
+    text = str(value).strip().lower()
+    if text in ("yes", "true"):
+        return 1.0
+    if text in ("no", "false"):
+        return 0.0
+    require(re.fullmatch(r"[01](?:\.0+)?", text), "event_code")
+    return float(text)
+
+
+def matrix(records, columns, categorical, family):
     """Code specified binary columns once, before any complete-case selection."""
     data = array("d")
+    ids = {}
     codes = {columns.index(c): {} for c in categorical}
     for n, row in enumerate(records, 1):
         require(n <= 100000, "investigation_limit")
         for i, v in enumerate(row):
-            if i not in codes or missing(v):
+            if i == len(columns) - 1 and family == "repeated":
+                require(not missing(v), "few_clusters")
+                data.append(ids.setdefault(identifier(v), len(ids)))
+            elif (family == "cox" and i == len(columns) - 1) or (family == "logistic" and i == 0):
+                data.append(event_code(v))
+            elif i not in codes or missing(v):
                 data.append(number(v))
             else:
                 label = str(v)
@@ -73,38 +93,64 @@ def matrix(records, columns, categorical):
     return values, levels
 
 
-def subgroup_check(data, levels):
+def subgroup_check(data, levels, fit, extra, family):
     """One joint interaction model, with the subgroup main effect in both fits."""
-    g = data[:, -1]
+    g = data[:, -1 - extra]
     counts = [int(np.sum(g == i)) for i in (0, 1)]
+    if family == "repeated":
+        if any(len(np.unique(data[g == i, -1])) < 5 for i in (0, 1)):
+            return None, "sparse"
+    if family in ("cox", "logistic"):
+        for i in (0, 1):
+            outcomes = data[g == i, -1 if family == "cox" else 0]
+            if outcomes.sum() < 5 or (family == "logistic" and (1 - outcomes).sum() < 5):
+                return None, "sparse"
     if min(counts) < 5:
         return None, "sparse"
     x = data[:, 1]
     if any(np.ptp(x[g == i]) == 0 for i in (0, 1)):
         return None, "variation"
     try:
-        model = Linear(np.column_stack([data, (x - x.mean()) * g]))
+        model = fit(np.insert(data, data.shape[1] - extra, (x - x.mean()) * g, axis=1))
+        first = model.term(levels["reference"])
+        second = model.term(levels["comparison"], plus=-1)
+        difference = model.term("Interaction", -1)
     except Unsupported:
         return None, "unstable"
     return dict(
         counts=counts,
-        first=model.term(levels["reference"]),
-        second=model.term(levels["comparison"], plus=-1),
-        difference=model.term("Interaction", -1),
+        first=first,
+        second=second,
+        difference=difference,
     ), None
 
 
 def investigate(plan, columns, records, counts):
-    values, coding = matrix(records, columns, plan["categorical"])
+    if __package__:
+        from .outcomes import Cox, Logistic, Repeated
+    else:
+        from outcomes import Cox, Logistic, Repeated
+    family = plan.get("family")
+    fit = {"logistic": Logistic, "cox": Cox, "repeated": Repeated, None: Linear}[family]
+    extra = int(family in ("cox", "repeated"))
+    values, coding = matrix(records, columns, plan["categorical"], family)
+    if extra:
+        columns = columns[:-1]
+    if family == "cox":
+        require(np.all(values[~np.isnan(values[:, 0]), 0] > 0), "time")
+    base = [0, 1, -1] if extra else [0, 1]
     na = np.isnan(values)
-    pair = values[~na[:, :2].any(axis=1)]
+    pair = values[~na[:, base].any(axis=1)]
     complete = pair[~np.isnan(pair).any(axis=1)]
     n = len(complete)
-    require(n >= 12 and len(np.unique(complete[:, 0])) >= 3, "investigation_rows")
+    require(
+        n >= 12 and (family in ("logistic", "cox") or len(np.unique(complete[:, 0])) >= 3),
+        "investigation_rows",
+    )
     x = columns[1]
-    full = Linear(complete)
-    crude = Linear(complete[:, :2])
-    available = Linear(pair[:, :2]) if len(pair) != n else crude
+    full = fit(complete)
+    crude = fit(complete[:, base])
+    available = fit(pair[:, base]) if len(pair) != n else crude
     checks = dict(
         available=len(pair),
         pair=available.term(x),
@@ -117,13 +163,13 @@ def investigate(plan, columns, records, counts):
         withheld=None,
     )
     for i, name in enumerate(columns[2:], 2):
-        reduced = Linear(np.delete(complete, i, axis=1))
+        reduced = fit(np.delete(complete, i, axis=1))
         checks["omitted"].append(reduced.term(name))
 
     # Conditional sensitivity scenarios, not stochastic imputations or new observations.
     def scenario(kind, rows):
         try:
-            slope = float(Linear(rows).slopes[0])
+            slope = fit(rows).term(x)["value"]
         except Unsupported:
             slope = None
         checks["scenarios"].append(dict(kind=kind, rows=len(rows), slope=slope))
@@ -141,19 +187,37 @@ def investigate(plan, columns, records, counts):
             scenario(kind, filled)
 
     unresolved = values[na[:, 0] & ~na[:, 1:].any(axis=1)]
-    if len(unresolved):
-        predicted = full.intercept + unresolved[:, 1:] @ full.slopes
+    if family == "logistic" and len(unresolved):
+        for outcome, kind in ((0, "low_outcome"), (1, "high_outcome")):
+            unresolved[:, 0] = outcome
+            scenario(kind, np.vstack([complete, unresolved]))
+    elif family != "cox" and len(unresolved):
+        predicted = full.intercept + unresolved[:, 1 : len(columns)] @ full.slopes
         for shift, kind in ((-1, "low_outcome"), (1, "high_outcome")):
-            unresolved[:, 0] = predicted + shift * full.sigma
+            unresolved[:, 0] = predicted + shift * (
+                np.std(complete[:, 0] - complete[:, 1:-1] @ full.slopes) if extra else full.sigma
+            )
             scenario(kind, np.vstack([complete, unresolved]))
 
     # Check sensitivity to a single influential record without returning its identity.
-    h = full.leverage
-    influence = np.abs(full.resid) * np.sqrt(h) / np.maximum(1 - h, 1e-14)
-    scenario("influence", np.delete(complete, int(np.argmax(influence)), axis=0))
+    if family:
+        checks["diagnostics"] = full.diagnostics
+        if extra:
+            checks["diagnostics"]["field"] = plan.get("event") or plan["participant"]
+        influence = np.abs(full.influence)
+    else:
+        h = full.leverage
+        influence = np.abs(full.resid) * np.sqrt(h) / np.maximum(1 - h, 1e-14)
+    index = int(np.argmax(influence))
+    if family == "repeated":
+        scenario("influence", complete[complete[:, -1] != complete[index, -1]])
+    else:
+        scenario("influence", np.delete(complete, index, axis=0))
     if plan.get("subgroup"):
         group = next(c for c in coding if c["field"] == plan["subgroup"])
-        checks["interaction"], checks["withheld"] = subgroup_check(complete, group)
+        checks["interaction"], checks["withheld"] = subgroup_check(
+            complete, group, fit, extra, family
+        )
     counts["missing"] = len(values) - n
     return dict(
         **counts,

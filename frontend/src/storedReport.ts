@@ -1,4 +1,4 @@
-import { investigationSections } from './storedInvestigation'
+import { investigationSections, effectScale, limitations } from './storedInvestigation'
 import type { Fit, Source } from './storageSummary'
 
 // Build a portable report with DOM text nodes. Headers, labels and names are user data.
@@ -34,7 +34,8 @@ export function storedReport(
   add('h2', 'Results')
   const table = add('table', '')
   const headings = add('tr', '', table)
-  for (const text of ['Term', 'Estimate', 'Lower 95% CI', 'Upper 95% CI']) add('th', text, headings)
+  for (const text of ['Term', effectScale(fit), 'Lower 95% CI', 'Upper 95% CI'])
+    add('th', text, headings)
   for (const term of fit.terms) {
     const row = add('tr', '', table)
     add('th', term.label, row)
@@ -59,10 +60,7 @@ export function storedReport(
               ? 'The estimated interval lies below zero.'
               : 'The interval includes zero. The data remain compatible with no difference or association.'),
       )
-  add(
-    'p',
-    'Intervals assume independent observations and are unadjusted for multiple comparisons. Check the study design, measurement units and potential confounding before drawing conclusions. These estimates alone cannot establish causality.',
-  )
+  add('p', limitations(fit))
   if (sources.length > 1)
     add(
       'p',

@@ -1,4 +1,4 @@
-import { comparisons, investigationSections } from './storedInvestigation'
+import { comparisons, investigationSections, effectScale, limitations } from './storedInvestigation'
 import { storedReport } from './storedReport'
 import { useRef } from 'react'
 import { download, type Attachment } from './api'
@@ -19,9 +19,14 @@ export function StoredEstimates({
   const terms = comparisons(fit)
   const sections = investigationSections(fit)
   const subtitle = summary.split(' · ').slice(0, 2).join(' · ')
-  const min = Math.min(0, ...terms.map((t) => t.low))
-  const max = Math.max(0, ...terms.map((t) => t.high))
-  const x = (n: number) => 20 + (540 * (n - min)) / (max - min || 1)
+  const scale = effectScale(fit)
+  const ratio = scale !== 'Estimate'
+  const reference = ratio ? 1 : 0
+  const transform = ratio ? Math.log : (n: number) => n
+  const min = Math.min(reference, ...terms.map((t) => t.low))
+  const max = Math.max(reference, ...terms.map((t) => t.high))
+  const x = (n: number) =>
+    20 + (540 * (transform(n) - transform(min))) / (transform(max) - transform(min) || 1)
   const fmt = (n: number) => String(+n.toPrecision(5))
   function save(report = false) {
     if (!ref.current) return
@@ -61,15 +66,19 @@ export function StoredEstimates({
         <desc>{summary.split('\n')[0]}</desc>
         <text x="12" y="17" fontWeight="bold">
           {fit.investigation
-            ? 'Estimate for ' + fit.terms[0].label.slice(0, 34) + ' · 95% CI'
+            ? scale +
+              ' for ' +
+              fit.terms[0].label.slice(0, 30) +
+              ' · 95% CI' +
+              (ratio ? ' · log scale' : '')
             : title + ' · 95% CI · n = ' + fit.used}
         </text>
         <text x="12" y="36">
           {subtitle.length > 66 ? subtitle.slice(0, 63) + '…' : subtitle}
         </text>
         <line
-          x1={x(0)}
-          x2={x(0)}
+          x1={x(reference)}
+          x2={x(reference)}
           y1="47"
           y2={bottom}
           stroke="currentColor"
@@ -116,7 +125,7 @@ export function StoredEstimates({
             <thead>
               <tr>
                 <th>Field</th>
-                <th>Estimate</th>
+                <th>{scale}</th>
                 <th>95% CI</th>
               </tr>
             </thead>
@@ -142,12 +151,7 @@ export function StoredEstimates({
           ))}
         </section>
       ))}
-      {sections.length > 0 && (
-        <p>
-          These are exploratory associations. Intervals are unadjusted for multiple comparisons and
-          assume independent observations. Check the study design before drawing causal conclusions.
-        </p>
-      )}
+      {sections.length > 0 && <p>These are exploratory associations. {limitations(fit)}</p>}
       <button type="button" className="subtle" onClick={() => save(true)}>
         Download research report
       </button>{' '}

@@ -3,6 +3,7 @@ import { methodName, type StoragePlan } from './storageSummary.ts'
 type Column = {
   name: string
   missing: number
+  repeated?: boolean
   kind: 'identifier' | 'blocked_id' | 'numeric' | 'binary' | 'binary_numeric' | 'constant' | 'other'
 }
 type Table = {
@@ -45,6 +46,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   const options: Suggestion[] = []
   let candidates = 0
   let limited = false
+  let designIssue = ''
   function consider(left: Table, right?: Table, link?: Link) {
     if (request.key && link?.key !== request.key) return
     if (request.sheet && ![left, right].every((t) => !t?.sheet || t.sheet === request.sheet)) return
@@ -57,13 +59,80 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       !right ||
       (cols.some((c) => left.columns.includes(c)) && cols.some((c) => right.columns.includes(c)))
     function offer(cols: Column[]) {
-      if (!spans(cols) || cols.some((c) => !distinct(c))) return
-      candidates++
       let [y, ...x] = cols
-      const method = request.method ?? (cols.some(binary) ? 'groups' : 'correlation')
+      const clusters = fields.filter((c) => c.repeated)
+      const duration =
+        /^(?:survival|follow up|followup|time to event|time)(?: time| days| months| years)?$/i.test(
+          normalize(y.name),
+        )
+      if (clusters.length && !investigation) {
+        designIssue =
+          'Repeated participant IDs detected. Ask to investigate a continuous outcome with an exposure and adjustment fields.'
+        return
+      }
+      if (clusters.length && duration && !request.family) {
+        designIssue =
+          'Both follow-up time and repeated participants are present. Identify a continuous repeated outcome or provide one time-to-event record per participant.'
+        return
+      }
+      const simple =
+        investigation &&
+        !request.family &&
+        !request.subgroup &&
+        !suggest &&
+        request.simpleAssociation &&
+        !duration &&
+        !clusters.length &&
+        y.kind === 'numeric' &&
+        x.every((c) => c.kind === 'numeric' || c.kind === 'binary_numeric')
+      const family = investigation
+        ? (request.family ??
+          (clusters.length ? 'repeated' : duration ? 'cox' : binary(y) ? 'logistic' : undefined))
+        : undefined
+      let auxiliary: Column | undefined
+      if (family === 'cox' || family === 'repeated') {
+        const name = family === 'cox' ? request.event : request.participant
+        const choices = name
+          ? fields.filter((c) => normalize(c.name) === normalize(name))
+          : family === 'cox'
+            ? fields.filter((c) => /^event$/i.test(c.name) && binary(c))
+            : clusters
+        if (
+          choices.length !== 1 ||
+          !distinct(choices[0]) ||
+          cols.includes(choices[0]) ||
+          (family === 'cox' && (!binary(choices[0]) || !!clusters.length)) ||
+          (family === 'repeated' &&
+            ['constant', 'binary', 'binary_numeric'].includes(choices[0].kind))
+        ) {
+          designIssue =
+            family === 'cox'
+              ? 'Use a duration and a separate binary event field. Name it with “using event indicator” followed by its column name. Use one row per participant.'
+              : 'Name the participant ID with “repeated visits per” followed by its column name. Use a continuous outcome.'
+          return
+        }
+        auxiliary = choices[0]
+      }
+      if (family === 'logistic' && (!binary(y) || clusters.length)) {
+        designIssue =
+          'Logistic investigations require a binary outcome and one independent record per participant.'
+        return
+      }
+      if (family === 'repeated' && binary(y)) {
+        designIssue =
+          'These records appear clustered. Repeated binary outcomes are unsupported. Check participant IDs and the unit of analysis.'
+        return
+      }
+      const inputs = auxiliary ? [...cols, auxiliary] : cols
+      if (!spans(inputs) || inputs.some((c) => !distinct(c))) return
+      candidates++
+      const method = simple
+        ? 'regression'
+        : (request.method ?? (cols.some(binary) ? 'groups' : 'correlation'))
       if (!request.method && method === 'groups' && binary(y)) [y, x[0]] = [x[0], y]
       if (
         investigation &&
+        !simple &&
         (rows < 12 ||
           rows > 100000 ||
           x.length < 2 ||
@@ -72,7 +141,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       )
         return
       if (
-        y.kind !== 'numeric' ||
+        (family !== 'logistic' && y.kind !== 'numeric') ||
         x.some((c) =>
           investigation
             ? c.kind !== 'numeric' && !binary(c)
@@ -101,7 +170,10 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         sheet: left.sheet ?? undefined,
         otherSheet: right?.sheet ?? undefined,
       }
-      if (investigation) {
+      if (investigation && !simple) {
+        if (family) plan.family = family
+        if (family === 'cox') plan.event = auxiliary!.name
+        if (family === 'repeated') plan.participant = auxiliary!.name
         plan.categorical = x.filter(binary).map((c) => c.name)
         if (request.subgroup || request.suggestGroup) plan.subgroup = predictors.at(-1)
       }
@@ -125,11 +197,22 @@ export function suggestions(data: Discovery, request: StoragePlan) {
           ? 'These are candidate fields based on their names and types. Confirm their timing and scientific relevance. '
           : '') +
         (plan.subgroup ? 'Interaction by ' + plan.subgroup + '. ' : '') +
+        (family === 'logistic'
+          ? 'Two outcome levels suggest logistic regression. Verify that 1, yes or true means the event. '
+          : family === 'cox'
+            ? 'Cox regression uses ' +
+              y.name +
+              ' as follow-up time and ' +
+              plan.event +
+              ' as the event indicator. '
+            : family === 'repeated'
+              ? 'Cluster uncertainty by ' + plan.participant + ' for repeated measurements. '
+              : '') +
         describe(method) +
         ' ' +
         (link ? 'Both files have complete, unique ' + link.key + ' values. ' : '') +
         'Missing by field before matching or exclusions — ' +
-        cols.map((c) => c.name + ' ' + c.missing).join(', ') +
+        inputs.map((c) => c.name + ' ' + c.missing).join(', ') +
         '.'
       options.push({
         plan,
@@ -138,7 +221,13 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         rows,
         unmatched: [left.rows - rows, right ? right.rows - rows : 0],
         title:
-          methodName[method] +
+          (family === 'logistic'
+            ? 'Logistic regression'
+            : family === 'cox'
+              ? 'Cox regression'
+              : family === 'repeated'
+                ? 'Repeated measurements'
+                : methodName[method]) +
           ' · ' +
           y.name +
           (method === 'groups' ? ' by ' : method === 'correlation' ? ' with ' : ' on ') +
@@ -167,11 +256,22 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         return
       }
       // Never select adjustment variables by testing associations or ranking p-values.
+      const reserved = (c: Column) =>
+        [request.event, request.participant].some(
+          (name) => name && normalize(name) === normalize(c.name),
+        ) ||
+        (!request.event && /^event$/i.test(c.name))
       const extras = fields.filter(
-        (c) => distinct(c) && !selected.includes(c) && (binary(c) || c.kind === 'numeric'),
+        (c) =>
+          !reserved(c) &&
+          distinct(c) &&
+          !selected.includes(c) &&
+          (binary(c) || c.kind === 'numeric'),
       )
       const strata = request.suggestGroup
-        ? fields.filter((c) => distinct(c) && binary(c) && !selected.slice(0, 2).includes(c))
+        ? fields.filter(
+            (c) => !reserved(c) && distinct(c) && binary(c) && !selected.slice(0, 2).includes(c),
+          )
         : [request.subgroup ? selected.at(-1) : undefined]
       for (const group of strata) {
         const set = selected.filter((c) => c !== group)
@@ -194,6 +294,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   const blocked = tables.some((t) => t.columns.some((c) => c.kind === 'blocked_id'))
   const skipped = tables.some((t) => t.skipped)
   const automatic =
+    !designIssue &&
     !broad &&
     !suggest &&
     candidates === 1 &&
@@ -213,9 +314,10 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       ? blocked
         ? 'A candidate ID has missing or repeated values. Check the unit of observation before matching.'
         : 'No shared unique ID with overlapping values was found. Name a common key explicitly or check the source files.'
-      : investigation
-        ? 'Name a numeric outcome, an exposure and at least one adjustment field. Use 12 to 100,000 rows, distinct fields and two levels for a subgroup. Check the available columns below.'
-        : 'Check the field names and types below. Use at least four rows and select distinct measurements from each file. Binary outcomes and repeated observations need a different analysis.'
+      : designIssue ||
+        (investigation
+          ? 'Name an outcome, an exposure and at least one adjustment field. Use 12 to 100,000 rows, distinct fields and two levels for a subgroup. Check the available columns below.'
+          : 'Check the field names and types below. Use at least four rows and select distinct measurements from each file. Binary outcomes and repeated observations need a different analysis.')
   return { options, automatic, guidance, limited }
 }
 

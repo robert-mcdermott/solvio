@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 
 from . import anndata_pilot, library_storage
 from .access import FileInspection, body, error, limited
-from .library_contract import ERRORS, Input, Method, Name, Plan, Report
+from .library_contract import ERRORS, Family, Input, Method, Name, Plan, Report
 from .research_files import AsyncChunks, runner_source
 from .visit_contract import Contract
 
@@ -23,6 +23,9 @@ class Selection(Contract):
     other: FileInspection | None = None
     sheet: Name | None = None
     method: Method | None = None
+    family: Family | None = None
+    event: Name | None = None
+    participant: Name | None = None
     subgroup: Name | None = None
     categorical: list[Name] | None = None
     predictors: list[Name] | None = None
@@ -88,6 +91,9 @@ async def summary(request, pk):
             **inputs[0].model_dump(),
             field=selection.field,
             method=selection.method,
+            family=selection.family,
+            event=selection.event,
+            participant=selection.participant,
             subgroup=selection.subgroup,
             categorical=selection.categorical or [],
             predictors=selection.predictors or [],

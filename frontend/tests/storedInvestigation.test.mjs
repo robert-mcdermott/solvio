@@ -89,3 +89,90 @@ test('sensitivity point estimates never appear as confidence intervals and non-r
   assert.match(text, /Interaction withheld/)
   assert.equal(comparisons(fit).length, 4)
 })
+
+function oneTable(question, columns) {
+  const plan = modelPlan(['outcomes.csv'], question)
+  assert.ok(plan)
+  const table = { ...first, columns: [...columns, col('age'), col('treatment', 'binary')] }
+  return suggestions({ tables: [table], links: [] }, plan)
+}
+
+test('infer logistic, survival and participant-clustered designs without model names', () => {
+  const binary = oneTable(
+    'Is relapse associated with treatment adjusting for age in this table? Check model diagnostics.',
+    [col('relapse', 'binary')],
+  )
+  assert.equal(binary.automatic.plan.family, 'logistic')
+  assert.deepEqual(binary.automatic.plan.categorical, ['treatment'])
+  const survival = oneTable(
+    'Investigate whether follow up days is associated with treatment adjusting for age in this table.',
+    [col('follow_up_days'), col('event', 'binary_numeric')],
+  )
+  assert.equal(survival.automatic.plan.family, 'cox')
+  assert.equal(survival.automatic.plan.event, 'event')
+  const repeated = oneTable(
+    'How does score change over week adjusting for age with repeated measurements per patient_id in this table?',
+    [col('week'), col('score'), col('patient_id', 'identifier')],
+  )
+  assert.equal(repeated.automatic.plan.family, 'repeated')
+  assert.equal(repeated.automatic.plan.participant, 'patient_id')
+})
+
+test('incompatible outcomes or ambiguous clustering cannot silently produce independent estimates', () => {
+  const clustered = { ...col('patient_id', 'identifier'), repeated: true }
+  const q = 'Investigate whether score is associated with treatment adjusting for age in this table'
+  for (const columns of [
+    [clustered, col('score', 'binary')],
+    [clustered, { ...clustered, name: 'participant_id' }, col('score')],
+  ]) {
+    assert.equal(oneTable(q, columns).options.length, 0)
+  }
+  const noEvent = oneTable(
+    'Investigate whether survival time is associated with treatment adjusting for age in this table.',
+    [col('survival_time')],
+  )
+  assert.match(noEvent.guidance, /binary event/)
+  assert.equal(noEvent.automatic, undefined)
+  assert.equal(
+    oneTable('Fit logistic regression of score on treatment adjusting for age in this table', [
+      col('score'),
+    ]).options.length,
+    0,
+  )
+  assert.throws(
+    () =>
+      modelPlan(
+        ['outcomes.csv'],
+        'Investigate survival by arm with repeated measurements per patient_id in this table',
+      ),
+    /unsupported/,
+  )
+})
+
+test('hazard ratio interpretation checks the null of one and flags a time trend', () => {
+  const term = { label: 'dose', low: 0.4, value: 0.7, high: 1.1 }
+  const fit = {
+    terms: [term, { ...term, label: 'age' }],
+    used: 80,
+    missing: 0,
+    investigation: {
+      pair: term,
+      common: term,
+      omitted: [term],
+      available: 80,
+      coding: [],
+      missing: [0, 0, 0, 0],
+      scenarios: [],
+      diagnostics: { family: 'cox', events: 37, ph: 0.0002, field: 'status' },
+      interaction: { first: term, second: term, difference: term, counts: [40, 40] },
+    },
+  }
+  fit.investigation.coding = [{ field: 'arm', comparison: 'B', reference: 'A' }]
+  const result = investigationSections(fit)
+    .flatMap((s) => s.lines)
+    .join(' ')
+  assert.match(result, /includes one/)
+  assert.match(result, /may vary over time/)
+  assert.match(result, /Ratio of hazard ratios/)
+  assert.doesNotMatch(result, /includes zero|Cook’s/)
+})

@@ -115,6 +115,9 @@ export function LibraryTask({
             sheet: plan.sheet,
             otherSheet: plan.otherSheet,
             method: plan.method,
+            family: plan.family,
+            event: plan.event,
+            participant: plan.participant,
             subgroup: plan.subgroup,
             categorical: plan.categorical,
             key: plan.key,
@@ -232,8 +235,17 @@ export function LibraryTask({
                 {task.storage.subgroup
                   ? 'Test for differences by ' + task.storage.subgroup + '. '
                   : ''}
-                Compare the same rows before and after adjustment, check missing data and assess
-                individual influences.
+                {task.storage.family === 'cox'
+                  ? 'Use follow-up duration and ' +
+                    (task.storage.event ?? 'a verified event indicator') +
+                    ' for survival analysis. '
+                  : task.storage.family === 'repeated'
+                    ? 'Account for repeated observations by ' +
+                      (task.storage.participant ?? 'participant ID') +
+                      '. '
+                    : 'Check outcome coding and participant IDs before choosing the model. '}
+                Check the model and missing data. For a multi-step investigation, compare
+                adjustments and investigate influential observations.
               </>
             ) : task.storage.discover === 'explore' ? (
               <>
@@ -294,7 +306,7 @@ export function LibraryTask({
                         : c.kind === 'binary_numeric'
                           ? 'two numeric levels'
                           : c.kind}{' '}
-                      · {c.missing} missing
+                      {c.repeated ? ' · repeated' : ''} · {c.missing} missing
                     </div>
                   ))}
                 </details>

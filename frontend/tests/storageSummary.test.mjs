@@ -95,7 +95,10 @@ test('worksheets and storage models are selected from the research question', ()
     modelPlan(books, 'Regress score on age in this table and this table').discover,
     'resolve',
   )
-  assert.equal(modelPlan(file, 'Fit logistic regression of score on age in this table'), undefined)
+  assert.equal(
+    modelPlan(file, 'Fit logistic regression of score on age in this table').family,
+    'logistic',
+  )
   assert.equal(
     modelPlan(file, 'Run a weighted regression of score on age in this table'),
     undefined,

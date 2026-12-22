@@ -13,12 +13,18 @@ from .visit_contract import Contract, Hex, Value
 MAX_SIZE = 256 << 20
 Name = Annotated[str, Field(pattern=r"^[\w .()+%:/-]{1,100}$")]
 Count = Annotated[int, Field(ge=0, le=64_000_000)]
+Family = Literal["logistic", "cox", "repeated"]
 Method = Literal["groups", "correlation", "regression", "investigation"]
 Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 
 ERRORS = {
+    "event_code": "Use 1 for an event and 0 otherwise. Yes/no and true/false are also supported. Check the event definition.",
+    "time": "Use positive follow-up durations and a separate event indicator.",
+    "few_events": "Too few events or non-events to fit this model reliably. Check event coding and the adjustment set.",
+    "few_clusters": "Use nonempty participant IDs, at least 12 complete participants and at least five with repeated observations.",
+    "unstable_model": "The model is unstable. Check for separation, sparse outcomes or redundant predictors. No estimate was saved.",
     "investigation_limit": "Limit the investigation to 100,000 matched rows.",
-    "investigation_rows": "Use at least 12 complete records and a numeric outcome with three or more observed values.",
+    "investigation_rows": "Use at least 12 complete records and at least three distinct values for continuous outcomes.",
     "formula": "The selected worksheet has formulas or errors. Upload a values-only export.",
     "workbook": "Use a plain XLSX workbook with visible sheets and no macros, links or embedded objects.",
     "sheet": "Name a visible worksheet. Inspect the workbook to list available sheets.",
@@ -60,6 +66,9 @@ class Plan(Input):
     field: Name | None
     method: Method | None = None
     categorical: list[Name] = Field(default_factory=list, max_length=5)
+    family: Family | None = None
+    event: Name | None = None
+    participant: Name | None = None
     subgroup: Name | None = None
     predictors: list[Name] = Field(default_factory=list, max_length=5)
     key: Name | None = None
@@ -71,6 +80,13 @@ class Plan(Input):
 
     @model_validator(mode="after")
     def compatible(self):
+        if (
+            bool(self.event) != (self.family == "cox")
+            or bool(self.participant) != (self.family == "repeated")
+            or self.family
+            and self.method != "investigation"
+        ):
+            raise ValueError
         if self.method == "investigation":
             if (
                 len(self.predictors) < 2
@@ -106,6 +122,8 @@ class Plan(Input):
             ):
                 raise ValueError
             names = [self.field, *self.predictors]
+            if self.event or self.participant:
+                names.append(self.event or self.participant)
             if self.key in names or len(set(names)) != len(names):
                 raise ValueError
         elif self.predictors or self.other:
@@ -124,6 +142,8 @@ def script_hash():
         + (BUNDLE / "stored.py").read_bytes()
         + b"\0"
         + (BUNDLE / "investigate.py").read_bytes()
+        + b"\0"
+        + (BUNDLE / "outcomes.py").read_bytes()
     ).hexdigest()
 
 
@@ -196,11 +216,33 @@ class Interaction(Contract):
     difference: Term
 
 
+class BinaryDiagnostics(Contract):
+    family: Literal["logistic"]
+    events: Count
+    brier: float = Field(ge=0, le=1)
+
+
+class SurvivalDiagnostics(Contract):
+    family: Literal["cox"]
+    events: Count
+    field: Name
+    ph: Annotated[float, Field(ge=0, le=1)] | None
+
+
+class RepeatedDiagnostics(Contract):
+    family: Literal["repeated"]
+    participants: int = Field(ge=12)
+    field: Name
+    singletons: Count
+    largest: int = Field(ge=2)
+
+
 class Investigation(Contract):
+    diagnostics: BinaryDiagnostics | SurvivalDiagnostics | RepeatedDiagnostics | None = None
     available: int = Field(ge=12, le=100000)
     pair: Term
     common: Term
-    missing: list[Count] = Field(min_length=3, max_length=6)
+    missing: list[Count] = Field(min_length=3, max_length=7)
     coding: list[Coding] = Field(max_length=5)
     omitted: list[Term] = Field(min_length=1, max_length=4)
     scenarios: list[Scenario] = Field(min_length=1, max_length=5)
@@ -209,14 +251,44 @@ class Investigation(Contract):
 
     def verify(self, plan, used, missing):
         total = used + missing
+        d = self.diagnostics
+        if (d.family if d else None) != plan.family:
+            raise ValueError
+        ratio = plan.family in ("logistic", "cox")
+        if ratio:
+            minimum = max(5, len(plan.predictors) + 1)
+            if not minimum <= d.events <= used or (
+                plan.family == "logistic" and used - d.events < minimum
+            ):
+                raise ValueError
+            terms = [self.pair, self.common, *self.omitted]
+            if self.interaction:
+                terms.extend(
+                    [self.interaction.first, self.interaction.second, self.interaction.difference]
+                )
+            if any(t.low <= 0 for t in terms) or any(
+                s.slope is not None and s.slope <= 0 for s in self.scenarios
+            ):
+                raise ValueError
+        extra = bool(plan.event or plan.participant)
+        if extra and d.field != (plan.event or plan.participant):
+            raise ValueError
+        if plan.participant and (
+            self.missing[-1]
+            or d.singletons > d.participants - 5
+            or d.largest + 2 * (d.participants - d.singletons - 1) + d.singletons > used
+            or d.singletons + d.largest * (d.participants - d.singletons) < used
+        ):
+            raise ValueError
+        base = self.missing[:2] + (self.missing[-1:] if extra else [])
         if (
             not 12 <= used <= self.available <= total <= 100000
             or self.pair.label != plan.predictors[0]
             or self.common.label != self.pair.label
-            or len(self.missing) != len(plan.predictors) + 1
+            or len(self.missing) != len(plan.predictors) + 1 + extra
             or max(self.missing) > missing
-            or not max(self.missing[:2]) <= total - self.available <= sum(self.missing[:2])
-            or self.available - used > sum(self.missing[2:])
+            or not max(base) <= total - self.available <= sum(base)
+            or self.available - used > sum(self.missing[2 : 1 + len(plan.predictors)])
             or [term.label for term in self.omitted] != plan.predictors[1:]
             or [c.field for c in self.coding] != plan.categorical
             or any(c.reference >= c.comparison for c in self.coding)
@@ -234,14 +306,24 @@ class Investigation(Contract):
                 or group.second.label != coding.comparison
                 or group.difference.label != "Interaction"
                 or not math.isclose(
-                    group.second.value - group.first.value,
+                    group.second.value / group.first.value
+                    if ratio
+                    else group.second.value - group.first.value,
                     group.difference.value,
-                    abs_tol=1e-12 * max(1, abs(group.first.value), abs(group.second.value)),
+                    abs_tol=0
+                    if ratio
+                    else 1e-12 * max(1, abs(group.first.value), abs(group.second.value)),
                 )
             ):
                 raise ValueError
         scenarios = {s.kind: s.rows for s in self.scenarios}
-        if len(scenarios) != len(self.scenarios) or scenarios.get("influence") != used - 1:
+        removed = used - scenarios.get("influence", used)
+        if (
+            len(scenarios) != len(self.scenarios)
+            or not 1 <= removed <= (d.largest if plan.participant else 1)
+            or plan.event
+            and "low_outcome" in scenarios
+        ):
             raise ValueError
         for kind, limit in (
             ("outcome", total - self.available),
@@ -281,8 +363,10 @@ class Fit(Contract):
             self.investigation.verify(plan, self.used, self.missing)
         if plan.method in ("regression", "investigation"):
             if (
-                self.r2 is None
-                or self.intercept is None
+                (self.r2 is None) != (plan.family in ("logistic", "cox"))
+                or (self.intercept is None) != (plan.family == "cox")
+                or plan.family in ("logistic", "cox")
+                and any(t.low <= 0 for t in self.terms)
                 or self.groups
                 or self.used <= len(self.terms) + 1
                 or [t.label for t in self.terms] != plan.predictors
@@ -304,6 +388,7 @@ class Fit(Contract):
 
 
 class ProfileColumn(Contract):
+    repeated: bool = False
     name: Name
     missing: Count
     kind: Literal[
@@ -402,10 +487,13 @@ class Result(Contract):
         ):
             raise ValueError
         if plan.method:
+            names = [plan.field, *plan.predictors]
+            if plan.event or plan.participant:
+                names.append(plan.event or plan.participant)
             if (
                 not self.fit
                 or self.stats
-                or [c.name for c in self.fields] != [plan.field, *plan.predictors]
+                or [c.name for c in self.fields] != names
                 or any(c.shape != [self.fit.used + self.fit.missing] for c in self.fields)
             ):
                 raise ValueError

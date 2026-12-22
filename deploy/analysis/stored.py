@@ -323,6 +323,13 @@ def profile(names, read, budget, paired, explicit):
     budget["columns"] -= len(names)
     require(budget["columns"] >= 0, "limit")
     keys = {name: set() for name in names if id_name(name) or name == explicit}
+    # Detect clustered rows without disclosing participant labels or retaining unbounded ID sets.
+    subjects = {
+        name: set()
+        for name in names
+        if not paired
+        and re.fullmatch(r"(?:person|subject|patient|participant)[ ._-]?id", name, re.I)
+    }
     columns = [dict(name=check_name(name), missing=0) for name in names]
     numeric = [True] * len(names)
     levels = [set() for _ in names]
@@ -346,6 +353,15 @@ def profile(names, read, budget, paired, explicit):
             if missing(v):
                 columns[i]["missing"] += 1
                 continue
+            if name in subjects and rows <= 100000 and not columns[i].get("repeated"):
+                value = str(v)
+                if len(value) <= 120:
+                    if value in subjects[name]:
+                        columns[i]["repeated"] = True
+                        subjects[name].clear()
+                    elif budget["ids"] > 0:
+                        budget["ids"] -= 1
+                        subjects[name].add(value)
             if name in keys:
                 continue
             if numeric[i]:
@@ -421,6 +437,8 @@ def analyze(plan, files):
     field = plan["field"]
     method = plan.get("method")
     columns = [field, *plan.get("predictors", [])] if field else []
+    if plan.get("event") or plan.get("participant"):
+        columns.append(plan.get("event") or plan["participant"])
     specs = [plan, plan["other"]] if plan.get("other") else [plan]
     with ExitStack() as stack:
         tables = [

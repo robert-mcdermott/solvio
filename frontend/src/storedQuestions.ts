@@ -29,7 +29,7 @@ export function modelPlan(names: string[], goal: string): StoragePlan | undefine
   if (!format || names.length > 2 || !names.every(formatOf)) return
   const pair = names.length === 2
   if (
-    /\b(?:docker|python|nextflow|slurm|browser|local only|instead|not|except|weighted|paired|logistic|spearman|subset|where|filter|among|exclude|without (?!downloading))\b/i.test(
+    /\b(?:docker|python|nextflow|slurm|browser|local only|instead|not|except|weighted|paired|spearman|subset|where|filter|among|exclude|without (?!downloading))\b/i.test(
       goal,
     )
   )
@@ -83,6 +83,7 @@ export function modelPlan(names: string[], goal: string): StoragePlan | undefine
     return { format, field: null, discover: 'explore', key, sheet }
   const investigation = tabular && investigationQuestion(q, format, key, sheet)
   if (investigation) return investigation
+  if (/\b(?:logistic|cox|survival|repeated measures?|longitudinal)\b/i.test(q)) return
   let method: StoragePlan['method']
   let association = false
   let matches = q.match(
