@@ -6650,3 +6650,87 @@ def test_library_json_lines(chat):
     )
     page.get_by_role("img", name="Distribution of obs.value").wait_for()
     assert "Observed 2 · Missing 1 · Mean 3" in posts[0]["attachment"]["text"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("kind", ["hdf5", "parquet", "csv"])
+def test_stored_summary_without_browser_download(isolated_inventory, chat, tmp_path, kind):
+    import math
+
+    page, posts = chat
+    gets = []
+
+    def watch(request):
+        if request.method == "GET" and "/api/files/versions/" in request.url:
+            gets.append(request.url)
+
+    page.on("request", watch)
+    if kind == "hdf5":
+        h5py = pytest.importorskip("h5py")
+        import numpy as np
+
+        path = tmp_path / "assays.h5"
+        field = "/measurements/signal"
+        with h5py.File(path, "w") as file:
+            file.create_dataset(field, data=np.arange(5_000_000, dtype="f8").reshape(10000, 500))
+        expected = 5_000_000
+        question = "Plot a histogram of /measurements/signal in @me/assays.h5"
+    elif kind == "parquet":
+        pa = pytest.importorskip("pyarrow")
+        import pyarrow.parquet as pq
+
+        path = tmp_path / "values.parquet"
+        field = "score"
+        expected = 120000
+        pq.write_table(
+            pa.table(
+                {field: list(range(expected)) + [None], "unused": ["private"] * (expected + 1)}
+            ),
+            path,
+            row_group_size=4096,
+        )
+        question = "What is the mean of score in @me/values.parquet?"
+    else:
+        path = tmp_path / "values.csv"
+        field = "score"
+        expected = 200000
+        path.write_text("score,unused\n" + "".join(f"{i},private\n" for i in range(expected)))
+        question = "Summarize score in @me/values.csv"
+    library_question(page, path.name, path.read_bytes(), question)
+    button = page.get_by_role("button", name="Run from storage")
+    button.wait_for()
+    assert not gets and not posts
+    button.click()
+    page.get_by_role("img", name="Distribution of " + field).wait_for(timeout=110000)
+    assert len(posts) == 1 and not gets
+    saved = posts[0]["attachment"]
+    assert saved["inspection"]["name"] == path.name and "private" not in str(saved)
+    assert f"Mean {(expected - 1) / 2}" in saved["text"]
+    assert f"Missing {int(kind == 'parquet')}" in saved["text"]
+    assert f"Sample SD {math.sqrt(expected * (expected + 1) / 12):.8g}" in saved["text"]
+    assert [r["value"] for r in saved["chart"]["rows"]] == [expected // 8] * 8
+    page.reload()
+    page.get_by_role("img", name="Distribution of " + field).wait_for()
+    assert not gets
+
+
+@pytest.mark.django_db(transaction=True)
+def test_storage_inventory_and_field_error(isolated_inventory, chat, tmp_path):
+    h5py = pytest.importorskip("h5py")
+    page, posts = chat
+    path = tmp_path / "panel.h5"
+    with h5py.File(path, "w") as f:
+        f.create_dataset("data/value", data=[[1, 2], [3, 4]])
+        f.create_dataset("meta", data=[b"private"])
+    library_question(page, path.name, path.read_bytes(), "What datasets are in @me/panel.h5?")
+    page.get_by_role("button", name="Run from storage").click()
+    page.get_by_text("/data/value", exact=True).wait_for(timeout=30000)
+    assert "private" not in str(posts)
+    page.get_by_text("2 × 2", exact=True).first.wait_for()
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Summarize /data/unknown in @me/panel.h5")
+    box.press("Enter")
+    page.get_by_role("button", name="Run from storage").click()
+    page.get_by_text("Choose an exact column", exact=False).first.wait_for(timeout=30000)
+    assert len(posts) == 1

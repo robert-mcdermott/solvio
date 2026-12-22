@@ -6,7 +6,7 @@
 
 1. In a personal workspace, save to **Personal files** or choose a private project. In a lab, check the shared project name before uploading. Everyone authorized to read that project can download its files, including prior versions.
 2. Choose **Use in chat** or **Reference in chat**, or type `@` and select a file. Use the suggested spelling. Names with spaces use `%20`. Projects with conflicting names have a unique suffix. A new chat starts in the referenced project. An existing chat can use its own project's files and, in a personal workspace, your personal files.
-3. Send the question. Try “Plot CRP by arm in @project2/markers.csv”, “Inspect @me/matrix.h5”, or “How many records are in @me/panel.vcf?” The answer appears in the conversation. The public file itself goes to the storage service at upload. For browser calculations Solvio delivers the file to the browser. The AnnData runner reads a verified copy directly from storage. The initial inspection or calculation makes no model call. The workspace still needs an enabled chat model route to save results.
+3. Send the question. Try “Plot CRP by arm in @project2/markers.csv”, “Inspect @me/matrix.h5”, or “How many records are in @me/panel.vcf?” The answer appears in the conversation. The public file itself goes to the storage service at upload. For browser calculations Solvio delivers the file to the browser. For storage analyses, the server sends a verified copy to the runner. Only the result comes back to the browser. The initial inspection or calculation makes no model call. The workspace still needs an enabled chat model route to save results.
 
 An unmatched file reference stops the request. A reference is a library lookup, never a disk path, public URL or bucket key. Type `@` again after renaming a project or file. Use the active workspace to switch between labs and personal files.
 
@@ -21,7 +21,9 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 | JSON Lines (.jsonl, .ndjson) | Count records and distinct top-level keys. Summarize a numeric field, including a nested field specified by its dotted path. |
 | FASTA, FA, FNA, FAA | Count records, repeated identifiers and lengths, including N50 and L50. Unaligned sequences with up to 500,000 records and 16 Mi characters of identifiers. |
 | VCF | Count records, sample columns, filter categories, multiallelic records, single-base substitutions and length-changing alleles. The last two counts cover biallelic A/C/G/T records across all filter values. Each multiallelic row counts once. Genotypes and clinical significance are outside this inventory. |
-| HDF5, H5, HDF, H5AD | Check the HDF5 signature and superblock version byte in the browser. AnnData (.h5ad) has an optional container inspection described below. |
+| Parquet | Inspect column names and shapes or summarize a top-level numeric column from storage. |
+| HDF5, H5, HDF | Inspect datasets and shapes or summarize a numeric vector or matrix from storage. Ask for a header check to read the signature and superblock version byte in the browser. |
+| H5AD | Check the HDF5 header in the browser or use the separate AnnData inventory below. |
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
 
@@ -29,7 +31,27 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 
 Ask “Plot a histogram of score in @me/visits.tsv” or “What is the mean of obs.value in @me/visits.jsonl.gz?” Use the column name for a table or the case-sensitive dotted path for JSON. The browser scans all records, reports the number observed and missing, mean, sample standard deviation and range, then draws a histogram. Inspect a bin by pointing at it or using the keyboard. Download the bin counts as CSV or the plot as SVG. The last interval includes its upper bound. A constant field has one bin.
 
-A browser worker reads CSV, TSV, JSON Lines, FASTA and VCF in chunks, including gzip files with a trailing `.gz`. It reads the entire file for each pass. Allow for the full download before scanning. Expanded input is limited to 512 MiB, with up to 1,048,576 characters per line or delimited record and 4,096 columns or distinct top-level keys. Use UTF-8. Numeric summaries count absent keys, null, blank fields, NA, N/A, NaN and a single dot as missing. Other nonnumeric entries stop the calculation. These summaries cover one field across the whole file. Use the small-table models for supported group comparisons or adjustments.
+For files analyzed in the browser, a worker reads CSV, TSV, JSON Lines, FASTA and VCF in chunks, including gzip files with a trailing `.gz`. It reads the entire file for each pass. Allow for the full download before scanning. Expanded input is limited to 512 MiB, with up to 1,048,576 characters per line or delimited record and 4,096 columns or distinct top-level keys. Use UTF-8. Numeric summaries count absent keys, null, blank fields, NA, N/A, NaN and a single dot as missing. Other nonnumeric entries stop the calculation. These summaries cover one field across the whole file. Use the small-table models for supported group comparisons or adjustments.
+
+### Run from storage
+
+Sign in to a personal workspace. [Build the current standard Podman image](system.md#build-with-rootless-podman) and [start the file inspection runner](anndata.md#enable-data-chat). This uses the same private service and `SOLVIO_ANNDATA_PILOT` flag as AnnData. If upgrading, rebuild the image, restart the runner and web service, and rebuild the frontend.
+
+| Ask in chat | Result after choosing **Run from storage** |
+| --- | --- |
+| What datasets are in @me/assays.h5? | A table of paths, dimensions and types. |
+| Plot a histogram of /measurements/signal in @me/assays.h5 | Counts, missingness, zeros, mean, sample SD, range and an interactive distribution of all entries. |
+| What is the mean of score in @me/visits.parquet? | The same statistics and plot for one numeric column. |
+| Summarize score in @me/visits.csv from storage | Use the runner even for a small file. CSV and TSV also support gzip. |
+
+Use the exact case of a field or dataset path. For CSV and TSV larger than 1 MiB, Solvio proposes the runner automatically for supported summaries when available. Otherwise the existing browser worker can download and scan these tables. Asking explicitly to run from storage stops if the service is unavailable. The generated Python and AnnData paths below have separate limits.
+
+The web service verifies the complete object against its recorded length and SHA-256 in private temporary storage. It checks access again, then streams the verified bytes through a private Unix socket into an offline, unprivileged Podman container. The container uses an anonymous seekable copy in memory and reads numeric data in blocks. It receives no storage credentials, bucket keys or host mounts. The browser receives aggregate results, field names and provenance. Solvio checks the file and reader fingerprints, selection, dimensions, count totals and histogram consistency before saving. This still reads the entire storage object even when selecting one field.
+
+- **Scope.** Up to 256 MiB per file, 64 million entries per selected field, 512 MiB container memory and 90 seconds of container time. Wide records, highly compressed datasets and complex shapes can exhaust these limits earlier. Inventory accepts up to 64 fields or datasets. For larger inventories, request a single known field directly. Field names or paths must be at most 100 characters and use simple punctuation.
+- **HDF5.** Real numeric vectors and two-dimensional matrices with chunks up to 16 MiB. External, virtual and symbolic links are unsupported. NaNs count as missing. Numeric fill values and zeros count as observations. A matrix summary pools stored entries. It does not establish independent samples or reconstruct a sparse matrix from its nonzero values.
+- **Parquet.** Top-level integer and floating-point columns. Nulls and NaNs count as missing. Nested structures and decimal columns require conversion.
+- **Delimited tables.** UTF-8, one header with unique names, up to 4,096 columns and 512 MiB expanded. Blanks, NA, N/A, null, NaN and a single dot count as missing. A malformed row or nonnumeric measurement stops the run. Numeric magnitudes must be at most 2⁵³ − 1.
 
 ### Run a calculation from the library
 

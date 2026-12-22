@@ -1,3 +1,4 @@
+import { storageSnapshot, type StoragePlan, type StorageReport } from './storageSummary'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Attachment } from './api'
 import type { Snapshot } from './resultSummary'
@@ -16,6 +17,7 @@ export type FileTask = {
   goal: string
   program?: { table: Dataset; analysis: GeneratedGoal }
   anndata?: boolean
+  storage?: StoragePlan
 }
 
 export function LibraryTask({
@@ -42,7 +44,7 @@ export function LibraryTask({
     const controller = new AbortController()
     let worker: Worker | undefined
     async function inspect() {
-      if (program || task.anndata) return
+      if (program || task.anndata || task.storage) return
       const file = await libraryFile(v, entry.name, controller.signal)
       if (controller.signal.aborted) return
       update('Scanning the file in this browser…')
@@ -80,6 +82,14 @@ export function LibraryTask({
     wait(true)
     fail('')
     try {
+      if (task.storage) {
+        const report = await api<StorageReport>('files/versions/' + pin.id + '/summary', 'POST', {
+          source: pin,
+          field: task.storage.field,
+        })
+        if (alive.current) await save(storageSnapshot(report, pin, v.size, task.storage))
+        return
+      }
       const result = await api<Inspection>('files/versions/' + pin.id + '/anndata', 'POST', pin)
       if (!alive.current) return
       const { inventory, environment, image } = verifyInspection(result, pin.sha256)
@@ -135,7 +145,27 @@ export function LibraryTask({
       <strong>
         {entry.name} · v{pin.number}
       </strong>
-      {task.anndata ? (
+      {task.storage ? (
+        <>
+          <p>
+            {task.storage.field ? (
+              <>
+                Summarize all values in <strong>{task.storage.field}</strong> and plot a histogram.
+              </>
+            ) : (
+              <>List up to 64 datasets or columns and their dimensions.</>
+            )}
+          </p>
+          <p>
+            Solvio will verify and stream {(v.size / 1024 ** 2).toFixed(2)} MiB from storage to
+            local Podman. Only the result and file details return to chat. No browser download or
+            model call.
+          </p>
+          <button type="button" className="primary" disabled={pending} onClick={run}>
+            {pending ? 'Reading and checking the stored file…' : 'Run from storage'}
+          </button>
+        </>
+      ) : task.anndata ? (
         <>
           <p>
             Inspect matrix dimensions, storage, layers and annotation completeness in local Podman.
@@ -151,7 +181,7 @@ export function LibraryTask({
       )}
       {error && <p role="alert">{error}</p>}
       <button type="button" className="link" disabled={pending} onClick={back}>
-        {error || task.anndata ? 'Return to question' : 'Cancel scan'}
+        {error || task.anndata || task.storage ? 'Return to question' : 'Cancel scan'}
       </button>
     </section>
   )

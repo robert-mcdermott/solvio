@@ -63,14 +63,34 @@ export function resolveFiles(text: string, inventory: Inventory, project?: strin
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (
+    inputs.length > 1 &&
+    /\b(?:from storage|on the server|without downloading|no download)\b/i.test(goal)
+  )
+    throw Error('Use a single file for a storage analysis. No files were downloaded.')
   if (inputs.length === 1 && !hasMention(goal)) {
     const entry = inputs[0]
+    const fromStorage = /\b(?:from storage|on the server|without downloading|no download)\b/i.test(
+      goal,
+    )
     if (
+      !fromStorage &&
       /\b(?:python|podman|docker|container)\b/i.test(goal) &&
       tableFile(entry) &&
       generatedGoal(goal, true)
     )
       return { goal, inputs }
+    if (fromStorage || /\b(?:podman|runner)\b/i.test(goal)) {
+      if (
+        /\.(?:h5|hdf|hdf5|parquet|(?:csv|tsv)(?:\.gz)?)$/i.test(entry.name) &&
+        !/\b(?:docker|nextflow|slurm|python)\b/i.test(goal)
+      )
+        return { goal, inputs, inspect: true }
+      if (fromStorage && !/\.h5ad$/i.test(entry.name))
+        throw Error(
+          'The storage runner supports HDF5, Parquet, CSV and TSV. No file was downloaded.',
+        )
+    }
     if (/\.h5ad$/i.test(entry.name) && !/\b(?:header|signature)\b/i.test(goal))
       return { goal, inputs, inspect: true }
     if (/\b(?:python|docker|podman|container|slurm|nextflow)\b/i.test(goal))

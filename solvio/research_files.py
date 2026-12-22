@@ -21,9 +21,9 @@ from . import library_storage as storage
 from .access import allowed, body, error, is_guest, projects, scope, writable
 from .audit import record
 from .db_scope import bind_workspace
+from .library_contract import MAX_SIZE
 from .models import LibraryFile, LibraryVersion
 
-MAX_SIZE = 256 * 1024**2
 MAX_FILES = 200
 MAX_VERSIONS = 50
 PRIVATE = {"Cache-Control": "private, no-store"}

@@ -28,7 +28,9 @@ function capability(file: Entry) {
   if (/\.json$/i.test(file.name)) return 'JSON structure and numeric fields'
   if (/\.vcf$/i.test(name)) return 'Variant and filter counts'
   if (/\.h5ad$/i.test(file.name)) return 'AnnData · full inventory needs local Podman'
-  if (/\.(h5ad|h5|hdf5|hdf|rda|rdata|rds)$/i.test(file.name)) return 'Header check only'
+  if (/\.(?:h5|hdf5|hdf|parquet)$/i.test(file.name))
+    return 'Inspect or summarize from storage with local Podman'
+  if (/\.(rda|rdata|rds)$/i.test(file.name)) return 'Header check only'
   return 'File metadata only'
 }
 

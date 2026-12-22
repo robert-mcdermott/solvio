@@ -50,6 +50,19 @@ if sys.argv[1:] == ["inspect-probe"]:
         "h5py": version("h5py"),
         "numpy": version("numpy"),
     }
+elif sys.argv[1:] == ["library-probe"]:
+    result = {
+        "script": hashlib.sha256(Path("library.py").read_bytes()).hexdigest(),
+        "lock": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
+        "h5py": version("h5py"),
+        "numpy": version("numpy"),
+        "pyarrow": version("pyarrow"),
+    }
+elif sys.argv[1:] == ["library"]:
+    os.environ["HDF5_PLUGIN_PRELOAD"] = "::"
+    from library import run
+
+    result = run(sys.stdin.buffer)
 elif sys.argv[1:] == ["inspect"]:
     os.environ["HDF5_PLUGIN_PRELOAD"] = "::"
     from h5ad import inspect_file

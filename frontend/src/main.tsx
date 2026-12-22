@@ -1,3 +1,4 @@
+import { storagePlan } from './storageSummary'
 import { generatedGoal } from './generatedAnalysis'
 import { LibraryTask, type FileTask } from './LibraryTask'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
@@ -2221,8 +2222,13 @@ function App() {
     const entry = inputs[0]
     const question = text.trim()
     if (inspect) {
+      const storage = storagePlan(entry.name, entry.versions[0].size, goal, !!ws.anndataPilot)
+      if (storage) {
+        setFileTask({ entry, question, goal, storage })
+        return
+      }
       const ann = /\.h5ad$/i.test(entry.name) && !/\b(?:header|signature)\b/i.test(goal)
-      const wantsRunner = /\b(?:podman|anndata|matrix|layers?|observations?|cells?|variables?|annotations?|missing|dimensions?)\b/i.test(goal)
+      const wantsRunner = /\b(?:from storage|on the server|without downloading|no download|podman|anndata|matrix|layers?|observations?|cells?|variables?|annotations?|missing|dimensions?)\b/i.test(goal)
       if (ann && /\b(?:docker|slurm|nextflow|python)\b/i.test(goal))
         throw Error('AnnData inspection supports the local Podman runner. No other engine was used.')
       if (ann && !ws.anndataPilot && wantsRunner)

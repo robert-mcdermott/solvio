@@ -154,9 +154,22 @@ export function ResultCard({
       <h3>{chart.title}</h3>
       <p>{text.split('\n')[0]}</p>
       {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
-      <table><tbody>{chart.rows.map(row => <tr key={row.label}>
-        <th scope="row">{row.label}</th><td>{row.value.toLocaleString()}</td>
-      </tr>)}</tbody></table>
+      {chart.axis === 'First dimension' ? (
+        <table>
+          <thead><tr><th>Field</th><th>Shape</th><th>Type</th></tr></thead>
+          <tbody>{text.split('\nLocal Podman ·')[0].split('\n').slice(1).map(line => {
+            const [name, shape, kind] = line.split(' · ')
+            return <tr key={name}><th scope="row">{name}</th><td>{shape}</td><td>{kind}</td></tr>
+          })}</tbody>
+        </table>
+      ) : (
+        <table><tbody>{chart.rows.map(row => <tr key={row.label}>
+          <th scope="row">{row.label}</th><td>{row.value.toLocaleString()}</td>
+        </tr>)}</tbody></table>
+      )}
+      {text.includes('\nLocal Podman ·') && <details><summary>Runner and method</summary>
+        <pre>{text.slice(text.indexOf('\nLocal Podman ·') + 1)}</pre>
+      </details>}
       <details><summary>File fingerprint</summary>SHA-256 <code>{result.inspection.sha256}</code></details>
       {ask && <button type="button" className="subtle" onClick={() => ask()}>Ask about this summary</button>}
     </section>

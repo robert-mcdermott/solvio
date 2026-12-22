@@ -24,6 +24,7 @@ from .anndata_contract import (
     Inventory,
     candidates,
 )
+from .library_runner import add_reader
 from .podman_runner import Runner, serve_private
 
 
@@ -120,6 +121,8 @@ def read_input(path):
 def inspection_service(runner):
     # Files are transient. Do not spool them to the analysis job database.
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+
+    add_reader(app, runner)
 
     @app.post("/coverage")
     @app.post("/")

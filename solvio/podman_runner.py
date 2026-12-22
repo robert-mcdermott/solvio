@@ -54,8 +54,13 @@ async def command(args, data=b"", timeout=10, limit=192000, *, env=None):
     )
     try:
         async with asyncio.timeout(timeout):
-            process.stdin.write(data)
-            await process.stdin.drain()
+            if hasattr(data, "__aiter__"):
+                async for chunk in data:
+                    process.stdin.write(chunk)
+                    await process.stdin.drain()
+            else:
+                process.stdin.write(data)
+                await process.stdin.drain()
             process.stdin.close()
             output = await bounded(process.stdout, limit)
             if await process.wait():
@@ -71,6 +76,8 @@ async def command(args, data=b"", timeout=10, limit=192000, *, env=None):
 class Runner:
     mode = "visits"
     probe_action = "probe"
+    limits = LIMITS
+    command_timeout = 25
 
     def __init__(self, connection, image, *, docker_socket=None):
         if not re.fullmatch("[0-9a-f]{64}", image):
@@ -79,6 +86,7 @@ class Runner:
             raise ValueError("Choose one container engine")
         self.docker = Docker(docker_socket, image) if docker_socket is not None else None
         self.image = image
+        self.connection = connection
         self.engine = ["podman"] + (["--connection", connection] if connection else [])
         self.guard = asyncio.Lock()
 
@@ -101,9 +109,9 @@ class Runner:
         )
         if self.docker:
             return await self.docker.run(command, DOCKER_LIMITS, name, action, data or b"")
-        args = [*self.engine, "run", *LIMITS, "--name", name, self.image, *action]
+        args = [*self.engine, "run", *self.limits, "--name", name, self.image, *action]
         try:
-            return await command(args, data or b"", timeout=25)
+            return await command(args, data or b"", timeout=self.command_timeout)
         except BaseException:
             # The engine timeout also covers host or client failure.
             await command([*self.engine, "rm", "--ignore", "--force", name])
