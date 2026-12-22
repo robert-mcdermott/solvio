@@ -10,14 +10,22 @@ import {
   reasons,
   type Candidate,
 } from './trajectoryFit.ts'
-import { checkNotes, missingVisits, validateParticipants } from './trajectoryChecks.ts'
+import { imputeTrajectories, pooledNotes } from './trajectoryInference.ts'
+import { externalStudy, externalNotes } from './trajectoryExternal.ts'
+import { cvSummary, checkNotes, missingVisits, validateParticipants } from './trajectoryChecks.ts'
 import { isSample, snapshot } from './resultSummary.ts'
 import type { Dataset } from './dataset.ts'
 import type { MixedPlan, Person } from './mixed.ts'
 
 export const fmt = (n: number) => String(+n.toPrecision(6))
 export type Trajectory = ReturnType<typeof compare>['figure']
-export function compare(table: Dataset, p: MixedPlan, people: Map<string, Person>, center: number) {
+export function compare(
+  table: Dataset,
+  p: MixedPlan,
+  people: Map<string, Person>,
+  center: number,
+  validation?: Dataset,
+) {
   if (table.rows.length > 10000)
     throw Error('Use at most 10,000 rows for browser trajectory comparison.')
   if (p.delta !== null) throw Error('A final outcome shift requires a common visit schedule.')
@@ -100,10 +108,20 @@ export function compare(table: Dataset, p: MixedPlan, people: Map<string, Person
         missing: missingVisits(local, people, groups, fit, !!p.sharedSchedule, scaled),
       }
     : undefined
+  if (!!p.external !== !!validation)
+    throw Error('Choose the original validation table for the saved analysis.')
+  const pooled =
+    p.pool && check ? imputeTrajectories(people, groups, center, scaled, fit, check) : undefined
+  const external =
+    validation && check
+      ? externalStudy(table, validation, p, people, groups, center, scaled, fit)
+      : undefined
   const rate = (b: number[], t: number) =>
     fmt((2 * basis(b.length, scaled(t), true).reduce((s, v, i) => s + v * b[i], 0)) / (end - start))
   const figure = {
     ...(check ? { check } : {}),
+    ...(pooled ? { pooled } : {}),
+    ...(external ? { external } : {}),
     kind: 'trajectory' as const,
     groups,
     ...comparison,
@@ -115,6 +133,7 @@ export function compare(table: Dataset, p: MixedPlan, people: Map<string, Person
     half,
   }
   const best = Math.min(...comparison.fits.map((f) => f.aic))
+  const compact = !!(pooled || external)
   const notes = [
     'Results',
     modelName(fit.id) +
@@ -135,65 +154,93 @@ export function compare(table: Dataset, p: MixedPlan, people: Map<string, Person
       ' to ' +
       fmt(effect + half) +
       ').',
-    ...groups.map(
-      (g, i) =>
-        g.name +
-        ' · ' +
-        g.n +
-        ' participants, ' +
-        g.observations +
-        ' measurements, ' +
-        g.distinct +
-        ' distinct times. Estimated change ' +
-        fmt(changes[i].value) +
-        '. ' +
-        (fit.blocks[i].beta.length >= 3
-          ? 'Fitted rate of change goes from ' +
-            rate(fit.blocks[i].beta, lo) +
-            ' to ' +
-            rate(fit.blocks[i].beta, hi) +
-            ' per time unit over the comparison range.'
-          : 'Fitted rate of change ' +
-            fmt((2 * fit.blocks[i].beta[1]) / (end - start)) +
-            ' per time unit.'),
-    ),
-    ...(check ? checkNotes(check, fit, effect, half) : []),
-    'Diagnostics',
-    'Residual SD ' +
-      fmt(Math.sqrt(fit.noise)) +
-      '. Random intercept SD at midpoint ' +
-      fmt(Math.sqrt(fit.random.a * fit.noise)) +
-      '. ' +
-      (fit.random.c
-        ? 'Participant slope SD ' +
-          fmt((2 * Math.sqrt(fit.random.c * fit.noise)) / (end - start)) +
-          ' per time unit. Intercept–slope correlation ' +
-          fmt(fit.random.b / Math.sqrt(fit.random.a * fit.random.c)) +
-          '.'
-        : 'No participant slope in the selected model.'),
-    ...comparison.fits.map(
-      (f) =>
-        modelName(f.id) +
-        ' · ' +
-        parameters(f) +
-        ' parameters · AIC ' +
-        fmt(f.aic) +
-        ' · Δ ' +
-        fmt(f.aic - best),
-    ),
-    ...comparison.skipped.map((s) => modelName(s.id) + ' withheld. ' + reasons[s.reason] + '.'),
-    'Methods',
-    ...(check
+    ...(compact
+      ? groups.map(
+          (g, i) =>
+            g.name +
+            ' · ' +
+            g.n +
+            ' participants, ' +
+            g.observations +
+            ' measurements. Estimated change ' +
+            fmt(changes[i].value) +
+            '.',
+        )
+      : groups.map(
+          (g, i) =>
+            g.name +
+            ' · ' +
+            g.n +
+            ' participants, ' +
+            g.observations +
+            ' measurements, ' +
+            g.distinct +
+            ' distinct times. Estimated change ' +
+            fmt(changes[i].value) +
+            '. ' +
+            (fit.blocks[i].beta.length >= 3
+              ? 'Fitted rate of change goes from ' +
+                rate(fit.blocks[i].beta, lo) +
+                ' to ' +
+                rate(fit.blocks[i].beta, hi) +
+                ' per time unit over the comparison range.'
+              : 'Fitted rate of change ' +
+                fmt((2 * fit.blocks[i].beta[1]) / (end - start)) +
+                ' per time unit.'),
+        )),
+    ...(external && check ? externalNotes(external, groups, cvSummary(check.folds).rmse) : []),
+    ...(pooled ? pooledNotes(pooled) : []),
+    ...(check ? checkNotes(check, fit, effect, half, !!pooled, compact) : []),
+    ...(compact
       ? [
-          'Natural cubic splines use interior knots at one and two thirds of the training time span. Five folds are assigned cyclically by sorted participant ID within group. Scaling, fitting and selection repeat inside each training set.',
+          'Methods',
+          'Gaussian maximum likelihood with shared variance components. Prefer fewer parameters within 2 AIC units. Residual SD ' +
+            fmt(Math.sqrt(fit.noise)) +
+            '. ' +
+            figure.omitted +
+            ' missing outcomes omitted from primary fit. Assumes independent participants and ignorable missingness and timing.',
+          'Spline knots at thirds of the training range. Five folds rotate by sorted participant ID within group. Training repeats scaling and selection. Intervals exclude selection uncertainty.',
         ]
-      : []),
-    'Gaussian maximum likelihood on identical rows, with group-specific time trends and shared variance components. Among fits within 2 AIC units of the minimum, prefer fewer parameters, then lower AIC.' +
-      (comparison.fits.length === 1 ? ' Only one eligible model. No ranking possible.' : ''),
-    'Times use recorded values. ' +
-      figure.omitted +
-      ' missing outcomes omitted. A time recorded for one participant does not imply a scheduled visit for others. Assumes ignorable visit timing and missingness, independent participants and constant residual variance.',
-    'The contrast uses the overlap of observed ranges. Check support within this span. Pointwise Wald intervals exclude model-selection uncertainty. AIC describes relative fit and cannot establish causality or external predictive accuracy.',
+      : [
+          'Diagnostics',
+          'Residual SD ' +
+            fmt(Math.sqrt(fit.noise)) +
+            '. Random intercept SD at midpoint ' +
+            fmt(Math.sqrt(fit.random.a * fit.noise)) +
+            '. ' +
+            (fit.random.c
+              ? 'Participant slope SD ' +
+                fmt((2 * Math.sqrt(fit.random.c * fit.noise)) / (end - start)) +
+                ' per time unit. Intercept–slope correlation ' +
+                fmt(fit.random.b / Math.sqrt(fit.random.a * fit.random.c)) +
+                '.'
+              : 'No participant slope in the selected model.'),
+          ...comparison.fits.map(
+            (f) =>
+              modelName(f.id) +
+              ' · ' +
+              parameters(f) +
+              ' parameters · AIC ' +
+              fmt(f.aic) +
+              ' · Δ ' +
+              fmt(f.aic - best),
+          ),
+          ...comparison.skipped.map(
+            (s) => modelName(s.id) + ' withheld. ' + reasons[s.reason] + '.',
+          ),
+          'Methods',
+          ...(check
+            ? [
+                'Natural cubic splines use interior knots at one and two thirds of the training time span. Five folds are assigned cyclically by sorted participant ID within group. Scaling, fitting and selection repeat inside each training set.',
+              ]
+            : []),
+          'Gaussian maximum likelihood on identical rows, with group-specific time trends and shared variance components. Among fits within 2 AIC units of the minimum, prefer fewer parameters, then lower AIC.' +
+            (comparison.fits.length === 1 ? ' Only one eligible model. No ranking possible.' : ''),
+          'Times use recorded values. ' +
+            figure.omitted +
+            ' missing outcomes omitted. A time recorded for one participant does not imply a scheduled visit for others. Assumes ignorable visit timing and missingness, independent participants and constant residual variance.',
+          'The contrast uses the overlap of observed ranges. Check support within this span. Pointwise Wald intervals exclude model-selection uncertainty. AIC describes relative fit and cannot establish causality or external predictive accuracy.',
+        ]),
   ]
   const summary = snapshot(
     'Longitudinal model comparison',

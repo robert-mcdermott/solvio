@@ -330,6 +330,8 @@ class Cohort(Settings):
 
 
 class MixedPlan(Settings):
+    pool: Literal[True] | None = None
+    external: Digest | None = None
     investigate: Literal[True] | None = None
     sharedSchedule: Literal[True] | None = None
     compare: Literal[True] | None = None
@@ -344,7 +346,7 @@ class MixedPlan(Settings):
     @model_validator(mode="after")
     def distinct(self):
         if (self.investigate and not self.compare) or (
-            self.sharedSchedule and not self.investigate
+            (self.sharedSchedule or self.pool or self.external) and not self.investigate
         ):
             raise ValueError("Check trajectory settings.")
         if self.compare and self.delta is not None:
@@ -395,6 +397,8 @@ class AnalysisRecord(Settings):
 
     @model_validator(mode="after")
     def distinct_inputs(self):
+        if isinstance(self.settings, Mixed) and self.input == self.settings.plan.external:
+            raise ValueError("Validation requires a different cohort.")
         if isinstance(self.settings, Regression) and self.input in (
             self.settings.plan.external,
             self.settings.plan.transport,

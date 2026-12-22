@@ -28,7 +28,7 @@ export type Pool = {
 }
 
 // A repeatable stream for matching the exported base R analysis in input order.
-function normalStream() {
+export function normalStream() {
   let state = 2417
   const u = () => (state = (state * 16807) % 2147483647) / 2147483647
   return { u, normal: () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u()) }

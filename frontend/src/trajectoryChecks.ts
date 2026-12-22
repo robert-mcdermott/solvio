@@ -188,7 +188,14 @@ export function missingVisits(
 }
 
 export type Check = { folds: Fold[]; missing: ReturnType<typeof missingVisits> }
-export function checkNotes(check: Check, fit: Candidate, effect: number, half: number) {
+export function checkNotes(
+  check: Check,
+  fit: Candidate,
+  effect: number,
+  half: number,
+  pooled = false,
+  compact = false,
+) {
   const { folds, missing } = check
   const { rmse, scores } = cvSummary(folds)
   const lines = ['Participant validation']
@@ -211,7 +218,8 @@ export function checkNotes(check: Check, fit: Candidate, effect: number, half: n
           ? ' test measurement fell outside its group’s training range.'
           : ' test measurements fell outside their group’s training range.'),
     )
-    for (const [id, error] of scores) lines.push(modelName(id) + ' · held-out RMSE ' + fmt(error))
+    if (!compact)
+      for (const [id, error] of scores) lines.push(modelName(id) + ' · held-out RMSE ' + fmt(error))
     const best = [...scores].sort((a, b) => a[1] - b[1])[0]
     if (!scores.has(fit.id))
       lines.push(
@@ -224,7 +232,9 @@ export function checkNotes(check: Check, fit: Candidate, effect: number, half: n
           ' had lower error on held-out participants. Small differences may reflect sampling variation.',
       )
     lines.push(
-      'All visits for each participant stay together. Predictions use group trends alone. RMSE weights participants equally. Only candidates fitted in every fold receive a score.',
+      compact
+        ? 'RMSE weights participants equally and uses only population trends.'
+        : 'All visits for each participant stay together. Predictions use group trends alone. RMSE weights participants equally. Only candidates fitted in every fold receive a score.',
     )
   }
   lines.push(
@@ -246,6 +256,17 @@ export function checkNotes(check: Check, fit: Candidate, effect: number, half: n
       total('excluded') +
       ' missing visits outside observed group ranges were excluded.',
   )
+  if (pooled) {
+    const widest = scenarios(check, fit).at(-1)
+    lines.push(
+      'Terminal gaps cannot establish informative dropout.' +
+        (widest && widest.width >= Math.abs(effect)
+          ? ' The direction is sensitive at one SD.'
+          : '') +
+        (Math.abs(effect) <= half ? ' The original 95% interval already includes zero.' : ''),
+    )
+    return lines
+  }
   const sd = Math.sqrt(fit.noise)
   for (const { name, width } of scenarios(check, fit)) {
     lines.push(

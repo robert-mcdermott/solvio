@@ -1,9 +1,11 @@
+import { externalTrajectory } from './trajectoryIntent.ts'
 import { TrajectoryPlot } from './TrajectoryPlot'
 import { useContext, useMemo, useState } from 'react'
 import { ResultBridge, ResultCard } from './ChatResult'
 import { StudyDownloads } from './StudyDownloads'
 import { makeRecord, type RunSource } from './chatReplay'
 import type { Dataset } from './dataset'
+import { useValidationTable } from './ValidationTable'
 import { mixedPlan, type MixedPlan, runMixed } from './mixed'
 
 export function MixedStudy({
@@ -22,18 +24,28 @@ export function MixedStudy({
   const [checked, confirm] = useState(!!verified)
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
+  const [external, enable] = useState(() => !!verified?.external || externalTrajectory(text))
+  const validation = useValidationTable(verified?.external, () => confirm(false))
+  const needsValidation = !!plan.investigate && external
+  const settings = useMemo(
+    () =>
+      needsValidation && validation.table?.sha256
+        ? { ...plan, external: validation.table.sha256 }
+        : plan,
+    [plan, needsValidation, validation.table],
+  )
   const study = useMemo(() => {
-    if (plan.compare && !checked) return {}
+    if ((plan.compare && !checked) || (needsValidation && !validation.ready)) return {}
     try {
-      return { result: runMixed(table, plan) }
+      return { result: runMixed(table, settings, needsValidation ? validation.table : undefined) }
     } catch (e) {
       return { error: (e as Error).message }
     }
-  }, [table, plan, checked])
+  }, [table, plan, checked, needsValidation, settings, validation.ready, validation.table])
   const result = study.result
   const source: RunSource = {
     input: table.sha256,
-    settings: { kind: 'mixed', plan },
+    settings: { kind: 'mixed', plan: settings },
     report: result?.report,
   }
   async function keep() {
@@ -73,7 +85,9 @@ export function MixedStudy({
             update({
               ...plan,
               compare: e.target.value === 'compare' ? true : undefined,
+              pool: e.target.value === 'compare' ? true : undefined,
               investigate: e.target.value === 'compare' ? true : undefined,
+              external: undefined,
               sharedSchedule: undefined,
               delta: null,
             })
@@ -151,7 +165,41 @@ export function MixedStudy({
           unchecked for irregular visits or individual schedules.
         </label>
       )}
-      {plan.compare && (
+      {plan.investigate && (
+        <>
+          {!verified?.external && (
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                enable(!external)
+                confirm(false)
+                validation.clear()
+              }}
+            >
+              {external ? 'Use training data only' : 'Validate on a second cohort'}
+            </button>
+          )}
+          {external && (
+            <>
+              <p>
+                Match the time origin, units and group labels. Use distinct participant IDs across
+                cohorts. Only observed validation outcomes inside the training time range are
+                scored.
+              </p>
+              {validation.fields}
+            </>
+          )}
+          {plan.pool && (
+            <p>
+              For missing outcomes within the observed range, compare 20 conditional imputations
+              with lower and higher change scenarios.
+            </p>
+          )}
+        </>
+      )}
+      {plan.compare && (!needsValidation || validation.ready) && (
         <label>
           <input
             type="checkbox"
@@ -164,6 +212,11 @@ export function MixedStudy({
         </label>
       )}
       {(error || study.error) && <p role="alert">{error || study.error}</p>}
+      {plan.pool && study.error?.includes('pool these fits') && (
+        <button type="button" className="link" onClick={() => update({ ...plan, pool: undefined })}>
+          Review the observed data without pooling
+        </button>
+      )}
       {result && (
         <>
           {result.figure.kind === 'mixed' && (

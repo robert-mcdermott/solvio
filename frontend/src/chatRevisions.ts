@@ -6,6 +6,7 @@ import {
   reproduce,
   type Settings,
 } from './chatReplay.ts'
+import { validateSavedTrajectory } from './trajectoryIntent.ts'
 import { id } from './dataPlans.ts'
 import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
 import { siteGoal, transportGoal, validationGoal, multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
@@ -168,8 +169,17 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     /^(?:change|set|use|adjust|switch|tighten|lower|raise)(?: the| an?)? /,
     '',
   )
+  if (s.kind === 'mixed' && s.plan.investigate && validateSavedTrajectory(q)) {
+    if (s.plan.external)
+      return { error: 'This result already includes a validation cohort. Start from the training result to test another file.' }
+    return {
+      settings: s,
+      external: true,
+      note: 'Verify the saved trajectory, then score observed outcomes within the training time range. Check that the cohorts use the same time origin and units, with independent participants and distinct IDs.',
+    }
+  }
   if(s.kind==='mixed' && !s.plan.investigate && /^(?:compare (?:the )?(?:trajectory |longitudinal |mixed[ -]effects? )?models|(?:try|fit|add) (?:(?:participant-specific )?random slopes?|(?:natural cubic )?splines?))(?: and (?:nonlinear|quadratic) (?:time|trends?|trajectories))?$/.test(q))
-    return change({...s,plan:{...s.plan,compare:true,investigate:true,delta:null}},'Compare models at recorded visit times. Check predictions and explicit missing visits.')
+    return change({...s,plan:{...s.plan,compare:true,investigate:true,pool:true,delta:null}},'Compare models at recorded visit times. Check predictions and explicit missing visits.')
   if (s.kind === 'mixed' && command !== q) {
     if(s.plan.compare) return
     const m=command.match(/^(?:dropout |final outcome )?(?:shift|delta)(?: to| of)? (\d+(?:\.\d+)?|\.\d+)(?: units?)?$/)
@@ -455,8 +465,11 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
   // A different inspection time leaves the verified fit and every bootstrap draw intact.
   const fit = s.kind === 'survival' && original.kind === 'survival' &&
     JSON.stringify(s.plan) === JSON.stringify(original.report.plan) ? original.report : undefined
-  if (proposal.external) {
-    if (s.kind !== 'regression' || !validation?.sha256) throw Error('Choose a validation table.')
+  if (proposal.external && s.kind==='mixed') {
+    if (!validation?.sha256 || !s.plan.investigate || s.plan.external) throw Error('Choose an independent validation cohort for the original trajectory.')
+    s={...s,plan:{...s.plan,external:validation.sha256}}
+  } else if (proposal.external) {
+    if (s.kind !== 'regression'  || !validation?.sha256) throw Error('Choose a validation table.')
     const transport = proposal.transport ? test?.sha256 : undefined
     if(proposal.sites && !site) throw Error('Choose a site column.')
     if (proposal.transport && !transport) throw Error('Choose the third cohort.')

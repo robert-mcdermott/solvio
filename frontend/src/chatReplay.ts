@@ -96,7 +96,7 @@ export function recalculate(
   const kind = settings.kind
   switch (kind) {
     case 'mixed':
-      return {kind, plan:settings.plan, ...runMixed(table,settings.plan)}
+      return {kind, plan:settings.plan, ...runMixed(table,settings.plan,validation)}
     case 'exploratory': {
       const result = investigateTable(table, settings.plan)
       return { kind, plan: settings.plan, ...result, figure: interactive ? result.figure : undefined }
@@ -319,7 +319,7 @@ export function changes(before: Settings, after: Settings) {
     refine: 'Joint validation',
     external: 'Second cohort',
     transport: 'Third cohort',
-    pool: 'Pool regression after multiple imputation',
+    pool: 'Pool estimates after multiple imputation',
     predictive:'Ridge and multiple imputation',
     strategies: 'Compare alternative models and missing predictor strategies',
     exposure: 'Primary predictor',

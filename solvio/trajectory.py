@@ -277,7 +277,88 @@ class Checks(Summary):
                     raise ValueError("Incorrect visit shift sensitivity.")
 
 
+class Interval(Summary):
+    within: Annotated[Real, Field(gt=0)]
+    between: Annotated[Real, Field(ge=0)]
+    df: Annotated[Real, Field(ge=1)]
+    estimate: Real
+    lower: Real
+    upper: Real
+
+
+class Pooled(Summary):
+    estimates: list[Real] = Field(min_length=20, max_length=20)
+    variances: list[
+        Annotated[list[Annotated[Real, Field(gt=0)]], Field(min_length=3, max_length=3)]
+    ] = Field(min_length=20, max_length=20)
+    pooled: list[Interval] = Field(min_length=3, max_length=3)
+
+    def verify(self, f, winner):
+        from .chat_figures import check_t_interval
+
+        if not f.check or not any(b.gaps + b.terminal for b in f.check.missing.blocks):
+            raise ValueError("No eligible visits for imputation.")
+        width = sqrt(winner.noise) * fsum(
+            abs(b.gapWeight) + abs(b.terminalWeight) for b in f.check.missing.blocks
+        )
+        mean = fsum(self.estimates) / 20
+        between = fsum((x - mean) ** 2 for x in self.estimates) / 19
+        df = sum(g.n for g in f.groups) - len(f.groups) * dimension(winner.id)
+        for j, shift in enumerate((0, -width, width)):
+            v = self.pooled[j]
+            within = fsum(row[j] for row in self.variances) / 20
+            total = within + 1.05 * between
+            if not total or not within:
+                raise ValueError("Missing variance.")
+            fraction = within / total
+            observed = fraction * df * (df + 1) / (df + 3)
+            if not observed:
+                raise ValueError("Insufficient information for pooling.")
+            dof = 1 / (1 / observed + (1 - fraction) ** 2 / 19)
+            if (
+                not isclose(v.within, within)
+                or not isclose(v.between, between, abs_tol=1e-15)
+                or not isclose(v.df, dof)
+                or not isclose(v.estimate, mean + shift, abs_tol=1e-9)
+                or not isclose((v.lower + v.upper) / 2, v.estimate, abs_tol=1e-9)
+                or not check_t_interval((v.upper - v.lower) / 2 / sqrt(total), dof)
+            ):
+                raise ValueError("Incorrect pooled change or uncertainty.")
+
+
+class External(Summary):
+    participants: Size
+    unscored: Size
+    missing: Size
+    outside: Size
+    observations: Size
+    signed: Real
+    squaredBias: Annotated[Real, Field(ge=0)]
+    absolute: Annotated[Real, Field(ge=0)]
+    squared: Annotated[Real, Field(ge=0)]
+    half: Annotated[Real, Field(ge=0)]
+
+    def verify(self):
+        from .chat_figures import check_t_interval
+
+        n = self.participants
+        if (
+            not 8 <= n <= self.observations
+            or self.unscored > self.missing + self.outside
+            or abs(self.signed) > self.absolute * (1 + 1e-9)
+            or self.signed**2 > n * self.squaredBias * (1 + 1e-9)
+            or self.squaredBias > self.squared * (1 + 1e-9)
+            or self.absolute**2 > n * self.squared * (1 + 1e-9)
+        ):
+            raise ValueError("Inconsistent validation counts or errors.")
+        se = sqrt(max(0, self.squaredBias - self.signed**2 / n) / (n * (n - 1)))
+        if not check_t_interval(self.half / se, n - 1) if se else self.half != 0:
+            raise ValueError("Inconsistent bias interval.")
+
+
 class Trajectory(Summary):
+    pooled: Pooled | None = None
+    external: list[External] | None = Field(default=None, min_length=1, max_length=2)
     kind: Literal["trajectory"]
     time: Name
     outcome: Name
@@ -348,6 +429,17 @@ class Trajectory(Summary):
             raise ValueError("Incorrect selection or common-range contrast.")
         if self.check:
             self.check.verify(self, winner)
+        if self.pooled:
+            self.pooled.verify(self, winner)
+        if self.external:
+            if (
+                not self.check
+                or len(self.external) != len(self.groups)
+                or sum(a.observations + a.missing + a.outside for a in self.external) > 10000
+            ):
+                raise ValueError("Invalid validation cohort.")
+            for a in self.external:
+                a.verify()
         return self
 
     @property

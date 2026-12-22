@@ -266,6 +266,26 @@ The controlled Orthodont masks remove two earlier and six final measurements. Al
 
 The tests compare each candidate’s AIC, change, standard error, residual variance and random slope SD against an independent `nlme::lme` fit (relative tolerance 0.0002 or absolute 0.00001). They check selection, compare individual slope deviations on Oxboys, reject altered summaries, repeat selection in training folds, and check shift weights against R generalized least squares. Only models fitted in every training fold get candidate RMSEs. Some Orthodont slope models failed this check. These are numerical and workflow checks on public datasets. They do not validate inference after model selection, informative visits or performance in new populations.
 
+## Longitudinal imputation and external validation
+
+The browser test masks known outcomes, saves and reopens the chat, runs the exported R script, and compares all three pooled estimates, interval limits, within and between variances and degrees of freedom. The R implementation fits `nlme` and uses explicit group and participant matrices with a matched random stream. The browser uses sequential whitening. The test also compares explicit and reconstructed shared schedules and rejects changes to saved imputation estimates, variances and interval limits.
+
+| Dataset | Missing at random, estimate (95% CI) | Lower change scenario | Higher change scenario |
+| --- | --- | --- | --- |
+| Orthodont, eight masked outcomes, difference in changes in mm | 1.627 (−0.079 to 3.332) | 0.985 (−0.758 to 2.729) | 2.268 (0.530 to 4.006) |
+| Oxboys, ten masked outcomes, change in cm | 13.298 (11.921 to 14.674) | 13.179 (11.780 to 14.577) | 13.417 (12.023 to 14.811) |
+
+Only the higher change interval excluded zero for Orthodont. All three Oxboys intervals were positive. These artificial masks test implementation and interpretation. They cannot validate the missingness assumptions or the coverage of the intervals.
+
+For the independent cohort check, [prepare the tables](longitudinal_reference.R) using the [Berkeley Child Guidance Study](https://search.r-project.org/CRAN/refmans/sitar/html/berkeley.html) and the [Chard growth data](https://rdrr.io/cran/sitar/man/heights.html) distributed with `sitar`. The comparison uses girls aged 8–16 years and height in cm. The training table has 1,190 measurements from 70 participants. The selected natural spline with participant intercepts and slopes had five-fold selection RMSE 6.371 cm. Scoring 121 measurements from 12 independent participants gave RMSE 6.967 cm, MAE 5.565 cm and average predicted minus observed height 3.415 cm (95% CI −0.294 to 7.124). The small validation cohort leaves considerable uncertainty about systematic error. The internal and external errors alone cannot identify a cause of performance differences.
+
+To run the optional browser check, place [berkeley.rda](https://github.com/cran/sitar/blob/master/data/berkeley.rda) and [heights.rda](https://github.com/cran/sitar/blob/master/data/heights.rda) in a local directory. The test checks both SHA-256 hashes before loading. With R and `nlme` installed, build the UI and run the browser test with the local directory supplied.
+
+```sh
+npm run build --prefix frontend
+SOLVIO_TEST_GROWTH=/path/to/files uv run --group website pytest benchmarks/chat_journey.py -k trajectory_comparison
+```
+
 ## Repeated measurements and dropout
 
 The [Orthodont data](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/Orthodont.html) contain 108 measurements on 27 participants at ages 8, 10, 12 and 14. Run `Rscript --vanilla benchmarks/mixed_reference.R output` to reproduce the original table and a second copy with six final measurements and two earlier measurements deliberately masked. The gaps are an engineering test. They are not evidence of actual dropout.

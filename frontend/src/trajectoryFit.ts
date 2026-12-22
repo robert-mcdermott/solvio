@@ -39,7 +39,7 @@ export function track(arm: number, raw: number[][]): Track {
 
 // For V = I + Z D Z', compute (I + D Z'Z)^-1 D and log|V|
 // from the first two columns (intercept and centered time).
-function update(m: Matrix, { a, b, c }: Random) {
+export function update(m: Matrix, { a, b, c }: Random) {
   const n = m[0][0],
     s = m[0][1],
     q = m[1][1]

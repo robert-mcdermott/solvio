@@ -1,3 +1,4 @@
+import { externalTrajectory } from './trajectoryIntent.ts'
 import { mixedGoal } from './mixed.ts'
 import { requestsPathways } from './expressionIntent'
 import { useEffect, useRef, useState } from 'react'
@@ -55,7 +56,7 @@ export function ChatPlanner({
   const interval = plan?.kind === 'table' && plan.id === 'plan_browser' && intervalExecution(goal)
   const generated = plan?.kind === 'table' && plan.id === 'plan_browser' && generatedGoal(goal)
   const multi = plan?.kind === 'table' && plan.id === 'plan_browser' && multivariableGoal(goal)
-  const external = multi && validationGoal(goal)
+  const external = mixedGoal(goal)?externalTrajectory(goal):multi && validationGoal(goal)
   const sites=external && siteGoal(goal)
   const transport = external && transportGoal(goal)
   const inquiry = plan?.kind === 'table' && plan.id === 'plan_browser' && exploratoryGoal(goal)
@@ -276,7 +277,7 @@ export function ChatPlanner({
                       : 'Review the columns and analysis settings in this chat.'}
               </li>
               <li>
-                {mixedGoal(goal) ? 'Compare time trends at recorded visits or assess final outcome sensitivity on a shared schedule.' : poolingGoal(goal) && autoMissingGoal(goal) ? 'Compare complete cases with pooled fits when supported. Review any exclusions before fitting.' : poolingGoal(goal) ? 'Fit 20 completed datasets, pool uncertainty and compare against complete cases.' : sites && transport ? 'Add one untouched test table with a site column. Compare the frozen models at each site.' : sites ? 'Compare errors across sites without changing the training model. Both tables stay in this browser.' : transport ? 'Supply a third, untouched cohort to evaluate the frozen alternatives and missing predictor strategies.' : external ? 'Compare predictions on the second cohort and check population differences. Both files stay in this browser.' : multi ? 'Inspect changes in the estimate, missing data and influential rows. Export the full report or save it in chat.' : inquiry ? 'Review the primary analysis, sensitivity check and illustrated report. Save the results to this chat when ready.' : generated || (interval && interval.route.target !== 'browser')
+                {mixedGoal(goal) ? external?'Fit on the first cohort and score the frozen model on the second.':'Compare time trends and check uncertainty from missing visits.' : poolingGoal(goal) && autoMissingGoal(goal) ? 'Compare complete cases with pooled fits when supported. Review any exclusions before fitting.' : poolingGoal(goal) ? 'Fit 20 completed datasets, pool uncertainty and compare against complete cases.' : sites && transport ? 'Add one untouched test table with a site column. Compare the frozen models at each site.' : sites ? 'Compare errors across sites without changing the training model. Both tables stay in this browser.' : transport ? 'Supply a third, untouched cohort to evaluate the frozen alternatives and missing predictor strategies.' : external ? 'Compare predictions on the second cohort and check population differences. Both files stay in this browser.' : multi ? 'Inspect changes in the estimate, missing data and influential rows. Export the full report or save it in chat.' : inquiry ? 'Review the primary analysis, sensitivity check and illustrated report. Save the results to this chat when ready.' : generated || (interval && interval.route.target !== 'browser')
                   ? 'Check the installed runner. Only approved numeric inputs go to a container.'
                   : 'Run in this browser and inspect the results.'}
                 {!plan.evidence && !needsColumns(plan.id) && (

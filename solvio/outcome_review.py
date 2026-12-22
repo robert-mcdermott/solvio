@@ -411,7 +411,7 @@ def trajectory(f, focus):
                     )
                 )
             )
-        if widths:
+        if widths and not f.pooled:
             margin = abs(f.effect) - f.half
             summary.append(
                 "The original 95% interval already includes zero."
@@ -425,6 +425,32 @@ def trajectory(f, focus):
             if widths
             else "No eligible missing visits to stress-test. Informative dropout cannot be ruled out."
         )
+    if f.pooled:
+        directions = set()
+        for scenario, v in zip(
+            ("Missing at random", "Lower change", "Higher change"), f.pooled.pooled, strict=True
+        ):
+            summary.append(
+                f"{scenario} · pooled change {v.estimate:.5g} (95% CI {v.lower:.5g} to {v.upper:.5g})."
+            )
+            directions.add(1 if v.lower > 0 else -1 if v.upper < 0 else 0)
+        summary.append(
+            "The interval conclusion depends on the missing outcomes."
+            if len(directions) > 1
+            else "All three intervals include zero."
+            if 0 in directions
+            else "All three intervals exclude zero in the same direction."
+        )
+        summary.append(
+            "Rubin pooling across 20 imputations holds covariance ratios and model selection fixed. The shifted scenarios assess assumptions about missing outcomes."
+        )
+    if f.external:
+        for g, a in zip(f.groups, f.external, strict=True):
+            n = a.participants
+            bias = a.signed / n
+            summary.append(
+                f"External cohort · {label(g.name)} · {n} participants, {a.observations} measurements. Frozen predictions with equal participant weight gave RMSE {sqrt(a.squared / n):.5g}, MAE {a.absolute / n:.5g} and bias (predicted minus observed) {bias:.5g} (95% CI {bias - a.half:.5g} to {bias + a.half:.5g}). Excluded {a.missing} missing and {a.outside} out-of-range outcomes."
+            )
     if fit.random.c:
         summary.append(
             f"The estimated participant slope SD was {2 * sqrt(fit.random.c * fit.noise) / span:.5g} per time unit."
@@ -462,7 +488,7 @@ def answer(turn):
         return
     topic = SURVIVAL if raw["kind"] == "survival" else VISITS
     if raw["kind"] == "trajectory":
-        topic += r"|\b(?:aic|models?|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|sensitive|sensitivity|slopes?|trends?|trajector\w*|mixed|changes?|attrition|linear|quadratic|curvature|nonlinear)\b"
+        topic += r"|\b(?:external|bias|cohorts?|imput\w*|pool\w*|aic|models?|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|sensitive|sensitivity|slopes?|trends?|trajector\w*|mixed|changes?|attrition|linear|quadratic|curvature|nonlinear)\b"
     if raw["kind"] == "mixed":
         topic += r"|\b(?:slopes?|trends?|trajector\w*|shift|mixed|change|drop[ -]?out|tipping|attrition|sensitivity|retention)\b"
     if not re.search(topic, q) and not re.fullmatch(

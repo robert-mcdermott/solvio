@@ -1,3 +1,4 @@
+import { validateSavedTrajectory } from './trajectoryIntent.ts'
 import { columnKind, id, index } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, profile } from './descriptive.ts'
@@ -185,10 +186,11 @@ export function outcomeFollowup(
   mixed = false,
   trajectory = false,
 ) {
+  if (trajectory && validateSavedTrajectory(text)) return false
   if (
     trajectory &&
     /\b(?:could|would|does|which|why|what|did|how|is|compare|are)\b/i.test(text) &&
-    /\b(?:model\w*|aic|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|missing|sensitive|sensitivity|slopes?|quadratic|nonlinear|curvature|trajector\w*|changes?|visits?|dropout)\b/i.test(
+    /\b(?:model\w*|external|cohorts?|bias|imput\w*|pool\w*|aic|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|missing|sensitive|sensitivity|slopes?|quadratic|nonlinear|curvature|trajector\w*|changes?|visits?|dropout)\b/i.test(
       text,
     ) &&
     !/\b(?:refit|rerun|new data|paper\w*|pubmed|literature|studies|code|search|plot|define|what is a|fit a)\b/i.test(

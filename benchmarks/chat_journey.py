@@ -5892,6 +5892,8 @@ def test_mixed_trajectory_chat(chat, tmp_path, dataset, monkeypatch):
         ("masked", "linear"),
         ("absent", "linear"),
         ("oxmask", "splineSlope"),
+        ("external", "splineSlope"),
+        ("followup", "splineSlope"),
     ],
 )
 def test_trajectory_comparison(chat, tmp_path, dataset, winner, monkeypatch):
@@ -5924,21 +5926,41 @@ d <- as.data.frame(nlme::{name})
 {mask}
 write.csv(d,"data.csv",row.names=FALSE)
 """)
+    external = dataset == "external"
+    growth = external or dataset == "followup"
+    if growth:
+        from hashlib import sha256
+        from pathlib import Path
+
+        if not os.environ.get("SOLVIO_TEST_GROWTH"):
+            pytest.skip("Provide the two pinned sitar files in SOLVIO_TEST_GROWTH")
+        for filename, digest in [
+            ("berkeley.rda", "0e32e47ea1b9076ff4e46cea7d10f7a8b2efe7c369635ef329f0110856ce5d6e"),
+            ("heights.rda", "90a059f8e7c0673bb0f576ec69b6addf705bb035b56483d58e4940d06d2fcf71"),
+        ]:
+            content = (Path(os.environ["SOLVIO_TEST_GROWTH"]) / filename).read_bytes()
+            assert sha256(content).hexdigest() == digest
+            (tmp_path / filename).write_bytes(content)
+        shutil.copyfile(Path(__file__).with_name("longitudinal_reference.R"), prepare)
     result = subprocess.run([*command, prepare], cwd=tmp_path)
     if result.returncode == 77:
         pytest.skip("Requires nlme")
     result.check_returncode()
-    data = tmp_path / "data.csv"
+    data = tmp_path / ("training.csv" if growth else "data.csv")
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
-    outcome = "height" if ox else "distance"
+    outcome = "height" if ox or growth else "distance"
     box.fill(
         f"Compare longitudinal models for {outcome} by age in my CSV. Try splines and random slopes, cross-validate by participant and check for informative dropout."
+        + (" Validate on an external cohort." if external else "")
     )
     box.press("Enter")
     page.get_by_label("Planned analysis table").set_input_files(data)
     page.get_by_label("Time unit", exact=True).fill("standardized" if ox else "years")
-    page.get_by_label("Outcome unit", exact=True).fill("cm" if ox else "mm")
+    page.get_by_label("Outcome unit", exact=True).fill("cm" if ox or growth else "mm")
+    if external:
+        page.get_by_label("Validation table").set_input_files(tmp_path / "validation.csv")
+        page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
     if dataset == "absent":
         page.get_by_role("checkbox", name="Everyone was scheduled", exact=False).check()
     page.get_by_role("checkbox", name="I checked the continuous outcome", exact=False).check()
@@ -5952,12 +5974,27 @@ write.csv(d,"data.csv",row.names=FALSE)
             slopes[ident] = float(detail.split(" · ")[1].split()[0])
     page.get_by_role("button", name="Verify and save to chat").click()
     page.get_by_role("button", name="Reproduce analysis").wait_for()
+    if dataset == "followup":
+        original = posts[-1]["attachment"]["figure"]
+        box.fill("Can you validate this on a second cohort?")
+        box.press("Enter")
+        page.get_by_role("button", name="Use table from this tab").click()
+        page.get_by_label("Validation table").set_input_files(tmp_path / "validation.csv")
+        page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
+        page.get_by_role("button", name="Validate on second cohort").click()
+        page.get_by_role("button", name="Save revision to chat").click()
+        page.get_by_role("button", name="Reproduce analysis").nth(1).wait_for()
+        updated = posts[-1]["attachment"]["figure"]
+        assert updated["fits"] == original["fits"]
+        assert "external" not in original
+        assert updated["external"][0]["participants"] == 12
+        return
     item = posts[-1]["attachment"]
     assert all(v not in json.dumps(posts) for v in ["M01", "F01", "individuals"])
     (tmp_path / "aggregate.json").write_text(json.dumps(item))
     f = item["figure"]
     assert f["kind"] == "trajectory" and f["selected"] == winner
-    assert len(f["fits"]) == (6 if ox else 4)
+    assert len(f["fits"]) == (6 if ox or growth else 4)
     checked = Trajectory.model_validate(f)
     folds = checked.check.folds
     assert len(folds) == 5
@@ -5973,7 +6010,28 @@ write.csv(d,"data.csv",row.names=FALSE)
         page.get_by_text("Both patterns", exact=False).filter(
             has_text="Includes zero"
         ).last.wait_for()
-        page.get_by_text("Revisit the inference.", exact=False).first.wait_for()
+        page.get_by_text(
+            "The interval conclusion depends on the missing outcomes.", exact=False
+        ).first.wait_for()
+    if checked.pooled:
+        for key in ("estimates", "variances", "pooled"):
+            altered = deepcopy(item)
+            pooled = altered["figure"]["pooled"]
+            if key == "estimates":
+                pooled[key][0] += 1
+            elif key == "variances":
+                pooled[key][0][1] += 1
+            else:
+                pooled[key][2]["upper"] += 1
+            with pytest.raises(ValueError):
+                Attachment.model_validate(altered)
+    if external:
+        a = checked.external[0]
+        assert (a.participants, a.observations) == (12, 121)
+        altered = deepcopy(item)
+        altered["figure"]["external"][0]["half"] += 1
+        with pytest.raises(ValueError):
+            Attachment.model_validate(altered)
     for key in (
         "effect",
         "half",
@@ -6024,7 +6082,36 @@ write.csv(d,"data.csv",row.names=FALSE)
         (tmp_path / name).write_text(download(page, button))
     assert outcome in (tmp_path / "trajectory.svg").read_text()
     assert "AIC" in (tmp_path / "report.html").read_text()
-    reference = subprocess.check_output([*command, tmp_path / "study.R", data], text=True)
+    reference = subprocess.check_output(
+        [
+            *command,
+            tmp_path / "study.R",
+            data,
+            *([tmp_path / "validation.csv"] if external else []),
+        ],
+        text=True,
+    )
+    if dataset in {"masked", "absent", "oxmask"}:
+        pooled = [
+            list(map(float, line.split()[1:]))
+            for line in reference.splitlines()
+            if line.startswith("Pooled ")
+        ]
+        assert len(pooled) == 3
+        for v, row in zip(checked.pooled.pooled, pooled, strict=True):
+            assert row == pytest.approx(
+                [v.estimate, v.lower, v.upper, v.within, v.between, v.df], rel=2e-4, abs=1e-5
+            )
+    if external:
+        metrics = next(
+            list(map(float, line.split()[1:]))
+            for line in reference.splitlines()
+            if line.startswith("External ")
+        )
+        n = a.participants
+        assert metrics == pytest.approx(
+            [sqrt(a.squared / n), a.absolute / n, a.signed / n, a.half], abs=2e-5
+        )
     if ox:
         subprocess.run(
             [
@@ -6069,7 +6156,7 @@ write.csv(d,"data.csv",row.names=FALSE)
         if len(losses) == 5:
             assert scores[candidate.id] == pytest.approx(sqrt(sum(losses) / count), abs=2e-5)
         changes = [b.estimate(-1, 1) for b in candidate.blocks]
-        change = changes[-1][0] - (0 if ox else changes[0][0])
+        change = changes[-1][0] - (0 if len(changes) == 1 else changes[0][0])
         se = sqrt(sum(v for _, v in changes))
         slope = 2 * sqrt(fit["noise"] * fit["random"]["c"]) / span
         assert rows[fit["id"]] == pytest.approx(
@@ -6078,6 +6165,8 @@ write.csv(d,"data.csv",row.names=FALSE)
     page.reload()
     page.get_by_role("button", name="Reproduce analysis").click()
     page.get_by_label("Original table").set_input_files(data)
+    if external:
+        page.get_by_label("Validation table").set_input_files(tmp_path / "validation.csv")
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
     page.reload()
@@ -6107,4 +6196,11 @@ write.csv(d,"data.csv",row.names=FALSE)
     assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")
     page.get_by_text("Five-fold prediction RMSE", exact=False).last.wait_for()
     if dataset in {"masked", "absent"}:
-        assert page.get_by_text("Revisit the inference.", exact=False).count() >= 2
+        assert (
+            page.get_by_text(
+                "The interval conclusion depends on the missing outcomes.", exact=False
+            ).count()
+            >= 2
+        )
+    if external:
+        page.get_by_text("External cohort ·", exact=False).last.wait_for()

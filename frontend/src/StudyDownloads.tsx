@@ -56,7 +56,7 @@ export function StudyText({
             'Competing explanations',
             'Exploratory checks',
             'Sensitivity',
-            'Diagnostics','Participant validation','Missing visits',
+            'Diagnostics','Pooled uncertainty','Independent cohort','Participant validation','Missing visits',
             'Methods',
           ].includes(line) ? (
             <Heading key={i}>{line}</Heading>

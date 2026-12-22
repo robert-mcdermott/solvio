@@ -1,3 +1,4 @@
+import { externalTrajectory } from './trajectoryIntent.ts'
 import { compare } from './trajectory.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, boundedMeasurement } from './descriptive.ts'
@@ -12,6 +13,8 @@ export type MixedPlan = {
   delta: number | null
   compare?: true
   investigate?: true
+  pool?: true
+  external?: string
   sharedSchedule?: true
   timeUnit?: string
   outcomeUnit?: string
@@ -58,7 +61,7 @@ export function mixedGoal(q: string, attached = false) {
       q,
     ) &&
     (attached ||
-      /\b(?:fit|run|analy[sz]e|model my|plot|compare|csv|tsv|dataset|my data|our data)\b/i.test(
+      /\b(?:fit|run|impute|use multiple imputation|perform multiple imputation|train|validate|analy[sz]e|model my|plot|compare|csv|tsv|dataset|my data|our data)\b/i.test(
         q,
       )) &&
     !/\b(?:pubmed|literature|studies|papers?|publications?|review articles?|explain how|what is|write code|don't|do not|never|instead of|docker|podman|slurm|nextflow)\b/i.test(
@@ -112,11 +115,22 @@ export function mixedPlan(t: Dataset, q: string): MixedPlan {
     (time >= 0 &&
       !/\b(?:dropout|scheduled|common schedule|random intercept)\b/i.test(q) &&
       irregular)
-      ? { compare: true as const, investigate: true as const }
+      ? {
+          compare: true as const,
+          investigate: true as const,
+          pool: /\b(?:without|avoid|skip|no) (?:multiple )?imput\w*/i.test(q)
+            ? undefined
+            : (true as const),
+        }
       : {}),
   }
 }
 export function compareGoal(q: string) {
+  if (
+    externalTrajectory(q) ||
+    /\b(?:multiple imputations?|imput\w*|pool(?:ed)? uncertainty|pool(?:ed)? intervals?)\b/i.test(q)
+  )
+    return true
   return /\b(?:missing visits?|(?:dropout|missingness) (?:bias|affect|change|alter|reverse)|splines?|cross[ -]validat\w*|held[ -]out|random slopes?|individual slopes?|participant[ -]specific slopes?|non[ -]?linear|quadratic|irregular|uneven|unbalanced|varying (?:times|schedules)|different (?:times|schedules)|curvature|model comparison|compare (?:the )?(?:longitudinal |trajectory )?(?:mixed[ -]effects? )?models?|best (?:fit|model)|aic)\b/i.test(
     q,
   )
@@ -397,7 +411,9 @@ export function mixedSummary(f: MixedFigure) {
   ]
   return { notes, change, effect, weight }
 }
-export function runMixed(table: Dataset, p: MixedPlan) {
+export function runMixed(table: Dataset, p: MixedPlan, validation?: Dataset) {
+  if ((validation || p.external) && !p.investigate)
+    throw Error('Select trajectory comparison before validating another cohort.')
   const { subject, time, outcome, group } = p
   const indices = [subject, time, outcome, ...(group === -1 ? [] : [group])]
   if (
@@ -452,7 +468,7 @@ export function runMixed(table: Dataset, p: MixedPlan) {
     throw Error('Choose a continuous outcome with more than two distinct measurements.')
   if (group !== -1 && levels.size !== 2)
     throw Error('Select a two-level group or fit a single trend with no grouping.')
-  if (p.compare) return compare(table, p, people, center)
+  if (p.compare) return compare(table, p, people, center, validation)
   if (schedule.size < 3 || schedule.size > 40)
     throw Error('Use 3 to 40 shared, scheduled times in one numeric unit.')
   const times = [...schedule].sort((a, b) => a - b)

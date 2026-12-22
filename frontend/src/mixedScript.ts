@@ -7,12 +7,13 @@ export function mixedScript(p: MixedPlan) {
     return 'd[[' + (i + 1) + ']]'
   }
   const grouped = p.group !== -1
-  const setup = `# Rscript --vanilla study.R original.csv    (or .tsv)
+  const setup = `# Rscript --vanilla study.R original.csv${p.external ? ' validation.csv' : ''}    (or .tsv)
 # Requires nlme. Use the same unchanged input and confirm group order.
 path <- commandArgs(trailingOnly=TRUE)[1]
 d <- read.table(path,header=TRUE,sep=if(grepl("\\\\.tsv$",path,ignore.case=TRUE)) "\\t" else ",",
   colClasses="character",na.strings=NULL,check.names=FALSE,comment.char="",quote='"',fileEncoding="UTF-8-BOM")
 d[] <- lapply(d,trimws)
+fields <- names(d)[c(${[p.subject, p.time, p.outcome, ...(grouped ? [p.group] : [])].map((i) => i + 1).join(',')})]
 value <- ${column(p.outcome)}
 value[tolower(value) %in% c("","na","n/a","null")] <- NA
 arm <- ${grouped ? column(p.group) : 'rep("Overall",nrow(d))'}
@@ -29,7 +30,9 @@ stopifnot(!anyDuplicated(x[c("id","time")]),!anyNA(x$time),all(is.na(value)==is.
       (p.sharedSchedule ? 'TRUE' : 'FALSE') +
       '\n' +
       trajectoryScript +
-      (p.investigate ? checksScript : '')
+      (p.investigate ? checksScript : '') +
+      (p.pool ? imputationScript : '') +
+      (p.external ? externalScript : '')
     )
   return (
     setup +
@@ -168,6 +171,7 @@ if(shared) {
 fit <- models[[winner]]
 fixed <- delete.response(terms(formula(fit)))
 G <- as.matrix(nlme::getVarCov(fit,type="random.effects"))/fit$sigma^2
+tracks <- list()
 for(a in levels(x$arm)) {
   observed <- x[x$arm==a,]
   d <- subset(allRows,arm==a & time>=min(observed$time) & time<=max(observed$time))
@@ -186,6 +190,113 @@ for(a in levels(x$arm)) {
   }
   delta <- design(main$hi)-design(main$lo)
   weight <- delta %*% solve(crossprod(W,X),crossprod(W,flags))
+  tracks[[a]] <- list(data=d,shift=drop(flags %*% sign(t(weight)))*fit$sigma)
   cat("ShiftWeights",sprintf("%.10g",weight),"\n")
+}
+`
+
+const imputationScript = String.raw`
+# Reproduce the conditional draws with the browser seed. Use nlme estimates,
+# explicit participant covariance matrices and independent GLS equations.
+if(any(vapply(tracks,function(t) anyNA(t$data$y),TRUE))) {
+  state <- 2417
+  uniform <- function() { state <<- (state*16807)%%2147483647; state/2147483647 }
+  noise <- function(n) vapply(seq_len(n),function(i)
+    sqrt(-2*log(uniform()))*cos(2*pi*uniform()),0)
+  n <- nrow(x)
+  p <- length(nlme::fixef(fit))
+  k <- p/nlevels(x$arm)
+  # Use the same column order for seeded normal draws in equivalent spline bases.
+  basis <- function(u) {
+    h <- function(t) pmax(0,u-t)^3/(1-t)
+    if(k==4) cbind(1,u,h(-1)-h(1/3),h(-1/3)-h(1/3)) else
+      if(k==3) cbind(1,u,u^2) else cbind(1,u)
+  }
+  contrast <- basis(main$hi)-basis(main$lo)
+  arms <- lapply(levels(x$arm),function(a) {
+    d <- tracks[[a]]$data
+    direction <- if(a==tail(levels(x$arm),1)) 1 else -1
+    people <- lapply(unique(as.character(allRows$id[allRows$arm==a])),function(id) {
+      i <- which(d$id==id)
+      i <- i[order(d$time[i])]
+      X <- basis(d$u[i])
+      Z <- X[,seq_len(nrow(G)),drop=FALSE]
+      y <- d$y[i]-mean(x$y)
+      obs <- !is.na(y)
+      z <- Z[obs,,drop=FALSE]
+      A <- X[obs,,drop=FALSE]
+      post <- solve(solve(G)+crossprod(z))
+      W <- A-z%*%post%*%crossprod(z,A)
+      P <- solve(solve(G)+crossprod(Z))
+      full <- X-Z%*%P%*%crossprod(Z,X)
+      list(X=X,Z=Z,y=y,obs=obs,shift=direction*tracks[[a]]$shift[i],
+        post=post,P=P,full=full,xx=crossprod(A,W),xy=crossprod(W,y[obs]))
+    })
+    sumOver <- function(fn) Reduce("+",lapply(people,fn))
+    V <- solve(sumOver(function(r) r$xx))
+    C <- solve(sumOver(function(r) crossprod(r$X,r$full)))
+    list(people=people,V=V,C=C,beta=V%*%sumOver(function(r) r$xy),direction=direction)
+  })
+  N <- sum(vapply(tracks,function(t) nrow(t$data),0L))
+  draws <- replicate(20,{
+    sigma <- fit$sigma*sqrt(n/sum(noise(n-p)^2))
+    change <- rss <- rep(0,3)
+    variance <- 0
+    for(a in arms) {
+      beta <- a$beta+sigma*t(chol(a$V))%*%noise(k)
+      xy <- matrix(0,k,3)
+      for(r in a$people) {
+        y <- r$y
+        z <- r$Z[r$obs,,drop=FALSE]
+        b <- r$post%*%crossprod(z,y[r$obs]-r$X[r$obs,,drop=FALSE]%*%beta)+
+          sigma*t(chol(r$post))%*%noise(ncol(z))
+        y[!r$obs] <- (r$X%*%beta+r$Z%*%b)[!r$obs]+sigma*noise(sum(!r$obs))
+        Y <- cbind(y,y-r$shift,y+r$shift)
+        xy <- xy+crossprod(r$full,Y)
+        zy <- crossprod(r$Z,Y)
+        rss <- rss+colSums(Y^2)-colSums(zy*(r$P%*%zy))
+      }
+      coef <- a$C%*%xy
+      rss <- rss-colSums(xy*coef)
+      variance <- variance+drop(contrast%*%a$C%*%t(contrast))
+      change <- change+a$direction*drop(contrast%*%coef)
+    }
+    c(change,variance*rss/(N-p))
+  })
+  df <- length(unique(x$id))-p
+  for(j in 1:3) {
+    within <- mean(draws[j+3,])
+    between <- var(draws[j,])
+    total <- within+1.05*between
+    fraction <- within/total
+    nu <- 1/((df+3)/(fraction*df*(df+1))+(1-fraction)^2/19)
+    estimate <- mean(draws[j,])
+    ci <- estimate+c(-1,1)*qt(.975,nu)*sqrt(total)
+    cat("Pooled",sprintf("%.10g",c(estimate,ci,within,between,nu)),"\n")
+  }
+}
+`
+const externalScript = String.raw`
+# Score observed validation visits only. No participant effects or refitting.
+path <- commandArgs(trailingOnly=TRUE)[2]
+v <- read.table(path,header=TRUE,sep=if(grepl("\\.tsv$",path,ignore.case=TRUE)) "\t" else ",",
+  colClasses="character",na.strings=NULL,check.names=FALSE,comment.char="",quote='"',fileEncoding="UTF-8-BOM")
+v <- lapply(v[fields],trimws)
+v[[3]][tolower(v[[3]]) %in% c("","na","n/a","null")] <- NA
+valid <- data.frame(id=tolower(v[[1]]),time=as.numeric(v[[2]]),y=as.numeric(v[[3]]),
+  arm=factor(if(length(v)==4) v[[4]] else "Overall",levels=levels(x$arm)))
+stopifnot(!anyNA(valid$arm),all(is.finite(valid$time)),all(is.na(v[[3]])==is.na(valid$y)),
+  !any(valid$id %in% tolower(as.character(x$id))), !anyDuplicated(valid[c("id","time")]),
+  !anyDuplicated(unique(valid[c("id","arm")])$id))
+valid$u <- 2*(valid$time-main$origin)/span-1
+for(a in levels(x$arm)) {
+  limits <- range(x$time[x$arm==a])
+  use <- subset(valid,arm==a & time>=limits[1] & time<=limits[2] & !is.na(y))
+  err <- drop(model.matrix(fixed,use)%*%nlme::fixef(fit))-use$y
+  average <- function(e) tapply(e,use$id,mean)
+  bias <- average(err)
+  stopifnot(length(bias)>=8)
+  cat("External",sprintf("%.10g",c(sqrt(mean(average(err^2))),mean(average(abs(err))),
+    mean(bias),qt(.975,length(bias)-1)*sd(bias)/sqrt(length(bias)))),"\n")
 }
 `

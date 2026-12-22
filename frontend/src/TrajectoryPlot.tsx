@@ -87,6 +87,31 @@ export function TrajectoryPlot({
           Preview only. Saved estimates, selections and exports still use {modelName(winner.id)}.
         </p>
       )}
+      {fit === winner && f.pooled && (
+        <table>
+          <caption>Change over the common time range · 20 imputations</caption>
+          <thead>
+            <tr>
+              <th scope="col">Assumption</th>
+              <th scope="col">Estimate</th>
+              <th scope="col">95% interval</th>
+              <th scope="col">Includes zero</th>
+            </tr>
+          </thead>
+          <tbody>
+            {f.pooled.pooled.map((v, i) => (
+              <tr key={i}>
+                <th scope="row">{['Missing at random', 'Lower change', 'Higher change'][i]}</th>
+                <td>{fmt(v.estimate)}</td>
+                <td>
+                  {fmt(v.lower)} to {fmt(v.upper)}
+                </td>
+                <td>{v.lower <= 0 && v.upper >= 0 ? 'Yes' : 'No'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {select && fit === winner && ranges.length > 0 && (
         <details>
           <summary>Could missing visits change the direction?</summary>

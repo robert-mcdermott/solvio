@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mixedGoal, mixedPlan, runMixed } from '../src/mixed.ts'
 import { trajectoryPoint } from '../src/trajectory.ts'
 import { outcomeFollowup } from '../src/regressionPlan.ts'
-import { proposeRevision } from '../src/chatRevisions.ts'
+import { proposeRevision, previewRevision } from '../src/chatRevisions.ts'
 import { makeRecord, replayCalculation } from '../src/chatReplay.ts'
 
 const prompt =
@@ -184,4 +184,106 @@ test('terminal loss can reverse the direction of a small change', () => {
   assert.equal(result.figure.check.missing.blocks[0].early, 16)
   assert.match(result.snapshot.text, /direction is sensitive at one SD/)
   assert.match(result.snapshot.text, /original 95% interval already includes zero/)
+})
+
+test('pooled contrasts preserve missing patterns, covariance and replay in a separate cohort', async () => {
+  const train = study(true),
+    plan = mixedPlan(train, 'Fit longitudinal models for score using multiple imputation')
+  const { figure, report, snapshot } = runMixed(train, plan)
+  const settings = { kind: 'mixed', plan }
+  const saved = {
+    ...snapshot,
+    figure,
+    run: await makeRecord({ settings, report, input: train.sha256 }),
+  }
+  const { estimates, variances, pooled } = figure.pooled
+  assert.equal(estimates.length, 20)
+  const [main, low, high] = pooled
+  const avg = estimates.reduce((s, v) => s + v, 0) / 20
+  assert.ok(Math.abs(main.estimate - avg) < 1e-9)
+  assert.ok(Math.abs(main.within - variances.reduce((s, v) => s + v[0], 0) / 20) < 1e-9)
+  assert.ok(Math.abs(main.between - estimates.reduce((s, v) => s + (v - avg) ** 2, 0) / 19) < 1e-9)
+  assert.ok(low.estimate < main.estimate && main.estimate < high.estimate)
+  assert.ok(main.between > 0 && main.df > 0 && main.df < 32)
+  assert.ok(low.within !== high.within)
+  const choice = proposeRevision('Can you validate this on a second cohort?', settings)
+  assert.ok(choice.external)
+  const validation = {
+    ...train,
+    sha256: '1'.repeat(64),
+    rows: train.rows.map(([id, t, y, g]) => ['new-' + id, t, y, g]),
+  }
+  validation.rows.push(['new-only', '100', '-98765', 'A'])
+  const result = await previewRevision(train, saved, choice, validation)
+  const f = result.snapshot.figure
+  assert.equal(f.external[0].outside, 1)
+  assert.equal(f.external[0].unscored, 1)
+  assert.equal(f.external[0].missing + f.external[1].missing, 11)
+  assert.deepEqual(f.pooled, figure.pooled)
+  assert.deepEqual(f.fits, figure.fits)
+  assert.doesNotMatch(JSON.stringify(result.snapshot), /new-only|private-/)
+  assert.ok(result.snapshot.text.length <= 4000)
+  const replay = await replayCalculation(train, result.snapshot, validation)
+  assert.deepEqual(replay.rebuilt.figure, f)
+  await assert.rejects(
+    replayCalculation(train, result.snapshot, { ...validation, sha256: '2'.repeat(64) }),
+    /fingerprint/,
+  )
+  const changed = {
+    ...validation,
+    sha256: '3'.repeat(64),
+    rows: validation.rows.map(([id, t, y, g]) => [id, t, y === 'NA' ? y : String(+y + 20), g]),
+  }
+  const updated = runMixed(train, { ...plan, external: changed.sha256 }, changed).figure
+  assert.deepEqual(updated.pooled, f.pooled)
+  assert.deepEqual(updated.check, f.check)
+  for (const [i, a] of f.external.entries())
+    assert.ok(Math.abs((updated.external[i].signed - a.signed) / a.participants + 20) < 1e-9)
+})
+test('validation rejects ambiguous IDs, missing columns, incompatible groups and extrapolation', () => {
+  const t = study(true),
+    p = { ...mixedPlan(t, prompt), external: 'a'.repeat(64) }
+  const v = { ...t, sha256: p.external }
+  const run = (rows) => runMixed(t, p, { ...v, rows })
+  assert.throws(() => run(t.rows), /overlap/)
+  const independent = t.rows.map(([id, ...row]) => ['val' + id, ...row])
+  assert.throws(() => run([...independent, independent[0]]), /one row/)
+  assert.throws(() => run([...independent, ['new', '5', '10', 'C']]), /group labels/)
+  assert.throws(() => run(independent.map(([id, x, y, g]) => [id, String(+x + 40), y, g])), /eight/)
+  assert.throws(() => runMixed(t, p, { ...v, columns: ['subject', 'week', 'new', 'arm'] }), /score/)
+  assert.throws(() => runMixed(t, p), /validation table/)
+})
+test('missing visits outside observed support do not enter the pooled fit', () => {
+  const t = study(),
+    p = mixedPlan(t, prompt)
+  const f = runMixed(t, p).figure
+  t.rows.push(['private-1', '999', 'NA'])
+  const extra = runMixed(t, p).figure
+  assert.equal(extra.check.missing.blocks[0].excluded, 1)
+  assert.deepEqual(f.pooled, extra.pooled)
+  t.rows = t.rows.filter((r) => r[2] !== 'NA')
+  assert.equal(runMixed(t, p).figure.pooled, undefined)
+})
+
+test('new cohort requests and explanations of saved estimates use different chat actions', () => {
+  const data = study(),
+    plan = mixedPlan(data, prompt)
+  assert.equal(mixedGoal('Use multiple imputation for my longitudinal measurements'), true)
+  assert.equal(mixedPlan(data, prompt + ' without imputation').pool, undefined)
+  for (const q of [
+    'Could you validate it externally?',
+    'Does this model replicate in an independent cohort?',
+    'Test it on a second data set',
+  ]) {
+    assert.equal(outcomeFollowup(q, false, false, true), false)
+    assert.equal(proposeRevision(q, { kind: 'mixed', plan }).external, true)
+  }
+  for (const q of [
+    'What was the external bias?',
+    'How did the model perform in the second cohort?',
+    'Did imputation change the conclusion?',
+  ]) {
+    assert.equal(outcomeFollowup(q, false, false, true), true)
+    assert.equal(proposeRevision(q, { kind: 'mixed', plan }), undefined)
+  }
 })

@@ -212,6 +212,13 @@ class Attachment(BaseModel):
                 or not mixed_plan
                 or not mixed_plan.compare
                 or bool(f.check) != bool(mixed_plan.investigate)
+                or bool(f.external) != bool(mixed_plan.external)
+                or bool(f.pooled)
+                != bool(
+                    mixed_plan.pool
+                    and f.check
+                    and any(b.gaps + b.terminal for b in f.check.missing.blocks)
+                )
                 or (f.check and f.check.missing.shared != bool(mixed_plan.sharedSchedule))
                 or not self.chart
                 or len(f.groups) != (1 if mixed_plan.group == -1 else 2)
