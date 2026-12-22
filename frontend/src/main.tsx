@@ -1,3 +1,5 @@
+import { TableComposer, type TableDraft } from './TableComposer'
+import { calculateForChat, chatCalculationGoal, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
 import { FastaPreview } from './FastaPreview'
 import { fastaFile, fastaSummary, fastaTypes } from './fasta'
@@ -8,7 +10,7 @@ import { inventoryRoute } from './inventoryRouting'
 import { requestsPathways } from './expressionIntent'
 import { expressionCohorts, expressionComparisonRequest, investigationOrigins, reportRequest } from './investigationPlan'
 import { measurementIntent } from './measurementPlan'
-import { walkingFile, type Dataset } from './dataset'
+import { readDataset, walkingFile, type Dataset } from './dataset'
 import { longitudinalRequest } from './longitudinal'
 import { ComparisonPicker } from './CohortComparison'
 import {
@@ -32,12 +34,13 @@ import { recallSource, plotNames, plotKind, savedResults } from './chartRecall'
 import type { ReusedSkill } from './skillHistory'
 import { RevisionDialog } from './RevisionDialog'
 import {
+  previewRevision,
   proposeRevision,
   exampleRevision,
   revisionSource,
   missingExpressionSettings,
 } from './chatRevisions'
-import { changes, type ReopenedRun } from './chatReplay'
+import { changes, matchInput, type ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { recoveredDraft } from './RecoveredResult'
 import type { RecoveredRef, PipelineRequest, PipelineReview } from './api'
@@ -63,6 +66,7 @@ import {
   asksAboutData,
   needsAnalysisPlan,
   suggestTool,
+  tablePlotRequest,
   type SearchPlan,
   type SuggestedPlan,
 } from './toolSuggestions'
@@ -289,7 +293,9 @@ function App() {
     | { artifact?: string; visits?: boolean }
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
-  const localInput = useRef<{ hash: string; file: File } | undefined>(undefined)
+  const localInput = useRef<{ hash: string; file: File; direct?: boolean } | undefined>(undefined)
+  const [tableDraft, setTableDraft] = useState<TableDraft>()
+  const [calculating, setCalculating] = useState(false)
   const [planning, setPlanning] = useState<
     false | { initial?: SuggestedPlan; source?: File; submitGoal?: boolean }
   >(false)
@@ -334,7 +340,7 @@ function App() {
   const active = turns.find((t) => t.status === 'running')
   const [rechecking, setRechecking] = useState(false)
   const [recordingPlan, setRecordingPlan] = useState(false)
-  const busy = !!active || rechecking || recordingPlan
+  const busy = !!active || rechecking || recordingPlan || calculating
   const pending = turns.find((t) => t.status === 'awaiting')
   const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
@@ -675,11 +681,17 @@ function App() {
   const savedRun = attached?.attachment?.run
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
+  const sameTable = localInput.current?.direct && localInput.current.hash === savedRun?.input
+    ? localInput.current.file : undefined
   const proposal =
     wantsReport || statisticResult || bypass === revisionKey
       ? undefined
       : savedRun
-        ? proposeRevision(text, savedRun.settings)
+        ? proposeRevision(text, savedRun.settings) ??
+          (sameTable && file?.chart && !file.selection && tablePlotRequest(text) &&
+          ['table', 'regression', 'exploratory'].includes(savedRun.settings.kind) && chatCalculationGoal(text)
+            ? { settings: savedRun.settings, newStudy: true, note: 'Plot a new pair from this table.' }
+            : undefined)
         : missingSettings
           ? {
               error: attached.attachment?.pipelineResult
@@ -687,6 +699,12 @@ function App() {
                 : 'This chart was saved without analysis settings. Reopen your original table for a new comparison.',
             }
           : undefined
+  const directInput =
+    proposal && 'settings' in proposal &&
+    (proposal.model || (proposal.newStudy && chatCalculationGoal(text))) &&
+    !attached?.attachment?.chart?.synthetic
+      ? sameTable
+      : undefined
   const matchedSkill = proposal ? undefined : suggestedSkill
   const canLink = (t: Turn) =>
     !!ws.searchPolicy &&
@@ -772,6 +790,8 @@ function App() {
     !recall &&
     !scatter &&
     !publicationScreen
+  const directTableGoal = hint?.kind === 'table' && hint.id === 'plan_browser' &&
+    !hint.evidence && chatCalculationGoal(text)
   const suggestion =
     statisticResult
       ? {
@@ -818,6 +838,13 @@ function App() {
                   : 'Search ' + hint.sources.join(' + '),
             table: hint.kind === 'table',
             search: hint.kind === 'search',
+            localTable: directTableGoal,
+            submit: directTableGoal
+              ? () => {
+                  setError('')
+                  setTableDraft({ submitted: text.trim() })
+                }
+              : undefined,
             open: () => {
               setError('')
               setPlanning({ initial: hint })
@@ -906,6 +933,7 @@ function App() {
         ) {
           clearSelection()
           localInput.current = undefined
+          setTableDraft(undefined)
           setMode('chat')
           setDataset((old) =>
             old?.reopened || old?.fromChat || old?.projectWorkflow || old?.projectSkill
@@ -969,7 +997,14 @@ function App() {
         atEnd.current = !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 85
       }
       setJump('')
-    } else if (el && atEnd.current) el.scrollTop = el.scrollHeight
+    } else if (el && atEnd.current) {
+      // Long reports extend well past the plot. Keep the question and figure
+      // in view when a new result arrives or the conversation is reopened.
+      const last = turns.at(-1)
+      if (last?.plan.savedAnalysis && last.attachment?.chart && last.id) {
+        document.getElementById('run-' + last.id)?.scrollIntoView({ block: 'start' })
+      } else el.scrollTop = el.scrollHeight
+    }
   }, [turns, progress, jump])
   useEffect(() => {
     if (!active?.id) return
@@ -1168,6 +1203,8 @@ function App() {
   function navigate(id: string, projectId = '') {
     setReportDraft(undefined)
     localInput.current = undefined
+    setTableDraft(undefined)
+    setCalculating(false)
     reviewChange(undefined)
     skipChange(undefined)
     changeMemory(undefined)
@@ -1256,7 +1293,7 @@ function App() {
     }
     if (
       (kind === 'watch' || id !== thread) &&
-      (text.trim() || file || draft || memory) &&
+      (text.trim() || file || draft || memory || tableDraft) &&
       !window.confirm(
         kind === 'watch'
           ? 'Open this watch? Your unsent message and attachments will be cleared.'
@@ -1865,6 +1902,31 @@ function App() {
     if (!batch && proposal && !busy && !pending) {
       if ('error' in proposal) return
       setError('')
+      if (directInput && savedRun && attached?.attachment?.chart) {
+        const serial = generation.current
+        const goal = text.trim()
+        setCalculating(true)
+        try {
+          const table = await matchInput(directInput, savedRun)
+          if (serial !== generation.current) return
+          const result = proposal.newStudy
+            ? await calculateForChat(table, goal)
+            : (await previewRevision(table, {
+                ...attached.attachment, chart: attached.attachment.chart,
+              }, proposal)).snapshot
+          if (serial !== generation.current) return
+          if (!result?.figure) {
+            reviewChange(revisionKey)
+            return
+          }
+          await persistResult(result, goal, '', proposal.newStudy ? undefined : attached.id)
+        } catch (e) {
+          if (serial === generation.current) report(e)
+        } finally {
+          if (serial === generation.current) setCalculating(false)
+        }
+        return
+      }
       reviewChange(revisionKey)
       return
     }
@@ -2126,6 +2188,46 @@ function App() {
     setDraft(value)
     focus()
   }
+  function reviewTable(source?: File) {
+    setTableDraft(undefined)
+    if (!source) {
+      setPlanning({ initial: hint })
+      return
+    }
+    const task = hint?.kind === 'table' ? hint : undefined
+    if (task && task.id !== 'plan_browser' && task.id !== 'plan_workflow')
+      startData(source, false, undefined, undefined, task.id, { evidence: task.evidence })
+    else startData(source, false, undefined, undefined, undefined, {
+      columnPlan: task ? (task.id === 'plan_workflow' ? 'workflow' : 'browser') : undefined,
+      evidence: task?.evidence,
+    })
+  }
+
+  async function runTable(source: File, validation?: File) {
+    if (busy || pending || !text.trim()) return
+    const goal = text.trim()
+    if (!chatCalculationGoal(goal) && !validation) return reviewTable(source)
+    const serial = generation.current
+    setCalculating(true)
+    try {
+      const table = await readDataset(source)
+      const second = validation ? await readDataset(validation) : undefined
+      if (serial !== generation.current) return
+      const result = await calculateForChat(table, goal, second)
+      if (serial !== generation.current) return
+      if (!result) {
+        const labels = table.columns.slice(0, 12).join(', ')
+        throw Error('I couldn’t safely match the full request. Name the columns or use Review settings. Available columns include ' + labels + '.')
+      }
+      await persistResult(result, goal, '')
+      if (serial !== generation.current) return
+      localInput.current = result.run ? { hash: result.run.input, file: source, direct: true } : undefined
+      setTableDraft(undefined)
+    } finally {
+      if (serial === generation.current) setCalculating(false)
+    }
+  }
+
   function startData(
     source?: File,
     sample = false,
@@ -2139,6 +2241,14 @@ function App() {
       return report('Finish the current request or remove the active file before opening a table.')
     if (!source) {
       setChoosingData(true)
+      return
+    }
+    if (!task && !sample && !restored && !publicSession && !tableSkill && !matchedSkill &&
+        !choosingData && !browsing && !planning && !file && target && (ws.name || ws.guests) &&
+        /\.(csv|tsv)$/i.test(source.name) && (!text.trim() || chatCalculationGoal(text))) {
+      setError('')
+      setTableDraft({ source })
+      focus()
       return
     }
     if (
@@ -2263,6 +2373,24 @@ function App() {
       Couldn’t open this workspace.{' '}
       <button className="link" onClick={() => location.reload()}>Retry</button>
     </p>
+  ) : calculating && !tableDraft ? (
+    <p role="status">Verifying the original result and calculating…</p>
+  ) : tableDraft ? (
+    <TableComposer
+      draft={tableDraft}
+      change={setTableDraft}
+      text={text}
+      edit={setText}
+      input={input}
+      run={runTable}
+      busy={busy}
+      review={() => reviewTable(tableDraft.source)}
+      close={() => {
+        setTableDraft(undefined)
+        setError('')
+        focus()
+      }}
+    />
   ) : fasta ? (
     <FastaPreview
       file={fasta}
@@ -2351,6 +2479,7 @@ function App() {
                     }
                   : undefined,
                 request: proposal,
+                preview: directInput ? () => reviewChange(revisionKey) : undefined,
                 skip: () => skipChange(revisionKey),
               }
             : undefined
@@ -2577,7 +2706,7 @@ function App() {
     !!restoring ||
     !!choosingData ||
     revising
-  const showResults = !!saved.length && !workingInChat && !busy && !pending
+  const showResults = !!saved.length && !tableDraft && !workingInChat && !busy && !pending
   useEffect(() => {
     if (!showResults) setResultList(undefined)
   }, [showResults])
@@ -2801,7 +2930,17 @@ function App() {
           e.preventDefault()
           setDragging(false)
           if (e.dataTransfer.files.length !== 1) return report('Drop one dataset at a time.')
-          if (!planning) startData(e.dataTransfer.files[0])
+          if (blockTable) return
+          const dropped = e.dataTransfer.files[0]
+          if (tableDraft) {
+            if (!/\.(csv|tsv)$/i.test(dropped.name)) return report('Drop a CSV or TSV table.')
+            if (!tableDraft.source) setTableDraft({ source: dropped })
+            else if (needsValidationFile(text) && !tableDraft.validation)
+              setTableDraft({ source: tableDraft.source, validation: dropped })
+            else return report('Remove the attached table before replacing it.')
+            setError('')
+            focus()
+          } else startData(dropped)
         }}
       >
         {dragging && (
@@ -2982,6 +3121,7 @@ function App() {
               <Helix accent={appearance.color} night={appearance.night} />
               <h1>What are you researching?</h1>
               {composer}
+              {!tableDraft && <>
               <div className="suggestion-title row">
                 <span>Suggested prompts</span>
                 {suggestions.length > 3 && (
@@ -3008,6 +3148,7 @@ function App() {
                   </button>
                 ))}
               </div>
+              </>}
             </div>
           </div>
         ) : (

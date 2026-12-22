@@ -253,11 +253,19 @@ export async function replayCalculation(
     settings: run.settings,
     report: rebuilt.report,
   })
+  // Earlier reviewed Welch runs recorded the independent-rows checkbox in
+  // prose. Keep their numeric, chart, method and figure verification intact.
+  const recorded = run.settings.kind === 'table' && run.settings.method === 'welch'
+    ? { ...saved, text: saved.text.replace(
+        'Independent observations confirmed by the researcher. Separate sample variances',
+        'This test assumes independent observations. Check the sampling unit. Separate sample variances',
+      ) }
+    : saved
   const values = (s: Pick<Snapshot, 'chart' | 'text'>, figure?: ChatFigure) =>
     canonical({ chart: s.chart, text: s.text, figure }, true)
   if (
     check.output !== run.output ||
-    values(rebuilt.snapshot, rebuilt.figure) !== values(saved, saved.figure)
+    values(rebuilt.snapshot, rebuilt.figure) !== values(recorded, saved.figure)
   )
     throw Error(
       'The calculation differs from the saved result. Check the settings and Solvio version. The original is unchanged.',

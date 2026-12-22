@@ -212,6 +212,7 @@ export function Composer({
   openSkills: () => void
   plan?: () => void
   suggestion?: {
+    localTable?: boolean
     action?: string
     label: string
     table: boolean
@@ -223,6 +224,7 @@ export function Composer({
   revision?: {
     title: string
     example: string
+    preview?: () => void
     restart?: () => void
     request?: { error: string } | { note: string; newStudy?: boolean }
     skip: () => void
@@ -431,9 +433,11 @@ export function Composer({
             {suggestion.search ? 'Skip search' : 'Use regular chat'}
           </button>
           <button type="button" className="subtle" onClick={suggestion.open}>
-            {suggestion.action ?? (suggestion.submit ? 'Edit goal' : 'Preview plan')}
+            {suggestion.action ?? (suggestion.localTable ? 'Review settings' : suggestion.submit ? 'Edit goal' : 'Preview plan')}
           </button>
-          {suggestion.submit && (
+          {suggestion.localTable ? (
+            <small>Send to choose a public table and calculate in this browser. No model call.</small>
+          ) : suggestion.submit && (
             <small>
               Send asks the model to choose a method using only this goal. No files or database
               searches.
@@ -577,9 +581,16 @@ export function Composer({
             <>
               {'error' in revision.request
                 ? revision.request.error
-                : revision.request.newStudy
+                : revision.preview
+                  ? 'Send to recalculate and save the figure in chat · No model call'
+                  : revision.request.newStudy
                   ? 'New analysis on the same table · No model call'
                   : 'Review change · ' + revision.title + ' · No model call'}
+              {revision.preview && (
+                <button type="button" className="link" onClick={revision.preview}>
+                  Review first
+                </button>
+              )}
               {revision.restart && (
                 <button type="button" className="link" onClick={revision.restart}>
                   Start expression analysis
@@ -828,7 +839,7 @@ export function Composer({
                       ? 'Choose shortcut'
                       : dismissDataset
                         ? 'Review public datasets'
-                        : revision?.request
+                        : revision?.request && !revision.preview
                           ? 'Review analysis change'
                           : 'Send message'))
             }

@@ -1943,3 +1943,21 @@ input:not([type='file'], [type='radio'], [type='checkbox']) {
     gap: .25rem;
   }
 }
+
+.table-composer .row {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.table-composer small {
+  display: block;
+  margin: 4px 0 8px;
+  color: var(--muted);
+  text-align: left;
+}
+.table-composer .compose-actions {
+  flex-wrap: wrap;
+}
+.analysis-save-status {
+  display: block;
+  margin-top: 0.6rem;
+}

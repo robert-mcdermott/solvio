@@ -26,6 +26,14 @@ These checks used the default composer in an isolated guest session with Haiku 5
 | Locate HBB in the human genome, including the assembly | Partial. Ensembl was selected but the excerpt omitted coordinates. | The revised answer matched the original record for the gene ID, assembly, chromosome, start, end and strand. |
 | Ask for the reviewed human protein accession and function of transthyretin without naming the source | Completed. Solvio selected UniProt. | A one-row table reused the records. Asking about papers on “this protein” in the past year switched to PubMed and produced cited titles. The check covered routing and continuity. It did not grade every claim. |
 
+## Direct calculations in the conversation
+
+These Chromium checks use the normal chat endpoint and local browser calculations. They block outbound requests. They exercise the interface and numeric results, without testing model reasoning or measuring researcher satisfaction.
+
+- **Question first, attachment first and a draft with a file.** In a narrow viewport, compare CRP by arm. An incomplete question must leave the file in the composer and create no chat post. For a clear question, verify a single saved result with the original question, group chart and Welch settings. Reload and check that the question is visible in the transcript.
+- **Change a model.** Compare tooth length by supplement, then ask for dose adjustment. Check that the original file fingerprint is reused and the automatically saved coefficient and interval match R.
+- **Independent institutions.** Compare longitudinal math scores by year and sex. Supply training and held-out tables, then verify site estimates against R. Repeat with reduced measurement precision and missing final visits. Reopen the result, check its fingerprints and ask why the correction increased error at one site.
+
 ## One file and four questions
 
 The first attempt used all 189 rows of the public R table `MASS::birthwt`, with the original column names. The first figure worked. The next request treated “age and lwt” as one nonexistent column. The Chromium retest uses the same chat and checks the following sequence.

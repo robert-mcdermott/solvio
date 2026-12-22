@@ -1,5 +1,5 @@
 import { id } from './dataPlans'
-import { siteKeys } from './siteValidation'
+import { siteCandidates, siteKeys } from './siteValidation'
 import { useState } from 'react'
 import { readDataset, type Dataset } from './dataset'
 
@@ -117,14 +117,7 @@ export function useValidationTable(
   })
   if (sites) {
     const table = transport ? third.table : second.table
-    const candidates =
-      table?.columns.flatMap((name, i) =>
-        /^(?:site|hospital|cent(?:er|re)|institution|clinic|population|region|school)(?:[ _-]?(?:id|code|name))?$/i.test(
-          name,
-        )
-          ? [id(i)]
-          : [],
-      ) ?? []
+    const candidates = table ? siteCandidates(table) : []
     const site = choice || (candidates.length === 1 ? candidates[0] : '')
     let labels: string[] = []
     let error = ''

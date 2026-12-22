@@ -969,6 +969,8 @@ def test_recover_analysis_in_chat(chat, monkeypatch, planner_failure):
         page.get_by_role("button", name="Treat NA as missing (1 cell)").click()
         page.get_by_text("3 of 4 complete pairs", exact=False).wait_for()
     else:
+        page.get_by_text("I couldn’t safely match", exact=False).wait_for()
+        page.get_by_role("button", name="Review settings", exact=True).click()
         assert page.get_by_label("First measurement").input_value() == "c2"
         assert page.get_by_label("Second measurement").input_value() == ""
         page.get_by_label("Second measurement").select_option(label="activity baseline")
@@ -1711,6 +1713,7 @@ def test_direct_plot_from_question_stays_local_until_saved(chat, grouped):
         else "Plot the correlation between age and cholesterol in my CSV"
     )
     box.press("Enter")
+    page.get_by_role("button", name="Review settings", exact=True).click()
     page.get_by_label("Planned analysis table").set_input_files(
         dict(
             name="cohort.csv",
@@ -3199,6 +3202,7 @@ def test_measurement_study_in_chat(chat, grouped, tmp_path, monkeypatch):
             b"secret8,B,NA,8\nsecret9,,12,NA\n"
         ),
     )
+    page.get_by_role("button", name="Review settings", exact=True).click()
     page.get_by_label("Planned analysis table").set_input_files(csv_file)
 
     def click(name):
@@ -3369,6 +3373,7 @@ def test_public_regression_in_chat(chat, tmp_path):
         "Write the methods and results."
     )
     data = dict(name="input.csv", mimeType="text/csv", buffer=source.stdout)
+    page.get_by_role("button", name="Review settings", exact=True).click()
     page.get_by_label("Planned analysis table").set_input_files(data)
     assert page.get_by_label("Continuous outcome").input_value() == "c1"
     assert page.get_by_label("Primary predictor", exact=True).input_value() == "c2"
@@ -3501,6 +3506,7 @@ def test_binary_regression_in_chat(chat, tmp_path):
 
     ask("Regress low on smoking in my CSV, adjusting for age and weight.")
     data = dict(name="input.csv", mimeType="text/csv", buffer=source.stdout)
+    page.get_by_role("button", name="Review settings", exact=True).click()
     page.get_by_label("Planned analysis table").set_input_files(data)
     assert page.get_by_label("Binary outcome", exact=True).input_value() == "c1"
     assert page.get_by_label("Event level", exact=True).input_value() == "1"
@@ -3924,15 +3930,11 @@ def test_first_use_adjust_group_result(chat):
     with page.expect_file_chooser() as picker:
         page.get_by_role("button", name="Attach a public", exact=False).click()
     picker.value.set_files(dict(name="teeth.csv", mimeType="text/csv", buffer=public))
-    page.get_by_role("button", name="Confirm independent rows and run").click()
-    assert "mean difference 3.7" in download(page, "Study report HTML")
-    page.get_by_role("button", name="Save chart and settings").click()
+    page.get_by_role("textbox", name="Ask about this table").press("Enter")
     page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
     assert box.input_value() == ""
     box.fill("How does the difference change after adjusting for dose?")
     box.press("Enter")
-    page.get_by_text("Original result verified", exact=False).wait_for()
-    page.get_by_role("button", name="Save revision to chat").click()
     page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
     assert len(posts) == 2 and posts[1]["replayOf"]
     original, revised = [p["attachment"] for p in posts]
@@ -3979,14 +3981,11 @@ def test_first_use_birth_weight_followups(chat, tmp_path):
         "Show me the mean difference with a confidence interval and a figure."
     )
     goal.press("Enter")
-    page.get_by_role("button", name="Confirm independent rows and run").click()
-    assert "-283.777 (95% CI -488.979 to -78.5749)" in download(page, "Study report HTML")
-    page.get_by_role("button", name="Save chart and settings").click()
     saved = page.get_by_text("Saved in chat · No model call", exact=True)
     saved.first.wait_for()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill("Can you adjust for age and bmi?")
-    box.press("Enter")
+    page.get_by_role("button", name="Review first").click()
     page.get_by_text("Cannot use “bmi”", exact=False).wait_for()
     page.get_by_role("button", name="Edit request", exact=True).click()
     assert "bmi" in box.input_value() and len(posts) == 1
@@ -4006,7 +4005,7 @@ def test_first_use_birth_weight_followups(chat, tmp_path):
         start=1,
     ):
         box.fill(request)
-        box.press("Enter")
+        page.get_by_role("button", name="Review first").click()
         preview = page.locator(".revision-dialog")
         preview.get_by_text("Original result verified", exact=False).wait_for()
         assert "residual scores checked" in preview.inner_text()
@@ -4040,9 +4039,6 @@ def test_first_use_birth_weight_followups(chat, tmp_path):
         assert "birthwt.csv" not in json.dumps(posts[i])
     box.fill("Using the same data, is age associated with lwt? Plot the association.")
     box.press("Enter")
-    page.get_by_role("button", name="Run analysis", exact=True).click()
-    assert len(posts) == 3
-    page.get_by_role("button", name="Save chart and settings").click()
     saved.nth(3).wait_for()
     other = posts[3]["attachment"]
     assert not posts[3].get("replayOf")
@@ -4598,10 +4594,7 @@ def test_exploratory_investigation_in_chat(chat, grouped, tmp_path):
         box = page.get_by_role("textbox", name="Ask about this table")
         box.fill("Is Ozone associated with Temp? Run sensitivity checks and prepare a report.")
         box.press("Enter")
-    save = page.get_by_role("button", name="Save investigation to chat")
-    save.wait_for()
-    assert not posts and not submissions
-    save.click()
+    assert not submissions
     page.get_by_role("button", name="Reproduce analysis").wait_for()
     assert len(posts) == 1
     attachment = posts[0]["attachment"]
@@ -4692,6 +4685,8 @@ def test_exploratory_investigation_ambiguous(chat):
             b"P3\tB\t3\t34\nP4\tB\t5\t36\n",
         )
     )
+    page.get_by_text("I couldn’t safely match", exact=False).wait_for()
+    page.get_by_role("button", name="Review settings", exact=True).click()
     panel = page.get_by_role("region", name="Investigate this table")
     panel.get_by_text("Which continuous outcome", exact=False).wait_for()
     assert not panel.get_by_role("button", name="Save investigation to chat").count()
@@ -5819,6 +5814,7 @@ def test_mixed_trajectory_chat(chat, tmp_path, dataset, monkeypatch):
         "Fit a longitudinal mixed-effects model for distance by age and sex in my CSV. Check informative dropout and plot the trajectories."
     )
     box.press("Enter")
+    page.get_by_role("button", name="Review settings", exact=True).click()
     page.get_by_label("Planned analysis table").set_input_files(data)
     page.get_by_label("Time unit", exact=True).fill("years")
     page.get_by_label("Outcome unit", exact=True).fill("mm")
@@ -5955,6 +5951,7 @@ write.csv(d,"data.csv",row.names=FALSE)
         + (" Validate on an external cohort." if external else "")
     )
     box.press("Enter")
+    page.get_by_role("button", name="Review settings", exact=True).click()
     page.get_by_label("Planned analysis table").set_input_files(data)
     page.get_by_label("Time unit", exact=True).fill("standardized" if ox else "years")
     page.get_by_label("Outcome unit", exact=True).fill("cm" if ox or growth else "mm")
@@ -6254,16 +6251,17 @@ def test_trajectory_sites(chat, tmp_path, monkeypatch, masked):
         )
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
-    box.fill(
-        "Compare longitudinal models for math by year in my dataset across institutions. Investigate missingness and test corrective strategies."
+    question = (
+        "Compare longitudinal models for math by year and sex in my dataset across institutions. "
+        "Investigate missingness and test corrective strategies."
     )
+    box.fill(question)
     box.press("Enter")
     page.get_by_label("Planned analysis table").set_input_files(data)
+    assert not posts
     page.get_by_label("Validation table").set_input_files(second)
-    page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
-    page.get_by_role("checkbox", name="I checked the continuous outcome", exact=False).check()
-    page.get_by_role("button", name="Verify and save to chat").click()
     page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert len(posts) == 1 and posts[0]["question"] == question
     item = posts[-1]["attachment"]
     assert "273026452" not in json.dumps(item)
     assert item["run"]["settings"]["plan"]["site"] == "c1"
@@ -6376,3 +6374,72 @@ def test_trajectory_sites(chat, tmp_path, monkeypatch, masked):
     page.get_by_text("At Site 1, the original model underpredicted", exact=False).last.wait_for()
     assert "opposite bias" in page.locator("body").inner_text()
     assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["table", "question", "draft"])
+def test_conversational_chart(chat, first):
+    page, posts = chat
+    page.set_viewport_size({"width": 390, "height": 844})
+    question = "Does CRP differ by arm in my CSV? Include a plot and report."
+    source = dict(
+        name="source.csv",
+        mimeType="text/csv",
+        buffer=b"id,arm,CRP,age\n1001,A,2,52\n1002,A,4,63\n1003,A,5,41\n1004,B,6,30\n1005,B,9,50\n1006,B,11,60\n",
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    if first != "table":
+        box.fill(question)
+    if first == "question":
+        box.press("Enter")
+        assert not posts
+        page.get_by_label("Planned analysis table").set_input_files(source)
+    else:
+        with page.expect_file_chooser() as picker:
+            page.get_by_role("button", name="Attach a public", exact=False).click()
+        picker.value.set_files(source)
+        goal = page.get_by_role("textbox", name="Ask about this table")
+        if first == "table":
+            goal.fill("Does anything differ by arm?")
+            goal.press("Enter")
+            page.get_by_text("I couldn’t safely match", exact=False).wait_for()
+            goal.fill(question)
+        assert goal.input_value() == question
+        assert not posts
+        goal.press("Enter")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert len(posts) == 1 and posts[0]["question"] == question
+    saved = posts[0]["attachment"]
+    assert saved["figure"]["kind"] == "grouped"
+    assert saved["run"]["settings"]["method"] == "welch"
+    assert "1001" not in json.dumps(saved["figure"])
+    assert "source.csv" not in json.dumps(posts)
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    assert page.locator(".exchange .question").first.inner_text() == question
+
+
+@pytest.mark.django_db(transaction=True)
+def test_conversational_plot_followup(chat):
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Plot CRP vs age")
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(
+        dict(
+            name="table.tsv",
+            mimeType="text/tab-separated-values",
+            buffer=b"age\tarm\tCRP\n50\tA\t1\n60\tA\t3\n70\tB\t9\n80\tB\t5\n",
+        )
+    )
+    saved = page.get_by_text("Saved in chat · No model call", exact=True)
+    saved.first.wait_for()
+    plot = page.locator(".exchange .chat-figure svg").first
+    plot.wait_for()
+    assert plot.bounding_box()["y"] >= page.locator(".transcript").bounding_box()["y"] - 1
+    box.fill("Make a box plot of CRP by arm")
+    box.press("Enter")
+    saved.nth(1).wait_for()
+    assert [p["attachment"]["figure"]["kind"] for p in posts] == ["scatter", "grouped"]
+    assert posts[0]["attachment"]["run"]["input"] == posts[1]["attachment"]["run"]["input"]
+    assert not posts[1].get("replayOf")

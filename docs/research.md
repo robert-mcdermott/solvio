@@ -45,7 +45,9 @@ A proposed method is a draft. Edit the goal to clarify it or try another approac
 
 [Try four statistical questions with downloadable CSV files](chat-analysis.md#try-statistics-in-chat). Compare treatment arms, explore the relationship between ozone and temperature, or check how a difference changes after adjusting for age and body mass index. Each example includes expected results so you can check your analysis.
 
-Drop a CSV or TSV into chat. Solvio checks column names, types, missing cells and repeated participant IDs in the browser. Use public, non-sensitive data. These checks can miss identifiers or misunderstand codes. Check the study design, units and missing-value rule before running anything. In particular, check whether “NA” is a category in your table.
+Drop a CSV or TSV into chat, type a question using the column headers and press **Send**. For [supported calculations](chat-analysis.md#ask-and-calculate-in-chat), the result appears directly in the conversation. Your question, settings and chart are saved, including individual values displayed in a plot. Keep the original file for later replay.
+
+Choose **Review settings** to inspect the file locally before saving. Solvio checks column names, types, missing cells and repeated participant IDs in the browser. Use public, non-sensitive data. These checks can miss identifiers or misunderstand codes. Check the study design, units and missing-value rule before running anything. In particular, check whether “NA” is a category in your table.
 
 - Ask “What can we learn from this table?” or choose a suggestion to review the method. A table with follow-up time and event status can open survival review. Repeated participant IDs prompt a warning before group comparisons. Repeated visits may need a paired or longitudinal method.
 - For a table with several numeric measurements, choose one or two to focus on. For example, select temperature and ozone to see how many days have both readings. **Summarize and plot both measurements** proposes two separate summaries and a scatter plot with Pearson and Spearman correlations. The summaries can use different numbers of days. Check seasonal effects and whether observations are independent.
@@ -53,12 +55,12 @@ Drop a CSV or TSV into chat. Solvio checks column names, types, missing cells an
 
 ### Adjust a group comparison in the same chat
 
-Attach a public CSV or TSV and name the measurement and groups. With the [synthetic CRP table](examples/synthetic-crp.csv), ask “Does CRP differ by treatment arm?” Review the group order and confirm independent rows if appropriate. Choose **Save chart and settings**.
+Attach a public CSV or TSV and name the measurement and groups. With the [synthetic CRP table](examples/synthetic-crp.csv), ask “Does CRP differ by treatment arm?” Use independent observations. Check the group order on the saved chart. In the reviewed workflow, choose **Save chart and settings**.
 
 1. Ask “Can you adjust for age and BMI and show me the adjusted difference?” Solvio checks the file fingerprint, reproduces the original comparison and fits an additive linear regression locally. The coefficient plot compares adjusted and unadjusted differences on the same complete rows. The original comparison can include more people.
-2. Check the outcome, primary predictor, adjustments and number of complete rows. Numeric adjustments enter linearly. Choose covariates based on the study design. Adjustment alone cannot establish causation. If a name is missing or ambiguous, choose **Edit request** and use the column headers.
-3. Choose **Save revision to chat** to keep the new figure alongside the original. Ask “Refit without BMI” to remove a term. The model supports up to four adjustments. Download the illustrated HTML report, SVG or executable R script from the preview or saved result.
-4. To ask a different question, try “Using the same table, is age associated with BMI?” Solvio proposes a new analysis and leaves the treatment comparison intact. Review the selected columns before running.
+2. Check the outcome, primary predictor, adjustments and number of complete rows. Numeric adjustments enter linearly. Choose covariates based on the study design. Adjustment alone cannot establish causation. If a name is missing or ambiguous, edit the request using the column headers.
+3. A direct adjustment keeps both figures. If you choose **Review first**, select **Save revision to chat** to retain the new figure. Ask “Refit without BMI” to remove a term. The model supports up to four adjustments. Download the illustrated HTML report, SVG or executable R script from the preview or saved result.
+4. To ask a different question, try “Using the same table, is age associated with BMI?” Solvio uses the same file for a new analysis and leaves the treatment comparison intact. Check the axes of the new plot.
 
 With a saved regression and a second endpoint in your file, try “Use response as the outcome instead and show adjusted odds ratios.” This preserves the primary predictor and adjustments. For two levels, Solvio can recognize 1 versus 0, yes versus no, true versus false or case versus control. Check which level is the event. Other labels require explicit event selection in the model editor. A continuous endpoint uses linear regression and requires at least one adjustment.
 

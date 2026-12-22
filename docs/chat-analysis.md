@@ -30,9 +30,20 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 “Split this by cohort and use the same axes” creates a second version. The researcher can compare the two plots, inspect what changed and restore either one. A caption or palette edit should render immediately without another model call or statistical run. A changed cohort definition creates a new calculation with new denominators.
 
+## Ask and calculate in chat
+
+Use a public, non-sensitive CSV or TSV. Attach it with **+** or drop it in the conversation, ask a question using the header names and press **Send**. For a recognized question sent first, choose **Choose CSV or TSV and analyze**. The result appears below the original question. No model call or separate save step is needed for a matched calculation.
+
+- Ask “Does CRP differ by treatment arm?” for a group comparison, or “Plot CRP versus age” for a scatter plot. For correlations, ask “Is CRP associated with age?” Check the missing observations and sampling unit. These analyses assume independent rows.
+- Ask “Regress CRP on treatment arm, adjusting for age and BMI.” Specify the adjustment variables. Solvio uses a continuous outcome or a binary outcome with recognizable event labels. Inspect the direction, reference level and number of observations before interpreting the figure.
+- For [longitudinal validation across institutions](#investigate-longitudinal-prediction-errors-across-institutions), name the outcome, numeric time column and any desired fixed group. Choose the training table first and the independent validation table second. Use the same units, time origin, coding and outcome definition. The software can check overlapping identifiers but cannot establish independence.
+- While the original file remains available in this tab, supported follow-ups such as “Adjust for age and BMI” verify the original fit and save a separate result. **Review first** opens a preview. After reload, use **Reproduce analysis** with the unchanged input files.
+
+**What gets saved.** Solvio runs these calculations in the browser. The chat stores the question, result, labels, figure, settings and fingerprints. Plots may contain individual values, including scatter coordinates. The original files stay in the tab. To inspect locally before saving, choose **Review settings** or **Tools → Data**. For ambiguous questions, name the columns in the same composer or open the reviewed controls. Requests for other methods, generated code, external searches or project jobs can still require review.
+
 ## How Solvio chooses where to calculate
 
-Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the proposed columns, units and exclusions before running. The following requests use rules in the browser to match the goal to a supported calculation.
+Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.
 
 | Research request | What to expect |
 | --- | --- |
@@ -54,22 +65,22 @@ Describe the result you need in chat. For a public CSV or TSV, you can attach th
 
 ## Try statistics in chat
 
-Start with a synthetic file below. On GitHub, open the CSV and choose **Download raw file**. Drop the file into chat and type a question in **Ask about this table**. Check the proposed columns before running the calculation. Each row in these examples represents a different fictional participant or monitoring station.
+Start with a synthetic file below. On GitHub, open the CSV and choose **Download raw file**. Drop the file into chat and type a question in **Ask about this table**. Press **Send** to calculate and save the result in chat. Each row in these examples represents a different fictional participant or monitoring station.
 
 | Download | Ask Solvio | Check the result |
 | --- | --- | --- |
-| [Treatment arms and CRP](examples/synthetic-crp.csv) | Does CRP differ by treatment arm? Include a plot and a reproducible report. | Choose **Confirm independent rows and run**. Of 24 participants, 23 have a measurement. The mean is 3.3 mg/L in A and 3.9 mg/L in B. The box plots show the distributions. |
-| [Air quality](examples/synthetic-air-quality.csv) | Is ozone concentration associated with temperature? | Choose **Run analysis**. Of 16 stations, 14 have both measurements. Pearson r is about 0.909 and Spearman ρ is about 0.921. Select a point to inspect ozone in parts per billion and temperature in °C. |
+| [Treatment arms and CRP](examples/synthetic-crp.csv) | Does CRP differ by treatment arm? Include a plot and a reproducible report. | Of 24 participants, 23 have a measurement. The mean is 3.3 mg/L in A and 3.9 mg/L in B. The box plots show the distributions. |
+| [Air quality](examples/synthetic-air-quality.csv) | Is ozone concentration associated with temperature? | Of 16 stations, 14 have both measurements. Pearson r is about 0.909 and Spearman ρ is about 0.921. Select a point to inspect ozone in parts per billion and temperature in °C. |
 | [Air quality](examples/synthetic-air-quality.csv) | Analyze my dataset and prepare a report. | This file has exactly two numeric measurements. Check that Solvio proposes a scatter plot and correlations. For a wider table, name the outcome and comparison you want. |
-| [Treatment arms and CRP](examples/synthetic-crp.csv) | Regress CRP on treatment arm, adjusting for age and BMI. | Review the reference arm and select **Confirm independent rows and fit model**. See [why the sample size changes](#adjust-for-multiple-variables). |
+| [Treatment arms and CRP](examples/synthetic-crp.csv) | Regress CRP on treatment arm, adjusting for age and BMI. | Check the reference arm and the adjusted estimate. See [why the sample size changes](#adjust-for-multiple-variables). |
 
-Choose **Study report HTML** to keep a standalone report with a static figure. **Reproduce in R** downloads a script to run against the original file. The scatter plot and adjusted model also offer **Scatter SVG** and **Coefficient SVG**, respectively. To continue in the same conversation, [save the chart and settings](research.md#bring-a-result-to-chat) before closing the analysis. Keep the original CSV for replay.
+Choose **Study report HTML** to keep a standalone report with a static figure. **Reproduce in R** downloads a script to run against the original file. The scatter plot and adjusted model also offer **Scatter SVG** and **Coefficient SVG**, respectively. If you used the manual controls, [save the chart and settings](research.md#bring-a-result-to-chat) before closing the analysis. Keep the original CSV for replay.
 
 ## Compare measurements in chat
 
 Ask “Does CRP differ by arm in my CSV? Include a plot and a reproducible report.” Choose the table when prompted. You can also drop a public CSV or TSV into the conversation first and ask the question below the table. For an association, try “Is CRP associated with age?” Use the column names in your file.
 
-Solvio matches the question to column names and types in your browser. Review the proposed columns, contrast direction and included row count. If a name is ambiguous, choose the column you intended. The calculation uses all complete rows for the selected pair. Blanks, NA, N/A and NULL are missing. Confirm that these markers fit your dataset.
+Solvio matches the question to column names and types in your browser. Check the columns, contrast direction and included row count. The button instructions below apply when you choose **Review settings**. If a name is ambiguous, choose the column you intended. The calculation uses all complete rows for the selected pair. Blanks, NA, N/A and NULL are missing. Confirm that these markers fit your dataset.
 
 - **Two independent groups.** Choose **Confirm independent rows and run** for a continuous outcome. The second group encountered in the file is compared with the first. The [Welch test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda353.htm) uses separate variances and reports the mean difference, 95% confidence interval, degrees of freedom and two-sided p-value. Inspect the box plot for skew and outliers. Each group needs at least two measured values and nonzero variation. Rows without a group label appear separately in the figure and are excluded from the contrast.
 - **Uncertain independence.** Choose **Summarize only**. Solvio limits the comparison to summaries when it detects repeated or missing participant IDs, indicators of clustering, or more than two groups. Unrecognized identifiers and hidden dependence can escape detection. Check the sampling unit yourself.
@@ -79,7 +90,7 @@ These are single, unadjusted comparisons. Do not use them for subset-specific, p
 
 **Study report HTML** includes the figure, estimates, limitations, settings and, when available, SHA-256 fingerprints. **Reproduce in R** downloads a base R script. Run `Rscript --vanilla study.R original.csv` with your original CSV or TSV. The script recalculates the estimates. Figure styling and quartile conventions may differ.
 
-Choose **Save chart and settings** to keep the interactive result and enable **Reproduce analysis** after reloading the chat. The original file stays in the browser. Grouped plots store labels and aggregates. Scatter plots store the individual plotted pairs, up to 3,000 pairs within the chart size limit. Review the disclosure before saving. Keep the unchanged original file for verification.
+In the reviewed workflow, choose **Save chart and settings** to keep the interactive result and enable **Reproduce analysis** after reloading the chat. The original file stays in the browser. Grouped plots store labels and aggregates. Scatter plots store the individual plotted pairs, up to 3,000 pairs within the chart size limit. Review the disclosure before saving. Keep the unchanged original file for verification.
 
 ## Explore a new table
 
@@ -105,11 +116,11 @@ Use **Diagnostic SVG** for the figure and **Study report HTML** for the methods,
 
 Ask “Investigate whether CRP differs by arm in my CSV. Check sensitivity and prepare a report.” Attach a public CSV or TSV when prompted. You can also attach it first and ask “Is Ozone associated with Temp? Run sensitivity checks and prepare a report.” Substitute your column headers. The investigation runs locally, without a model or container.
 
-1. **Check the question.** Confirm the outcome and predictor shown in chat. For a relationship between two numeric measurements, name the outcome first. With an ambiguous request such as “Investigate unusual findings in my dataset,” Solvio shows the profile and asks for the two roles unless one measurement and one category are clear. It does not search across pairs for the smallest p-value.
+1. **Check the question.** Confirm the outcome and predictor shown in chat. For a relationship between two numeric measurements, name the outcome first. With an ambiguous request such as “Investigate unusual findings in my dataset,” name the columns or choose **Review settings** to assign the two roles. It does not search across pairs for the smallest p-value.
 2. **Inspect the primary result.** All complete pairs contribute, including flagged observations. Review the [design and coverage limits](#explore-a-new-table) above. For groups, inspect the mean differences, individual confidence intervals and Holm-adjusted p-values. For a continuous predictor, inspect the linear slope with its HC3 robust interval and compare leave-one-out prediction errors. The slope summarizes a straight line and may miss curvature.
 3. **Check what changed.** Expand **Data quality** for distributions across the entire table. The sensitivity check uses complete rows. It checks the outcome separately within each group, or checks both measurements for a continuous predictor. A value below Q1 − 1.5 IQR or above Q3 + 1.5 IQR flags its row. A value can stand out within a group and look ordinary in the pooled profile.
 4. **Review the sensitivity refit.** Solvio omits all flagged rows in a separate calculation. If none cross those limits, it omits the single row with the greatest absolute influence on a group mean or the highest Cook’s distance in the quadratic fit. File order breaks ties. Review changes in direction, adjusted comparisons or model ranking. If a group would lose necessary variation or too few observations remain, the report explains why the refit was withheld. The original result stays visible.
-5. **Keep the analysis.** Download **Study report HTML** for the results, methods, figures, settings and fingerprints. **Reproduce in R** recalculates the two fits with base R. Run `Rscript study.R original.csv` with the original CSV or TSV. Choose **Save investigation to chat** to retain the interactive primary plot, profile, sensitivity check and replay settings. A saved profile includes labels, ranges and aggregates. Small groups and differences between fits can expose individual values. Use only non-sensitive data.
+5. **Keep the analysis.** Download **Study report HTML** for the results, methods, figures, settings and fingerprints. **Reproduce in R** recalculates the two fits with base R. Run `Rscript study.R original.csv` with the original CSV or TSV. In the reviewed workflow, choose **Save investigation to chat** to retain the interactive primary plot, profile, sensitivity check and replay settings. A saved profile includes labels, ranges and aggregates. Small groups and differences between fits can expose individual values. Use only non-sensitive data.
 
 After saving, ask “Change the predictor to Wind” or “Change the outcome to CRP.” Solvio checks the previous result and previews a new investigation using the same file in the tab. Review and save the revision to keep both results. After reloading, use **Reproduce analysis** with the unchanged original file. The browser checks the file, recalculated result and saved chart.
 
@@ -309,9 +320,11 @@ Download **Study report HTML**, **Trajectory SVG** or **Reproduce in R**. Run `R
 
 Ask “Compare longitudinal models for score by week across hospitals in my CSV. Check missing visits and test corrective strategies.” Replace score and week with your column names. You can also ask “Investigate generalization across hospitals” after saving a training comparison. If the earlier result already used a validation table, return to the original training result to keep a separate evaluation.
 
+The direct path saves the site comparison in chat when the second file is supplied after a submitted question. To include a fixed group, name it explicitly, for example “Compare longitudinal models for score by week and arm across hospitals in my CSV.” Use **Review settings** before choosing files to inspect participant curves, change units or review the site key before saving.
+
 1. Supply the development table. Check the participant ID, time, continuous outcome, units and optional fixed two-level group.
 2. Combine 2–12 reserved institutions in a second file. Match the site column header across tables. Select **Site column** if needed. Use consistent site codes, units, time origin and outcome definitions. Keep a single site per participant and distinct IDs across files. Each validation site needs at least eight people with measurements inside their group's training range. Solvio checks for reused codes but cannot detect participants or sites renamed between tables.
-3. Check the local key before saving. Site numbers follow first appearance in the second file. The key and individual records stay in this tab. The saved result includes pooled and site-level summaries. Apply your study's small-cell reporting rules before sharing. Replay with the same files to see the mapping again.
+3. In the reviewed workflow, check the local key before saving. Site numbers follow first appearance in the second file. The key and individual records stay in this tab. The saved result includes pooled and site-level summaries. Apply your study's small-cell reporting rules before sharing. Replay with the same files to see the mapping again.
 
 **Investigate differences.** Compare each site's root mean squared error (RMSE) with the internal cross-validation estimate. The full cohort model stays frozen. Each participant has equal weight regardless of visit count. Signed bias is prediction minus observation. Squared RMSE equals squared bias plus squared residual spread. Even a perfectly chosen constant adjustment would leave that spread.
 
@@ -448,7 +461,7 @@ The model uses an intercept and additive effects, with numeric predictors linear
 
 ## 1. Ask about a table
 
-Use public, non-sensitive data only. In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Example datasets → Try sample data**. You can also drop one UTF-8 CSV or TSV into the chat. The plus button also opens this workflow for tables. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See [file rules and methods](analysis.md).
+Use public, non-sensitive data only. In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Example datasets → Try sample data**. You can also drop one UTF-8 CSV or TSV into the chat. The plus button and file drops start [direct calculation](#ask-and-calculate-in-chat). Choose **Review settings** for the controls below. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See [file rules and methods](analysis.md).
 
 1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison, [baseline comparison by follow-up status](#compare-baseline-values-by-follow-up-status) or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
 2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.

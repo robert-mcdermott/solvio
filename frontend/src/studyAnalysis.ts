@@ -307,7 +307,7 @@ export function runStudy(table: Dataset, plan: Plan, method: StudyMethod) {
           effect.lower <= 0 && effect.upper >= 0
             ? 'The interval includes zero. This does not establish equivalence.'
             : 'The interval excludes zero under the stated assumptions.',
-          'Independent observations confirmed by the researcher. Separate sample variances and Welch–Satterthwaite degrees of freedom. Check skew and outliers, especially in small groups.',
+          'This test assumes independent observations. Check the sampling unit. Separate sample variances and Welch–Satterthwaite degrees of freedom. Check skew and outliers, especially in small groups.',
         ]
       : [reason, 'Descriptive summaries only. No hypothesis test was run.']),
     missing,

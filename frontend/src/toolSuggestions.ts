@@ -27,6 +27,14 @@ const excludesTools = (q: string) =>
     q,
   )
 
+// A named pair of axes is enough to ask for the table. Leave requests for
+// public records, simulated data, and previous figures with their own tools.
+export function tablePlotRequest(q: string) {
+  return q.length <= 2000 && !excludesTools(q) &&
+    !/\b(?:trial\w*|grants?|funding|studies|papers?|publications?|published|literature|pubmed|search|web|synthetic|simulat\w*|random|example|previous|again|3d|python|container|docker|podman)\b/i.test(q) &&
+    /^(?:(?:can|could|would) you )?(?:please )?(?:plot .+ (?:vs\.?|versus|against|by) .+|(?:create|draw|make|show|generate) (?:me )?(?:a )?(?:scatter|box) ?plot (?:of |for )?.+ (?:and|vs\.?|versus|against|by) .+)/i.test(q.trim())
+}
+
 // Advisory only. Keystrokes never trigger inference, uploads, or lookups.
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
@@ -113,6 +121,13 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
       id: 'plan_browser',
       name: 'Analyze measurements and prepare a report',
       requires: 'A numeric outcome and group labels, or two numeric measurements',
+    }
+  if (!literature && tablePlotRequest(q) && !matchSkill(q.toLowerCase()))
+    return {
+      kind: 'table',
+      id: 'plan_browser',
+      name: 'Plot measurements in chat',
+      requires: 'A CSV or TSV with the named measurements or groups',
     }
   if (input && action) {
     if (

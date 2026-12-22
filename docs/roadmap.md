@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 19, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 21, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -12,8 +12,18 @@ Updated December 19, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
 
+## Persistent research files (planned)
+
+A researcher should be able to ask “Plot CRP by arm in @project2/data.csv” in any authorized chat, return later and reproduce the plot against the same file version. The current project artifact store saves particular analyses. A general file library and file mentions are planned. Attaching a table to a chat will remain separate from publishing it to a project.
+
+- [ ] **Personal and shared files.** Upload, list, download, rename, replace and remove native files in a private library or an authorized lab project. Record owner, path, size, format, checksum and immutable version. Enforce quotas, retention, access logs and deletion rules.
+- [ ] **Storage adapters.** Start with an administrator-configured private directory for development. Add S3-compatible object storage for deployments. Keep original bytes and extensions, with metadata in the database. Use opaque storage keys. Never resolve a chat mention as an arbitrary filesystem path or bucket URL.
+- [ ] **Chat and analysis.** Offer permission-filtered `@` completion, distinguish similarly named projects and show the resolved file and version in the message. Check permissions again on download, calculation, worker access and replay. Send only the necessary inputs to the selected runtime. Sharing a chat must not grant file access or send file contents to a model.
+- [ ] **Reproducibility checks.** Pin file versions and checksums in the run record. Test replacement, deletion, revoked membership and cross-project isolation on both backends. Reopen an old chart after replacement, reproduce from the pinned version and explain when access or retention prevents replay. Never silently use a newer file.
+
 ## Chat reliability and execution
 
+- [x] [Run a supported table question directly in chat](chat-analysis.md#ask-and-calculate-in-chat). Keep the prompt, interactive figure and replay settings together. Check file-first, prompt-first and two-cohort requests in the browser. Keep review available for uncertain choices.
 - [x] Route ordinary funding counts to NIH RePORTER, show the resolved recipient and distinguish project counts from award records. Route broad discovery and time-sensitive public information to labeled web results. Run personal searches on Send unless review is requested.
 - [x] Show runner availability, project workflows and catalog limits separately in chat.
 - [x] [Select where to calculate from the research request](chat-analysis.md#how-solvio-chooses-where-to-calculate). Match multi-step browser analyses, bootstrap scripts, background containers and scheduled project visits. Check the requested engine before approval and offer a browser alternative when available.

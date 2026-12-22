@@ -1,4 +1,4 @@
-import { index } from './dataPlans.ts'
+import { id, index } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, sum } from './descriptive.ts'
 import type { scoreCohort, ExternalValidation } from './externalValidation.ts'
@@ -232,4 +232,14 @@ export function siteNotes(sites: SiteComparison, v: ExternalValidation, input: I
       : 'No shared identifier check available.') +
       ' Independence and measurement compatibility require researcher confirmation. These results cannot establish causes or predict accuracy in untested populations. Reserve fresh data for any model changes.',
   ]
+}
+
+export function siteCandidates(table: Dataset) {
+  return table.columns.flatMap((name, i) =>
+    /^(?:site|hospital|cent(?:er|re)|institution|clinic|population|region|school)(?:[ _-]?(?:id|code|name))?$/i.test(
+      name,
+    )
+      ? [id(i)]
+      : [],
+  )
 }

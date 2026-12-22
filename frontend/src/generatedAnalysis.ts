@@ -71,6 +71,8 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
   }
   if (/\b(?:python|podman|docker|container|background)\b/.test(q)) return
   const explicit = /\b(?:python|docker|container|podman|background)\b/i.test(text)
+  // A request for a report has no predictor named “prepare a report”.
+  if (/^analy[sz]e (?:my |our |this |the )?(?:dataset|data|table|csv|tsv) and (?:prepare|write|make|create) a report$/.test(q)) return
   const explore = exploreGoal(
     q,
     explicit || /\b(?:diagnostic|diagnostics|pairwise|welch)\b/i.test(text),
