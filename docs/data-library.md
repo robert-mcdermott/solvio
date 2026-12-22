@@ -125,6 +125,7 @@ Ask about the outcome, exposure and adjustment fields. Include “investigate”
 | Question in chat | Model and diagnostics |
 | --- | --- |
 | Is readmission associated with dose adjusting for age in @me/cohort.csv? | Logistic regression for a binary outcome. Compare the adjusted odds ratio with the crude odds ratio on the same rows. Check event counts, sparse outcomes and the in-sample Brier score against a constant event probability. |
+| Does dose predict time to death after adjusting for age in @me/cohort.csv? | Use one numeric follow-up duration such as `follow_up_days` and a separate binary `death` indicator. If multiple durations exist, explicitly name the intended field as in the next question. |
 | Investigate whether days is associated with dose adjusting for age using event indicator death in @me/cohort.csv. | Cox regression for positive follow-up durations with right censoring. Check events, censoring and the exposure’s proportional hazards diagnostic. |
 | How does score change over week adjusting for age with repeated measurements per patient_id in @me/visits.csv? | Marginal linear regression for continuous measurements. Check how many participants contributed just one visit, the largest visit count and sensitivity to omitting one whole participant. |
 
@@ -181,6 +182,10 @@ After a stored investigation or refit, ask **“How does this finding compare wi
 Review the two public terms before approving. Replace internal column names, abbreviations and sensitive labels. PubMed receives the approved search terms. The configured model receives the question, public evidence and an aggregate summary of the primary estimate, uncertainty, counts and diagnostic warnings for synthesis. Keep identifying details out of the question and optional study context. The comparison does not send the underlying table, file paths or other rows to the search service or model.
 
 The chat request allows up to three PubMed searches. Both public terms stay fixed. If an abstract reports an interval on the other side of the null, Solvio looks for a design or analysis phrase in that paper to guide a follow-up. The investigation can stop early. Select a numbered source in **Published estimates to review** to inspect the passage.
+
+Open **Check study designs and measurements** under **Published estimates to review** for source-linked questions about how to interpret the comparison. For instance, a published study may count repeated events while the saved model uses only the first event. A difference in average measurements between groups can coexist with similar rates of change. The cues come from wording in the title and abstract and can refer to background material. Inspect the linked passages. A cue cannot validate a claim.
+
+A **Possible cohort overlap** notice means a publication reports a sample size matching the analyzed count. For repeated measures the comparison uses the number of participants. Check recruitment dates, sites, exposures and study identifiers before counting the paper as separate evidence. Different counts also cannot rule out partial overlap. For multi-institution research, ask for results by site before drawing conclusions about generalization.
 
 The numerical screen looks for one explicit matching association and an adjacent 95% interval in an abstract sentence. It distinguishes linear coefficients, odds ratios and hazard ratios. Intervals that include the null leave direction unresolved. Different wording, a table-only result or an ambiguous comparison can leave a relevant study unmarked. Check the reference group, units, population, follow-up and adjustments. Opposite directions can reflect different definitions, and similar directions alone cannot establish replication.
 

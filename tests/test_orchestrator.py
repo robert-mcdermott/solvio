@@ -3240,6 +3240,7 @@ def test_stored_model_investigates_disagreement(
     )
     assert "beta 0.4" in synth[0]["savedObservation"]["detail"]
     assert synth[0]["comparisonTerms"] == ["temperature", "ozone"]
+    assert "average linear association" in synth[0]["comparisonGuide"]["scope"]
     if bad_lead:
         assert turn.plan["decision"]["gap"] == "methods"
         assert turn.plan["decision"]["concept"] == "prospective cohort"
@@ -3262,6 +3263,11 @@ def test_stored_model_investigates_disagreement(
     assert "Potential disagreement" in report["markdown"] and "[E1]" in report["markdown"]
     assert report["replay"]["snapshot"]["analyses"][0]["storedFit"]["used"] == 30
     assert "others lie on the opposite side" in report["markdown"]
+    assert "average linear association" in report["markdown"]
+    assert report["replay"]["snapshot"]["measurementVersion"] == 2
+    older = dict(report["replay"]["snapshot"])
+    older.pop("measurementVersion")
+    assert "average linear association" not in investigation_report.render(older)[0]
     standalone = client.get(f"/api/runs/{saved.pk}/analysis-report", query).json()
     assert standalone["counts"]["figures"] == standalone["counts"]["settings"] == 1
     assert "Summary only" not in standalone["markdown"]
@@ -3328,3 +3334,42 @@ def test_stored_model_leads(family, label, bounds, expected):
             article(8, text.replace("Dose", "Overdose")),
         ],
     )
+
+
+def test_stored_design_prompts_are_scoped_to_available_public_records():
+    from solvio.stored_evidence import comparison_context
+
+    records = [
+        article(1, "A randomized multicenter study reported an odds ratio of 1.6."),
+        article(2, "A cross-sectional subgroup analysis used a standardized outcome."),
+        article(3, "The paper reported recurrent events.") | dict(publicationAlerts=["notice"]),
+        article(4, "Mixed effects were used.") | dict(kind=TRIALS),
+    ]
+    guide = comparison_context({"family": "cox"}, records)
+    assert "hazards" in guide["scope"]
+    assert [r["source"] for r in guide["checks"]] == [1, 2]
+    assert "odds ratio" in guide["checks"][0]["notes"][0]
+    assert "hazard ratio" in guide["checks"][0]["notes"][0]
+    assert "Multiple centers" in guide["checks"][0]["notes"][1]
+    assert "Cross-sectional" in guide["checks"][1]["notes"][0]
+    assert "rates of change" in comparison_context({"family": "repeated"}, [])["scope"]
+
+
+def test_stored_overlap_is_a_review_prompt_not_an_identity_claim():
+    from solvio.stored_evidence import comparison_context, possible_overlap
+
+    records = [
+        article(1, "We conducted a randomized study in 128 patients."),
+        article(2, "A study in 3128 patients followed for 128 days."),
+        article(3, "We enrolled 128 participants.") | dict(publicationAlerts=["correction"]),
+        article(4, "The trial included a total of 32 adults."),
+    ]
+    detail = {
+        "detail": "beta 0.4, 128 complete rows, 0 excluded for missing values, 1 adjustment fields, 32 participants."
+    }
+    assert possible_overlap({"family": "cox"}, detail, records) == [1]
+    assert possible_overlap({"family": "repeated"}, detail, records) == [4]
+    assert (
+        possible_overlap({"family": "repeated"}, {"detail": ", 128 complete rows"}, records) == []
+    )
+    assert "possibleOverlap" not in comparison_context({"family": "cox"}, records)

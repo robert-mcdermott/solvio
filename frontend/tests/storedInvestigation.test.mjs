@@ -199,3 +199,25 @@ test('natural adjusted questions preserve variable roles and investigation follo
   assert.equal(trend.automatic.plan.field, 'score')
   assert.deepEqual(trend.automatic.plan.predictors, ['dose', 'age'])
 })
+
+test('time to an event resolves only with an unambiguous duration and binary event', () => {
+  for (const q of [
+    'Does treatment predict time to serious infection after adjusting for age in this table?',
+    'Is time to serious infection associated with treatment controlling for age in this table?',
+  ]) {
+    const event = col('serious_infection', 'binary_numeric')
+    const days = col('follow_up_days')
+    const { plan } = oneTable(q, [days, event]).automatic
+    assert.equal(plan.field, days.name)
+    assert.equal(plan.event, event.name)
+    assert.equal(plan.family, 'cox')
+    assert.deepEqual(plan.predictors, ['treatment', 'age'])
+    for (const columns of [
+      [event],
+      [days],
+      [days, event, col('survival_time')],
+      [days, col(event.name)],
+    ])
+      assert.equal(oneTable(q, columns).automatic, undefined)
+  }
+})

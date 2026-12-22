@@ -71,13 +71,12 @@ export function suggestions(data: Discovery, request: StoragePlan) {
     const spans = (cols: Column[]) =>
       !right ||
       (cols.some((c) => left.columns.includes(c)) && cols.some((c) => right.columns.includes(c)))
+    const durationName =
+      /^(?:survival|follow up|followup|time to event|time)(?: time| days| months| years)?$/i
     function offer(cols: Column[]) {
       let [y, ...x] = cols
       const clusters = fields.filter((c) => c.repeated)
-      const duration =
-        /^(?:survival|follow up|followup|time to event|time)(?: time| days| months| years)?$/i.test(
-          normalize(y.name),
-        )
+      const duration = durationName.test(normalize(y.name))
       if (clusters.length && !investigation) {
         designIssue =
           'Repeated participant IDs detected. Ask to investigate a continuous outcome with an exposure and adjustment fields.'
@@ -259,8 +258,21 @@ export function suggestions(data: Discovery, request: StoragePlan) {
           offer([usable[i], b])
         }
       }
-    } else if (request.field && request.predictors) {
-      const names = [request.field, ...request.predictors]
+    } else if (request.predictors) {
+      let outcome = request.field
+      if (!outcome && request.family === 'cox' && request.event) {
+        const times = fields.filter(
+          (c) => c.kind === 'numeric' && durationName.test(normalize(c.name)),
+        )
+        if (times.length !== 1) {
+          designIssue =
+            'Name one follow-up duration and specify the event with “using event indicator” followed by its column name.'
+          return
+        }
+        outcome = times[0].name
+      }
+      if (!outcome) return
+      const names = [outcome, ...request.predictors]
       const selected = names
         .map((n) => fields.find((c) => normalize(c.name) === normalize(n)))
         .filter((c): c is Column => !!c)

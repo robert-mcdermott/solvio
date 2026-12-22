@@ -133,6 +133,70 @@ def adjacent_site_limit(claim, quote, excerpt):
     return None
 
 
+def design_checks(claim, parts):
+    """Check changes of estimand against the whole selection from one publication."""
+    evidence = normalize(" ".join(parts))
+    issues = []
+    for clause in assertions(claim):
+        if (
+            any(
+                name in ("hazard ratio", "odds ratio")
+                for (name, _), _ in comparison_effects(evidence)
+            )
+            and re.search(r"\b(?:absolute risk|risk difference|percentage points?)\b", clause)
+            and not re.search(r"\b(?:absolute risk|risk difference|percentage points?)\b", evidence)
+            and re.search(r"\d", clause)
+        ):
+            issues.append(
+                "Check the effect scale. A ratio alone cannot establish an absolute risk difference."
+            )
+        if (
+            re.search(r"\bcross[- ]sectional\b", evidence)
+            and re.search(
+                r"\b(?:within[- ](?:participant|patient|person) (?:change|decline|increase)|(?:rose|fell|increased|decreased) over time)\b",
+                clause,
+            )
+            and not re.search(
+                r"\b(?:longitudinal|repeated measures|follow[- ]up|over time|within[- ](?:person|participant|patient))\b",
+                evidence,
+            )
+        ):
+            issues.append(
+                "Check the time contrast. A cross-sectional difference cannot establish individual change."
+            )
+        if (
+            re.search(
+                r"\b(?:multicent(?:er|re)|multi[- ]site|pooled across (?:sites|centers))\b",
+                evidence,
+            )
+            and re.search(
+                r"\b(?:replicated|consistent|observed|confirmed|validated) (?:in|at|across) (?:every|all|each) (?:sites?|centers?|centres?|institutions?)\b",
+                clause,
+            )
+            and not re.search(
+                r"\b(?:site[- ]specific|cent(?:er|re)[- ]specific|each site|every site|all sites|each cent(?:er|re)|all cent(?:er|re)s)\b",
+                evidence,
+            )
+        ):
+            issues.append(
+                "Check replication. A pooled multicenter estimate does not show the effect at every site."
+            )
+        if (
+            re.search(r"\btime to (?:the )?first\b", evidence)
+            and re.search(
+                r"\b(?:recurrent[- ]event rate|rate of recurrent (?:events|infections|admissions)|total number of (?:events|infections|admissions))\b",
+                clause,
+            )
+            and not re.search(
+                r"\b(?:recurrent|total number|all events|multiple events)\b", evidence
+            )
+        ):
+            issues.append(
+                "Check the endpoint. Time to first event cannot establish the burden of recurrent events."
+            )
+    return list(dict.fromkeys(issues))
+
+
 def interpretation_checks(claim, quote, kind):
     """Ask for human review of explicit changes in interpretation, never assign conflict."""
     passage = " ".join(quote.lower().split())

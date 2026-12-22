@@ -37,6 +37,7 @@ from . import (
     ratio_comparison,
     research_questions,
     scatter_repair,
+    stored_evidence,
     study_findings,
     study_map,
     study_review,
@@ -355,6 +356,7 @@ def dialogue(turn, history, *, include_findings=True):
             payload["savedObservation"] = finding["observation"]
             if finding.get("stored"):
                 payload["comparisonTerms"] = turn.plan["steps"][0]["terms"]
+                payload["comparisonGuide"] = turn.plan.get("storedComparison")
                 payload["numericalLeads"] = [
                     {"source": row["source"], "relation": row["relation"]}
                     for row in turn.plan.get("storedChecks", [])
@@ -1368,6 +1370,11 @@ async def search(
             turn.plan["evidenceChecks"] = discovery.comparisons(turn)
             if turn.plan.get("findingRef", {}).get("stored"):
                 turn.plan["storedChecks"] = discovery.model_leads(turn)
+                turn.plan["storedComparison"] = stored_evidence.comparison_context(
+                    turn.plan["findingRef"]["stored"],
+                    turn.sources,
+                    turn.plan["findingRef"]["observation"],
+                )
             ref = turn.plan.get("findingRef", {})
             if "validation" in ref and "referenceReview" not in turn.plan:
                 verify_approval(turn)
@@ -1800,6 +1807,21 @@ results separately with their own citations. Preserve uncertainty where comparis
                 if turn.plan["findingRef"].get("stored"):
                     system += """
 In comparisonTerms the first term represents the exposure, the second the endpoint.
+Use comparisonGuide.scope to interpret this specific model. Its checks are reading
+prompts from title and abstract language. Confirm each point in the supplied text.
+They are not findings, citations or proof of study design. Identify the population,
+study design, scale, comparison group and time window when reported. Preserve the
+authors' effect measure and units. Do not compare magnitudes across incompatible
+contrasts. Distinguish average from subgroup and nonlinear effects, first from
+recurrent events and changes over time from differences between groups.
+Call results contradictory only if the same question and compatible measurements
+produce opposing evidence. A wide interval or different design alone cannot do so.
+Never infer cross-site replication from a pooled result. When possibleOverlap lists
+a record number, check its design, event, population, study arms and follow-up
+against the question. If plausible, flag a possible reanalysis of the original
+study in the lead. Never claim identity or independence from matching counts.
+Distinguish a missing center breakdown from a missing trial. Treat details supplied in
+the researcher's question as user context, never as independently verified evidence.
 Lead with a qualitative comparison to savedObservation. Treat the two public terms
 as known roles. Distinguish the named outcome from its exact definition or coding.
 Read savedObservation.detail before describing limitations. A missing-row count
@@ -1814,9 +1836,12 @@ spanning the null is inconclusive, even if the point estimate agrees.
 Separate work measuring the outcome from studies using it as a predictor.
 Treat numericalLeads as possible leads only. Verify each estimate against its source.
 Do not cite a label as evidence or infer agreement from a lack of contrary leads.
-The saved fit is aggregate only. No units, population, category order or covariate
-identities have been established. Compare directional evidence only when the exposure
-and endpoint roles agree. Investigate apparent disagreements using the actual design,
+The saved fit is aggregate only. Read the question for researcher-specified units,
+population, coding, adjustments and censoring. Use those details conditionally,
+attributing them to the researcher. Do not say supplied details are missing or
+ask for them again. Leave only genuinely absent details unspecified. If details
+conflict with the model, flag the discrepancy. Compare directional evidence only
+when the exposure and endpoint roles agree. Investigate apparent disagreements using the actual design,
 follow-up, population and adjustment differences in cited papers. A possible
 explanation is not a demonstrated cause. Explain what is unresolved when a common
 comparison cannot be made. Respect the reported sensitivity checks and uncertainty."""

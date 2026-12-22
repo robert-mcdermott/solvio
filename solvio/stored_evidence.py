@@ -17,7 +17,133 @@ METHOD = {
 }
 
 
-def screening_question(terms, question):
+DESIGN = {
+    None: "The fitted slope is an average linear association. A local threshold or subgroup reversal can coexist with that average.",
+    "logistic": "The estimate compares odds. Absolute differences, risk ratios and changes in probability answer different questions.",
+    "cox": "The estimate compares hazards among those still at risk. Check the time origin, event definition, censoring and proportional hazards before comparing. A risk at a fixed time or a recurrent-event rate answers a different question.",
+    "repeated": "The estimate is a population-average coefficient with clustered uncertainty. Repeated rows are not independent participants. A group difference in levels does not establish a difference in rates of change.",
+}
+
+# Match cues, not whole-study classifications. A single excerpt can discuss several designs.
+CUES = (
+    (
+        r"meta[- ]analysis|pooled analysis|systematic review",
+        "Review or pooled analysis",
+        "Check overlap before counting independent cohorts.",
+    ),
+    (
+        r"cross[- ]sectional",
+        "Cross-sectional comparison",
+        "A snapshot cannot establish change within a participant.",
+    ),
+    (
+        r"composite (?:outcome|end ?point)|transplant[- ]free survival|death or (?:liver )?transplant(?:ation)?|(?:liver )?transplant(?:ation)? or death",
+        "Combined endpoint",
+        "Check each component. Counting a competing event in the outcome differs from censoring it.",
+    ),
+    (
+        r"subgroup|threshold|plateau|non[- ]?linear|effect modification",
+        "Conditional effect",
+        "A subgroup or threshold result can differ from an overall slope.",
+    ),
+    (
+        r"per (?:sd|standard deviation)|log[- ]transformed|log[- ]scale|standardi[sz]ed (?:mean|coefficient|effect|score)|upper limit of normal|ULN",
+        "Rescaled measurements",
+        "Match transformations and increments before comparing magnitudes.",
+    ),
+    (
+        r"recurrent events?|recurrent infections?|multiple events?|incidence rate ratio",
+        "Event frequency",
+        "Check whether the endpoint counts all events or only the first.",
+    ),
+    (
+        r"competing risks?|subdistribution|fine[- ]gray|cumulative incidence",
+        "Competing events or cumulative incidence",
+        "Check how competing events enter the risk set.",
+    ),
+    (
+        r"multi[- ]?cent(?:er|re)|multi[- ]?site",
+        "Multiple centers",
+        "A pooled estimate alone cannot establish consistency across sites.",
+    ),
+    (
+        r"randomi[sz]ed|random allocation",
+        "Randomization",
+        "Check whether the exposure itself was assigned.",
+    ),
+    (
+        r"mixed[- ]effects?|random slopes?|random intercepts?",
+        "Mixed model",
+        "Check the level of the effect and the time contrast.",
+    ),
+    (
+        r"simulated|simulation|modelled|modeled",
+        "Model-based evidence",
+        "Distinguish projected effects from measured outcomes.",
+    ),
+)
+PATTERNS = [
+    (re.compile(r"\b(?:" + pattern + r")\b", re.I), label, note) for pattern, label, note in CUES
+]
+
+
+def comparison_checks(ref, record):
+    """Return bounded reading prompts. These cues cannot promote a citation."""
+    if record["kind"] != PUBMED or record.get("publicationAlerts"):
+        return []
+    text = record["title"] + " " + (record.get("excerpt") or "")
+    cues = [f"{label}. {note}" for pattern, label, note in PATTERNS if pattern.search(text)]
+    expected = METHOD[ref["family"]][1]
+    measures = {kind for (kind, _), _ in effects(normalize(text))}
+    if measures and expected not in measures:
+        cues.insert(
+            0,
+            f"Check the measure. This text mentions {', '.join(sorted(measures))}. The saved measure is {expected}.",
+        )
+    return cues[:2]
+
+
+def possible_overlap(ref, observation, sources):
+    """Use only the already approved aggregate. Never use row counts for repeated measures."""
+    field = "participants" if ref["family"] == "repeated" else "complete rows"
+    count = re.search(rf", (\d+) {field}\b", observation["detail"])
+    if not count:
+        return []
+    size = int(count[1])
+    sample = re.compile(
+        rf"\b(?:study (?:in|of)|trial (?:in|of)|(?:enrolled|included|recruited|randomi[sz]ed)(?: a total of)?|a total of) "
+        rf"(?:{size}|{size:,}) (?:patients|participants|subjects|individuals|adults|children)\b",
+        re.I,
+    )
+    return [
+        n
+        for n, s in enumerate(sources, 1)
+        if s["kind"] == PUBMED
+        and not s.get("publicationAlerts")
+        and sample.search(s.get("excerpt") or "")
+    ]
+
+
+OVERLAP = (
+    "Possible cohort overlap. The reported participant count matches the analyzed sample. "
+    "Check trial identifiers, recruitment dates and study arms before treating this as independent evidence. "
+    "The count alone cannot establish identity."
+)
+
+
+def comparison_context(ref, sources, observation=None):
+    return {
+        "scope": DESIGN[ref["family"]],
+        **({"possibleOverlap": possible_overlap(ref, observation, sources)} if observation else {}),
+        "checks": [
+            {"source": n, "notes": notes}
+            for n, record in enumerate(sources, 1)
+            if (notes := comparison_checks(ref, record))
+        ],
+    }
+
+
+def screening_question(terms, question, family=None):
     """Give screeners the approved roles, withholding the fit to avoid anchoring."""
     exposure, outcome = terms[:2]
     return (
@@ -26,6 +152,7 @@ def screening_question(terms, question):
         "Require an observed result for that relationship to mark a study direct. "
         "If both are predictors of a third outcome, or if the predictor and outcome "
         "are reversed, use context unless the requested relationship is separately reported. "
+        f"{DESIGN[family]} "
         "Seek contrary and null evidence. Researcher's request: " + question
     )
 

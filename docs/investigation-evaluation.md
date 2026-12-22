@@ -1455,7 +1455,7 @@ export SOLVIO_CLOUD_ONLY=1 SOLVIO_PROVIDER=anthropic SOLVIO_MODEL=claude-haiku-5
 export SOLVIO_BASE_URL=https://api.anthropic.com/v1
 export SOLVIO_TEST_BOOTSTRAP_IMAGE="$image_id" SOLVIO_TEST_PODMAN_CONNECTION=podman-machine
 export SOLVIO_CHAT_OUTPUT="$(mktemp -d)"
-SOLVIO_LIVE_STORED=1 uv run --group website pytest -q -s benchmarks/live_stored.py
+SOLVIO_LIVE_STORED=1 uv run --group website pytest -q -s benchmarks/live_stored.py -k "births or air"
 ```
 
 Each case writes its fit, returned model IDs, Markdown, HTML and replay JSON under `SOLVIO_CHAT_OUTPUT`. Use a fresh directory each time. The benchmark fails if an event or model role changes, a reference interval falls outside tolerance, an accepted quote is missing from the cited excerpt, no claim passes citation review, or replay changes the report. Repeat runs can select different records, queries and wording. Inspect the saved passages and conclusions manually before drawing scientific inferences.
@@ -1463,5 +1463,51 @@ Each case writes its fit, returned model IDs, Markdown, HTML and replay JSON und
 To repeat the passage and replay checks without live calls, keep the saved directory and run the following.
 
 ```sh
-SOLVIO_REPLAY_STORED="$SOLVIO_CHAT_OUTPUT" uv run --group website pytest -q benchmarks/live_stored.py -k replay_public_report
+SOLVIO_REPLAY_STORED="$SOLVIO_CHAT_OUTPUT" uv run --group website pytest -q benchmarks/live_stored.py -k "replay_public_report and (births or air)"
 ```
+
+## Survival, repeated measurements and multiple centers
+
+Three additional public datasets tested whether a natural question in an empty chat leads to the right unit of analysis, a reproducible figure and a scientifically defensible literature comparison. The [browser journey](../benchmarks/live_stored.py) used real Podman calculations, live PubMed retrieval and Anthropic's direct API. Every recorded response start identified `claude-haiku-5-5`. The [independent R script](../benchmarks/stored_public.R) selects and renames the input columns, constructs the reference fits and writes the estimates and intervals. The tests also check duration, event, participant and exposure coding. No exposure or outcome was selected by its statistical significance.
+
+| First question after the file reference | Dataset and method | Solvio and R estimate (95% interval) |
+| --- | --- | --- |
+| Does bilirubin predict time to death after adjusting for age? | [Mayo primary biliary cholangitis data](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/pbc.html), 418 people, 161 deaths, transplant censored | Hazard ratio per mg/dL 1.1544 (1.1289 to 1.1805) |
+| Is tree size associated with ozone after adjusting for day, with repeated measurements per tree_id? | [Sitka spruce](https://stat.ethz.ch/R-manual/R-devel/library/MASS/html/Sitka.html), five visits for each of 79 trees, ozone enrichment versus control | Difference in log size −0.2112 (−0.5256 to 0.1033) |
+| Does interferon gamma predict time to serious infection after adjusting for age? | [Multicenter trial](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/cgd.html), 128 participants at 13 centers, 44 first events, treatment versus placebo | First-event hazard ratio 0.3144 (0.1623 to 0.6091) |
+
+R used Cox regression with Breslow ties and Wald intervals for both survival models. It used ordinary least squares, a tree-clustered sandwich covariance with small-sample adjustment and a t interval with 78 degrees of freedom for the repeated measures. All primary estimates and interval limits agreed at relative tolerance 0.00001. These are statistical checks under the stated assumptions. They do not establish treatment recommendations, absence of confounding or performance in a new population.
+
+### Reading the evidence
+
+The follow-up messages supplied context such as units and coding and requested an integrated report. Screening received public exposure and outcome roles plus the model design. The fitted results were withheld from screening. The result summary and study-specific reading prompts were available for synthesis. The counts below distinguish abstract assessments, retained records and individual citation checks. Repeated records can contribute to more than one assessment. The checks are provisional and do not grade uncited text.
+
+| Live case | Searches | Abstract assessments completed | Records retained | Citation checks supported | Anthropic message starts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Liver, initial | 3 | 67/67 | 16 | 3/4 | 13 |
+| Liver, revised context instructions | 2 | 60/60 | 10 | 3/4 | 12 |
+| Spruce | 3 | 24/24 | 13 | 4/4 | 7 |
+| Multicenter, initial | 3 | 83/83 | 17 | 4/4 | 15 |
+| Multicenter, overlap check | 3 | 46/46 | 11 | 4/5 | 10 |
+
+**Liver disease.** The first answer asked for units and transplant handling already supplied in chat. After correcting conflicting instructions, the repeat distinguished the observed per-mg/dL association from a [threshold expressed relative to the upper limit of normal](https://pubmed.ncbi.nlm.nih.gov/32618657/). It recognized the difference between censoring at transplant and counting transplant or death. The fit flagged possible curvature, so a single hazard ratio should not be read as a constant biological effect. The repeat stopped after two searches when no valid next search was available. The citation checker withheld a 12-month claim because the selected passage used an abbreviated label without defining it. The initial development report predates a change to the wording checks and does not replay under the final renderer. The revised liver report is the retained validation case.
+
+**Repeated measurements.** The interval crossed zero. The answer left the direction unresolved and distinguished species and seasons when discussing the [multiseason study](https://pubmed.ncbi.nlm.nih.gov/33863179/). Four supported checks drew on three articles. The model estimates a day-adjusted difference in log size. It cannot test different growth rates without a time interaction. Clustering by tree also leaves possible chamber-level dependence unaddressed.
+
+**Multiple institutions.** The test retained each person's first at-risk interval and omitted center labels from the CSV. A separate R sensitivity analysis removed each center in turn and refit the model. Point estimates ranged from 0.285 to 0.360. This is a check for dependence on one center. It does not test performance at a new institution. No center-specific effects were estimated in chat.
+
+The initial answer correctly withheld a claim of generalization, yet missed a plausible overlap with the [original trial](https://pubmed.ncbi.nlm.nih.gov/1846940/). The reported group sizes and counts of people with serious infections match the public data (14 of 63 and 30 of 65). A pooled review, a follow-up article and an original trial may share participants. Four supported citations did not establish four independent results.
+
+The repeat identified the [1991 trial](https://pubmed.ncbi.nlm.nih.gov/1846940/) as a possible source of the upload and correctly withheld a conclusion about individual centers. The app flags an explicit enrollment count equal to the analyzed sample, then asks the reader to verify identity. This comparison uses the approved aggregate locally. It cannot detect all overlap or verify the trial identity. One follow-up returned unrelated abstracts. Also, the model explained that an odds-ratio interval included one, but verification flagged the number because the passage printed only the bounds. Treat withheld text and accepted citations alike as items for review.
+
+### Repeating these three investigations
+
+Use the [live prerequisites](#repeat-the-live-check) plus the R packages `survival` and `sandwich`. Use a fresh output folder. The first command after exporting the path uses paid model calls. The second checks the saved artifacts offline.
+
+```sh
+export SOLVIO_CHAT_OUTPUT="$(mktemp -d)"
+SOLVIO_LIVE_STORED=1 uv run --group website pytest -q -s benchmarks/live_stored.py -k "public_model and (liver or spruce or sites)"
+SOLVIO_REPLAY_STORED="$SOLVIO_CHAT_OUTPUT" uv run --group website pytest -q benchmarks/live_stored.py -k "replay_public_report and (liver or spruce or sites)"
+```
+
+To inspect the reference calculations alone, run `Rscript --vanilla benchmarks/stored_public.R output/stored-reference extended`. This writes the projected CSVs, estimates and 13 center-omission estimates. The chat test checks the returned API model identifier, saved fit, study roles, selected passages, HTML download and report replay. The longitudinal case and the revised liver case ran before the added overlap cue. All three retained reports passed offline replay with the final code. These are developer-run browser tests, with no independent expert grading or assessment of novice usability.

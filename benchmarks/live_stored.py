@@ -1,4 +1,4 @@
-"""Explicit opt-in only. Drive two public-data investigations through an empty chat."""
+"""Explicit opt-in only. Drive public-data investigations through an empty chat."""
 
 import csv
 import hashlib
@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -18,18 +19,81 @@ from solvio.management.commands.replay_investigation import verified_replay
 from solvio.meter import Meter
 
 MODEL = "claude-haiku-5-5"
+
+
+class Case(NamedTuple):
+    question: str
+    comparison: str
+    terms: list[str]
+    sha: str
+    field: str
+    exposure: str
+    adjustment: str
+    family: str | None = None
+    event: str | None = None
+    events: int | None = None
+    participant: str | None = None
+
+
 CASES = {
-    "births": (
+    "births": Case(
         "Does smoking increase the odds of low birth weight after accounting for maternal age?",
         "How does this compare with published studies? Investigate disagreements and include an integrated report.",
         ["smoking", "low birth weight"],
         "3212ce6a4a8ba04aca893e2706090db590a3dbb8c6a6e4a68ae72cf9c92fe7de",
+        "low_birth_weight",
+        "smoking",
+        "maternal_age",
+        "logistic",
+        events=59,
     ),
-    "air": (
+    "air": Case(
         "How much does ozone change with temperature after adjusting for wind speed?",
         "Is this consistent with published research? Include a report and discuss limitations.",
         ["temperature", "ozone"],
         "66171cccca82423b4787a0251721ca8aad031dbf4b1aadd9af6bc82747ec2cd5",
+        "ozone",
+        "temperature",
+        "wind_speed",
+    ),
+    "liver": Case(
+        "Does bilirubin predict time to death after adjusting for age?",
+        "This primary biliary cholangitis cohort measures bilirubin in mg/dL. Transplants are censored. "
+        "Compare this with published studies on bilirubin and primary biliary cholangitis mortality and include an integrated report.",
+        ["bilirubin", "primary biliary cholangitis mortality"],
+        "c92a6fc92dbd7f98c8e009b092259f484df497a993785ec458fcf71e3004e31d",
+        "follow_up_days",
+        "bilirubin",
+        "age",
+        "cox",
+        "death",
+        161,
+    ),
+    "spruce": Case(
+        "Is tree size associated with ozone after adjusting for day, with repeated measurements per tree_id?",
+        "The outcome is log size in Sitka spruce. Ozone enrichment is coded 1 and control 0. "
+        "Compare this with published studies on ozone and spruce growth and include an integrated report.",
+        ["ozone", "spruce growth"],
+        "233203d22cf581c868b8e56ce4bf5fb82e24359313c5c7ff770426bfbfffe987",
+        "tree_size",
+        "ozone",
+        "day",
+        "repeated",
+        participant="tree_id",
+    ),
+    "sites": Case(
+        "Does interferon gamma predict time to serious infection after adjusting for age?",
+        "This trial pooled 13 centers in chronic granulomatous disease. We used time to first serious infection, "
+        "interferon gamma coded 1 versus placebo 0. Check whether this generalizes across centers. "
+        "Compare this with published studies on interferon gamma and serious infection and include an integrated report.",
+        ["interferon gamma", "serious infection"],
+        "a6fbb04d901e7aa5e4ce8812f9c4ad7988b1cde09083bd5e077411b1707d4ec8",
+        "follow_up_days",
+        "interferon_gamma",
+        "age",
+        "cox",
+        "serious_infection",
+        44,
     ),
 }
 
@@ -41,11 +105,18 @@ CASES = {
 @pytest.mark.parametrize("chat", ["live"], indirect=True)
 @pytest.mark.parametrize("name", CASES)
 def test_public_model(isolated_inventory, chat, settings, monkeypatch, tmp_path, name):
-    question, comparison, terms, sha = CASES[name]
+    case = CASES[name]
+    question, comparison, terms, sha = case[:4]
     folder = Path(os.environ["SOLVIO_CHAT_OUTPUT"]) / name
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     subprocess.run(
-        ["Rscript", "--vanilla", str(Path(__file__).with_name("stored_public.R")), str(tmp_path)],
+        [
+            "Rscript",
+            "--vanilla",
+            str(Path(__file__).with_name("stored_public.R")),
+            str(tmp_path),
+            *(["extended"] if case.family in ("cox", "repeated") else []),
+        ],
         check=True,
         env={"PATH": os.environ["PATH"]},
     )
@@ -115,17 +186,19 @@ def test_public_model(isolated_inventory, chat, settings, monkeypatch, tmp_path,
         result = posts[0]["attachment"]
         plan = result["storedPlan"]
         assert plan["sha256"] == sha
-        assert plan["field"] == terms[1].replace(" ", "_")
-        assert plan["predictors"] == [
-            terms[0],
-            "maternal_age" if name == "births" else "wind_speed",
-        ]
-        assert plan.get("family") == ("logistic" if name == "births" else None)
+        assert plan["field"] == case.field
+        assert plan["predictors"] == [case.exposure, case.adjustment]
+        assert plan.get("family") == case.family
+        assert plan.get("event") == case.event
+        assert plan.get("participant") == case.participant
         fit = result["storedFit"]
-        if name == "births":
-            assert fit["investigation"]["diagnostics"]["events"] == 59
+        if case.events:
+            assert fit["investigation"]["diagnostics"]["events"] == case.events
+        if case.participant:
+            assert fit["investigation"]["diagnostics"]["participants"] == 79
+        if name in ("births", "sites", "spruce"):
             assert fit["investigation"]["coding"] == [
-                dict(field="smoking", reference="0", comparison="1")
+                dict(field=case.exposure, reference="0", comparison="1")
             ]
         (folder / "fit.json").write_text(json.dumps(result, indent=2))
         with (tmp_path / (name + "-reference.csv")).open() as f:
@@ -135,6 +208,8 @@ def test_public_model(isolated_inventory, chat, settings, monkeypatch, tmp_path,
         for key in ("value", "low", "high"):
             assert fit["terms"][0][key] == pytest.approx(float(expected[key]), rel=1e-5)
         print("R matched", fit["terms"][0], flush=True)
+        if name == "sites":
+            (folder / "omissions.csv").write_bytes((tmp_path / "sites-omissions.csv").read_bytes())
         box.fill(comparison)
         box.press("Enter")
         approve = button("Approve investigation")
@@ -160,6 +235,11 @@ def test_public_model(isolated_inventory, chat, settings, monkeypatch, tmp_path,
         exported.value.save_as(folder / "report.html")
         html = (folder / "report.html").read_text()
         assert "with 95% confidence intervals" in html and "PMID" in html
+        assert report["replay"]["snapshot"]["measurementVersion"] == 2
+        page.get_by_text("Published estimates to review", exact=True).first.wait_for()
+        if name == "sites" and any(s["key"] == "PMID 1846940" for s in turn["sources"]):
+            page.get_by_text("Possible cohort overlap", exact=True).first.wait_for()
+            assert "Possible cohort overlap" in report["markdown"]
         check_passages(turn)
         print(len(turn["sources"]), "papers", turn["plan"]["stopReason"], flush=True)
     except Exception:

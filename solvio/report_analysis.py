@@ -931,6 +931,14 @@ def statistical_draft(raw, escape, evidence=None):
                 if linked["leads"]:
                     lines.append(linked["interpretation"])
                     lines.append(stored_evidence.LIMITS)
+                if linked.get("scope"):
+                    lines.append(escape(linked["scope"]))
+                    if linked["checks"]:
+                        lines.append("**Study design and measurement checks**")
+                        lines.append(
+                            "These reading prompts use title and abstract wording. Verify each comparison in the cited source."
+                        )
+                        lines.extend(linked["checks"])
                 lines.append("**Citation-checked literature**")
             if linked["claims"]:
                 lines.extend(dict.fromkeys(linked["claims"]))

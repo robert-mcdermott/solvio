@@ -1923,6 +1923,28 @@ export function Exchange({
       {turn.status === 'complete' && turn.plan.findingRef?.kind === 'stored' && !turn.plan.reviewOf && turn.plan.storedChecks && (
         <section className="result-card">
           <h4>Published estimates to review</h4>
+          {turn.plan.storedComparison && <>
+            {turn.plan.storedComparison.possibleOverlap?.map(n => (
+              <p className="notice" key={n}>
+                <strong>Possible cohort overlap</strong>{' '}
+                <button type="button" className="cite" onClick={() => inspect(n - 1)}>[{n}]</button>{' '}
+                The reported participant count matches the analyzed sample. Check trial identifiers, recruitment dates and study arms before treating this as independent evidence. The count alone cannot establish identity.
+              </p>
+            ))}
+            <p>{turn.plan.storedComparison.scope}</p>
+            {turn.plan.storedComparison.checks.length > 0 && (
+              <details>
+                <summary>Check study designs and measurements</summary>
+                <p>These are reading prompts based on titles and abstracts. Open a source to check the study details.</p>
+                {turn.plan.storedComparison.checks.map(row => (
+                  <p key={row.source}>
+                    <button type="button" className="cite" onClick={() => inspect(row.source - 1)}>[{row.source}]</button>{' '}
+                    {row.notes.join(' ')}
+                  </p>
+                ))}
+              </details>
+            )}
+          </>}
           {turn.plan.storedChecks.length ? <>
             <p>These passages report the same measure. Check units, reference groups, population, follow-up and adjustments before inferring agreement or disagreement.</p>
             {turn.plan.storedChecks.map(row => (

@@ -1044,6 +1044,7 @@ export type Turn = {
       possibleOverlap: number[][]
       papers: { number: number; missing: string[]; sections: Record<string, string> }[]
     }
+    storedComparison?: { scope: string; possibleOverlap?: number[]; checks: { source: number; notes: string[] }[] }
     storedChecks?: { source: number; passage: string; relation: string }[]
     evidenceChecks?: { left: number; right: number; reason: string; passages: string[] }[]
     searchOrder?: number[]

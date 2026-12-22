@@ -8,6 +8,7 @@ export const exposureFirstOdds =
 export function wantsInvestigation(goal: string) {
   return (
     exposureFirstOdds.test(goal) ||
+    /\b(?:predict|affect|associated with) time to\b/i.test(goal) ||
     (/\b(?:adjust(?:ed|ing)? for|controlling for|accounting for)\b/i.test(goal) &&
       /\b(?:is .+? (?:associated with|related to|linked to)|does .+? predict|how (?:much )?does .+? change (?:with|over))\b/i.test(
         goal,
@@ -44,7 +45,14 @@ export function investigationQuestion(
   const participant = q.match(
     /,? (?:with |using |and )?(?:repeated (?:visits|measurements?|measures?|observations) (?:per|by|within|for)|cluster(?:ed)? by|participant (?:id|identifier)(?: is| =)?|grouped by) ([\w.-]+)(?=[,? ]|$)/i,
   )
-  const survival = !!event || /\b(?:cox|survival|time[- ]to[- ]event)\b/i.test(q)
+  // A named event is not the duration. Resolve a unique duration from the schema.
+  const timeTo = q.match(
+    /^(?:does (.+?) (?:predict|affect) time to (.+?)|is time to (.+?) associated with (.+?))(?=,? (?:adjust(?:ed|ing)?|controlling|accounting) for\b|$)/i,
+  )
+  if (timeTo && event) throw Error('Name the event once and check the follow-up column.')
+  const endpoint = timeTo ? (timeTo[2] ?? timeTo[3]) : event?.[1]
+  if (timeTo) q = 'is time associated with ' + (timeTo[1] ?? timeTo[4]) + q.slice(timeTo[0].length)
+  const survival = !!endpoint || /\b(?:cox|survival|time[- ]to[- ]event)\b/i.test(q)
   const repeated =
     !!participant ||
     /\b(?:longitudinal|repeated (?:measures?|measurements?|visits|observations))\b/i.test(q)
@@ -109,9 +117,9 @@ export function investigationQuestion(
     ...(subgroup ? [subgroup] : []),
   ]
   const cols = [
-    field,
+    ...(timeTo ? [] : [field]),
     ...predictors,
-    ...(event ? [event[1]] : []),
+    ...(endpoint ? [endpoint] : []),
     ...(participant ? [participant[1]] : []),
   ]
   if (
@@ -126,7 +134,7 @@ export function investigationQuestion(
     )
   return {
     format,
-    field,
+    field: timeTo ? null : field,
     predictors,
     key,
     sheet,
@@ -134,7 +142,7 @@ export function investigationQuestion(
     discover: 'resolve',
     subgroup,
     family,
-    event: event?.[1],
+    event: endpoint,
     participant: participant?.[1],
     simpleAssociation:
       !/\b(?:investigate|diagnostic|confound|missing|sensitivity|alternative|subgroup|interaction|predict|change|odds)\w*\b/i.test(

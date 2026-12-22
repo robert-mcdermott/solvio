@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 21, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 22, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -31,6 +31,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [x] **[Check which findings hold up](data-library.md#check-which-findings-hold-up).** Automatically test exposure curvature, nonlinear adjustments, alternative uncertainty estimates and participant weighting. Explain direction changes and unresolved findings in chat, figures and exports.
 - [x] **[Compare a stored model with published studies](data-library.md#compare-a-stored-model-with-published-studies).** Link a saved estimate to a bounded PubMed investigation, follow up possible disagreements and combine the model figure with sourced findings and uncertainty in a chat report.
 - [x] **[Test the full chat workflow on two public datasets](investigation-evaluation.md#public-data-from-first-question-to-pubmed-report).** Verify model roles, estimates and intervals against R, run live PubMed comparisons with Anthropic Haiku 5.5 and check report exports and replay.
+- [x] **[Compare study designs and measurement scales](investigation-evaluation.md#survival-repeated-measurements-and-multiple-centers).** Test three additional public datasets through chat, check first-event and repeated-measurement interpretations, and flag possible cohort overlap in linked publications.
 - [ ] **Validate model choice on external cohorts.** Check ambiguous event coding, loss to follow-up, multiple visit schedules and sensitivity to model assumptions with independent data.
 - [ ] **Larger research files.** Support resumable uploads, range reads and indexed formats. Validate large-file behavior on a live S3-compatible deployment. Extend storage analysis to paired differences and participant-specific trajectories.
 - [ ] **Research file priorities.** Support linked Matrix Market, feature and barcode files for sparse counts, BED and GTF/GFF3 for genomic intervals, and library references to existing GMT pathway readers. Evaluate mzTab and FCS with domain-specific checks. Keep large raw reads, alignments, spectra and images in managed external storage pending indexed access and institutional runners.

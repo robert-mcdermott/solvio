@@ -15,7 +15,7 @@ from . import (
 from .budget import BudgetDenied
 from .catalog import reviewer_route
 from .grouped_estimates import step_counts
-from .interpretation import adjacent_site_limit, interpretation_checks
+from .interpretation import adjacent_site_limit, design_checks, interpretation_checks
 from .outbound import AccessChanged
 from .providers import IncompleteResponse, ProviderError, generate
 from .quantities import participant_counts, quantities, quantity_checks
@@ -361,6 +361,8 @@ def validate_review(pairs, sources, raw, *, selections=None):
                 for note in interpretation_checks(claim, part, source.get("kind"))
             )
         )
+        if source.get("kind") == PUBMED:
+            wording.extend(design_checks(statement, parts))
         contexts = (
             adjacent_site_limit(claim, part, normalize(source["excerpt"])) for part in parts
         )

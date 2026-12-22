@@ -568,7 +568,9 @@ def eligible(turn, focus):
 def screening_question(turn):
     plan = turn.plan
     if plan.get("findingRef", {}).get("stored"):
-        return stored_evidence.screening_question(plan["steps"][0]["terms"], turn.question)
+        return stored_evidence.screening_question(
+            plan["steps"][0]["terms"], turn.question, plan["findingRef"]["stored"]["family"]
+        )
     return turn.question
 
 

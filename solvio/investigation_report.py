@@ -241,6 +241,11 @@ def snapshot(chain, repeats):
         "comparisonVersion": 3,
         "estimateRecoveryVersion": 2,
         "checkedRatioVersion": 2,
+        **(
+            {"measurementVersion": 2}
+            if any(r.get("analysisOrigin", {}).get("stored") for r in rounds)
+            else {}
+        ),
         "studyMapVersion": 2,
         **(
             {"pathwayReviewVersion": 3}
@@ -1726,6 +1731,7 @@ def render(data):
         or data.get("pathwayReviewVersion", 1) not in (1, 2, 3)
         or data.get("estimateRecoveryVersion", 0) not in (0, 1, 2)
         or data.get("checkedRatioVersion", 0) not in (0, 1, 2)
+        or data.get("measurementVersion", 0) not in (0, 1, 2)
         or not rounds
         or combined != ("analyses" in data)
     ):
@@ -1781,7 +1787,24 @@ def render(data):
             if not linked or not linked.get("stored") or not item.get("storedFit"):
                 continue
             research = linked["round"]
-            ref = stored_evidence.resolve(item)["stored"]
+            finding = stored_evidence.resolve(item)
+            ref = finding["stored"]
+            if data.get("measurementVersion"):
+                linked["scope"] = stored_evidence.DESIGN[ref["family"]]
+                linked["checks"] = []
+                if data["measurementVersion"] >= 2:
+                    for n in stored_evidence.possible_overlap(
+                        ref, finding["observation"], research["sources"]
+                    ):
+                        number = linked["mapping"][n]
+                        if not entries[number - 1]["flags"]:
+                            linked["checks"].append(
+                                f"{link(number)} · " + md(stored_evidence.OVERLAP)
+                            )
+                for row in stored_evidence.comparison_context(ref, research["sources"])["checks"]:
+                    number = linked["mapping"][row["source"]]
+                    if not entries[number - 1]["flags"]:
+                        linked["checks"].append(f"{link(number)} · " + md(" ".join(row["notes"])))
             candidates = stored_evidence.screen(
                 ref, research["plan"]["steps"][0]["terms"], research["sources"]
             )

@@ -237,3 +237,59 @@ def test_leading_record_reference_must_match_citation(label):
         selections=[dict(index=0, verdict="support", parts=[quote])],
     )[0]
     assert (row["verdict"] == "support") == label.startswith("Source 1")
+
+
+@pytest.mark.parametrize(
+    ("claim", "excerpt", "reason"),
+    [
+        (
+            "The absolute risk dropped 2 percentage points.",
+            "The adjusted hazard ratio was 2.",
+            "effect scale",
+        ),
+        (
+            "Scores increased over time.",
+            "The cross-sectional analysis found higher scores.",
+            "time contrast",
+        ),
+        (
+            "The effect was replicated at every site.",
+            "The multicenter trial reported an overall difference.",
+            "replication",
+        ),
+        (
+            "The rate of recurrent infections decreased.",
+            "Time to first infection was significantly prolonged.",
+            "endpoint",
+        ),
+    ],
+)
+def test_measurement_mismatch_withholds_model_support(claim, excerpt, reason):
+    (row,) = review.validate_review(
+        [{"claim": claim, "source": 1}],
+        [{"kind": PUBMED, "excerpt": excerpt}],
+        json.dumps([dict(index=0, verdict="support", quote=excerpt)]),
+    )
+    assert row["verdict"] == "unclear"
+    assert row["candidateQuote"] == excerpt and reason in row["interpretationChecks"][0]
+
+
+def test_design_check_considers_all_passages_within_one_citation():
+    from solvio.interpretation import design_checks
+
+    quote = "A multicenter trial reported an overall difference."
+    assert not design_checks(
+        "This does not imply the effect was replicated at every site.", [quote]
+    )
+    assert not design_checks(
+        "The effect was replicated at every site.",
+        [quote, "Each site separately confirmed the effect."],
+    )
+    assert not design_checks(
+        "Absolute risk fell 3 percentage points.",
+        ["The hazard ratio was 0.8.", "The absolute risk fell 3 percentage points."],
+    )
+    assert not design_checks(
+        "The total number of infections decreased.",
+        ["Time to first infection increased.", "The total number of infections also fell."],
+    )
