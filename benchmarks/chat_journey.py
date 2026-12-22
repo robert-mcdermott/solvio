@@ -6996,3 +6996,83 @@ def test_library_public_airquality(isolated_inventory, chat, tmp_path):
     for t in fit["terms"]:
         actual.extend(t[k] for k in ("value", "low", "high"))
     assert actual == pytest.approx([float(x) for x in result.split()], rel=1e-9, abs=1e-10)
+
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    box.fill(
+        "Investigate whether ozone is associated with temp adjusting for wind in @me/ozone.csv and @me/weather.xlsx. Include a report."
+    )
+    box.press("Enter")
+    page.get_by_role("button", name="Run from storage").click()
+    page.get_by_role(
+        "img", name="Association investigation with 95% confidence intervals"
+    ).wait_for(timeout=45000)
+    investigation = posts[1]["attachment"]["storedFit"]
+    assert investigation["terms"] == fit["terms"]
+    checks = investigation["investigation"]
+    assert checks["available"] == fit["used"] and checks["omitted"][0]["label"] == "Wind"
+    assert [s["kind"] for s in checks["scenarios"]] == ["low_outcome", "high_outcome", "influence"]
+    assert checks["scenarios"][0]["rows"] == len(rows)
+    assert checks["interaction"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_chat_investigation(isolated_inventory, chat):
+    page, posts = chat
+    rows = ["record_id,score,dose,age,arm"]
+    for i in range(1, 81):
+        age = 20 + i % 17
+        dose = i % 11 + age
+        score = 2 * dose - 4 * age + (i % 2) * (dose - 22) + i % 5
+        rows.append(
+            ",".join(
+                map(
+                    str,
+                    [
+                        f"private-{i}",
+                        score if i % 13 else "",
+                        dose,
+                        age if i % 7 else "",
+                        "B" if i % 2 else "A",
+                    ],
+                )
+            )
+        )
+    library_question(
+        page,
+        "visits.csv",
+        "\n".join(rows).encode(),
+        "Investigate whether score is associated with dose adjusting for age and check subgroup differences by arm in @me/visits.csv. Include a report.",
+    )
+    page.get_by_role("button", name="Run from storage").click()
+    figure = page.get_by_role("img", name="Association investigation with 95% confidence intervals")
+    figure.wait_for(timeout=45000)
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert len(posts) == 1 and "private-" not in str(posts)
+    fit = posts[0]["attachment"]["storedFit"]
+    checks = fit["investigation"]
+    assert checks["available"] == 74 and fit["used"] == 63 and checks["interaction"]
+    assert len(checks["scenarios"]) == 5
+    page.reload()
+    figure.wait_for()
+    for title in (
+        "Adjustment and selection",
+        "Missing data and influence",
+        "Subgroup differences",
+        "Alternative explanations",
+    ):
+        page.get_by_role("heading", name=title, exact=True).wait_for()
+    html = download(page, "Download research report")
+    assert all(
+        term in html
+        for term in (
+            "Slope difference",
+            "Cook’s distance",
+            "observed pairs",
+            "low",
+            "<svg",
+            "SHA-256",
+        )
+    )
+    assert "private-" not in html
+    report = json.loads(download(page, "Download estimates JSON"))
+    assert report["fit"] == fit

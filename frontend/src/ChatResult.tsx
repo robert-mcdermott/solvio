@@ -153,7 +153,10 @@ export function ResultCard({
     <section className="result-card" aria-label="File inspection">
       <small>{result.storedFit ? 'Stored analysis' : 'File inspection'} · {result.inspection.name} · v{result.inspection.number}</small>
       <h3>{chart.title}</h3>
-      <p>{text.split('\n')[0]}</p>
+      {result.storedFit?.investigation ? <>
+        <p>{text.split('\n')[0].split(' · ').slice(0, 3).join(' · ')}</p>
+        <details><summary>Data selection and methods</summary><p>{text.split('\n')[0]}</p></details>
+      </> : <p>{text.split('\n')[0]}</p>}
       {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
       {result.joinedSource && <details><summary>Second input · {result.joinedSource.name} v{result.joinedSource.number}</summary>SHA-256 <code>{result.joinedSource.sha256}</code></details>}
       {result.storedFit ? <StoredEstimates fit={result.storedFit} title={chart.title} summary={text} sources={result.joinedSource ? [result.inspection, result.joinedSource] : [result.inspection]} /> : chart.axis === 'First dimension' ? (

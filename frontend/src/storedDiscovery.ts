@@ -25,6 +25,8 @@ export type Suggestion = {
 const normalize = (name: string) => name.toLowerCase().replace(/[ _-]+/g, ' ')
 const binary = (c: Column) => c.kind === 'binary' || c.kind === 'binary_numeric'
 const describe = (method: keyof typeof methodName) => {
+  if (method === 'investigation')
+    return 'Compare observed and complete records, then check the exposure estimate under alternative adjustments and missing-data assumptions.'
   if (method === 'groups')
     return 'One numeric measure and two observed groups support a comparison of independent means.'
   if (method === 'regression')
@@ -35,6 +37,10 @@ const describe = (method: keyof typeof methodName) => {
 export function suggestions(data: Discovery, request: StoragePlan) {
   const { tables, links } = data
   const paired = tables.some((t) => t.source === 1)
+  const investigation = request.method === 'investigation'
+  const suggest =
+    investigation &&
+    (request.predictors?.length === 1 || request.suggestGroup || request.suggestAdjust)
   const broad = request.discover === 'explore'
   const options: Suggestion[] = []
   let candidates = 0
@@ -57,11 +63,22 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       const method = request.method ?? (cols.some(binary) ? 'groups' : 'correlation')
       if (!request.method && method === 'groups' && binary(y)) [y, x[0]] = [x[0], y]
       if (
+        investigation &&
+        (rows < 12 ||
+          rows > 100000 ||
+          x.length < 2 ||
+          x.length > 5 ||
+          ((request.subgroup || request.suggestGroup) && !binary(x[x.length - 1])))
+      )
+        return
+      if (
         y.kind !== 'numeric' ||
         x.some((c) =>
-          method === 'groups'
-            ? !binary(c)
-            : c.kind !== 'numeric' && !(method === 'regression' && c.kind === 'binary_numeric'),
+          investigation
+            ? c.kind !== 'numeric' && !binary(c)
+            : method === 'groups'
+              ? !binary(c)
+              : c.kind !== 'numeric' && !(method === 'regression' && c.kind === 'binary_numeric'),
         ) ||
         cols.some(
           (c) =>
@@ -84,6 +101,10 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         sheet: left.sheet ?? undefined,
         otherSheet: right?.sheet ?? undefined,
       }
+      if (investigation) {
+        plan.categorical = x.filter(binary).map((c) => c.name)
+        if (request.subgroup || request.suggestGroup) plan.subgroup = predictors.at(-1)
+      }
       const context = [
         left.sheet,
         right?.sheet,
@@ -100,6 +121,10 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         .filter(Boolean)
         .join(' · ')
       const reason =
+        (suggest
+          ? 'These are candidate fields based on their names and types. Confirm their timing and scientific relevance. '
+          : '') +
+        (plan.subgroup ? 'Interaction by ' + plan.subgroup + '. ' : '') +
         describe(method) +
         ' ' +
         (link ? 'Both files have complete, unique ' + link.key + ' values. ' : '') +
@@ -136,8 +161,32 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       const selected = names
         .map((n) => fields.find((c) => normalize(c.name) === normalize(n)))
         .filter((c): c is Column => !!c)
-      if (selected.length === names.length && new Set(selected).size === names.length)
+      if (selected.length !== names.length || new Set(selected).size !== names.length) return
+      if (!suggest) {
         offer(selected)
+        return
+      }
+      // Never select adjustment variables by testing associations or ranking p-values.
+      const extras = fields.filter(
+        (c) => distinct(c) && !selected.includes(c) && (binary(c) || c.kind === 'numeric'),
+      )
+      const strata = request.suggestGroup
+        ? fields.filter((c) => distinct(c) && binary(c) && !selected.slice(0, 2).includes(c))
+        : [request.subgroup ? selected.at(-1) : undefined]
+      for (const group of strata) {
+        const set = selected.filter((c) => c !== group)
+        const baseline = extras.filter(
+          (c) =>
+            c !== group &&
+            /^(?:age|sex|bmi|baseline(?: .+)?|pre treatment .+|site|center|centre)$/i.test(
+              normalize(c.name),
+            ),
+        )
+        if (set.length === 2 && baseline.length) {
+          for (const c of baseline) offer([...set, c, ...(group ? [group] : [])])
+        } else if (group) offer([...set, group])
+        else for (const c of extras.slice(0, 12)) offer([...set, c])
+      }
     }
   }
   if (paired) for (const link of links) consider(tables[link.left], tables[link.right], link)
@@ -146,6 +195,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   const skipped = tables.some((t) => t.skipped)
   const automatic =
     !broad &&
+    !suggest &&
     candidates === 1 &&
     options.length === 1 &&
     !skipped &&
@@ -154,14 +204,18 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       ? options[0]
       : undefined
   const guidance = options.length
-    ? broad
-      ? 'Choose a question to investigate. Recommendations use field types, without testing for significance.'
-      : 'Check which worksheet and records you intend to analyze.'
+    ? suggest
+      ? 'Which adjustment set fits the study design? Check for variables measured after exposure.'
+      : broad
+        ? 'Choose a question to investigate. Recommendations use field types, without testing for significance.'
+        : 'Check which worksheet and records you intend to analyze.'
     : paired && !links.some((l) => !request.key || request.key === l.key)
       ? blocked
         ? 'A candidate ID has missing or repeated values. Check the unit of observation before matching.'
         : 'No shared unique ID with overlapping values was found. Name a common key explicitly or check the source files.'
-      : 'Check the field names and types below. Use at least four rows and select distinct measurements from each file. Binary outcomes and repeated observations need a different analysis.'
+      : investigation
+        ? 'Name a numeric outcome, an exposure and at least one adjustment field. Use 12 to 100,000 rows, distinct fields and two levels for a subgroup. Check the available columns below.'
+        : 'Check the field names and types below. Use at least four rows and select distinct measurements from each file. Binary outcomes and repeated observations need a different analysis.'
   return { options, automatic, guidance, limited }
 }
 

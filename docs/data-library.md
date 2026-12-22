@@ -94,9 +94,33 @@ Reference saved files directly in the chat message. The **Run from storage** car
 - Pearson correlation uses a Fisher z interval. Ordinary least squares uses an intercept, one to five numeric predictors and classical t intervals assuming independent errors of equal variance. Check linearity and outliers separately. These analyses do not adjust for repeated measures, establish causality or correct for multiple testing.
 - Models require at least four complete rows and at least two more rows than predictors. Effectively perfect fits and nearly dependent predictors stop inference. Single-file models accept up to one million rows and four million selected values within the memory and time limits above.
 
+### Investigate an association
+
+Use one or two stored CSV, TSV, Parquet or XLSX files and the [personal Podman runner](#run-from-storage). If upgrading, rebuild the standard image and frontend and restart the runner and web service. Ask a question in chat using the actual column names.
+
+> Investigate whether score is associated with dose adjusting for age and check subgroup differences by arm in @me/visits.csv. Include a report.
+
+> Investigate whether ozone is associated with temp adjusting for wind in @me/ozone.csv and @me/weather.xlsx.
+
+Choose **Run from storage**. Solvio checks the worksheet, column types and any shared identifier before computation. The first variable is the numeric outcome, the second is the exposure. If the adjustment set is unspecified, Solvio can suggest candidates using field names and types. Review the choices in chat. Confirm that measurements precede exposure and fit the study design. A column name alone cannot identify a confounder. The runner uses fixed statistical calculations without a model call.
+
+The investigation returns one result in the conversation. Read the sections together.
+
+| Question | Check in the report |
+| --- | --- |
+| Did changing the study population change the estimate? | Compare the crude slope on every observed outcome–exposure pair with the crude slope on complete records. Both use the matched population for a two-file analysis. |
+| How much does adjustment matter? | Compare the complete-record crude and adjusted slopes. Then remove each adjustment variable in turn, holding records fixed. A change alone cannot establish confounding. Including mediators or colliders may introduce bias. |
+| Could missing values change the conclusion? | Review missing counts by field. For missing numeric adjustments, refit with lower and upper quartiles among eligible records. Separately, for missing outcomes with all predictors observed, refit at model predictions minus and plus one residual standard deviation. Exposure and categorical gaps remain excluded. These are hypothetical point estimates without imputation uncertainty. |
+| Could one record explain the result? | Compare the main fit with a refit omitting the observation with the largest Cook’s distance. Investigate influential measurements before considering exclusions. The primary result keeps that observation. |
+| Does the association differ by subgroup? | When requested, compare the two slopes and the 95% interval for their difference from one model containing both main effects and an exposure-by-group interaction. Other adjustment slopes are shared. Inspect the interaction directly. Separate differences in statistical significance cannot establish a subgroup difference. |
+
+**Scope and safeguards.** Use independent observations, a numeric outcome with at least three distinct complete values, one exposure and one to four adjustment fields including any subgroup. Two-level predictors use the displayed reference and comparison labels. The model needs at least 12 complete records and accepts up to 100,000 rows after matching. The discovery limits above also apply. Study-specific sample-size requirements may be much higher. The runner withholds the interaction if a group has fewer than five complete records, the exposure is constant within a group or the interaction fit is unstable. An unidentifiable primary model stops the investigation. Intervals use ordinary least squares with classical t assumptions and no multiple-comparison correction. Review linearity, dependence, variance and possible unmeasured differences. These checks do not establish causation or resolve informative missingness.
+
+**Keep the evidence together.** The chat shows the comparison plot and explanatory sections. Expand **Full model coefficients** to inspect all slopes. **Download research report** saves a standalone HTML copy with methods, estimates, sensitivity analyses, the plot, limitations and source fingerprints. The SVG includes only interval estimates. JSON includes the point-only scenarios as well. Follow-up questions can use the saved aggregate findings. The source records remain in the library.
+
 ### Check the workflow against R
 
-The optional browser test `test_library_public_airquality` in [chat_journey.py](../benchmarks/chat_journey.py) splits R’s public `datasets::airquality` data into a CSV containing ozone measurements and an Excel worksheet containing temperature and wind. It adds a common record ID and reverses the worksheet order. The chat question asks about ozone and temperature adjusted for wind without naming the ID, sheet or method. The test compares the number of complete records, intercept, slopes, 95% intervals and R² with `lm(Ozone ~ Temp + Wind)` on the original table. It checks data handling and numerical agreement. It does not assess whether independent errors are appropriate for daily measurements.
+The optional browser test `test_library_public_airquality` in [chat_journey.py](../benchmarks/chat_journey.py) splits R’s public `datasets::airquality` data into a CSV containing ozone measurements and an Excel worksheet containing temperature and wind. It adds a common record ID and reverses the worksheet order. The chat question asks about ozone and temperature adjusted for wind without naming the ID, sheet or method. The test compares the number of complete records, intercept, slopes, 95% intervals and R² with `lm(Ozone ~ Temp + Wind)` on the original table. It also runs an investigation on the same two files, checks that the adjusted fit agrees and exercises missing-outcome and influence scenarios. The [independent reference test](../deploy/analysis/test_investigate.py) compares synthetic complete-case, omission, interaction and sensitivity fits against base R. These checks assess data handling and numerical agreement. They do not assess whether independent errors are appropriate for daily measurements.
 
 ### Run a calculation from the library
 

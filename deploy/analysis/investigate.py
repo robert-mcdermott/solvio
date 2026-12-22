@@ -1,0 +1,166 @@
+"""Bounded linear association investigation. Only aggregate results leave the runner."""
+
+import math
+import re
+from array import array
+
+import numpy as np
+
+if __package__:
+    from .stored import Unsupported, estimate, missing, number, require
+else:
+    from stored import Unsupported, estimate, missing, number, require
+
+
+class Linear:
+    """OLS with a centered design, original-unit contrasts and classical t intervals."""
+
+    def __init__(self, data):
+        y, x = data[:, 0], data[:, 1:]
+        self.df = len(data) - data.shape[1]
+        require(self.df > 0, "few")
+        scales = x.std(axis=0)
+        require(np.all(scales > 0) and y.std() > 0, "variation")
+        centers = x.mean(axis=0)
+        z = (x - centers) / scales
+        q, r = np.linalg.qr(z, mode="reduced")
+        require(np.linalg.cond(r) < 1e7, "variation")
+        beta = np.linalg.solve(r, q.T @ (y - y.mean()))
+        self.resid = y - y.mean() - z @ beta
+        self.leverage = 1 / len(data) + np.sum(q * q, axis=1)
+        rss = float(self.resid @ self.resid)
+        tss = len(y) * float(y.var())
+        require(rss > tss * 1e-24, "perfect")
+        self.sigma = math.sqrt(rss / self.df)
+        self.inverse = np.linalg.inv(r) / scales[:, None]
+        self.slopes = beta / scales
+        self.intercept = float(y.mean() - centers @ self.slopes)
+        self.r2 = max(0.0, 1 - rss / tss)
+
+    def term(self, label, index=0, plus=None):
+        value, row = self.slopes[index], self.inverse[index]
+        if plus is not None:
+            value += self.slopes[plus]
+            row = row + self.inverse[plus]
+        return estimate(label, value, self.sigma * np.linalg.norm(row), self.df)
+
+
+def matrix(records, columns, categorical):
+    """Code specified binary columns once, before any complete-case selection."""
+    data = array("d")
+    codes = {columns.index(c): {} for c in categorical}
+    for n, row in enumerate(records, 1):
+        require(n <= 100000, "investigation_limit")
+        for i, v in enumerate(row):
+            if i not in codes or missing(v):
+                data.append(number(v))
+            else:
+                label = str(v)
+                require(
+                    re.fullmatch(r"[\w .()+%:/-]{1,48}", label) and label == label.strip(), "label"
+                )
+                code = codes[i].setdefault(label, len(codes[i]))
+                require(code < 2, "groups")
+                data.append(code)
+    values = np.frombuffer(data, dtype=float).reshape(-1, len(columns))
+    levels = []
+    for i, lookup in codes.items():
+        require(len(lookup) == 2, "groups")
+        a, b = sorted(lookup)
+        if lookup[a]:
+            values[:, i] = 1 - values[:, i]
+        levels.append(dict(field=columns[i], reference=a, comparison=b))
+    return values, levels
+
+
+def subgroup_check(data, levels):
+    """One joint interaction model, with the subgroup main effect in both fits."""
+    g = data[:, -1]
+    counts = [int(np.sum(g == i)) for i in (0, 1)]
+    if min(counts) < 5:
+        return None, "sparse"
+    x = data[:, 1]
+    if any(np.ptp(x[g == i]) == 0 for i in (0, 1)):
+        return None, "variation"
+    try:
+        model = Linear(np.column_stack([data, (x - x.mean()) * g]))
+    except Unsupported:
+        return None, "unstable"
+    return dict(
+        counts=counts,
+        first=model.term(levels["reference"]),
+        second=model.term(levels["comparison"], plus=-1),
+        difference=model.term("Interaction", -1),
+    ), None
+
+
+def investigate(plan, columns, records, counts):
+    values, coding = matrix(records, columns, plan["categorical"])
+    na = np.isnan(values)
+    pair = values[~na[:, :2].any(axis=1)]
+    complete = pair[~np.isnan(pair).any(axis=1)]
+    n = len(complete)
+    require(n >= 12 and len(np.unique(complete[:, 0])) >= 3, "investigation_rows")
+    x = columns[1]
+    full = Linear(complete)
+    crude = Linear(complete[:, :2])
+    available = Linear(pair[:, :2]) if len(pair) != n else crude
+    checks = dict(
+        available=len(pair),
+        pair=available.term(x),
+        common=crude.term(x),
+        missing=na.sum(axis=0).tolist(),
+        coding=coding,
+        omitted=[],
+        scenarios=[],
+        interaction=None,
+        withheld=None,
+    )
+    for i, name in enumerate(columns[2:], 2):
+        reduced = Linear(np.delete(complete, i, axis=1))
+        checks["omitted"].append(reduced.term(name))
+
+    # Conditional sensitivity scenarios, not stochastic imputations or new observations.
+    def scenario(kind, rows):
+        try:
+            slope = float(Linear(rows).slopes[0])
+        except Unsupported:
+            slope = None
+        checks["scenarios"].append(dict(kind=kind, rows=len(rows), slope=slope))
+
+    continuous = [i for i, c in enumerate(columns) if i > 1 and c not in plan["categorical"]]
+    fixed = [i for i in range(len(columns)) if i not in continuous]
+    eligible = pair[~np.isnan(pair[:, fixed]).any(axis=1)]
+    if len(eligible) > n:
+        for quantile, kind in ((0.25, "low_covariates"), (0.75, "high_covariates")):
+            filled = eligible.copy()
+            for j in continuous:
+                column = filled[:, j]
+                if np.isnan(column).any():
+                    column[np.isnan(column)] = np.nanquantile(column, quantile)
+            scenario(kind, filled)
+
+    unresolved = values[na[:, 0] & ~na[:, 1:].any(axis=1)]
+    if len(unresolved):
+        predicted = full.intercept + unresolved[:, 1:] @ full.slopes
+        for shift, kind in ((-1, "low_outcome"), (1, "high_outcome")):
+            unresolved[:, 0] = predicted + shift * full.sigma
+            scenario(kind, np.vstack([complete, unresolved]))
+
+    # Check sensitivity to a single influential record without returning its identity.
+    h = full.leverage
+    influence = np.abs(full.resid) * np.sqrt(h) / np.maximum(1 - h, 1e-14)
+    scenario("influence", np.delete(complete, int(np.argmax(influence)), axis=0))
+    if plan.get("subgroup"):
+        group = next(c for c in coding if c["field"] == plan["subgroup"])
+        checks["interaction"], checks["withheld"] = subgroup_check(complete, group)
+    counts["missing"] = len(values) - n
+    return dict(
+        **counts,
+        used=n,
+        groups=[],
+        terms=[full.term(c, i) for i, c in enumerate(columns[1:])],
+        intercept=full.intercept,
+        r2=full.r2,
+        investigation=checks,
+    )

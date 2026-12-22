@@ -13,10 +13,12 @@ from .visit_contract import Contract, Hex, Value
 MAX_SIZE = 256 << 20
 Name = Annotated[str, Field(pattern=r"^[\w .()+%:/-]{1,100}$")]
 Count = Annotated[int, Field(ge=0, le=64_000_000)]
-Method = Literal["groups", "correlation", "regression"]
+Method = Literal["groups", "correlation", "regression", "investigation"]
 Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 
 ERRORS = {
+    "investigation_limit": "Limit the investigation to 100,000 matched rows.",
+    "investigation_rows": "Use at least 12 complete records and a numeric outcome with three or more observed values.",
     "formula": "The selected worksheet has formulas or errors. Upload a values-only export.",
     "workbook": "Use a plain XLSX workbook with visible sheets and no macros, links or embedded objects.",
     "sheet": "Name a visible worksheet. Inspect the workbook to list available sheets.",
@@ -57,6 +59,8 @@ class Plan(Input):
     discover: bool = False
     field: Name | None
     method: Method | None = None
+    categorical: list[Name] = Field(default_factory=list, max_length=5)
+    subgroup: Name | None = None
     predictors: list[Name] = Field(default_factory=list, max_length=5)
     key: Name | None = None
     other: Input | None = None
@@ -67,6 +71,18 @@ class Plan(Input):
 
     @model_validator(mode="after")
     def compatible(self):
+        if self.method == "investigation":
+            if (
+                len(self.predictors) < 2
+                or self.format == "hdf5"
+                or not set(self.categorical).issubset(self.predictors)
+                or len(self.categorical) != len(set(self.categorical))
+                or self.subgroup
+                and (self.subgroup != self.predictors[-1] or self.subgroup not in self.categorical)
+            ):
+                raise ValueError
+        elif self.categorical or self.subgroup:
+            raise ValueError
         if self.discover:
             if (
                 self.field
@@ -85,7 +101,7 @@ class Plan(Input):
             if (
                 not self.field
                 or not self.predictors
-                or self.method != "regression"
+                or self.method not in ("regression", "investigation")
                 and len(self.predictors) != 1
             ):
                 raise ValueError
@@ -103,7 +119,11 @@ class Plan(Input):
 
 def script_hash():
     return hashlib.sha256(
-        (BUNDLE / "library.py").read_bytes() + b"\0" + (BUNDLE / "stored.py").read_bytes()
+        (BUNDLE / "library.py").read_bytes()
+        + b"\0"
+        + (BUNDLE / "stored.py").read_bytes()
+        + b"\0"
+        + (BUNDLE / "investigate.py").read_bytes()
     ).hexdigest()
 
 
@@ -157,7 +177,87 @@ class Group(Contract):
     mean: Value
 
 
+class Coding(Contract):
+    field: Name
+    reference: Name
+    comparison: Name
+
+
+class Scenario(Contract):
+    kind: Literal["low_covariates", "high_covariates", "low_outcome", "high_outcome", "influence"]
+    rows: int = Field(ge=11, le=100000)
+    slope: Value | None
+
+
+class Interaction(Contract):
+    counts: list[Annotated[int, Field(ge=5)]] = Field(min_length=2, max_length=2)
+    first: Term
+    second: Term
+    difference: Term
+
+
+class Investigation(Contract):
+    available: int = Field(ge=12, le=100000)
+    pair: Term
+    common: Term
+    missing: list[Count] = Field(min_length=3, max_length=6)
+    coding: list[Coding] = Field(max_length=5)
+    omitted: list[Term] = Field(min_length=1, max_length=4)
+    scenarios: list[Scenario] = Field(min_length=1, max_length=5)
+    interaction: Interaction | None
+    withheld: Literal["sparse", "variation", "unstable"] | None
+
+    def verify(self, plan, used, missing):
+        total = used + missing
+        if (
+            not 12 <= used <= self.available <= total <= 100000
+            or self.pair.label != plan.predictors[0]
+            or self.common.label != self.pair.label
+            or len(self.missing) != len(plan.predictors) + 1
+            or max(self.missing) > missing
+            or not max(self.missing[:2]) <= total - self.available <= sum(self.missing[:2])
+            or self.available - used > sum(self.missing[2:])
+            or [term.label for term in self.omitted] != plan.predictors[1:]
+            or [c.field for c in self.coding] != plan.categorical
+            or any(c.reference >= c.comparison for c in self.coding)
+            or bool(plan.subgroup) != bool(self.interaction or self.withheld)
+            or self.interaction
+            and self.withheld
+        ):
+            raise ValueError
+        if self.interaction:
+            group = self.interaction
+            coding = self.coding[-1]
+            if (
+                sum(group.counts) != used
+                or group.first.label != coding.reference
+                or group.second.label != coding.comparison
+                or group.difference.label != "Interaction"
+                or not math.isclose(
+                    group.second.value - group.first.value,
+                    group.difference.value,
+                    abs_tol=1e-12 * max(1, abs(group.first.value), abs(group.second.value)),
+                )
+            ):
+                raise ValueError
+        scenarios = {s.kind: s.rows for s in self.scenarios}
+        if len(scenarios) != len(self.scenarios) or scenarios.get("influence") != used - 1:
+            raise ValueError
+        for kind, limit in (
+            ("outcome", total - self.available),
+            ("covariates", self.available - used),
+        ):
+            low = scenarios.get("low_" + kind)
+            if (
+                low != scenarios.get("high_" + kind)
+                or low is not None
+                and not used < low <= used + limit
+            ):
+                raise ValueError
+
+
 class Fit(Contract):
+    investigation: Investigation | None = None
     used: int = Field(ge=4, le=1000000)
     missing: Count
     left_only: Count
@@ -175,7 +275,11 @@ class Fit(Contract):
         if len(self.terms) != len(plan.predictors):
             raise ValueError
         term = self.terms[0]
-        if plan.method == "regression":
+        if (plan.method == "investigation") != bool(self.investigation):
+            raise ValueError
+        if self.investigation:
+            self.investigation.verify(plan, self.used, self.missing)
+        if plan.method in ("regression", "investigation"):
             if (
                 self.r2 is None
                 or self.intercept is None

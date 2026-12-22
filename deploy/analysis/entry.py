@@ -53,7 +53,11 @@ if sys.argv[1:] == ["inspect-probe"]:
 elif sys.argv[1:] == ["library-probe"]:
     result = {
         "script": hashlib.sha256(
-            Path("library.py").read_bytes() + b"\0" + Path("stored.py").read_bytes()
+            Path("library.py").read_bytes()
+            + b"\0"
+            + Path("stored.py").read_bytes()
+            + b"\0"
+            + Path("investigate.py").read_bytes()
         ).hexdigest(),
         "lock": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
         "h5py": version("h5py"),

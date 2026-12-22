@@ -147,7 +147,13 @@ export function useResearchFiles(
     const id = serial.current
     const next = await api<Inventory>('files')
     if (id !== serial.current) return
-    const { goal, inputs, inspect, model } = resolveFiles(text, next, project?.id, scope.fresh)
+    const { goal, inputs, inspect, model } = resolveFiles(
+      text,
+      next,
+      project?.id,
+      scope.fresh,
+      scope.storageRunner,
+    )
     for (const f of inputs) {
       const previous = data?.files.find((old) => old.mention === f.mention)
       if (previous && previous.versions[0].id !== f.versions[0].id) {

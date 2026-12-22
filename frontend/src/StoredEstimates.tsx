@@ -1,3 +1,4 @@
+import { comparisons, investigationSections } from './storedInvestigation'
 import { storedReport } from './storedReport'
 import { useRef } from 'react'
 import { download, type Attachment } from './api'
@@ -15,7 +16,8 @@ export function StoredEstimates({
   sources: NonNullable<Attachment['inspection']>[]
 }) {
   const ref = useRef<SVGSVGElement>(null)
-  const terms = fit.terms
+  const terms = comparisons(fit)
+  const sections = investigationSections(fit)
   const subtitle = summary.split(' · ').slice(0, 2).join(' · ')
   const min = Math.min(0, ...terms.map((t) => t.low))
   const max = Math.max(0, ...terms.map((t) => t.high))
@@ -39,6 +41,14 @@ export function StoredEstimates({
   const bottom = terms.length * 65 + 55
   return (
     <figure className="library-histogram">
+      {sections.length > 0 && (
+        <>
+          <h4>{sections[0].title}</h4>
+          {sections[0].lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </>
+      )}
       <svg
         ref={ref}
         role="img"
@@ -50,7 +60,9 @@ export function StoredEstimates({
       >
         <desc>{summary.split('\n')[0]}</desc>
         <text x="12" y="17" fontWeight="bold">
-          {title} · 95% CI · n = {fit.used}
+          {fit.investigation
+            ? 'Estimate for ' + fit.terms[0].label.slice(0, 34) + ' · 95% CI'
+            : title + ' · 95% CI · n = ' + fit.used}
         </text>
         <text x="12" y="36">
           {subtitle.length > 66 ? subtitle.slice(0, 63) + '…' : subtitle}
@@ -97,6 +109,45 @@ export function StoredEstimates({
           {fmt(max)}
         </text>
       </svg>
+      {fit.investigation && (
+        <details>
+          <summary>Full model coefficients</summary>
+          <table>
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Estimate</th>
+                <th>95% CI</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fit.terms.map((t) => (
+                <tr key={t.label}>
+                  <th scope="row">{t.label}</th>
+                  <td>{fmt(t.value)}</td>
+                  <td>
+                    {fmt(t.low)} to {fmt(t.high)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+      {sections.slice(1).map((s) => (
+        <section key={s.title}>
+          <h4>{s.title}</h4>
+          {s.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </section>
+      ))}
+      {sections.length > 0 && (
+        <p>
+          These are exploratory associations. Intervals are unadjusted for multiple comparisons and
+          assume independent observations. Check the study design before drawing causal conclusions.
+        </p>
+      )}
       <button type="button" className="subtle" onClick={() => save(true)}>
         Download research report
       </button>{' '}

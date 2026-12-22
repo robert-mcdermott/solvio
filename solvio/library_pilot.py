@@ -23,6 +23,8 @@ class Selection(Contract):
     other: FileInspection | None = None
     sheet: Name | None = None
     method: Method | None = None
+    subgroup: Name | None = None
+    categorical: list[Name] | None = None
     predictors: list[Name] | None = None
     key: Name | None = None
 
@@ -86,6 +88,8 @@ async def summary(request, pk):
             **inputs[0].model_dump(),
             field=selection.field,
             method=selection.method,
+            subgroup=selection.subgroup,
+            categorical=selection.categorical or [],
             predictors=selection.predictors or [],
             key=selection.key,
             other=inputs[1] if selection.other else None,

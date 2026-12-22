@@ -1,3 +1,4 @@
+import { investigationSections } from './storedInvestigation.ts'
 import type { Attachment } from './api'
 import type { Snapshot } from './resultSummary'
 import { formatOf, worksheet } from './storedQuestions.ts'
@@ -10,11 +11,16 @@ export type StoragePlan = {
   sheet?: string
   otherSheet?: string
   discover?: 'explore' | 'resolve' | 'association'
-  method?: 'groups' | 'correlation' | 'regression'
+  method?: 'groups' | 'correlation' | 'regression' | 'investigation'
+  subgroup?: string
+  suggestGroup?: boolean
+  suggestAdjust?: boolean
+  categorical?: string[]
   predictors?: string[]
   key?: string
 }
 export type Fit = {
+  investigation?: import('./storedInvestigation').Investigation | null
   used: number
   missing: number
   left_only: number
@@ -28,6 +34,7 @@ export const methodName = {
   groups: 'Welch two-group comparison',
   correlation: 'Pearson correlation',
   regression: 'Linear regression',
+  investigation: 'Association investigation',
 }
 export type Partner = { source: Source; size: number }
 type FileSpec = { sha256: string; size: number; sheet?: string | null; format: string }
@@ -135,6 +142,9 @@ export function verifyStorage(
     plan.field !== target.field ||
     plan.format !== target.format ||
     (plan.method ?? undefined) !== target.method ||
+    (plan.subgroup ?? undefined) !== target.subgroup ||
+    JSON.stringify(plan.categorical ?? []) !== JSON.stringify(target.categorical ?? []) ||
+    Boolean(report.result.fit?.investigation) !== (target.method === 'investigation') ||
     (plan.key ?? undefined) !== target.key ||
     (plan.sheet ?? undefined) !== (target.format === 'xlsx' ? target.sheet : undefined) ||
     JSON.stringify(plan.predictors ?? []) !== JSON.stringify(target.predictors ?? []) ||
@@ -216,7 +226,7 @@ export function storageSnapshot(
           ' unmatched in file 2.'
         : '')
     const detail =
-      method === 'regression'
+      method === 'regression' || method === 'investigation'
         ? 'Ordinary least squares with an intercept of ' +
           fmt(fit.intercept!) +
           ' · R² ' +
@@ -251,6 +261,7 @@ export function storageSnapshot(
           (t) =>
             t.label + ' ' + fmt(t.value) + ' (95% CI ' + fmt(t.low) + ' to ' + fmt(t.high) + ')',
         ),
+        ...investigationSections(fit).flatMap((s) => [s.title, ...s.lines]),
         proof,
       ].join('\n'),
     }

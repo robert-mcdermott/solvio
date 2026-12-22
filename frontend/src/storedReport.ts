@@ -1,3 +1,4 @@
+import { investigationSections } from './storedInvestigation'
 import type { Fit, Source } from './storageSummary'
 
 // Build a portable report with DOM text nodes. Headers, labels and names are user data.
@@ -40,18 +41,24 @@ export function storedReport(
     for (const v of [term.value, term.low, term.high]) add('td', String(+v.toPrecision(7)), row)
   }
   doc.body.append(doc.importNode(chart, true))
-  add('h2', 'Interpretation and limitations')
-  for (const t of fit.terms)
-    add(
-      'p',
-      t.label +
-        ' — ' +
-        (t.low > 0
-          ? 'The estimated interval lies above zero.'
-          : t.high < 0
-            ? 'The estimated interval lies below zero.'
-            : 'The interval includes zero. The data remain compatible with no difference or association.'),
-    )
+  const sections = investigationSections(fit)
+  for (const section of sections) {
+    add('h2', section.title)
+    for (const line of section.lines) add('p', line)
+  }
+  add('h2', sections.length ? 'Limitations' : 'Interpretation and limitations')
+  if (!sections.length)
+    for (const t of fit.terms)
+      add(
+        'p',
+        t.label +
+          ' — ' +
+          (t.low > 0
+            ? 'The estimated interval lies above zero.'
+            : t.high < 0
+              ? 'The estimated interval lies below zero.'
+              : 'The interval includes zero. The data remain compatible with no difference or association.'),
+      )
   add(
     'p',
     'Intervals assume independent observations and are unadjusted for multiple comparisons. Check the study design, measurement units and potential confounding before drawing conclusions. These estimates alone cannot establish causality.',
@@ -68,6 +75,6 @@ export function storedReport(
     )
   add('h2', 'Reproduction details')
   for (const s of sources) add('pre', s.name + ' · SHA-256\n' + s.sha256)
-  add('pre', lines.slice(fit.terms.length).join('\n'))
+  add('pre', lines.slice(lines.findIndex((line) => line.startsWith('Local Podman ·'))).join('\n'))
   return '<!doctype html>\n' + doc.documentElement.outerHTML
 }

@@ -1,3 +1,4 @@
+import { investigationQuestion } from './investigationQuestion.ts'
 import type { StoragePlan } from './storageSummary'
 
 export function formatOf(name: string) {
@@ -80,6 +81,8 @@ export function modelPlan(names: string[], goal: string): StoragePlan | undefine
     )
   )
     return { format, field: null, discover: 'explore', key, sheet }
+  const investigation = tabular && investigationQuestion(q, format, key, sheet)
+  if (investigation) return investigation
   let method: StoragePlan['method']
   let association = false
   let matches = q.match(

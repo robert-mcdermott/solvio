@@ -115,6 +115,8 @@ export function LibraryTask({
             sheet: plan.sheet,
             otherSheet: plan.otherSheet,
             method: plan.method,
+            subgroup: plan.subgroup,
+            categorical: plan.categorical,
             key: plan.key,
             predictors: plan.predictors,
           })
@@ -220,7 +222,20 @@ export function LibraryTask({
           )}
           {task.storage.sheet && <p>Worksheet · {task.storage.sheet}</p>}
           <p>
-            {task.storage.discover === 'explore' ? (
+            {task.storage.method === 'investigation' ? (
+              <>
+                Investigate <strong>{task.storage.field}</strong> in relation to{' '}
+                <strong>{task.storage.predictors?.[0]}</strong>.{' '}
+                {task.storage.predictors!.length > 1
+                  ? 'Adjust for ' + task.storage.predictors!.slice(1).join(', ') + '. '
+                  : 'Review candidate adjustments first. '}
+                {task.storage.subgroup
+                  ? 'Test for differences by ' + task.storage.subgroup + '. '
+                  : ''}
+                Compare the same rows before and after adjustment, check missing data and assess
+                individual influences.
+              </>
+            ) : task.storage.discover === 'explore' ? (
               <>
                 Inspect columns, missing values and possible analyses. Choose what to estimate after
                 inspection.

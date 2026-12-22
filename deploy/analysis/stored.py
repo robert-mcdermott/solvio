@@ -286,37 +286,25 @@ def fit(method, columns, records, counts):
                 total**2 / denom,
             )
         ]
+    elif method == "correlation":
+        x = matrix[:, 1]
+        require(x.std() > 0 and y.std() > 0, "variation")
+        r = float(np.clip(np.dot((x - x.mean()) / x.std(), (y - y.mean()) / y.std()) / n, -1, 1))
+        require(abs(r) < 1 - 1e-14, "perfect")
+        half = 1.959963984540054 / math.sqrt(n - 3)
+        t = math.atanh(r)
+        terms = [
+            dict(label="Pearson r", value=r, low=math.tanh(t - half), high=math.tanh(t + half))
+        ]
     else:
-        x = matrix[:, 1:]
-        scales = x.std(axis=0)
-        require(np.all(scales > 0) and y.std() > 0, "variation")
-        centers = x.mean(axis=0)
-        z = (x - centers) / scales
-        if method == "correlation":
-            r = float(np.clip(np.dot(z[:, 0], (y - y.mean()) / y.std()) / n, -1, 1))
-            require(abs(r) < 1 - 1e-14, "perfect")
-            half = 1.959963984540054 / math.sqrt(n - 3)
-            t = math.atanh(r)
-            terms = [
-                dict(label="Pearson r", value=r, low=math.tanh(t - half), high=math.tanh(t + half))
-            ]
+        if __package__:
+            from .investigate import Linear
         else:
-            q, r = np.linalg.qr(z, mode="reduced")
-            require(np.linalg.cond(r) < 1e7, "variation")
-            beta = np.linalg.solve(r, q.T @ (y - y.mean()))
-            resid = y - y.mean() - z @ beta
-            df = n - len(columns)
-            rss = float(resid @ resid)
-            tss = n * float(y.var())
-            require(rss > tss * 1e-24, "perfect")
-            inv = np.linalg.inv(r)
-            se = np.sqrt((rss / df) * np.sum(inv**2, axis=1)) / scales
-            slopes = beta / scales
-            terms = [
-                estimate(name, v, e, df) for name, v, e in zip(columns[1:], slopes, se, strict=True)
-            ]
-            output["r2"] = max(0.0, 1 - rss / tss)
-            output["intercept"] = float(y.mean() - centers @ slopes)
+            from investigate import Linear
+        model = Linear(matrix)
+        terms = [model.term(name, i) for i, name in enumerate(columns[1:])]
+        output["r2"] = model.r2
+        output["intercept"] = model.intercept
     return dict(**output, terms=terms)
 
 
@@ -463,6 +451,13 @@ def analyze(plan, files):
             return dict(plan=plan, fields=fields, stats=stats)
         counts = dict(left_only=0, right_only=0, missing=0)
         rows = joined(tables, columns, plan["key"], counts) if len(tables) == 2 else read(columns)
-        model = fit(method, columns, rows, counts)
+        if method == "investigation":
+            if __package__:
+                from .investigate import investigate
+            else:
+                from investigate import investigate
+            model = investigate(plan, columns, rows, counts)
+        else:
+            model = fit(method, columns, rows, counts)
         fields = [describe(c, [model["used"] + model["missing"]], "column") for c in columns]
         return dict(plan=plan, fields=fields, stats=None, fit=model)

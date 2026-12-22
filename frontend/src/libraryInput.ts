@@ -1,3 +1,4 @@
+import { wantsInvestigation } from './investigationQuestion'
 import { modelPlan } from './storedQuestions'
 import { generatedGoal } from './generatedAnalysis'
 import { summaryField } from './fileScan'
@@ -40,7 +41,13 @@ export async function libraryFile(
   }
 }
 
-export function resolveFiles(text: string, inventory: Inventory, project?: string, fresh = false) {
+export function resolveFiles(
+  text: string,
+  inventory: Inventory,
+  project?: string,
+  fresh = false,
+  storageRunner = false,
+) {
   if (
     /\b(?:do not|don['’]t|never|without|no) (?:send|share|sav(?:e|ing)|stor(?:e|ing)|upload|run)|\b(?:sensitive|confidential|local only)\b/i.test(
       text,
@@ -69,13 +76,22 @@ export function resolveFiles(text: string, inventory: Inventory, project?: strin
   if (
     inputs.length &&
     !hasMention(goal) &&
-    (storageRequired || inputs.length > 1 || !tableFile(inputs[0]))
+    (storageRequired ||
+      inputs.length > 1 ||
+      !tableFile(inputs[0]) ||
+      (storageRunner && wantsInvestigation(goal)))
   ) {
     const model = modelPlan(
       inputs.map((f) => f.name),
       goal,
     )
-    if (model) {
+    if (
+      model &&
+      (model.method === 'investigation' ||
+        storageRequired ||
+        inputs.length > 1 ||
+        !tableFile(inputs[0]))
+    ) {
       if (
         new Set(inputs.map((f) => f.id)).size !== inputs.length ||
         new Set(inputs.map((f) => f.project).filter(Boolean)).size > 1
