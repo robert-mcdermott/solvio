@@ -200,13 +200,14 @@ def table(file, spec, selected):
         yield names, records
 
 
-def joined(tables, columns, key, counts):
+def joined(tables, columns, key, counts, *, refit=False):
     (left, read_left), (right, read_right) = tables
     require(key in left and key in right and key not in columns, "key")
     require(all((n in left) != (n in right) for n in columns), "ambiguous")
     a = [c for c in columns if c in left]
     b = [c for c in columns if c in right]
-    require(a and b, "ambiguous")
+    # A later revision can drop every predictor from one side. Keep the matched population.
+    require(refit or (a and b), "ambiguous")
     lookup = {}
     for raw, *values in read_right([key, *b]):
         id_ = identifier(raw)
@@ -437,6 +438,8 @@ def analyze(plan, files):
     field = plan["field"]
     method = plan.get("method")
     columns = [field, *plan.get("predictors", [])] if field else []
+    if plan.get("previous"):
+        columns.extend(c for c in plan["previous"]["predictors"] if c not in columns)
     if plan.get("event") or plan.get("participant"):
         columns.append(plan.get("event") or plan["participant"])
     specs = [plan, plan["other"]] if plan.get("other") else [plan]
@@ -468,13 +471,23 @@ def analyze(plan, files):
             fields = [describe(field, [stats["observed"] + stats["missing"]], "numeric")]
             return dict(plan=plan, fields=fields, stats=stats)
         counts = dict(left_only=0, right_only=0, missing=0)
-        rows = joined(tables, columns, plan["key"], counts) if len(tables) == 2 else read(columns)
+        rows = (
+            joined(tables, columns, plan["key"], counts, refit=bool(plan.get("previous")))
+            if len(tables) == 2
+            else read(columns)
+        )
         if method == "investigation":
             if __package__:
                 from .investigate import investigate
             else:
                 from investigate import investigate
             model = investigate(plan, columns, rows, counts)
+            # Report the revised model's input fields. Prior-only columns are for refits.
+            columns = [
+                c
+                for c in columns
+                if c in (field, *plan["predictors"], plan.get("event"), plan.get("participant"))
+            ]
         else:
             model = fit(method, columns, rows, counts)
         fields = [describe(c, [model["used"] + model["missing"]], "column") for c in columns]

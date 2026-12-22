@@ -1,6 +1,7 @@
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal } from './generatedAnalysis'
-import { LibraryTask, type FileTask } from './LibraryTask'
+import { refitStored, storedRevision } from './storedRevision'
+import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { TableComposer, type TableDraft } from './TableComposer'
 import { calculateForChat, chatCalculationGoal, needsValidationFile } from './chatCalculation'
@@ -683,6 +684,8 @@ function App() {
       : implicit
         ? revisionSource(turns, project?.id, undefined, true)
         : undefined
+  const storedEdit = !busy && !pending && !selection && !memory && (!file || (file.chart && resultId))
+    && skipDataset !== text ? storedRevision(turns, project?.id, resultId, text) : undefined
   const savedRun = attached?.attachment?.run
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
@@ -1839,6 +1842,28 @@ function App() {
   }
 
   async function send(batch?: ReviewSelection) {
+    if (!batch && storedEdit) {
+      const {id, source, action}=storedEdit
+      if (action.kind==='error') return report(action.label)
+      setError('')
+      if (action.kind==='show') {
+        setText('')
+        return jumpToResult(id)
+      }
+      if (!ws.anndataPilot) return report('Enable the personal Podman storage runner to refit this investigation.')
+      const serial=generation.current
+      const current=()=>serial===generation.current
+      setCalculating(true)
+      try {
+        const snapshot=await refitStored(source,action.request,submitStorage,current)
+        if (snapshot && current()) await persistResult(snapshot,text.trim(),'',id)
+      } catch(e) {
+        if(current()) report(e)
+      } finally {
+        if(current()) setCalculating(false)
+      }
+      return
+    }
     if (!batch && savedTable !== undefined) {
       setError('')
       setWorkflowName({ name: savedTable, compare: compareSavedVersions(text) })
@@ -2492,7 +2517,7 @@ function App() {
       )}
       <Composer
         library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, run: runLibrary } : undefined}
-        suggestion={suggestion}
+        suggestion={storedEdit ? undefined : suggestion}
         plan={
           canPlan
             ? () => {
@@ -2511,6 +2536,7 @@ function App() {
             : undefined
         }
         localAction={
+          storedEdit?.action.label ??
           (wantsReport
             ? compareCohorts ? 'Compare saved cohorts' : 'Preview report from saved results'
             : undefined) ??

@@ -847,7 +847,12 @@ def chat(request):
         return error("Link a new analysis to a completed investigation in this chat.")
     if run_record and not chart:
         return error("Save run settings with an analysis summary.")
-    if data.replay_of and (not run_record or not data.thread):
+    stored_revision = (
+        data.attachment and data.attachment.storedPlan and data.attachment.storedPlan.previous
+    )
+    if (stored_revision and not data.replay_of) or (
+        data.replay_of and (not (run_record or stored_revision) or not data.thread)
+    ):
         return error("Save revisions with a run record in the original chat.")
     if data.attachment and data.attachment.figure and not chart:
         return error("Save interactive figures with an analysis summary.")
@@ -1401,7 +1406,13 @@ def chat(request):
                     plan__savedAnalysis=True,
                 ).first()
                 prior = (parent.attachment or {}).get("run") if parent else None
-                if (
+                if stored_revision:
+                    if not parent or not data.attachment.matches_investigation(parent.attachment):
+                        return error(
+                            "The prior model, input versions or estimates changed. Reopen the original investigation.",
+                            409,
+                        )
+                elif (
                     not prior
                     or prior["input"] != run_record.input
                     or (

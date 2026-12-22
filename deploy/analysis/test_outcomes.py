@@ -224,3 +224,21 @@ def test_public_data_reference_fits(tmp_path):
         Result.model_validate(out).verify(plan)
         actual = [t["value"] for t in out["fit"]["terms"]]
         assert actual == pytest.approx([float(x) for x in reference.split()], rel=1e-6)
+
+
+@pytest.mark.parametrize("family", ["logistic", "cox", "repeated"])
+def test_common_population_revision(family):
+    old, first, raw = sample(family)
+    previous = old.model_dump(include={"predictors", "categorical", "subgroup"})
+    plan = Plan.model_validate(
+        dict(old.model_dump(), previous=previous, predictors=["dose", "arm"])
+    )
+    out = analyze(plan.model_dump(), [io.BytesIO(raw)])
+    Result.model_validate(out).verify(plan)
+    prior = first["fit"]
+    comparison = out["fit"]["investigation"]["comparison"]
+    assert comparison["used"] == comparison["shared"] == prior["used"] < out["fit"]["used"]
+    assert comparison["estimate"] == comparison["before"] == prior["terms"][0]
+    assert comparison["after"]["value"] == pytest.approx(
+        prior["investigation"]["omitted"][0]["value"]
+    )

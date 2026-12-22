@@ -1,4 +1,4 @@
-import type { Fit } from './storageSummary'
+import type { Fit, PreviousModel } from './storageSummary'
 type Term = Fit['terms'][number]
 const scenarios = {
   low_covariates: 'Missing numeric covariates at their lower quartiles',
@@ -8,6 +8,14 @@ const scenarios = {
   influence: 'Without the record with the largest Cook’s distance',
 }
 export type Investigation = {
+  comparison?: {
+    previous: PreviousModel
+    used: number
+    shared: number
+    estimate: Term
+    before: Term | null
+    after: Term | null
+  } | null
   diagnostics?:
     | { family: 'logistic'; events: number; brier: number }
     | { family: 'cox'; field: string; events: number; ph: number | null }
@@ -115,15 +123,117 @@ function diagnosticSection(fit: Fit) {
   return { title: 'Model diagnostics', lines }
 }
 
+function modelComparison(fit: Fit) {
+  const c = fit.investigation?.comparison
+  if (!c) return
+  const adjusted = (names: string[]) =>
+    names.length > 1 ? 'adjusted for ' + names.slice(1).join(', ') : 'unadjusted'
+  const current = fit.terms[0]
+  const ratio = effectScale(fit) !== 'Estimate'
+  const ref = ratio ? 1 : 0
+  const lines = [
+    'Previous model · ' +
+      adjusted(c.previous.predictors) +
+      ' · ' +
+      ci(c.estimate) +
+      ' on ' +
+      c.used +
+      ' rows.',
+    'Revised model · ' +
+      adjusted(fit.terms.map((t) => t.label)) +
+      ' · ' +
+      ci(current) +
+      ' on ' +
+      fit.used +
+      ' rows.',
+  ]
+  const nowGroup =
+    fit.investigation?.interaction || fit.investigation?.withheld
+      ? fit.investigation.coding.at(-1)?.field
+      : undefined
+  if (nowGroup || c.previous.subgroup)
+    lines.push(
+      'Subgroup check · previous ' +
+        (c.previous.subgroup ?? 'none') +
+        ' · revised ' +
+        (nowGroup ?? 'none') +
+        '. The primary estimates exclude interactions.',
+    )
+  const a = c.before,
+    b = c.after
+  if (!a || !b) {
+    lines.push(
+      'Only ' +
+        c.shared +
+        ' complete records overlap or a shared fit was unstable. The effect of changing the adjustment set cannot be isolated from differences in the included records.',
+    )
+  } else {
+    lines.push(
+      'On the same ' +
+        c.shared +
+        ' rows, the ' +
+        (ratio ? effectScale(fit).toLowerCase() : 'coefficient') +
+        ' for ' +
+        current.label +
+        ' changed from ' +
+        ci(a) +
+        ' to ' +
+        ci(b) +
+        '.',
+    )
+    const direction = (t: Term) => (t.low > ref ? 1 : t.high < ref ? -1 : 0)
+    const was = direction(a),
+      now = direction(b)
+    const interpretation =
+      was && now && was !== now
+        ? 'The intervals lie on opposite sides of the null. Verify the adjustment choices and coding.'
+        : was && !now
+          ? 'The revised interval now includes the null. The direction is less certain.'
+          : !was && now
+            ? 'Only the revised interval excludes the null. Evidence for a direction is sensitive to adjustment.'
+            : !now
+              ? 'Both intervals include the null. The direction remains uncertain.'
+              : 'Both intervals remain ' + (now > 0 ? 'above' : 'below') + ' the null.'
+    lines.push(
+      interpretation +
+        ' The null is ' +
+        (ratio ? 'one.' : 'zero.') +
+        ' These are separate intervals, without a test of the change between models.',
+    )
+    if (c.shared < fit.used || c.shared < c.used)
+      lines.push(
+        'Missing values changed which records were included. Use the shared rows to assess the adjustment change. The primary estimates use each model’s own complete records.',
+      )
+  }
+  return { title: 'Model comparison', lines }
+}
+
 // Show only effects on the same exposure scale together.
 export function comparisons(fit: Fit) {
   const d = fit.investigation
   if (!d) return fit.terms
   const g = d.interaction
+  const c = d.comparison
   return [
-    { ...d.pair, label: 'Crude · available pairs' },
-    { ...d.common, label: 'Crude · complete rows' },
-    { ...fit.terms[0], label: 'Adjusted · complete rows' },
+    ...(c
+      ? [
+          { ...c.estimate, label: 'Previous · n = ' + c.used },
+          { ...fit.terms[0], label: 'Revised · n = ' + fit.used },
+          ...(c.before && c.after && (c.shared !== fit.used || c.shared !== c.used)
+            ? [
+                { ...c.before, label: 'Previous · shared n = ' + c.shared },
+                { ...c.after, label: 'Revised · shared n = ' + c.shared },
+              ]
+            : []),
+        ]
+      : []),
+    ...(d.omitted.length
+      ? [
+          { ...d.pair, label: 'Crude · available pairs' },
+          { ...d.common, label: 'Crude · complete rows' },
+        ]
+      : []),
+    ...(c ? [] : [{ ...fit.terms[0], label: 'Adjusted · complete rows' }]),
     ...d.omitted.map((t) => ({ ...t, label: 'Omit ' + t.label })),
     ...(g
       ? [
@@ -164,8 +274,9 @@ export function investigationSections(fit: Fit) {
       return 'Missing outcomes treated as events'
     return scenarios[kind]
   }
-  const largest = d.omitted.reduce((best, t) =>
-    magnitude(t.value) > magnitude(best.value) ? t : best,
+  const largest = d.omitted.reduce<Term | undefined>(
+    (best, t) => (!best || magnitude(t.value) > magnitude(best.value) ? t : best),
+    undefined,
   )
   const effects = d.omitted.map((t) => 'Omitting ' + t.label + ' gives ' + ci(t) + '.')
   const g = d.interaction
@@ -177,7 +288,9 @@ export function investigationSections(fit: Fit) {
         : 'The adjusted interval includes ' +
           (ratio ? 'one' : 'zero') +
           ', so the direction remains uncertain.'
+  const comparison = modelComparison(fit)
   const findings = [
+    ...(comparison ? [comparison] : []),
     {
       title: 'Adjustment and selection',
       lines: [
@@ -222,7 +335,7 @@ export function investigationSections(fit: Fit) {
     {
       title: 'Alternative explanations',
       lines: [
-        ...(effects.length > 1
+        ...(effects.length > 1 && largest
           ? [
               'Removing ' +
                 largest.label +
@@ -310,7 +423,9 @@ export function investigationSections(fit: Fit) {
             ? 'The interval includes ' +
               (ratio ? 'one' : 'zero') +
               '. A subgroup difference is unresolved, and equivalence has not been established.'
-            : 'The interaction interval excludes zero. Treat this exploratory contrast as a finding to verify independently.'),
+            : 'The interaction interval excludes ' +
+              (ratio ? 'one.' : 'zero.') +
+              ' Treat this exploratory contrast as a finding to verify independently.'),
       ],
     })
   } else if (d.withheld) {
@@ -325,6 +440,24 @@ export function investigationSections(fit: Fit) {
           }[d.withheld],
       ],
     })
+  }
+  if (!d.omitted.length) {
+    const section = findings.find((s) => s.title === 'Adjustment and selection')!
+    section.lines = [
+      'Unadjusted ' +
+        (ratio ? scale.toLowerCase() : 'coefficient') +
+        ' for ' +
+        exposure +
+        ' · ' +
+        ci(main) +
+        ' on ' +
+        fit.used +
+        ' complete rows.',
+      ...coding,
+    ]
+    findings.find((s) => s.title === 'Alternative explanations')!.lines = [
+      'This fit includes the exposure alone. Other variables may account for the association.',
+    ]
   }
   return findings
 }

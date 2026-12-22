@@ -146,6 +146,8 @@ export function RevisionLink({
   current: Attachment
   jump: () => void
 }) {
+  if (previous.storedPlan && current.storedPlan)
+    return <button type="button" className="link" onClick={jump}>↖ Previous investigation</button>
   if (!previous.run || !current.run) return null
   const diff = changes(previous.run.settings, current.run.settings)
   return (

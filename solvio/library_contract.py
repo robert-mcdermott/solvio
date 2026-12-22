@@ -61,7 +61,14 @@ class Input(Contract):
         return self
 
 
+class PriorModel(Contract):
+    predictors: list[Name] = Field(min_length=1, max_length=5)
+    categorical: list[Name] = Field(max_length=5)
+    subgroup: Name | None = None
+
+
 class Plan(Input):
+    previous: PriorModel | None = None
     discover: bool = False
     field: Name | None
     method: Method | None = None
@@ -87,9 +94,29 @@ class Plan(Input):
             and self.method != "investigation"
         ):
             raise ValueError
+        if self.previous:
+            prior = self.previous
+            shared = set(prior.predictors) & set(self.predictors)
+            if (
+                self.method != "investigation"
+                or self.predictors[:1] != prior.predictors[:1]
+                or len(set(prior.predictors)) != len(prior.predictors)
+                or set(prior.predictors).intersection(
+                    {self.field, self.event, self.participant, self.key}
+                )
+                or len(set(prior.categorical)) != len(prior.categorical)
+                or not set(prior.categorical).issubset(prior.predictors)
+                or shared.intersection(prior.categorical) != shared.intersection(self.categorical)
+                or prior.subgroup
+                and (
+                    prior.subgroup != prior.predictors[-1]
+                    or prior.subgroup not in prior.categorical
+                )
+            ):
+                raise ValueError
         if self.method == "investigation":
             if (
-                len(self.predictors) < 2
+                len(self.predictors) < (1 if self.previous else 2)
                 or self.format == "hdf5"
                 or not set(self.categorical).issubset(self.predictors)
                 or len(self.categorical) != len(set(self.categorical))
@@ -237,19 +264,54 @@ class RepeatedDiagnostics(Contract):
     largest: int = Field(ge=2)
 
 
+class ModelComparison(Contract):
+    previous: PriorModel
+    used: int = Field(ge=12, le=100000)
+    estimate: Term
+    shared: Count
+    before: Term | None
+    after: Term | None
+
+    def verify(self, plan, used, available):
+        if (
+            self.previous != plan.previous
+            or self.used > available
+            or not max(0, self.used + used - available) <= self.shared <= min(used, self.used)
+            or bool(self.before) != bool(self.after)
+            or self.shared < 12
+            and self.before
+        ):
+            raise ValueError
+        for term in (self.estimate, self.before, self.after):
+            if term and (
+                term.label != plan.predictors[0]
+                or plan.family in ("cox", "logistic")
+                and term.low <= 0
+            ):
+                raise ValueError
+        old, new = set(self.previous.predictors), set(plan.predictors)
+        if (old <= new and self.shared != used) or (new <= old and self.shared != self.used):
+            raise ValueError
+
+
 class Investigation(Contract):
+    comparison: ModelComparison | None = None
     diagnostics: BinaryDiagnostics | SurvivalDiagnostics | RepeatedDiagnostics | None = None
     available: int = Field(ge=12, le=100000)
     pair: Term
     common: Term
-    missing: list[Count] = Field(min_length=3, max_length=7)
+    missing: list[Count] = Field(min_length=2, max_length=7)
     coding: list[Coding] = Field(max_length=5)
-    omitted: list[Term] = Field(min_length=1, max_length=4)
+    omitted: list[Term] = Field(max_length=4)
     scenarios: list[Scenario] = Field(min_length=1, max_length=5)
     interaction: Interaction | None
     withheld: Literal["sparse", "variation", "unstable"] | None
 
     def verify(self, plan, used, missing):
+        if bool(self.comparison) != bool(plan.previous):
+            raise ValueError
+        if self.comparison:
+            self.comparison.verify(plan, used, self.available)
         total = used + missing
         d = self.diagnostics
         if (d.family if d else None) != plan.family:
@@ -273,6 +335,10 @@ class Investigation(Contract):
         extra = bool(plan.event or plan.participant)
         if extra and d.field != (plan.event or plan.participant):
             raise ValueError
+        if self.comparison and self.comparison.before:
+            c = self.comparison
+            if c.shared == c.used and c.before != c.estimate:
+                raise ValueError
         if plan.participant and (
             self.missing[-1]
             or d.singletons > d.participants - 5
@@ -361,6 +427,9 @@ class Fit(Contract):
             raise ValueError
         if self.investigation:
             self.investigation.verify(plan, self.used, self.missing)
+            c = self.investigation.comparison
+            if c and c.shared == self.used and c.after and c.after != term:
+                raise ValueError
         if plan.method in ("regression", "investigation"):
             if (
                 (self.r2 is None) != (plan.family in ("logistic", "cox"))

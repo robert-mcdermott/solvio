@@ -125,6 +125,38 @@ def subgroup_check(data, levels, fit, extra, family):
     ), None
 
 
+def compare_models(values, columns, plan, fit, extra):
+    """Reconstruct the prior fit from the same pinned inputs and isolate sample changes."""
+    previous = plan["previous"]
+
+    def design(predictors):
+        indices = [0, *(columns.index(name) for name in predictors)]
+        if extra:
+            indices.append(-1)
+        return values[:, indices]
+
+    old, new = design(previous["predictors"]), design(plan["predictors"])
+    valid = ~np.isnan(old).any(axis=1)
+    common = valid & ~np.isnan(new).any(axis=1)
+    exposure = plan["predictors"][0]
+    require(valid.sum() >= 12, "investigation_rows")
+    estimate = fit(old[valid]).term(exposure)
+    before = after = None
+    if common.sum() >= 12:
+        try:
+            before, after = (fit(x[common]).term(exposure) for x in (old, new))
+        except Unsupported:
+            before = after = None
+    return new, dict(
+        previous=previous,
+        used=int(valid.sum()),
+        estimate=estimate,
+        shared=int(common.sum()),
+        before=before,
+        after=after,
+    )
+
+
 def investigate(plan, columns, records, counts):
     if __package__:
         from .outcomes import Cox, Logistic, Repeated
@@ -133,7 +165,16 @@ def investigate(plan, columns, records, counts):
     family = plan.get("family")
     fit = {"logistic": Logistic, "cox": Cox, "repeated": Repeated, None: Linear}[family]
     extra = int(family in ("cox", "repeated"))
-    values, coding = matrix(records, columns, plan["categorical"], family)
+    categorical = list(plan["categorical"])
+    previous = plan.get("previous")
+    if previous:
+        categorical.extend(c for c in previous["categorical"] if c not in categorical)
+    values, coding = matrix(records, columns, categorical, family)
+    comparison = None
+    if previous:
+        values, comparison = compare_models(values, columns, plan, fit, extra)
+        coding = coding[: len(plan["categorical"])]
+        columns = [columns[0], *plan["predictors"], *([columns[-1]] if extra else [])]
     if extra:
         columns = columns[:-1]
     if family == "cox":
@@ -152,6 +193,7 @@ def investigate(plan, columns, records, counts):
     crude = fit(complete[:, base])
     available = fit(pair[:, base]) if len(pair) != n else crude
     checks = dict(
+        comparison=comparison,
         available=len(pair),
         pair=available.term(x),
         common=crude.term(x),

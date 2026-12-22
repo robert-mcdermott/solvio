@@ -138,7 +138,28 @@ Choose **Run from storage**. Each result includes a **Model diagnostics** sectio
 
 **Across all three designs.** Use one exposure and one to four adjustment fields, including any subgroup. The same 12 to 100,000 record limits apply. For logistic and Cox regression, intervals use the Wald approximation. The runner requires at least five events and more events than slopes, with the same check on non-events for logistic regression. These are computational safeguards. Review sample size and model assumptions independently. Low and high quartile refits test missing numeric adjustments. The influence check ranks records or participants by the absolute exposure component of the inverse-information-weighted score and refits after omitting the highest-ranked unit. It leaves the original fit intact.
 
+### Refine an investigation in chat
+
+Start with a library file and the personal Podman runner. For example, ask “Investigate whether score is associated with dose adjusting for age in @me/visits.csv.” Choose **Run from storage**. Once the investigation appears, type a follow-up using the column names in your data. The composer shows the proposed change and file versions. Sending the message runs the change directly.
+
+| Follow-up | What happens |
+| --- | --- |
+| “Adjust for smoking too and update the report.” | Keeps age and adds smoking. Solvio checks the column and its coding before refitting. |
+| “Compare models with and without smoking.” | Fits the other specification, holding all other adjustment fields fixed. |
+| “Replace age with BMI.” | Changes one adjustment while keeping the exposure and other adjustments. |
+| “Check subgroup differences by arm.” | Includes arm as a main effect and tests an interaction separately for a two-level arm. “Remove the interaction” keeps the main effect. |
+| “Drop smoking and compare with the previous model.” | Refits without smoking. “Run an unadjusted model” keeps only the exposure. |
+| “Compare the two models.” | Returns to the saved comparison without starting another calculation. |
+
+Each revision adds a linked result. The original stays in the conversation. Use **Previous investigation** to review it or **Ask about this summary** on an earlier result to branch from it. After reopening the conversation, you can continue from the latest investigation. Older results saved without model settings require a new initial investigation.
+
+**Read the comparison.** Check the number of complete rows for each fit. For example, adding a partially observed field could reduce 96 records to 84. The report compares both models on the same 84 records so you can distinguish a change in adjustment from a change in which records were included. If fewer than 12 complete records overlap or either common fit fails its checks, Solvio withholds the shared estimates. The separate 95% intervals do not test the difference between models. Repeated exploration can produce chance findings.
+
+**Reproduce the revision.** The calculation keeps the model family, outcome, exposure, event or participant field, worksheets, join key and original file versions fixed. This applies even after removing the last adjustment from one side of a join. Use a fresh question with file references to change the study design or input versions. Access to both original versions is required for a two-file refit. Computation uses the storage runner without sending records to a language model. The chat saves aggregate results and model settings. Download the updated SVG, estimates JSON or standalone HTML report with the settings and file fingerprints. Retain the source files for reproduction.
+
 ### Check the workflow against R
+
+The [revision tests](../deploy/analysis/test_investigate.py) check shared-record estimates against separate least-squares fits and cover sparse overlap across two linked tables. The [chat journey](../benchmarks/chat_journey.py) adds an adjustment, checks a subgroup, reopens the chat, drops the adjustment and verifies the exported comparison.
 
 [Reference comparisons for the three designs](../deploy/analysis/test_outcomes.py) use generated data and compare primary and interaction estimates and intervals with R. They check logistic regression and Brier error with `glm`, survival estimates and the log-time diagnostic with `coxph` and `cox.zph`, and participant-clustered uncertainty with a separate sandwich calculation from `lm` residuals. Three additional numerical checks use public tables from installed R packages. They compare adjusted odds ratios on `MASS::birthwt`, hazard ratios on `survival::lung` after coding status 2 as an event, and clustered linear coefficients on `nlme::Orthodont`. The browser tests exercise model selection, saving, reopening and HTML export on generated records. These checks validate particular calculations and workflows. Independent validation on external cohorts remains open.
 

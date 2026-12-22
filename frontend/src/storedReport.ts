@@ -1,5 +1,5 @@
 import { investigationSections, effectScale, limitations } from './storedInvestigation'
-import type { Fit, Source } from './storageSummary'
+import type { Fit, Source, StorageReport } from './storageSummary'
 
 // Build a portable report with DOM text nodes. Headers, labels and names are user data.
 export function storedReport(
@@ -8,6 +8,7 @@ export function storedReport(
   sources: Source[],
   fit: Fit,
   chart: SVGSVGElement,
+  plan?: StorageReport['result']['plan'],
 ) {
   const doc = document.implementation.createHTMLDocument(title)
   doc.documentElement.lang = 'en'
@@ -72,6 +73,10 @@ export function storedReport(
       'Results describe only complete, eligible rows. Systematic exclusions could change the estimates.',
     )
   add('h2', 'Reproduction details')
+  if (plan) {
+    add('h3', 'Model settings and inputs')
+    add('pre', JSON.stringify(plan, null, 2))
+  }
   for (const s of sources) add('pre', s.name + ' · SHA-256\n' + s.sha256)
   add('pre', lines.slice(lines.findIndex((line) => line.startsWith('Local Podman ·'))).join('\n'))
   return '<!doctype html>\n' + doc.documentElement.outerHTML

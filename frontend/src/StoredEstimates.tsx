@@ -8,11 +8,13 @@ export function StoredEstimates({
   fit,
   title,
   summary,
+  plan,
   sources,
 }: {
   fit: Fit
   title: string
   summary: string
+  plan?: Attachment['storedPlan']
   sources: NonNullable<Attachment['inspection']>[]
 }) {
   const ref = useRef<SVGSVGElement>(null)
@@ -36,7 +38,7 @@ export function StoredEstimates({
     if (report) {
       download(
         'analysis-report.html',
-        storedReport(title, summary, sources, fit, plot),
+        storedReport(title, summary, sources, fit, plot, plan),
         'text/html',
       )
       return
@@ -152,6 +154,14 @@ export function StoredEstimates({
         </section>
       ))}
       {sections.length > 0 && <p>These are exploratory associations. {limitations(fit)}</p>}
+      {plan && (
+        <p>
+          <small>
+            Continue in chat to add or remove adjustments, test a subgroup or compare models using
+            these file versions.
+          </small>
+        </p>
+      )}
       <button type="button" className="subtle" onClick={() => save(true)}>
         Download research report
       </button>{' '}
@@ -165,7 +175,7 @@ export function StoredEstimates({
           download(
             'estimates.json',
             JSON.stringify(
-              { method: title, confidenceLevel: 0.95, sources, summary, fit },
+              { method: title, confidenceLevel: 0.95, sources, summary, fit, plan },
               null,
               2,
             ),

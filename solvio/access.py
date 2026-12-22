@@ -17,6 +17,7 @@ from .analysis_records import AnalysisRecord
 from .chat_figures import Figure
 from .db_scope import bind_workspace
 from .library_contract import Fit
+from .library_contract import Plan as StoragePlan
 from .models import Bookmark, Conversation, Lab, Membership, Project
 
 
@@ -204,6 +205,7 @@ class Attachment(BaseModel):
     inspection: FileInspection | None = None
     joinedSource: FileInspection | None = None
     storedFit: Fit | None = None
+    storedPlan: StoragePlan | None = None
     librarySource: FileInspection | None = None
     model_config = {"extra": "forbid"}
     run: AnalysisRecord | None = None
@@ -212,8 +214,52 @@ class Attachment(BaseModel):
     name: str = Field(min_length=1, max_length=160, pattern=r"(?i)^.+\.(txt|md|csv|tsv|pdf)$")
     text: str = Field(min_length=1, max_length=40000)
 
+    def matches_investigation(self, prior):
+        """Only link a refit to the original input versions, design and estimate."""
+        if not prior or not prior.get("storedPlan"):
+            return False
+        old = StoragePlan.model_validate(prior["storedPlan"])
+        plan = self.storedPlan
+        comparison = self.storedFit.investigation.comparison
+        earlier = Fit.model_validate(prior["storedFit"])
+        design = {"predictors", "categorical", "subgroup", "previous"}
+        term = earlier.terms[0]
+        return (
+            self.model_dump(include={"inspection", "joinedSource"})
+            == {k: prior.get(k) for k in ("inspection", "joinedSource")}
+            and plan.model_dump(exclude=design) == old.model_dump(exclude=design)
+            and plan.previous.model_dump() == old.model_dump(include=design - {"previous"})
+            and comparison.used == earlier.used
+            and earlier.used + earlier.missing == self.storedFit.used + self.storedFit.missing
+            and all(
+                isclose(
+                    getattr(term, k), getattr(comparison.estimate, k), rel_tol=1e-8, abs_tol=1e-12
+                )
+                for k in ("value", "low", "high")
+            )
+        )
+
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.storedPlan:
+            plan = self.storedPlan
+            if (
+                plan.method != "investigation"
+                or not self.storedFit
+                or not self.inspection
+                or plan.sha256 != self.inspection.sha256
+                or bool(plan.other) != bool(self.joinedSource)
+                or plan.other
+                and plan.other.sha256 != self.joinedSource.sha256
+            ):
+                raise ValueError("Stored settings disagree with the input versions.")
+            self.storedFit.verify(plan)
+        elif (
+            self.storedFit
+            and self.storedFit.investigation
+            and self.storedFit.investigation.comparison
+        ):
+            raise ValueError("Missing model comparison settings.")
         if self.joinedSource and (
             not self.storedFit or not self.inspection or self.joinedSource.id == self.inspection.id
         ):

@@ -1,0 +1,255 @@
+import type { Attachment, Turn } from './api'
+import type { Partner, Source, StoragePlan, StorageReport } from './storageSummary'
+import { storageSnapshot, verifyStorage } from './storageSummary.ts'
+import { suggestions, verifyMatch } from './storedDiscovery.ts'
+
+type Action =
+  | { kind: 'show'; label: string }
+  | { kind: 'edit'; label: string; request: StoragePlan }
+  | { kind: 'error'; label: string }
+
+const normalize = (s: string) =>
+  s
+    .trim()
+    .replace(/[_ -]+/g, ' ')
+    .toLowerCase()
+const same = (a: string, b: string) => normalize(a) === normalize(b)
+const invalid = (label: string): Action => ({ kind: 'error', label })
+const change =
+  /^(?:(?:also |now )?(?:adjust for|control for|add|include)|(?:refit|re-?run)(?: the model| it)? (?:adjusting for|with)) (.+?)(?: too| as well| to (?:the |this )?model)?$/i
+const remove =
+  /^(?:remove|drop|exclude|(?:refit|re-?run)(?: the model| it)? without) (.+?)(?: from (?:the |this )?model)?$/i
+const subgroup =
+  /^(?:check|test|add|investigate|compare|look for) (?:for )?(?:an? )?(?:subgroup (?:differences?|effects?|analysis) (?:by|across)|interaction (?:with|by)) (.+)$/i
+const replace = /^(?:replace|swap|switch) (.+?) (?:with|for|to) (.+)$/i
+const compareAdjustment =
+  /^compare (?:(?:the |this )?(?:two )?(?:model|fit|estimate|result)s? )?with and without (?:adjusting for )?(.+)$/i
+const show =
+  /^(?:compare (?:(?:this|that|it|the results?|this model|the updated model) )?(?:with|to|against) (?:the )?(?:previous|prior|last) (?:model|analysis|one|fit|results?)|compare (?:the )?(?:two |both )?(?:models|fits)|what changed(?: between (?:the )?models)?|show (?:the )?(?:updated |revised )?(?:figure|report|model comparison))$/i
+
+// Only a selected investigation or the current turn's result can be changed implicitly.
+export function storedRevision(
+  turns: Turn[],
+  project: string | undefined,
+  selected: string | undefined,
+  text: string,
+) {
+  const last = turns.at(-1)
+  const id =
+    selected ??
+    (last?.status === 'complete' && (last.project_origin ?? undefined) === project
+      ? (last.plan.analysisRef ?? last.id)
+      : undefined)
+  if (
+    !id ||
+    !text.trim() ||
+    /@|\b(?:do not|don't|never|without saving|local only|browser only)\b/i.test(text)
+  )
+    return
+  const parent = turns.find(
+    (t) =>
+      t.id === id &&
+      t.status === 'complete' &&
+      t.plan.savedAnalysis &&
+      (t.project_origin ?? undefined) === project,
+  )
+  const source = parent?.attachment
+  if (!source?.inspection || !source.storedFit?.investigation) return
+  const action = editModel(source, text)
+  return action && { id, source, action }
+}
+
+export function editModel(source: Attachment, text: string): Action | undefined {
+  const q = text
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .replace(/^(?:can|could|would) you /i, '')
+    .replace(/^please /i, '')
+    .replace(/^what if (?:we |you |I )?/i, '')
+    .replace(/^(?:adjust|control) for (.+?) instead of (.+)$/i, 'replace $2 with $1')
+  if (
+    /\binstead of\b/i.test(q) ||
+    /^(?:add|include|remove|drop|replace) (?:an? |the )?(?:references?|citations?|paragraph|footnote|legend|title|figure|plots?|chart|table|summary|conclusion|report|limitations?|discussion|more details?)\b/i.test(
+      q,
+    )
+  )
+    return
+  if (show.test(q))
+    return {
+      kind: 'show',
+      label: source.storedFit?.investigation?.comparison
+        ? 'Show the saved model comparison'
+        : 'Show the crude and adjusted estimates',
+    }
+  const old = source.storedPlan
+  if (/^(?:exclude|drop|remove) (?:all )?incomplete (?:rows|records|visits|observations)$/i.test(q))
+    return {
+      kind: 'show',
+      label:
+        'The primary fit already excludes incomplete records · ' +
+        source.storedFit!.missing +
+        ' excluded',
+    }
+  let edit = q.replace(
+    /[,.;]? (?:and |then |and then )?(?:compare (?:it |that |this )?(?:with |to |against )?(?:the )?(?:previous model|prior model|models)|(?:update|regenerate|refresh) (?:the |my )?(?:report|figure|plot|chart)(?: and (?:the )?(?:report|figure|plot|chart))?)$/i,
+    '',
+  )
+  const contrast = edit.match(compareAdjustment)
+  if (contrast) {
+    const term = contrast[1].trim()
+    if (/,|\+|\band\b/i.test(term))
+      return invalid('Compare one adjustment at a time or name the fields to add or drop.')
+    const included = old?.predictors?.slice(1).some((n) => same(term, n))
+    edit = (included ? 'drop ' : 'add ') + term
+  }
+  const add = edit.match(change)
+  const drop = edit.match(remove)
+  const swap = edit.match(replace)
+  const group = edit.match(subgroup)
+  const unadjusted = /^(?:refit|run|show) (?:an? |the )?unadjusted model$/i.test(edit)
+  if (!(add || drop || swap || group || unadjusted)) return
+  if (!old?.field || !old.predictors?.length || !old.categorical)
+    return invalid(
+      'This result predates saved investigation settings. Ask the original question again with the @ file reference.',
+    )
+  const [exposure, ...initial] = old.predictors
+  let adjust = initial
+  let interaction = old.subgroup ?? undefined
+  const names = (s: string) =>
+    s.split(/,\s*(?:and )?|\s+(?:and|\+)\s+/i).map((n) => n.trim().replace(/^["']|["']$/g, ''))
+  if (unadjusted) {
+    adjust = []
+    interaction = undefined
+  } else if (group) {
+    interaction = group[1].trim()
+    adjust = adjust.filter((n) => !same(n, interaction!))
+  } else if (drop && /^(?:the )?(?:subgroup )?interaction$/i.test(drop[1])) {
+    if (!interaction) return invalid('There is no interaction in this model.')
+    interaction = undefined
+  } else {
+    if (drop || swap) {
+      const removeNames = names((drop ?? swap)![1])
+      for (const n of removeNames) {
+        if (!adjust.some((a) => same(a, n)))
+          return invalid(
+            'Choose an adjustment to remove from this model · ' + (initial.join(', ') || 'none'),
+          )
+        if (interaction && same(n, interaction)) interaction = undefined
+        adjust = adjust.filter((a) => !same(a, n))
+      }
+    }
+    if (add || swap) adjust = [...adjust, ...names(add?.[1] ?? swap![2])]
+  }
+  if (interaction) adjust = [...adjust.filter((n) => !same(n, interaction!)), interaction]
+  const predictors = [exposure, ...adjust]
+  const all = [
+    old.field,
+    ...predictors,
+    ...[old.key, old.event, old.participant].filter((n): n is string => !!n),
+  ]
+  if (
+    predictors.length > 5 ||
+    all.some((n) => !/^[\p{L}\p{N}_ .()%:/-]{1,100}$/u.test(n)) ||
+    new Set(all.map(normalize)).size !== all.length
+  )
+    return invalid(
+      'Use up to four distinct adjustment columns. Keep the outcome, exposure and identifiers separate.',
+    )
+  if (
+    interaction === (old.subgroup ?? undefined) &&
+    adjust.length === initial.length &&
+    adjust.every((n) => initial.some((a) => same(a, n)))
+  )
+    return invalid('That adjustment set is already in the model.')
+  const request: StoragePlan = {
+    format: old.format,
+    field: old.field,
+    predictors,
+    method: 'investigation',
+    discover: 'resolve',
+    sheet: old.sheet ?? undefined,
+    otherSheet: old.other?.sheet ?? undefined,
+    key: old.key ?? undefined,
+    family: old.family ?? undefined,
+    event: old.event ?? undefined,
+    participant: old.participant ?? undefined,
+    subgroup: interaction,
+    previous: {
+      predictors: old.predictors,
+      categorical: old.categorical,
+      subgroup: old.subgroup ?? null,
+    },
+  }
+  return {
+    kind: 'edit',
+    request,
+    label:
+      'Refit ' +
+      old.field +
+      ' on ' +
+      exposure +
+      ' · ' +
+      (adjust.length ? 'Adjust for ' + adjust.join(', ') : 'Unadjusted') +
+      (interaction ? ' · Interaction by ' + interaction : '') +
+      ' · ' +
+      source.inspection!.name +
+      ' v' +
+      source.inspection!.number +
+      (source.joinedSource
+        ? ' + ' + source.joinedSource.name + ' v' + source.joinedSource.number
+        : ''),
+  }
+}
+
+export async function refitStored(
+  source: Attachment,
+  request: StoragePlan,
+  submit: (
+    pin: Source,
+    partner: Partner | undefined,
+    plan: StoragePlan,
+    discover?: boolean,
+  ) => Promise<StorageReport>,
+  active: () => boolean,
+) {
+  const pin = source.inspection!,
+    old = source.storedPlan!
+  const partner =
+    source.joinedSource && old.other
+      ? { source: source.joinedSource, size: old.other.size }
+      : undefined
+  const query = { format: old.format, field: null, key: old.key ?? undefined }
+  const inventory = await submit(pin, partner, query, true)
+  if (!active()) return
+  verifyStorage(inventory, pin, old.size, query, partner, true)
+  const data = inventory.result.discovery!
+  const { automatic, options, guidance } = suggestions(data, request)
+  // An unrelated skipped sheet cannot introduce ambiguity once both sheets are pinned.
+  const choice = automatic ?? (options.length === 1 ? options[0] : undefined)
+  if (!choice) {
+    const available = data.tables
+      .filter((t) => t.sheet === (t.source ? old.other?.sheet : old.sheet))
+      .flatMap((t) =>
+        t.columns
+          .filter((c) => ['numeric', 'binary', 'binary_numeric'].includes(c.kind))
+          .map((c) => c.name),
+      )
+    throw Error(guidance + ' Available measurements · ' + available.slice(0, 20).join(', '))
+  }
+  const plan = choice.plan
+  if (
+    plan.family !== request.family ||
+    plan.event !== request.event ||
+    plan.participant !== request.participant ||
+    plan.key !== request.key ||
+    plan.sheet !== request.sheet ||
+    plan.otherSheet !== request.otherSheet ||
+    plan.predictors?.[0] !== request.predictors?.[0] ||
+    plan.field !== request.field
+  )
+    throw Error('The study design changed. Reopen the original investigation.')
+  const report = await submit(pin, partner, plan)
+  if (!active()) return
+  verifyMatch(choice, report.result.fit)
+  return storageSnapshot(report, pin, old.size, plan, partner, choice.reason)
+}

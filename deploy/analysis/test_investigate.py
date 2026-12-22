@@ -128,3 +128,127 @@ def test_complete_investigation_against_r(tmp_path):
         s["slope"] for s in checks["scenarios"]
     ]
     assert actual == pytest.approx([float(v) for v in reference.split()], rel=1e-8, abs=1e-9)
+
+
+def test_replacement_refits_both_adjustment_sets_on_common_rows():
+    import numpy as np
+
+    from solvio.access import Attachment
+
+    original, first, raw = run()
+    # Both the old and new adjustments have distinct missing records.
+    lines = [
+        row + (",bmi" if i == 0 else "," + (str(i % 8 + 20) if i % 11 else ""))
+        for i, row in enumerate(raw.decode().splitlines())
+    ]
+    raw = "\n".join(lines).encode()
+    original = original.model_copy(update={"size": len(raw)})
+    first = analyze(original.model_dump(), [io.BytesIO(raw)])
+    previous = original.model_dump(include={"predictors", "categorical", "subgroup"})
+    plan = Plan.model_validate(
+        dict(
+            original.model_dump(),
+            previous=previous,
+            predictors=["dose", "bmi"],
+            categorical=[],
+            subgroup=None,
+        )
+    )
+    out = analyze(plan.model_dump(), [io.BytesIO(raw)])
+    Result.model_validate(out).verify(plan)
+    check = out["fit"]["investigation"]["comparison"]
+    assert check["estimate"] == first["fit"]["terms"][0]
+    numeric = np.array(
+        [
+            [float(v) if v else np.nan for v in row.replace("A", "0").replace("B", "1").split(",")]
+            for row in lines[1:]
+        ]
+    )
+    common = numeric[~np.isnan(numeric).any(axis=1)]
+    assert check["shared"] == len(common) < min(check["used"], out["fit"]["used"])
+    for label, indices in [("before", [1, 2, 3]), ("after", [1, 4])]:
+        design = np.column_stack([np.ones(len(common)), common[:, indices]])
+        assert check[label]["value"] == pytest.approx(
+            np.linalg.lstsq(design, common[:, 0], rcond=None)[0][1]
+        )
+
+    def save(report):
+        terms = report["fit"]["terms"]
+        return Attachment.model_validate(
+            dict(
+                storedPlan=report["plan"],
+                storedFit=report["fit"],
+                inspection=dict(
+                    name="visit.csv",
+                    id="00000000-0000-0000-0000-000000000001",
+                    number=1,
+                    sha256="a" * 64,
+                ),
+                name="summary.txt",
+                text="summary",
+                chart=dict(
+                    title="Analysis",
+                    axis="Estimates",
+                    synthetic=False,
+                    rows=[dict(label=t["label"], value=t["value"]) for t in terms],
+                ),
+            )
+        )
+
+    parent = save(first).model_dump()
+    child = save(out)
+    assert child.matches_investigation(parent)
+    parent["inspection"]["number"] = 2
+    assert not child.matches_investigation(parent)
+    parent["inspection"]["number"] = 1
+    parent["storedFit"]["terms"][0].update(value=20.0, low=19.0, high=21.0)
+    assert not child.matches_investigation(parent)
+    check["shared"] = 0
+    with pytest.raises(ValueError):
+        save(out)
+
+
+def test_drop_all_adjustments_and_reject_changed_exposure():
+    original, first, raw = run()
+    previous = original.model_dump(include={"predictors", "categorical", "subgroup"})
+    args = dict(
+        original.model_dump(), previous=previous, predictors=["dose"], categorical=[], subgroup=None
+    )
+    plan = Plan.model_validate(args)
+    out = analyze(plan.model_dump(), [io.BytesIO(raw)])
+    Result.model_validate(out).verify(plan)
+    assert out["fit"]["terms"][0] == first["fit"]["investigation"]["pair"]
+    assert (
+        out["fit"]["investigation"]["comparison"]["after"]
+        == first["fit"]["investigation"]["common"]
+    )
+    for patch in [dict(predictors=["age"]), dict(predictors=["dose", "arm"]), dict(previous=None)]:
+        with pytest.raises(ValueError):
+            Plan.model_validate({**args, **patch})
+
+
+def test_refit_keeps_join_even_after_last_partner_term_dropped_and_withholds_sparse_overlap():
+    rows = ["id,y,x,z,age"]
+    for i in range(40):
+        rows.append(
+            f"{i},{(i * 13) % 19},{i % 7},{i % 4 if i < 25 else ''},{i % 5 if i >= 16 else ''}"
+        )
+    raw = "\n".join(rows).encode()
+    other = ("id,arm\n" + "\n".join(f"{i},{i % 2}" for i in range(39))).encode()
+    plan = Plan(
+        field="y",
+        predictors=["x", "z"],
+        method="investigation",
+        format="csv",
+        size=len(raw),
+        sha256="a" * 64,
+        key="id",
+        other=dict(format="csv", size=len(other), sha256="b" * 64),
+        previous=dict(predictors=["x", "age"], categorical=[]),
+    )
+    out = analyze(plan.model_dump(), [io.BytesIO(raw), io.BytesIO(other)])
+    Result.model_validate(out).verify(plan)
+    fit = out["fit"]
+    check = fit["investigation"]["comparison"]
+    assert (fit["left_only"], fit["used"], check["used"], check["shared"]) == (1, 25, 23, 9)
+    assert check["before"] is check["after"] is None

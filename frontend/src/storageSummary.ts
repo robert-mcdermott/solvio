@@ -5,7 +5,13 @@ import { formatOf, worksheet } from './storedQuestions.ts'
 import { summaryField } from './fileScan.ts'
 
 export type Source = NonNullable<Attachment['inspection']>
+export type PreviousModel = {
+  predictors: string[]
+  categorical: string[]
+  subgroup?: string | null
+}
 export type StoragePlan = {
+  previous?: PreviousModel
   format: string
   field: string | null
   sheet?: string
@@ -124,6 +130,14 @@ export function storagePlan(
   return { format, field, sheet }
 }
 
+function samePrior(a?: PreviousModel, b?: PreviousModel) {
+  return (
+    (a?.subgroup ?? null) === (b?.subgroup ?? null) &&
+    JSON.stringify(a?.predictors) === JSON.stringify(b?.predictors) &&
+    JSON.stringify(a?.categorical) === JSON.stringify(b?.categorical)
+  )
+}
+
 export function verifyStorage(
   report: StorageReport,
   source: Source,
@@ -146,6 +160,8 @@ export function verifyStorage(
     plan.field !== target.field ||
     plan.format !== target.format ||
     (plan.method ?? undefined) !== target.method ||
+    !samePrior(plan.previous, target.previous) ||
+    !samePrior(report.result.fit?.investigation?.comparison?.previous, target.previous) ||
     (plan.family ?? undefined) !== target.family ||
     (plan.event ?? undefined) !== target.event ||
     (plan.participant ?? undefined) !== target.participant ||
@@ -264,10 +280,25 @@ export function storageSnapshot(
       (target.sheet ? ' Sheet ' + target.sheet + '.' : '') +
       (target.otherSheet ? ' Second sheet ' + target.otherSheet + '.' : '') +
       (reasoning ? ' ' + reasoning : '')
+    // Full sections are regenerated from structured results in chat and exports.
+    // Keep the model-facing summary within the existing attachment limit.
+    const sections = investigationSections(fit)
+    const details = sections.flatMap((s) => [s.title, ...s.lines])
+    const estimates = fit.terms.map(
+      (t) => t.label + ' ' + fmt(t.value) + ' (95% CI ' + fmt(t.low) + ' to ' + fmt(t.high) + ')',
+    )
+    const text = [note, ...estimates, ...details, proof].join('\n')
+    const compact = [
+      note,
+      ...estimates,
+      ...sections.flatMap((s) => (s.title === 'Model comparison' ? s.lines : [s.lines[0]])),
+    ]
+    while (compact.length > 1 && [...compact, proof].join('\n').length > 3900) compact.pop()
     return {
       ...base,
       joinedSource: partner?.source,
       storedFit: fit,
+      storedPlan: fit.investigation ? plan : undefined,
       chart: {
         title:
           target.family === 'logistic'
@@ -281,15 +312,14 @@ export function storageSnapshot(
         synthetic: false,
         rows,
       },
-      text: [
-        note,
-        ...fit.terms.map(
-          (t) =>
-            t.label + ' ' + fmt(t.value) + ' (95% CI ' + fmt(t.low) + ' to ' + fmt(t.high) + ')',
-        ),
-        ...investigationSections(fit).flatMap((s) => [s.title, ...s.lines]),
-        proof,
-      ].join('\n'),
+      text:
+        text.length <= 4000
+          ? text
+          : [
+              ...compact,
+              'See the saved report for full diagnostics and sensitivity checks.',
+              proof,
+            ].join('\n'),
     }
   }
   if (!stats) {

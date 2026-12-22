@@ -7140,3 +7140,87 @@ def test_library_outcome_investigation(
         assert "independent observations" not in html
     else:
         assert "log scale" in html and "Ordinary least squares" not in html
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_refine_investigation(isolated_inventory, chat):
+    import random
+
+    page, posts = chat
+    rng = random.Random(381)
+    rows = ["participant_id,score,dose,age,smoking,arm"]
+    for i in range(96):
+        values = [
+            f"hidden-{i}",
+            rng.random(),
+            rng.randrange(11),
+            20 + i % 39,
+            ("Y" if i % 2 else "N") if i % 8 else "",
+            "B" if i % 3 else "A",
+        ]
+        rows.append(",".join(map(str, values)))
+    library_question(
+        page,
+        "visits.csv",
+        "\n".join(rows).encode(),
+        "Investigate whether score is associated with dose adjusting for age in @me/visits.csv.",
+    )
+    page.get_by_role("button", name="Run from storage").click()
+    saved = page.get_by_text("Saved in chat · No model call", exact=True)
+    saved.first.wait_for(timeout=40000)
+    page.reload()
+    saved.first.wait_for()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+
+    def refine(q, index):
+        box.fill(q)
+        page.get_by_text("Refit score on dose", exact=False).last.wait_for()
+        box.press("Enter")
+        saved.nth(index).wait_for(timeout=30000)
+        assert len(posts) == index + 1 and posts[index]["replayOf"]
+        assert posts[index]["attachment"]["inspection"] == posts[0]["attachment"]["inspection"]
+        return posts[index]["attachment"]["storedFit"]
+
+    fit = refine("Adjust for smoking too and update the report.", 1)
+    check = fit["investigation"]["comparison"]
+    assert check["used"] == 96 and check["shared"] == fit["used"] == 84
+    assert check["estimate"] == posts[0]["attachment"]["storedFit"]["terms"][0]
+    assert [t["label"] for t in fit["terms"]] == ["dose", "age", "smoking"]
+    fit = refine("Check subgroup differences by arm.", 2)
+    assert fit["investigation"]["interaction"]
+    page.reload()
+    saved.nth(2).wait_for()
+    fit = refine("Drop smoking and compare with the previous model.", 3)
+    assert fit["used"] == 96 and fit["investigation"]["comparison"]["shared"] == 84
+    assert fit["investigation"]["interaction"]
+    page.get_by_role("button", name="Previous investigation", exact=False).last.wait_for()
+    with page.expect_download() as exported:
+        page.get_by_role("button", name="Download research report").last.click()
+    html = exported.value.path().read_text()
+    assert all(
+        s in html
+        for s in [
+            "Previous · shared",
+            "Revised · shared",
+            "Model comparison",
+            "smoking",
+            "SHA-256",
+            "Model settings and inputs",
+        ]
+    )
+    assert "hidden-" not in html and "hidden-" not in str(posts)
+    box.fill("Compare that with the previous model.")
+    box.press("Enter")
+    page.wait_for_function("document.querySelector('textarea').value === ''")
+    assert len(posts) == 4
+    # Branch from the initial analysis without inheriting later subgroup checks.
+    page.get_by_role("button", name="Ask about this summary").first.click()
+    fit = refine("Compare models with and without age.", 4)
+    assert posts[4]["replayOf"] == posts[1]["replayOf"]
+    assert [term["label"] for term in fit["terms"]] == ["dose"]
+    assert fit["investigation"]["interaction"] is None
+    with page.expect_download() as exported:
+        page.get_by_role("button", name="Download estimates JSON").last.click()
+    record = json.loads(exported.value.path().read_text())
+    assert record["plan"]["previous"]["predictors"] == ["dose", "age"]
+    assert record["fit"]["investigation"]["comparison"]["shared"] == 96

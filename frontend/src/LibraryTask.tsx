@@ -1,6 +1,7 @@
 import { suggestions, verifyMatch, type Discovery, type Suggestion } from './storedDiscovery'
 import {
   methodName,
+  type Partner,
   verifyStorage,
   storageSnapshot,
   type StoragePlan,
@@ -26,6 +27,31 @@ export type FileTask = {
   program?: { table: Dataset; analysis: GeneratedGoal }
   anndata?: boolean
   storage?: StoragePlan
+}
+
+export async function submitStorage(
+  pin: Pin,
+  partner: Partner | undefined,
+  plan: StoragePlan,
+  discover = false,
+) {
+  return api<StorageReport>('files/versions/' + pin.id + '/summary', 'POST', {
+    discover,
+    source: pin,
+    other: partner?.source,
+    field: plan.field,
+    previous: plan.previous,
+    sheet: plan.sheet,
+    otherSheet: plan.otherSheet,
+    method: plan.method,
+    family: plan.family,
+    event: plan.event,
+    participant: plan.participant,
+    subgroup: plan.subgroup,
+    categorical: plan.categorical,
+    key: plan.key,
+    predictors: plan.predictors,
+  })
 }
 
 export function LibraryTask({
@@ -106,28 +132,10 @@ export function LibraryTask({
     try {
       if (task.storage) {
         const request = task.storage
-        async function submit(plan: StoragePlan, discover = false) {
-          return api<StorageReport>('files/versions/' + pin.id + '/summary', 'POST', {
-            discover,
-            source: pin,
-            other: partner?.source,
-            field: plan.field,
-            sheet: plan.sheet,
-            otherSheet: plan.otherSheet,
-            method: plan.method,
-            family: plan.family,
-            event: plan.event,
-            participant: plan.participant,
-            subgroup: plan.subgroup,
-            categorical: plan.categorical,
-            key: plan.key,
-            predictors: plan.predictors,
-          })
-        }
         if (request.discover && !chosen) {
           update('Checking fields and identifiers…')
           const query = { format: request.format, field: null, key: request.key }
-          const response = await submit(query, true)
+          const response = await submitStorage(pin, partner, query, true)
           if (!alive.current) return
           verifyStorage(response, pin, v.size, query, partner, true)
           const data = response.result.discovery!
@@ -138,7 +146,7 @@ export function LibraryTask({
         if (!alive.current) return
         const plan = chosen?.plan ?? request
         update('Calculating estimates and checking the result…')
-        const report = await submit(plan)
+        const report = await submitStorage(pin, partner, plan)
         if (!alive.current) return
         if (chosen) verifyMatch(chosen, report.result.fit)
         await save(storageSnapshot(report, pin, v.size, plan, partner, chosen?.reason))

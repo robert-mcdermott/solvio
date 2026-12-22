@@ -41,7 +41,9 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   const investigation = request.method === 'investigation'
   const suggest =
     investigation &&
-    (request.predictors?.length === 1 || request.suggestGroup || request.suggestAdjust)
+    ((!request.previous && request.predictors?.length === 1) ||
+      request.suggestGroup ||
+      request.suggestAdjust)
   const broad = request.discover === 'explore'
   const options: Suggestion[] = []
   let candidates = 0
@@ -49,7 +51,18 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   let designIssue = ''
   function consider(left: Table, right?: Table, link?: Link) {
     if (request.key && link?.key !== request.key) return
-    if (request.sheet && ![left, right].every((t) => !t?.sheet || t.sheet === request.sheet)) return
+    if (
+      request.previous &&
+      (left.sheet !== (request.sheet ?? null) ||
+        (right?.sheet ?? null) !== (request.otherSheet ?? null))
+    )
+      return
+    if (
+      !request.previous &&
+      request.sheet &&
+      ![left, right].every((t) => !t?.sheet || t.sheet === request.sheet)
+    )
+      return
     const rows = link?.matched ?? left.rows
     if (left.skipped || right?.skipped || rows < 4) return
     const fields = [...left.columns, ...(right?.columns ?? [])]
@@ -124,7 +137,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         return
       }
       const inputs = auxiliary ? [...cols, auxiliary] : cols
-      if (!spans(inputs) || inputs.some((c) => !distinct(c))) return
+      if ((!request.previous && !spans(inputs)) || inputs.some((c) => !distinct(c))) return
       candidates++
       const method = simple
         ? 'regression'
@@ -135,7 +148,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         !simple &&
         (rows < 12 ||
           rows > 100000 ||
-          x.length < 2 ||
+          x.length < (request.previous ? 1 : 2) ||
           x.length > 5 ||
           ((request.subgroup || request.suggestGroup) && !binary(x[x.length - 1])))
       )
@@ -171,6 +184,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         otherSheet: right?.sheet ?? undefined,
       }
       if (investigation && !simple) {
+        if (request.previous) plan.previous = request.previous
         if (family) plan.family = family
         if (family === 'cox') plan.event = auxiliary!.name
         if (family === 'repeated') plan.participant = auxiliary!.name

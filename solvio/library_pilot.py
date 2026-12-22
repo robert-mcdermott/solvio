@@ -10,12 +10,13 @@ from django.views.decorators.http import require_POST
 
 from . import anndata_pilot, library_storage
 from .access import FileInspection, body, error, limited
-from .library_contract import ERRORS, Family, Input, Method, Name, Plan, Report
+from .library_contract import ERRORS, Family, Input, Method, Name, Plan, PriorModel, Report
 from .research_files import AsyncChunks, runner_source
 from .visit_contract import Contract
 
 
 class Selection(Contract):
+    previous: PriorModel | None = None
     discover: bool = False
     otherSheet: Name | None = None
     source: FileInspection
@@ -91,6 +92,7 @@ async def summary(request, pk):
             **inputs[0].model_dump(),
             field=selection.field,
             method=selection.method,
+            previous=selection.previous,
             family=selection.family,
             event=selection.event,
             participant=selection.participant,
