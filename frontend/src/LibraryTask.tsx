@@ -1,4 +1,11 @@
-import { methodName, storageSnapshot, type StoragePlan, type StorageReport } from './storageSummary'
+import { suggestions, verifyMatch, type Discovery, type Suggestion } from './storedDiscovery'
+import {
+  methodName,
+  verifyStorage,
+  storageSnapshot,
+  type StoragePlan,
+  type StorageReport,
+} from './storageSummary'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Attachment } from './api'
 import type { Snapshot } from './resultSummary'
@@ -88,21 +95,48 @@ export function LibraryTask({
     }
     // The task holds a single immutable question and version until it is closed.
   }, [task])
-  async function run() {
+  const [profile, setProfile] = useState<Discovery>()
+  const review = useMemo(
+    () => (profile && task.storage ? suggestions(profile, task.storage) : undefined),
+    [profile, task.storage],
+  )
+  async function run(chosen?: Suggestion) {
     wait(true)
     fail('')
     try {
       if (task.storage) {
-        const report = await api<StorageReport>('files/versions/' + pin.id + '/summary', 'POST', {
-          source: pin,
-          field: task.storage.field,
-          other: partner?.source,
-          sheet: task.storage.sheet,
-          method: task.storage.method,
-          key: task.storage.key,
-          predictors: task.storage.predictors,
-        })
-        if (alive.current) await save(storageSnapshot(report, pin, v.size, task.storage, partner))
+        const request = task.storage
+        async function submit(plan: StoragePlan, discover = false) {
+          return api<StorageReport>('files/versions/' + pin.id + '/summary', 'POST', {
+            discover,
+            source: pin,
+            other: partner?.source,
+            field: plan.field,
+            sheet: plan.sheet,
+            otherSheet: plan.otherSheet,
+            method: plan.method,
+            key: plan.key,
+            predictors: plan.predictors,
+          })
+        }
+        if (request.discover && !chosen) {
+          update('Checking fields and identifiers…')
+          const query = { format: request.format, field: null, key: request.key }
+          const response = await submit(query, true)
+          if (!alive.current) return
+          verifyStorage(response, pin, v.size, query, partner, true)
+          const data = response.result.discovery!
+          setProfile(data)
+          chosen = suggestions(data, request).automatic
+          if (!chosen) return
+        }
+        if (!alive.current) return
+        const plan = chosen?.plan ?? request
+        update('Calculating estimates and checking the result…')
+        const report = await submit(plan)
+        if (!alive.current) return
+        if (chosen) verifyMatch(chosen, report.result.fit)
+        await save(storageSnapshot(report, pin, v.size, plan, partner, chosen?.reason))
         return
       }
       const result = await api<Inspection>('files/versions/' + pin.id + '/anndata', 'POST', pin)
@@ -167,13 +201,37 @@ export function LibraryTask({
               <strong>
                 {partner.source.name} · v{partner.source.number}
               </strong>{' '}
-              · Match one-to-one on <strong>{task.storage.key}</strong>. Unmatched rows are counted
-              and excluded. Duplicate or missing keys stop the run.
+              {task.storage.key ? (
+                <>
+                  {' '}
+                  · Match one-to-one on <strong>{task.storage.key}</strong>.
+                </>
+              ) : (
+                ' · Check for a shared unique ID.'
+              )}{' '}
+              Unmatched rows are counted and excluded. Duplicate or missing keys stop the match.
+            </p>
+          )}
+          {task.storage.discover && task.storage.discover !== 'explore' && (
+            <p>
+              Solvio will check the tables and run the analysis if there’s one clear match. You can
+              choose here if several match.
             </p>
           )}
           {task.storage.sheet && <p>Worksheet · {task.storage.sheet}</p>}
           <p>
-            {task.storage.method ? (
+            {task.storage.discover === 'explore' ? (
+              <>
+                Inspect columns, missing values and possible analyses. Choose what to estimate after
+                inspection.
+              </>
+            ) : task.storage.discover === 'association' ? (
+              <>
+                Check the association between <strong>{task.storage.field}</strong> and{' '}
+                <strong>{task.storage.predictors?.[0]}</strong>. Use Pearson correlation for two
+                numeric measures or a Welch comparison for a numeric measure and two groups.
+              </>
+            ) : task.storage.method ? (
               <>
                 {methodName[task.storage.method]} · {task.storage.field}{' '}
                 {task.storage.method === 'groups'
@@ -197,9 +255,58 @@ export function LibraryTask({
             MiB from storage to local Podman. Only the result and file details return to chat. No
             browser download or model call.
           </p>
-          <button type="button" className="primary" disabled={pending} onClick={run}>
-            {pending ? 'Reading and checking the stored file…' : 'Run from storage'}
-          </button>
+          {pending ? (
+            <p role="status">{status}</p>
+          ) : profile && review ? (
+            <section className="stored-review" aria-label="Dataset review">
+              <strong>{review.guidance}</strong>
+              {profile.tables.map((t, i) => (
+                <details key={i} open={!review.options.length}>
+                  <summary>
+                    {t.source === 0 ? entry.name : other?.name}
+                    {t.sheet ? ' · ' + t.sheet : ''} ·{' '}
+                    {t.skipped
+                      ? t.skipped === 'formula'
+                        ? 'Skipped formulas or errors'
+                        : 'Skipped invalid headers'
+                      : t.rows + ' rows'}
+                  </summary>
+                  {t.columns.map((c) => (
+                    <div key={c.name}>
+                      {c.name} ·{' '}
+                      {c.kind === 'blocked_id'
+                        ? 'invalid or repeated ID'
+                        : c.kind === 'binary_numeric'
+                          ? 'two numeric levels'
+                          : c.kind}{' '}
+                      · {c.missing} missing
+                    </div>
+                  ))}
+                </details>
+              ))}
+              {review.options.map((item, i) => (
+                <div className="stored-option" key={i}>
+                  <strong>{item.title}</strong>
+                  {item.context && <div>{item.context}</div>}
+                  <small>{item.reason}</small>
+                  <button type="button" className="subtle" onClick={() => run(item)}>
+                    Analyze {item.plan.field} with {item.plan.predictors?.join(', ')}{' '}
+                    {item.context && ' · ' + item.context}
+                  </button>
+                </div>
+              ))}
+              {review.limited && (
+                <small>
+                  Showing up to 12 choices. Name the fields or worksheet in your question to narrow
+                  the list.
+                </small>
+              )}
+            </section>
+          ) : (
+            <button type="button" className="primary" onClick={() => run()}>
+              Run from storage
+            </button>
+          )}
         </>
       ) : task.anndata ? (
         <>
@@ -208,7 +315,7 @@ export function LibraryTask({
             The offline container receives this file ({(v.size / 1024 ** 2).toFixed(2)} MiB). Only a
             verified summary is saved to chat.
           </p>
-          <button type="button" className="primary" disabled={pending} onClick={run}>
+          <button type="button" className="primary" disabled={pending} onClick={() => run()}>
             {pending ? 'Inspecting and verifying…' : 'Run AnnData inspection'}
           </button>
         </>

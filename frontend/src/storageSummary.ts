@@ -3,11 +3,13 @@ import type { Snapshot } from './resultSummary'
 import { formatOf, worksheet } from './storedQuestions.ts'
 import { summaryField } from './fileScan.ts'
 
-type Source = NonNullable<Attachment['inspection']>
+export type Source = NonNullable<Attachment['inspection']>
 export type StoragePlan = {
   format: string
   field: string | null
   sheet?: string
+  otherSheet?: string
+  discover?: 'explore' | 'resolve' | 'association'
   method?: 'groups' | 'correlation' | 'regression'
   predictors?: string[]
   key?: string
@@ -27,13 +29,16 @@ export const methodName = {
   correlation: 'Pearson correlation',
   regression: 'Linear regression',
 }
-type Partner = { source: Source; size: number }
+export type Partner = { source: Source; size: number }
 type FileSpec = { sha256: string; size: number; sheet?: string | null; format: string }
 export type StorageReport = {
   image: string
   environment: { script: string; lock: string; numpy: string; h5py: string; pyarrow: string }
   result: {
-    plan: StoragePlan & FileSpec & { other?: FileSpec | null }
+    discovery?: import('./storedDiscovery').Discovery | null
+    plan: Omit<StoragePlan, 'discover'> & { discover?: boolean } & FileSpec & {
+        other?: FileSpec | null
+      }
     fit?: Fit | null
     fields: { name: string; shape: number[]; kind: string }[]
     stats: {
@@ -108,13 +113,14 @@ export function storagePlan(
   return { format, field, sheet }
 }
 
-export function storageSnapshot(
+export function verifyStorage(
   report: StorageReport,
   source: Source,
   size: number,
   target: StoragePlan,
   partner?: Partner,
-): Snapshot {
+  discover = false,
+) {
   const {
     result: { plan, fields, stats },
     environment: env,
@@ -138,14 +144,34 @@ export function storageSnapshot(
         plan.other?.size !== partner.size ||
         plan.other?.format !== formatOf(partner.source.name) ||
         (plan.other?.sheet ?? undefined) !==
-          (plan.other?.format === 'xlsx' ? target.sheet : undefined))) ||
+          (plan.other?.format === 'xlsx' ? (target.otherSheet ?? target.sheet) : undefined))) ||
     !!report.result.fit !== !!target.method ||
     ![image, env.script, env.lock].every((x) => /^[a-f0-9]{64}$/.test(x)) ||
-    !fields.length ||
+    Boolean(plan.discover) !== discover ||
+    Boolean(report.result.discovery) !== discover ||
+    (!discover && !fields.length) ||
     fields.length > 64 ||
     (plan.field === null || !!target.method) !== (stats === null)
   )
     throw invalid
+  return { fields, stats, env, image, invalid, plan }
+}
+
+export function storageSnapshot(
+  report: StorageReport,
+  source: Source,
+  size: number,
+  target: StoragePlan,
+  partner?: Partner,
+  reasoning?: string,
+): Snapshot {
+  const { fields, stats, env, image, invalid, plan } = verifyStorage(
+    report,
+    source,
+    size,
+    target,
+    partner,
+  )
   const title = target.format.toUpperCase() + (target.sheet ? ' · ' + target.sheet : '')
   const proof =
     'Local Podman · NumPy ' +
@@ -211,7 +237,9 @@ export function storageSnapshot(
       counts +
       ' ' +
       detail +
-      (target.sheet ? ' Sheet ' + target.sheet + '.' : '')
+      (target.sheet ? ' Sheet ' + target.sheet + '.' : '') +
+      (target.otherSheet ? ' Second sheet ' + target.otherSheet + '.' : '') +
+      (reasoning ? ' ' + reasoning : '')
     return {
       ...base,
       joinedSource: partner?.source,

@@ -140,3 +140,69 @@ def test_estimates_and_confidence_intervals_against_r():
         for term in out["terms"]:
             actual.extend(term[k] for k in ("value", "low", "high"))
     assert actual == pytest.approx([float(x) for x in reference.split()], rel=1e-9, abs=1e-10)
+
+
+def test_discovery_checks_all_visible_sheets_and_returns_no_identifiers_or_cells():
+    from solvio.library_contract import Plan, Result
+
+    first = xlsx(
+        [
+            ["participant_id", "score"],
+            ["secret1", 2],
+            ["secret2", None],
+            ["secret3", 9],
+            ["secret4", 10],
+        ],
+        True,
+    )
+    second = io.BytesIO(
+        b"participant_id,arm\nsecret3,blue\nsecret1,red\nsecret7,red\nsecret4,blue\n"
+    )
+    plan = Plan(
+        format="xlsx",
+        field=None,
+        discover=True,
+        size=len(first.getvalue()),
+        sha256="b" * 64,
+        other=dict(format="csv", size=len(second.getvalue()), sha256="a" * 64),
+    )
+    result = analyze(plan.model_dump(), [first, second])
+    Result.model_validate(result).verify(plan)
+    data = result["discovery"]
+    assert data["links"] == [dict(left=0, right=2, key="participant_id", matched=3)]
+    assert "secret" not in str(data) and "blue" not in str(data) and "Private" not in str(data)
+    assert data["tables"][0]["columns"][1] == dict(name="score", kind="numeric", missing=1)
+    assert data["tables"][1]["skipped"] == "label"
+    assert data["tables"][2]["columns"][1]["kind"] == "binary"
+    for bad in (dict(matched=5), dict(right=99), dict(key="score"), dict(left=2)):
+        link = data["links"][0]
+        with pytest.raises(ValueError):
+            Result.model_validate(
+                dict(result, discovery=dict(data, links=[dict(link, **bad)]))
+            ).verify(plan)
+
+
+@pytest.mark.parametrize("ids", ["a,b,c,c", "a,b,c,", "a,b,c,NA"])
+def test_discovery_refuses_ambiguous_joins(ids):
+    files = [
+        io.BytesIO(
+            ("id,age\n" + "".join(f"{v},{i}\n" for i, v in enumerate(items.split(",")))).encode()
+        )
+        for items in ("a,b,c,d", ids)
+    ]
+    data = analyze(dict(format="csv", field=None, discover=True, other=dict(format="csv")), files)[
+        "discovery"
+    ]
+    assert data["links"] == []
+    assert data["tables"][1]["columns"][0]["kind"] == "blocked_id"
+
+
+def test_discovery_never_promotes_a_shared_measurement_to_key():
+    def run(**kwargs):
+        files = [io.BytesIO(b"age,value\n20,1\n21,2\n22,3\n23,4\n") for _ in range(2)]
+        return analyze(
+            dict(format="csv", field=None, discover=True, other=dict(format="csv"), **kwargs), files
+        )["discovery"]
+
+    assert not run()["links"]
+    assert run(key="age")["links"][0]["matched"] == 4

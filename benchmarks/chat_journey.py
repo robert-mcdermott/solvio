@@ -6817,3 +6817,182 @@ def test_library_stored_correlation(isolated_inventory, chat):
     assert fit["used"] == 4 and fit["missing"] == 1
     svg = download(page, "Download estimates SVG")
     assert "age · score" in svg and "Pearson r" in svg
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_discover_and_report(isolated_inventory, chat, tmp_path):
+    excel = pytest.importorskip("openpyxl")
+    page, posts = chat
+    reads = []
+    page.on(
+        "request",
+        lambda r: (
+            reads.append(r.url) if r.method == "GET" and "/api/files/versions/" in r.url else None
+        ),
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    for filename, sheet, field in [
+        ("outcomes.xlsx", "Visits", "CRP"),
+        ("design.xlsx", "Participants", "arm"),
+    ]:
+        book = excel.Workbook()
+        book.active.title = "Overview"
+        book.active.append(["Description"])
+        book.active.append(["private text"])
+        ws = book.create_sheet(sheet)
+        ws.append(["subject_id", field])
+        for i in range(16) if field == "CRP" else reversed(range(16)):
+            ws.append(
+                [
+                    f"private-{i}",
+                    (i % 5 + 2 * (i % 2) if i != 8 else None)
+                    if field == "CRP"
+                    else ("A" if i % 2 else "B"),
+                ]
+            )
+        path = tmp_path / filename
+        book.save(path)
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(
+            dict(name=filename, mimeType="application/octet-stream", buffer=path.read_bytes())
+        )
+        page.locator("article").filter(has_text=filename).get_by_role(
+            "button", name="Reference in chat"
+        ).click(timeout=25000)
+        box.fill("")
+
+    def ask(text):
+        box.fill(text)
+        box.press("Enter")
+        page.get_by_role("button", name="Run from storage").click()
+
+    ask(
+        "Is CRP associated with arm across @me/outcomes.xlsx and @me/design.xlsx? Include a report."
+    )
+    chart = page.get_by_role("img", name="Welch two-group comparison with 95% confidence intervals")
+    chart.wait_for(timeout=45000)
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    fit = posts[0]["attachment"]["storedFit"]
+    assert fit["used"] == 15 and fit["missing"] == 1
+    assert fit["groups"][0]["mean"] == pytest.approx(sum(i % 5 + 2 for i in range(1, 16, 2)) / 8)
+    assert not reads and "private" not in str(posts)
+    page.reload()
+    chart.wait_for()
+    html = download(page, "Download research report")
+    assert all(
+        v in html
+        for v in (
+            "<svg",
+            "Visits",
+            "Participants",
+            "subject_id",
+            "excluded for missing",
+            "outcomes.xlsx",
+            "design.xlsx",
+            "Results",
+            "SHA-256",
+        )
+    )
+    assert "private" not in html and "<script" not in html
+    ask("Analyze @me/outcomes.xlsx and @me/design.xlsx and prepare a report")
+    review = page.get_by_role("region", name="Dataset review")
+    review.wait_for(timeout=35000)
+    assert "16 matched on subject_id" in review.inner_text() and not reads and len(posts) == 1
+    review.get_by_role("button", name=re.compile("^Analyze CRP")).click()
+    chart.nth(1).wait_for(timeout=35000)
+    assert posts[1]["attachment"]["storedFit"] == fit and not reads
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_multiple_matching_sheets(isolated_inventory, chat, tmp_path):
+    excel = pytest.importorskip("openpyxl")
+    page, posts = chat
+    book = excel.Workbook()
+    book.active.title = "Before"
+    book.create_sheet("After")
+    for sheet in book.worksheets:
+        sheet.append(["age", "score"])
+        for i in range(12):
+            sheet.append([i + 34, (i if sheet.title == "Before" else -i) + i % 3])
+    path = tmp_path / "survey.xlsx"
+    book.save(path)
+    library_question(
+        page, path.name, path.read_bytes(), "Is age related to score in @me/survey.xlsx?"
+    )
+    page.get_by_role("button", name="Run from storage").click()
+    review = page.get_by_role("region", name="Dataset review")
+    review.wait_for(timeout=35000)
+    assert review.get_by_role("button").count() == 2 and not posts
+    review.get_by_role("button", name=re.compile("After")).click()
+    page.get_by_role("img", name="Pearson correlation with 95% confidence intervals").wait_for(
+        timeout=35000
+    )
+    assert len(posts) == 1
+    result = posts[0]["attachment"]
+    assert "Sheet After" in result["text"]
+    assert result["storedFit"]["terms"][0]["value"] < -0.9
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_public_airquality(isolated_inventory, chat, tmp_path):
+    """Artificially split R's public airquality table, then compare to the unsplit fit."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Independent reference requires R")
+    excel = pytest.importorskip("openpyxl")
+    result = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+        options(digits=16)
+        d <- datasets::airquality
+        write.csv(d, "air.csv",row.names=FALSE)
+        m <- lm(Ozone ~ Temp + Wind, data=d)
+        cat(nobs(m), coef(m)[1], summary(m)$r.squared, t(cbind(coef(m),confint(m))[-1,]))
+    """,
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    with (tmp_path / "air.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    book = excel.Workbook()
+    sheet = book.active
+    sheet.title = "Weather"
+    sheet.append(["record_id", "Temp", "Wind"])
+    for i, row in reversed(list(enumerate(rows))):
+        sheet.append([i, float(row["Temp"]), float(row["Wind"])])
+    path = tmp_path / "weather.xlsx"
+    book.save(path)
+    ozone = "record_id,Ozone\n" + "".join(f"{i},{r['Ozone']}\n" for i, r in enumerate(rows))
+    page, posts = chat
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        dict(name="ozone.csv", mimeType="text/csv", buffer=ozone.encode())
+    )
+    page.get_by_role("button", name="Use in chat", exact=True).click()
+    page.get_by_role("textbox", name="Ask Solvio").fill("")
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        dict(name=path.name, mimeType="application/octet-stream", buffer=path.read_bytes())
+    )
+    page.get_by_role("button", name="Reference in chat", exact=True).click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Is ozone associated with temp adjusting for wind in @me/ozone.csv and @me/weather.xlsx?"
+    )
+    box.press("Enter")
+    page.get_by_role("button", name="Run from storage").click()
+    page.get_by_role("img", name="Linear regression with 95% confidence intervals").wait_for(
+        timeout=45000
+    )
+    fit = posts[0]["attachment"]["storedFit"]
+    assert fit["used"] + fit["missing"] == len(rows) and fit["left_only"] == fit["right_only"] == 0
+    actual = [fit["used"], fit["intercept"], fit["r2"]]
+    for t in fit["terms"]:
+        actual.extend(t[k] for k in ("value", "low", "high"))
+    assert actual == pytest.approx([float(x) for x in result.split()], rel=1e-9, abs=1e-10)

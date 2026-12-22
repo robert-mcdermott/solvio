@@ -77,3 +77,20 @@
   margin: .5rem 0;
   font-variant-numeric: tabular-nums;
 }
+
+.stored-review, .stored-option {
+  display: grid;
+  gap: .5rem;
+  overflow-wrap: anywhere;
+}
+.stored-option {
+  border-top: 1px solid var(--line);
+  padding-block: .8rem;
+}
+.stored-review summary {
+  cursor: pointer;
+}
+.stored-option button {
+  justify-self: start;
+  text-align: left;
+}

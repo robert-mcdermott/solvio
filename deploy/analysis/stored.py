@@ -10,9 +10,27 @@ from zipfile import ZipFile
 import numpy as np
 
 if __package__:
-    from .library import BLOCK, child, delimited_rows, describe, require, summary
+    from .library import (
+        BLOCK,
+        Unsupported,
+        check_name,
+        child,
+        delimited_rows,
+        describe,
+        require,
+        summary,
+    )
 else:
-    from library import BLOCK, child, delimited_rows, describe, require, summary
+    from library import (
+        BLOCK,
+        Unsupported,
+        check_name,
+        child,
+        delimited_rows,
+        describe,
+        require,
+        summary,
+    )
 
 MISSING = {"", "na", "n/a", "null", "nan", "."}
 NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
@@ -48,7 +66,7 @@ def identifier(value):
 
 
 @contextmanager
-def workbook(file, sheet):
+def worksheets(file):
     from openpyxl import load_workbook
     from openpyxl.xml import DEFUSEDXML
 
@@ -72,41 +90,51 @@ def workbook(file, sheet):
     try:
         visible = [ws for ws in book.worksheets if ws.sheet_state == "visible"]
         require(0 < len(visible) <= 64, "workbook")
+        yield visible
+    finally:
+        book.close()
+
+
+@contextmanager
+def workbook(file, sheet):
+    with worksheets(file) as visible:
         if not sheet and len(visible) > 1:
             yield None, [ws.title for ws in visible]
             return
         ws = next((ws for ws in visible if not sheet or ws.title == sheet), None)
         require(ws is not None, "sheet")
-        ws.reset_dimensions()
+        yield sheet_table(ws)
 
-        def rows():
-            scanned = 0
-            for i, row in enumerate(ws.iter_rows()):
-                scanned += len(row)
-                require(i <= 200000 and len(row) <= 1024 and scanned <= 2000000, "limit")
-                require(all(c.data_type not in ("f", "e") for c in row), "formula")
-                yield [c.value for c in row]
 
-        first = next(rows(), [])
-        while first and first[-1] is None:
-            first.pop()
-        require(first and all(isinstance(h, str) and h.strip() for h in first), "label")
-        names = [h.strip() for h in first]
-        require(len(set(names)) == len(names), "label")
+def sheet_table(ws):
+    ws.reset_dimensions()
 
-        def records(columns):
-            ix = [names.index(c) for c in columns]
-            it = rows()
-            next(it)
-            for row in it:
-                if all(v is None for v in row):
-                    continue
-                require(all(v is None for v in row[len(names) :]), "label")
-                yield tuple(row[i] if i < len(row) else None for i in ix)
+    def rows():
+        scanned = 0
+        for i, row in enumerate(ws.iter_rows()):
+            scanned += len(row)
+            require(i <= 200000 and len(row) <= 1024 and scanned <= 2000000, "limit")
+            require(all(c.data_type not in ("f", "e") for c in row), "formula")
+            yield [c.value for c in row]
 
-        yield names, records
-    finally:
-        book.close()
+    first = next(rows(), [])
+    while first and first[-1] is None:
+        first.pop()
+    require(first and all(isinstance(h, str) and h.strip() for h in first), "label")
+    names = [h.strip() for h in first]
+    require(len(set(names)) == len(names), "label")
+
+    def records(columns):
+        ix = [names.index(c) for c in columns]
+        it = rows()
+        next(it)
+        for row in it:
+            if all(v is None for v in row):
+                continue
+            require(all(v is None for v in row[len(names) :]), "label")
+            yield tuple(row[i] if i < len(row) else None for i in ix)
+
+    return names, records
 
 
 @contextmanager
@@ -292,7 +320,116 @@ def fit(method, columns, records, counts):
     return dict(**output, terms=terms)
 
 
+def id_name(name):
+    return bool(
+        re.fullmatch(
+            r"(?:id|[\w .-]+[ ._-]id|(?:person|subject|patient|sample|record|participant|study|case|donor|visit)id)",
+            name,
+            re.I,
+        )
+    )
+
+
+def profile(names, read, budget, paired, explicit):
+    # Keep identifiers in the isolated process only, and only for candidate keys.
+    budget["columns"] -= len(names)
+    require(budget["columns"] >= 0, "limit")
+    keys = {name: set() for name in names if id_name(name) or name == explicit}
+    columns = [dict(name=check_name(name), missing=0) for name in names]
+    numeric = [True] * len(names)
+    levels = [set() for _ in names]
+    rows = 0
+    for row in read(names):
+        rows += 1
+        budget["cells"] -= len(row)
+        require(budget["cells"] >= 0 and rows <= (100000 if paired else 1000000), "limit")
+        for i, v in enumerate(row):
+            name = names[i]
+            if paired and name in keys and keys[name] is not None:
+                try:
+                    key = identifier(v)
+                    require(key not in keys[name], "key")
+                except Unsupported:
+                    keys[name] = None
+                else:
+                    budget["ids"] -= 1
+                    require(budget["ids"] >= 0, "limit")
+                    keys[name].add(key)
+            if missing(v):
+                columns[i]["missing"] += 1
+                continue
+            if name in keys:
+                continue
+            if numeric[i]:
+                try:
+                    number(v)
+                except Unsupported:
+                    numeric[i] = False
+            if len(levels[i]) < 3:
+                levels[i].add(str(v)[:121])
+    for i, col in enumerate(columns):
+        name = col["name"]
+        if name in keys:
+            col["kind"] = (
+                "identifier" if paired and keys[name] is not None and rows else "blocked_id"
+            )
+            if not paired:
+                col["kind"] = "identifier"
+        elif len(levels[i]) < 2:
+            col["kind"] = "constant"
+        elif len(levels[i]) == 2 and all(
+            re.fullmatch(r"[\w .()+%:/-]{1,48}", v) and v.strip() == v for v in levels[i]
+        ):
+            col["kind"] = "binary_numeric" if numeric[i] else "binary"
+        else:
+            col["kind"] = "numeric" if numeric[i] else "other"
+    return dict(rows=rows, columns=columns), keys
+
+
+def discover(plan, files):
+    specs = [plan, plan["other"]] if plan.get("other") else [plan]
+    budget = dict(columns=128, cells=4000000, ids=400000)
+    tables, keys = [], []
+    for index, (spec, file) in enumerate(zip(specs, files, strict=True)):
+        if spec["format"] == "xlsx":
+            with worksheets(file) as visible:
+                require(len(visible) <= 8, "limit")
+                for ws in visible:
+                    sheet = check_name(ws.title)
+                    try:
+                        data, ids = profile(
+                            *sheet_table(ws), budget, len(files) == 2, plan.get("key")
+                        )
+                    except Unsupported as exc:
+                        if str(exc) not in ("label", "formula"):
+                            raise
+                        data, ids = dict(rows=0, columns=[], skipped=str(exc)), {}
+                    tables.append(dict(source=index, sheet=sheet, **data))
+                    keys.append(ids)
+        else:
+            with table(file, spec, []) as pair:
+                data, ids = profile(*pair, budget, len(files) == 2, plan.get("key"))
+                tables.append(dict(source=index, sheet=None, **data))
+                keys.append(ids)
+    links = []
+    for i, left in enumerate(tables):
+        if left["source"]:
+            break
+        for j, right in enumerate(tables):
+            if right["source"] != 1:
+                continue
+            for key in keys[i]:
+                if keys[i][key] and keys[j].get(key):
+                    matched = len(keys[i][key].intersection(keys[j][key]))
+                    if matched:
+                        require(len(links) < 128, "limit")
+                        links.append(dict(left=i, right=j, key=key, matched=matched))
+    return dict(plan=plan, fields=[], stats=None, discovery=dict(tables=tables, links=links))
+
+
 def analyze(plan, files):
+    if plan.get("discover"):
+        return discover(plan, files)
     field = plan["field"]
     method = plan.get("method")
     columns = [field, *plan.get("predictors", [])] if field else []

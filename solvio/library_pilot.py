@@ -16,6 +16,8 @@ from .visit_contract import Contract
 
 
 class Selection(Contract):
+    discover: bool = False
+    otherSheet: Name | None = None
     source: FileInspection
     field: Name | None
     other: FileInspection | None = None
@@ -75,7 +77,12 @@ async def summary(request, pk):
         if selection.sheet and not any(pin.name.lower().endswith(".xlsx") for pin in pins):
             raise ValueError
         inputs = [describe(pin, v, selection.sheet) for pin, v in zip(pins, versions, strict=True)]
+        if selection.otherSheet:
+            if not selection.other or inputs[1].format != "xlsx":
+                raise ValueError
+            inputs[1] = describe(selection.other, versions[1], selection.otherSheet)
         plan = Plan(
+            discover=selection.discover,
             **inputs[0].model_dump(),
             field=selection.field,
             method=selection.method,

@@ -282,8 +282,11 @@ def run(stream):
             require(not stream.read(1))
             file = files[0]
             fmt, field = plan["format"], plan["field"]
-            if plan.get("method") or fmt == "xlsx":
-                from stored import analyze
+            if plan.get("method") or plan.get("discover") or fmt == "xlsx":
+                if __package__:
+                    from .stored import analyze
+                else:
+                    from stored import analyze
 
                 return analyze(plan, files)
             if fmt == "hdf5":

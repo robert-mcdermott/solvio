@@ -41,15 +41,23 @@ export function modelPlan(names: string[], goal: string): StoragePlan | undefine
       / (?:in podman|using podman|from storage|on the server|without downloading(?: it)?)$/i,
       '',
     )
-    .replace(/(?:,? (?:and )?(?:show|include|make|draw) (?:a |the )?(?:plot|figure|chart))$/i, '')
+    .replace(
+      /[?.,!]? (?:and )?(?:give me|write|generate|create|include|prepare|produce|make) (?:a |an )?(?:(?:research|integrated|reproducible|brief|short) )?report$/i,
+      '',
+    )
+    .replace(
+      /(?:[?.,!]? (?:and )?(?:show|include|make|draw) (?:a |the )?(?:plot|figure|chart))$/i,
+      '',
+    )
   let key: string | undefined
   if (pair) {
     const match = q.match(
       /\bthis table(?:,? (?:and|with|to|&) |, )this table,? (?:(?:join(?:ed|ing)?|match(?:ed|ing)?|merg(?:e|ed|ing)) )?(?:on|by|using) (?:the (?:shared )?key )?([\w.-]+)/i,
     )
-    if (!match) return
-    key = match[1]
-    q = q.replace(match[0], 'DATA')
+    const files = match ?? q.match(/\bthis table(?:,? (?:and|with|to|&) |, )this table\b/i)
+    if (!files) return
+    key = match?.[1]
+    q = q.replace(files[0], 'DATA')
   } else q = q.replace('this table', 'DATA')
   q = q
     .replace(
@@ -62,7 +70,18 @@ export function modelPlan(names: string[], goal: string): StoragePlan | undefine
       'correlation ',
     )
     .trim()
+  const tabular = !names.some((n) => formatOf(n) === 'hdf5')
+  if (sheet && !names.some((n) => formatOf(n) === 'xlsx'))
+    throw Error('Only Excel workbooks support sheet names.')
+  if (
+    tabular &&
+    /^(?:(?:explore|analy[sz]e|profile|link|join|match|compare) DATA|(?:what (?:can|could|should) (?:we|i|you) (?:study|analy[sz]e|compare)|(?:suggest|recommend) (?:an? )?(?:statistical )?analys(?:is|es)|(?:what|which) analyses (?:are possible|make sense))(?: DATA)?|how (?:do|can) DATA (?:connect|relate|match|be linked))$/i.test(
+      q,
+    )
+  )
+    return { format, field: null, discover: 'explore', key, sheet }
   let method: StoragePlan['method']
+  let association = false
   let matches = q.match(
     /^(?:compare (?:the mean of |mean )?(.+?) (?:by|between|across)|does (.+?) differ by) (.+)$/i,
   )
@@ -72,6 +91,21 @@ export function modelPlan(names: string[], goal: string): StoragePlan | undefine
     method = 'groups'
     field = matches[1] || matches[2]
     predictors = [matches[3]]
+  } else if (
+    tabular &&
+    (matches = q.match(
+      /^(?:is (.+?) (?:associated|related|linked) (?:with|to)|(?:what is |explore |investigate )?(?:the )?(?:association|relationship) between (.+?) and) (.+)$/i,
+    ))
+  ) {
+    field = matches[1] || matches[2]
+    predictors = matches[3].split(
+      /,?\s+(?:adjust(?:ed|ing)? for|controlling for)\s+|,\s*|\s*\+\s*/i,
+    )
+    if (predictors.length > 1) {
+      if (!/\b(?:adjust(?:ed|ing)? for|controlling for)\b/i.test(matches[3])) return
+      predictors = predictors.flatMap((c, i) => (i ? c.split(/\s+and\s+/i) : [c]))
+      method = 'regression'
+    } else association = true
   } else if ((matches = q.match(/^(?:is |does )?(.+?) (?:correlate|correlated) with (.+)$/i))) {
     method = 'correlation'
     field = matches[1]
@@ -112,7 +146,9 @@ export function modelPlan(names: string[], goal: string): StoragePlan | undefine
     )
   if (pair && names.some((n) => formatOf(n) === 'hdf5'))
     throw Error('Join two tables with a shared key. HDF5 vectors are supported within one file.')
-  if (sheet && !names.some((n) => formatOf(n) === 'xlsx'))
-    throw Error('Only Excel workbooks support sheet names.')
-  return { format, field, method, predictors, key, sheet }
+  const plan = { format, field, method, predictors, key, sheet }
+  if (association) return { ...plan, discover: 'association' }
+  if ((pair && !key) || (!sheet && names.some((n) => formatOf(n) === 'xlsx')))
+    return { ...plan, discover: 'resolve' }
+  return plan
 }

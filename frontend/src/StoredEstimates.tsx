@@ -1,3 +1,4 @@
+import { storedReport } from './storedReport'
 import { useRef } from 'react'
 import { download, type Attachment } from './api'
 import type { Fit } from './storageSummary'
@@ -20,11 +21,19 @@ export function StoredEstimates({
   const max = Math.max(0, ...terms.map((t) => t.high))
   const x = (n: number) => 20 + (540 * (n - min)) / (max - min || 1)
   const fmt = (n: number) => String(+n.toPrecision(5))
-  function save() {
+  function save(report = false) {
     if (!ref.current) return
     const plot = ref.current.cloneNode(true) as SVGSVGElement
     plot.setAttribute('color', '#20344c')
     plot.querySelectorAll('circle').forEach((dot) => dot.setAttribute('fill', '#077770'))
+    if (report) {
+      download(
+        'analysis-report.html',
+        storedReport(title, summary, sources, fit, plot),
+        'text/html',
+      )
+      return
+    }
     download('estimates.svg', new XMLSerializer().serializeToString(plot), 'image/svg+xml')
   }
   const bottom = terms.length * 65 + 55
@@ -88,7 +97,10 @@ export function StoredEstimates({
           {fmt(max)}
         </text>
       </svg>
-      <button type="button" className="link" onClick={save}>
+      <button type="button" className="subtle" onClick={() => save(true)}>
+        Download research report
+      </button>{' '}
+      <button type="button" className="link" onClick={() => save()}>
         Download estimates SVG
       </button>{' '}
       <button

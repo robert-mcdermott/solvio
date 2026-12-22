@@ -54,6 +54,7 @@ class Input(Contract):
 
 
 class Plan(Input):
+    discover: bool = False
     field: Name | None
     method: Method | None = None
     predictors: list[Name] = Field(default_factory=list, max_length=5)
@@ -66,6 +67,20 @@ class Plan(Input):
 
     @model_validator(mode="after")
     def compatible(self):
+        if self.discover:
+            if (
+                self.field
+                or self.sheet
+                or self.method
+                or self.predictors
+                or self.total > MAX_SIZE
+                or self.format == "hdf5"
+                or (self.key and not self.other)
+                or self.other
+                and (self.other.format == "hdf5" or self.other.sheet)
+            ):
+                raise ValueError
+            return self
         if self.method:
             if (
                 not self.field
@@ -184,14 +199,90 @@ class Fit(Contract):
             raise ValueError
 
 
+class ProfileColumn(Contract):
+    name: Name
+    missing: Count
+    kind: Literal[
+        "numeric", "binary", "binary_numeric", "identifier", "blocked_id", "constant", "other"
+    ]
+
+
+class TableProfile(Contract):
+    source: Literal[0, 1]
+    sheet: Name | None
+    rows: int = Field(ge=0, le=1000000)
+    columns: list[ProfileColumn] = Field(max_length=128)
+    skipped: Literal["label", "formula"] | None = None
+
+
+class Relationship(Contract):
+    left: int = Field(ge=0)
+    right: int = Field(ge=0)
+    key: Name
+    matched: int = Field(gt=0, le=100000)
+
+
+class Discovery(Contract):
+    tables: list[TableProfile] = Field(min_length=1, max_length=16)
+    links: list[Relationship] = Field(max_length=128)
+
+    def verify(self, plan):
+        inputs = [plan, plan.other] if plan.other else [plan]
+        if {t.source for t in self.tables} != set(range(len(inputs))) or sum(
+            len(t.columns) for t in self.tables
+        ) > 128:
+            raise ValueError
+        for i, spec in enumerate(inputs):
+            group = [t for t in self.tables if t.source == i]
+            if len(group) > 8 or len({t.sheet for t in group}) != len(group):
+                raise ValueError
+            for t in group:
+                if (
+                    bool(t.sheet) != (spec.format == "xlsx")
+                    or bool(t.skipped) == bool(t.columns)
+                    or t.skipped
+                    and (t.rows or not t.sheet)
+                    or plan.other
+                    and t.rows > 100000
+                    or len({c.name for c in t.columns}) != len(t.columns)
+                    or any(c.missing > t.rows for c in t.columns)
+                ):
+                    raise ValueError
+        seen = set()
+        for link in self.links:
+            pair = (link.left, link.right, link.key)
+            if pair in seen or max(link.left, link.right) >= len(self.tables):
+                raise ValueError
+            seen.add(pair)
+            for source, index in enumerate((link.left, link.right)):
+                t = self.tables[index]
+                if (
+                    t.source != source
+                    or t.rows < link.matched
+                    or not any(
+                        c.name == link.key and c.kind == "identifier" and not c.missing
+                        for c in t.columns
+                    )
+                ):
+                    raise ValueError
+
+
 class Result(Contract):
     plan: Plan
-    fields: list[Column] = Field(min_length=1, max_length=64)
+    discovery: Discovery | None = None
+    fields: list[Column] = Field(max_length=64)
     stats: Statistics | None
     fit: Fit | None = None
 
     def verify(self, plan):
         if plan != self.plan or len({c.name for c in self.fields}) != len(self.fields):
+            raise ValueError
+        if plan.discover:
+            if not self.discovery or self.fields or self.stats or self.fit:
+                raise ValueError
+            self.discovery.verify(plan)
+            return
+        if self.discovery or not self.fields:
             raise ValueError
         if (
             plan.format == "xlsx"

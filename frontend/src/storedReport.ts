@@ -1,0 +1,73 @@
+import type { Fit, Source } from './storageSummary'
+
+// Build a portable report with DOM text nodes. Headers, labels and names are user data.
+export function storedReport(
+  title: string,
+  summary: string,
+  sources: Source[],
+  fit: Fit,
+  chart: SVGSVGElement,
+) {
+  const doc = document.implementation.createHTMLDocument(title)
+  doc.documentElement.lang = 'en'
+  const charset = doc.createElement('meta')
+  charset.setAttribute('charset', 'utf-8')
+  doc.head.prepend(charset)
+  const style = doc.createElement('style')
+  style.textContent =
+    'body{max-width:48rem;margin:3rem auto;padding:0 1.5rem;font:16px/1.55 system-ui;color:#1b3247;overflow-wrap:anywhere}h1{line-height:1.2}h2{font-size:1.2rem;color:#07625c;margin-top:2rem;break-after:avoid}td,th{padding:.5rem;border-bottom:1px solid #ccd6dc;text-align:right}td:first-child,th:first-child{text-align:left}table,svg{width:100%;break-inside:avoid}pre,code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}svg{margin:1rem auto;max-width:40rem;display:block}small{letter-spacing:.08em}@media print{body{margin:0;padding:0}}'
+  doc.head.append(style)
+  function add(tag: string, text: string, parent: HTMLElement = doc.body) {
+    const node = doc.createElement(tag)
+    node.textContent = text
+    parent.append(node)
+    return node
+  }
+  const [note, ...lines] = summary.split('\n')
+  add('small', 'SOLVIO   /   RESEARCH ANALYSIS')
+  add('h1', title)
+  add('p', note.split(' · ').slice(0, 2).join(' · '))
+  add('h2', 'Data and methods')
+  sources.forEach((s, i) => add('p', 'File ' + (i + 1) + ' · ' + s.name + ' · version ' + s.number))
+  add('p', note.split(' · ').slice(2).join(' · '))
+  add('h2', 'Results')
+  const table = add('table', '')
+  const headings = add('tr', '', table)
+  for (const text of ['Term', 'Estimate', 'Lower 95% CI', 'Upper 95% CI']) add('th', text, headings)
+  for (const term of fit.terms) {
+    const row = add('tr', '', table)
+    add('th', term.label, row)
+    for (const v of [term.value, term.low, term.high]) add('td', String(+v.toPrecision(7)), row)
+  }
+  doc.body.append(doc.importNode(chart, true))
+  add('h2', 'Interpretation and limitations')
+  for (const t of fit.terms)
+    add(
+      'p',
+      t.label +
+        ' — ' +
+        (t.low > 0
+          ? 'The estimated interval lies above zero.'
+          : t.high < 0
+            ? 'The estimated interval lies below zero.'
+            : 'The interval includes zero. The data remain compatible with no difference or association.'),
+    )
+  add(
+    'p',
+    'Intervals assume independent observations and are unadjusted for multiple comparisons. Check the study design, measurement units and potential confounding before drawing conclusions. These estimates alone cannot establish causality.',
+  )
+  if (sources.length > 1)
+    add(
+      'p',
+      'Check that matching IDs represent the same unit at comparable time points. Matching identifiers cannot establish this.',
+    )
+  if (fit.missing + fit.left_only + fit.right_only)
+    add(
+      'p',
+      'Results describe only complete, eligible rows. Systematic exclusions could change the estimates.',
+    )
+  add('h2', 'Reproduction details')
+  for (const s of sources) add('pre', s.name + ' · SHA-256\n' + s.sha256)
+  add('pre', lines.slice(fit.terms.length).join('\n'))
+  return '<!doctype html>\n' + doc.documentElement.outerHTML
+}

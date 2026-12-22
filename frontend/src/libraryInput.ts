@@ -85,7 +85,7 @@ export function resolveFiles(text: string, inventory: Inventory, project?: strin
     }
     if (inputs.length > 1 && !needsValidationFile(goal))
       throw Error(
-        'Use two tables and name a shared unique key. Ask to join the files on that key and compare groups, correlate columns or fit a regression.',
+        'Reference two tables and ask to explore them together, compare groups, correlate columns or fit a regression. Solvio can check for a shared ID.',
       )
   }
   if (
