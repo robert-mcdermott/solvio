@@ -48,6 +48,7 @@ export async function submitStorage(
     event: plan.event,
     participant: plan.participant,
     subgroup: plan.subgroup,
+    site: plan.site,
     categorical: plan.categorical,
     key: plan.key,
     predictors: plan.predictors,
@@ -87,6 +88,13 @@ export function LibraryTask({
     const controller = new AbortController()
     let worker: Worker | undefined
     async function inspect() {
+      if (task.storage?.compareSites && !partner) {
+        // A single, explicitly referenced table stays on the private runner.
+        // Defer until the effect is committed, including in React strict mode.
+        await Promise.resolve()
+        if (!controller.signal.aborted) await run()
+        return
+      }
       if (program || task.anndata || task.storage) return
       const file = await libraryFile(v, entry.name, controller.signal)
       if (controller.signal.aborted) return
@@ -235,11 +243,15 @@ export function LibraryTask({
           <p>
             {task.storage.method === 'investigation' ? (
               <>
-                Investigate <strong>{task.storage.field}</strong> in relation to{' '}
+                Investigate <strong>{task.storage.field ?? 'follow-up time'}</strong> in relation to{' '}
                 <strong>{task.storage.predictors?.[0]}</strong>.{' '}
                 {task.storage.predictors!.length > 1
                   ? 'Adjust for ' + task.storage.predictors!.slice(1).join(', ') + '. '
-                  : 'Review candidate adjustments first. '}
+                  : task.storage.compareSites
+                    ? 'Use an unadjusted model. '
+                    : 'Review candidate adjustments first. '}
+                {task.storage.compareSites &&
+                  'Compare sites, check heterogeneity and refit after each site omission. '}
                 {task.storage.subgroup
                   ? 'Test for differences by ' + task.storage.subgroup + '. '
                   : ''}

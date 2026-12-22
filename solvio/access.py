@@ -227,7 +227,9 @@ class Attachment(BaseModel):
         return (
             self.model_dump(include={"inspection", "joinedSource"})
             == {k: prior.get(k) for k in ("inspection", "joinedSource")}
-            and plan.model_dump(exclude=design) == old.model_dump(exclude=design)
+            and (not old.site or old.site == plan.site)
+            and plan.model_dump(exclude=design | {"site"})
+            == old.model_dump(exclude=design | {"site"})
             and plan.previous.model_dump() == old.model_dump(include=design - {"previous"})
             and comparison.used == earlier.used
             and earlier.used + earlier.missing == self.storedFit.used + self.storedFit.missing

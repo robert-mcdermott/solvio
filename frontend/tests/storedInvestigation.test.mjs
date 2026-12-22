@@ -221,3 +221,61 @@ test('time to an event resolves only with an unambiguous duration and binary eve
       assert.equal(oneTable(q, columns).automatic, undefined)
   }
 })
+
+test('site comparisons keep the site separate and preserve adjustment and design', () => {
+  const table = {
+    ...first,
+    rows: 95,
+    columns: [col('Score'), col('Dose'), col('Age'), col('Center_ID', 'other')],
+  }
+  const run = (q, t = table) =>
+    suggestions({ tables: [t], links: [] }, modelPlan(['clinic.csv'], q))
+  for (const question of [
+    'Is score associated with dose adjusting for age across hospitals in this table?',
+    'Does dose predict score across sites adjusting for age in this table?',
+    'In this table, does dose predict score after adjusting for age? Check heterogeneity across institutions.',
+    'Across sites, is score associated with dose adjusting for age in this table?',
+    'Investigate whether score is associated with dose adjusting for age in this table. Run leave-one-site-out sensitivity checks.',
+  ]) {
+    const { automatic } = run(question)
+    assert.equal(automatic?.plan.site, 'Center_ID', question)
+    assert.deepEqual(automatic.plan.predictors, ['Dose', 'Age'])
+    assert.equal(automatic.plan.method, 'investigation')
+  }
+  const q = 'Is score associated with dose across sites'
+  assert.deepEqual(run(q).automatic.plan.predictors, ['Dose'])
+  const multiple = { ...table, columns: [...table.columns, col('Hospital')] }
+  assert.equal(run(q, multiple).automatic, undefined)
+  assert.match(run(q, multiple).guidance, /grouping field/)
+  assert.equal(run(q + ' using Hospital', multiple).automatic.plan.site, 'Hospital')
+  assert.equal(run(q + ' using dose').automatic, undefined)
+})
+
+test('heterogeneity is unavailable with one fit, and a reversal after omission is explained', () => {
+  const term = (value) => ({ label: 'dose', value, low: value - 0.1, high: value + 0.1, se: 0.05 })
+  const main = term(0.6)
+  const fit = {
+    terms: [main],
+    used: 20,
+    missing: 0,
+    investigation: {
+      coding: [],
+      omitted: [],
+      available: 20,
+      common: main,
+      pair: main,
+      scenarios: [],
+      missing: [0, 0],
+      sites: {
+        rows: [
+          { total: 6, used: 6, local: 'few', omitted: term(-0.2) },
+          { total: 14, used: 14, local: term(-0.2), omitted: 'few' },
+        ],
+        heterogeneity: null,
+      },
+    },
+  }
+  const section = investigationSections(fit)[0]
+  assert.match(section.lines.join(' '), /Heterogeneity cannot be estimated/)
+  assert.match(section.lines.join(' '), /changes direction when omitting Site 1/)
+})

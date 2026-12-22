@@ -1,3 +1,4 @@
+import { StoredSites } from './StoredSites'
 import { comparisons, investigationSections, effectScale, limitations } from './storedInvestigation'
 import { storedReport } from './storedReport'
 import { useRef } from 'react'
@@ -20,6 +21,7 @@ export function StoredEstimates({
   sources: NonNullable<Attachment['inspection']>[]
 }) {
   const ref = useRef<SVGSVGElement>(null)
+  const sites = fit.investigation?.sites
   const terms = comparisons(fit)
   const sections = investigationSections(fit)
   const subtitle = summary.split(' · ').slice(0, 2).join(' · ')
@@ -38,9 +40,19 @@ export function StoredEstimates({
     plot.setAttribute('color', '#20344c')
     plot.querySelectorAll('circle').forEach((dot) => dot.setAttribute('fill', '#077770'))
     if (report) {
+      const plots = Array.from(
+        ref.current.closest('figure')!.querySelectorAll<SVGSVGElement>('svg[data-sites]'),
+        (node) => {
+          const svg = node.cloneNode(true) as SVGSVGElement
+          svg.setAttribute('color', '#20344c')
+          svg.querySelectorAll('rect').forEach((el) => el.remove())
+          svg.querySelectorAll('g').forEach((el) => el.removeAttribute('style'))
+          return svg
+        },
+      )
       download(
         'analysis-report.html',
-        storedReport(title, summary, sources, fit, plot, plan),
+        storedReport(title, summary, sources, fit, plot, plan, plots),
         'text/html',
       )
       return
@@ -53,7 +65,13 @@ export function StoredEstimates({
       {sections.length > 0 && (
         <>
           <h4>{sections[0].title}</h4>
-          {sections[0].lines.map((line) => (
+          {sites && (
+            <>
+              <p>{sections[0].lines[0]}</p>
+              <StoredSites key={summary} sites={sites} fit={fit} printOnly={printOnly} />
+            </>
+          )}
+          {sections[0].lines.slice(sites ? 1 : 0).map((line) => (
             <p key={line}>{line}</p>
           ))}
         </>
@@ -160,8 +178,8 @@ export function StoredEstimates({
       {plan && (
         <p>
           <small>
-            Continue in chat to add or remove adjustments, test a subgroup or compare models using
-            these file versions.
+            Continue in chat to add or remove adjustments, test a subgroup, compare sites or compare
+            models using these file versions.
           </small>
         </p>
       )}

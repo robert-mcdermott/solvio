@@ -816,6 +816,11 @@ def statistical_draft(raw, escape, evidence=None):
                 )
             if plan.participant:
                 methods.append(f"Clustered by {plan.participant}.")
+            if plan.site:
+                methods.append(
+                    f"We refit the same model within and excluding each {plan.site} group. Heterogeneity uses only estimable independent site fits with inverse-variance weights"
+                    + (" on the log scale." if plan.family in ("logistic", "cox") else ".")
+                )
             for code in fit.investigation.coding:
                 methods.append(
                     f"{code.field} compares {code.comparison} with reference {code.reference}."

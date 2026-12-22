@@ -41,7 +41,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   const investigation = request.method === 'investigation'
   const suggest =
     investigation &&
-    ((!request.previous && request.predictors?.length === 1) ||
+    ((!request.previous && !request.compareSites && request.predictors?.length === 1) ||
       request.suggestGroup ||
       request.suggestAdjust)
   const broad = request.discover === 'explore'
@@ -71,6 +71,22 @@ export function suggestions(data: Discovery, request: StoragePlan) {
     const spans = (cols: Column[]) =>
       !right ||
       (cols.some((c) => left.columns.includes(c)) && cols.some((c) => right.columns.includes(c)))
+    let site: Column | undefined
+    if (request.compareSites || request.site) {
+      const choices = fields.filter((c) =>
+        request.site
+          ? normalize(c.name) === normalize(request.site)
+          : /^(?:(?:study|research|recruiting|enrollment) )?(?:site|institution|hospital|center|centre|clinic)(?: id| code| name)?$/i.test(
+              normalize(c.name),
+            ),
+      )
+      if (choices.length !== 1 || !distinct(choices[0]) || choices[0].name === link?.key) {
+        designIssue =
+          'Name one grouping field with “compare across sites using” followed by its column name. Keep the join key separate.'
+        return
+      }
+      site = choices[0]
+    }
     const durationName =
       /^(?:survival|follow up|followup|time to event|time)(?: time| days| months| years)?$/i
     function offer(cols: Column[]) {
@@ -90,6 +106,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       const simple =
         investigation &&
         !request.family &&
+        !site &&
         !request.subgroup &&
         !suggest &&
         request.simpleAssociation &&
@@ -135,7 +152,14 @@ export function suggestions(data: Discovery, request: StoragePlan) {
           'These records appear clustered. Repeated binary outcomes are unsupported. Check participant IDs and the unit of analysis.'
         return
       }
-      const inputs = auxiliary ? [...cols, auxiliary] : cols
+      const inputs = auxiliary ? [...cols, auxiliary] : [...cols]
+      if (site) {
+        if (inputs.includes(site)) {
+          designIssue = 'Keep the site column separate from the model variables and participant ID.'
+          return
+        }
+        inputs.push(site)
+      }
       if ((!request.previous && !spans(inputs)) || inputs.some((c) => !distinct(c))) return
       candidates++
       const method = simple
@@ -147,7 +171,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         !simple &&
         (rows < 12 ||
           rows > 100000 ||
-          x.length < (request.previous ? 1 : 2) ||
+          x.length < (request.previous || site ? 1 : 2) ||
           x.length > 5 ||
           ((request.subgroup || request.suggestGroup) && !binary(x[x.length - 1])))
       )
@@ -183,6 +207,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         otherSheet: right?.sheet ?? undefined,
       }
       if (investigation && !simple) {
+        if (site) plan.site = site.name
         if (request.previous) plan.previous = request.previous
         if (family) plan.family = family
         if (family === 'cox') plan.event = auxiliary!.name
@@ -209,6 +234,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         (suggest
           ? 'These are candidate fields based on their names and types. Confirm their timing and scientific relevance. '
           : '') +
+        (plan.site ? 'Compare sites and refit leaving each out using ' + plan.site + '. ' : '') +
         (plan.subgroup ? 'Interaction by ' + plan.subgroup + '. ' : '') +
         (family === 'logistic'
           ? 'Two outcome levels suggest logistic regression. Verify that 1, yes or true means the event. '
@@ -244,7 +270,8 @@ export function suggestions(data: Discovery, request: StoragePlan) {
           ' · ' +
           y.name +
           (method === 'groups' ? ' by ' : method === 'correlation' ? ' with ' : ' on ') +
-          predictors.join(', '),
+          predictors.join(', ') +
+          (site ? ' · Compare by ' + site.name : ''),
       })
     }
     if (broad) {
@@ -289,6 +316,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         (!request.event && /^event$/i.test(c.name))
       const extras = fields.filter(
         (c) =>
+          c !== site &&
           !reserved(c) &&
           distinct(c) &&
           !selected.includes(c) &&
@@ -296,7 +324,12 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       )
       const strata = request.suggestGroup
         ? fields.filter(
-            (c) => !reserved(c) && distinct(c) && binary(c) && !selected.slice(0, 2).includes(c),
+            (c) =>
+              c !== site &&
+              !reserved(c) &&
+              distinct(c) &&
+              binary(c) &&
+              !selected.slice(0, 2).includes(c),
           )
         : [request.subgroup ? selected.at(-1) : undefined]
       for (const group of strata) {

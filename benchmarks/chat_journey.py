@@ -7306,3 +7306,81 @@ def test_library_refine_investigation(isolated_inventory, chat, monkeypatch):
     assert response.value.ok
     assert response.value.json()["replay"]["sha256"] == report["replay"]["sha256"]
     assert len(posts) == 6 and len(searches) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("family", ["cox", "linear", "logistic", "repeated"])
+def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
+    """Use the composer, actual offline runner, saved chat and independent R fits."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("The site reference requires R")
+    subprocess.run(
+        ["Rscript", "--vanilla", "benchmarks/stored_sites.R", str(tmp_path), family], check=True
+    )
+    page, posts = chat
+    goal = (
+        "Does interferon gamma predict time to serious infection after adjusting for age"
+        if family == "cox"
+        else "Investigate whether score is associated with dose adjusting for age"
+    )
+    followup = family == "linear"
+    question = goal + " in @me/cohort.csv?" + ("" if followup else " Compare across institutions.")
+    library_question(page, "cohort.csv", (tmp_path / "cohort.csv").read_bytes(), question)
+    if followup:
+        page.get_by_role("button", name="Run from storage").click()
+        page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=35000)
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill("How consistent is this across sites?")
+        box.press("Enter")
+    figure = page.get_by_role("img", name="Site estimates with 95% confidence intervals")
+    figure.wait_for(timeout=35000)
+    assert len(posts) == 1 + int(followup)
+    if followup:
+        assert posts[-1]["replayOf"]
+    saved = posts[-1]["attachment"]
+    assert "hidden-" not in str(saved) and "Scripps" not in str(saved)
+    assert saved["storedPlan"]["site"] == ("center" if family == "cox" else "hospital")
+    fit = saved["storedFit"]
+    assert (
+        fit["investigation"]["diagnostics"]["family"] == family
+        if family != "linear"
+        else not fit["investigation"]["diagnostics"]
+    )
+    sites = fit["investigation"]["sites"]
+    with (tmp_path / "fits.csv").open() as stream:
+        expected = list(csv.DictReader(stream))
+    assert len(expected) == (13 if family == "cox" else 5)
+    for row, reference in zip(sites["rows"], expected, strict=True):
+        assert row["used"] == int(reference["used"])
+        for key in ("local", "omitted"):
+            t = row[key]
+            if not reference[key + "1"]:
+                assert t == ("few" if row["used"] < 12 else "few_events")
+                continue
+            for n, field in enumerate(("value", "low", "high", "se"), 1):
+                assert t[field] == pytest.approx(float(reference[key + str(n)]), rel=1e-6, abs=1e-9)
+    with (tmp_path / "heterogeneity.csv").open() as stream:
+        for field, value in next(csv.DictReader(stream)).items():
+            assert sites["heterogeneity"][field] == pytest.approx(float(value), rel=1e-6, abs=1e-10)
+    page.reload()
+    figure.wait_for()
+    panel = page.locator(".stored-sites")
+    if family == "cox":
+        panel.screenshot(path=tmp_path / "site-comparison.png")
+    page.get_by_role("button", name="Leave one site out").click()
+    page.get_by_role("img", name="Leave one site out with 95% confidence intervals").wait_for()
+    page.get_by_label("Inspect site").select_option("2")
+    assert "Site 3" in page.locator(".stored-sites [aria-live]").inner_text()
+    if family == "cox":
+        panel.screenshot(path=tmp_path / "omission-comparison.png")
+    assert "Omit Site 3" in download(page, "Download site SVG")
+    with page.expect_download() as report:
+        page.get_by_role("button", name="Download research report", exact=True).last.click()
+    html = report.value.path().read_text()
+    assert "Cochran" in html and "hidden-" not in html and html.count("<svg") == 3
+    assert "Omit Site 1" in html and "data-sites=" in html
+    if family == "cox":
+        assert "3 of 13" in html and "Too few events" in html

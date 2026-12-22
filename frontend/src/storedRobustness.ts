@@ -55,6 +55,20 @@ export function robustness(fit: Fit) {
         label: 'Group ' + t.label,
       })),
     )
+  if (d.sites) {
+    d.sites.rows.forEach(({ local, omitted }, i) => {
+      if (typeof local !== 'string') checks.push({ ...local, label: 'Site ' + (i + 1) })
+      if (typeof omitted !== 'string') checks.push({ ...omitted, label: 'Omit Site ' + (i + 1) })
+    })
+    if (d.sites.rows.some((r) => typeof r.local === 'string' || typeof r.omitted === 'string'))
+      warnings.push(
+        'Some sites could not be assessed individually or by omission. Review site coverage.',
+      )
+    if (d.sites.heterogeneity && d.sites.heterogeneity.p < 0.05)
+      warnings.push(
+        'Site estimates vary beyond what the common-effect test would typically predict.',
+      )
+  }
   checks.push(...omitted)
   if (d.comparison) checks.push({ ...d.comparison.estimate, label: 'Previous model' })
   if (d.available > fit.used && side(d.pair.value) * side(d.common.value) < 0)

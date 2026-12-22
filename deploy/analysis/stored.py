@@ -443,6 +443,8 @@ def analyze(plan, files):
     if plan.get("event") or plan.get("participant"):
         columns.append(plan.get("event") or plan["participant"])
     specs = [plan, plan["other"]] if plan.get("other") else [plan]
+    if plan.get("site"):
+        columns.append(plan["site"])
     with ExitStack() as stack:
         tables = [
             stack.enter_context(table(file, spec, columns))
@@ -486,7 +488,14 @@ def analyze(plan, files):
             columns = [
                 c
                 for c in columns
-                if c in (field, *plan["predictors"], plan.get("event"), plan.get("participant"))
+                if c
+                in (
+                    field,
+                    *plan["predictors"],
+                    plan.get("event"),
+                    plan.get("participant"),
+                    plan.get("site"),
+                )
             ]
         else:
             model = fit(method, columns, rows, counts)

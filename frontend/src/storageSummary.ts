@@ -20,6 +20,8 @@ export type StoragePlan = {
   method?: 'groups' | 'correlation' | 'regression' | 'investigation'
   family?: 'logistic' | 'cox' | 'repeated'
   event?: string
+  site?: string
+  compareSites?: boolean
   participant?: string
   subgroup?: string
   simpleAssociation?: boolean
@@ -166,6 +168,8 @@ export function verifyStorage(
     (plan.event ?? undefined) !== target.event ||
     (plan.participant ?? undefined) !== target.participant ||
     (report.result.fit?.investigation?.diagnostics?.family ?? undefined) !== target.family ||
+    (plan.site ?? undefined) !== target.site ||
+    !!report.result.fit?.investigation?.sites !== !!target.site ||
     (plan.subgroup ?? undefined) !== target.subgroup ||
     JSON.stringify(plan.categorical ?? []) !== JSON.stringify(target.categorical ?? []) ||
     Boolean(report.result.fit?.investigation) !== (target.method === 'investigation') ||
@@ -292,7 +296,9 @@ export function storageSnapshot(
       note,
       ...estimates,
       ...sections.flatMap((s) =>
-        s.title === 'Model comparison' || s.title === 'How robust is the finding?'
+        s.title === 'Model comparison' ||
+        s.title === 'How robust is the finding?' ||
+        s.title === 'Across institutions'
           ? s.lines
           : [s.lines[0]],
       ),

@@ -156,6 +156,24 @@ The exposure curvature check needs at least five distinct values, three ordered 
 
 The interval plot, estimates JSON and illustrated HTML report include the alternatives. The report describes what changed and which checks were unavailable. Retain the original input versions and runner image for reproduction.
 
+### Compare institutions in chat
+
+Use the current [personal Podman storage runner](#run-from-storage) with public, non-sensitive data. Include a site column in the table. Use consistent measurement units, outcome definitions, exposure coding and follow-up rules across institutions.
+
+- Ask “Does dose predict score after adjusting for age in @me/cohort.csv? Compare across hospitals.”
+- For a time-to-event table, ask “Does treatment predict time to relapse after adjusting for age in @me/followup.csv? Compare across sites.” Use one record per participant, a duration such as `follow_up_days` and a separate event field such as `relapse`.
+- After a saved association investigation, ask “How consistent is this across institutions?” Solvio checks the pinned file versions and retains the exposure, adjustment set and outcome definition. A subsequent adjustment refits the site comparisons too.
+
+A clear single-file request runs directly in chat. A two-file join still requires **Run from storage**. If multiple columns could identify sites, specify one with “Compare across sites using hospital_id”. Keep the grouping field separate from the outcome, predictors, participant ID and join key. Site labels stay in the runner. Site numbers follow first appearance before complete-case exclusions, in first-file order among matched rows for a join.
+
+**Read the figure.** Switch between **Site estimates** and **Leave one site out**. Select a row or use **Inspect site** to see complete counts, estimates and 95% intervals for the site and its complement. The dashed line marks the null. The dotted line marks the overall estimate. Odds and hazard ratios use log axes. Download the current view as SVG, both views in the HTML research report or the structured fits in JSON. Standard errors for ratios are on the log scale.
+
+**How to interpret the result.** Solvio fits the same linear, logistic, Cox or participant-clustered linear model to complete records overall, within each site and after omitting each site. The overall fit pools observations without a site adjustment. The primary exposure is compared, with categorical coding fixed before splitting. The largest shift uses the absolute coefficient change, on the log scale for ratios. Omission fits share data and are excluded from heterogeneity calculations.
+
+Cochran’s Q weights each eligible site by its inverse variance around the weighted mean. With `k` eligible sites, the reference distribution is chi-square with `k − 1` degrees of freedom. I² is zero for Q at or below the degrees of freedom and otherwise equals `100 × (Q − k + 1) / Q`. Sparse sites can be systematically different from those retained. With few estimates, a low I² or large p-value gives little assurance of agreement. See the [Cochrane Handbook on heterogeneity](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-10#section-10-10-2).
+
+**Limits.** Use 2–20 sites with complete observations at two or more, up to 100,000 rows, and a nonmissing site code on every matched row. Repeated measurements require globally unique participant IDs that stay in one site. Other designs assume independent records. Fits with fewer than 12 complete rows, too few events or participants, insufficient variation or instability are withheld and explained. Q and I² require two estimable sites. Intervals are exploratory and unadjusted for multiple comparisons. These checks measure the sensitivity of an association to site composition. Assessing prediction at an unseen hospital requires separate validation data.
+
 ### Refine an investigation in chat
 
 Start with a library file and the personal Podman runner. For example, ask “Investigate whether score is associated with dose adjusting for age in @me/visits.csv.” Choose **Run from storage**. Once the investigation appears, type a follow-up using the column names in your data. The composer shows the proposed change and file versions. Sending the message runs the change directly.

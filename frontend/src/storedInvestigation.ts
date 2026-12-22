@@ -8,7 +8,21 @@ const scenarios = {
   high_outcome: 'Missing outcomes one residual SD above predictions',
   influence: 'Without the record with the largest Cook’s distance',
 }
+export type SiteFit = (Term & { se: number }) | keyof typeof siteReasons
+export const siteReasons = {
+  few: 'Fewer than 12 complete rows',
+  few_events: 'Too few events or non-events',
+  few_clusters: 'Too few independent or repeated participants',
+  variation: 'Insufficient variation or dependent predictors',
+  unstable: 'Unstable fit',
+  empty: 'No complete rows to omit',
+}
+export type SiteChecks = {
+  rows: { total: number; used: number; local: SiteFit; omitted: SiteFit }[]
+  heterogeneity: { q: number; df: number; p: number; i2: number } | null
+}
 export type Investigation = {
+  sites?: SiteChecks | null
   refinement?: Refinement | null
   comparison?: {
     previous: PreviousModel
@@ -248,6 +262,106 @@ export function comparisons(fit: Fit) {
   ]
 }
 
+function siteSection(sites: SiteChecks, main: Term, ratio: boolean) {
+  const { rows, heterogeneity: h } = sites
+  const local = rows.flatMap(({ local }) => (typeof local === 'string' ? [] : [local]))
+  const omissions = rows.flatMap(({ omitted }, i) =>
+    typeof omitted === 'string' ? [] : [{ ...omitted, site: i + 1 }],
+  )
+  const ref = ratio ? 1 : 0
+  const lines = [
+    local.length +
+      ' of ' +
+      rows.length +
+      ' sites support individual estimates. ' +
+      (h
+        ? 'Cochran’s Q = ' +
+          fmt(h.q) +
+          ' (' +
+          h.df +
+          ' df, ' +
+          (h.p < 0.0001 ? 'p < 0.0001' : 'p = ' + fmt(h.p)) +
+          '), I² = ' +
+          h.i2.toFixed(1) +
+          '%. ' +
+          (h.p < 0.05
+            ? 'Between-site variation warrants investigation.'
+            : 'The test does not establish agreement across sites.')
+        : 'Heterogeneity cannot be estimated with fewer than two eligible sites.'),
+  ]
+  if (h && local.length < rows.length)
+    lines.push(
+      'Heterogeneity describes only the ' +
+        local.length +
+        ' estimable sites. The other ' +
+        (rows.length - local.length) +
+        ' may differ.',
+    )
+  if (local.some((t) => t.value < ref) && local.some((t) => t.value > ref))
+    lines.push(
+      'Site estimates point in opposite directions. Check precision, measurement differences and case mix before interpreting the overall estimate.',
+    )
+  if (omissions.length) {
+    const shift = (t: Term) =>
+      Math.abs(ratio ? Math.log(t.value / main.value) : t.value - main.value)
+    const biggest = omissions.reduce((a, b) => (shift(a) >= shift(b) ? a : b))
+    const values = omissions.map((t) => t.value)
+    const support = (t: Term) => (t.low > ref ? 1 : t.high < ref ? -1 : 0)
+    const reversed = omissions.filter((t) => (t.value - ref) * (main.value - ref) < 0)
+    const changes = omissions.filter((t) => support(t) !== support(main))
+    lines.push(
+      'Leaving out one site at a time gave ' +
+        omissions.length +
+        ' of ' +
+        rows.length +
+        ' estimates, ranging from ' +
+        fmt(Math.min(...values)) +
+        ' to ' +
+        fmt(Math.max(...values)) +
+        '. The largest shift was after omitting Site ' +
+        biggest.site +
+        ' · ' +
+        ci(biggest) +
+        ' compared with ' +
+        fmt(main.value) +
+        ' overall.',
+    )
+    if (reversed.length)
+      lines.push(
+        'The point estimate changes direction when omitting ' +
+          reversed.map((t) => 'Site ' + t.site).join(', ') +
+          ' individually.',
+      )
+    if (changes.length)
+      lines.push(
+        'The interval’s position relative to ' +
+          ref +
+          ' changes in ' +
+          changes.length +
+          ' omission fits.',
+      )
+    else
+      lines.push(
+        'All available omission intervals have the same relationship to ' +
+          ref +
+          ' as the overall interval.',
+      )
+  } else lines.push('No leave-one-site-out fit was estimable.')
+  lines.push(
+    'Each fit uses the same variables and coding. Sites follow the order of first appearance in the input or matched rows. The overall model pools rows without adjusting for site.',
+  )
+  if (h)
+    lines.push(
+      'Q uses inverse-variance weights for independent site estimates' +
+        (ratio ? ' on the log scale' : '') +
+        '. I² can be imprecise with few sites. Omission fits overlap and are excluded from Q.',
+    )
+  lines.push(
+    'Check for shared participants and consistent definitions across sites. These checks assess sensitivity within this dataset. Predictive performance at a new institution remains unknown.',
+  )
+  return { title: 'Across institutions', lines }
+}
+
 export function investigationSections(fit: Fit) {
   const d = fit.investigation
   if (!d) return []
@@ -294,6 +408,7 @@ export function investigationSections(fit: Fit) {
   const comparison = modelComparison(fit)
   const review = robustness(fit)
   const findings = [
+    ...(d.sites ? [siteSection(d.sites, main, ratio)] : []),
     ...(review ? [review.conclusion] : []),
     ...(comparison ? [comparison] : []),
     {

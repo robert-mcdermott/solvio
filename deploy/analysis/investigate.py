@@ -229,6 +229,79 @@ def refinement(data, columns, plan, full, fit, extra):
     )
 
 
+def split_sites(records, codes):
+    """Strip the final grouping field before building any design matrix."""
+    lookup = {}
+    for row in records:
+        try:
+            key = identifier(row[-1])
+        except Unsupported:
+            raise Unsupported("site_id") from None
+        codes.append(lookup.setdefault(key, len(lookup)))
+        require(len(lookup) <= 20, "site_count")
+        yield row[:-1]
+    require(len(lookup) >= 2, "site_count")
+
+
+def site_checks(data, codes, valid, family, fit, exposure):
+    """Keep coding and the complete-case mask fixed across all refits."""
+    from scipy.stats import chi2
+
+    def refit(rows):
+        if len(rows) < 12:
+            return "few"
+        if family not in ("logistic", "cox") and len(np.unique(rows[:, 0])) < 3:
+            return "variation"
+        try:
+            model = fit(rows)
+            term = model.term(exposure)
+            se = (
+                math.sqrt(model.cov[0, 0])
+                if family
+                else model.sigma * np.linalg.norm(model.inverse[0])
+            )
+            require(1e-90 < se < 1e90 and term["low"] < term["value"] < term["high"], "unstable")
+            return dict(**term, se=float(se))
+        except Unsupported as exc:
+            return (
+                str(exc) if str(exc) in ("few_events", "few_clusters", "variation") else "unstable"
+            )
+        except (ArithmeticError, np.linalg.LinAlgError, ValueError):
+            return "unstable"
+
+    groups = np.asarray(codes)
+    included = groups[valid]
+    require(len(np.unique(included)) >= 2, "site_count")
+    sites = []
+    estimates = []
+    for i, total in enumerate(np.bincount(groups)):
+        mask = included == i
+        local = refit(data[mask])
+        if isinstance(local, dict):
+            effect = local["value"]
+            if family in ("logistic", "cox"):
+                effect = math.log(effect)
+            estimates.append((effect, local["se"]))
+        sites.append(
+            dict(
+                total=int(total),
+                used=int(mask.sum()),
+                local=local,
+                omitted=refit(data[~mask]) if mask.any() else "empty",
+            )
+        )
+    heterogeneity = None
+    if len(estimates) >= 2:
+        effects, se = np.asarray(estimates).T
+        weights = 1 / se**2
+        q = float(weights @ ((effects - np.average(effects, weights=weights)) ** 2))
+        df = len(estimates) - 1
+        heterogeneity = dict(
+            q=q, df=df, p=float(chi2.sf(q, df)), i2=100 * (1 - df / q) if q > df else 0.0
+        )
+    return dict(rows=sites, heterogeneity=heterogeneity)
+
+
 def investigate(plan, columns, records, counts):
     if __package__:
         from .outcomes import Cox, Logistic, Repeated
@@ -241,7 +314,15 @@ def investigate(plan, columns, records, counts):
     previous = plan.get("previous")
     if previous:
         categorical.extend(c for c in previous["categorical"] if c not in categorical)
+    sites = array("B")
+    if plan.get("site"):
+        columns = columns[:-1]
+        records = split_sites(records, sites)
     values, coding = matrix(records, columns, categorical, family)
+    if sites and family == "repeated":
+        membership = {}
+        for subject, site in zip(values[:, -1], sites, strict=True):
+            require(membership.setdefault(subject, site) == site, "site_participant")
     comparison = None
     if previous:
         values, comparison = compare_models(values, columns, plan, fit, extra)
@@ -277,6 +358,8 @@ def investigate(plan, columns, records, counts):
         interaction=None,
         withheld=None,
     )
+    if sites:
+        checks["sites"] = site_checks(complete, sites, ~na.any(axis=1), family, fit, x)
     for i, name in enumerate(columns[2:], 2):
         reduced = fit(np.delete(complete, i, axis=1))
         checks["omitted"].append(reduced.term(name))

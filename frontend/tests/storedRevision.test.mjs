@@ -236,3 +236,22 @@ test('only explicit report requests open an integrated report on completion', ()
   assert.ok(!requestedStoredReport('Do published studies report this?'))
   assert.ok(!requestedStoredReport('Do not write a report.'))
 })
+
+test('site sensitivity follows the saved model and keeps the grouping field for later revisions', () => {
+  for (const q of [
+    'Do leave-one-site-out checks',
+    'How consistent is this across institutions?',
+    'Does this hold up across hospitals?',
+    'Compare across sites using hospital_id',
+  ]) {
+    const action = editModel(source, q)
+    assert.equal(action?.kind, 'edit', q)
+    assert.ok(action.request.compareSites)
+    assert.deepEqual(action.request.predictors, source.storedPlan.predictors)
+    assert.equal(action.request.event, 'relapse')
+  }
+  const previous = { ...source, storedPlan: { ...source.storedPlan, site: 'hospital_id' } }
+  assert.equal(editModel(previous, 'Compare across sites').kind, 'show')
+  assert.equal(editModel(previous, 'Adjust for weight too').request.site, 'hospital_id')
+  assert.equal(editModel(previous, 'Compare across sites using ward').kind, 'error')
+})

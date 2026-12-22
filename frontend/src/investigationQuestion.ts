@@ -5,8 +5,56 @@ import type { StoragePlan } from './storageSummary'
 export const exposureFirstOdds =
   /\bdoes (.+?) (?:increase|decrease|lower|raise|reduce|change|affect|predict) (?:the )?odds of (.+)$/i
 
+// A site is a grouping field, never an automatic numeric adjustment.
+const siteNoun = '(?:site|institution|hospital|cent(?:er|re)|clinic)'
+const sitePhrase = [
+  '(?:across|between|by|at each) (?:the )?' + siteNoun + 's?',
+  siteNoun + '[- ]specific (?:effects?|estimates?)',
+  'leave[- ]one[- ]' + siteNoun + '[- ]out(?: sensitivity)?(?: checks?| analysis)?',
+  'cross[- ]institution(?:al)? validation',
+].join('|')
+const siteIntent = new RegExp('\\b(?:' + sitePhrase + ')\\b', 'i')
+const siteSuffix = new RegExp(
+  '(?:^|[,?.;]? )(?:(?:and|then) )?' +
+    '(?:(?:do|check|show|test|compare|validate|investigate|assess|run|include|plot|look for) )?' +
+    '(?:(?:the )?(?:this|it|these results|results|effects|estimates|consistency|heterogeneity|this association|association|consistently) )?' +
+    '(?:' +
+    sitePhrase +
+    '|heterogeneity)$',
+  'i',
+)
+
+export function siteRequest(input: string) {
+  if (!siteIntent.test(input)) return
+  const explicit = input.match(/\busing (?:the )?(?:site column |column )?([\w.-]+)$/i)
+  const base = explicit ? input.slice(0, explicit.index).trim() : input
+  let q = base
+    .replace(
+      /,? across (?:sites|institutions|hospitals|centers|centres|clinics)(?=,? (?:after )?(?:adjust(?:ing|ed)?|controlling|accounting) for\b)/i,
+      '',
+    )
+    .replace(/^across (?:sites|institutions|hospitals|centers|centres|clinics),? /i, '')
+    .replace(
+      /^(?:is|are) (?:this|that|the) (?:effect|result|association|findings?) (?:consistent|similar) /i,
+      '',
+    )
+    .replace(
+      /^(?:how consistent (?:is|are) (?:this|it|these|the (?:results?|findings?|association))|does (?:it|this|the effect) (?:hold(?: up)?|vary)) /i,
+      '',
+    )
+    .replace(
+      /^(?:how )?does (?:the )?association between (.+?) (?:vary|differ) across /i,
+      'association between $1 across ',
+    )
+  // Allow a request for several checks without dropping arbitrary trailing filters.
+  for (let n = 0; n < 3; n++) q = q.replace(siteSuffix, '').trim()
+  if (q === base || /\b(?:do not|don[’']t|never|avoid|skip|without)\b/i.test(base)) return
+  return { question: q, site: explicit?.[1] }
+}
+
 export function wantsInvestigation(goal: string) {
   return (
+    siteIntent.test(goal) ||
     exposureFirstOdds.test(goal) ||
     /\b(?:predict|affect|associated with) time to\b/i.test(goal) ||
     (/\b(?:adjust(?:ed|ing)? for|controlling for|accounting for)\b/i.test(goal) &&
@@ -27,8 +75,9 @@ export function investigationQuestion(
   sheet?: string,
 ): StoragePlan | undefined {
   if (!wantsInvestigation(input) || format === 'hdf5') return
-  let q = input
-    .replace(/,? (?:in|using|from|across|with|for) DATA\b/i, '')
+  const clean = input.replace(/,? (?:in|using|from|across|with|for) DATA\b/i, '')
+  const sites = siteRequest(clean)
+  let q = (sites?.question ?? clean)
     .replace(
       /[,?.;]? (?:and )?(?:check|include|show|run|with) (?:the )?(?:model )?diagnostics$/i,
       '',
@@ -144,7 +193,9 @@ export function investigationQuestion(
     family,
     event: endpoint,
     participant: participant?.[1],
+    ...(sites ? { compareSites: true, site: sites.site } : {}),
     simpleAssociation:
+      !sites &&
       !/\b(?:investigate|diagnostic|confound|missing|sensitivity|alternative|subgroup|interaction|predict|change|odds)\w*\b/i.test(
         input,
       ),

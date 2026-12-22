@@ -1,3 +1,4 @@
+import { siteRequest } from './investigationQuestion.ts'
 import { conceptError } from './followup.ts'
 import type { Attachment, Turn } from './api'
 import type { Partner, Source, StoragePlan, StorageReport } from './storageSummary'
@@ -139,6 +140,13 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     /[,.;]? (?:and |then |and then )?(?:compare (?:it |that |this )?(?:with |to |against )?(?:the )?(?:previous model|prior model|models)|(?:update|regenerate|refresh) (?:the |my )?(?:report|figure|plot|chart)(?: and (?:the )?(?:report|figure|plot|chart))?)$/i,
     '',
   )
+  const sites = siteRequest(edit)
+  const compareSites = sites?.question === ''
+  if (compareSites && old?.site) {
+    if (sites.site && !same(sites.site, old.site))
+      return invalid('Start a new investigation to change the site column.')
+    return { kind: 'show', label: 'Show the saved site comparison' }
+  }
   const contrast = edit.match(compareAdjustment)
   if (contrast) {
     const term = contrast[1].trim()
@@ -147,12 +155,12 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     const included = old?.predictors?.slice(1).some((n) => same(term, n))
     edit = (included ? 'drop ' : 'add ') + term
   }
-  const add = edit.match(change)
+  const add = compareSites ? null : edit.match(change)
   const drop = edit.match(remove)
   const swap = edit.match(replace)
   const group = edit.match(subgroup)
   const unadjusted = /^(?:refit|run|show) (?:an? |the )?unadjusted model$/i.test(edit)
-  if (!(add || drop || swap || group || unadjusted)) return
+  if (!(add || drop || swap || group || unadjusted || compareSites)) return
   if (!old?.field || !old.predictors?.length || !old.categorical)
     return invalid(
       'This result predates saved investigation settings. Ask the original question again with the @ file reference.',
@@ -190,7 +198,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
   const all = [
     old.field,
     ...predictors,
-    ...[old.key, old.event, old.participant].filter((n): n is string => !!n),
+    ...[old.key, old.event, old.participant, old.site].filter((n): n is string => !!n),
   ]
   if (
     predictors.length > 5 ||
@@ -201,6 +209,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
       'Use up to four distinct adjustment columns. Keep the outcome, exposure and identifiers separate.',
     )
   if (
+    !compareSites &&
     interaction === (old.subgroup ?? undefined) &&
     adjust.length === initial.length &&
     adjust.every((n) => initial.some((a) => same(a, n)))
@@ -219,6 +228,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     event: old.event ?? undefined,
     participant: old.participant ?? undefined,
     subgroup: interaction,
+    ...(compareSites || old.site ? { compareSites: true, site: old.site ?? sites?.site } : {}),
     previous: {
       predictors: old.predictors,
       categorical: old.categorical,
@@ -235,6 +245,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
       exposure +
       ' · ' +
       (adjust.length ? 'Adjust for ' + adjust.join(', ') : 'Unadjusted') +
+      (compareSites ? ' · Compare across sites' : '') +
       (interaction ? ' · Interaction by ' + interaction : '') +
       ' · ' +
       source.inspection!.name +

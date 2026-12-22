@@ -252,3 +252,74 @@ def test_refit_keeps_join_even_after_last_partner_term_dropped_and_withholds_spa
     check = fit["investigation"]["comparison"]
     assert (fit["left_only"], fit["used"], check["used"], check["shared"]) == (1, 25, 23, 9)
     assert check["before"] is check["after"] is None
+
+
+def compare_sites(sites, *, repeated=False, constant_first=False):
+    lines = ["score,dose,hospital,participant_id"]
+    for i, site in enumerate(sites):
+        dose = 1 if constant_first and i < 20 else i % 7
+        outcome = 2 * dose + i % 5 if site != "hidden-empty" else ""
+        lines.append(f"{outcome},{dose},{site},{i // 2}")
+    raw = "\n".join(lines).encode()
+    plan = Plan(
+        format="csv",
+        field="score",
+        sha256="a" * 64,
+        size=len(raw),
+        method="investigation",
+        predictors=["dose"],
+        site="hospital",
+        family="repeated" if repeated else None,
+        participant="participant_id" if repeated else None,
+    )
+    out = analyze(plan.model_dump(), [io.BytesIO(raw)])
+    Result.model_validate(out).verify(plan)
+    assert "hidden-" not in str(out)
+    return plan, out, out["fit"]["investigation"]["sites"]
+
+
+def test_sparse_sites_and_empty_rows_are_accounted_for():
+    _, _, checks = compare_sites(
+        ["hidden-A"] * 20 + ["hidden-B"] * 16 + ["hidden-C"] * 4 + ["hidden-empty"] * 2,
+        constant_first=True,
+    )
+    assert not checks["heterogeneity"]
+    rows = checks["rows"]
+    assert rows[0]["local"] == "variation"
+    assert rows[2]["local"] == "few"
+    assert rows[3] == dict(local="few", omitted="empty", used=0, total=2)
+    assert all(isinstance(r["omitted"], dict) for r in rows[:3])
+
+
+def test_sites_verify_coverage_and_heterogeneity():
+    plan, out, checks = compare_sites(["hidden-A"] * 27 + ["hidden-B"] * 24 + ["hidden-C"] * 29)
+    h = checks["heterogeneity"]
+    assert h["df"] == 2
+    for obj, field, bad in [
+        (h, "q", 100),
+        (h, "i2", 99),
+        (h, "df", 1),
+        (h, "p", 0.43),
+        (checks, "rows", checks["rows"][1:]),
+        (checks["rows"][0]["local"], "se", 0.1),
+        (checks["rows"][1], "total", 28),
+        (checks["rows"][0], "omitted", "few"),
+    ]:
+        old, obj[field] = obj[field], bad
+        with pytest.raises(ValueError):
+            Result.model_validate(out).verify(plan)
+        obj[field] = old
+    for field in ("score", "dose"):
+        with pytest.raises(ValueError):
+            Plan.model_validate({**plan.model_dump(), "site": field})
+
+
+def test_site_membership_is_mandatory_and_clusters_cannot_straddle_sites():
+    for values, reason in [
+        ([""] + ["A"] * 36, "site_id"),
+        (["A"] * 30, "site_count"),
+        (list(range(21)) * 2, "site_count"),
+        (["A"] * 23 + ["B"] * 23, "site_participant"),
+    ]:
+        with pytest.raises(Unsupported, match=reason):
+            compare_sites(values, repeated=True)

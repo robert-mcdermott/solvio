@@ -94,3 +94,38 @@
   justify-self: start;
   text-align: left;
 }
+
+.stored-sites [role="group"] {
+  margin-bottom: .7rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.stored-sites [role="group"] button[aria-pressed] {
+  margin: 0;
+  min-height: 2.4rem;
+  padding: .5rem .85rem;
+  transition: none;
+}
+.stored-sites select {
+  margin: 0 .6rem 0 .2rem;
+  padding: .25rem .5rem;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+}
+.stored-sites [aria-live] {
+  padding: .7rem .9rem;
+  background: var(--soft);
+  border-radius: .55rem;
+  line-height: 1.6;
+  margin: .75rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.stored-sites .site-plot {
+  overflow-x: auto;
+}
+.stored-sites svg {
+  min-width: 34rem;
+}

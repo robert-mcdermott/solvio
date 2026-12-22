@@ -18,6 +18,9 @@ Method = Literal["groups", "correlation", "regression", "investigation"]
 Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 
 ERRORS = {
+    "site_id": "Use a nonempty site code for every matched row. Check missing codes and whitespace.",
+    "site_count": "Use 2 to 20 sites with complete observations in at least two sites.",
+    "site_participant": "A participant ID occurs at multiple sites. Check site assignments and use globally unique participant IDs.",
     "event_code": "Use 1 for an event and 0 otherwise. Yes/no and true/false are also supported. Check the event definition.",
     "time": "Use positive follow-up durations and a separate event indicator.",
     "few_events": "Too few events or non-events to fit this model reliably. Check event coding and the adjustment set.",
@@ -68,6 +71,7 @@ class PriorModel(Contract):
 
 
 class Plan(Input):
+    site: Name | None = None
     previous: PriorModel | None = None
     discover: bool = False
     field: Name | None
@@ -102,7 +106,7 @@ class Plan(Input):
                 or self.predictors[:1] != prior.predictors[:1]
                 or len(set(prior.predictors)) != len(prior.predictors)
                 or set(prior.predictors).intersection(
-                    {self.field, self.event, self.participant, self.key}
+                    {self.field, self.event, self.participant, self.key, self.site}
                 )
                 or len(set(prior.categorical)) != len(prior.categorical)
                 or not set(prior.categorical).issubset(prior.predictors)
@@ -116,7 +120,7 @@ class Plan(Input):
                 raise ValueError
         if self.method == "investigation":
             if (
-                len(self.predictors) < (1 if self.previous else 2)
+                len(self.predictors) < (1 if self.previous or self.site else 2)
                 or self.format == "hdf5"
                 or not set(self.categorical).issubset(self.predictors)
                 or len(self.categorical) != len(set(self.categorical))
@@ -124,7 +128,7 @@ class Plan(Input):
                 and (self.subgroup != self.predictors[-1] or self.subgroup not in self.categorical)
             ):
                 raise ValueError
-        elif self.categorical or self.subgroup:
+        elif self.categorical or self.subgroup or self.site:
             raise ValueError
         if self.discover:
             if (
@@ -151,6 +155,8 @@ class Plan(Input):
             names = [self.field, *self.predictors]
             if self.event or self.participant:
                 names.append(self.event or self.participant)
+            if self.site:
+                names.append(self.site)
             if self.key in names or len(set(names)) != len(names):
                 raise ValueError
         elif self.predictors or self.other:
@@ -347,7 +353,114 @@ class Refinement(Contract):
                 raise ValueError
 
 
+class SiteTerm(Term):
+    se: float = Field(gt=1e-90, lt=1e90)
+
+
+SiteFit = SiteTerm | Literal["few", "few_events", "few_clusters", "unstable", "variation", "empty"]
+
+
+class SiteRow(Contract):
+    total: int = Field(ge=1, le=100000)
+    used: Count
+    local: SiteFit
+    omitted: SiteFit
+
+
+def chi_square_tail(q, df):
+    """Upper tail for 1–19 integer df via the incomplete gamma recurrence."""
+    x = q / 2
+    if x == 0:
+        return 1.0
+    shape = 0.5 if df % 2 else 1.0
+    tail = math.erfc(math.sqrt(x)) if df % 2 else math.exp(-x)
+    while shape < df / 2:
+        tail += math.exp(shape * math.log(x) - x - math.lgamma(shape + 1))
+        shape += 1
+    return tail
+
+
+class Heterogeneity(Contract):
+    q: float = Field(ge=0, allow_inf_nan=False)
+    df: int = Field(ge=1, le=19)
+    p: float = Field(ge=0, le=1)
+    i2: float = Field(ge=0, le=100)
+
+
+class SiteChecks(Contract):
+    rows: list[SiteRow] = Field(min_length=2, max_length=20)
+    heterogeneity: Heterogeneity | None
+
+    def verify(self, plan, used, missing):
+        if (
+            sum(r.used for r in self.rows) != used
+            or sum(r.total for r in self.rows) != used + missing
+            or sum(r.used > 0 for r in self.rows) < 2
+        ):
+            raise ValueError
+        ratio = plan.family in ("logistic", "cox")
+        effects = []
+        for r in self.rows:
+            if r.used > r.total or (r.omitted == "empty") != (r.used == 0) or r.local == "empty":
+                raise ValueError
+            for term, count in ((r.local, r.used), (r.omitted, used - r.used)):
+                if term == "empty":
+                    continue
+                if (count < 12) != (term == "few"):
+                    raise ValueError
+                if isinstance(term, SiteTerm):
+                    if (
+                        term.label != plan.predictors[0]
+                        or not term.low < term.value < term.high
+                        or ratio
+                        and term.low <= 0
+                    ):
+                        raise ValueError
+                    center = math.log(term.value) if ratio else term.value
+                    bounds = (
+                        (math.log(term.low), math.log(term.high))
+                        if ratio
+                        else (term.low, term.high)
+                    )
+                    if not math.isclose(sum(bounds) / 2, center, abs_tol=1e-10 * term.se):
+                        raise ValueError
+                    if not ratio and not 1.95 < (term.high - term.low) / (2 * term.se) < 2.5:
+                        raise ValueError
+                    if ratio and not math.isclose(
+                        math.log(term.high) - math.log(term.low),
+                        3.919927969080108 * term.se,
+                        abs_tol=1e-12,
+                    ):
+                        raise ValueError
+                elif (
+                    term == "few_clusters"
+                    and not plan.participant
+                    or term == "few_events"
+                    and not ratio
+                ):
+                    raise ValueError
+            if isinstance(r.local, SiteTerm):
+                effects.append(
+                    (math.log(r.local.value) if ratio else r.local.value, 1 / r.local.se**2)
+                )
+        h = self.heterogeneity
+        if bool(h) != (len(effects) >= 2):
+            raise ValueError
+        if h:
+            mean = math.fsum(y * w for y, w in effects) / math.fsum(w for _, w in effects)
+            q = math.fsum(w * (y - mean) ** 2 for y, w in effects)
+            df = len(effects) - 1
+            if (
+                h.df != df
+                or not math.isclose(h.q, q, abs_tol=1e-9)
+                or not math.isclose(h.p, chi_square_tail(h.q, df), abs_tol=1e-12)
+                or not math.isclose(h.i2, 100 * (1 - df / q) if q > df else 0, abs_tol=1e-8)
+            ):
+                raise ValueError
+
+
 class Investigation(Contract):
+    sites: SiteChecks | None = None
     refinement: Refinement | None = None
     comparison: ModelComparison | None = None
     diagnostics: BinaryDiagnostics | SurvivalDiagnostics | RepeatedDiagnostics | None = None
@@ -362,6 +475,10 @@ class Investigation(Contract):
     withheld: Literal["sparse", "variation", "unstable"] | None
 
     def verify(self, plan, used, missing):
+        if bool(self.sites) != bool(plan.site):
+            raise ValueError
+        if self.sites:
+            self.sites.verify(plan, used, missing)
         if bool(self.comparison) != bool(plan.previous):
             raise ValueError
         if self.comparison:
@@ -615,6 +732,8 @@ class Result(Contract):
             names = [plan.field, *plan.predictors]
             if plan.event or plan.participant:
                 names.append(plan.event or plan.participant)
+            if plan.site:
+                names.append(plan.site)
             if (
                 not self.fit
                 or self.stats

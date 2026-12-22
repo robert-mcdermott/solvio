@@ -1,4 +1,4 @@
-import { wantsInvestigation } from './investigationQuestion'
+import { siteRequest, wantsInvestigation } from './investigationQuestion'
 import { modelPlan } from './storedQuestions'
 import { generatedGoal } from './generatedAnalysis'
 import { summaryField } from './fileScan'
@@ -79,7 +79,8 @@ export function resolveFiles(
     (storageRequired ||
       inputs.length > 1 ||
       !tableFile(inputs[0]) ||
-      (storageRunner && wantsInvestigation(goal)))
+      (storageRunner && wantsInvestigation(goal)) ||
+      !!siteRequest(goal.replace(/[.!?]+$/, '')))
   ) {
     const model = modelPlan(
       inputs.map((f) => f.name),

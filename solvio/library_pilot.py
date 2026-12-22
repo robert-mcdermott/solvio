@@ -27,6 +27,7 @@ class Selection(Contract):
     family: Family | None = None
     event: Name | None = None
     participant: Name | None = None
+    site: Name | None = None
     subgroup: Name | None = None
     categorical: list[Name] | None = None
     predictors: list[Name] | None = None
@@ -97,6 +98,7 @@ async def summary(request, pk):
             event=selection.event,
             participant=selection.participant,
             subgroup=selection.subgroup,
+            site=selection.site,
             categorical=selection.categorical or [],
             predictors=selection.predictors or [],
             key=selection.key,

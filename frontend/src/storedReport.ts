@@ -9,6 +9,7 @@ export function storedReport(
   fit: Fit,
   chart: SVGSVGElement,
   plan?: StorageReport['result']['plan'],
+  sites: SVGSVGElement[] = [],
 ) {
   const doc = document.implementation.createHTMLDocument(title)
   doc.documentElement.lang = 'en'
@@ -46,6 +47,17 @@ export function storedReport(
   const sections = investigationSections(fit)
   for (const section of sections) {
     add('h2', section.title)
+    if (section.title === 'Across institutions') {
+      for (const plot of sites) doc.body.append(doc.importNode(plot, true))
+      add(
+        'p',
+        fit
+          .investigation!.sites!.rows.map(
+            (r, i) => 'Site ' + (i + 1) + ' · ' + r.used + '/' + r.total + ' rows complete',
+          )
+          .join(' | '),
+      )
+    }
     for (const line of section.lines) add('p', line)
   }
   add('h2', sections.length ? 'Limitations' : 'Interpretation and limitations')

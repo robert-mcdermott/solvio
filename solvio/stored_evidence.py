@@ -158,9 +158,13 @@ def screening_question(terms, question, family=None):
 
 
 def fingerprint(plan, fit):
-    return hashlib.sha256(
-        json.dumps([plan.model_dump(), fit.model_dump()], sort_keys=True).encode()
-    ).hexdigest()
+    # Preserve the exact digest of investigations saved before site comparisons.
+    settings, results = plan.model_dump(), fit.model_dump()
+    if not plan.site:
+        settings.pop("site", None)
+        if results.get("investigation"):
+            results["investigation"].pop("sites", None)
+    return hashlib.sha256(json.dumps([settings, results], sort_keys=True).encode()).hexdigest()
 
 
 def direction(term, null):
@@ -188,6 +192,32 @@ def describe(plan, fit):
         notes.append("A subgroup comparison was withheld.")
     if d.interaction and direction(d.interaction.difference, null):
         notes.append("Possible subgroup differences.")
+    if d.sites:
+        rows = d.sites.rows
+        local = [r.local.value for r in rows if not isinstance(r.local, str)]
+        notes.append(f"{len(local)}/{len(rows)} sites had estimable local associations.")
+        if local and min(local) < null < max(local):
+            notes.append("Local estimates pointed in opposite directions.")
+        if len(local) != len(rows):
+            notes.append("Omitted local estimates limit comparisons.")
+        h = d.sites.heterogeneity
+        if h:
+            notes.append(f"Cochran Q {h.q:.4g} on {h.df} df, p={h.p:.4g}, I² {h.i2:.1f}%.")
+        else:
+            notes.append("Too few sites for heterogeneity.")
+        omissions = [r.omitted for r in rows if not isinstance(r.omitted, str)]
+        if omissions:
+            values = [v.value for v in omissions]
+            notes.append(
+                f"{len(values)}/{len(rows)} site omissions gave estimates from {min(values):.5g} to {max(values):.5g}."
+            )
+            if any((v - null) * (t.value - null) < 0 for v in values):
+                notes.append("Direction reversed after site omission.")
+            if any(direction(v, null) != direction(t, null) for v in omissions):
+                notes.append("Interval support varied after site omission.")
+        else:
+            notes.append("Site omission checks unavailable.")
+        notes.append("External prediction remains untested.")
     variants = list(d.omitted)
     if r:
         if r.shape:

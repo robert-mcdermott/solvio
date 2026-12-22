@@ -3141,9 +3141,9 @@ def test_repair_after_six_batches_uses_one_approved_call_and_never_resubmits(
     assert investigation_report.render(report["replay"]["snapshot"])[0] == report["markdown"]
 
 
-@pytest.mark.parametrize("bad_lead", [False, True])
+@pytest.mark.parametrize(("bad_lead", "sites"), [(False, False), (True, False), (False, True)])
 def test_stored_model_investigates_disagreement(
-    saved_finding, client, monkeypatch, tmp_path, bad_lead
+    saved_finding, client, monkeypatch, tmp_path, bad_lead, sites
 ):
     from solvio.management.commands.replay_investigation import verified_replay
 
@@ -3188,6 +3188,19 @@ def test_stored_model_investigates_disagreement(
             rows=[dict(label=x["label"], value=x["value"]) for x in (t, other)],
         ),
     )
+    if sites:
+        from math import erfc
+
+        saved.attachment["storedPlan"]["site"] = "PrivateCenter"
+        a = dict(t, value=-0.1, low=-0.315, high=0.115, se=0.1)
+        b = dict(t, value=0.5, low=0.285, high=0.715, se=0.1)
+        saved.attachment["storedFit"]["investigation"]["sites"] = dict(
+            rows=[
+                dict(total=15, used=15, local=a, omitted=b),
+                dict(total=15, used=15, local=b, omitted=a),
+            ],
+            heterogeneity=dict(q=18.0, df=1, p=erfc(3), i2=100 * 17 / 18),
+        )
     saved.save()
     params["findingRef"]["stored"] = True
     params.update(initialTerms=["temperature", "ozone"], question="Compare temperature and ozone.")
@@ -3238,6 +3251,10 @@ def test_stored_model_investigates_disagreement(
     assert (
         discovery.screening_question(Turn(question="Other question", plan={})) == "Other question"
     )
+    if sites:
+        assert "PrivateCenter" not in str(synth) and "PrivateCenter" not in str(calls)
+        assert "opposite directions" in synth[0]["savedObservation"]["detail"]
+        assert "Direction reversed after site omission" in synth[0]["savedObservation"]["detail"]
     assert "beta 0.4" in synth[0]["savedObservation"]["detail"]
     assert synth[0]["comparisonTerms"] == ["temperature", "ozone"]
     assert "average linear association" in synth[0]["comparisonGuide"]["scope"]
@@ -3262,6 +3279,9 @@ def test_stored_model_investigates_disagreement(
     report = response.json()
     assert "Potential disagreement" in report["markdown"] and "[E1]" in report["markdown"]
     assert report["replay"]["snapshot"]["analyses"][0]["storedFit"]["used"] == 30
+    if sites:
+        assert "Cochran Q 18" in report["markdown"]
+        assert "External prediction remains untested" in report["markdown"]
     assert "others lie on the opposite side" in report["markdown"]
     assert "average linear association" in report["markdown"]
     assert report["replay"]["snapshot"]["measurementVersion"] == 2
