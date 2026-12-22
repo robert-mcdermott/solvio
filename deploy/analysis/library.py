@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+from contextlib import ExitStack
 
 import numpy as np
 
@@ -83,20 +84,23 @@ def summary(blocks):
     )
 
 
+def child(group, name):
+    import h5py
+
+    require(isinstance(group, h5py.Group) and name not in ("", ".", ".."), "field")
+    link = group.get(name, getlink=True)
+    require(link is not None, "field")
+    require(isinstance(link, h5py.HardLink), "link")
+    node = group[name]
+    if isinstance(node, h5py.Dataset):
+        require(not node.is_virtual and not node.external, "link")
+    return node
+
+
 def hdf5(file, field):
     import h5py
 
     with h5py.File(file, "r", rdcc_nbytes=2 << 20) as root:
-
-        def child(group, name):
-            require(isinstance(group, h5py.Group) and name not in ("", ".", ".."), "field")
-            link = group.get(name, getlink=True)
-            require(link is not None, "field")
-            require(isinstance(link, h5py.HardLink), "link")
-            node = group[name]
-            if isinstance(node, h5py.Dataset):
-                require(not node.is_virtual and not node.external, "link")
-            return node
 
         def describe_node(path, node):
             numeric = (
@@ -196,7 +200,7 @@ def parquet(file, field):
     return [column], summary(blocks)
 
 
-def delimited(file, fmt, field):
+def delimited_rows(file, fmt):
     def rows():
         file.seek(0)
         stream = gzip.GzipFile(fileobj=file) if fmt.endswith(".gz") else file
@@ -221,6 +225,11 @@ def delimited(file, fmt, field):
             require(len(record) == len(header))
             yield record
 
+    return header, records
+
+
+def delimited(file, fmt, field):
+    header, records = delimited_rows(file, fmt)
     if field is None:
         require(len(header) <= 64, "limit")
         n = sum(1 for _ in records())
@@ -253,18 +262,30 @@ def delimited(file, fmt, field):
 def run(stream):
     try:
         plan = json.loads(stream.readline(4096))
-        size = plan["size"]
-        require(0 < size <= MAX_BYTES, "limit")
-        digest = hashlib.sha256()
-        # Seekable, anonymous and charged to the container's memory cgroup.
-        with os.fdopen(os.memfd_create("input"), "w+b") as file:
-            while block := stream.read(512 << 10):
-                require(file.tell() + len(block) <= size)
-                digest.update(block)
-                file.write(block)
-            require(file.tell() == size and digest.hexdigest() == plan["sha256"])
-            file.seek(0)
+        specs = [plan] + ([plan["other"]] if plan.get("other") else [])
+        require(0 < sum(spec["size"] for spec in specs) <= MAX_BYTES, "limit")
+        with ExitStack() as stack:
+            files = []
+            for spec in specs:
+                file = stack.enter_context(os.fdopen(os.memfd_create("input"), "w+b"))
+                remaining = spec["size"]
+                digest = hashlib.sha256()
+                while remaining > 0:
+                    block = stream.read(min(remaining, 512 << 10))
+                    require(block)
+                    digest.update(block)
+                    file.write(block)
+                    remaining -= len(block)
+                require(remaining == 0 and digest.hexdigest() == spec["sha256"])
+                file.seek(0)
+                files.append(file)
+            require(not stream.read(1))
+            file = files[0]
             fmt, field = plan["format"], plan["field"]
+            if plan.get("method") or fmt == "xlsx":
+                from stored import analyze
+
+                return analyze(plan, files)
             if fmt == "hdf5":
                 fields, stats = hdf5(file, field)
             elif fmt == "parquet":

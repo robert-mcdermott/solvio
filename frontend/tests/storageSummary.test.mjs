@@ -1,3 +1,4 @@
+import { modelPlan } from '../src/storedQuestions.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { storagePlan, storageSnapshot } from '../src/storageSummary.ts'
@@ -54,4 +55,59 @@ test('a summary must match the complete selection and file version', () => {
   assert.throws(() => storageSnapshot(report, source, 123, { ...target, field: '/other' }))
   stats.bins[0]++
   assert.throws(() => storageSnapshot(report, source, 123, target))
+})
+
+test('worksheets and storage models are selected from the research question', () => {
+  const file = ['scores.xlsx']
+  const books = ['scores.xlsx', 'people.tsv.gz']
+  assert.equal(storagePlan(file[0], 1000, 'What sheets are in this table?', true).field, null)
+  assert.equal(
+    storagePlan(file[0], 1000, 'Mean of score in this table on sheet "Visit data"', true).sheet,
+    'Visit data',
+  )
+  const fit = modelPlan(
+    books,
+    'Join this table and this table on id and regress score on age adjusting for bmi on sheet "Visit data"',
+  )
+  assert.deepEqual(fit, {
+    key: 'id',
+    method: 'regression',
+    field: 'score',
+    predictors: ['age', 'bmi'],
+    sheet: 'Visit data',
+    format: 'xlsx',
+  })
+  assert.equal(modelPlan(file, 'Compare score by arm in this table').method, 'groups')
+  assert.equal(
+    modelPlan(['lab.parquet'], 'What is the correlation between age and score in this table?')
+      .method,
+    'correlation',
+  )
+  assert.equal(
+    modelPlan(['lab.h5'], 'Correlate /assay/a with /assay/b in this table').field,
+    '/assay/a',
+  )
+  assert.equal(
+    modelPlan(['lab.csv'], 'Regress score on age in this table from storage').field,
+    'score',
+  )
+  assert.equal(modelPlan(books, 'Regress score on age in this table and this table'), undefined)
+  assert.equal(modelPlan(file, 'Fit logistic regression of score on age in this table'), undefined)
+  assert.equal(
+    modelPlan(file, 'Run a weighted regression of score on age in this table'),
+    undefined,
+  )
+  assert.throws(
+    () => modelPlan(books, 'Join this table and this table by id and correlate id with age'),
+    /join key/,
+  )
+})
+
+test('an explicit join works after both filenames and preserves the requested adjustment', () => {
+  const result = modelPlan(
+    ['labs.tsv', 'baseline.xlsx'],
+    'Using this table and this table, join on person_id, then regress score on age and bmi',
+  )
+  assert.equal(result.key, 'person_id')
+  assert.deepEqual(result.predictors, ['age', 'bmi'])
 })

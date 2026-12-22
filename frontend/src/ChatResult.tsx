@@ -1,3 +1,4 @@
+import { StoredEstimates } from './StoredEstimates'
 import { LibraryHistogram } from './LibraryHistogram'
 import { StudyDownloads, StudyText } from './StudyDownloads'
 import { proteinInterpretation } from './proteomics'
@@ -150,11 +151,12 @@ export function ResultCard({
   const [picked, select] = useState<number | undefined>(initial)
   if (result.inspection) return (
     <section className="result-card" aria-label="File inspection">
-      <small>File inspection · {result.inspection.name} · v{result.inspection.number}</small>
+      <small>{result.storedFit ? 'Stored analysis' : 'File inspection'} · {result.inspection.name} · v{result.inspection.number}</small>
       <h3>{chart.title}</h3>
       <p>{text.split('\n')[0]}</p>
       {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
-      {chart.axis === 'First dimension' ? (
+      {result.joinedSource && <details><summary>Second input · {result.joinedSource.name} v{result.joinedSource.number}</summary>SHA-256 <code>{result.joinedSource.sha256}</code></details>}
+      {result.storedFit ? <StoredEstimates fit={result.storedFit} title={chart.title} summary={text} sources={result.joinedSource ? [result.inspection, result.joinedSource] : [result.inspection]} /> : chart.axis === 'First dimension' ? (
         <table>
           <thead><tr><th>Field</th><th>Shape</th><th>Type</th></tr></thead>
           <tbody>{text.split('\nLocal Podman ·')[0].split('\n').slice(1).map(line => {

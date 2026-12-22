@@ -1,14 +1,40 @@
 import type { Attachment } from './api'
 import type { Snapshot } from './resultSummary'
+import { formatOf, worksheet } from './storedQuestions.ts'
 import { summaryField } from './fileScan.ts'
 
 type Source = NonNullable<Attachment['inspection']>
-export type StoragePlan = { format: string; field: string | null }
+export type StoragePlan = {
+  format: string
+  field: string | null
+  sheet?: string
+  method?: 'groups' | 'correlation' | 'regression'
+  predictors?: string[]
+  key?: string
+}
+export type Fit = {
+  used: number
+  missing: number
+  left_only: number
+  right_only: number
+  groups: { label: string; mean: number; count: number }[]
+  terms: { label: string; value: number; low: number; high: number }[]
+  r2: number | null
+  intercept: number | null
+}
+export const methodName = {
+  groups: 'Welch two-group comparison',
+  correlation: 'Pearson correlation',
+  regression: 'Linear regression',
+}
+type Partner = { source: Source; size: number }
+type FileSpec = { sha256: string; size: number; sheet?: string | null; format: string }
 export type StorageReport = {
   image: string
   environment: { script: string; lock: string; numpy: string; h5py: string; pyarrow: string }
   result: {
-    plan: StoragePlan & { sha256: string; size: number }
+    plan: StoragePlan & FileSpec & { other?: FileSpec | null }
+    fit?: Fit | null
     fields: { name: string; shape: number[]; kind: string }[]
     stats: {
       observed: number
@@ -28,19 +54,20 @@ export function storagePlan(
   goal: string,
   available: boolean,
 ): StoragePlan | undefined {
-  const format = /\.(h5|hdf|hdf5)$/i.test(name)
-    ? 'hdf5'
-    : name.match(/\.(parquet|(?:csv|tsv)(?:\.gz)?)$/i)?.[1].toLowerCase()
+  const format = formatOf(name)
+  const { question: clean, sheet } =
+    format === 'xlsx' ? worksheet(goal) : { question: goal, sheet: undefined }
+  goal = clean
   if (!format || /\b(docker|nextflow|slurm|python)\b/i.test(goal)) return
   const explicit =
     /\b(?:podman|runner|from storage|on the server|without downloading|no download)\b/i.test(goal)
   if (/\b(?:in (?:the |my )?browser|browser only)\b/i.test(goal)) {
-    if (explicit || format === 'parquet')
+    if (explicit || format === 'parquet' || format === 'xlsx')
       throw Error('This request cannot run in the browser. No file was downloaded.')
     return
   }
   if (format === 'hdf5' && /\b(?:header|signature)\b/i.test(goal) && !explicit) return
-  const binary = format === 'hdf5' || format === 'parquet'
+  const binary = format === 'hdf5' || format === 'parquet' || format === 'xlsx'
   if (!binary && !explicit && (size <= 1024 ** 2 || !available)) return
   if (!available) {
     if (
@@ -66,17 +93,19 @@ export function storagePlan(
     .replace(/^(?:in|using|from) this table,? /i, '')
     .replace(/^(?:what is|what's) (?:inside|in) this table$/i, 'inspect this table')
   if (
-    /^(?:(?:inspect|describe|summari[sz]e|profile|inventory) )?this table$|^(?:(?:what|which) |(?:show|list) (?:the )?)?(?:columns|fields|datasets|dimensions|schema)(?: are (?:there )?)? ?(?:of|in|does) this table(?: have)?$|^how many (?:rows|columns|records|datasets)(?: are (?:there )?)? ?(?:in|does) this table(?: have)?$/i.test(
+    /^(?:(?:inspect|describe|summari[sz]e|profile|inventory) )?this table$|^(?:(?:what|which) |(?:show|list) (?:the )?)?(?:columns|fields|datasets|dimensions|schema|worksheets|sheets)(?: are (?:there )?)? ?(?:of|in|does) this table(?: have)?$|^how many (?:rows|columns|records|datasets)(?: are (?:there )?)? ?(?:in|does) this table(?: have)?$/i.test(
       question,
     )
   )
-    return { format, field: null }
+    return { format, field: null, sheet }
   const field = summaryField(question)
     ?.replace(/^(?:dataset|column) /i, '')
     .replace(/^["'\x60]|["'\x60]$/g, '')
   if (!field || field === 'this table' || !/^[\p{L}\p{N}_ .()+%:/-]{1,100}$/u.test(field))
-    throw Error('Ask to inspect this file or summarize one exact column or HDF5 dataset path.')
-  return { format, field }
+    throw Error(
+      'Ask to inspect this file, summarize one exact field, compare an outcome by group, correlate two fields or regress an outcome on numeric predictors.',
+    )
+  return { format, field, sheet }
 }
 
 export function storageSnapshot(
@@ -84,6 +113,7 @@ export function storageSnapshot(
   source: Source,
   size: number,
   target: StoragePlan,
+  partner?: Partner,
 ): Snapshot {
   const {
     result: { plan, fields, stats },
@@ -98,13 +128,25 @@ export function storageSnapshot(
     plan.sha256 !== source.sha256 ||
     plan.field !== target.field ||
     plan.format !== target.format ||
+    (plan.method ?? undefined) !== target.method ||
+    (plan.key ?? undefined) !== target.key ||
+    (plan.sheet ?? undefined) !== (target.format === 'xlsx' ? target.sheet : undefined) ||
+    JSON.stringify(plan.predictors ?? []) !== JSON.stringify(target.predictors ?? []) ||
+    !!partner !== !!plan.other ||
+    (partner &&
+      (plan.other?.sha256 !== partner.source.sha256 ||
+        plan.other?.size !== partner.size ||
+        plan.other?.format !== formatOf(partner.source.name) ||
+        (plan.other?.sheet ?? undefined) !==
+          (plan.other?.format === 'xlsx' ? target.sheet : undefined))) ||
+    !!report.result.fit !== !!target.method ||
     ![image, env.script, env.lock].every((x) => /^[a-f0-9]{64}$/.test(x)) ||
     !fields.length ||
     fields.length > 64 ||
-    (plan.field === null) !== (stats === null)
+    (plan.field === null || !!target.method) !== (stats === null)
   )
     throw invalid
-  const title = target.format.toUpperCase()
+  const title = target.format.toUpperCase() + (target.sheet ? ' · ' + target.sheet : '')
   const proof =
     'Local Podman · NumPy ' +
     env.numpy +
@@ -119,18 +161,91 @@ export function storageSnapshot(
     '\nDependency lock ' +
     env.lock
   const base = { name: 'stored-summary.txt', inspection: source }
+  const fit = report.result.fit
+  if (target.method && fit) {
+    const method = target.method
+    if (
+      fit.used < 4 ||
+      fit.terms.length !== target.predictors?.length ||
+      fit.terms.some(
+        (t) => !Number.isFinite(t.value) || !(t.low <= t.value && t.value <= t.high),
+      ) ||
+      fields.some((c) => c.shape[0] !== fit.used + fit.missing)
+    )
+      throw invalid
+    const rows = fit.terms.map((t) => ({ label: t.label, value: t.value }))
+    const fmt = (v: number) => String(+v.toPrecision(6))
+    const counts =
+      fit.used +
+      ' complete rows · ' +
+      fit.missing +
+      ' excluded for missing values.' +
+      (partner
+        ? ' Matched on ' +
+          target.key +
+          ' · ' +
+          fit.left_only +
+          ' unmatched in file 1 · ' +
+          fit.right_only +
+          ' unmatched in file 2.'
+        : '')
+    const detail =
+      method === 'regression'
+        ? 'Ordinary least squares with an intercept of ' +
+          fmt(fit.intercept!) +
+          ' · R² ' +
+          fmt(fit.r2!) +
+          '. Slopes use original units and classical t intervals assuming independent errors of equal variance.'
+        : method === 'groups'
+          ? 'Difference of independent means with a Welch t interval. ' +
+            fit.groups
+              .map((g) => g.label + ' mean ' + fmt(g.mean) + ' (n = ' + g.count + ')')
+              .join(' · ') +
+            '.'
+          : 'Pearson r with a Fisher z interval for independent pairs. Association alone does not establish causation.'
+    const note =
+      target.field +
+      ' · ' +
+      target.predictors.join(', ') +
+      ' · ' +
+      counts +
+      ' ' +
+      detail +
+      (target.sheet ? ' Sheet ' + target.sheet + '.' : '')
+    return {
+      ...base,
+      joinedSource: partner?.source,
+      storedFit: fit,
+      chart: { title: methodName[method], axis: 'Estimate and 95% CI', synthetic: false, rows },
+      text: [
+        note,
+        ...fit.terms.map(
+          (t) =>
+            t.label + ' ' + fmt(t.value) + ' (95% CI ' + fmt(t.low) + ' to ' + fmt(t.high) + ')',
+        ),
+        proof,
+      ].join('\n'),
+    }
+  }
   if (!stats) {
     const names = fields.map(
-      (f) => f.name + ' · ' + (f.shape.join(' × ') || 'scalar or null') + ' · ' + f.kind,
+      (f) =>
+        f.name +
+        ' · ' +
+        (f.shape.join(' × ') || (f.kind === 'sheet' ? '—' : 'scalar or null')) +
+        ' · ' +
+        f.kind,
     )
     const rows = fields
       .slice(0, 8)
       .map((f) => ({ label: f.name, value: f.shape.length ? f.shape[0] : 0 }))
     const note =
-      fields.length +
-      ' ' +
-      (plan.format === 'hdf5' ? 'datasets' : 'columns') +
-      ' · To plot a distribution, ask to summarize an exact name from this list in the same file.'
+      fields[0].kind === 'sheet'
+        ? 'Multiple visible worksheets. Include “on sheet” and the worksheet name in your next question.'
+        : fields.length +
+          ' ' +
+          (plan.format === 'hdf5' ? 'datasets' : 'columns') +
+          ' · To plot a distribution, ask to summarize an exact name from this list in the same file.'
     return {
       ...base,
       chart: { title: title + ' inventory', axis: 'First dimension', synthetic: false, rows },
@@ -181,9 +296,11 @@ export function storageSnapshot(
     (field.shape.length === 2 ? 'All matrix entries pooled. ' : '') +
     (plan.format === 'hdf5'
       ? 'NaNs count as missing. Numeric fill values are included.'
-      : plan.format === 'parquet'
-        ? 'Nulls and NaNs count as missing.'
-        : 'Blanks, NA, N/A, null, NaN and a single dot count as missing.')
+      : plan.format === 'xlsx'
+        ? 'Blank rows are skipped. Blanks, NA, N/A, null, NaN and a single dot count as missing.'
+        : plan.format === 'parquet'
+          ? 'Nulls and NaNs count as missing.'
+          : 'Blanks, NA, N/A, null, NaN and a single dot count as missing.')
   return {
     ...base,
     chart: {

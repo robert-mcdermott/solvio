@@ -1,4 +1,4 @@
-import { storagePlan } from './storageSummary'
+import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal } from './generatedAnalysis'
 import { LibraryTask, type FileTask } from './LibraryTask'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
@@ -2214,7 +2214,7 @@ function App() {
     })
   }
 
-  async function runLibrary(goal: string, inputs: LibraryEntry[], inspect?: boolean) {
+  async function runLibrary(goal: string, inputs: LibraryEntry[], inspect?: boolean, model?: StoragePlan) {
     if (!target) throw Error('Saving results in chat requires an enabled model route, even for a browser calculation. Check workspace model access. No model call was made.')
     if (blockTable) throw Error('Finish the active task or clear attached context first.')
     const serial = generation.current
@@ -2222,9 +2222,13 @@ function App() {
     const entry = inputs[0]
     const question = text.trim()
     if (inspect) {
-      const storage = storagePlan(entry.name, entry.versions[0].size, goal, !!ws.anndataPilot)
+      const storage = model ?? storagePlan(entry.name, entry.versions[0].size, goal, !!ws.anndataPilot)
       if (storage) {
-        setFileTask({ entry, question, goal, storage })
+        if (!ws.anndataPilot) throw Error('Enable the personal Podman file inspection runner for storage analysis. No files were downloaded.')
+        if (inputs.some(f => /\.xlsx$/i.test(f.name) && f.versions[0].size > 32 * 1024 ** 2) ||
+          inputs.reduce((total, f) => total + f.versions[0].size, 0) > 256 * 1024 ** 2)
+          throw Error('Use at most 32 MiB per workbook and 256 MiB in total.')
+        setFileTask({ entry, question, goal, storage, other: inputs[1] })
         return
       }
       const ann = /\.h5ad$/i.test(entry.name) && !/\b(?:header|signature)\b/i.test(goal)
@@ -2487,7 +2491,7 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
-        library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, run: runLibrary } : undefined}
+        library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, run: runLibrary } : undefined}
         suggestion={suggestion}
         plan={
           canPlan
@@ -3596,7 +3600,7 @@ function App() {
                     {fileTask && <LibraryTask task={fileTask} enabled={!!ws.bootstrapPilot}
                       back={() => { setFileTask(undefined); focus() }}
                       save={async result => {
-                        await persistResult(result, fileTask.question, '', undefined, undefined, undefined, fileTask.entry.project ?? undefined)
+                        await persistResult(result, fileTask.question, '', undefined, undefined, undefined, fileTask.entry.project ?? fileTask.other?.project ?? undefined)
                         setFileTask(current => current === fileTask ? undefined : current)
                       }} />}
                     {measuring && !('analysis' in measuring) && project && (

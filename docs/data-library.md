@@ -16,13 +16,14 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 
 | File | Available in chat |
 | --- | --- |
-| CSV, TSV | Count rows and columns, summarize a numeric column and plot its distribution. The [statistical models](chat-analysis.md#1-ask-about-a-table) use uncompressed UTF-8 tables up to 1 MiB, 10,000 rows and 100,000 cells. For external trajectory validation, mention the training file first and the independent file second. |
+| Excel (.xlsx) | List visible sheets, inspect columns, summarize a field or fit a [supported model](#compare-groups-and-fit-models) in the personal Podman runner. |
+| CSV, TSV | Count rows and columns, summarize a numeric column and plot its distribution. The [browser models](chat-analysis.md#1-ask-about-a-table) use uncompressed UTF-8 tables up to 1 MiB, 10,000 rows and 100,000 cells. For external trajectory validation, mention the training file first and the independent file second. Larger tables support [storage models](#compare-groups-and-fit-models). |
 | JSON | Inspect the top-level structure. Summarize a numeric field in an array of objects. Up to 16 MiB uncompressed. |
 | JSON Lines (.jsonl, .ndjson) | Count records and distinct top-level keys. Summarize a numeric field, including a nested field specified by its dotted path. |
 | FASTA, FA, FNA, FAA | Count records, repeated identifiers and lengths, including N50 and L50. Unaligned sequences with up to 500,000 records and 16 Mi characters of identifiers. |
 | VCF | Count records, sample columns, filter categories, multiallelic records, single-base substitutions and length-changing alleles. The last two counts cover biallelic A/C/G/T records across all filter values. Each multiallelic row counts once. Genotypes and clinical significance are outside this inventory. |
-| Parquet | Inspect column names and shapes or summarize a top-level numeric column from storage. |
-| HDF5, H5, HDF | Inspect datasets and shapes or summarize a numeric vector or matrix from storage. Ask for a header check to read the signature and superblock version byte in the browser. |
+| Parquet | Inspect columns, summarize a numeric field or fit a model using top-level columns. |
+| HDF5, H5, HDF | Inspect datasets and shapes, summarize a numeric vector or matrix, or analyze aligned numeric vectors. Ask for a header check to read the signature and superblock version byte in the browser. |
 | H5AD | Check the HDF5 header in the browser or use the separate AnnData inventory below. |
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
@@ -31,7 +32,7 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 
 Ask “Plot a histogram of score in @me/visits.tsv” or “What is the mean of obs.value in @me/visits.jsonl.gz?” Use the column name for a table or the case-sensitive dotted path for JSON. The browser scans all records, reports the number observed and missing, mean, sample standard deviation and range, then draws a histogram. Inspect a bin by pointing at it or using the keyboard. Download the bin counts as CSV or the plot as SVG. The last interval includes its upper bound. A constant field has one bin.
 
-For files analyzed in the browser, a worker reads CSV, TSV, JSON Lines, FASTA and VCF in chunks, including gzip files with a trailing `.gz`. It reads the entire file for each pass. Allow for the full download before scanning. Expanded input is limited to 512 MiB, with up to 1,048,576 characters per line or delimited record and 4,096 columns or distinct top-level keys. Use UTF-8. Numeric summaries count absent keys, null, blank fields, NA, N/A, NaN and a single dot as missing. Other nonnumeric entries stop the calculation. These summaries cover one field across the whole file. Use the small-table models for supported group comparisons or adjustments.
+For files analyzed in the browser, a worker reads CSV, TSV, JSON Lines, FASTA and VCF in chunks, including gzip files with a trailing `.gz`. It reads the entire file for each pass. Allow for the full download before scanning. Expanded input is limited to 512 MiB, with up to 1,048,576 characters per line or delimited record and 4,096 columns or distinct top-level keys. Use UTF-8. Numeric summaries count absent keys, null, blank fields, NA, N/A, NaN and a single dot as missing. Other nonnumeric entries stop the calculation. These summaries cover one field across the whole file. Use the browser models for small tables or the storage runner below for group comparisons and regression.
 
 ### Run from storage
 
@@ -48,10 +49,33 @@ Use the exact case of a field or dataset path. For CSV and TSV larger than 1 MiB
 
 The web service verifies the complete object against its recorded length and SHA-256 in private temporary storage. It checks access again, then streams the verified bytes through a private Unix socket into an offline, unprivileged Podman container. The container uses an anonymous seekable copy in memory and reads numeric data in blocks. It receives no storage credentials, bucket keys or host mounts. The browser receives aggregate results, field names and provenance. Solvio checks the file and reader fingerprints, selection, dimensions, count totals and histogram consistency before saving. This still reads the entire storage object even when selecting one field.
 
-- **Scope.** Up to 256 MiB per file, 64 million entries per selected field, 512 MiB container memory and 90 seconds of container time. Wide records, highly compressed datasets and complex shapes can exhaust these limits earlier. Inventory accepts up to 64 fields or datasets. For larger inventories, request a single known field directly. Field names or paths must be at most 100 characters and use simple punctuation.
+- **Scope.** Up to 256 MiB combined, 64 million entries for a single-field summary, 512 MiB container memory and 90 seconds of container time. Wide records, highly compressed datasets and complex shapes can exhaust these limits earlier. Inventory accepts up to 64 fields or datasets. For larger inventories, request a single known field directly. Field names or paths must be at most 100 characters and use simple punctuation.
 - **HDF5.** Real numeric vectors and two-dimensional matrices with chunks up to 16 MiB. External, virtual and symbolic links are unsupported. NaNs count as missing. Numeric fill values and zeros count as observations. A matrix summary pools stored entries. It does not establish independent samples or reconstruct a sparse matrix from its nonzero values.
 - **Parquet.** Top-level integer and floating-point columns. Nulls and NaNs count as missing. Nested structures and decimal columns require conversion.
 - **Delimited tables.** UTF-8, one header with unique names, up to 4,096 columns and 512 MiB expanded. Blanks, NA, N/A, null, NaN and a single dot count as missing. A malformed row or nonnumeric measurement stops the run. Numeric magnitudes must be at most 2⁵³ − 1.
+
+### Compare groups and fit models
+
+Reference saved files directly in the chat message. The **Run from storage** card shows the selected columns, analysis and file versions. Check them before running. A single small CSV or TSV normally runs in the browser. Add “from storage” to use the personal Podman runner explicitly.
+
+| Ask in chat | What to check |
+| --- | --- |
+| What sheets are in @me/visits.xlsx? | A workbook with multiple visible sheets lists their names. With one visible sheet Solvio lists its columns and row count. |
+| Compare score by arm in @me/visits.xlsx on sheet "Visit data" | Check both group labels, means and sample sizes. The estimate subtracts the first label in sorted order from the second. |
+| Is age correlated with score in @me/panel.csv from storage? | Check how many rows have both measurements. Pearson correlation measures linear association. |
+| Regress score on age adjusting for bmi in @me/visits.parquet | Each slope uses the original units and holds the other predictor constant. Check the intercept and R² in the summary. |
+| Join @me/measures.xlsx and @me/subjects.csv on id and regress score on age on sheet "Visit data" | Check the matching key and counts of unmatched records on each side before interpreting the slope. |
+| Correlate /assay/a with /assay/b in @me/assays.h5 | Use numeric vectors of equal length in the same file. Confirm their order represents the same observations. |
+
+**Prepare the workbook.** Use a plain XLSX file up to 32 MiB with one row of unique text headers and one record per row. Name a visible sheet when several exist. Use quotes for spaces and preserve case. Completely blank rows are skipped. Export values first if the selected sheet contains formulas or error cells. Legacy XLS, macro-enabled workbooks, embedded objects and linked workbooks are unsupported. Limits include 64 visible sheets, 128 MiB expanded, 200,000 data rows, 1,024 columns and two million scanned cells. Keep identifiers with leading zeros as text.
+
+**Match two files.** Use CSV, TSV (including gzip), Parquet or XLSX. Each table must have the same key column with unique, nonmissing IDs, at most 100,000 rows per input and at least one selected measurement unique to that file. A named worksheet applies to both Excel inputs. Solvio matches exact text, treating integer keys as decimal strings. For example, `01` and `1` are distinct. It excludes unmatched rows before checking for missing measurements. Repeated IDs stop the calculation. Shared IDs alone do not guarantee that measurements refer to the same visit or population.
+
+**Read the results.** Solvio uses complete observations across all selected fields. The chart shows estimates with 95% confidence intervals. **Download estimates SVG** saves a vector figure. **Download estimates JSON** includes estimates, intervals, input versions, checksums, method notes and runner details. The chat retains the result after reload. Check whether the omitted observations could change the interpretation.
+
+- Two independent groups use a Welch interval for the difference of means, with at least two complete observations per group.
+- Pearson correlation uses a Fisher z interval. Ordinary least squares uses an intercept, one to five numeric predictors and classical t intervals assuming independent errors of equal variance. Check linearity and outliers separately. These analyses do not adjust for repeated measures, establish causality or correct for multiple testing.
+- Models require at least four complete rows and at least two more rows than predictors. Effectively perfect fits and nearly dependent predictors stop inference. Single-file models accept up to one million rows and four million selected values within the memory and time limits above.
 
 ### Run a calculation from the library
 

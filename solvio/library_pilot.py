@@ -1,6 +1,7 @@
 """Authenticated library -> private local runner bridge. Never expose a storage key."""
 
 import json
+from contextlib import ExitStack
 
 import httpx
 from asgiref.sync import sync_to_async
@@ -9,7 +10,7 @@ from django.views.decorators.http import require_POST
 
 from . import anndata_pilot, library_storage
 from .access import FileInspection, body, error, limited
-from .library_contract import ERRORS, Name, Plan, Report
+from .library_contract import ERRORS, Input, Method, Name, Plan, Report
 from .research_files import AsyncChunks, runner_source
 from .visit_contract import Contract
 
@@ -17,12 +18,32 @@ from .visit_contract import Contract
 class Selection(Contract):
     source: FileInspection
     field: Name | None
+    other: FileInspection | None = None
+    sheet: Name | None = None
+    method: Method | None = None
+    predictors: list[Name] | None = None
+    key: Name | None = None
+
+
+async def chunks(copies):
+    for copy in copies:
+        async for chunk in AsyncChunks(copy):
+            yield chunk
+
+
+def describe(pin, version, sheet):
+    fmt = file_format(pin.name)
+    return Input(
+        format=fmt, sha256=version.sha256, size=version.size, sheet=sheet if fmt == "xlsx" else None
+    )
 
 
 def file_format(name):
     name = name.lower()
     if name.endswith((".h5", ".hdf", ".hdf5")):
         return "hdf5"
+    if name.endswith(".xlsx"):
+        return "xlsx"
     if name.endswith(".parquet"):
         return "parquet"
     for ext in ("csv", "tsv", "csv.gz", "tsv.gz"):
@@ -44,20 +65,40 @@ async def summary(request, pk):
         source = selection.source
         if str(pk) != source.id:
             raise ValueError
-        fmt = file_format(source.name)
-        version = await runner_source(request, source)
-        plan = Plan(format=fmt, sha256=version.sha256, size=version.size, field=selection.field)
+        pins = [source, selection.other] if selection.other else [source]
+        versions = [await runner_source(request, pin) for pin in pins]
+        if (
+            len({v.file_id for v in versions}) != len(pins)
+            or len({v.file.project_id for v in versions if v.file.project_id}) > 1
+        ):
+            return error("Select different files from a single project.")
+        if selection.sheet and not any(pin.name.lower().endswith(".xlsx") for pin in pins):
+            raise ValueError
+        inputs = [describe(pin, v, selection.sheet) for pin, v in zip(pins, versions, strict=True)]
+        plan = Plan(
+            **inputs[0].model_dump(),
+            field=selection.field,
+            method=selection.method,
+            predictors=selection.predictors or [],
+            key=selection.key,
+            other=inputs[1] if selection.other else None,
+        )
     except ValueError:
-        return error("Check the selected version, file type and field name.")
+        return error(
+            "Check the fields, key and formats. Use up to 32 MiB per workbook and 256 MiB total."
+        )
     try:
-        copy = await sync_to_async(library_storage.verified_copy, thread_sensitive=False)(version)
-    except library_storage.ERRORS:
-        return error("Could not verify the stored file. No analysis started.", 503)
-    try:
-        with copy:
-            await runner_source(request, source)
+        with ExitStack() as stack:
+            copies = []
+            for version in versions:
+                handle = await sync_to_async(library_storage.verified_copy, thread_sensitive=False)(
+                    version
+                )
+                copies.append(stack.enter_context(handle))
+            for pin in pins:
+                await runner_source(request, pin)
             headers = {
-                "Content-Length": str(version.size),
+                "Content-Length": str(plan.total),
                 "X-Solvio-Plan": json.dumps(plan.model_dump()),
             }
             async with (
@@ -67,7 +108,7 @@ async def summary(request, pk):
                     timeout=110,
                 ) as client,
                 client.stream(
-                    "POST", "http://runner/library", headers=headers, content=AsyncChunks(copy)
+                    "POST", "http://runner/library", headers=headers, content=chunks(copies)
                 ) as reply,
             ):
                 data = bytearray()
@@ -90,9 +131,12 @@ async def summary(request, pk):
                 reply.raise_for_status()
                 report = Report.model_validate_json(data)
                 report.verify(plan)
-    except (ValueError, OSError, httpx.HTTPError):
+    except library_storage.ERRORS:
+        return error("Could not verify the stored file or access the runner.", 503)
+    except (ValueError, httpx.HTTPError):
         return error(
             "Could not verify a complete result. Check the reader limits and local runner.", 502
         )
-    await runner_source(request, source)
+    for pin in pins:
+        await runner_source(request, pin)
     return JsonResponse(report.model_dump(), headers={"Cache-Control": "no-store"})

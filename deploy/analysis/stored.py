@@ -1,0 +1,331 @@
+"""Bounded worksheet and table analysis in the private reader image."""
+
+import math
+import re
+from array import array
+from contextlib import ExitStack, contextmanager
+from itertools import islice
+from zipfile import ZipFile
+
+import numpy as np
+
+if __package__:
+    from .library import BLOCK, child, delimited_rows, describe, require, summary
+else:
+    from library import BLOCK, child, delimited_rows, describe, require, summary
+
+MISSING = {"", "na", "n/a", "null", "nan", "."}
+NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+
+
+def missing(v):
+    return (
+        v is None
+        or (isinstance(v, str) and v.strip().lower() in MISSING)
+        or (isinstance(v, float) and math.isnan(v))
+    )
+
+
+def number(v):
+    if missing(v):
+        return math.nan
+    if isinstance(v, str):
+        require(NUMBER.fullmatch(v.strip()), "numeric")
+    else:
+        require(type(v) in (int, float), "numeric")
+    x = float(v)
+    require(abs(x) <= 2**53 - 1, "numeric")
+    return x
+
+
+def identifier(value):
+    require(not missing(value), "key")
+    if type(value) in (int, float):
+        require(abs(value) <= 2**53 - 1 and int(value) == value, "key")
+        value = str(int(value))
+    require(isinstance(value, str) and len(value) <= 120 and value == value.strip(), "key")
+    return value
+
+
+@contextmanager
+def workbook(file, sheet):
+    from openpyxl import load_workbook
+    from openpyxl.xml import DEFUSEDXML
+
+    require(DEFUSEDXML, "workbook")
+    with ZipFile(file) as archive:
+        entries = archive.infolist()
+        require(len(entries) <= 2048 and sum(e.file_size for e in entries) <= 128 << 20, "limit")
+        require(len({e.filename for e in entries}) == len(entries), "workbook")
+        for e in entries:
+            name = e.filename.lower()
+            require(
+                not (
+                    e.flag_bits & 1
+                    or name.endswith(".bin")
+                    or name.startswith(("xl/externallinks/", "xl/embeddings/"))
+                ),
+                "workbook",
+            )
+    # Do not load formula caches, resolve links, evaluate cells or trust sheet dimensions.
+    book = load_workbook(file, read_only=True, data_only=False, keep_links=False)
+    try:
+        visible = [ws for ws in book.worksheets if ws.sheet_state == "visible"]
+        require(0 < len(visible) <= 64, "workbook")
+        if not sheet and len(visible) > 1:
+            yield None, [ws.title for ws in visible]
+            return
+        ws = next((ws for ws in visible if not sheet or ws.title == sheet), None)
+        require(ws is not None, "sheet")
+        ws.reset_dimensions()
+
+        def rows():
+            scanned = 0
+            for i, row in enumerate(ws.iter_rows()):
+                scanned += len(row)
+                require(i <= 200000 and len(row) <= 1024 and scanned <= 2000000, "limit")
+                require(all(c.data_type not in ("f", "e") for c in row), "formula")
+                yield [c.value for c in row]
+
+        first = next(rows(), [])
+        while first and first[-1] is None:
+            first.pop()
+        require(first and all(isinstance(h, str) and h.strip() for h in first), "label")
+        names = [h.strip() for h in first]
+        require(len(set(names)) == len(names), "label")
+
+        def records(columns):
+            ix = [names.index(c) for c in columns]
+            it = rows()
+            next(it)
+            for row in it:
+                if all(v is None for v in row):
+                    continue
+                require(all(v is None for v in row[len(names) :]), "label")
+                yield tuple(row[i] if i < len(row) else None for i in ix)
+
+        yield names, records
+    finally:
+        book.close()
+
+
+@contextmanager
+def table(file, spec, selected):
+    fmt = spec["format"]
+    if fmt == "xlsx":
+        with workbook(file, spec.get("sheet")) as data:
+            yield data
+    elif fmt == "parquet":
+        import pyarrow.parquet as pq
+
+        data = pq.ParquetFile(
+            file,
+            thrift_string_size_limit=4 << 20,
+            thrift_container_size_limit=100000,
+            arrow_extensions_enabled=False,
+        )
+        names = data.schema_arrow.names
+        require(len(names) <= 4096 and len(names) == len(set(names)), "label")
+
+        def records(columns):
+            for batch in data.iter_batches(batch_size=8192, columns=columns, use_threads=False):
+                require(batch.schema.names == columns, "field")
+                yield from zip(*(c.to_pylist() for c in batch.columns), strict=True)
+
+        yield names, records
+    elif fmt == "hdf5":
+        import h5py
+
+        with h5py.File(file, "r", rdcc_nbytes=2 << 20) as root:
+            nodes = []
+            for path in selected:
+                node = root
+                for part in path.removeprefix("/").split("/"):
+                    node = child(node, part)
+                require(
+                    isinstance(node, h5py.Dataset)
+                    and node.ndim == 1
+                    and node.dtype.kind in "iuf"
+                    and node.dtype.itemsize <= 8
+                    and not h5py.check_enum_dtype(node.dtype),
+                    "numeric",
+                )
+                require(
+                    not node.chunks or node.chunks[0] * node.dtype.itemsize <= 16 << 20, "limit"
+                )
+                nodes.append(node)
+            require(len({len(node) for node in nodes}) == 1, "align")
+
+            def records(columns):
+                for i in range(0, len(nodes[0]), BLOCK):
+                    yield from zip(*(node[i : i + BLOCK].tolist() for node in nodes), strict=True)
+
+            yield selected, records
+    else:
+        names, reader = delimited_rows(file, fmt)
+
+        def records(columns):
+            ix = [names.index(c) for c in columns]
+            for row in reader():
+                yield tuple(row[i] for i in ix)
+
+        yield names, records
+
+
+def joined(tables, columns, key, counts):
+    (left, read_left), (right, read_right) = tables
+    require(key in left and key in right and key not in columns, "key")
+    require(all((n in left) != (n in right) for n in columns), "ambiguous")
+    a = [c for c in columns if c in left]
+    b = [c for c in columns if c in right]
+    require(a and b, "ambiguous")
+    lookup = {}
+    for raw, *values in read_right([key, *b]):
+        id_ = identifier(raw)
+        require(id_ not in lookup, "key")
+        require(len(lookup) < 100000 and all(len(str(v)) <= 120 for v in values), "limit")
+        lookup[id_] = values
+    seen = set()
+    for raw, *values in read_left([key, *a]):
+        id_ = identifier(raw)
+        require(id_ not in seen, "key")
+        require(len(seen) < 100000, "limit")
+        seen.add(id_)
+        if id_ not in lookup:
+            counts["left_only"] += 1
+            continue
+        row = dict(zip(a + b, values + lookup.pop(id_), strict=True))
+        yield tuple(row[n] for n in columns)
+    counts["right_only"] = len(lookup)
+    require(len(seen) > counts["left_only"], "align")
+
+
+def estimate(label, value, se, df):
+    from scipy.special import stdtrit
+
+    span = float(stdtrit(df, 0.975)) * se
+    return dict(label=label, value=float(value), low=float(value - span), high=float(value + span))
+
+
+def fit(method, columns, records, counts):
+    data = array("d")
+    groups = {}
+    for i, row in enumerate(records):
+        require(i < 1000000 and (i + 1) * len(columns) <= 4000000, "limit")
+        if method == "groups":
+            y = number(row[0])
+            if missing(row[1]) or math.isnan(y):
+                counts["missing"] += 1
+                continue
+            group = str(row[1])
+            require(re.fullmatch(r"[\w .()+%:/-]{1,48}", group) and group == group.strip(), "label")
+            index = groups.setdefault(group, len(groups))
+            require(index < 2, "groups")
+            data.extend((y, index))
+        else:
+            values = [number(v) for v in row]
+            if any(math.isnan(v) for v in values):
+                counts["missing"] += 1
+                continue
+            data.extend(values)
+    matrix = np.frombuffer(data, dtype=float).reshape(-1, len(columns))
+    n = len(matrix)
+    require(n >= max(4, len(columns) + 1), "few")
+    y = matrix[:, 0]
+    output = dict(**counts, used=n, groups=[], r2=None)
+    if method == "groups":
+        require(len(groups) == 2, "groups")
+        means = []
+        variances = []
+        denom = 0.0
+        for label in sorted(groups):
+            v = y[matrix[:, 1] == groups[label]]
+            require(len(v) >= 2, "few")
+            mean = float(v.mean())
+            var = float(v.var(ddof=1)) / len(v)
+            denom += var**2 / (len(v) - 1)
+            means.append(mean)
+            variances.append(var)
+            output["groups"].append(dict(label=label, count=len(v), mean=mean))
+        total = sum(variances)
+        require(total > 0 and denom > 0, "variation")
+        first, last = output["groups"]
+        terms = [
+            estimate(
+                last["label"] + " − " + first["label"],
+                means[1] - means[0],
+                math.sqrt(total),
+                total**2 / denom,
+            )
+        ]
+    else:
+        x = matrix[:, 1:]
+        scales = x.std(axis=0)
+        require(np.all(scales > 0) and y.std() > 0, "variation")
+        centers = x.mean(axis=0)
+        z = (x - centers) / scales
+        if method == "correlation":
+            r = float(np.clip(np.dot(z[:, 0], (y - y.mean()) / y.std()) / n, -1, 1))
+            require(abs(r) < 1 - 1e-14, "perfect")
+            half = 1.959963984540054 / math.sqrt(n - 3)
+            t = math.atanh(r)
+            terms = [
+                dict(label="Pearson r", value=r, low=math.tanh(t - half), high=math.tanh(t + half))
+            ]
+        else:
+            q, r = np.linalg.qr(z, mode="reduced")
+            require(np.linalg.cond(r) < 1e7, "variation")
+            beta = np.linalg.solve(r, q.T @ (y - y.mean()))
+            resid = y - y.mean() - z @ beta
+            df = n - len(columns)
+            rss = float(resid @ resid)
+            tss = n * float(y.var())
+            require(rss > tss * 1e-24, "perfect")
+            inv = np.linalg.inv(r)
+            se = np.sqrt((rss / df) * np.sum(inv**2, axis=1)) / scales
+            slopes = beta / scales
+            terms = [
+                estimate(name, v, e, df) for name, v, e in zip(columns[1:], slopes, se, strict=True)
+            ]
+            output["r2"] = max(0.0, 1 - rss / tss)
+            output["intercept"] = float(y.mean() - centers @ slopes)
+    return dict(**output, terms=terms)
+
+
+def analyze(plan, files):
+    field = plan["field"]
+    method = plan.get("method")
+    columns = [field, *plan.get("predictors", [])] if field else []
+    specs = [plan, plan["other"]] if plan.get("other") else [plan]
+    with ExitStack() as stack:
+        tables = [
+            stack.enter_context(table(file, spec, columns))
+            for file, spec in zip(files, specs, strict=True)
+        ]
+        names, read = tables[0]
+        if not field:
+            if names is None:
+                fields = [describe(sheet, [], "sheet") for sheet in read]
+            else:
+                require(len(names) <= 64, "limit")
+                n = sum(1 for _ in read([]))
+                fields = [describe(name, [n], "column") for name in names]
+            return dict(plan=plan, fields=fields, stats=None)
+        require(all(names is not None for names, _ in tables), "sheet")
+        if len(tables) == 1:
+            require(all(c in names for c in columns), "field")
+        if not method:
+
+            def blocks():
+                it = read([field])
+                while rows := list(islice(it, BLOCK)):
+                    yield np.array([number(row[0]) for row in rows])
+
+            stats = summary(blocks)
+            fields = [describe(field, [stats["observed"] + stats["missing"]], "numeric")]
+            return dict(plan=plan, fields=fields, stats=stats)
+        counts = dict(left_only=0, right_only=0, missing=0)
+        rows = joined(tables, columns, plan["key"], counts) if len(tables) == 2 else read(columns)
+        model = fit(method, columns, rows, counts)
+        fields = [describe(c, [model["used"] + model["missing"]], "column") for c in columns]
+        return dict(plan=plan, fields=fields, stats=None, fit=model)

@@ -1,4 +1,4 @@
-"""Stream one verified version from the private socket to an isolated Podman reader."""
+"""Stream verified file versions from the private socket to an isolated Podman reader."""
 
 import hashlib
 import json
@@ -19,15 +19,26 @@ class LibraryRunner(Runner):
 
 async def input_stream(request, plan):
     yield plan.model_dump_json().encode() + b"\n"
+    specs = [plan, plan.other] if plan.other else [plan]
+    index = 0
+    remaining = plan.size
     digest = hashlib.sha256()
-    length = 0
     async for chunk in request.stream():
-        length += len(chunk)
-        if length > plan.size:
-            raise HTTPException(413)
-        digest.update(chunk)
-        yield chunk
-    if length != plan.size or digest.hexdigest() != plan.sha256:
+        while chunk:
+            if index >= len(specs):
+                raise HTTPException(413)
+            part, chunk = chunk[:remaining], chunk[remaining:]
+            digest.update(part)
+            remaining -= len(part)
+            if not remaining:
+                if digest.hexdigest() != specs[index].sha256:
+                    raise HTTPException(400)
+                index += 1
+                if index < len(specs):
+                    remaining = specs[index].size
+                    digest = hashlib.sha256()
+            yield part
+    if index != len(specs):
         raise HTTPException(400)
 
 
@@ -41,7 +52,7 @@ def add_reader(app, inspector):
                 plan = Plan.model_validate_json(request.headers.get("x-solvio-plan", ""))
             except ValueError:
                 raise HTTPException(400) from None
-            if request.headers.get("content-length") != str(plan.size):
+            if request.headers.get("content-length") != str(plan.total):
                 raise HTTPException(400)
             reader = LibraryRunner(inspector.connection, inspector.image)
             try:

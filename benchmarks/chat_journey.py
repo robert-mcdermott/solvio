@@ -6734,3 +6734,86 @@ def test_storage_inventory_and_field_error(isolated_inventory, chat, tmp_path):
     page.get_by_role("button", name="Run from storage").click()
     page.get_by_text("Choose an exact column", exact=False).first.wait_for(timeout=30000)
     assert len(posts) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_excel_join(isolated_inventory, chat, tmp_path):
+    excel = pytest.importorskip("openpyxl")
+    page, posts = chat
+    gets = []
+    page.on(
+        "request",
+        lambda r: (
+            gets.append(r.url) if r.method == "GET" and "/api/files/versions/" in r.url else None
+        ),
+    )
+    book = excel.Workbook()
+    sheet = book.active
+    sheet.title = "Visit data"
+    sheet.append(["id", "score", "arm", "notes"])
+    for i in range(1, 22):
+        sheet.append([i, 10 + 1.5 * i + i % 5, "B" if i % 2 else "A", "private"])
+    book.create_sheet("Dictionary")
+    path = tmp_path / "measures.xlsx"
+    book.save(path)
+    library_question(page, path.name, path.read_bytes(), "What sheets are in @me/measures.xlsx?")
+    run = page.get_by_role("button", name="Run from storage")
+    run.click()
+    page.get_by_text("Visit data", exact=True).first.wait_for(timeout=35000)
+    saved = page.get_by_text("Saved in chat · No model call", exact=True)
+    saved.first.wait_for()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill('Compare score by arm in @me/measures.xlsx on sheet "Visit data"')
+    box.press("Enter")
+    run.click()
+    page.get_by_role(
+        "img", name="Welch two-group comparison with 95% confidence intervals"
+    ).wait_for(timeout=35000)
+    saved.nth(1).wait_for()
+    assert posts[1]["attachment"]["storedFit"]["used"] == 21
+    page.get_by_role("button", name="Data library").click()
+    people = "id,age\n" + "".join(f"{i},{i + 20}\n" for i in range(20, 0, -1)) + "23,90\n"
+    page.get_by_label("Upload library file").set_input_files(
+        dict(name="subjects.csv", mimeType="text/csv", buffer=people.encode())
+    )
+    page.get_by_role("button", name="Use in chat", exact=True).click()
+    box.fill(
+        'Join @me/measures.xlsx and @me/subjects.csv on id and regress score on age on sheet "Visit data"'
+    )
+    box.press("Enter")
+    run.click()
+    chart = page.get_by_role("img", name="Linear regression with 95% confidence intervals")
+    chart.wait_for(timeout=35000)
+    saved.nth(2).wait_for()
+    attachment = posts[2]["attachment"]
+    assert attachment["joinedSource"]["name"] == "subjects.csv"
+    fit = attachment["storedFit"]
+    assert fit["left_only"] == fit["right_only"] == 1 and fit["used"] == 20
+    assert fit["terms"][0]["value"] == pytest.approx(1.5)
+    assert not gets and "private" not in str(posts)
+    page.reload()
+    chart.wait_for()
+    assert not gets
+    with page.expect_download() as exported:
+        page.get_by_role("button", name="Download estimates JSON").last.click()
+    report = json.loads(exported.value.path().read_text(encoding="utf-8-sig"))
+    assert report["fit"] == fit and report["confidenceLevel"] == 0.95
+    assert report["sources"] == [attachment["inspection"], attachment["joinedSource"]]
+    assert "Matched on id" in report["summary"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_stored_correlation(isolated_inventory, chat):
+    page, posts = chat
+    data = b"age,score\n1,4\n2,7\n3,NA\n4,6\n5,11\n"
+    library_question(
+        page, "panel.csv", data, "Is age correlated with score in @me/panel.csv from storage?"
+    )
+    page.get_by_role("button", name="Run from storage").click()
+    page.get_by_role("img", name="Pearson correlation with 95% confidence intervals").wait_for(
+        timeout=35000
+    )
+    fit = posts[0]["attachment"]["storedFit"]
+    assert fit["used"] == 4 and fit["missing"] == 1
+    svg = download(page, "Download estimates SVG")
+    assert "age · score" in svg and "Pearson r" in svg

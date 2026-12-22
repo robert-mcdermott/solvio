@@ -17,10 +17,22 @@ export type LibraryContext = {
   projects: Project[]
   fresh: boolean
   lab?: string
-  run: (goal: string, inputs: Entry[], inspect?: boolean) => Promise<void>
+  storageRunner: boolean
+  run: (
+    goal: string,
+    inputs: Entry[],
+    inspect?: boolean,
+    model?: import('./storageSummary').StoragePlan,
+  ) => Promise<void>
 }
 
-function capability(file: Entry) {
+function capability(file: Entry, available: boolean) {
+  if (/\.xlsx$/i.test(file.name))
+    return file.versions[0].size > 32 * 1024 ** 2
+      ? 'Excel · over 32 MiB analysis limit'
+      : available
+        ? 'Excel · inspect sheets or analyze columns'
+        : 'Excel · analysis requires the personal Podman runner'
   if (tableFile(file)) return 'Table analysis'
   const name = file.name.replace(/\.gz$/i, '')
   if (/\.(fa|faa|fna|fasta)$/i.test(name)) return 'Sequence lengths and N50'
@@ -29,7 +41,9 @@ function capability(file: Entry) {
   if (/\.vcf$/i.test(name)) return 'Variant and filter counts'
   if (/\.h5ad$/i.test(file.name)) return 'AnnData · full inventory needs local Podman'
   if (/\.(?:h5|hdf5|hdf|parquet)$/i.test(file.name))
-    return 'Inspect or summarize from storage with local Podman'
+    return available
+      ? 'Summaries and statistical models from storage'
+      : 'Storage analysis requires the personal Podman runner'
   if (/\.(rda|rdata|rds)$/i.test(file.name)) return 'Header check only'
   return 'File metadata only'
 }
@@ -78,7 +92,11 @@ export function useResearchFiles(
       : []
   const choices = matches.map((f) => [
     f.mention,
-    capability(f) + ' · v' + f.versions[0].number + ' · ' + size(f.versions[0].size),
+    capability(f, !!scope?.storageRunner) +
+      ' · v' +
+      f.versions[0].number +
+      ' · ' +
+      size(f.versions[0].size),
   ])
   function choose(path: string) {
     edit(
@@ -129,7 +147,7 @@ export function useResearchFiles(
     const id = serial.current
     const next = await api<Inventory>('files')
     if (id !== serial.current) return
-    const { goal, inputs, inspect } = resolveFiles(text, next, project?.id, scope.fresh)
+    const { goal, inputs, inspect, model } = resolveFiles(text, next, project?.id, scope.fresh)
     for (const f of inputs) {
       const previous = data?.files.find((old) => old.mention === f.mention)
       if (previous && previous.versions[0].id !== f.versions[0].id) {
@@ -138,7 +156,7 @@ export function useResearchFiles(
       }
     }
     show(false)
-    await scope.run(goal, inputs, inspect)
+    await scope.run(goal, inputs, inspect, model)
   }
   function upload(file: File, previous?: Entry) {
     if (data && file.size > data.maxSize) {
@@ -263,7 +281,9 @@ export function useResearchFiles(
               {data.write
                 ? 'Upload public, non-sensitive files up to ' + size(data.maxSize) + '.'
                 : 'Read-only access.'}{' '}
-              Type @ to inspect or summarize a file. Detailed table models support 1 MiB.
+              Type @ to reference a file. Browser models support tables up to 1 MiB.{' '}
+              {scope.storageRunner &&
+                'For two stored tables, name the shared ID and the columns to analyze.'}
             </small>
             <div>
               {data.write && picker()}
@@ -286,7 +306,8 @@ export function useResearchFiles(
                   <div>
                     <strong>{f.name}</strong>
                     <small>
-                      {capability(f)} · v{f.versions[0].number} · {size(f.versions[0].size)}
+                      {capability(f, !!scope?.storageRunner)} · v{f.versions[0].number} ·{' '}
+                      {size(f.versions[0].size)}
                     </small>
                     <button
                       type="button"
@@ -391,7 +412,7 @@ export function useResearchFiles(
       </section>
     ) : mentioned && !disabled ? (
       <small role="status">
-        {refs.length === 1 ? capability(refs[0]) : 'Files in chat'} ·{' '}
+        {refs.length === 1 ? capability(refs[0], !!scope?.storageRunner) : 'Files in chat'} ·{' '}
         {refs.map((f) => f.name + ' v' + f.versions[0].number).join(' · ') || 'Library file'}
         {scope?.fresh && refs.some((f) => f.project) ? ' · Saves in the referenced project' : ''} ·
         No model call

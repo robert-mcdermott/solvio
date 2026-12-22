@@ -9,13 +9,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from solvio import anndata_pilot, library_storage
 from solvio.analysis_packages import BUNDLE
 from solvio.inspect_anndata import InspectionRunner, inspection_service
-from solvio.library_contract import Plan, Result
+from solvio.library_contract import Plan, Result, script_hash
 from solvio.library_runner import LibraryRunner
 
 DATA = b"value\n1\n1\n"
 ENV = {
     "lock": hashlib.sha256((BUNDLE / "uv.lock").read_bytes()).hexdigest(),
-    "script": hashlib.sha256((BUNDLE / "library.py").read_bytes()).hexdigest(),
+    "script": script_hash(),
     "h5py": "3.16.0",
     "numpy": "2.3.0",
     "pyarrow": "24.0.0",
@@ -116,3 +116,78 @@ def test_storage_dispatch_rechecks_authority_and_output(settings, client, tmp_pa
 
     monkeypatch.setattr(library_storage, "verified_copy", revoke)
     assert send().status_code == 404 and len(calls) == 4
+
+
+@pytest.mark.django_db(transaction=True)
+def test_second_input_must_be_owned_and_current(settings, client, tmp_path, monkeypatch):
+    settings.ANNDATA_PILOT = True
+    settings.LIBRARY_ROOT = tmp_path
+    settings.LIBRARY_BUCKET = ""
+    monkeypatch.setattr(anndata_pilot, "listening", lambda endpoint: True)
+
+    def upload(user, name):
+        client.force_login(user)
+        files = client.post("/api/files", {"file": SimpleUploadedFile(name, DATA)}).json()["files"]
+        ver = next(f for f in files if f["name"] == name)["versions"][0]
+        return {"name": name, **{k: ver[k] for k in ("id", "number", "sha256")}}
+
+    foreign = upload(User.objects.create_user("colleague"), "theirs.csv")
+    user = User.objects.create_user("owner")
+    first = upload(user, "values.csv")
+    second = upload(user, "groups.csv")
+    monkeypatch.setattr(
+        library_storage, "verified_copy", lambda v: pytest.fail("read before authorization")
+    )
+    for pin in (foreign, dict(second, number=2), dict(second, sha256="0" * 64), first):
+        reply = client.post(
+            "/api/files/versions/" + first["id"] + "/summary",
+            dict(
+                source=first,
+                other=pin,
+                field="value",
+                predictors=["arm"],
+                key="id",
+                method="groups",
+            ),
+            HTTP_HOST="localhost",
+            content_type="application/json",
+        )
+        assert reply.status_code == (400 if pin == first else 404)
+
+
+def test_independent_digests_across_arbitrary_chunk_boundaries():
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from solvio.library_runner import input_stream
+
+    other = b"id,arm\n1,A\n"
+    plan = Plan(
+        format="csv",
+        field="value",
+        sha256=hashlib.sha256(DATA).hexdigest(),
+        size=len(DATA),
+        method="groups",
+        predictors=["arm"],
+        key="id",
+        other=dict(format="csv", size=len(other), sha256=hashlib.sha256(other).hexdigest()),
+    )
+
+    class Request:
+        def __init__(self, tail):
+            self.tail = tail
+
+        async def stream(self):
+            yield DATA[:2]
+            yield DATA[2:] + other[:2]
+            yield self.tail
+
+    async def consume(tail):
+        return b"".join([part async for part in input_stream(Request(tail), plan)])
+
+    tail = other[2:]
+    assert asyncio.run(consume(tail)).split(b"\n", 1)[1] == DATA + other
+    for tail in (other[2:-1], other[2:-1] + b"x", other[2:] + b"x"):
+        with pytest.raises(HTTPException):
+            asyncio.run(consume(tail))

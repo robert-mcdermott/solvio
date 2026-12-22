@@ -1,3 +1,4 @@
+import { modelPlan } from './storedQuestions'
 import { generatedGoal } from './generatedAnalysis'
 import { summaryField } from './fileScan'
 import { request } from './api'
@@ -63,6 +64,30 @@ export function resolveFiles(text: string, inventory: Inventory, project?: strin
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  const storageRequired =
+    /\b(?:from storage|on the server|without downloading|no download)\b/i.test(goal)
+  if (
+    inputs.length &&
+    !hasMention(goal) &&
+    (storageRequired || inputs.length > 1 || !tableFile(inputs[0]))
+  ) {
+    const model = modelPlan(
+      inputs.map((f) => f.name),
+      goal,
+    )
+    if (model) {
+      if (
+        new Set(inputs.map((f) => f.id)).size !== inputs.length ||
+        new Set(inputs.map((f) => f.project).filter(Boolean)).size > 1
+      )
+        throw Error('Select different files from a single project.')
+      return { goal, inputs, inspect: true, model }
+    }
+    if (inputs.length > 1 && !needsValidationFile(goal))
+      throw Error(
+        'Use two tables and name a shared unique key. Ask to join the files on that key and compare groups, correlate columns or fit a regression.',
+      )
+  }
   if (
     inputs.length > 1 &&
     /\b(?:from storage|on the server|without downloading|no download)\b/i.test(goal)
@@ -82,13 +107,13 @@ export function resolveFiles(text: string, inventory: Inventory, project?: strin
       return { goal, inputs }
     if (fromStorage || /\b(?:podman|runner)\b/i.test(goal)) {
       if (
-        /\.(?:h5|hdf|hdf5|parquet|(?:csv|tsv)(?:\.gz)?)$/i.test(entry.name) &&
+        /\.(?:h5|hdf|hdf5|xlsx|parquet|(?:csv|tsv)(?:\.gz)?)$/i.test(entry.name) &&
         !/\b(?:docker|nextflow|slurm|python)\b/i.test(goal)
       )
         return { goal, inputs, inspect: true }
       if (fromStorage && !/\.h5ad$/i.test(entry.name))
         throw Error(
-          'The storage runner supports HDF5, Parquet, CSV and TSV. No file was downloaded.',
+          'The storage runner supports Excel, HDF5, Parquet, CSV and TSV. No file was downloaded.',
         )
     }
     if (/\.h5ad$/i.test(entry.name) && !/\b(?:header|signature)\b/i.test(goal))

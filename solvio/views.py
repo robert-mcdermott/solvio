@@ -1136,7 +1136,11 @@ def chat(request):
             inspection = data.attachment and (
                 data.attachment.inspection or data.attachment.librarySource
             )
-            if inspection and not check_inspection(request, lab, project, inspection):
+            if inspection and any(
+                not check_inspection(request, lab, project, pin)
+                for pin in (inspection, data.attachment.joinedSource)
+                if pin
+            ):
                 return error("This file or access changed. Reopen the library.", 409)
             if (
                 run_record

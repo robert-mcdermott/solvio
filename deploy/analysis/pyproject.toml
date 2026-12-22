@@ -10,6 +10,8 @@ dependencies = [
     "matplotlib>=3.9,<4",
     "pyarrow>=19,<25",
     "h5py>=3.14,<4",
+    "openpyxl>=3.1.5,<4",
+    "defusedxml>=0.7.1,<1",
 ]
 
 [tool.uv]

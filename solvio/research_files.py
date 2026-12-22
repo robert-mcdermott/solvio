@@ -121,7 +121,7 @@ def runner_source(request, pin):
     if lab:
         raise Http404
     return get_object_or_404(
-        LibraryVersion,
+        LibraryVersion.objects.select_related("file"),
         pk=pin.id,
         number=pin.number,
         sha256=pin.sha256,

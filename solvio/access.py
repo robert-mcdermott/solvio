@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, model_validator
 from .analysis_records import AnalysisRecord
 from .chat_figures import Figure
 from .db_scope import bind_workspace
+from .library_contract import Fit
 from .models import Bookmark, Conversation, Lab, Membership, Project
 
 
@@ -201,6 +202,8 @@ class FileInspection(BaseModel):
 
 class Attachment(BaseModel):
     inspection: FileInspection | None = None
+    joinedSource: FileInspection | None = None
+    storedFit: Fit | None = None
     librarySource: FileInspection | None = None
     model_config = {"extra": "forbid"}
     run: AnalysisRecord | None = None
@@ -211,6 +214,17 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.joinedSource and (
+            not self.storedFit or not self.inspection or self.joinedSource.id == self.inspection.id
+        ):
+            raise ValueError("Two distinct sources required.")
+        if self.storedFit and (
+            not self.inspection
+            or not self.chart
+            or [(t.label, t.value) for t in self.storedFit.terms]
+            != [(r.label, r.value) for r in self.chart.rows]
+        ):
+            raise ValueError("Analysis and figure disagree.")
         if self.librarySource and (
             not self.chart or not self.figure or self.inspection or self.run
         ):

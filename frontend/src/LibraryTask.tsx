@@ -1,4 +1,4 @@
-import { storageSnapshot, type StoragePlan, type StorageReport } from './storageSummary'
+import { methodName, storageSnapshot, type StoragePlan, type StorageReport } from './storageSummary'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Attachment } from './api'
 import type { Snapshot } from './resultSummary'
@@ -13,6 +13,7 @@ import { libraryFile, type Entry } from './libraryInput'
 type Pin = NonNullable<Attachment['inspection']>
 export type FileTask = {
   entry: Entry
+  other?: Entry
   question: string
   goal: string
   program?: { table: Dataset; analysis: GeneratedGoal }
@@ -34,6 +35,15 @@ export function LibraryTask({
   const { entry, program, question } = task
   const v = entry.versions[0]
   const pin: Pin = { id: v.id, name: entry.name, number: v.number, sha256: v.sha256 }
+  const other = task.other
+  const second = other?.versions[0]
+  const partner =
+    other && second
+      ? {
+          source: { id: second.id, name: other.name, number: second.number, sha256: second.sha256 },
+          size: second.size,
+        }
+      : undefined
   const fields = useMemo(() => (program ? schema(program.table) : []), [program])
   const alive = useRef(true)
   const [error, fail] = useState('')
@@ -86,8 +96,13 @@ export function LibraryTask({
         const report = await api<StorageReport>('files/versions/' + pin.id + '/summary', 'POST', {
           source: pin,
           field: task.storage.field,
+          other: partner?.source,
+          sheet: task.storage.sheet,
+          method: task.storage.method,
+          key: task.storage.key,
+          predictors: task.storage.predictors,
         })
-        if (alive.current) await save(storageSnapshot(report, pin, v.size, task.storage))
+        if (alive.current) await save(storageSnapshot(report, pin, v.size, task.storage, partner))
         return
       }
       const result = await api<Inspection>('files/versions/' + pin.id + '/anndata', 'POST', pin)
@@ -147,19 +162,40 @@ export function LibraryTask({
       </strong>
       {task.storage ? (
         <>
+          {partner && (
+            <p>
+              <strong>
+                {partner.source.name} · v{partner.source.number}
+              </strong>{' '}
+              · Match one-to-one on <strong>{task.storage.key}</strong>. Unmatched rows are counted
+              and excluded. Duplicate or missing keys stop the run.
+            </p>
+          )}
+          {task.storage.sheet && <p>Worksheet · {task.storage.sheet}</p>}
           <p>
-            {task.storage.field ? (
+            {task.storage.method ? (
+              <>
+                {methodName[task.storage.method]} · {task.storage.field}{' '}
+                {task.storage.method === 'groups'
+                  ? 'by'
+                  : task.storage.method === 'regression'
+                    ? 'on'
+                    : 'with'}{' '}
+                {task.storage.predictors?.join(', ')}. Use complete rows and report 95% intervals.
+                Check independence before relying on the estimates.
+              </>
+            ) : task.storage.field ? (
               <>
                 Summarize all values in <strong>{task.storage.field}</strong> and plot a histogram.
               </>
             ) : (
-              <>List up to 64 datasets or columns and their dimensions.</>
+              <>List up to 64 worksheets, datasets or columns and their dimensions.</>
             )}
           </p>
           <p>
-            Solvio will verify and stream {(v.size / 1024 ** 2).toFixed(2)} MiB from storage to
-            local Podman. Only the result and file details return to chat. No browser download or
-            model call.
+            Solvio will verify and stream {((v.size + (partner?.size ?? 0)) / 1024 ** 2).toFixed(2)}{' '}
+            MiB from storage to local Podman. Only the result and file details return to chat. No
+            browser download or model call.
           </p>
           <button type="button" className="primary" disabled={pending} onClick={run}>
             {pending ? 'Reading and checking the stored file…' : 'Run from storage'}

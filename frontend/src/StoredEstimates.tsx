@@ -1,0 +1,113 @@
+import { useRef } from 'react'
+import { download, type Attachment } from './api'
+import type { Fit } from './storageSummary'
+
+export function StoredEstimates({
+  fit,
+  title,
+  summary,
+  sources,
+}: {
+  fit: Fit
+  title: string
+  summary: string
+  sources: NonNullable<Attachment['inspection']>[]
+}) {
+  const ref = useRef<SVGSVGElement>(null)
+  const terms = fit.terms
+  const subtitle = summary.split(' · ').slice(0, 2).join(' · ')
+  const min = Math.min(0, ...terms.map((t) => t.low))
+  const max = Math.max(0, ...terms.map((t) => t.high))
+  const x = (n: number) => 20 + (540 * (n - min)) / (max - min || 1)
+  const fmt = (n: number) => String(+n.toPrecision(5))
+  function save() {
+    if (!ref.current) return
+    const plot = ref.current.cloneNode(true) as SVGSVGElement
+    plot.setAttribute('color', '#20344c')
+    plot.querySelectorAll('circle').forEach((dot) => dot.setAttribute('fill', '#077770'))
+    download('estimates.svg', new XMLSerializer().serializeToString(plot), 'image/svg+xml')
+  }
+  const bottom = terms.length * 65 + 55
+  return (
+    <figure className="library-histogram">
+      <svg
+        ref={ref}
+        role="img"
+        aria-label={title + ' with 95% confidence intervals'}
+        viewBox={'0 0 580 ' + (bottom + 28)}
+        fill="currentColor"
+        fontFamily="sans-serif"
+        fontSize={13}
+      >
+        <desc>{summary.split('\n')[0]}</desc>
+        <text x="12" y="17" fontWeight="bold">
+          {title} · 95% CI · n = {fit.used}
+        </text>
+        <text x="12" y="36">
+          {subtitle.length > 66 ? subtitle.slice(0, 63) + '…' : subtitle}
+        </text>
+        <line
+          x1={x(0)}
+          x2={x(0)}
+          y1="47"
+          y2={bottom}
+          stroke="currentColor"
+          opacity=".4"
+          strokeDasharray="3 4"
+        />
+        {terms.map((t, i) => (
+          <g key={t.label} transform={'translate(0 ' + (i * 65 + 66) + ')'}>
+            <title>
+              {t.label} · {t.value} [{t.low}, {t.high}]
+            </title>
+            <text
+              x="12"
+              textLength={t.label.length > 30 ? 230 : undefined}
+              lengthAdjust="spacingAndGlyphs"
+            >
+              {t.label}
+            </text>
+            <text x="568" textAnchor="end">
+              {fmt(t.value)} [{fmt(t.low)}, {fmt(t.high)}]
+            </text>
+            <line
+              x1={x(t.low)}
+              x2={x(t.high)}
+              y1="24"
+              y2="24"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+            <circle cx={x(t.value)} cy="24" r="5" fill="var(--accent)" />
+          </g>
+        ))}
+        <text x="12" y={bottom + 15}>
+          {fmt(min)}
+        </text>
+        <text x="568" y={bottom + 15} textAnchor="end">
+          {fmt(max)}
+        </text>
+      </svg>
+      <button type="button" className="link" onClick={save}>
+        Download estimates SVG
+      </button>{' '}
+      <button
+        type="button"
+        className="link"
+        onClick={() =>
+          download(
+            'estimates.json',
+            JSON.stringify(
+              { method: title, confidenceLevel: 0.95, sources, summary, fit },
+              null,
+              2,
+            ),
+            'application/json',
+          )
+        }
+      >
+        Download estimates JSON
+      </button>
+    </figure>
+  )
+}

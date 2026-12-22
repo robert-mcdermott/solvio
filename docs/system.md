@@ -94,7 +94,7 @@ Building the image does not start a service. Keep the shell with `image_id` open
 
 | Pilot | Runner module and options in addition to the engine and image ID | Web flag |
 | --- | --- | --- |
-| [AnnData](anndata.md#enable-data-chat) and [library file summaries](data-library.md#run-from-storage) | `solvio.inspect_anndata --serve` | `SOLVIO_ANNDATA_PILOT` |
+| [AnnData](anndata.md#enable-data-chat) and [library summaries, Excel and statistical models](data-library.md#run-from-storage) | `solvio.inspect_anndata --serve` | `SOLVIO_ANNDATA_PILOT` |
 | [Bootstrap](bootstrap-pilot.md) | `solvio.podman_runner --bootstrap` | `SOLVIO_BOOTSTRAP_PILOT` |
 | [3D scatter](scatter-pilot.md) | `solvio.podman_runner --scatter` | `SOLVIO_SCATTER_PILOT` |
 | [Repeated visits](visit-pilot.md) | `solvio.podman_runner` | `SOLVIO_VISIT_PILOT` |

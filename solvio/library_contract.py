@@ -4,7 +4,7 @@ import hashlib
 import math
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .analysis_packages import BUNDLE
 from .anndata_contract import Version
@@ -13,9 +13,20 @@ from .visit_contract import Contract, Hex, Value
 MAX_SIZE = 256 << 20
 Name = Annotated[str, Field(pattern=r"^[\w .()+%:/-]{1,100}$")]
 Count = Annotated[int, Field(ge=0, le=64_000_000)]
-Format = Literal["hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
+Method = Literal["groups", "correlation", "regression"]
+Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 
 ERRORS = {
+    "formula": "The selected worksheet has formulas or errors. Upload a values-only export.",
+    "workbook": "Use a plain XLSX workbook with visible sheets and no macros, links or embedded objects.",
+    "sheet": "Name a visible worksheet. Inspect the workbook to list available sheets.",
+    "groups": "Choose a group column with exactly two observed groups.",
+    "key": "Use a shared key with unique, nonempty identifiers in both files.",
+    "ambiguous": "Each requested measurement must belong to exactly one input. Select fields from both.",
+    "align": "No matching identifiers or incompatible vector lengths. Check alignment.",
+    "few": "Too few complete rows. Use at least four, two per group and at least two more than the number of predictors.",
+    "variation": "The model has insufficient variation or nearly dependent predictors.",
+    "perfect": "The fit is effectively perfect. Check for duplicated or derived columns before inferring uncertainty.",
     "limit": "Reader limits exceeded. Choose one numeric field or use a smaller dataset.",
     "label": "Use unique column or dataset names up to 100 characters with simple punctuation.",
     "link": "External, virtual and symbolic HDF5 links are unsupported.",
@@ -26,11 +37,59 @@ ERRORS = {
 }
 
 
-class Plan(Contract):
+class Input(Contract):
     format: Format
     sha256: Hex
     size: int = Field(gt=0, le=MAX_SIZE)
+    sheet: Name | None = None
+
+    @model_validator(mode="after")
+    def valid_sheet(self):
+        if self.format == "xlsx":
+            if self.size > 32 << 20:
+                raise ValueError("Workbook too large")
+        elif self.sheet:
+            raise ValueError("Sheet on non-workbook")
+        return self
+
+
+class Plan(Input):
     field: Name | None
+    method: Method | None = None
+    predictors: list[Name] = Field(default_factory=list, max_length=5)
+    key: Name | None = None
+    other: Input | None = None
+
+    @property
+    def total(self):
+        return self.size + (self.other.size if self.other else 0)
+
+    @model_validator(mode="after")
+    def compatible(self):
+        if self.method:
+            if (
+                not self.field
+                or not self.predictors
+                or self.method != "regression"
+                and len(self.predictors) != 1
+            ):
+                raise ValueError
+            names = [self.field, *self.predictors]
+            if self.key in names or len(set(names)) != len(names):
+                raise ValueError
+        elif self.predictors or self.other:
+            raise ValueError
+        if bool(self.other) != bool(self.key) or self.total > MAX_SIZE:
+            raise ValueError
+        if self.other and "hdf5" in (self.format, self.other.format):
+            raise ValueError
+        return self
+
+
+def script_hash():
+    return hashlib.sha256(
+        (BUNDLE / "library.py").read_bytes() + b"\0" + (BUNDLE / "stored.py").read_bytes()
+    ).hexdigest()
 
 
 class Environment(Contract):
@@ -41,15 +100,17 @@ class Environment(Contract):
     pyarrow: Version
 
     def verify(self):
-        for name, expected in (("library.py", self.script), ("uv.lock", self.lock)):
-            if hashlib.sha256((BUNDLE / name).read_bytes()).hexdigest() != expected:
-                raise ValueError("Image and source differ.")
+        if (
+            script_hash() != self.script
+            or hashlib.sha256((BUNDLE / "uv.lock").read_bytes()).hexdigest() != self.lock
+        ):
+            raise ValueError("Image and source differ.")
 
 
 class Column(Contract):
     name: Name
     shape: list[Annotated[int, Field(ge=0, le=2**53 - 1)]] = Field(max_length=32)
-    kind: Literal["numeric", "other", "column"]
+    kind: Literal["numeric", "other", "column", "sheet"]
 
 
 class Statistics(Contract):
@@ -62,17 +123,100 @@ class Statistics(Contract):
     bins: list[Count] = Field(min_length=1, max_length=8)
 
 
+class Term(Contract):
+    label: str = Field(min_length=1, max_length=100)
+    value: Value
+    low: Value
+    high: Value
+
+    @model_validator(mode="after")
+    def bounds(self):
+        if not self.low <= self.value <= self.high:
+            raise ValueError
+        return self
+
+
+class Group(Contract):
+    label: Name
+    count: int = Field(ge=2, le=1000000)
+    mean: Value
+
+
+class Fit(Contract):
+    used: int = Field(ge=4, le=1000000)
+    missing: Count
+    left_only: Count
+    right_only: Count
+    terms: list[Term] = Field(min_length=1, max_length=5)
+    groups: list[Group] = Field(max_length=2)
+    r2: float | None = Field(ge=0, le=1)
+    intercept: Value | None = None
+
+    def verify(self, plan):
+        if not plan.other and (self.left_only or self.right_only):
+            raise ValueError
+        if plan.other and self.used + self.missing + max(self.left_only, self.right_only) > 100000:
+            raise ValueError
+        if len(self.terms) != len(plan.predictors):
+            raise ValueError
+        term = self.terms[0]
+        if plan.method == "regression":
+            if (
+                self.r2 is None
+                or self.intercept is None
+                or self.groups
+                or self.used <= len(self.terms) + 1
+                or [t.label for t in self.terms] != plan.predictors
+            ):
+                raise ValueError
+        elif self.intercept is not None or self.r2 is not None:
+            raise ValueError
+        elif plan.method == "groups":
+            a, b = self.groups
+            if (
+                a.count + b.count != self.used
+                or a.label >= b.label
+                or term.label != f"{b.label} − {a.label}"
+                or not math.isclose(b.mean - a.mean, term.value)
+            ):
+                raise ValueError
+        elif self.groups or term.label != "Pearson r" or term.low < -1 or term.high > 1:
+            raise ValueError
+
+
 class Result(Contract):
     plan: Plan
     fields: list[Column] = Field(min_length=1, max_length=64)
     stats: Statistics | None
+    fit: Fit | None = None
 
     def verify(self, plan):
         if plan != self.plan or len({c.name for c in self.fields}) != len(self.fields):
             raise ValueError
+        if (
+            plan.format == "xlsx"
+            and not plan.field
+            and not plan.sheet
+            and all(c.kind == "sheet" and not c.shape for c in self.fields)
+            and not self.stats
+            and not self.fit
+        ):
+            return
         if plan.format != "hdf5" and any(
             len(c.shape) != 1 or c.shape != self.fields[0].shape for c in self.fields
         ):
+            raise ValueError
+        if plan.method:
+            if (
+                not self.fit
+                or self.stats
+                or [c.name for c in self.fields] != [plan.field, *plan.predictors]
+                or any(c.shape != [self.fit.used + self.fit.missing] for c in self.fields)
+            ):
+                raise ValueError
+            self.fit.verify(plan)
+            return
+        if self.fit:
             raise ValueError
         s = self.stats
         if plan.field is None:
