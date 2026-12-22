@@ -1856,6 +1856,17 @@ function App() {
         setText('')
         return jumpToResult(id)
       }
+      if (action.kind === 'siteReview') {
+        const sent = await queueRelated('chat', {
+          question: text.trim(), thread, project: project?.id, route, reasoning,
+          mode: 'chat', analysisRef: id, siteReview: true,
+        })
+        if (sent) {
+          clearSelection()
+          setText('')
+        }
+        return
+      }
       if (action.kind === 'literature') {
         if (!target || !pubmed || !ws.searchPolicy || !thread)
           return report('This comparison needs a configured model and PubMed access in this chat.')

@@ -168,6 +168,18 @@ A clear single-file request runs directly in chat. A two-file join still require
 
 **Read the figure.** Switch between **Site estimates** and **Leave one site out**. Select a row or use **Inspect site** to see complete counts, estimates and 95% intervals for the site and its complement. The dashed line marks the null. The dotted line marks the overall estimate. Odds and hazard ratios use log axes. Download the current view as SVG, both views in the HTML research report or the structured fits in JSON. Standard errors for ratios are on the log scale.
 
+**Ask why estimates differ.** Try “Why do the hospitals disagree?”, “Which site drives the result?” or “Could case mix or missing data explain the differences?” after a saved site comparison. The answer links back to that analysis and uses its saved aggregates without a model call or another file read. Ask “Why do hospitals disagree?” after an ordinary stored association model to run the additional checks on the pinned inputs. Older comparisons without these checks need a refit using the [updated reader image](system.md#build-with-rootless-podman).
+
+Open **What differs across sites?** under the plot. Choose a field to compare missing counts among all matched rows and distributions among complete rows. For adjusted models, compare three estimates within each site.
+
+1. The crude fit uses every row with the outcome, exposure and any required event or participant field.
+2. The second crude fit uses just the rows available for adjustment. A shift here reflects a change of sample.
+3. The adjusted fit keeps those same rows. A shift here reflects the model specification. For odds and hazard ratios, conditional and marginal estimates can differ even without confounding.
+
+**How much do exclusions and adjustment explain?** shows how the range of estimates changes across these steps. Solvio uses the same sites with all three fits available and compares log ratios for binary and survival models. The range is sensitive to extremes and precision. A narrower range cannot establish the reason for disagreement.
+
+The distribution check highlights separated interquartile ranges and differences of at least 10 percentage points in the share coded as an event or the comparison category. These are descriptive prompts to check coding, timing, population mix and measurement units. Distributions require at least 12 complete rows per site. Repeated measurements weight each visit equally, and observed follow-up includes censored durations. No unit conversion, imputation or exclusion of a flagged site happens automatically. The HTML report includes all tables regardless of the selected field.
+
 **How to interpret the result.** Solvio fits the same linear, logistic, Cox or participant-clustered linear model to complete records overall, within each site and after omitting each site. The overall fit pools observations without a site adjustment. The primary exposure is compared, with categorical coding fixed before splitting. The largest shift uses the absolute coefficient change, on the log scale for ratios. Omission fits share data and are excluded from heterogeneity calculations.
 
 Cochran’s Q weights each eligible site by its inverse variance around the weighted mean. With `k` eligible sites, the reference distribution is chi-square with `k − 1` degrees of freedom. I² is zero for Q at or below the degrees of freedom and otherwise equals `100 × (Q − k + 1) / Q`. Sparse sites can be systematically different from those retained. With few estimates, a low I² or large p-value gives little assurance of agreement. See the [Cochrane Handbook on heterogeneity](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-10#section-10-10-2).

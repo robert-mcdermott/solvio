@@ -99,6 +99,7 @@ def chat(client, settings, tmp_path, request):
                         if data.get("pipeline") or not (
                             (data.get("attachment") or {}).get("chart")
                             or data.get("expressionResult")
+                            or (data.get("siteReview") and data.get("analysisRef"))
                         ):
                             return route.abort()
                     route.continue_()
@@ -7353,10 +7354,16 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
     with (tmp_path / "fits.csv").open() as stream:
         expected = list(csv.DictReader(stream))
     assert len(expected) == (13 if family == "cox" else 5)
-    for row, reference in zip(sites["rows"], expected, strict=True):
+    for row, profile, reference in zip(sites["rows"], sites["profiles"], expected, strict=True):
+        assert profile["available"] == int(reference["available"])
+        assert profile["missing"][2] == int(reference["missing"])
+        if row["used"] >= 12:
+            assert profile["summaries"][2][1] == pytest.approx(float(reference["median"]))
+        else:
+            assert profile["summaries"] == []
         assert row["used"] == int(reference["used"])
-        for key in ("local", "omitted"):
-            t = row[key]
+        for key in ("local", "omitted", "crude", "inclusive"):
+            t = (row | profile)[key]
             if not reference[key + "1"]:
                 assert t == ("few" if row["used"] < 12 else "few_events")
                 continue
@@ -7367,6 +7374,8 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
             assert sites["heterogeneity"][field] == pytest.approx(float(value), rel=1e-6, abs=1e-10)
     page.reload()
     figure.wait_for()
+    page.get_by_text("How much do exclusions and adjustment explain?").click()
+    page.get_by_text("before exclusions", exact=False).first.wait_for()
     panel = page.locator(".stored-sites")
     if family == "cox":
         panel.screenshot(path=tmp_path / "site-comparison.png")
@@ -7377,6 +7386,12 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
     if family == "cox":
         panel.screenshot(path=tmp_path / "omission-comparison.png")
     assert "Omit Site 3" in download(page, "Download site SVG")
+    panel.get_by_text("What differs across sites?").click()
+    panel.get_by_role("table", name="Effect of exclusions and adjustment").wait_for()
+    panel.get_by_role("combobox", name="Compare", exact=True).select_option(label="age")
+    assert "Missing age" in panel.get_by_role("table").inner_text()
+    if family == "linear":
+        panel.screenshot(path=tmp_path / "profiles.png")
     with page.expect_download() as report:
         page.get_by_role("button", name="Download research report", exact=True).last.click()
     html = report.value.path().read_text()
@@ -7384,3 +7399,31 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
     assert "Omit Site 1" in html and "data-sites=" in html
     if family == "cox":
         assert "3 of 13" in html and "Too few events" in html
+
+    assert "before exclusions" in html
+    assert "Crude, complete" in html and "Missing age" in html
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Why do the hospitals disagree?")
+    box.press("Enter")
+    page.get_by_text("Saved site estimates · No model call", exact=True).wait_for()
+    assert posts[-1]["siteReview"] and posts[-1]["analysisRef"]
+    assert not posts[-1].get("attachment")
+    page.reload()
+    page.get_by_text("Saved site estimates · No model call", exact=True).wait_for()
+    answer = page.locator(".exchange").last.inner_text()
+    assert "Population and measurement" in answer
+    assert "before exclusions" in answer and "hidden-" not in answer
+    if family == "linear":
+        first = posts[-1]["analysisRef"]
+        box.fill("Could missing data explain this?")
+        box.press("Enter")
+        page.get_by_text("Saved site estimates · No model call", exact=True).nth(1).wait_for()
+        reply = page.locator(".exchange").last.inner_text()
+        assert posts[-1]["analysisRef"] == first
+        assert "Every site excluded" in reply and "Cochran" not in reply
+        box.fill("Which hospital drives the result?")
+        box.press("Enter")
+        page.get_by_text("Saved site estimates · No model call", exact=True).nth(2).wait_for()
+        reply = page.locator(".exchange").last.inner_text()
+        assert "Omitting site 1" in reply and "Population and measurement" not in reply
+        page.locator(".exchange").last.screenshot(path=tmp_path / "follow-up.png")

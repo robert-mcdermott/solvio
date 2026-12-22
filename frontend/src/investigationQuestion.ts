@@ -13,6 +13,25 @@ const sitePhrase = [
   'leave[- ]one[- ]' + siteNoun + '[- ]out(?: sensitivity)?(?: checks?| analysis)?',
   'cross[- ]institution(?:al)? validation',
 ].join('|')
+const explainSites = new RegExp(
+  '(?:^|[,?.;]? (?:and |then )?)' +
+    '(?:why (?:do|did|might|would|are) (?:the |these |our )?' +
+    siteNoun +
+    's (?:disagree|differ|vary|different|so different)' +
+    '|(?:explain|investigate|what (?:could )?(?:explain|explains|drives|causes)|could (?:case mix|missing(?:ness| data)|measurement differences) explain) (?:the |these )?(?:differences?|variation|disagreements?|heterogeneity) (?:across|between) (?:the |our )?' +
+    siteNoun +
+    's' +
+    '|why (?:do|did|might) (?:the |our )?(?:effects|estimates|results|findings|outcomes) (?:differ|vary|disagree) (?:across|between) (?:the )?' +
+    siteNoun +
+    's' +
+    '|which ' +
+    siteNoun +
+    ' (?:drives|drove|is driving|changes) (?:the |our )?(?:overall |pooled )?(?:result|estimate|association)s?(?: the most)?' +
+    '|are (?:the )?measurements comparable across ' +
+    siteNoun +
+    's)[?.!]*$',
+  'i',
+)
 const siteIntent = new RegExp('\\b(?:' + sitePhrase + ')\\b', 'i')
 const siteSuffix = new RegExp(
   '(?:^|[,?.;]? )(?:(?:and|then) )?' +
@@ -25,6 +44,13 @@ const siteSuffix = new RegExp(
 )
 
 export function siteRequest(input: string) {
+  if (
+    explainSites.test(input) &&
+    !/\b(?:do not|don[’\x27]t|never|avoid|skip|without)\b/i.test(input)
+  ) {
+    const question = input.replace(explainSites, '').trim()
+    return { question, site: undefined, explain: true }
+  }
   if (!siteIntent.test(input)) return
   const explicit = input.match(/\busing (?:the )?(?:site column |column )?([\w.-]+)$/i)
   const base = explicit ? input.slice(0, explicit.index).trim() : input
@@ -55,6 +81,7 @@ export function siteRequest(input: string) {
 export function wantsInvestigation(goal: string) {
   return (
     siteIntent.test(goal) ||
+    explainSites.test(goal) ||
     exposureFirstOdds.test(goal) ||
     /\b(?:predict|affect|associated with) time to\b/i.test(goal) ||
     (/\b(?:adjust(?:ed|ing)? for|controlling for|accounting for)\b/i.test(goal) &&

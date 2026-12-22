@@ -29,10 +29,14 @@ if (family == "cox") {
 write.csv(d,"cohort.csv",row.names=FALSE,na="")
 key <- if (family=="cox") "center" else "hospital"
 site <- d[[key]]
+all_records <- d
 d <- na.omit(d)
-estimate <- function(d) {
+estimate <- function(d, crude=FALSE) {
   if (nrow(d)<12 || (family=="cox" && sum(d$serious_infection)<5)) return(rep(NA,4))
-  model <- fit(d)
+  model <- if (!crude) fit(d) else switch(family,
+    cox=coxph(Surv(follow_up_days,serious_infection)~interferon_gamma,data=d,ties="breslow"),
+    logistic=glm(score~dose,binomial(),d,control=glm.control(epsilon=1e-12)),
+    lm(score~dose,d))
   v <- if (family=="repeated") sandwich::vcovCL(model,cluster=d$participant_id,type="HC1") else vcov(model)
   # glm's stored QR can use the preceding iteration's weights. Evaluate information
   # at the converged probabilities before comparing interval limits and weights.
@@ -48,9 +52,12 @@ estimate <- function(d) {
 }
 rows <- t(sapply(unique(site),function(id) {
   at <- d[[key]]==id
-  c(sum(at),estimate(d[at,]),estimate(d[!at,]))
+  full <- all_records[site==id,]
+  c(sum(at),estimate(d[at,]),estimate(d[!at,]),estimate(d[at,],TRUE),estimate(full,TRUE),
+    nrow(full),sum(is.na(full$age)),median(d$age[at]))
 }))
-colnames(rows) <- c("used",paste0("local",1:4),paste0("omitted",1:4))
+colnames(rows) <- c("used",paste0("local",1:4),paste0("omitted",1:4),paste0("crude",1:4),
+                   paste0("inclusive",1:4),"available","missing","median")
 write.csv(rows,"fits.csv",row.names=FALSE,na="")
 eligible <- rows[!is.na(rows[,2]),,drop=FALSE]
 if(nrow(eligible)>1) {

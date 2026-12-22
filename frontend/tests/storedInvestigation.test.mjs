@@ -232,6 +232,7 @@ test('site comparisons keep the site separate and preserve adjustment and design
     suggestions({ tables: [t], links: [] }, modelPlan(['clinic.csv'], q))
   for (const question of [
     'Is score associated with dose adjusting for age across hospitals in this table?',
+    'Does dose predict score adjusting for age in this table? Why do hospitals disagree?',
     'Does dose predict score across sites adjusting for age in this table?',
     'In this table, does dose predict score after adjusting for age? Check heterogeneity across institutions.',
     'Across sites, is score associated with dose adjusting for age in this table?',

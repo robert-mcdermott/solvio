@@ -7,6 +7,7 @@ import type { Fit } from './storageSummary'
 
 export function StoredEstimates({
   fit,
+  siteFindings,
   title,
   summary,
   plan,
@@ -15,6 +16,7 @@ export function StoredEstimates({
 }: {
   printOnly?: boolean
   fit: Fit
+  siteFindings?: import('./api').Turn['plan']['siteFindings']
   title: string
   summary: string
   plan?: Attachment['storedPlan']
@@ -52,7 +54,7 @@ export function StoredEstimates({
       )
       download(
         'analysis-report.html',
-        storedReport(title, summary, sources, fit, plot, plan, plots),
+        storedReport(title, summary, sources, fit, plot, plan, plots, siteFindings),
         'text/html',
       )
       return
@@ -67,8 +69,22 @@ export function StoredEstimates({
           <h4>{sections[0].title}</h4>
           {sites && (
             <>
-              <p>{sections[0].lines[0]}</p>
-              <StoredSites key={summary} sites={sites} fit={fit} printOnly={printOnly} />
+              <p>{siteFindings?.influence ?? sections[0].lines[0]}</p>
+              {siteFindings && (
+                <details className="site-profiles">
+                  <summary>How much do exclusions and adjustment explain?</summary>
+                  <p>{siteFindings.missing}</p>
+                  <p>{siteFindings.model}</p>
+                  <p>{siteFindings.population}</p>
+                </details>
+              )}
+              <StoredSites
+                outcome={plan?.field}
+                key={summary}
+                sites={sites}
+                fit={fit}
+                printOnly={printOnly}
+              />
             </>
           )}
           {sections[0].lines.slice(sites ? 1 : 0).map((line) => (

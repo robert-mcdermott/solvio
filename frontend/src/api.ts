@@ -827,6 +827,8 @@ export type Turn = {
       entry: number
       source: number | null
     }
+    siteFindings?: { influence: string; missing: string; model: string; population: string }
+    siteReview?: boolean
     savedAnalysis?: boolean
     reuseFrom?: string
     evidencePlan?: boolean

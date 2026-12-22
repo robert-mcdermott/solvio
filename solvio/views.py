@@ -550,6 +550,7 @@ class Question(BaseModel):
     published_point: str | None = Field(
         default=None, alias="publishedPoint", pattern=r"^[a-f0-9]{64}$"
     )
+    site_review: bool = Field(default=False, alias="siteReview", strict=True)
     analysis_ref: uuid.UUID | None = Field(default=None, alias="analysisRef")
     brief: Brief | None = None
     brief_ref: uuid.UUID | None = Field(default=None, alias="briefRef")
@@ -880,6 +881,21 @@ def chat(request):
         return error(
             "Choose a published point in its original conversation without another attachment or search."
         )
+    if data.site_review and (
+        not data.analysis_ref
+        or data.model_fields_set
+        - {
+            "thread",
+            "project",
+            "question",
+            "mode",
+            "analysis_ref",
+            "site_review",
+            "route",
+            "reasoning",
+        }
+    ):
+        return error("Review one saved site comparison in its original chat.")
     if data.analysis_focus is not None and not data.analysis_ref:
         return error("Select a chart in this conversation first.")
     if data.analysis_ref and (not data.thread or data.attachment):
@@ -1453,7 +1469,19 @@ def chat(request):
                     status="complete",
                     plan__savedAnalysis=True,
                 ).first()
-                if saved and "recoveredRef" in saved.plan:
+                if data.site_review:
+                    from . import site_review
+
+                    try:
+                        site_answer = site_review.answer(
+                            saved.attachment if saved and saved.attachment else {}, data.question
+                        )
+                    except (KeyError, ValueError, TypeError):
+                        return error(
+                            "Re-run the site comparison in this chat to check the model and missing data.",
+                            409,
+                        )
+                elif saved and "recoveredRef" in saved.plan:
                     if (
                         context_actions
                         or not project
@@ -1641,7 +1669,11 @@ def chat(request):
             if data.expression_result:
                 question = attachment["chart"]["title"]
             saving = bool(chart or data.recovered_ref or pipeline or data.expression_result)
-            if not saving and (failure := reserve_request(lab, target, reviewer=reviewer)):
+            if (
+                not saving
+                and not data.site_review
+                and (failure := reserve_request(lab, target, reviewer=reviewer))
+            ):
                 return failure
             if data.thread:
                 thread.save(update_fields=["updated"])
@@ -1673,6 +1705,17 @@ def chat(request):
                     plan["analysisFocus"] = data.analysis_focus
             if saving:
                 plan["savedAnalysis"] = True
+                if (
+                    chart
+                    and (fit := data.attachment.storedFit)
+                    and fit.investigation
+                    and fit.investigation.sites
+                    and fit.investigation.sites.profiles
+                    and data.attachment.storedPlan
+                ):
+                    from . import site_review
+
+                    plan["siteFindings"] = site_review.findings(data.attachment.storedPlan, fit)
                 if data.evidence_plan:
                     # A saved intention grants no permission to retrieve or send data.
                     plan["evidencePlan"] = True
@@ -1686,6 +1729,8 @@ def chat(request):
                 plan["findingRef"] = finding_link
             if data.analysis_ref:
                 plan["analysisRef"] = str(data.analysis_ref)
+                if data.site_review:
+                    plan["siteReview"] = True
                 if data.published_point:
                     plan.update(publishedPoint=data.published_point, policy=signature(lab))
             if isinstance(papers, ProjectPreview):
@@ -1782,6 +1827,11 @@ def chat(request):
                 reviewer=review,
                 tools=data.tools,
                 plan=plan,
+                **(
+                    dict(answer=site_answer, status="complete", stage="Site comparison reviewed")
+                    if data.site_review
+                    else {}
+                ),
             )
             if pipeline:
                 runner_events.requested(turn)
@@ -1820,6 +1870,8 @@ def chat(request):
             if review:
                 shared.update(reviewer=review["route"], reviewerReasoning=review["reasoning"])
             activity = "Analysis snapshot queued" if saving else "Run queued"
+            if data.site_review:
+                activity = "Site comparison reviewed"
             if pipeline:
                 activity = (
                     "Pipeline proposal review"

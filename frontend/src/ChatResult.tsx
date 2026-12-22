@@ -119,6 +119,7 @@ function PipelineRecord({
 }
 
 export function ResultCard({
+  siteFindings,
   result,
   ask,
   investigate,
@@ -129,6 +130,7 @@ export function ResultCard({
   authorize,
   children,
 }: {
+  siteFindings?: import('./api').Turn['plan']['siteFindings']
   authorize?: ComparisonExport
   children?: React.ReactNode
   result: Snapshot
@@ -159,7 +161,7 @@ export function ResultCard({
       </> : <p>{text.split('\n')[0]}</p>}
       {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
       {result.joinedSource && <details><summary>Second input · {result.joinedSource.name} v{result.joinedSource.number}</summary>SHA-256 <code>{result.joinedSource.sha256}</code></details>}
-      {result.storedFit ? <StoredEstimates plan={result.storedPlan} fit={result.storedFit} title={chart.title} summary={text} sources={result.joinedSource ? [result.inspection, result.joinedSource] : [result.inspection]} /> : chart.axis === 'First dimension' ? (
+      {result.storedFit ? <StoredEstimates siteFindings={siteFindings} plan={result.storedPlan} fit={result.storedFit} title={chart.title} summary={text} sources={result.joinedSource ? [result.inspection, result.joinedSource] : [result.inspection]} /> : chart.axis === 'First dimension' ? (
         <table>
           <thead><tr><th>Field</th><th>Shape</th><th>Type</th></tr></thead>
           <tbody>{text.split('\nLocal Podman ·')[0].split('\n').slice(1).map(line => {

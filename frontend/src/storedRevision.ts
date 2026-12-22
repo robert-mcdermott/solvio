@@ -7,6 +7,7 @@ import { suggestions, verifyMatch } from './storedDiscovery.ts'
 
 type Action =
   | { kind: 'literature'; label: string; terms: string[] }
+  | { kind: 'siteReview'; label: string }
   | { kind: 'show'; label: string }
   | { kind: 'edit'; label: string; request: StoragePlan }
   | { kind: 'error'; label: string }
@@ -140,12 +141,24 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     /[,.;]? (?:and |then |and then )?(?:compare (?:it |that |this )?(?:with |to |against )?(?:the )?(?:previous model|prior model|models)|(?:update|regenerate|refresh) (?:the |my )?(?:report|figure|plot|chart)(?: and (?:the )?(?:report|figure|plot|chart))?)$/i,
     '',
   )
-  const sites = siteRequest(edit)
+  const sites =
+    siteRequest(edit) ??
+    (old?.site &&
+    /^(?:could|can|does|do|did|might) (?:differences in )?(?:case mix|missing(?:ness| data)|adjustment|population differences|measurement differences)(?: (?:or|and) (?:case mix|missing(?:ness| data)|adjustment))? explain (?:that|this|it|the differences?|these differences|the variation|the disagreement)$/i.test(
+      edit,
+    )
+      ? { question: '', explain: true, site: undefined }
+      : undefined)
   const compareSites = sites?.question === ''
   if (compareSites && old?.site) {
     if (sites.site && !same(sites.site, old.site))
       return invalid('Start a new investigation to change the site column.')
-    return { kind: 'show', label: 'Show the saved site comparison' }
+    if (!sites.explain) return { kind: 'show', label: 'Show the saved site comparison' }
+    if (source.storedFit?.investigation?.sites?.profiles)
+      return {
+        kind: 'siteReview',
+        label: 'Explain site differences from the saved estimates · No model call',
+      }
   }
   const contrast = edit.match(compareAdjustment)
   if (contrast) {

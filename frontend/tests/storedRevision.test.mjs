@@ -255,3 +255,32 @@ test('site sensitivity follows the saved model and keeps the grouping field for 
   assert.equal(editModel(previous, 'Adjust for weight too').request.site, 'hospital_id')
   assert.equal(editModel(previous, 'Compare across sites using ward').kind, 'error')
 })
+
+test('a natural site question uses only the saved comparison or requests the missing checks', () => {
+  const saved = {
+    ...source,
+    storedPlan: { ...source.storedPlan, site: 'hospital_id' },
+    storedFit: { investigation: { sites: { profiles: [{}, {}] } } },
+  }
+  for (const q of [
+    'Why do the hospitals disagree?',
+    'What explains the differences between institutions?',
+    'Why do the results vary across sites?',
+    'Which hospital drives the result?',
+    'Are the measurements comparable across sites?',
+    'Could case mix or missing data explain the differences?',
+  ])
+    assert.equal(editModel(saved, q)?.kind, 'siteReview', q)
+  assert.equal(ask('Why do the sites disagree?').request.compareSites, true)
+  const legacy = { ...source, storedPlan: saved.storedPlan }
+  assert.equal(editModel(legacy, 'Why do sites disagree?').request.site, 'hospital_id')
+  assert.equal(editModel(saved, 'Why do the hospitals disagree about nutrition?'), undefined)
+  assert.equal(editModel(saved, 'Why do sites disagree for participants over 50?'), undefined)
+  assert.equal(editModel(saved, 'Compare across sites').kind, 'show')
+  const turns = [
+    { ...parent, attachment: saved },
+    { ...parent, id: 'b', plan: { analysisRef: parent.id, siteReview: true } },
+  ]
+  assert.equal(storedRevision(turns, 'project', undefined, 'Drop Age').action.kind, 'edit')
+  assert.equal(storedRevision(turns, 'other', undefined, 'Why do sites disagree?'), undefined)
+})

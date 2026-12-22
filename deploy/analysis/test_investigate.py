@@ -287,6 +287,8 @@ def test_sparse_sites_and_empty_rows_are_accounted_for():
     rows = checks["rows"]
     assert rows[0]["local"] == "variation"
     assert rows[2]["local"] == "few"
+    assert checks["profiles"][2]["summaries"] == []
+    assert checks["profiles"][3]["missing"] == [2, 0]
     assert rows[3] == dict(local="few", omitted="empty", used=0, total=2)
     assert all(isinstance(r["omitted"], dict) for r in rows[:3])
 
@@ -301,6 +303,11 @@ def test_sites_verify_coverage_and_heterogeneity():
         (h, "df", 1),
         (h, "p", 0.43),
         (checks, "rows", checks["rows"][1:]),
+        (checks, "profiles", None),
+        (checks["profiles"][0], "available", 1),
+        (checks["profiles"][0], "missing", [0, 1]),
+        (checks["profiles"][0], "summaries", [[3, 1, 2], [0, 1, 2]]),
+        (checks["profiles"][0], "inclusive", "few"),
         (checks["rows"][0]["local"], "se", 0.1),
         (checks["rows"][1], "total", 28),
         (checks["rows"][0], "omitted", "few"),
@@ -323,3 +330,49 @@ def test_site_membership_is_mandatory_and_clusters_cannot_straddle_sites():
     ]:
         with pytest.raises(Unsupported, match=reason):
             compare_sites(values, repeated=True)
+
+
+def test_case_mix_and_missing_adjustments_are_checked_on_matched_sites():
+    from solvio.site_review import answer
+    from solvio.stored_evidence import describe
+
+    lines = ["score,dose,adjustment,category,hospital"]
+    for site in range(2):
+        for j in range(80):
+            dose = 10 * site + j % 9
+            adjustment = 2 * dose + (j % 5) if site else j % 5
+            score = dose - 2 * adjustment + (j % 4)
+            category = "A" if j % 4 <= site else "B"
+            z = "" if site and j % 5 == 1 else adjustment
+            lines.append(f"{score},{dose},{z},{category},hidden-{site}")
+    raw = "\n".join(lines).encode()
+    plan = Plan(
+        format="csv",
+        field="score",
+        sha256="a" * 64,
+        size=len(raw),
+        method="investigation",
+        predictors=["dose", "adjustment", "category"],
+        categorical=["category"],
+        site="hospital",
+    )
+    out = analyze(plan.model_dump(), [io.BytesIO(raw)])
+    result = Result.model_validate(out)
+    result.verify(plan)
+    sites = result.fit.investigation.sites
+    assert sites.profiles[0].summaries[-1] == 0.75
+    assert sites.profiles[1].available == 80 and sites.rows[1].used == 64
+    assert sites.profiles[1].crude.value < 0 < sites.rows[1].local.value
+    saved = {"storedPlan": plan.model_dump(), "storedFit": out["fit"]}
+    text = answer(saved)
+    assert "Population and measurement" not in answer(saved, "Which site drives the result?")
+    missing = answer(saved, "Could missing data explain this?")
+    assert "16/80" in missing and "Cochran" not in missing
+    assert "interquartile ranges" in answer(saved, "Are measurements comparable across sites?")
+    assert "reversed the point estimate at site 2" in text
+    assert "16/80" in text and "interquartile ranges do not overlap" in text and "hidden-" not in text
+    public = describe(plan, result.fit)["detail"]
+    assert "dose" not in public and "category" not in public and "hidden-" not in public
+    sites.profiles[1].summaries[-1] = 0.987654
+    with pytest.raises(ValueError):
+        result.verify(plan)

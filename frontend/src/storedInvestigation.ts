@@ -18,6 +18,15 @@ export const siteReasons = {
   empty: 'No complete rows to omit',
 }
 export type SiteChecks = {
+  profiles?:
+    | {
+        available: number
+        missing: number[]
+        summaries: (number | number[])[]
+        crude: SiteFit
+        inclusive: SiteFit
+      }[]
+    | null
   rows: { total: number; used: number; local: SiteFit; omitted: SiteFit }[]
   heterogeneity: { q: number; df: number; p: number; i2: number } | null
 }

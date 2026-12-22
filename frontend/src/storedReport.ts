@@ -1,3 +1,4 @@
+import { siteProfiles } from './siteProfiles'
 import { investigationSections, effectScale, limitations } from './storedInvestigation'
 import type { Fit, Source, StorageReport } from './storageSummary'
 
@@ -10,6 +11,7 @@ export function storedReport(
   chart: SVGSVGElement,
   plan?: StorageReport['result']['plan'],
   sites: SVGSVGElement[] = [],
+  findings?: import('./api').Turn['plan']['siteFindings'],
 ) {
   const doc = document.implementation.createHTMLDocument(title)
   doc.documentElement.lang = 'en'
@@ -58,7 +60,25 @@ export function storedReport(
           .join(' | '),
       )
     }
-    for (const line of section.lines) add('p', line)
+    const summary = section.title === 'Across institutions' && findings
+    if (summary) {
+      for (const line of [summary.influence, summary.missing, summary.model, summary.population])
+        add('p', line)
+    }
+    for (const line of section.lines.slice(summary ? 1 : 0)) add('p', line)
+    if (section.title === 'Across institutions') {
+      for (const profile of siteProfiles(fit, plan?.field)) {
+        add('h3', profile.title)
+        add('p', profile.note)
+        const table = add('table', '')
+        const header = add('tr', '', table)
+        for (const cell of profile.headers) add('th', cell, header)
+        for (const cells of profile.rows) {
+          const tr = add('tr', '', table)
+          cells.forEach((cell, i) => add(i === 0 ? 'th' : 'td', cell, tr))
+        }
+      }
+    }
   }
   add('h2', sections.length ? 'Limitations' : 'Interpretation and limitations')
   if (!sections.length)

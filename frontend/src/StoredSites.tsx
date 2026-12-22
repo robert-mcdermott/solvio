@@ -1,3 +1,4 @@
+import { siteProfiles } from './siteProfiles'
 import { useState, useRef } from 'react'
 import { download } from './api'
 import { effectScale, siteReasons, type SiteChecks } from './storedInvestigation'
@@ -10,9 +11,11 @@ type View = keyof typeof views
 export function StoredSites({
   fit,
   sites,
+  outcome,
   printOnly,
 }: {
   fit: Fit
+  outcome?: string | null
   sites: SiteChecks
   printOnly?: boolean
 }) {
@@ -22,6 +25,9 @@ export function StoredSites({
       : 'omitted',
   )
   const [index, setIndex] = useState(0)
+  const [metric, setMetric] = useState(0)
+  const profiles = siteProfiles(fit, outcome)
+  const table = profiles[metric]
   const node = useRef<HTMLDivElement>(null)
   const scale = effectScale(fit)
   const ratio = scale !== 'Estimate'
@@ -156,6 +162,45 @@ export function StoredSites({
         </div>
       )}
       {modes.map(plot)}
+      {!printOnly && table && (
+        <details className="site-profiles">
+          <summary>What differs across sites?</summary>
+          <label>
+            Compare{' '}
+            <select value={metric} onChange={(e) => setMetric(Number(e.target.value))}>
+              {profiles.map((p, i) => (
+                <option key={i} value={i}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div>
+            <table aria-label={table.title}>
+              <thead>
+                <tr>
+                  {table.headers.map((h) => (
+                    <th key={h} scope="col">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.map(([site, ...values]) => (
+                  <tr key={site}>
+                    <th scope="row">{site}</th>
+                    {values.map((value, i) => (
+                      <td key={i}>{value}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <small>{table.note}</small>
+        </details>
+      )}
       {!printOnly && (
         <>
           <label>

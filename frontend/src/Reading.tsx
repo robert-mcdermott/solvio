@@ -508,6 +508,7 @@ export function Exchange({
           <p className="fine">Analysis saved. To continue with PubMed, finish any pending review, clear other context and check that PubMed is enabled.</p>
         )}
         <ResultCard
+          siteFindings={turn.plan.siteFindings}
           investigate={findingAction}
           restore={turn.status === 'complete' ? restoreChart : undefined}
           open={turn.status === 'complete' && !busy ? openRun : undefined}
@@ -646,6 +647,7 @@ export function Exchange({
         <Mark size={23} />
         Solvio{' '}
         <span>
+          {turn.plan.siteReview ? 'Saved site estimates · No model call' : <>
           {turn.plan.reviewOf
             ? 'Citation recheck'
             : turn.mode === 'collection'
@@ -653,6 +655,7 @@ export function Exchange({
               : turn.mode === 'research' ? 'Research' : turn.mode === 'chat' ? 'Chat' : modes[turn.mode].label}{' '}
           · {providerNames[turn.provider]} / {turn.model}{' '}
           {turn.reasoning !== 'default' && ' · Reasoning ' + effortName(turn.reasoning)}
+          </>}
         </span>
       </div>
       {turn.plan.cohortEvidence && (

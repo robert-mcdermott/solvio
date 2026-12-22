@@ -387,11 +387,62 @@ class Heterogeneity(Contract):
     i2: float = Field(ge=0, le=100)
 
 
+class SiteProfile(Contract):
+    missing: list[Count] = Field(min_length=2, max_length=7)
+    available: Count
+    crude: SiteFit
+    inclusive: SiteFit
+    summaries: list[Value | list[Value]] = Field(max_length=6)
+
+    def verify(self, plan, row):
+        fields = [plan.field, *plan.predictors]
+        extra = bool(plan.event or plan.participant)
+        base = self.missing[:2] + (self.missing[-1:] if extra else [])
+        if (
+            len(self.missing) != len(fields) + extra
+            or not row.used <= self.available <= row.total
+            or not max(base) <= row.total - self.available <= sum(base)
+            or max(self.missing) > row.total - row.used
+            or self.available - row.used > sum(self.missing[2 : len(fields)])
+            or self.crude == "empty"
+            or self.inclusive == "empty"
+            or self.available == row.used
+            and self.inclusive != self.crude
+            or len(fields) == 2
+            and self.crude != row.local
+            or len(self.summaries) != (len(fields) if row.used >= 12 else 0)
+        ):
+            raise ValueError
+        for i, v in enumerate(self.summaries):
+            if (i == 0 and plan.family == "logistic") or fields[i] in plan.categorical:
+                if (
+                    isinstance(v, list)
+                    or not 0 <= v <= 1
+                    or not math.isclose(v * row.used, round(v * row.used), abs_tol=1e-8)
+                ):
+                    raise ValueError
+            elif (
+                not isinstance(v, list)
+                or len(v) != 3
+                or not v[0] <= v[1] <= v[2]
+                or (plan.event and i == 0 and v[0] <= 0)
+            ):
+                raise ValueError
+
+
 class SiteChecks(Contract):
+    profiles: list[SiteProfile] | None = Field(default=None, min_length=2, max_length=20)
     rows: list[SiteRow] = Field(min_length=2, max_length=20)
     heterogeneity: Heterogeneity | None
 
-    def verify(self, plan, used, missing):
+    def verify(self, plan, used, missing, investigation):
+        if self.profiles and (
+            len(self.profiles) != len(self.rows)
+            or sum(p.available for p in self.profiles) != investigation.available
+            or [sum(col) for col in zip(*(p.missing for p in self.profiles), strict=True)]
+            != investigation.missing
+        ):
+            raise ValueError
         if (
             sum(r.used for r in self.rows) != used
             or sum(r.total for r in self.rows) != used + missing
@@ -400,10 +451,15 @@ class SiteChecks(Contract):
             raise ValueError
         ratio = plan.family in ("logistic", "cox")
         effects = []
-        for r in self.rows:
+        for i, r in enumerate(self.rows):
             if r.used > r.total or (r.omitted == "empty") != (r.used == 0) or r.local == "empty":
                 raise ValueError
-            for term, count in ((r.local, r.used), (r.omitted, used - r.used)):
+            fits = [(r.local, r.used), (r.omitted, used - r.used)]
+            if self.profiles:
+                profile = self.profiles[i]
+                profile.verify(plan, r)
+                fits.extend([(profile.crude, r.used), (profile.inclusive, profile.available)])
+            for term, count in fits:
                 if term == "empty":
                     continue
                 if (count < 12) != (term == "few"):
@@ -478,7 +534,7 @@ class Investigation(Contract):
         if bool(self.sites) != bool(plan.site):
             raise ValueError
         if self.sites:
-            self.sites.verify(plan, used, missing)
+            self.sites.verify(plan, used, missing, self)
         if bool(self.comparison) != bool(plan.previous):
             raise ValueError
         if self.comparison:
@@ -743,7 +799,11 @@ class Result(Contract):
                 raise ValueError
             self.fit.verify(plan)
             # Earlier saved chats can lack these checks. New runner responses must include them.
-            if self.fit.investigation and not self.fit.investigation.refinement:
+            if self.fit.investigation and (
+                not self.fit.investigation.refinement
+                or plan.site
+                and not self.fit.investigation.sites.profiles
+            ):
                 raise ValueError
             return
         if self.fit:

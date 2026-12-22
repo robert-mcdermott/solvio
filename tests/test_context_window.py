@@ -105,6 +105,12 @@ def test_context_boundaries_and_chart_access(client, messages):
     assert not messages and not saved.usage and saved.plan["savedAnalysis"]
     t = str(saved.thread_id)
     other = done(client)
+    review = dict(siteReview=True, analysisRef=str(saved.pk))
+    assert post(client, thread=t, siteReview=True).status_code == 400
+    assert post(client, thread=t, **review, analysisFocus=0).status_code == 400
+    assert post(client, thread=t, **review).status_code == 409
+    assert post(client, thread=str(other.thread_id), **review).status_code == 409
+    assert post(Client(), thread=t, **review).status_code in (401, 404)
     assert post(client, thread=str(other.thread_id), analysisRef=str(saved.pk)).status_code == 409
     assert post(Client(), thread=t, analysisRef=str(saved.pk)).status_code in (401, 404)
     done(client, thread=t)

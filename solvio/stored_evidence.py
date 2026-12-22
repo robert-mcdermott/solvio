@@ -5,6 +5,7 @@ import json
 import re
 
 from .library_contract import Fit, Plan
+from .site_review import contrasts
 from .sources import PUBMED
 from .statistical_support import EFFECT, effects, normalize
 from .study_passages import split_passages
@@ -164,6 +165,8 @@ def fingerprint(plan, fit):
         settings.pop("site", None)
         if results.get("investigation"):
             results["investigation"].pop("sites", None)
+    elif (sites := results["investigation"]["sites"]) and sites["profiles"] is None:
+        sites.pop("profiles")
     return hashlib.sha256(json.dumps([settings, results], sort_keys=True).encode()).hexdigest()
 
 
@@ -217,6 +220,9 @@ def describe(plan, fit):
                 notes.append("Interval support varied after site omission.")
         else:
             notes.append("Site omission checks unavailable.")
+        if d.sites.profiles and len(plan.predictors) > 1:
+            notes.append(contrasts(d.sites, bool(null)))
+            notes.append("Descriptive comparisons cannot establish the cause of site differences.")
         notes.append("External prediction remains untested.")
     variants = list(d.omitted)
     if r:

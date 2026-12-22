@@ -129,3 +129,35 @@
 .stored-sites svg {
   min-width: 34rem;
 }
+
+.site-profiles {
+  margin: .75rem 0;
+}
+.site-profiles summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+.site-profiles select {
+  max-width: 95%;
+  margin-block: .6rem;
+}
+.site-profiles > div {
+  overflow-x: auto;
+}
+.site-profiles table {
+  width: 100%;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+.site-profiles th,
+.site-profiles td {
+  padding: .5rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.site-profiles th {
+  background: var(--soft);
+  color: var(--ink);
+}

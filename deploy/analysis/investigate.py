@@ -243,7 +243,7 @@ def split_sites(records, codes):
     require(len(lookup) >= 2, "site_count")
 
 
-def site_checks(data, codes, valid, family, fit, exposure):
+def site_checks(values, codes, valid, family, fit, columns, categorical, base):
     """Keep coding and the complete-case mask fixed across all refits."""
     from scipy.stats import chi2
 
@@ -269,14 +269,43 @@ def site_checks(data, codes, valid, family, fit, exposure):
         except (ArithmeticError, np.linalg.LinAlgError, ValueError):
             return "unstable"
 
+    exposure = columns[1]
+    binary = [
+        i == 0 and family == "logistic" or name in categorical for i, name in enumerate(columns)
+    ]
+    data = values[valid]
     groups = np.asarray(codes)
     included = groups[valid]
     require(len(np.unique(included)) >= 2, "site_count")
     sites = []
+    profiles = []
     estimates = []
     for i, total in enumerate(np.bincount(groups)):
         mask = included == i
-        local = refit(data[mask])
+        full = values[groups == i]
+        rows = data[mask]
+        pairs = full[:, base]
+        pairs = pairs[~np.isnan(pairs).any(axis=1)]
+        local = refit(rows)
+        # Hold the analytic sample constant before isolating the effect of exclusions.
+        crude = refit(rows[:, base]) if len(columns) > 2 else local
+        inclusive = refit(pairs) if len(pairs) != len(rows) else crude
+        summaries = []
+        if len(rows) >= 12:
+            for j, flag in enumerate(binary):
+                v = rows[:, j]
+                summaries.append(
+                    float(v.mean()) if flag else np.quantile(v, [0.25, 0.5, 0.75]).tolist()
+                )
+        profiles.append(
+            dict(
+                missing=np.isnan(full).sum(axis=0).tolist(),
+                available=len(pairs),
+                crude=crude,
+                inclusive=inclusive,
+                summaries=summaries,
+            )
+        )
         if isinstance(local, dict):
             effect = local["value"]
             if family in ("logistic", "cox"):
@@ -299,7 +328,7 @@ def site_checks(data, codes, valid, family, fit, exposure):
         heterogeneity = dict(
             q=q, df=df, p=float(chi2.sf(q, df)), i2=100 * (1 - df / q) if q > df else 0.0
         )
-    return dict(rows=sites, heterogeneity=heterogeneity)
+    return dict(rows=sites, heterogeneity=heterogeneity, profiles=profiles)
 
 
 def investigate(plan, columns, records, counts):
@@ -359,7 +388,9 @@ def investigate(plan, columns, records, counts):
         withheld=None,
     )
     if sites:
-        checks["sites"] = site_checks(complete, sites, ~na.any(axis=1), family, fit, x)
+        checks["sites"] = site_checks(
+            values, sites, ~na.any(axis=1), family, fit, columns, plan["categorical"], base
+        )
     for i, name in enumerate(columns[2:], 2):
         reduced = fit(np.delete(complete, i, axis=1))
         checks["omitted"].append(reduced.term(name))
