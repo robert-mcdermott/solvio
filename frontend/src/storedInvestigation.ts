@@ -1,3 +1,4 @@
+import { robustness, refinementTerms, type Refinement } from './storedRobustness.ts'
 import type { Fit, PreviousModel } from './storageSummary'
 type Term = Fit['terms'][number]
 const scenarios = {
@@ -8,6 +9,7 @@ const scenarios = {
   influence: 'Without the record with the largest Cook’s distance',
 }
 export type Investigation = {
+  refinement?: Refinement | null
   comparison?: {
     previous: PreviousModel
     used: number
@@ -234,6 +236,7 @@ export function comparisons(fit: Fit) {
         ]
       : []),
     ...(c ? [] : [{ ...fit.terms[0], label: 'Adjusted · complete rows' }]),
+    ...(d.refinement ? refinementTerms(d.refinement) : []),
     ...d.omitted.map((t) => ({ ...t, label: 'Omit ' + t.label })),
     ...(g
       ? [
@@ -289,7 +292,9 @@ export function investigationSections(fit: Fit) {
           (ratio ? 'one' : 'zero') +
           ', so the direction remains uncertain.'
   const comparison = modelComparison(fit)
+  const review = robustness(fit)
   const findings = [
+    ...(review ? [review.conclusion] : []),
     ...(comparison ? [comparison] : []),
     {
       title: 'Adjustment and selection',
@@ -331,6 +336,7 @@ export function investigationSections(fit: Fit) {
         ...coding,
       ],
     },
+    ...(review ? [review.details] : []),
     ...(diagnostics ? [diagnostics] : []),
     {
       title: 'Alternative explanations',

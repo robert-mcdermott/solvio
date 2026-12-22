@@ -74,6 +74,13 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     )
   )
     return
+  if (
+    /^(?:how robust (?:is|are) (?:this|that|these|the)(?: (?:results?|findings?|conclusions?|association|model))?|which (?:findings|results|conclusions) (?:remain|are) robust|(?:show|check|review|test|evaluate|compare) (?:the )?(?:model assumptions|robustness|alternative models|sensitivity checks))$/i.test(
+      q,
+    ) &&
+    source.storedFit?.investigation?.refinement
+  )
+    return { kind: 'show', label: 'Show robustness checks and alternative models' }
   if (show.test(q))
     return {
       kind: 'show',

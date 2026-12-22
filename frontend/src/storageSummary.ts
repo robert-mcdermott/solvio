@@ -291,7 +291,11 @@ export function storageSnapshot(
     const compact = [
       note,
       ...estimates,
-      ...sections.flatMap((s) => (s.title === 'Model comparison' ? s.lines : [s.lines[0]])),
+      ...sections.flatMap((s) =>
+        s.title === 'Model comparison' || s.title === 'How robust is the finding?'
+          ? s.lines
+          : [s.lines[0]],
+      ),
     ]
     while (compact.length > 1 && [...compact, proof].join('\n').length > 3900) compact.pop()
     return {

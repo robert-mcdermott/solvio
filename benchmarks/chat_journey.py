@@ -7050,11 +7050,15 @@ def test_library_chat_investigation(isolated_inventory, chat):
     assert len(posts) == 1 and "private-" not in str(posts)
     fit = posts[0]["attachment"]["storedFit"]
     checks = fit["investigation"]
+    assert checks["refinement"]["kind"] == "hc3"
+    assert checks["refinement"]["shape"]
     assert checks["available"] == 74 and fit["used"] == 63 and checks["interaction"]
     assert len(checks["scenarios"]) == 5
     page.reload()
     figure.wait_for()
     for title in (
+        "How robust is the finding?",
+        "Alternative model checks",
         "Adjustment and selection",
         "Missing data and influence",
         "Subgroup differences",
@@ -7067,6 +7071,8 @@ def test_library_chat_investigation(isolated_inventory, chat):
         for term in (
             "Slope difference",
             "Cook’s distance",
+            "HC3 interval",
+            "Median to Q3",
             "observed pairs",
             "low",
             "<svg",
@@ -7131,6 +7137,9 @@ def test_library_outcome_investigation(
     assert len(posts) == 1 and "hidden-" not in str(posts)
     checks = posts[0]["attachment"]["storedFit"]["investigation"]
     assert checks["diagnostics"]["family"] == family
+    assert checks["refinement"]["kind"] == ("balanced" if family == "repeated" else "score")
+    assert checks["refinement"]["alternative"]
+    assert checks["refinement"]["adjusted"]
     assert len(checks["scenarios"]) == 3
     page.reload()
     figure.wait_for()
@@ -7224,3 +7233,9 @@ def test_library_refine_investigation(isolated_inventory, chat):
     record = json.loads(exported.value.path().read_text())
     assert record["plan"]["previous"]["predictors"] == ["dose", "age"]
     assert record["fit"]["investigation"]["comparison"]["shared"] == 96
+    assert record["fit"]["investigation"]["refinement"]["controls"] == []
+    box.fill("Which conclusions remain robust?")
+    page.get_by_text("Show robustness checks and alternative models").wait_for()
+    box.press("Enter")
+    page.wait_for_function("document.querySelector('textarea').value === ''")
+    assert len(posts) == 5

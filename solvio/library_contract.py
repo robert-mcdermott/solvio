@@ -294,7 +294,61 @@ class ModelComparison(Contract):
             raise ValueError
 
 
+class ExposureShape(Contract):
+    quartiles: list[Value] = Field(min_length=3, max_length=3)
+    lower: Term
+    upper: Term
+    difference: Term
+
+
+class Refinement(Contract):
+    kind: Literal["hc3", "score", "balanced"]
+    alternative: Term | None
+    controls: list[Name] = Field(max_length=4)
+    adjusted: Term | None
+    shape: ExposureShape | None
+    skipped: Literal["binary", "support", "unstable"] | None
+
+    def verify(self, plan, main):
+        x = plan.predictors[0]
+        ratio = plan.family in ("logistic", "cox")
+        expected = "score" if ratio else ("balanced" if plan.participant else "hc3")
+        eligible = [n for n in plan.predictors[1:] if n not in plan.categorical]
+        if (
+            self.kind != expected
+            or (self.skipped == "binary") != (x in plan.categorical)
+            or bool(self.shape) == bool(self.skipped)
+            or self.controls != [n for n in eligible if n in self.controls]
+            or self.adjusted
+            and not self.controls
+            or self.alternative
+            and self.kind != "balanced"
+            and not math.isclose(self.alternative.value, main.value)
+        ):
+            raise ValueError
+        for t in (self.alternative, self.adjusted):
+            if t and (t.label != x or ratio and t.low <= 0):
+                raise ValueError
+        if self.shape:
+            q1, median, q3 = self.shape.quartiles
+            a, b, c = self.shape.lower, self.shape.upper, self.shape.difference
+            if (
+                not q1 < median < q3
+                or [a.label, b.label, c.label]
+                != ["Q1 to median", "Median to Q3", "Change in slope"]
+                or ratio
+                and min(a.low, b.low, c.low) <= 0
+                or not math.isclose(
+                    b.value / a.value if ratio else b.value - a.value,
+                    c.value,
+                    abs_tol=0 if ratio else 1e-12 * max(1, abs(a.value), abs(b.value)),
+                )
+            ):
+                raise ValueError
+
+
 class Investigation(Contract):
+    refinement: Refinement | None = None
     comparison: ModelComparison | None = None
     diagnostics: BinaryDiagnostics | SurvivalDiagnostics | RepeatedDiagnostics | None = None
     available: int = Field(ge=12, le=100000)
@@ -427,6 +481,8 @@ class Fit(Contract):
             raise ValueError
         if self.investigation:
             self.investigation.verify(plan, self.used, self.missing)
+            if self.investigation.refinement:
+                self.investigation.refinement.verify(plan, term)
             c = self.investigation.comparison
             if c and c.shared == self.used and c.after and c.after != term:
                 raise ValueError
@@ -567,6 +623,9 @@ class Result(Contract):
             ):
                 raise ValueError
             self.fit.verify(plan)
+            # Earlier saved chats can lack these checks. New runner responses must include them.
+            if self.fit.investigation and not self.fit.investigation.refinement:
+                raise ValueError
             return
         if self.fit:
             raise ValueError

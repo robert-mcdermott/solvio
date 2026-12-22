@@ -33,9 +33,16 @@ class Linear:
         require(rss > tss * 1e-24, "perfect")
         self.sigma = math.sqrt(rss / self.df)
         self.inverse = np.linalg.inv(r) / scales[:, None]
+        self.projection = q @ self.inverse[0]
         self.slopes = beta / scales
         self.intercept = float(y.mean() - centers @ self.slopes)
         self.r2 = max(0.0, 1 - rss / tss)
+
+    def alternative(self, label, data):
+        require(self.leverage.max() < 1 - 1e-10, "variation")
+        se = np.linalg.norm(self.projection * self.resid / (1 - self.leverage))
+        require(se > 0, "variation")
+        return estimate(label, self.slopes[0], se, self.df)
 
     def term(self, label, index=0, plus=None):
         value, row = self.slopes[index], self.inverse[index]
@@ -157,6 +164,71 @@ def compare_models(values, columns, plan, fit, extra):
     )
 
 
+def refinement(data, columns, plan, full, fit, extra):
+    """Fixed alternatives on the primary rows. Never select a winning model by significance."""
+    label = columns[1]
+    family = plan.get("family")
+    kind = {None: "hc3", "cox": "score", "logistic": "score", "repeated": "balanced"}[family]
+    failed = (Unsupported, np.linalg.LinAlgError, FloatingPointError, OverflowError)
+    try:
+        alternative = full.alternative(label, data)
+    except failed:
+        alternative = None
+
+    def expanded(terms):
+        offset = data.shape[1] - extra
+        return fit(np.column_stack([data[:, :offset], *terms, data[:, offset:]]))
+
+    # Add all eligible adjustment squares together, keeping the exposure linear.
+    squared = []
+    controls = []
+    for i, name in enumerate(columns[2:], 2):
+        v = data[:, i]
+        if name not in plan["categorical"] and len(np.unique(v)) >= 5:
+            squared.append(((v - v.mean()) / v.std()) ** 2)
+            controls.append(name)
+    adjusted = None
+    if squared:
+        try:
+            adjusted = expanded(squared).term(label)
+        except failed:
+            pass
+
+    # This quadratic basis gives the Q1-to-median secant as the first
+    # coefficient. The last coefficient is the change to the median-to-Q3 secant.
+    shape = None
+    exposure = data[:, 1]
+    if label in plan["categorical"]:
+        reason = "binary"
+    else:
+        reason = "support"
+        a, b, c = np.quantile(exposure, [0.25, 0.5, 0.75])
+        if (
+            a < b < c
+            and len(np.unique(exposure)) >= 5
+            and min(np.count_nonzero(exposure < b), np.count_nonzero(exposure > b)) >= 5
+        ):
+            try:
+                curve = expanded([((exposure - a) / (c - a)) * (exposure - b)])
+                shape = dict(
+                    quartiles=[float(a), float(b), float(c)],
+                    lower=curve.term("Q1 to median"),
+                    upper=curve.term("Median to Q3", plus=-1),
+                    difference=curve.term("Change in slope", -1),
+                )
+                reason = None
+            except failed:
+                reason = "unstable"
+    return dict(
+        kind=kind,
+        alternative=alternative,
+        controls=controls,
+        adjusted=adjusted,
+        shape=shape,
+        skipped=reason,
+    )
+
+
 def investigate(plan, columns, records, counts):
     if __package__:
         from .outcomes import Cox, Logistic, Repeated
@@ -194,6 +266,7 @@ def investigate(plan, columns, records, counts):
     available = fit(pair[:, base]) if len(pair) != n else crude
     checks = dict(
         comparison=comparison,
+        refinement=refinement(complete, columns, plan, full, fit, extra),
         available=len(pair),
         pair=available.term(x),
         common=crude.term(x),

@@ -38,6 +38,14 @@ def maximize(evaluate, size):
     require(False, "unstable_model")
 
 
+def ratio_interval(label, value, se):
+    span = 1.959963984540054 * se
+    require(se > 0 and abs(value) + span < 220, "unstable_model")
+    return dict(
+        label=label, value=math.exp(value), low=math.exp(value - span), high=math.exp(value + span)
+    )
+
+
 class Model:
     """Original-unit effects with covariance-aware contrasts for subgroup interactions."""
 
@@ -54,14 +62,12 @@ class Model:
         value = float(contrast @ self.slopes)
         if not self.ratio:
             return estimate(label, value, se, self.df)
-        span = 1.959963984540054 * se
-        require(abs(value) + span < 220, "unstable_model")
-        return dict(
-            label=label,
-            value=math.exp(value),
-            low=math.exp(value - span),
-            high=math.exp(value + span),
-        )
+        return ratio_interval(label, value, se)
+
+    def alternative(self, label, data):
+        # Each row contributes its score times the inverse observed information.
+        se = np.linalg.norm(self.influence) / self.exposure_scale
+        return ratio_interval(label, self.slopes[0], se)
 
 
 class Logistic(Model):
@@ -83,6 +89,7 @@ class Logistic(Model):
 
         beta, inverse = maximize(evaluate, design.shape[1])
         p = expit(design @ beta)
+        self.exposure_scale = scale[0]
         self.slopes = beta[1:] / scale
         self.cov = inverse[1:, 1:] / np.outer(scale, scale)
         self.intercept = float(beta[0] - x.mean(axis=0) @ self.slopes)
@@ -152,6 +159,7 @@ class Cox(Model):
 
         beta, inverse = maximize(evaluate, z.shape[1])
         ph, residual = evaluate(beta, True)
+        self.exposure_scale = scale[0]
         self.slopes = beta / scale
         self.cov = inverse / np.outer(scale, scale)
         self.influence = np.empty(len(time))
@@ -164,22 +172,27 @@ class Repeated(Model):
 
     ratio = False
 
-    def __init__(self, data):
+    def __init__(self, data, *, balance=False):
         y, x, ids = data[:, 0], data[:, 1:-1], data[:, -1]
         groups, index, n = np.unique(ids, return_inverse=True, return_counts=True)
         k, p = len(groups), x.shape[1] + 1
         require(k >= 12 and (n >= 2).sum() >= 5, "few_clusters")
         z, scale = standardized(x)
         design = np.column_stack([np.ones(len(y)), z])
-        beta = np.linalg.lstsq(design, y, rcond=None)[0]
+        weights = 1 / n[index] if balance else np.ones(len(y))
+        root = np.sqrt(weights)
+        weighted = design * root[:, None]
+        if balance:
+            require(np.linalg.cond(weighted) < 1e7, "variation")
+        beta = np.linalg.lstsq(weighted, y * root, rcond=None)[0]
         self.slopes = beta[1:] / scale
         self.intercept = float(beta[0] - x.mean(axis=0) @ self.slopes)
         residual = y - design @ beta
         require(y.var() > 0 and residual.var() > 1e-24 * y.var(), "perfect")
         self.r2 = max(0.0, 1 - float(residual.var() / y.var()))
         scores = np.zeros((k, p))
-        np.add.at(scores, index, design * residual[:, None])
-        effects = scores @ np.linalg.inv(design.T @ design)
+        np.add.at(scores, index, design * (weights * residual)[:, None])
+        effects = scores @ np.linalg.inv(weighted.T @ weighted)
         adjusted = effects[:, 1:] / scale
         self.df = k - 1
         self.cov = (adjusted.T @ adjusted) * (k / self.df) * ((len(y) - 1) / (len(y) - p))
@@ -187,3 +200,6 @@ class Repeated(Model):
         self.diagnostics = dict(
             family="repeated", participants=k, singletons=int((n == 1).sum()), largest=int(n.max())
         )
+
+    def alternative(self, label, data):
+        return Repeated(data, balance=True).term(label)
