@@ -11,6 +11,8 @@ export type PreviousModel = {
   subgroup?: string | null
 }
 export type StoragePlan = {
+  objective?: string
+  direct?: boolean
   previous?: PreviousModel
   format: string
   field: string | null

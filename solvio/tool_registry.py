@@ -1,5 +1,6 @@
 """Versioned, closed contracts. No dynamic imports or model-supplied network settings."""
 
+import re
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -124,6 +125,29 @@ class Column(Contract):
 
 class QuestionInput(Contract):
     question: str = Field(min_length=1, max_length=2000)
+
+
+GoalPhrase = Annotated[str, Field(min_length=1, max_length=100, pattern=r"^[\w .()+%:/-]+$")]
+
+
+class ObjectiveProposal(Contract):
+    outcome: GoalPhrase
+    exposure: GoalPhrase
+    adjustments: list[GoalPhrase] = Field(max_length=4)
+    time_to_event: bool
+
+    def check_question(self, question):
+        if self.time_to_event and not re.search(
+            r"\b(?:time (?:to|until)|survival|duration|how long)\b", question, re.I
+        ):
+            raise ValueError
+        phrases = [self.outcome, self.exposure, *self.adjustments]
+        terms = [s.casefold().strip() for s in phrases]
+        if len(set(terms)) != len(terms) or any(
+            not term or not re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", question.casefold())
+            for term in terms
+        ):
+            raise ValueError
 
 
 class ChatChoice(Contract):
@@ -320,6 +344,13 @@ class Planner:
 
 
 PLANNERS = {
+    "objective": Planner(
+        "plan_objective",
+        "Identify the study question and variable roles",
+        ObjectiveProposal,
+        inputs=QuestionInput,
+        transfer="Reviewed research question only",
+    ),
     "chat": Planner(
         "plan_chat",
         "Select a research or table workflow",

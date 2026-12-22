@@ -120,12 +120,16 @@ class Plan(Input):
                 raise ValueError
         if self.method == "investigation":
             if (
-                len(self.predictors) < (1 if self.previous or self.site else 2)
+                not self.predictors
                 or self.format == "hdf5"
                 or not set(self.categorical).issubset(self.predictors)
                 or len(self.categorical) != len(set(self.categorical))
                 or self.subgroup
-                and (self.subgroup != self.predictors[-1] or self.subgroup not in self.categorical)
+                and (
+                    len(self.predictors) < 2
+                    or self.subgroup != self.predictors[-1]
+                    or self.subgroup not in self.categorical
+                )
             ):
                 raise ValueError
         elif self.categorical or self.subgroup or self.site:

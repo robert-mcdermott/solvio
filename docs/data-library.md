@@ -94,6 +94,24 @@ Reference saved files directly in the chat message. The **Run from storage** car
 - Pearson correlation uses a Fisher z interval. Ordinary least squares uses an intercept, one to five numeric predictors and classical t intervals assuming independent errors of equal variance. Check linearity and outliers separately. These analyses do not adjust for repeated measures, establish causality or correct for multiple testing.
 - Models require at least four complete rows and at least two more rows than predictors. Effectively perfect fits and nearly dependent predictors stop inference. Single-file models accept up to one million rows and four million selected values within the memory and time limits above.
 
+### Start with a research objective
+
+In a personal chat with the [storage runner](#run-from-storage) enabled, type `@` to reference one saved CSV, TSV, Parquet file or single-sheet Excel workbook. Use public, non-sensitive data. You can start with the question before specifying a model.
+
+> What factors are associated with readmission in @me/cohort.csv?
+
+Solvio inspects field names, types, missing counts and potential participant identifiers in the isolated reader. It asks which factor to investigate first. Choose a field or reply in the conversation, for example “Start with smoking, adjusting for age”. This sets the primary exposure before fitting. The choices come from the file schema. Solvio does not run every possible test and select the smallest p-value.
+
+If the direction is ambiguous, Solvio asks which measure is the outcome. For “Is smoking associated with readmission adjusting for age in @me/cohort.csv?” choose the readmission field. Solvio retains age as an adjustment and uses smoking as the exposure. A directional question like “Does smoking predict readmission?” already identifies the outcome.
+
+For a specific goal, try “I want to understand whether temperature predicts ozone after adjusting for wind speed in @me/air.csv. Include a report.” A clear single-file investigation can proceed immediately. Solvio matches spaces to underscores or hyphens and can resolve some unique shorthand such as “age” for `age_years`. Check the selected fields, coding and units in the saved result. If an outcome is binary, the investigation estimates odds ratios. A question about time to an event needs both a duration and an event flag. Repeated continuous measurements need a recognized participant identifier.
+
+When you ask to account for baseline differences, review the suggested fields before fitting. They are candidates based on names such as `age`, `sex`, `bmi` and `baseline_score`. Only you can confirm timing and relevance. A single exposure without adjustment can run as an unadjusted investigation. Check the sensitivity results in the conversation. Follow up with “Also adjust for baseline BMI” to compare models on the same underlying file version. Use the actual column names for follow-up adjustments.
+
+**When wording is unclear**, refine the relationship using the available fields. For unfamiliar wording you can also open **Interpret the question with…** and review exactly what the selected model will receive. **Suggest a plan** sends just the displayed question, including any names you typed. It omits file references, inspection results, data rows and chat history. The model can propose named variable roles only. Solvio checks them against the table and waits for your review. The calculation runs in Podman. The resulting estimates, figure and report are attached to this chat.
+
+The objective flow supports one primary association at a time, with up to four adjustment fields. It does not establish causality, choose a clinically valid adjustment set, validate a predictive model or provide arbitrary subgroup filtering. Use an explicit [two-table investigation](#investigate-an-association) to join files.
+
 ### Investigate an association
 
 Use one or two stored CSV, TSV, Parquet or XLSX files and the [personal Podman runner](#run-from-storage). If upgrading, rebuild the standard image and frontend and restart the runner and web service. Ask a question in chat using the actual column names.
@@ -102,7 +120,7 @@ Use one or two stored CSV, TSV, Parquet or XLSX files and the [personal Podman r
 
 > Investigate whether ozone is associated with temp adjusting for wind in @me/ozone.csv and @me/weather.xlsx.
 
-Choose **Run from storage**. Solvio checks the worksheet, column types and any shared identifier before computation. In an “is Y associated with X” question, Y is the outcome and X is the exposure. For a binary outcome, survival time or repeated visits, see [automatic model selection](#choose-the-model-in-chat). If the adjustment set is unspecified, Solvio can suggest candidates using field names and types. Review the choices in chat. Confirm that measurements precede exposure and fit the study design. A column name alone cannot identify a confounder. The runner uses fixed statistical calculations without a model call.
+For a join, choose **Run from storage**. A single-file investigation starts with inspection automatically. Solvio checks the worksheet, column types and any shared identifier before computation. In an explicit “investigate whether Y is associated with X” request, Y is the outcome and X is the exposure. For a binary outcome, survival time or repeated visits, see [automatic model selection](#choose-the-model-in-chat). If the adjustment set is unspecified, Solvio can suggest candidates using field names and types. Review the choices in chat. Confirm that measurements precede exposure and fit the study design. A column name alone cannot identify a confounder. The runner uses fixed statistical calculations without a model call.
 
 The investigation returns one result in the conversation. For independent observations with a continuous outcome, read these sections together.
 
@@ -114,7 +132,7 @@ The investigation returns one result in the conversation. For independent observ
 | Could one record explain the result? | Compare the main fit with a refit omitting the observation with the largest Cook’s distance. Investigate influential measurements before considering exclusions. The primary result keeps that observation. |
 | Does the association differ by subgroup? | When requested, compare the two slopes and the 95% interval for their difference from one model containing both main effects and an exposure-by-group interaction. Other adjustment slopes are shared. Inspect the interaction directly. Separate differences in statistical significance cannot establish a subgroup difference. |
 
-**Linear model safeguards.** Use independent observations, a numeric outcome with at least three distinct complete values, one exposure and one to four adjustment fields including any subgroup. Two-level predictors use the displayed reference and comparison labels. The model needs at least 12 complete records and accepts up to 100,000 rows after matching. The discovery limits above also apply. Study-specific sample-size requirements may be much higher. The runner withholds the interaction if a group has fewer than five complete records, the exposure is constant within a group or the interaction fit is unstable. An unidentifiable primary model stops the investigation. Intervals use ordinary least squares with classical t assumptions and no multiple-comparison correction. Review linearity, dependence, variance and possible unmeasured differences. These checks do not establish causation or resolve informative missingness.
+**Linear model safeguards.** Use independent observations, a numeric outcome with at least three distinct complete values, one exposure and up to four adjustment fields including any subgroup. Two-level predictors use the displayed reference and comparison labels. The model needs at least 12 complete records and accepts up to 100,000 rows after matching. The discovery limits above also apply. Study-specific sample-size requirements may be much higher. The runner withholds the interaction if a group has fewer than five complete records, the exposure is constant within a group or the interaction fit is unstable. An unidentifiable primary model stops the investigation. Intervals use ordinary least squares with classical t assumptions and no multiple-comparison correction. Review linearity, dependence, variance and possible unmeasured differences. These checks do not establish causation or resolve informative missingness.
 
 **Keep the evidence together.** The chat shows the comparison plot and explanatory sections. Expand **Full model coefficients** to inspect all slopes. **Download research report** saves a standalone HTML copy with methods, estimates, sensitivity analyses, the plot, limitations and source fingerprints. The SVG includes only interval estimates. JSON includes the point-only scenarios as well. Follow-up questions can use the saved aggregate findings. The source records remain in the library.
 
@@ -129,7 +147,7 @@ Ask about the outcome, exposure and adjustment fields. Include “investigate”
 | Investigate whether days is associated with dose adjusting for age using event indicator death in @me/cohort.csv. | Cox regression for positive follow-up durations with right censoring. Check events, censoring and the exposure’s proportional hazards diagnostic. |
 | How does score change over week adjusting for age with repeated measurements per patient_id in @me/visits.csv? | Marginal linear regression for continuous measurements. Check how many participants contributed just one visit, the largest visit count and sensitivity to omitting one whole participant. |
 
-Choose **Run from storage**. Each result includes a **Model diagnostics** section, a comparison figure and the downloadable report. The same investigation can test an exposure-by-subgroup interaction. Add “and check subgroup differences by arm” when the file contains a two-level arm column. For odds and hazard ratios, the plot uses a log scale with a reference line at one. The interaction is a ratio of ratios. Interpret it alongside the two group estimates. Changes in these ratios after adjustment can occur even without confounding.
+Each result includes a **Model diagnostics** section, a comparison figure and the downloadable report. The same investigation can test an exposure-by-subgroup interaction. Add “and check subgroup differences by arm” when the file contains a two-level arm column. For odds and hazard ratios, the plot uses a log scale with a reference line at one. The interaction is a ratio of ratios. Interpret it alongside the two group estimates. Changes in these ratios after adjustment can occur even without confounding.
 
 **Binary outcomes.** Use 1, yes or true for an event and 0, no or false otherwise. Recode other labels before analysis. The runner checks convergence and can withhold estimates for sparse outcomes or separation. As a sensitivity check it assigns missing outcomes with complete predictors first to non-events and then to events. These scenarios give point estimates only. The Brier score describes error on the same records used for fitting. It cannot establish performance in another population.
 
@@ -188,7 +206,7 @@ Cochran’s Q weights each eligible site by its inverse variance around the weig
 
 ### Refine an investigation in chat
 
-Start with a library file and the personal Podman runner. For example, ask “Investigate whether score is associated with dose adjusting for age in @me/visits.csv.” Choose **Run from storage**. Once the investigation appears, type a follow-up using the column names in your data. The composer shows the proposed change and file versions. Sending the message runs the change directly.
+Start with a library file and the personal Podman runner. For example, ask “Investigate whether score is associated with dose adjusting for age in @me/visits.csv.” Once the investigation appears, type a follow-up using the column names in your data. The composer shows the proposed change and file versions. Sending the message runs the change directly.
 
 | Follow-up | What happens |
 | --- | --- |

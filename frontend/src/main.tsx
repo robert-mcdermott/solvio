@@ -3659,9 +3659,10 @@ function App() {
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">
                     {fileTask && <LibraryTask task={fileTask} enabled={!!ws.bootstrapPilot}
+                      destination={target && { route, provider:target.provider, model:target.model, modelVersion:target.version, reasoning }}
                       back={() => { setFileTask(undefined); focus() }}
-                      save={async result => {
-                        await persistResult(result, fileTask.question, '', undefined, undefined, undefined, fileTask.entry.project ?? fileTask.other?.project ?? undefined)
+                      save={async (result, clarification) => {
+                        await persistResult(result, clarification ? fileTask.question+'\n\n'+clarification : fileTask.question, '', undefined, undefined, undefined, fileTask.entry.project ?? fileTask.other?.project ?? undefined)
                         setFileTask(current => current === fileTask ? undefined : current)
                       }} />}
                     {measuring && !('analysis' in measuring) && project && (

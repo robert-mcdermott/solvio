@@ -498,6 +498,7 @@ export type PipelineReview =
     }
 export type RecoveredRef = { artifact: string; manifest: string; kind?: 'expression' }
 export type Attachment = {
+  objectivePlanner?: boolean
   joinedSource?: Attachment['inspection']
   storedFit?: import('./storageSummary').Fit
   storedPlan?: import('./storageSummary').StorageReport['result']['plan']

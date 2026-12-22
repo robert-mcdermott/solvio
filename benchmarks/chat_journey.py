@@ -7044,7 +7044,6 @@ def test_library_chat_investigation(isolated_inventory, chat):
         "\n".join(rows).encode(),
         "Investigate whether score is associated with dose adjusting for age and check subgroup differences by arm in @me/visits.csv. Include a report.",
     )
-    page.get_by_role("button", name="Run from storage").click()
     figure = page.get_by_role("img", name="Association investigation with 95% confidence intervals")
     figure.wait_for(timeout=45000)
     page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
@@ -7131,7 +7130,10 @@ def test_library_outcome_investigation(
         ]
         rows.append(",".join(map(str, values)))
     library_question(page, "cohort.csv", "\n".join(rows).encode(), question)
-    page.get_by_role("button", name="Run from storage").click()
+    if family == "logistic":
+        page.get_by_text("Which measure is the outcome?", exact=False).wait_for(timeout=30000)
+        assert not posts
+        page.get_by_role("button", name="readmission", exact=True).click()
     figure = page.get_by_role("img", name=title + " with 95% confidence intervals")
     figure.wait_for(timeout=45000)
     page.get_by_role("heading", name="Model diagnostics", exact=True).wait_for()
@@ -7175,7 +7177,6 @@ def test_library_refine_investigation(isolated_inventory, chat, monkeypatch):
         "\n".join(rows).encode(),
         "Investigate whether score is associated with dose adjusting for age in @me/visits.csv.",
     )
-    page.get_by_role("button", name="Run from storage").click()
     saved = page.get_by_text("Saved in chat · No model call", exact=True)
     saved.first.wait_for(timeout=40000)
     page.reload()
@@ -7331,7 +7332,6 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
     question = goal + " in @me/cohort.csv?" + ("" if followup else " Compare across institutions.")
     library_question(page, "cohort.csv", (tmp_path / "cohort.csv").read_bytes(), question)
     if followup:
-        page.get_by_role("button", name="Run from storage").click()
         page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=35000)
         box = page.get_by_role("textbox", name="Ask Solvio")
         box.fill("How consistent is this across sites?")
@@ -7427,3 +7427,132 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
         reply = page.locator(".exchange").last.inner_text()
         assert "Omitting site 1" in reply and "Population and measurement" not in reply
         page.locator(".exchange").last.screenshot(path=tmp_path / "follow-up.png")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("kind", ["clarify", "automatic", "proposal", "direction"])
+def test_library_research_objective(isolated_inventory, chat, tmp_path, monkeypatch, kind):
+    """A question with no model name, an ambiguous follow-up and an optional question-only plan."""
+
+    from solvio import analysis_plans
+
+    calls = []
+
+    async def planner(system, messages, **options):
+        calls.append(json.loads(messages[0]["content"]))
+        yield json.dumps(
+            dict(
+                outcome="readmission", exposure="smoking", adjustments=["age"], time_to_event=False
+            )
+        )
+
+    monkeypatch.setattr(analysis_plans, "generate", planner)
+    page, posts = chat
+    rng = random.Random(83)
+    lines = ["participant_id,readmission,age_years,smoking_status,baseline_bmi"]
+    for i in range(160):
+        age = 20 + i % 55
+        smoke = rng.randrange(2)
+        event = int(rng.random() < 0.18 + 0.17 * smoke + 0.002 * age)
+        lines.append(
+            f"private-{i},{event},{age if i % 12 else ''},{smoke},{22 + rng.randrange(14)}"
+        )
+    q = {
+        "clarify": "What factors are associated with readmission in @me/cohort.csv?",
+        "direction": "Is smoking associated with readmission adjusting for age in @me/cohort.csv?",
+        "automatic": "I want to understand whether smoking increases the risk of readmission in @me/cohort.csv.",
+        "proposal": "Our research objective is to study smoking as a marker for readmission while taking age into consideration in @me/cohort.csv.",
+    }[kind]
+    library_question(page, "cohort.csv", "\n".join(lines).encode(), q)
+    if kind == "direction":
+        page.get_by_text("Which measure is the outcome?", exact=False).wait_for(timeout=30000)
+        assert not calls and not posts
+        page.get_by_role("button", name="readmission", exact=True).click()
+    if kind == "clarify":
+        page.get_by_text("Which factor should I investigate", exact=False).wait_for(timeout=30000)
+        assert not calls and not posts
+        page.locator(".objective-review").screenshot(path=tmp_path / "objective.png")
+        reply = page.get_by_role("textbox", name="Refine the research question")
+        reply.fill("Start with smoking, adjusting for age")
+        reply.press("Enter")
+    if kind == "proposal":
+        page.get_by_text("Interpret the question with", exact=False).click(timeout=30000)
+        reviewed = page.locator(".objective-review blockquote").inner_text()
+        assert reviewed == q.replace("@me/cohort.csv", "this table").rstrip(".")
+        page.get_by_role("button", name="Suggest a plan", exact=True).click()
+        run = page.get_by_role("button", name="Run this analysis", exact=True)
+        run.wait_for()
+        assert calls == [{"question": reviewed}] and not posts
+        run.click()
+    saved = page.locator(".analysis-save-status").filter(has_text="Saved in chat")
+    saved.first.wait_for(timeout=35000)
+    assert len(posts) == 1 and len(calls) == int(kind == "proposal")
+    saved_result = posts[0]["attachment"]
+    assert bool(saved_result.get("objectivePlanner")) == (kind == "proposal")
+    assert "private-" not in str(saved_result)
+    plan = saved_result["storedPlan"]
+    assert plan["family"] == "logistic" and plan["field"] == "readmission"
+    assert plan["predictors"] == (
+        ["smoking_status"] if kind == "automatic" else ["smoking_status", "age_years"]
+    )
+    assert saved_result["storedFit"]["missing"] == (0 if kind == "automatic" else 14)
+    if kind == "clarify":
+        assert "Start with smoking" in posts[0]["question"]
+    page.reload()
+    saved.first.wait_for()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Also adjust for baseline BMI")
+    box.press("Enter")
+    saved.nth(1).wait_for(timeout=35000)
+    assert posts[1]["replayOf"]
+    revised = posts[1]["attachment"]
+    assert revised["storedPlan"]["predictors"] == plan["predictors"] + ["baseline_bmi"]
+    assert (
+        revised["storedFit"]["investigation"]["comparison"]["shared"]
+        == saved_result["storedFit"]["used"]
+    )
+    with page.expect_download() as report:
+        page.get_by_role("button", name="Download research report", exact=True).last.click()
+    html = report.value.path().read_text()
+    assert "Model comparison" in html and "baseline_bmi" in html and "private-" not in html
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
+    """Check a first-person research goal on public data against independent R estimates."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("The public air quality reference requires R")
+    subprocess.run(
+        ["Rscript", "--vanilla", "benchmarks/stored_public.R", str(tmp_path)], check=True
+    )
+    page, posts = chat
+    library_question(
+        page,
+        "air.csv",
+        (tmp_path / "air.csv").read_bytes(),
+        "I want to understand whether temperature predicts ozone after adjusting for wind speed in @me/air.csv. Include a report.",
+    )
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
+    assert len(posts) == 1
+    fit = posts[0]["attachment"]["storedFit"]
+    with (tmp_path / "air-reference.csv").open() as stream:
+        expected = next(csv.DictReader(stream))
+    assert [term["label"] for term in fit["terms"]] == ["temperature", "wind_speed"]
+    assert (fit["used"], fit["missing"]) == (int(expected["used"]), int(expected["missing"]))
+    for field in ("value", "low", "high"):
+        assert fit["terms"][0][field] == pytest.approx(float(expected[field]), rel=1e-6)
+    assert fit["investigation"]["refinement"]["alternative"]
+    page.get_by_role(
+        "img", name="Association investigation with 95% confidence intervals"
+    ).wait_for()
+    # Keep the fixed composer below the result in the captured example.
+    page.set_viewport_size({"width": 1440, "height": 3100})
+    page.locator(".exchange").last.screenshot(path=tmp_path / "air-analysis.png")
+    with page.expect_download() as report:
+        page.get_by_role("button", name="Download research report", exact=True).last.click()
+    report.value.save_as(tmp_path / "air-report.html")
+    html = (tmp_path / "air-report.html").read_text()
+    assert "wind_speed" in html and "Missing data and influence" in html and "<svg" in html

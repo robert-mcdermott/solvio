@@ -792,3 +792,46 @@ def test_browser_plan_pins_destination_without_exposing_fingerprint(client, monk
     current = analysis_plans.routes()["default"].fingerprint
     assert send(client, modelVersion=current).json()["plan"] == PLAN
     assert calls == [{key: DATA[key] for key in ("question", "columns")}]
+
+
+def test_objective_planner_accepts_only_named_roles_and_question_text(client, monkeypatch):
+    question = "I'm interested in smoking as a marker for readmission, controlling for age."
+    body = {k: v for k, v in DATA.items() if k not in ("question", "columns")}
+    body.update(
+        question=question,
+        target="objective",
+        modelVersion=analysis_plans.routes()["default"].fingerprint,
+    )
+    proposal = dict(
+        exposure="smoking", outcome="readmission", adjustments=["age"], time_to_event=False
+    )
+    calls = []
+
+    async def generate(system, messages, **options):
+        calls.append(json.loads(messages[0]["content"]))
+        yield json.dumps(proposal)
+
+    monkeypatch.setattr(analysis_plans, "generate", generate)
+
+    def submit(**patch):
+        return client.post(URL, body | patch, content_type=JSON)
+
+    assert submit(columns=DATA["columns"]).status_code == 400
+    assert submit(modelVersion="a" * 64).status_code == 409
+    assert not calls
+    result = submit().json()
+    assert result["plan"] == proposal and result["toolId"] == "plan_objective"
+    assert calls == [{"question": question}]
+    for invalid in (
+        dict(exposure="BMI"),
+        dict(exposure="mission"),
+        dict(time_to_event=True),
+        dict(exposure="age"),
+        dict(time_to_event="yes"),
+        dict(command="run"),
+    ):
+        old = proposal.copy()
+        proposal.update(invalid)
+        assert submit().status_code == 502
+        proposal.clear()
+        proposal.update(old)

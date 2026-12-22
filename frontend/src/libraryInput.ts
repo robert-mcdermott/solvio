@@ -1,5 +1,6 @@
+import { objectiveRequest } from './researchObjective'
 import { siteRequest, wantsInvestigation } from './investigationQuestion'
-import { modelPlan } from './storedQuestions'
+import { formatOf, modelPlan } from './storedQuestions'
 import { generatedGoal } from './generatedAnalysis'
 import { summaryField } from './fileScan'
 import { request } from './api'
@@ -71,6 +72,15 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (
+    storageRunner &&
+    inputs.length === 1 &&
+    !hasMention(goal) &&
+    !siteRequest(goal.replace(/[.!?]+$/, ''))
+  ) {
+    const model = objectiveRequest(goal, formatOf(inputs[0].name))
+    if (model) return { goal, inputs, inspect: true, model }
+  }
   const storageRequired =
     /\b(?:from storage|on the server|without downloading|no download)\b/i.test(goal)
   if (

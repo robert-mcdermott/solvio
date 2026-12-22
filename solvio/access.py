@@ -2,6 +2,7 @@ import json
 import uuid
 from functools import wraps
 from math import isclose
+from typing import Literal
 
 from django.conf import settings
 from django.contrib.auth import login
@@ -202,6 +203,7 @@ class FileInspection(BaseModel):
 
 
 class Attachment(BaseModel):
+    objectivePlanner: Literal[True] | None = None
     inspection: FileInspection | None = None
     joinedSource: FileInspection | None = None
     storedFit: Fit | None = None
@@ -243,6 +245,8 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.objectivePlanner and not self.storedPlan:
+            raise ValueError("Question planning requires a stored investigation.")
         if self.storedPlan:
             plan = self.storedPlan
             if (

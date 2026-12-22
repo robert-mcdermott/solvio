@@ -1,3 +1,4 @@
+import { objectiveReview, type Roles } from './researchObjective'
 import { suggestions, verifyMatch, type Discovery, type Suggestion } from './storedDiscovery'
 import {
   methodName,
@@ -60,10 +61,18 @@ export function LibraryTask({
   back,
   save,
   enabled,
+  destination,
 }: {
   task: FileTask
   back: () => void
-  save: (s: Snapshot) => Promise<void>
+  save: (s: Snapshot, clarification?: string) => Promise<void>
+  destination?: {
+    provider: string
+    route: string
+    model: string
+    modelVersion: string
+    reasoning: string
+  }
   enabled: boolean
 }) {
   const { entry, program, question } = task
@@ -88,7 +97,7 @@ export function LibraryTask({
     const controller = new AbortController()
     let worker: Worker | undefined
     async function inspect() {
-      if (task.storage?.compareSites && !partner) {
+      if ((task.storage?.method === 'investigation' || task.storage?.objective) && !partner) {
         // A single, explicitly referenced table stays on the private runner.
         // Defer until the effect is committed, including in React strict mode.
         await Promise.resolve()
@@ -134,7 +143,44 @@ export function LibraryTask({
     () => (profile && task.storage ? suggestions(profile, task.storage) : undefined),
     [profile, task.storage],
   )
-  async function run(chosen?: Suggestion) {
+  const objective = task.storage?.objective
+  const [clarification, setClarification] = useState('')
+  const [draft, setDraft] = useState('')
+  const [proposal, setProposal] = useState<Roles>()
+  const objectivePlan =
+    objective && profile
+      ? objectiveReview(profile, task.storage!, clarification, proposal)
+      : undefined
+  async function interpret() {
+    if (!destination || !objective) return
+    fail('')
+    wait(true)
+    update('Interpreting the research question…')
+    try {
+      const result = await api<{ plan: Roles }>('analysis/plan', 'POST', {
+        ...destination,
+        target: 'objective',
+        question: objective,
+      })
+      if (!alive.current) return
+      setClarification('')
+      setProposal(result.plan)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  function clarify(reply: string) {
+    if (!profile || !task.storage || !reply.trim()) return
+    const next = objectiveReview(profile, task.storage, reply.trim())
+    setProposal(undefined)
+    setClarification(reply.trim())
+    setDraft('')
+    fail('')
+    if (next.choice && !next.review) void run(next.choice, reply.trim())
+  }
+  async function run(chosen?: Suggestion, reply = clarification) {
     wait(true)
     fail('')
     try {
@@ -148,16 +194,30 @@ export function LibraryTask({
           verifyStorage(response, pin, v.size, query, partner, true)
           const data = response.result.discovery!
           setProfile(data)
-          chosen = suggestions(data, request).automatic
+          if (request.objective) {
+            const result = objectiveReview(data, request)
+            if (!result.choice || result.review) return
+            chosen = result.choice
+          } else chosen = suggestions(data, request).automatic
           if (!chosen) return
         }
         if (!alive.current) return
         const plan = chosen?.plan ?? request
-        update('Calculating estimates and checking the result…')
+        update(
+          chosen
+            ? chosen.title + ' · Checking exclusions, model fit and sensitivity…'
+            : 'Calculating estimates and checking the result…',
+        )
         const report = await submitStorage(pin, partner, plan)
         if (!alive.current) return
         if (chosen) verifyMatch(chosen, report.result.fit)
-        await save(storageSnapshot(report, pin, v.size, plan, partner, chosen?.reason))
+        const snapshot = storageSnapshot(report, pin, v.size, plan, partner, chosen?.reason)
+        await save(
+          proposal && chosen === objectivePlan?.choice
+            ? { ...snapshot, objectivePlanner: true }
+            : snapshot,
+          reply,
+        )
         return
       }
       const result = await api<Inspection>('files/versions/' + pin.id + '/anndata', 'POST', pin)
@@ -215,7 +275,117 @@ export function LibraryTask({
       <strong>
         {entry.name} · v{pin.number}
       </strong>
-      {task.storage ? (
+      {objective ? (
+        <div className="stored-review objective-review">
+          {clarification && <p className="question">{clarification}</p>}
+          {pending ? (
+            <p role="status">{status}</p>
+          ) : objectivePlan && profile ? (
+            <>
+              <small>
+                Inspected in Podman ·{' '}
+                {profile.tables
+                  .map((t) => t.rows + ' rows, ' + t.columns.length + ' fields')
+                  .join(' · ')}
+              </small>
+              {objectivePlan.choice ? (
+                <>
+                  <strong>{objectivePlan.choice.title}</strong>
+                  <p>
+                    Outcome · {objectivePlan.choice.plan.event ?? objectivePlan.choice.plan.field}
+                    <br />
+                    Exposure · {objectivePlan.choice.plan.predictors?.[0]}
+                    <br />
+                    Adjust for ·{' '}
+                    {objectivePlan.choice.plan.predictors?.slice(1).join(', ') || 'No adjustments'}
+                  </p>
+                  <p>{objectivePlan.choice.reason}</p>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => run(objectivePlan.choice)}
+                  >
+                    Run this analysis
+                  </button>
+                </>
+              ) : (
+                <>
+                  <strong role="status">{objectivePlan.guidance}</strong>
+                  {objectivePlan.choices.length > 0 && (
+                    <div className="objective-fields">
+                      {objectivePlan.choices.slice(0, 8).map((c) => (
+                        <button key={c} type="button" className="subtle" onClick={() => clarify(c)}>
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+              <details>
+                <summary>Available fields and missing values</summary>
+                {profile.tables.map((t, i) => (
+                  <div key={i}>
+                    <strong>{t.sheet}</strong>
+                    {t.columns.map((c) => (
+                      <div key={c.name}>
+                        {c.name} · {c.kind.replace('_', ' ')}
+                        {c.repeated ? ' · repeated' : ''} · {c.missing} missing
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </details>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  clarify(draft)
+                }}
+              >
+                <input
+                  aria-label="Refine the research question"
+                  placeholder={
+                    objectivePlan.choices.length
+                      ? 'Choose a field or type your answer…'
+                      : 'Describe the association to investigate…'
+                  }
+                  value={draft}
+                  maxLength={600}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+                <button type="submit" className="primary" disabled={!draft.trim()}>
+                  Continue
+                </button>
+              </form>
+              {!objectivePlan.choice &&
+                destination &&
+                !proposal &&
+                !clarification &&
+                objective.length <= 2000 &&
+                !/\b(?:no model|offline|private|no ai)\b/i.test(objective) && (
+                  <details>
+                    <summary>Interpret the question with {destination.model}</summary>
+                    <p>
+                      Only the text below goes to the model. The column names from inspection and
+                      the data stay out of this request. Review the proposed analysis before it
+                      runs.
+                    </p>
+                    <blockquote>{objective}</blockquote>
+                    <button type="button" className="subtle" onClick={interpret}>
+                      Suggest a plan
+                    </button>
+                  </details>
+                )}
+            </>
+          ) : error ? (
+            <button type="button" className="subtle" onClick={() => run()}>
+              Retry inspection
+            </button>
+          ) : (
+            <p role="status">Inspecting fields and study design…</p>
+          )}
+        </div>
+      ) : task.storage ? (
         <>
           {partner && (
             <p>

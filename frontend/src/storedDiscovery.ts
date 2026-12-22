@@ -41,7 +41,10 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   const investigation = request.method === 'investigation'
   const suggest =
     investigation &&
-    ((!request.previous && !request.compareSites && request.predictors?.length === 1) ||
+    ((!request.direct &&
+      !request.previous &&
+      !request.compareSites &&
+      request.predictors?.length === 1) ||
       request.suggestGroup ||
       request.suggestAdjust)
   const broad = request.discover === 'explore'
@@ -171,7 +174,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         !simple &&
         (rows < 12 ||
           rows > 100000 ||
-          x.length < (request.previous || site ? 1 : 2) ||
+          x.length < (request.previous || site || request.direct ? 1 : 2) ||
           x.length > 5 ||
           ((request.subgroup || request.suggestGroup) && !binary(x[x.length - 1])))
       )
@@ -374,9 +377,11 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         ? 'A candidate ID has missing or repeated values. Check the unit of observation before matching.'
         : 'No shared unique ID with overlapping values was found. Name a common key explicitly or check the source files.'
       : designIssue ||
-        (investigation
-          ? 'Name an outcome, an exposure and at least one adjustment field. Use 12 to 100,000 rows, distinct fields and two levels for a subgroup. Check the available columns below.'
-          : 'Check the field names and types below. Use at least four rows and select distinct measurements from each file. Binary outcomes and repeated observations need a different analysis.')
+        (request.direct
+          ? 'Check that the fields vary, have enough observed values and fit the study design. Investigations require 12 to 100,000 rows.'
+          : investigation
+            ? 'Name an outcome, an exposure and at least one adjustment field. Use 12 to 100,000 rows, distinct fields and two levels for a subgroup. Check the available columns below.'
+            : 'Check the field names and types below. Use at least four rows and select distinct measurements from each file. Binary outcomes and repeated observations need a different analysis.')
   return { options, automatic, guidance, limited }
 }
 

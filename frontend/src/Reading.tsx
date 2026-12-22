@@ -554,7 +554,7 @@ export function Exchange({
           {running
             ? 'Saving…'
             : turn.status === 'complete'
-              ? 'Saved in chat · No model call'
+              ? turn.attachment.objectivePlanner ? 'Saved in chat · Model-assisted plan · Local calculation' : 'Saved in chat · No model call'
               : turn.notice || 'Save interrupted'}
         </small>
       </article>

@@ -180,7 +180,6 @@ def test_public_model(isolated_inventory, chat, settings, monkeypatch, tmp_path,
         assert mention == "@me/" + source.name
         box.fill(mention + " " + question)
         box.press("Enter")
-        button("Run from storage").click()
         page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
         assert not models and len(posts) == 1
         result = posts[0]["attachment"]
@@ -272,3 +271,53 @@ def test_replay_public_report(name):
     assert report["markdown"] == (folder / "report.md").read_text()
     assert set(json.loads((folder / "models.json").read_text())) == {MODEL}
     check_passages(report["replay"]["snapshot"]["rounds"][0])
+
+
+@pytest.mark.skipif(
+    os.getenv("SOLVIO_LIVE_OBJECTIVE") != "1", reason="Opt-in Anthropic planning call"
+)
+@pytest.mark.django_db(transaction=True)
+def test_live_objective_plan(client, settings, monkeypatch):
+    """Send a single synthetic question with no file, profile, or data attached."""
+    from django.contrib.auth.models import User
+
+    client.force_login(User.objects.create_user("objective-review"))
+    settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
+    settings.EXTRA_MODELS = {}
+    route = routes()["default"]
+    assert settings.CLOUD_ONLY and route.cloud and route.api_key
+    assert (route.provider, route.base_url, route.model) == (
+        "anthropic",
+        "https://api.anthropic.com/v1",
+        MODEL,
+    )
+    observed = []
+    observe = Meter.observe
+
+    def meter(self, event):
+        if event.get("type") == "message_start":
+            observed.append(event["message"]["model"])
+        return observe(self, event)
+
+    monkeypatch.setattr(Meter, "observe", meter)
+    question = "Our research objective is to study smoking as a marker for readmission while taking age into consideration in this table."
+    response = client.post(
+        "/api/analysis/plan",
+        dict(
+            question=question,
+            target="objective",
+            provider=route.provider,
+            model=route.model,
+            route=route.id,
+            modelVersion=route.fingerprint,
+            reasoning="default",
+        ),
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content[:150]
+    assert observed == [MODEL]
+    plan = response.json()["plan"]
+    print("Verified provider response", observed[0], plan)
+    assert plan == dict(
+        outcome="readmission", exposure="smoking", adjustments=["age"], time_to_event=False
+    )

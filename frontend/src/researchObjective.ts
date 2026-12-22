@@ -1,0 +1,308 @@
+import type { Discovery } from './storedDiscovery'
+import { suggestions } from './storedDiscovery.ts'
+import type { StoragePlan } from './storageSummary'
+
+export type Roles = {
+  outcome: string
+  exposure: string
+  adjustments: string[]
+  time_to_event: boolean
+}
+
+const unsupported =
+  /\b(?:exclude|among|filter|where|only|except|without|not|never|don't|do not|subset|matched|paired|weighted|stratif\w+|subgroup|interaction|caus\w+|imput\w+|predictive performance|forecast|risk score|mediation|competing risk\w*|random effects?|python|docker|browser|slurm|nextflow|literature|pubmed|papers?|articles?|guidelines?)\b|[<>=]/i
+const broad =
+  /^(?:(?:what|which) (?:baseline |risk )?(?:factors|variables|predictors|features|characteristics) (?:are |might be |could be )?(?:associated with|linked to|related to|predict|explain|drive|influence)|what (?:predicts|drives|explains|influences|is associated with)|(?:identify|find|explore|investigate) (?:the )?(?:risk )?(?:factors|predictors) (?:for|of|associated with)) (.+)$/i
+
+// A new objective uses only the named library file. Preserve established commands,
+// explicit engine choices and questions requiring a different statistical design.
+export function objectiveRequest(goal: string, format?: string): StoragePlan | undefined {
+  if (
+    !format ||
+    format === 'hdf5' ||
+    unsupported.test(goal) ||
+    /\b(?:worksheet|sheet|from storage|podman|across (?:hospitals|institutions|sites)|leave.one|clustered by|repeated (?:measurements|visits) per|event indicator)\b/i.test(
+      goal,
+    )
+  )
+    return
+  const q = clean(goal)
+  if (
+    /\b(?:regression|compare groups|box ?plot|distribution|mean of|median of|paired|diagnostics|sensitivity analys(?:is|es)|histogram|scatter ?plot|volcano|heatmap|kaplan.meier|manhattan|forest plot|counts?|summary statistics|describe the|summari[sz]e|correlation|anova|t.test|log.rank|proportional hazards|plot .+ by)\b/i.test(
+      goal,
+    )
+  )
+    return
+  if (
+    /^(?:please |can you )?does .+ predict .+ (?:adjust(?:ed|ing)?|control(?:ling)?) for /i.test(
+      goal,
+    ) &&
+    !/baseline differences|demographic differences/i.test(q)
+  )
+    return
+  // Simple undirected comparisons already support correlation, two-group
+  // estimates and choosing among matching worksheets. Preserve that path.
+  const relation = roles(goal)
+  const symmetric =
+    relation?.symmetric && relation.adjustments.length > 0 && !/^investigate whether /i.test(goal)
+  if (
+    !symmetric &&
+    !broad.test(q) &&
+    !/\b(?:my (?:research )?(?:goal|objective|question|hypothesis)|our (?:research )?(?:goal|objective|question|hypothesis)|(?:I|we) (?:want|need|hope|aim|would like) to |(?:I|we)['’]d like to |help me (?:understand|determine|assess|study|explore|find out)|(?:understand|determine|assess|examine|find out|study|evaluate|figure out) (?:if|whether|how)|(?:account|adjust|control)(?:ing)? for (?:baseline|demographic) (?:differences|factors|characteristics)|(?:is|does) .+ (?:increase|decrease|affect|affects|influence|a risk factor for|a predictor of) |(?:does|do) .+ predict .+|(?:explore|investigate) (?:the )?(?:link|effect|impact|association|relationship) (?:of|between))\b/i.test(
+      goal,
+    )
+  )
+    return
+  return { format, field: null, discover: 'resolve', objective: goal }
+}
+function clean(s: string) {
+  return s
+    .replace(
+      /(?:\b(?:in|using|use|from|with|on) )?this table\b[,.:]?\s*(?:(?:and |to )(?=investigate|explore|determine|find|assess|help|study|examine))?/gi,
+      '',
+    )
+    .trim()
+    .replace(/[.?!]+$/, '')
+    .replace(/^(?:please |could you |can you )/i, '')
+    .replace(
+      /^(?:(?:my|our) (?:research )?(?:goal|objective|question|hypothesis) (?:is |is that |is to )?|(?:I|we)(?:(?: want| need| hope| aim| would like)|['’]d like) to |help me )/i,
+      '',
+    )
+    .replace(/^(?:to |that )?/i, '')
+    .replace(
+      /^(?:know|understand|determine|explore|assess|evaluate|investigate|find out|study|examine|figure out) (?:whether |if |how )?/i,
+      '',
+    )
+    .replace(
+      /[.,;?]?\s+(?:and )?(?:check (?:if |whether )?(?:the |this )?(?:result|finding|association|it) (?:is robust|holds up)|check (?:for )?missing (?:data|values)|(?:include|give me|make|prepare|write|produce|create) (?:a |an )?(?:reproducible |research )?(?:report|figure|plot))$/i,
+      '',
+    )
+    .trim()
+}
+const tidy = (s: string) =>
+  s
+    .trim()
+    .replace(/^(?:the |an? )/i, '')
+    .replace(/[.?,;]+$/, '')
+    .trim()
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[ _-]+/g, ' ')
+    .trim()
+function roles(goal: string) {
+  const parts = clean(goal).split(
+    /[,.;?]?\s+(?:and )?(?:after )?(?:adjust(?:ed|ing)?|account(?:ing)?|control(?:ling)?) for /i,
+  )
+  if (parts.length > 2) return
+  const q = parts[0]
+  const factors = q.match(broad)
+  const forward =
+    q.match(
+      /^(?:(?:is|does|do|are) )?(.+?) (?:predicts?|affects?|influences?|(?:is )?(?:an? )?(?:risk factor for|predictor of)|(?:increases?|decreases?|raises?|lowers?|changes?) (?:the )?(?:risk|odds|likelihood) of) (.+)$/i,
+    ) ?? q.match(/^(?:the )?(?:effect|impact) of (.+?) on (.+)$/i)
+  const association =
+    q.match(
+      /^(?:is |are )?(.+?) (?:is |are )?(?:associated with|related to|linked to|connected to) (.+)$/i,
+    ) ??
+    q.match(
+      /^(?:what(?: is|’s|'s) )?(?:the )?(?:link|relationship|association) between (.+?) and (.+)$/i,
+    )
+  if (!factors && !forward && !association) return
+  const y = tidy(factors?.[1] ?? forward?.[2] ?? association![1])
+  const x = factors ? '' : tidy(forward?.[1] ?? association![2])
+  const time = /^time (?:to|until) /i.test(y)
+  return {
+    symmetric: Boolean(association && !factors && !forward && !time),
+    outcome: y.replace(/^time (?:to|until) /i, ''),
+    exposure: x,
+    adjustments: parts[1]?.split(/,\s*(?:and )?|\s+(?:and|\+)\s+/i).map(tidy) ?? [],
+    time_to_event: time,
+  }
+}
+
+export function objectiveReview(
+  data: Discovery,
+  request: StoragePlan,
+  reply = '',
+  proposal?: Roles,
+) {
+  const initial = roles(request.objective!)
+  const follow = reply.trim().replace(/[?.!]+$/, '')
+  const short = follow.replace(/^(?:use|start with|focus on|try|look at|let['’]s use) /i, '')
+  const [factor, ...adjust] = short.split(
+    /,? (?:and )?(?:adjust(?:ing|ed)?|control(?:ling)?) for /i,
+  )
+  const tables = data.tables.filter((t) => !t.skipped)
+  const table = tables.length === 1 && data.tables.length === 1 ? tables[0] : undefined
+  const columns = table?.columns ?? []
+  const candidates = columns.filter(
+    (c) => ['numeric', 'binary', 'binary_numeric'].includes(c.kind) && !c.repeated,
+  )
+  const stop = (guidance: string, choices: string[] = []) => ({
+    guidance,
+    choices,
+    choice: undefined,
+  })
+  if (!table)
+    return stop(
+      'Choose one worksheet with valid headers and no formula errors before investigating this question.',
+    )
+  const match = (phrase: string) => {
+    const exact = columns.filter((c) => norm(c.name) === norm(phrase))
+    if (exact.length) return exact
+    return candidates.filter(
+      (c) =>
+        norm(c.name).replace(
+          / (?:years?|yrs?|days?|months?|kg|cm|mmhg|mg dl|mg l|status|level|score)$/,
+          '',
+        ) === norm(phrase),
+    )
+  }
+  // An association has no inherent direction. Keep the original adjustments
+  // when the researcher identifies the endpoint, including a shorthand alias.
+  const endpoint = follow
+    .replace(/^(?:use |the outcome is )/i, '')
+    .replace(/ as (?:the )?outcome$/i, '')
+  const selected = initial?.symmetric && endpoint ? match(endpoint) : []
+  const named = (label: string) => selected.length === 1 && match(label).includes(selected[0])
+  const directed =
+    initial?.symmetric && (named(initial.outcome) || named(initial.exposure))
+      ? named(initial.outcome)
+        ? { ...initial, symmetric: false }
+        : { ...initial, symmetric: false, outcome: initial.exposure, exposure: initial.outcome }
+      : undefined
+  const parsed =
+    proposal ??
+    directed ??
+    (follow
+      ? (roles(follow) ??
+        (initial && !initial.exposure && adjust.length <= 1
+          ? roles(
+              factor +
+                ' predicts ' +
+                (initial.time_to_event ? 'time to ' : '') +
+                initial.outcome +
+                (adjust[0] ? ' adjusting for ' + adjust[0] : ''),
+            )
+          : undefined))
+      : initial)
+  if (!parsed || unsupported.test(follow) || unsupported.test(request.objective!))
+    return stop(
+      'What relationship should I investigate? Name the exposure and outcome, for example “Does smoking predict readmission?”',
+    )
+  if (parsed.adjustments.length > 4) return stop('Choose at most four adjustment fields.')
+  const ys = match(parsed.outcome)
+  if (ys.length !== 1)
+    return stop(
+      'Which column measures “' +
+        parsed.outcome +
+        '”? Restate the question with one of the field names below.',
+    )
+  const y = ys[0]
+  if (!parsed.exposure)
+    return stop(
+      'Which factor should I investigate first for ' +
+        y.name +
+        '? I’ll check the study design, fit the model and test how sensitive the estimate is.',
+      candidates
+        .filter(
+          (c) =>
+            c !== y &&
+            !parsed.adjustments.some((a) => match(a).includes(c)) &&
+            !/\b(?:site|center|hospital|follow up|event|time|date|visit|outcome|post|discharge)\b/i.test(
+              norm(c.name),
+            ),
+        )
+        .map((c) => c.name),
+    )
+  const xs = match(parsed.exposure)
+  if (xs.length !== 1)
+    return stop(
+      'I couldn’t uniquely match “' +
+        parsed.exposure +
+        '”. Restate the relationship using the field names below.',
+    )
+  const x = xs[0]
+  if (!candidates.includes(y) || !candidates.includes(x) || y === x)
+    return stop(
+      'Choose two distinct measures with variation. Identifiers and text fields with more than two levels cannot serve as measures.',
+    )
+  if ('symmetric' in parsed && parsed.symmetric && !follow)
+    return stop(
+      'Which measure is the outcome? I’ll use the other as the exposure.' +
+        (parsed.adjustments.length
+          ? ' Requested adjustments — ' + parsed.adjustments.join(', ') + '.'
+          : ''),
+      [y.name, x.name],
+    )
+  const adjustments = parsed.adjustments.length
+    ? parsed.adjustments
+    : !proposal && follow && !initial?.exposure
+      ? (initial?.adjustments ?? [])
+      : []
+  const baseline =
+    adjustments.length === 1 &&
+    /^(?:baseline|demographic) (?:factors|characteristics|differences)$/i.test(adjustments[0])
+  let controls: string[] = []
+  if (baseline) {
+    const demographic = /^demographic/i.test(adjustments[0])
+    controls = candidates
+      .filter(
+        (c) =>
+          c !== x &&
+          c !== y &&
+          (/^(?:age(?: years)?|sex|gender)$/i.test(norm(c.name)) ||
+            (!demographic &&
+              /^(?:bmi|baseline .+|pre treatment .+)$/i.test(norm(c.name)) &&
+              !/\b(?:id|date|event|site|time|visit)\b/.test(norm(c.name)))),
+      )
+      .map((c) => c.name)
+    if (!controls.length || controls.length > 4)
+      return stop('Which baseline fields should I use? Name up to four in the question.')
+  } else
+    for (const a of adjustments) {
+      const hits = match(a)
+      if (hits.length !== 1 || !candidates.includes(hits[0]))
+        return stop(
+          'I couldn’t verify “' +
+            a +
+            '” as an adjustment. Check the columns and restate the question.',
+        )
+      controls.push(hits[0].name)
+    }
+  if (controls.length > 4 || new Set([x.name, y.name, ...controls]).size !== controls.length + 2)
+    return stop('Use one exposure and up to four distinct adjustment variables.')
+  const resolved: StoragePlan = {
+    format: request.format,
+    field: parsed.time_to_event ? null : y.name,
+    predictors: [x.name, ...controls],
+    method: 'investigation',
+    discover: 'resolve',
+    direct: true,
+    ...(parsed.time_to_event ? { family: 'cox', event: y.name } : {}),
+  }
+  if (
+    !parsed.time_to_event &&
+    /^(?:time|survival|follow up|followup)(?: time| days| months| years)?$/.test(norm(y.name))
+  )
+    return stop(
+      'Which event defines the endpoint? Ask whether the exposure predicts time to that event.',
+    )
+  const result = suggestions(data, resolved)
+  if (!result.automatic) return stop(result.guidance)
+  const choice = result.automatic
+  choice.reason =
+    (proposal ? 'Model-proposed roles reviewed in chat. ' : '') +
+    (baseline
+      ? 'Candidate baseline fields selected from names and types before fitting. Verify timing and relevance. '
+      : '') +
+    (controls.length ? '' : 'Unadjusted association. ') +
+    choice.reason
+  return {
+    guidance: '',
+    choices: [] as string[],
+    choice,
+    review: Boolean(proposal || baseline || ('symmetric' in parsed && parsed.symmetric)),
+  }
+}
