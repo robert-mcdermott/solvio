@@ -356,7 +356,112 @@ class External(Summary):
             raise ValueError("Inconsistent bias interval.")
 
 
+class Profile(Summary):
+    n: Annotated[Size, Field(ge=8)]
+    observations: Size
+    missing: Size
+    terminal: Size
+    outside: Size
+    unscored: Size
+    time: Real
+    first: Real
+    whole: Size
+    secondGroup: Size
+
+    @model_validator(mode="after")
+    def check_counts(self):
+        if (
+            self.n > self.observations
+            or self.whole > self.observations
+            or self.terminal > self.missing
+            or self.unscored > self.missing + self.outside
+            or self.secondGroup > self.n
+            or abs(self.first) > 1e12 * self.n
+        ):
+            raise ValueError("Invalid site profile.")
+        return self
+
+
+class Site(Profile):
+    withGaps: Size
+    gapSquared: Annotated[Real, Field(ge=0)]
+    half: Annotated[Real, Field(ge=0)]
+    signed: Real
+    squaredBias: Annotated[Real, Field(ge=0)]
+    squared: Annotated[Real, Field(ge=0)]
+    secondSquared: Annotated[Real, Field(ge=0)]
+
+
+class Transfer(Summary):
+    reference: Profile
+    sites: list[Site] = Field(min_length=2, max_length=12)
+
+    def verify(self, f):
+        from .chat_figures import check_t_interval
+
+        r = self.reference
+        if (
+            not f.external
+            or r.n != sum(g.n for g in f.groups)
+            or r.observations != sum(g.observations for g in f.groups)
+            or r.missing != f.omitted
+            or r.outside
+            or r.unscored
+            or r.secondGroup != (f.groups[1].n if len(f.groups) == 2 else 0)
+        ):
+            raise ValueError("Site reference does not match training.")
+        for s in [r, *self.sites]:
+            if (len(f.groups) == 1 and s.secondGroup) or not (
+                f.groups[0].first * (s.n - s.secondGroup)
+                + f.groups[-1].first * s.secondGroup
+                - 1e-6
+                <= s.time
+                <= f.groups[0].last * (s.n - s.secondGroup)
+                + f.groups[-1].last * s.secondGroup
+                + 1e-6
+            ):
+                raise ValueError("Invalid site time or groups.")
+        for s in self.sites:
+            se = sqrt(max(0, s.squaredBias - s.signed**2 / s.n) / (s.n * (s.n - 1)))
+            if not check_t_interval(s.half / se, s.n - 1) if se else s.half != 0:
+                raise ValueError("Incorrect site uncertainty.")
+            if (
+                s.withGaps > min(s.n, s.missing)
+                or s.gapSquared > s.squared * (1 + 1e-9)
+                or (not s.withGaps and s.gapSquared)
+                or (s.withGaps == s.n and not isclose(s.gapSquared, s.squared))
+                or s.signed**2 > s.n * s.squaredBias * (1 + 1e-9)
+                or s.squaredBias > s.squared * (1 + 1e-9)
+                or s.secondSquared > s.squared * (1 + 1e-9)
+                or (not s.secondGroup and s.secondSquared)
+                or (s.n == s.secondGroup and not isclose(s.secondSquared, s.squared))
+            ):
+                raise ValueError("Inconsistent site prediction moments.")
+        for key in (
+            "observations",
+            "missing",
+            "unscored",
+            "outside",
+            "signed",
+            "squared",
+            "squaredBias",
+            "participants",
+        ):
+            actual = fsum(getattr(s, "n" if key == "participants" else key) for s in self.sites)
+            if not isclose(actual, fsum(getattr(g, key) for g in f.external), abs_tol=1e-7):
+                raise ValueError("Site totals disagree with the external cohort.")
+        if sum(s.secondGroup for s in self.sites) != (
+            f.external[1].participants if len(f.external) == 2 else 0
+        ) or not isclose(
+            fsum(s.secondSquared for s in self.sites),
+            f.external[1].squared if len(f.external) == 2 else 0,
+            abs_tol=1e-8,
+        ):
+            raise ValueError("Inconsistent site group totals.")
+
+
 class Trajectory(Summary):
+    transfer: Transfer | None = None
     pooled: Pooled | None = None
     external: list[External] | None = Field(default=None, min_length=1, max_length=2)
     kind: Literal["trajectory"]
@@ -431,6 +536,8 @@ class Trajectory(Summary):
             self.check.verify(self, winner)
         if self.pooled:
             self.pooled.verify(self, winner)
+        if self.transfer:
+            self.transfer.verify(self)
         if self.external:
             if (
                 not self.check

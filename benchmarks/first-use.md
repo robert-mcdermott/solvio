@@ -286,6 +286,29 @@ npm run build --prefix frontend
 SOLVIO_TEST_GROWTH=/path/to/files uv run --group website pytest benchmarks/chat_journey.py -k trajectory_comparison
 ```
 
+## Longitudinal transfer across sites
+
+The [US Sustaining Effects panel](https://rdrr.io/cran/mlmRev/man/egsingle.html) contains repeated mathematics scores by school. This nonclinical benchmark exercises real site boundaries. The [preparation script](trajectory_sites.R) sorts school IDs, reserves the first five schools for evaluation and trains on schools 6–15. Training includes 1,077 observations from 248 students. The five reserved schools contribute 724 observations from 172 other students. The test uses year, score and a fixed two-level group. It has no clinical interpretation.
+
+| Site | Students | Original RMSE | Full offset RMSE | Half offset RMSE | Paired interval finding for both corrections |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1 | 21 | 1.0532 | 1.1992 | 1.1232 | Higher error |
+| 2 | 21 | 0.8387 | 0.8493 | 0.8415 | Uncertain |
+| 3 | 41 | 1.0904 | 1.0807 | 1.0854 | Lower error |
+| 4 | 36 | 0.9696 | 0.9934 | 0.9782 | Uncertain |
+| 5 | 53 | 1.0031 | 1.0015 | 1.0023 | Lower error |
+
+All five original RMSEs were below the internal cross-validation estimate of 1.12. Site 1 already had mean error −0.638. Subtracting the other sites’ mean error of +0.220 worsened that bias. The small improvements at sites 3 and 5 do not justify a general correction. Intervals condition on the other schools’ offsets and do not account for multiple comparisons. These data cannot demonstrate performance in hospitals or establish causes of shifts.
+
+The second run deliberately rounds site 3 scores and hides selected final visits. Its missing fraction rises by 11.9 percentage points. Its RMSE reaches 1.154 and participants with recorded gaps have observed-outcome RMSE 0.244 higher than participants without gaps. This controlled change checks the diagnostics. The two alterations are applied together, so the test cannot separate their effects.
+
+Download [egsingle.csv](https://vincentarelbundock.github.io/Rdatasets/csv/mlmRev/egsingle.csv). The test checks the pinned digest and needs R with `nlme`. It starts in chat, verifies the report and SVG, runs the exported R script and checks site errors, group standardization, gap summaries and paired intervals against participant-level calculations. It then reproduces the analysis after reload and asks two questions about the saved results without a model call.
+
+```sh
+npm run build --prefix frontend
+SOLVIO_TEST_PANEL=/path/to/egsingle.csv uv run --group website pytest benchmarks/chat_journey.py -k trajectory_sites
+```
+
 ## Repeated measurements and dropout
 
 The [Orthodont data](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/Orthodont.html) contain 108 measurements on 27 participants at ages 8, 10, 12 and 14. Run `Rscript --vanilla benchmarks/mixed_reference.R output` to reproduce the original table and a second copy with six final measurements and two earlier measurements deliberately masked. The gaps are an engineering test. They are not evidence of actual dropout.

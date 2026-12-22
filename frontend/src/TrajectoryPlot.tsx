@@ -1,3 +1,4 @@
+import { TrajectorySitesPlot } from './TrajectorySitesPlot'
 import { scenarios, cvSummary } from './trajectoryChecks'
 import { useState } from 'react'
 import { fmt, selectedFit, trajectoryPoint, type Trajectory, type compare } from './trajectory'
@@ -86,6 +87,9 @@ export function TrajectoryPlot({
         <p>
           Preview only. Saved estimates, selections and exports still use {modelName(winner.id)}.
         </p>
+      )}
+      {fit === winner && f.transfer && (
+        <TrajectorySitesPlot study={f.transfer} group={f.groups[1]?.name} />
       )}
       {fit === winner && f.pooled && (
         <table>

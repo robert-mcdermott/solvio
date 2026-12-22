@@ -6204,3 +6204,175 @@ write.csv(d,"data.csv",row.names=FALSE)
         )
     if external:
         page.get_by_text("External cohort ·", exact=False).last.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("masked", [False, True])
+def test_trajectory_sites(chat, tmp_path, monkeypatch, masked):
+    """Keep complete schools outside training and check every correction against nlme."""
+    import shutil
+    import subprocess
+    from copy import deepcopy
+    from hashlib import sha256
+    from math import sqrt
+    from pathlib import Path
+
+    from solvio.access import Attachment
+
+    if not shutil.which("Rscript") or not os.environ.get("SOLVIO_TEST_PANEL"):
+        pytest.skip("Set SOLVIO_TEST_PANEL to the pinned egsingle.csv and install nlme")
+    content = Path(os.environ["SOLVIO_TEST_PANEL"]).read_bytes()
+    assert (
+        sha256(content).hexdigest()
+        == "8015a2222197dfdaab6bae8f6c45f3a12679a2829f55b5aee19a8e6a7faa6462"
+    )
+    (tmp_path / "egsingle.csv").write_bytes(content)
+    command = ["Rscript", "--vanilla"]
+    subprocess.run(
+        [*command, Path(__file__).with_name("trajectory_sites.R")], cwd=tmp_path, check=True
+    )
+    data = tmp_path / "development.csv"
+    second = tmp_path / "heldout.csv"
+    if masked:
+        # Alter precision and remove final measurements to exercise site diagnostics.
+        subprocess.run(
+            [
+                *command,
+                "-e",
+                """
+        d <- read.csv("heldout.csv")
+        use <- d$site==unique(d$site)[3]
+        d$math[use] <- round(d$math[use])
+        last <- ave(d$year,d$id,FUN=max)
+        d$math[use & d$year==last & match(d$id,unique(d$id))%%2==0 &
+          ave(d$year,d$id,FUN=length)>1] <- NA
+        write.csv(d,"heldout.csv",row.names=FALSE)
+        """,
+            ],
+            cwd=tmp_path,
+            check=True,
+        )
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Compare longitudinal models for math by year in my dataset across institutions. Investigate missingness and test corrective strategies."
+    )
+    box.press("Enter")
+    page.get_by_label("Planned analysis table").set_input_files(data)
+    page.get_by_label("Validation table").set_input_files(second)
+    page.get_by_role("checkbox", name="The cohorts have no participants", exact=False).check()
+    page.get_by_role("checkbox", name="I checked the continuous outcome", exact=False).check()
+    page.get_by_role("button", name="Verify and save to chat").click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    item = posts[-1]["attachment"]
+    assert "273026452" not in json.dumps(item)
+    assert item["run"]["settings"]["plan"]["site"] == "c1"
+    transfer = item["figure"]["transfer"]
+    sites = transfer["sites"]
+    assert sum(s["n"] for s in sites) == 172
+    if masked:
+        assert sites[2]["terminal"] >= 8
+        assert sites[2]["whole"] == sites[2]["observations"]
+    else:
+        assert "1 higher" in item["text"]
+    for field in [
+        "secondGroup",
+        "time",
+        "half",
+        "signed",
+        "squared",
+        "secondSquared",
+        "missing",
+        "terminal",
+        "whole",
+    ]:
+        invalid = deepcopy(item)
+        invalid["figure"]["transfer"]["sites"][0][field] += 10001
+        with pytest.raises(ValueError):
+            Attachment.model_validate(invalid)
+    invalid = deepcopy(item)
+    del invalid["run"]["settings"]["plan"]["site"]
+    with pytest.raises(ValueError):
+        Attachment.model_validate(invalid)
+    for name, button in [
+        ("report.html", "Study report HTML"),
+        ("study.R", "Reproduce in R"),
+        ("sites.svg", "Site comparison SVG"),
+    ]:
+        (tmp_path / name).write_text(download(page, button))
+    assert "paired 95%" in (tmp_path / "sites.svg").read_text()
+    assert "Training mix RMSE" in (tmp_path / "report.html").read_text()
+    script = subprocess.check_output([*command, tmp_path / "study.R", data, second], text=True)
+    lines = [line.split() for line in script.splitlines() if line.startswith("SiteCheck ")]
+    profiles = [line.split() for line in script.splitlines() if line.startswith("SiteProfile ")]
+    assert len(lines) == 10 and len(profiles) == 5
+    gaps = [line.split() for line in script.splitlines() if line.startswith("SiteGaps ")]
+    assert len(gaps) == 5
+    for _, number, n, ss in gaps:
+        s = sites[int(number) - 1]
+        assert s["withGaps"] == int(n)
+        assert s["gapSquared"] == pytest.approx(float(ss), rel=2e-5, abs=1e-6)
+    for _, number, *raw in profiles:
+        s = sites[int(number) - 1]
+        r = transfer["reference"]
+        w = r["secondGroup"] / r["n"]
+        n = s["n"]
+        mixed = sqrt(
+            w * s["secondSquared"] / s["secondGroup"]
+            + (1 - w) * (s["squared"] - s["secondSquared"]) / (n - s["secondGroup"])
+        )
+        assert list(map(float, raw)) == pytest.approx(
+            [
+                s["first"] / n,
+                s["time"] / n,
+                s["whole"] / s["observations"],
+                s["missing"],
+                s["terminal"],
+                mixed,
+            ],
+            abs=2e-5,
+        )
+    for _, number, fraction, *raw in lines:
+        s = sites[int(number) - 1]
+        others = [v for v in sites if v is not s]
+        offset = float(fraction) * sum(o["signed"] for o in others) / sum(o["n"] for o in others)
+        mse = s["squared"] / s["n"]
+        diff = offset**2 - 2 * offset * s["signed"] / s["n"]
+        assert list(map(float, raw)) == pytest.approx(
+            [offset, sqrt(mse), sqrt(mse + diff), diff, 2 * abs(offset) * s["half"]], abs=2e-5
+        )
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_label("Original table").set_input_files(data)
+    page.get_by_label("Validation table").set_input_files(second)
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    page.reload()
+
+    def guard(route):
+        payload = route.request.post_data_json
+        posts.append(payload)
+        return (
+            route.continue_()
+            if payload.get("analysisRef") and payload["mode"] == "chat"
+            else route.abort()
+        )
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("The saved site aggregates suffice.")
+
+    monkeypatch.setattr("solvio.agent.generate", forbidden)
+    page.route("**/api/chat", guard)
+    box.fill("Which sites had higher error after correction?")
+    box.press("Enter")
+    page.get_by_text("Cross-site check", exact=False).last.wait_for()
+    if masked:
+        assert "Observed RMSE difference" in page.locator("body").inner_text()
+    else:
+        assert "1.199 (higher error)" in page.locator("body").inner_text()
+    assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")
+    box.fill("Why did the correction increase error at Site 1?")
+    box.press("Enter")
+    page.get_by_text("At Site 1, the original model underpredicted", exact=False).last.wait_for()
+    assert "opposite bias" in page.locator("body").inner_text()
+    assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")

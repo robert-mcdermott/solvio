@@ -1,3 +1,4 @@
+import { siteResult } from '../src/trajectorySites.ts'
 import { partitions, validateParticipants, cvSummary, scenarios } from '../src/trajectoryChecks.ts'
 import { basis } from '../src/trajectoryFit.ts'
 import test from 'node:test'
@@ -286,4 +287,91 @@ test('new cohort requests and explanations of saved estimates use different chat
     assert.equal(outcomeFollowup(q, false, false, true), true)
     assert.equal(proposeRevision(q, { kind: 'mixed', plan }), undefined)
   }
+})
+
+function multiSite() {
+  const t = study(true)
+  const train = {
+    ...t,
+    columns: [...t.columns, 'hospital'],
+    rows: t.rows.map((r) => [...r, 'North-private']),
+  }
+  const plan = mixedPlan(train, 'Investigate longitudinal models for score across institutions')
+  const v = {
+    ...train,
+    sha256: '7'.repeat(64),
+    columns: ['hospital', ...t.columns],
+    rows: ['East-private', 'West-private', 'South-private'].flatMap((site, j) =>
+      t.rows.map(([id, time, y, g]) => [
+        site,
+        'held-' + j + id,
+        time,
+        y === 'NA' ? y : String(+y + (j === 0 ? -13 : 13)),
+        g,
+      ]),
+    ),
+  }
+  return { train, plan, v, p: { ...plan, external: v.sha256, site: 'c1' } }
+}
+test('site correction is learned strictly outside the target, preserves training and warns of harm', async () => {
+  const { train, v, p, plan } = multiSite()
+  const { figure, report, snapshot } = runMixed(train, plan)
+  const settings = { kind: 'mixed', plan }
+  const saved = {
+    ...snapshot,
+    figure,
+    run: await makeRecord({ settings, input: train.sha256, report }),
+  }
+  const q = 'Investigate generalization across different hospitals'
+  const proposal = proposeRevision(q, settings)
+  assert.ok(proposal.sites)
+  const result = await previewRevision(train, saved, proposal, v, undefined, 'c1')
+  const updated = result.snapshot.figure
+  assert.deepEqual(updated.fits, figure.fits)
+  assert.deepEqual(updated.pooled, figure.pooled)
+  assert.doesNotMatch(JSON.stringify(result.snapshot), /-private|held-[012]private|private-\d/)
+  const { transfer } = updated
+  const a = siteResult(transfer, 0)
+  assert.equal(a.full.status, 'Higher error')
+  assert.ok(a.full.rmse > a.partial.rmse && a.partial.rmse > a.rmse)
+  assert.ok(a.standardized !== null && a.gapError !== null)
+  assert.match(result.snapshot.text, /Avoid a common correction/)
+  const changed = structuredClone(v)
+  for (const r of changed.rows)
+    if (r[0] === 'East-private' && r[3] !== 'NA') r[3] = String(+r[3] + 26)
+  const next = runMixed(train, p, changed).figure.transfer
+  assert.equal(siteResult(next, 0).full.offset, a.full.offset)
+  assert.equal(siteResult(next, 0).full.status, 'Lower error')
+  assert.notEqual(siteResult(next, 1).full.offset, siteResult(transfer, 1).full.offset)
+  const replay = await replayCalculation(train, result.snapshot, v)
+  assert.deepEqual(replay.rebuilt.figure.transfer, transfer)
+})
+test('recorded terminal gaps, missing rows, precision and range checks use the correct denominators', () => {
+  const { train, v, p } = multiSite()
+  for (const [i, r] of v.rows.entries()) {
+    if (r[0] !== 'East-private') continue
+    if (i % 6 === 5) r[3] = 'NA'
+    if (r[3] !== 'NA') r[3] = String(Math.round(+r[3]))
+  }
+  v.rows.push(
+    ['East-private', 'absent', '1', 'NA', 'A'],
+    ['East-private', 'outside', '15', '500', 'B'],
+  )
+  const s = runMixed(train, p, v).figure.transfer.sites[0]
+  assert.deepEqual([s.n, s.unscored, s.terminal, s.missing, s.outside], [32, 2, 32, 44, 1])
+  assert.equal(s.whole, s.observations)
+  assert.equal(s.withGaps, 32)
+})
+test('reject reused sites, participants at multiple institutions, inadequate support and invalid mappings', () => {
+  const { train, v, p } = multiSite()
+  const run = (rows) => runMixed(train, p, { ...v, rows })
+  assert.throws(() => run([...v.rows, ['north-PRIVATE', 'x', '1', '1', 'A']]), /different sites/)
+  assert.throws(
+    () => run([...v.rows, ['West-private', v.rows[0][1], '12', '1', 'A']]),
+    /multiple sites/,
+  )
+  assert.throws(() => run([...v.rows, ['Tiny', 'x', '1', '1', 'A']]), /fewer than eight/)
+  assert.throws(() => run(v.rows.map((r) => ['Single', ...r.slice(1)])), /2 to 12/)
+  assert.throws(() => runMixed(train, { ...p, site: 'c5' }, v), /separate site/)
+  assert.throws(() => runMixed(train, { ...p, external: undefined }), /validation table/)
 })

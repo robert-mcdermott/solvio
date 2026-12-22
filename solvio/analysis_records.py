@@ -330,6 +330,7 @@ class Cohort(Settings):
 
 
 class MixedPlan(Settings):
+    site: ColumnId | None = None
     pool: Literal[True] | None = None
     external: Digest | None = None
     investigate: Literal[True] | None = None
@@ -345,6 +346,8 @@ class MixedPlan(Settings):
 
     @model_validator(mode="after")
     def distinct(self):
+        if self.site and not self.external:
+            raise ValueError("Separate sites require an external cohort.")
         if (self.investigate and not self.compare) or (
             (self.sharedSchedule or self.pool or self.external) and not self.investigate
         ):

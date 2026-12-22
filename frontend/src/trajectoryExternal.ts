@@ -1,3 +1,4 @@
+import { siteAudit } from './trajectorySites.ts'
 import type { Dataset } from './dataset.ts'
 import type { MixedPlan, Person } from './mixed.ts'
 import { boundedMeasurement, isMissing } from './descriptive.ts'
@@ -28,9 +29,10 @@ export function externalStudy(
     time = column(p.time),
     outcome = column(p.outcome),
     group = p.group < 0 ? -1 : column(p.group)
+  const audit = p.site ? siteAudit(table, second, p, people, groups) : undefined
   const clients = new Map<
     string,
-    { id: string; arm: number; times: Set<number>; errors: number[] }
+    { id: string; arm: number; times: Map<number, number | null>; errors: number[] }
   >()
   const totals = groups.map(() => ({
     participants: 0,
@@ -57,7 +59,7 @@ export function externalStudy(
     const client = clients.get(key) ?? {
       id: row[id],
       arm,
-      times: new Set<number>(),
+      times: new Map<number, number | null>(),
       errors: [] as number[],
     }
     if (client.id !== row[id])
@@ -66,7 +68,8 @@ export function externalStudy(
       )
     if (client.arm !== arm || client.times.has(t))
       throw Error('Validation needs one fixed group and one row per participant and time.')
-    client.times.add(t)
+    audit?.row(key, row)
+    client.times.set(t, null)
     clients.set(key, client)
     const g = groups[arm],
       a = totals[arm]
@@ -77,6 +80,7 @@ export function externalStudy(
     const y = boundedMeasurement(row[outcome], 17)
     if (y === null || Math.abs(y) > 1e12)
       throw Error('Use numeric validation outcomes in the same units.')
+    client.times.set(t, y)
     if (t < g.first || t > g.last) {
       a.outside++
       continue
@@ -86,7 +90,8 @@ export function externalStudy(
     client.errors.push(prediction - y)
     a.observations++
   }
-  for (const { arm, errors } of clients.values()) {
+  for (const [key, { arm, errors, times }] of clients) {
+    audit?.person(key, arm, times, errors)
     const a = totals[arm]
     if (!errors.length) {
       a.unscored++
@@ -103,14 +108,15 @@ export function externalStudy(
     throw Error(
       'Validation needs at least eight independent participants per training group with observations inside its time range.',
     )
-  return totals.map((a) => {
+  const external = totals.map((a) => {
     const n = a.participants
     const half =
       critical95(n - 1) * Math.sqrt(Math.max(0, a.squaredBias - a.signed ** 2 / n) / (n * (n - 1)))
     return { ...a, half }
   })
+  return { external, transfer: audit?.finish() }
 }
-export type ExternalStudy = ReturnType<typeof externalStudy>
+export type ExternalStudy = ReturnType<typeof externalStudy>['external']
 export function externalNotes(totals: ExternalStudy, groups: Group[], internal: number | null) {
   const fmt = (x: number) => String(+x.toPrecision(5))
   const n = totals.reduce((s, a) => s + a.participants, 0)

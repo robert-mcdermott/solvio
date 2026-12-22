@@ -302,6 +302,117 @@ def mixed(f, focus):
     return "\n\n".join(lines)
 
 
+def review_sites(study, question=""):
+    reference = study.reference
+    lines = [
+        "Cross-site check · each correction subtracts the participant-weighted mean error on all other validation sites, in full or by half."
+    ]
+    selected = {
+        int(number)
+        for number in re.findall(r"\b(?:site|hospital|institution)\s*#?\s*(\d{1,3})\b", question)
+    }
+    if len(selected) == 1 and not re.search(
+        r"\b(?:compare|versus|vs|other sites|sites|and \d+)\b", question
+    ):
+        target = selected.pop()
+        if not 1 <= target <= len(study.sites):
+            return [f"Choose a site number from 1 to {len(study.sites)} in the saved comparison."]
+    else:
+        target = None
+    affected = []
+    for i, s in enumerate(study.sites, 1):
+        if target and i != target:
+            continue
+        others = [t for t in study.sites if t is not s]
+        offset = fsum(t.signed for t in others) / sum(t.n for t in others)
+        mse = s.squared / s.n
+        bias = s.signed / s.n
+        shifts = []
+        if min(s.withGaps, s.n - s.withGaps) >= 8:
+            diff = sqrt(s.gapSquared / s.withGaps) - sqrt(
+                max(0, s.squared - s.gapSquared) / (s.n - s.withGaps)
+            )
+            shifts.append(
+                f"Observed RMSE difference, participants with gaps minus those without {diff:+.4g}"
+            )
+        if min(s.secondGroup, s.n - s.secondGroup) >= 8:
+            share = reference.secondGroup / reference.n
+            adjusted = sqrt(
+                share * s.secondSquared / s.secondGroup
+                + (1 - share) * max(0, s.squared - s.secondSquared) / (s.n - s.secondGroup)
+            )
+            shifts.append(f"At the training group mix RMSE was {adjusted:.4g}")
+        for name, c in (("Full", offset), ("Half", offset / 2)):
+            diff = c * c - 2 * c * bias
+            margin = 2 * abs(c) * s.half
+            verdict = (
+                "lower error"
+                if diff + margin < 0
+                else "higher error"
+                if diff - margin > 0
+                else "uncertain"
+            )
+            if verdict == "higher error":
+                affected.append(i)
+            shifts.append(f"{name} RMSE {sqrt(max(0, mse + diff)):.4g} ({verdict})")
+        if target:
+            direction = (
+                "overpredicted"
+                if bias > 0
+                else "underpredicted"
+                if bias < 0
+                else "had zero mean bias"
+            )
+            reason = (
+                "The other sites had the opposite bias. Applying their offset pushed predictions farther from this site's average."
+                if bias * offset < 0
+                else "The full offset overshot this site's bias and increased squared error."
+                if abs(bias - offset) > abs(bias)
+                else "The full offset reduced the observed absolute bias."
+                if abs(bias - offset) < abs(bias)
+                else "The full offset did not change absolute bias."
+            )
+            spread = sqrt(max(0, mse - bias * bias))
+            lines.insert(
+                0,
+                f"At Site {i}, the original model {direction} on average. {reason} The other sites' mean error was {offset:+.4g}. An offset leaves the residual spread ({spread:.4g}) unchanged.",
+            )
+            shifts.append(f"Uncorrected bias interval {bias - s.half:.4g} to {bias + s.half:.4g}")
+
+            def missing(v):
+                return v.missing / (v.observations + v.missing + v.outside)
+
+            shifts.append(
+                f"Recorded missing outcomes {missing(s):.1%} versus {missing(reference):.1%} in training, whole-number measurements {s.whole / s.observations:.1%} versus {reference.whole / reference.observations:.1%}"
+            )
+            if s.terminal:
+                shifts.append(
+                    "Check reasons for missed final visits and whether follow-up schedules differ"
+                )
+            if abs(s.whole / s.observations - reference.whole / reference.observations) >= 0.2:
+                shifts.append(
+                    "Check instrument resolution, rounding and unit conversions before recalibration"
+                )
+        lines.append(
+            f"Site {i} · original RMSE {sqrt(mse):.4g}, bias {bias:.4g}. "
+            + ". ".join(shifts)
+            + f". First observed outcome difference versus training {s.first / s.n - reference.first / reference.n:+.4g}, mean visit time difference {s.time / s.n - reference.time / reference.n:+.4g}. {s.missing} recorded missing, {s.terminal} after last observation. {s.whole / s.observations:.1%} whole numbers."
+        )
+    if not target:
+        lines.insert(
+            0,
+            "At least one adjustment increased error at "
+            + ", ".join(f"Site {i}" for i in sorted(set(affected)))
+            + " under the paired interval check. Avoid applying a shared correction automatically."
+            if affected
+            else "No site showed a clear increase under the paired interval check. This does not demonstrate a benefit.",
+        )
+    lines.append(
+        "Labels use paired 95% intervals for change in mean squared error, conditional on the correction. Compare group mix, timing and measurement precision. These are exploratory associations with shared calibration data. Verify corrections on another independent site."
+    )
+    return lines
+
+
 def trajectory(f, focus):
     def name(model):
         return (
@@ -451,6 +562,8 @@ def trajectory(f, focus):
             summary.append(
                 f"External cohort · {label(g.name)} · {n} participants, {a.observations} measurements. Frozen predictions with equal participant weight gave RMSE {sqrt(a.squared / n):.5g}, MAE {a.absolute / n:.5g} and bias (predicted minus observed) {bias:.5g} (95% CI {bias - a.half:.5g} to {bias + a.half:.5g}). Excluded {a.missing} missing and {a.outside} out-of-range outcomes."
             )
+    if f.transfer:
+        summary[1:1] = review_sites(f.transfer)
     if fit.random.c:
         summary.append(
             f"The estimated participant slope SD was {2 * sqrt(fit.random.c * fit.noise) / span:.5g} per time unit."
@@ -488,7 +601,7 @@ def answer(turn):
         return
     topic = SURVIVAL if raw["kind"] == "survival" else VISITS
     if raw["kind"] == "trajectory":
-        topic += r"|\b(?:external|bias|cohorts?|imput\w*|pool\w*|aic|models?|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|sensitive|sensitivity|slopes?|trends?|trajector\w*|mixed|changes?|attrition|linear|quadratic|curvature|nonlinear)\b"
+        topic += r"|\b(?:sites?|hospitals?|institutions?|measurement differences|corrections?|recalibrat\w*|external|bias|cohorts?|imput\w*|pool\w*|aic|models?|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|sensitive|sensitivity|slopes?|trends?|trajector\w*|mixed|changes?|attrition|linear|quadratic|curvature|nonlinear)\b"
     if raw["kind"] == "mixed":
         topic += r"|\b(?:slopes?|trends?|trajector\w*|shift|mixed|change|drop[ -]?out|tipping|attrition|sensitivity|retention)\b"
     if not re.search(topic, q) and not re.fullmatch(
@@ -499,6 +612,11 @@ def answer(turn):
     try:
         f = FIGURE.validate_python(raw)
         if f.kind == "trajectory":
+            if f.transfer and re.search(
+                r"\b(?:sites?|hospitals?|institutions?|corrections?|measurement differences|recalibrat\w*)\b",
+                q,
+            ):
+                return "\n\n".join(review_sites(f.transfer, q))
             return trajectory(f, turn.plan.get("analysisFocus"))
         if f.kind == "mixed":
             return mixed(f, turn.plan.get("analysisFocus"))

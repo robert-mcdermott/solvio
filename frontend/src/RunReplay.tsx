@@ -311,7 +311,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   method and assumptions before interpretation.
                 </p>
                 {run.settings.kind==='regression' && <LocalSiteKey table={validation.test ?? validation.table} site={run.settings.plan.site} />}
-                {external && verified.kind==='mixed'? <p>The training fit and independent cohort scores match the saved chat result.</p> : external && verified.kind === 'regression' ?
+                {external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
                   <RegressionPlot figure={verified.report.figure} /> :
                 <button
                   type="button"

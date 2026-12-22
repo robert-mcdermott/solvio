@@ -1,3 +1,4 @@
+import { siteNotes } from './trajectorySites.ts'
 import {
   track,
   basis,
@@ -112,16 +113,17 @@ export function compare(
     throw Error('Choose the original validation table for the saved analysis.')
   const pooled =
     p.pool && check ? imputeTrajectories(people, groups, center, scaled, fit, check) : undefined
-  const external =
+  const { external, transfer } =
     validation && check
       ? externalStudy(table, validation, p, people, groups, center, scaled, fit)
-      : undefined
+      : {}
   const rate = (b: number[], t: number) =>
     fmt((2 * basis(b.length, scaled(t), true).reduce((s, v, i) => s + v * b[i], 0)) / (end - start))
   const figure = {
     ...(check ? { check } : {}),
     ...(pooled ? { pooled } : {}),
     ...(external ? { external } : {}),
+    ...(transfer ? { transfer } : {}),
     kind: 'trajectory' as const,
     groups,
     ...comparison,
@@ -188,7 +190,11 @@ export function compare(
                 fmt((2 * fit.blocks[i].beta[1]) / (end - start)) +
                 ' per time unit.'),
         )),
-    ...(external && check ? externalNotes(external, groups, cvSummary(check.folds).rmse) : []),
+    ...(transfer && check
+      ? siteNotes(transfer, cvSummary(check.folds).rmse, groups.length === 2)
+      : external && check
+        ? externalNotes(external, groups, cvSummary(check.folds).rmse)
+        : []),
     ...(pooled ? pooledNotes(pooled) : []),
     ...(check ? checkNotes(check, fit, effect, half, !!pooled, compact) : []),
     ...(compact

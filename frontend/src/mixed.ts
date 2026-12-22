@@ -15,6 +15,7 @@ export type MixedPlan = {
   investigate?: true
   pool?: true
   external?: string
+  site?: string
   sharedSchedule?: true
   timeUnit?: string
   outcomeUnit?: string
@@ -61,7 +62,7 @@ export function mixedGoal(q: string, attached = false) {
       q,
     ) &&
     (attached ||
-      /\b(?:fit|run|impute|use multiple imputation|perform multiple imputation|train|validate|analy[sz]e|model my|plot|compare|csv|tsv|dataset|my data|our data)\b/i.test(
+      /\b(?:fit|run|investigate|evaluate|impute|use multiple imputation|perform multiple imputation|train|validate|analy[sz]e|model my|plot|compare|csv|tsv|dataset|my data|our data)\b/i.test(
         q,
       )) &&
     !/\b(?:pubmed|literature|studies|papers?|publications?|review articles?|explain how|what is|write code|don't|do not|never|instead of|docker|podman|slurm|nextflow)\b/i.test(
@@ -412,6 +413,7 @@ export function mixedSummary(f: MixedFigure) {
   return { notes, change, effect, weight }
 }
 export function runMixed(table: Dataset, p: MixedPlan, validation?: Dataset) {
+  if (p.site && !p.external) throw Error('Site checks require a separate validation table.')
   if ((validation || p.external) && !p.investigate)
     throw Error('Select trajectory comparison before validating another cohort.')
   const { subject, time, outcome, group } = p

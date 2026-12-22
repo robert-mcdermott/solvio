@@ -98,6 +98,7 @@ export function useValidationTable(
   transport = false,
   expectedTest?: string,
   sites = false,
+  longitudinal = false,
 ) {
   const [choice, select] = useState('')
   const third = useTable(
@@ -118,7 +119,7 @@ export function useValidationTable(
     const table = transport ? third.table : second.table
     const candidates =
       table?.columns.flatMap((name, i) =>
-        /^(?:site|hospital|cent(?:er|re)|institution|clinic|population|region)(?:[ _-]?(?:id|code|name))?$/i.test(
+        /^(?:site|hospital|cent(?:er|re)|institution|clinic|population|region|school)(?:[ _-]?(?:id|code|name))?$/i.test(
           name,
         )
           ? [id(i)]
@@ -146,7 +147,13 @@ export function useValidationTable(
       ready: second.ready && (!transport || third.ready) && !!labels.length,
       fields: (
         <>
-          {transport ? (
+          {longitudinal ? (
+            <p>
+              Combine 2–12 independent validation sites in one table. Use the same site column in
+              both tables, distinct participant IDs and one site per participant. Solvio tests
+              corrections learned from the other validation sites. Site names stay in this tab.
+            </p>
+          ) : transport ? (
             <p>
               Choose a calibration table, then a separate test table with a site column. Reserve at
               least two test sites absent from training and calibration. Use consistent site codes

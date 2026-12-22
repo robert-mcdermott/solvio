@@ -213,6 +213,7 @@ class Attachment(BaseModel):
                 or not mixed_plan.compare
                 or bool(f.check) != bool(mixed_plan.investigate)
                 or bool(f.external) != bool(mixed_plan.external)
+                or bool(f.transfer) != bool(mixed_plan.site)
                 or bool(f.pooled)
                 != bool(
                     mixed_plan.pool

@@ -221,7 +221,7 @@ export function boxLabel(data: FollowupFigure | GroupedFigure, i: number) {
 
 export function disclosure(fig: ChatFigure) {
   switch (fig.kind) {
-    case 'trajectory': return 'Group labels, time ranges, counts, aggregate model equations and fit statistics. Individual trajectories remain in this tab.'
+    case 'trajectory': return 'Group labels, time ranges, counts, aggregate model equations, fit statistics and any site summaries. Individual trajectories remain in this tab.'
     case 'mixed': return 'Group labels, visit means and counts, model estimates and grouped cross-products. Small cells can reveal individual measurements. Use public data.'
     case 'exploration': return 'Column and category labels, aggregate measurements and diagnostics. Small groups and ranges may identify individuals.'
     case 'regression':

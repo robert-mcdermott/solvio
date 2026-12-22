@@ -6,6 +6,8 @@ export function mixedScript(p: MixedPlan) {
     if (!Number.isInteger(i) || i < 0 || i >= 100) throw Error('Invalid column')
     return 'd[[' + (i + 1) + ']]'
   }
+  const site = p.site ? Number(p.site.slice(1)) : 0
+  if (p.site && (!/^c[1-9]\d*$/.test(p.site) || site > 100)) throw Error('Invalid site column')
   const grouped = p.group !== -1
   const setup = `# Rscript --vanilla study.R original.csv${p.external ? ' validation.csv' : ''}    (or .tsv)
 # Requires nlme. Use the same unchanged input and confirm group order.
@@ -13,6 +15,7 @@ path <- commandArgs(trailingOnly=TRUE)[1]
 d <- read.table(path,header=TRUE,sep=if(grepl("\\\\.tsv$",path,ignore.case=TRUE)) "\\t" else ",",
   colClasses="character",na.strings=NULL,check.names=FALSE,comment.char="",quote='"',fileEncoding="UTF-8-BOM")
 d[] <- lapply(d,trimws)
+siteColumn <- ${site}\nif(siteColumn>0) trainingTable <- d
 fields <- names(d)[c(${[p.subject, p.time, p.outcome, ...(grouped ? [p.group] : [])].map((i) => i + 1).join(',')})]
 value <- ${column(p.outcome)}
 value[tolower(value) %in% c("","na","n/a","null")] <- NA
@@ -32,7 +35,8 @@ stopifnot(!anyDuplicated(x[c("id","time")]),!anyNA(x$time),all(is.na(value)==is.
       trajectoryScript +
       (p.investigate ? checksScript : '') +
       (p.pool ? imputationScript : '') +
-      (p.external ? externalScript : '')
+      (p.external ? externalScript : '') +
+      (site ? siteScript : '')
     )
   return (
     setup +
@@ -281,6 +285,12 @@ const externalScript = String.raw`
 path <- commandArgs(trailingOnly=TRUE)[2]
 v <- read.table(path,header=TRUE,sep=if(grepl("\\.tsv$",path,ignore.case=TRUE)) "\t" else ",",
   colClasses="character",na.strings=NULL,check.names=FALSE,comment.char="",quote='"',fileEncoding="UTF-8-BOM")
+if(siteColumn>0) {
+  siteName <- names(v)[siteColumn]
+  sites <- trimws(v[[siteColumn]])
+  stopifnot(siteName %in% names(trainingTable),!siteName %in% fields,
+    !any(tolower(sites) %in% tolower(trainingTable[[siteName]])),length(unique(sites)) %in% 2:12)
+}
 v <- lapply(v[fields],trimws)
 v[[3]][tolower(v[[3]]) %in% c("","na","n/a","null")] <- NA
 valid <- data.frame(id=tolower(v[[1]]),time=as.numeric(v[[2]]),y=as.numeric(v[[3]]),
@@ -298,5 +308,43 @@ for(a in levels(x$arm)) {
   stopifnot(length(bias)>=8)
   cat("External",sprintf("%.10g",c(sqrt(mean(average(err^2))),mean(average(abs(err))),
     mean(bias),qt(.975,length(bias)-1)*sd(bias)/sqrt(length(bias)))),"\n")
+}
+`
+
+const siteScript = String.raw`
+# Predict once. Calibrate only on participants at the other external sites.
+valid$site <- sites
+stopifnot(!anyDuplicated(unique(valid[c("id","site")])$id))
+lo <- tapply(x$time,x$arm,min)[as.character(valid$arm)]
+hi <- tapply(x$time,x$arm,max)[as.character(valid$arm)]
+valid$err <- drop(model.matrix(fixed,valid)%*%nlme::fixef(fit))-valid$y
+scored <- valid[!is.na(valid$y)&valid$time>=lo&valid$time<=hi,]
+w <- prop.table(table(unique(x[c("id","arm")])$arm))
+for(i in seq_along(unique(sites))) {
+  s <- unique(sites)[i]
+  a <- scored[scored$site==s,]
+  b <- scored[scored$site!=s,]
+  shift <- mean(tapply(b$err,b$id,mean))
+  loss <- function(delta) tapply((a$err-delta)^2,a$id,mean)
+  original <- loss(0)
+  stopifnot(length(original)>=8)
+  group <- tapply(as.numeric(a$arm),a$id,mean)
+  standardized <- if(length(w)==2 && length(unique(group))==2 && min(table(group))>=8)
+      sqrt(sum(as.numeric(w)*tapply(original,group,mean))) else NA_real_
+  first <- a[order(a$time),]
+  first <- first[!duplicated(first$id),]
+  last <- tapply(valid$time[!is.na(valid$y)],valid$id[!is.na(valid$y)],max)
+  terminal <- sum(valid$id %in% a$id & is.na(valid$y) & valid$time>last[valid$id])
+  gaps <- names(original) %in% valid$id[is.na(valid$y)]
+  cat("SiteGaps",i,sum(gaps),sprintf("%.10g",sum(original[gaps])),"\n")
+  cat("SiteProfile",i,sprintf("%.10g",c(mean(first$y),mean(tapply(a$time,a$id,mean)),
+      mean(a$y==trunc(a$y)),sum(sites==s & is.na(valid$y)),terminal,standardized)),"\n")
+  for(fraction in c(1,.5)) {
+    corrected <- loss(shift*fraction)
+    paired <- corrected-original
+    half <- qt(.975,length(paired)-1)*sd(paired)/sqrt(length(paired))
+    cat("SiteCheck",i,sprintf("%.10g",c(fraction,shift*fraction,sqrt(mean(original)),
+      sqrt(mean(corrected)),mean(paired),half)),"\n")
+  }
 }
 `

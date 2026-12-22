@@ -6,7 +6,7 @@ import {
   reproduce,
   type Settings,
 } from './chatReplay.ts'
-import { validateSavedTrajectory } from './trajectoryIntent.ts'
+import { validateSavedTrajectory, trajectorySites } from './trajectoryIntent.ts'
 import { id } from './dataPlans.ts'
 import { modelChange, reviseModel, type ModelChange } from './modelRevision.ts'
 import { siteGoal, transportGoal, validationGoal, multivariableGoal, patternGoal, regressionRequest } from './regressionPlan.ts'
@@ -175,6 +175,7 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
     return {
       settings: s,
       external: true,
+      sites:trajectorySites(q),
       note: 'Verify the saved trajectory, then score observed outcomes within the training time range. Check that the cohorts use the same time origin and units, with independent participants and distinct IDs.',
     }
   }
@@ -467,7 +468,8 @@ export async function previewRevision(table: Dataset, saved: Snapshot, proposal:
     JSON.stringify(s.plan) === JSON.stringify(original.report.plan) ? original.report : undefined
   if (proposal.external && s.kind==='mixed') {
     if (!validation?.sha256 || !s.plan.investigate || s.plan.external) throw Error('Choose an independent validation cohort for the original trajectory.')
-    s={...s,plan:{...s.plan,external:validation.sha256}}
+    if(proposal.sites&&!site) throw Error('Choose a site column.')
+    s={...s,plan:{...s.plan,external:validation.sha256,...(proposal.sites?{site}:{})}}
   } else if (proposal.external) {
     if (s.kind !== 'regression'  || !validation?.sha256) throw Error('Choose a validation table.')
     const transport = proposal.transport ? test?.sha256 : undefined

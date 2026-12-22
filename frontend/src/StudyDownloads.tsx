@@ -56,7 +56,7 @@ export function StudyText({
             'Competing explanations',
             'Exploratory checks',
             'Sensitivity',
-            'Diagnostics','Pooled uncertainty','Independent cohort','Participant validation','Missing visits',
+            'Diagnostics','Across institutions','Pooled uncertainty','Independent cohort','Participant validation','Missing visits',
             'Methods',
           ].includes(line) ? (
             <Heading key={i}>{line}</Heading>
@@ -162,10 +162,10 @@ export function StudyDownloads({
         )
         const plots = new DOMParser().parseFromString(markup, 'text/html').querySelectorAll('svg')
         const plot =
-          plots[dropout || (!patterns && !validation && figure.kind === 'regression' && figure.external) ? 1 : 0]
+          plots[(validation && figure.kind==='trajectory') || dropout || (!patterns && !validation && figure.kind === 'regression' && figure.external) ? 1 : 0]
         if (!plot) throw Error()
         return download(
-          dropout ? 'dropout.svg' : (figure.kind==='mixed'||figure.kind==='trajectory') ? 'trajectory.svg' : validation ? 'validation.svg' : patterns ? 'conditional-effects.svg' : 'study-figure.svg',
+          validation&&figure.kind==='trajectory'?'site-errors.svg':dropout ? 'dropout.svg' : (figure.kind==='mixed'||figure.kind==='trajectory') ? 'trajectory.svg' : validation ? 'validation.svg' : patterns ? 'conditional-effects.svg' : 'study-figure.svg',
           new XMLSerializer().serializeToString(plot),
           'image/svg+xml',
         )
@@ -243,6 +243,7 @@ export function StudyDownloads({
               : 'Scatter SVG'}
         </button>
       )}
+      {figure?.kind==='trajectory' && figure.transfer && <button type="button" className="subtle" onClick={()=>save(true,false,true)}>Site comparison SVG</button>}
       {figure?.kind==='mixed' && figure.arms.some(g=>g.visits.at(-1)!.terminal>0) &&
         <button type="button" className="subtle" onClick={()=>save(true,false,false,true)}>Dropout sensitivity SVG</button>}
       {figure?.kind === 'regression' && figure.external && (

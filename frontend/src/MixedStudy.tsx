@@ -1,4 +1,4 @@
-import { externalTrajectory } from './trajectoryIntent.ts'
+import { externalTrajectory, trajectorySites } from './trajectoryIntent.ts'
 import { TrajectoryPlot } from './TrajectoryPlot'
 import { useContext, useMemo, useState } from 'react'
 import { ResultBridge, ResultCard } from './ChatResult'
@@ -25,14 +25,26 @@ export function MixedStudy({
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const [external, enable] = useState(() => !!verified?.external || externalTrajectory(text))
-  const validation = useValidationTable(verified?.external, () => confirm(false))
+  const [sites, checkSites] = useState(() => !!verified?.site || trajectorySites(text))
+  const validation = useValidationTable(
+    verified?.external,
+    () => confirm(false),
+    false,
+    undefined,
+    sites,
+    true,
+  )
   const needsValidation = !!plan.investigate && external
   const settings = useMemo(
     () =>
       needsValidation && validation.table?.sha256
-        ? { ...plan, external: validation.table.sha256 }
+        ? {
+            ...plan,
+            external: validation.table.sha256,
+            ...(sites ? { site: validation.site } : {}),
+          }
         : plan,
-    [plan, needsValidation, validation.table],
+    [plan, needsValidation, validation.table, validation.site, sites],
   )
   const study = useMemo(() => {
     if ((plan.compare && !checked) || (needsValidation && !validation.ready)) return {}
@@ -188,6 +200,19 @@ export function MixedStudy({
                 cohorts. Only observed validation outcomes inside the training time range are
                 scored.
               </p>
+              {!verified?.external && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => {
+                    checkSites(!sites)
+                    confirm(false)
+                  }}
+                >
+                  {sites ? 'Use one validation cohort' : 'Investigate differences across sites'}
+                </button>
+              )}
               {validation.fields}
             </>
           )}

@@ -190,7 +190,7 @@ export function outcomeFollowup(
   if (
     trajectory &&
     /\b(?:could|would|does|which|why|what|did|how|is|compare|are)\b/i.test(text) &&
-    /\b(?:model\w*|external|cohorts?|bias|imput\w*|pool\w*|aic|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|missing|sensitive|sensitivity|slopes?|quadratic|nonlinear|curvature|trajector\w*|changes?|visits?|dropout)\b/i.test(
+    /\b(?:model\w*|sites?|hospitals?|institutions?|measurement differences|corrections?|recalibrat\w*|external|cohorts?|bias|imput\w*|pool\w*|aic|splines?|cross[ -]validat\w*|held[ -]out|predict\w*|generali[sz]\w*|rmse|missing|sensitive|sensitivity|slopes?|quadratic|nonlinear|curvature|trajector\w*|changes?|visits?|dropout)\b/i.test(
       text,
     ) &&
     !/\b(?:refit|rerun|new data|paper\w*|pubmed|literature|studies|code|search|plot|define|what is a|fit a)\b/i.test(

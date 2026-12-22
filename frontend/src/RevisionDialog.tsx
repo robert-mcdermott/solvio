@@ -28,7 +28,7 @@ export function RevisionDialog({
 }) {
   const { fields, input, error, fail, pending, wait } = useReplayInput(source, localFile)
   const prior = source.run?.settings
-  const validation = useValidationTable(prior?.kind==='regression'?prior.plan.external:undefined,undefined,proposal.transport,undefined,proposal.sites)
+  const validation = useValidationTable(prior?.kind==='regression'?prior.plan.external:undefined,undefined,proposal.transport,undefined,proposal.sites,prior?.kind==='mixed')
   const [result, show] = useState<Awaited<ReturnType<typeof previewRevision>>>()
   const [interactive, include] = useState(
     !!proposal.external || !!proposal.patterns || !!proposal.model || !!proposal.pathways || !!source.figure || source.chart.synthetic,
