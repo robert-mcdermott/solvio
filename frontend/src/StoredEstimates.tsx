@@ -10,7 +10,9 @@ export function StoredEstimates({
   summary,
   plan,
   sources,
+  printOnly,
 }: {
+  printOnly?: boolean
   fit: Fit
   title: string
   summary: string
@@ -57,6 +59,7 @@ export function StoredEstimates({
         </>
       )}
       <svg
+        width={printOnly ? '100%' : undefined}
         ref={ref}
         role="img"
         aria-label={title + ' with 95% confidence intervals'}
@@ -162,29 +165,33 @@ export function StoredEstimates({
           </small>
         </p>
       )}
-      <button type="button" className="subtle" onClick={() => save(true)}>
-        Download research report
-      </button>{' '}
-      <button type="button" className="link" onClick={() => save()}>
-        Download estimates SVG
-      </button>{' '}
-      <button
-        type="button"
-        className="link"
-        onClick={() =>
-          download(
-            'estimates.json',
-            JSON.stringify(
-              { method: title, confidenceLevel: 0.95, sources, summary, fit, plan },
-              null,
-              2,
-            ),
-            'application/json',
-          )
-        }
-      >
-        Download estimates JSON
-      </button>
+      {!printOnly && (
+        <>
+          <button type="button" className="subtle" onClick={() => save(true)}>
+            Download research report
+          </button>{' '}
+          <button type="button" className="link" onClick={() => save()}>
+            Download estimates SVG
+          </button>{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              download(
+                'estimates.json',
+                JSON.stringify(
+                  { method: title, confidenceLevel: 0.95, sources, summary, fit, plan },
+                  null,
+                  2,
+                ),
+                'application/json',
+              )
+            }
+          >
+            Download estimates JSON
+          </button>
+        </>
+      )}
     </figure>
   )
 }

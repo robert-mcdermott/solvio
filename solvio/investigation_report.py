@@ -28,6 +28,7 @@ from . import (
     ratio_signals,
     report_analysis,
     research_questions,
+    stored_evidence,
     study_comparison,
     study_findings,
     study_map,
@@ -159,6 +160,11 @@ def snapshot(chain, repeats):
                 **(
                     {
                         "analysisOrigin": project_fields(plan["findingRef"], ("turn", "index"))
+                        | (
+                            {"stored": plan["findingRef"]["stored"]["fingerprint"]}
+                            if plan["findingRef"].get("stored")
+                            else {}
+                        )
                         | ({"clinical": True} if plan["findingRef"].get("clinical") else {})
                         | ({"statistic": True} if plan["findingRef"]["kind"] == "statistic" else {})
                         | (
@@ -492,6 +498,10 @@ def findings(
         linked = None
         if clinical_links is not None and origin.get("clinical"):
             linked = clinical_links[origin["turn"]] = {"index": origin["index"], "claims": []}
+            if origin.get("stored"):
+                linked["stored"] = origin["stored"]
+                linked["round"] = r
+                linked["mapping"] = local
         audits = audit_round(r, qualified=ratios is not None, trial_recovery=trial_recovery)
         if ratios is not None:
             ratios.extend(dict(item, round=i) for item in agreed_ratios(r, audits, local, entries))
@@ -1766,6 +1776,25 @@ def render(data):
         overview, genomic_details = genomic_report(genomic, entries)
         lines.extend(overview)
     if combined and clinical_links:
+        for item in data["analyses"]:
+            linked = clinical_links.get(item["id"])
+            if not linked or not linked.get("stored") or not item.get("storedFit"):
+                continue
+            research = linked["round"]
+            ref = stored_evidence.resolve(item)["stored"]
+            candidates = stored_evidence.screen(
+                ref, research["plan"]["steps"][0]["terms"], research["sources"]
+            )
+            linked["leads"] = []
+            directions = set()
+            for lead in candidates:
+                number = linked["mapping"][lead["source"]]
+                if not entries[number - 1]["flags"]:
+                    directions.add(lead["relation"])
+                    linked["leads"].append(
+                        f"{lead['relation']} · {link(number)}\n\n> {md(lead['passage'])}"
+                    )
+            linked["interpretation"] = stored_evidence.interpret(ref, directions)
         lines.extend(report_analysis.statistical_draft(data["analyses"], md, clinical_links))
     if brief:
         lines.extend(["## Results", md(brief["results"])])

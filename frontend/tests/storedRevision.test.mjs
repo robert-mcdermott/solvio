@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { editModel, storedRevision, refitStored } from '../src/storedRevision.ts'
+import {
+  editModel,
+  storedRevision,
+  refitStored,
+  requestedStoredReport,
+} from '../src/storedRevision.ts'
 import { suggestions } from '../src/storedDiscovery.ts'
 import { comparisons, investigationSections } from '../src/storedInvestigation.ts'
 
@@ -189,4 +194,45 @@ test('with and without a named adjustment fits the other specification', () => {
   )
   assert.equal(ask('Compare models with and without age and smoking').kind, 'error')
   assert.equal(ask('Compare with the previous model.').kind, 'show')
+})
+
+test('compares a specific stored fit with public evidence without searching for IDs or duration', () => {
+  for (const q of [
+    'Compare this result with published studies.',
+    'Compare with the literature.',
+    'Which studies disagree with this finding?',
+    'Is our result consistent with prior research?',
+    'Does the literature support these findings?',
+    'Investigate conflicting studies.',
+    'How does this compare with PubMed?',
+    'Do other studies agree with my estimate?',
+  ]) {
+    const request = storedRevision([parent], 'project', undefined, q)
+    assert.equal(request.id, parent.id)
+    assert.equal(request.action.kind, 'literature')
+    assert.deepEqual(request.action.terms, ['dose', 'relapse'])
+  }
+  assert.deepEqual(
+    ask('Compare this model with published studies on radiation dose and recurrence').terms,
+    ['radiation dose', 'recurrence'],
+  )
+  assert.equal(
+    ask('Compare this result with published studies on PMID 1234567 and relapse').kind,
+    'error',
+  )
+  assert.equal(ask('Compare published studies of malaria and influenza.'), undefined)
+  assert.equal(ask('Compare this to the literature without searching.'), undefined)
+  assert.equal(
+    storedRevision([parent], 'other', undefined, 'Compare this result with published studies.'),
+    undefined,
+  )
+})
+
+test('only explicit report requests open an integrated report on completion', () => {
+  const q =
+    'Compare this with published studies on dose and relapse and prepare an integrated report.'
+  assert.deepEqual(ask(q).terms, ['dose', 'relapse'])
+  assert.ok(requestedStoredReport(q))
+  assert.ok(!requestedStoredReport('Do published studies report this?'))
+  assert.ok(!requestedStoredReport('Do not write a report.'))
 })

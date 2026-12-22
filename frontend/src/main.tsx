@@ -540,6 +540,12 @@ function App() {
   }>()
   const cohortChoices = useMemo(() => expressionCohorts(reportChoices), [reportChoices])
   const compareCohorts = expressionComparisonRequest(text) && cohortChoices.length >= 2
+  const latestStudy = investigations.at(-1)
+  const linkedFit = latestStudy?.id === turns.at(-1)?.id &&
+    latestStudy?.plan.findingRef?.kind === 'stored' && !file && !noLookup(text) &&
+    /^(?:(?:can|could|would) you )?(?:please )?(?:create|make|prepare|generate|compile|export|build|write|draft|show|give) (?:me )?(?:(?:an?|the|my|our) )?(?:(?:integrated|combined|cited|research|evidence-linked|final) )*report(?: with (?:citations|figures|the evidence))?[.?!]?$/i.test(text.trim())
+    ? reportChoices.find(r => r.turn.id === latestStudy.plan.findingRef!.turn)
+    : undefined
   const wantsReport =
     !busy &&
     !pending &&
@@ -550,7 +556,7 @@ function App() {
     (reportChoices.length || investigations.length)
       ? compareCohorts
         ? { figures: true, evidence: false, latest: false }
-        : reportRequest(text)
+        : linkedFit ? { figures: true, evidence: true, latest: true } : reportRequest(text)
       : undefined
   const [resultList, setResultList] = useState<{
     query: string
@@ -685,7 +691,7 @@ function App() {
         ? revisionSource(turns, project?.id, undefined, true)
         : undefined
   const storedEdit = !busy && !pending && !selection && !memory && (!file || (file.chart && resultId))
-    && skipDataset !== text ? storedRevision(turns, project?.id, resultId, text) : undefined
+    && skipDataset !== text && !noLookup(text) ? storedRevision(turns, project?.id, resultId, text) : undefined
   const savedRun = attached?.attachment?.run
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
@@ -1850,6 +1856,22 @@ function App() {
         setText('')
         return jumpToResult(id)
       }
+      if (action.kind === 'literature') {
+        if (!target || !pubmed || !ws.searchPolicy || !thread)
+          return report('This comparison needs a configured model and PubMed access in this chat.')
+        const sent = await queueRelated('chat', {
+          question: text.trim(), thread, project: project?.id, route, reasoning,
+          mode: 'investigation', orchestrated: true, searchPolicy: ws.searchPolicy,
+          discovery: { priority: 'conflicts', limit: 3, review: reviewSearch },
+          initialTerms: action.terms,
+          findingRef: { turn: id, index: 0, version: target.version, stored: true },
+        })
+        if (sent) {
+          clearSelection()
+          setText('')
+        }
+        return
+      }
       if (!ws.anndataPilot) return report('Enable the personal Podman storage runner to refit this investigation.')
       const serial=generation.current
       const current=()=>serial===generation.current
@@ -1872,7 +1894,7 @@ function App() {
     if (!batch && wantsReport) {
       previewReport(
         text,
-        (compareCohorts ? cohortChoices : reportChoices)
+        (linkedFit ? [linkedFit] : compareCohorts ? cohortChoices : reportChoices)
           .slice(wantsReport.latest ? -1 : -4)
           .map((r) => r.turn.id),
         wantsReport.figures,
@@ -3419,7 +3441,9 @@ function App() {
                                     review,
                                   },
                                   initialTerms,
-                                  findingRef: {
+                                  findingRef: t.attachment?.storedPlan
+                                    ? { turn: t.id, index: 0, version: target.version, stored: true }
+                                    : {
                                     turn: t.id,
                                     index,
                                     statistic,

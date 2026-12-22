@@ -3139,3 +3139,169 @@ def test_repair_after_six_batches_uses_one_approved_call_and_never_resubmits(
     report = client.get(f"/api/runs/{turn.pk}/report").json()
     assert "Recovered 4 of 4" in report["markdown"]
     assert investigation_report.render(report["replay"]["snapshot"])[0] == report["markdown"]
+
+
+def test_stored_model_investigates_disagreement(saved_finding, client, monkeypatch, tmp_path):
+    from solvio.management.commands.replay_investigation import verified_replay
+
+    saved, params = saved_finding
+    t = dict(label="PrivateExposure", value=0.4, low=0.2, high=0.6)
+    other = dict(t, label="age")
+    saved.attachment.pop("figure")
+    saved.attachment.update(
+        storedPlan=dict(
+            format="csv",
+            size=120,
+            sha256="a" * 64,
+            field="PrivateOutcome",
+            method="investigation",
+            predictors=["PrivateExposure", "age"],
+        ),
+        storedFit=dict(
+            used=30,
+            missing=0,
+            left_only=0,
+            right_only=0,
+            intercept=1.0,
+            r2=0.3,
+            groups=[],
+            terms=[t, other],
+            investigation=dict(
+                available=30,
+                pair=t,
+                common=t,
+                missing=[0, 0, 0],
+                coding=[],
+                omitted=[other],
+                scenarios=[dict(kind="influence", rows=29, slope=0.3)],
+                interaction=None,
+                withheld=None,
+            ),
+        ),
+        chart=dict(
+            title="Regression",
+            axis="Estimate",
+            synthetic=False,
+            rows=[dict(label=x["label"], value=x["value"]) for x in (t, other)],
+        ),
+    )
+    saved.save()
+    params["findingRef"]["stored"] = True
+    params.update(initialTerms=["temperature", "ozone"], question="Compare temperature and ozone.")
+    calls, synth = [], []
+
+    async def fetch(kind, terms, *, screen=False, screen_pool=False, prior=()):
+        calls.append(terms)
+        text = (
+            "In a prospective cohort temperature predicted ozone (beta -0.6, 95% CI -0.8 to -0.4)."
+            if len(calls) == 1
+            else "Temperature predicted ozone (beta 0.6, 95% CI 0.4 to 0.8)."
+        )
+        return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
+            article(len(calls), text)
+        ]
+
+    async def plan(system, messages, **kw):
+        assert "PrivateExposure" not in str(messages)
+        yield '{"action":"finish"}'
+
+    async def answer(system, messages, **kw):
+        synth.append(json.loads(messages[0]["content"]))
+        yield "Summary {{source 1}}"
+
+    monkeypatch.setattr(evidence, "retrieve", fetch)
+    monkeypatch.setattr(orchestrator, "generate", plan)
+    monkeypatch.setattr(agent, "generate", answer)
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    advance(turn)
+    assert turn.status == "awaiting" and not calls
+    assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert calls == [["temperature", "ozone"], ["temperature", "ozone", "prospective cohort"]]
+    assert "beta 0.4" in synth[0]["savedObservation"]["detail"]
+    assert synth[0]["comparisonTerms"] == ["temperature", "ozone"]
+    assert synth[0]["numericalLeads"][0] == {"source": 1, "relation": "Potential disagreement"}
+    assert all(
+        k not in str(synth)
+        for k in ("private summary", "PrivateExposure", "PrivateOutcome", "hiddenRow")
+    )
+    assert [row["relation"] for row in turn.plan["storedChecks"]] == [
+        "Potential disagreement",
+        "Similar numerical direction",
+    ]
+    url = f"/api/runs/{turn.pk}/report"
+    query = dict(analysis=str(saved.pk), figure=str(saved.pk))
+    response = client.get(url, query)
+    assert response.status_code == 200, response.content
+    report = response.json()
+    assert "Potential disagreement" in report["markdown"] and "[E1]" in report["markdown"]
+    assert report["replay"]["snapshot"]["analyses"][0]["storedFit"]["used"] == 30
+    assert "others lie on the opposite side" in report["markdown"]
+    standalone = client.get(f"/api/runs/{saved.pk}/analysis-report", query).json()
+    assert standalone["counts"]["figures"] == standalone["counts"]["settings"] == 1
+    assert "Summary only" not in standalone["markdown"]
+    assert "PrivateExposure" not in str(client.get(url).json())
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(report["replay"]))
+    assert verified_replay(path) == report
+    assert "No publication finding passed" in report["markdown"]
+    passage = turn.sources[0]["excerpt"]
+    reviewed_answer(turn, passage, [passage])
+    revised = client.get(url, query).json()["markdown"]
+    assert "No publication finding passed" not in revised
+    assert "These findings passed the citation checks" in revised
+    saved.attachment["storedFit"]["r2"] = 0.42
+    saved.save()
+    assert client.get(url, query).status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("family", "label", "bounds", "expected"),
+    [
+        ("logistic", "adjusted odds ratio", "0.69, 95% CI 0.5 to 0.8", "Potential disagreement"),
+        ("logistic", "aOR", "0.89, 95% CI 0.5 to 1", "Unresolved direction"),
+        ("cox", "aHR", "1.2, 95% CI 1.1 to 1.5", "Similar numerical direction"),
+        ("repeated", "β", "−0.1, 95% CI −0.3 to −0.01", "Potential disagreement"),
+        (None, "beta", "0.4, 95% CI -0.2 to 0.8", "Unresolved direction"),
+        ("cox", "OR", "0.6, 95% CI 0.3 to 0.7", None),
+        ("logistic", "OR", "-0.6, 95% CI -0.8 to -0.5", None),
+        ("logistic", "OR", "0.6, 90% CI 0.3 to 0.7", None),
+        ("logistic", "OR", "0.6", None),
+        ("logistic", "OR", "1.6, 95% CI 0.3 to 0.7", None),
+    ],
+)
+def test_stored_model_leads(family, label, bounds, expected):
+    from solvio.stored_evidence import screen
+
+    ref = dict(direction=1, family=family)
+    terms = ["dose", "relapse"]
+    text = f"Dose was associated with relapse ({label} {bounds})."
+    rows = screen(ref, terms, [article(1, text)])
+    assert [row["relation"] for row in rows] == ([expected] if expected else [])
+    if expected:
+        assert (
+            screen(dict(ref, direction=0), terms, [article(1, text)])[0]["relation"]
+            == "Unresolved direction"
+        )
+    assert not screen(
+        ref,
+        terms,
+        [
+            article(1, text) | dict(publicationAlerts=[{"kind": "correction"}]),
+            article(2, text.replace("relapse", "relapse and mortality")),
+            article(3, text.replace("was", "was not")),
+            article(4, text + " " + text),
+            article(5, text.replace("Dose was associated with relapse", "Relapse predicted dose")),
+            article(
+                6,
+                text.replace(
+                    "Dose was associated with relapse",
+                    "Adjusting for dose and relapse, age predicted mortality",
+                ),
+            ),
+            article(7, text.replace("Dose", "Dose level and age")),
+            article(8, text.replace("Dose", "Overdose")),
+        ],
+    )

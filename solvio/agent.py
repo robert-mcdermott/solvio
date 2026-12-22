@@ -353,6 +353,12 @@ def dialogue(turn, history, *, include_findings=True):
     if turn.mode == "investigation":
         if finding := turn.plan.get("findingRef"):
             payload["savedObservation"] = finding["observation"]
+            if finding.get("stored"):
+                payload["comparisonTerms"] = turn.plan["steps"][0]["terms"]
+                payload["numericalLeads"] = [
+                    {"source": row["source"], "relation": row["relation"]}
+                    for row in turn.plan.get("storedChecks", [])
+                ]
             if "comparisons" in finding.get("cohortReport", {}):
                 payload["cohortContrasts"] = pathway_review.context(finding["cohortReport"])
             if batch := finding.get("pathwaySet"):
@@ -1360,6 +1366,8 @@ async def search(
             turn.plan["studyMap"] = index
         if turn.plan.get("discovery") and turn.plan.get("stopReason"):
             turn.plan["evidenceChecks"] = discovery.comparisons(turn)
+            if turn.plan.get("findingRef", {}).get("stored"):
+                turn.plan["storedChecks"] = discovery.model_leads(turn)
             ref = turn.plan.get("findingRef", {})
             if "validation" in ref and "referenceReview" not in turn.plan:
                 verify_approval(turn)
@@ -1789,6 +1797,17 @@ When a search has pathwayFollowup, check its new records against the earlier one
 The gap reason is a retrieval cue only. A broader context term cannot stand in for
 the pathway. Prioritize an explicit result from a comparable sample. State opposing
 results separately with their own citations. Preserve uncertainty where comparisons differ."""
+                if turn.plan["findingRef"].get("stored"):
+                    system += """
+In comparisonTerms the first term represents the exposure, the second the endpoint.
+Treat numericalLeads as possible leads only. Verify each estimate against its source.
+Do not cite a label as evidence or infer agreement from a lack of contrary leads.
+The saved fit is aggregate only. No units, population, category order or covariate
+identities have been established. Compare directional evidence only when the exposure
+and endpoint roles agree. Investigate apparent disagreements using the actual design,
+follow-up, population and adjustment differences in cited papers. A possible
+explanation is not a demonstrated cause. Explain what is unresolved when a common
+comparison cannot be made. Respect the reported sensitivity checks and uncertainty."""
                 if turn.plan["findingRef"].get("clinical"):
                     system += """
 Check whether each paper evaluates the same endpoint, time origin, horizon, reference

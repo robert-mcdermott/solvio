@@ -408,7 +408,8 @@ protein interactions or fine-mapping and linked signals when supported by allowe
 Retain the same phenotype. Do not substitute a general gene association for variant evidence.
 If there is no relevant new phrase, finish."""
             if check := (
-                (len(p["steps"]) == 1 and discovery.empty_retry(turn))
+                discovery.disagreement_probe(turn)
+                or (len(p["steps"]) == 1 and discovery.empty_retry(turn))
                 or discovery.missing_edition(turn)
                 or discovery.missing_pooled_contrast(turn)
             ):

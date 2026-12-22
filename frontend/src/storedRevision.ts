@@ -1,9 +1,11 @@
+import { conceptError } from './followup.ts'
 import type { Attachment, Turn } from './api'
 import type { Partner, Source, StoragePlan, StorageReport } from './storageSummary'
 import { storageSnapshot, verifyStorage } from './storageSummary.ts'
 import { suggestions, verifyMatch } from './storedDiscovery.ts'
 
 type Action =
+  | { kind: 'literature'; label: string; terms: string[] }
   | { kind: 'show'; label: string }
   | { kind: 'edit'; label: string; request: StoragePlan }
   | { kind: 'error'; label: string }
@@ -67,6 +69,42 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     .replace(/^please /i, '')
     .replace(/^what if (?:we |you |I )?/i, '')
     .replace(/^(?:adjust|control) for (.+?) instead of (.+)$/i, 'replace $2 with $1')
+  const plan = source.storedPlan
+  if (
+    plan?.method === 'investigation' &&
+    !source.chart?.synthetic &&
+    /\b(?:literature|(?:published|existing|prior|previous|other|conflicting|contradictory) (?:studies|papers|evidence|research|findings|results)|pubmed|(?:studies|papers) (?:that )?(?:agree|disagree|challenge|support|contradict))\b/i.test(
+      q,
+    ) &&
+    /\b(?:compare|consistent|support|agree|disagree|conflict|contradict|challenge|replicate|investigate|check|disagreements?|conflicts|conflicting|compare[sd]|reconcile|validate|corroborate|align|contrast|match|hold up)\b/i.test(
+      q,
+    ) &&
+    (/\b(?:this|these|our|my|it|that|the (?:results?|findings?|model|estimate|association)|conflicting (?:studies|evidence))\b/i.test(
+      q,
+    ) ||
+      /^(?:compare|contrast|check) (?:with|against|to) (?:the )?(?:published |existing |prior )?(?:evidence|studies|literature|papers|pubmed)$/i.test(
+        q,
+      )) &&
+    !/\b(?:avoid|without|never|do not|don['’]t|offline|no search)\b/i.test(q)
+  ) {
+    const request = q.replace(
+      /\s+and (?:write|prepare|create|generate|include|draft) (?:an? |the )?(?:\w+ )*report$/i,
+      '',
+    )
+    const pair = request.match(/\b(?:on|about|for) ([\p{L}\p{N}+_ -]+?) and ([\p{L}\p{N}+_ -]+)$/iu)
+    const terms = (pair ? pair.slice(1) : [plan.predictors?.[0], plan.event || plan.field]).map(
+      (t) => (t ?? '').replace(/_/g, ' ').trim(),
+    )
+    if (
+      q.length > 600 ||
+      conceptError(terms, []) ||
+      terms.some((t) => !/[a-z]/i.test(t) || /\b(?:pmid|doi|https?|www|nct\d*)\b|\d{6}/i.test(t))
+    )
+      return invalid(
+        'Open “Investigate this estimate in PubMed” below the model to enter two short public terms.',
+      )
+    return { kind: 'literature', terms, label: 'Review PubMed comparison · ' + terms.join(' and ') }
+  }
   if (
     /\binstead of\b/i.test(q) ||
     /^(?:add|include|remove|drop|replace) (?:an? |the )?(?:references?|citations?|paragraph|footnote|legend|title|figure|plots?|chart|table|summary|conclusion|report|limitations?|discussion|more details?)\b/i.test(
@@ -259,4 +297,12 @@ export async function refitStored(
   if (!active()) return
   verifyMatch(choice, report.result.fit)
   return storageSnapshot(report, pin, old.size, plan, partner, choice.reason)
+}
+
+export function requestedStoredReport(question: string) {
+  return (
+    /\b(?:include|generate|create|draft|prepare|write|produce|give me|show me) (?:an? |the )?(?:[\w-]+ ){0,3}report\b/i.test(
+      question,
+    ) && !/\b(?:without|avoid|omit|no|do not|don['’]t)\b/i.test(question)
+  )
 }

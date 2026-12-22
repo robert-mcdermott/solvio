@@ -7152,7 +7152,7 @@ def test_library_outcome_investigation(
 
 
 @pytest.mark.django_db(transaction=True)
-def test_library_refine_investigation(isolated_inventory, chat):
+def test_library_refine_investigation(isolated_inventory, chat, monkeypatch):
     import random
 
     page, posts = chat
@@ -7239,3 +7239,70 @@ def test_library_refine_investigation(isolated_inventory, chat):
     box.press("Enter")
     page.wait_for_function("document.querySelector('textarea').value === ''")
     assert len(posts) == 5
+
+    # Follow the exact refit into an evidence comparison. No connection to live services.
+    searches, prompts = [], []
+
+    async def records(kind, terms, *, screen=False, screen_pool=False, prior=()):
+        searches.append(terms)
+        return [{"kind": kind, "count": 1, "query": " AND ".join(terms)}], [
+            dict(
+                kind=kind,
+                key="PMID 1234",
+                detail="Example journal",
+                title="Example study",
+                url="https://pubmed.ncbi.nlm.nih.gov/1234/",
+                excerpt="Dose predicted score (beta 0.6, 95% CI 0.4 to 0.8).",
+            )
+        ]
+
+    async def follow(*args, **kwargs):
+        yield '{"action":"finish"}'
+
+    async def answer(system, messages, **kwargs):
+        prompts.append(messages)
+        yield "Dose predicted score {{source 1}}."
+
+    async def checks(*args):
+        return [], ""
+
+    monkeypatch.setattr("solvio.evidence.retrieve", records)
+    monkeypatch.setattr("solvio.orchestrator.generate", follow)
+    monkeypatch.setattr("solvio.agent.generate", answer)
+    monkeypatch.setattr("solvio.agent.assess", checks)
+
+    def guard(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+
+    page.route("**/api/chat", guard)
+    page.get_by_text("Investigate this estimate in PubMed", exact=False).last.wait_for()
+    box.fill("How does this result compare with published studies? Include an integrated report.")
+    page.get_by_text("Review PubMed comparison", exact=False).wait_for()
+    box.press("Enter")
+    approval = page.get_by_role("button", name="Approve investigation", exact=True)
+    approval.wait_for()
+    assert len(posts) == 6 and posts[-1]["findingRef"]["stored"] and "attachment" not in posts[-1]
+    assert not searches and not prompts
+    with page.expect_response("**/api/runs/*/report?analysis=*", timeout=20000) as response:
+        approval.click()
+    page.get_by_text("Published estimates to review", exact=True).wait_for(timeout=15000)
+    assert searches == [["dose", "score"]] and prompts and "visits.csv" not in str(prompts)
+    assert response.value.ok, response.value.text()[:250]
+    report = response.value.json()
+    assert report["replay"]["snapshot"]["analyses"][0]["storedFit"]["terms"] == fit["terms"]
+    assert "Numerical comparison with PubMed" in report["markdown"]
+    page.get_by_role("region", name="Report preview").get_by_text(
+        "Numerical comparison with PubMed"
+    ).wait_for()
+    with page.expect_download() as exported:
+        page.get_by_role("button", name="HTML", exact=True).last.click()
+    html = exported.value.path().read_text()
+    assert "with 95% confidence intervals" in html and "PMID 1234" in html and "hidden-" not in html
+    page.get_by_role("button", name="Close preview", exact=True).click()
+    box.fill("Prepare an integrated research report.")
+    with page.expect_response("**/api/runs/*/report?analysis=*") as response:
+        box.press("Enter")
+    assert response.value.ok
+    assert response.value.json()["replay"]["sha256"] == report["replay"]["sha256"]
+    assert len(posts) == 6 and len(searches) == 1

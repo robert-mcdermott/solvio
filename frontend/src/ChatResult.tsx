@@ -176,6 +176,12 @@ export function ResultCard({
         <pre>{text.slice(text.indexOf('\nLocal Podman ·') + 1)}</pre>
       </details>}
       <details><summary>File fingerprint</summary>SHA-256 <code>{result.inspection.sha256}</code></details>
+      {investigate && result.storedPlan && result.storedFit?.investigation && !chart.synthetic && <>
+        {investigate.linked && <button type="button" className="link" onClick={() => investigate.jump(investigate.linked!.id)}>View literature comparison</button>}
+        <FindingInvestigation stored action={investigate} variant={false}
+          point={{index: 0, label: result.storedPlan.predictors![0], detail: 'Primary exposure'}}
+          endpoint={result.storedPlan.event || result.storedPlan.field || 'Outcome'} />
+      </>}
       {ask && <button type="button" className="subtle" onClick={() => ask()}>Ask about this summary</button>}
     </section>
   )

@@ -1,3 +1,4 @@
+import { requestedStoredReport } from './storedRevision'
 import { cohortDraft } from './expressionDiscussion'
 import { SearchRecovery, type Recovery } from './SearchRecovery'
 import { ProjectPublications } from './ProjectPublications'
@@ -311,17 +312,31 @@ export function Exchange({
   const linkedAnalysis = turn.plan.findingRef && reportOptions.choices.find(
     ({turn: source}) => source.id === turn.plan.findingRef?.turn && (source.plan.evidencePlan || turn.plan.findingRef?.clinical || turn.plan.findingRef?.kind === 'pathway'),
   )
+  const priorStatus = useRef(turn.status)
+  useEffect(() => {
+    const finished = priorStatus.current !== 'complete' && turn.status === 'complete'
+    priorStatus.current = turn.status
+    if (finished && turn.plan.findingRef?.kind === 'stored' && !turn.plan.reviewOf &&
+        turn.plan.checkpoint === 'approved' && requestedStoredReport(turn.question)) {
+      setReportOpen('combined')
+    }
+  }, [turn.status, turn.question, turn.plan])
+  const storedReport = reportOpen === 'combined' && turn.plan.findingRef?.kind === 'stored' && linkedAnalysis
   const investigationReport = reportOpen && (
     <Suspense fallback={<span role="status">Opening report…</span>}>
       <InvestigationReport
-        key={reportOptions.destination ?? turn.id}
+        key={(reportOptions.destination ?? turn.id) + String(reportOpen)}
+        inline={storedReport ? {
+          question: turn.question, figures: true, evidence: true,
+          results: [storedReport.turn.id], investigations: [],
+        } : undefined}
         run={reportOptions.destination ?? turn.id}
-        choices={reportOptions.choices}
+        choices={storedReport ? [storedReport] : reportOptions.choices}
         investigate={reportOptions.investigate}
-        cohortIds={reportOpen === 'combined' ? (turn.plan.findingRef?.clinical && linkedAnalysis?.source.figure ? [linkedAnalysis.turn.id]: turn.plan.findingRef?.cohort?.inputs.map(s => s.turn)) : undefined}
+        cohortIds={reportOpen === 'combined' ? (turn.plan.findingRef?.clinical && (linkedAnalysis?.source.figure || linkedAnalysis?.source.storedPlan) ? [linkedAnalysis.turn.id]: turn.plan.findingRef?.cohort?.inputs.map(s => s.turn)) : undefined}
         analyze={reportOptions.analyze}
         plan={reportOptions.plan}
-        initial={reportOptions.destination ? turn.id : reportOpen === 'combined' ? linkedAnalysis?.turn.id : undefined}
+        initial={storedReport ? undefined : reportOptions.destination ? turn.id : reportOpen === 'combined' ? linkedAnalysis?.turn.id : undefined}
         close={() => setReportOpen(false)}
       />
     </Suspense>
@@ -596,7 +611,7 @@ export function Exchange({
           <div>
             <button
               className="link"
-              onClick={() => jump(turn.plan.findingRef!.turn, ['statistic', 'pathway'].includes(turn.plan.findingRef!.kind) ? undefined : turn.plan.findingRef!.index)}
+              onClick={() => jump(turn.plan.findingRef!.turn, ['statistic', 'pathway', 'stored'].includes(turn.plan.findingRef!.kind) ? undefined : turn.plan.findingRef!.index)}
             >
               ↗ {turn.plan.findingRef.observation.analysis} ·{' '}
               {turn.plan.findingRef.observation.label}
@@ -606,7 +621,9 @@ export function Exchange({
               <p key={r.index}><strong>{r.label}</strong> · {r.detail}</p>
             ))}
             <small>
-              Researcher-supplied results · Used for comparison only. The model receives the selection at synthesis.
+              {turn.plan.findingRef.kind === 'stored'
+                ? 'Review the public search terms. The model receives your question and this aggregate result at synthesis. File contents stay out of the search.'
+                : 'Researcher-supplied results · Used for comparison only. The model receives the selection at synthesis.'}
             </small>
           </div>
         )}
@@ -1903,6 +1920,21 @@ export function Exchange({
       {turn.status === 'complete' && turn.plan.secondReading && (
         <SecondReading check={turn.plan.secondReading} inspect={inspect} />
       )}
+      {turn.status === 'complete' && turn.plan.findingRef?.kind === 'stored' && !turn.plan.reviewOf && turn.plan.storedChecks && (
+        <section className="result-card">
+          <h4>Published estimates to review</h4>
+          {turn.plan.storedChecks.length ? <>
+            <p>These passages report the same measure. Check units, reference groups, population, follow-up and adjustments before inferring agreement or disagreement.</p>
+            {turn.plan.storedChecks.map(row => (
+              <div key={row.source}>
+                <strong>{row.relation}</strong>{' '}
+                <button type="button" className="cite" onClick={() => inspect(row.source - 1)}>[{row.source}]</button>
+                <blockquote>{row.passage}</blockquote>
+              </div>
+            ))}
+          </> : <p>No unambiguous estimate with both search terms, the same measure and a 95% interval was identified in the screened passages. Agreement remains unresolved.</p>}
+        </section>
+      )}
       {turn.status === 'complete' && turn.plan.cohortEvidence?.discussion && (
         <Discussion evidence={turn.plan.cohortEvidence} inspect={inspect} />
       )}
@@ -2041,7 +2073,7 @@ export function Exchange({
               </button>
               {linkedAnalysis && (
                 <button className="subtle" onClick={() => setReportOpen('combined')}>
-                  <FileText /> {turn.plan.findingRef?.clinical ? 'Manuscript draft with figures and evidence' : turn.plan.findingRef?.kind === 'pathway' ? 'Report with pathways and published evidence' : 'Report with goal and analysis summary'}
+                  <FileText /> {turn.plan.findingRef?.kind === 'stored' ? 'Integrated research report' : turn.plan.findingRef?.clinical ? 'Manuscript draft with figures and evidence' : turn.plan.findingRef?.kind === 'pathway' ? 'Report with pathways and published evidence' : 'Report with goal and analysis summary'}
                 </button>
               )}
               {reportOptions.plan && (
@@ -2049,7 +2081,7 @@ export function Exchange({
                   <ArrowUpRight /> Plan analysis with my data
                 </button>
               )}
-              {investigationReport}
+              {!storedReport && investigationReport}
             </>
           )}
         {turn.sources.length > 0 && (
@@ -2092,6 +2124,7 @@ export function Exchange({
             </button>
           ))}
       </div>
+      {storedReport && investigationReport}
     </article>
   )
 }

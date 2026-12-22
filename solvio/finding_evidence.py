@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import expression_evidence, genomic_evidence, variant_review
+from . import expression_evidence, genomic_evidence, stored_evidence, variant_review
 from .chat_figures import Volcano, question_attachment
 from .correlation import verified_coefficients
 
@@ -48,6 +48,7 @@ class Selection(BaseModel):
         default_factory=list, max_length=2
     )
     pathway: bool = Field(default=False, strict=True)
+    stored: bool = Field(default=False, strict=True)
     statistic: bool = Field(default=False, strict=True)
     genomic: bool = Field(default=False, strict=True)
     mechanism: bool = Field(default=False, strict=True)
@@ -65,6 +66,7 @@ def resolve(
     index,
     *,
     clinical=False,
+    stored=False,
     statistic=False,
     pathway=False,
     additional=(),
@@ -86,6 +88,12 @@ def resolve(
         or {"recoveredRef", "pipelineReview", "analysisRef"} & saved.plan.keys()
     ):
         raise ValueError
+    if stored:
+        if index or statistic or pathway or additional or genomic or reference or curated or trait:
+            raise ValueError
+        if not saved.attachment.get("storedPlan") or not saved.attachment.get("storedFit"):
+            raise ValueError
+        return {"turn": str(saved.pk), **stored_evidence.resolve(saved.attachment)}
     figure = saved.attachment.get("figure", {})
     if saved.plan.get("evidencePlan") and figure.get("kind") == "scatter" and not statistic:
         raise ValueError
@@ -195,6 +203,7 @@ def current(thread, turn):
                 pathway=ref["kind"] == "pathway",
                 additional=[x["index"] for x in ref.get("pathwaySet", [])[1:]],
                 clinical=ref.get("clinical", False),
+                stored=ref["kind"] == "stored",
                 statistic=ref["kind"] == "statistic",
                 genomic="genomic" in ref,
                 reference="validation" in ref,

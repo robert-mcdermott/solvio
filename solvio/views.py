@@ -729,6 +729,9 @@ def chat(request):
                     )
                 )
             )
+            or (
+                finding.stored and finding.model_fields_set - {"turn", "index", "version", "stored"}
+            )
             or (finding.additional and data.discovery.limit != 1 + len(finding.additional))
             or len(data.question) > 600
             or data.model_fields_set
@@ -1194,6 +1197,7 @@ def chat(request):
                             finding.turn,
                             finding.index,
                             clinical=True,
+                            stored=finding.stored,
                             statistic=finding.statistic,
                             pathway=finding.pathway,
                             additional=finding.additional,

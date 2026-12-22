@@ -7,12 +7,14 @@ from sys import float_info
 from uuid import UUID
 
 from django.http import Http404
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from . import stored_evidence
 from .access import ChartSummary
 from .analysis_records import AnalysisRecord
 from .chat_figures import Figure, HeldOut, JointFit, Volcano
 from .correlation import verified_coefficients
+from .library_contract import Fit, Plan
 
 SCHEMA = "solvio.investigation.v2"
 LEGACY_STANDALONE = "solvio.analysis-report.v1"
@@ -30,8 +32,29 @@ class Result(BaseModel):
     chart: ChartSummary
     figure: Figure | None = None
     run: AnalysisRecord | None = None
+    storedFit: Fit | None = None
+    storedPlan: Plan | None = None
     round_id: UUID | None = None
     compare: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+    @model_validator(mode="after")
+    def validate_stored(self):
+        if (self.storedPlan is None) != (self.storedFit is None):
+            raise ValueError
+        if self.storedPlan:
+            if (
+                self.figure
+                or self.run
+                or self.chart.synthetic
+                or self.storedPlan.method != "investigation"
+            ):
+                raise ValueError
+            self.storedFit.verify(self.storedPlan)
+            if [(t.label, t.value) for t in self.storedFit.terms] != [
+                (t.label, t.value) for t in self.chart.rows
+            ]:
+                raise ValueError
+        return self
 
 
 def selections(params):
@@ -75,7 +98,8 @@ def collect(runs, selected, rounds):
         ):
             raise Http404
         saved = turn.attachment
-        if not saved.get("chart") or (include_figure and not saved.get("figure")):
+        stored = include_figure and saved.get("storedPlan") and saved.get("storedFit")
+        if not saved.get("chart") or (include_figure and not (saved.get("figure") or stored)):
             raise Http404
         item = Result(
             id=pk,
@@ -83,7 +107,13 @@ def collect(runs, selected, rounds):
             text=saved["text"],
             chart=saved["chart"],
             **({"run": saved["run"]} if saved.get("run") else {}),
-            **({"figure": saved["figure"]} if include_figure else {}),
+            **(
+                {"storedPlan": saved["storedPlan"], "storedFit": saved["storedFit"]}
+                if stored
+                else {"figure": saved["figure"]}
+                if include_figure
+                else {}
+            ),
             **({"compare": comparison} if comparison else {}),
         )
         if turn.plan.get("evidencePlan") and any(
@@ -712,7 +742,17 @@ def section(raw, escape, comparisons, rounds):
         )
         if item.pathway:
             lines.extend(["**Pathway selected for literature comparison**", escape(item.pathway)])
-        if item.figure:
+        if item.storedFit:
+            fit, plan = item.storedFit, item.storedPlan
+            lines.append("**Stored investigation · exposure estimates and 95% intervals**")
+            lines.extend(
+                escape(f"{t.label} · {t.value:.6g} ({t.low:.6g} to {t.high:.6g})")
+                for t in fit.terms
+            )
+            lines.append(f"Input SHA-256 · {plan.sha256}")
+            if plan.other:
+                lines.append(f"Second input SHA-256 · {plan.other.sha256}")
+        elif item.figure:
             lines.append("**From the saved figure**")
             lines.extend(escape(line) for line in calculations(item))
         else:
@@ -737,7 +777,7 @@ def section(raw, escape, comparisons, rounds):
                     f"Calculation SHA-256 · {item.run.output}",
                 ]
             )
-        else:
+        elif not item.storedFit:
             lines.append("Original calculation settings unavailable.")
     lines.extend(compare_pathways(items, escape))
     lines.append(
@@ -752,13 +792,37 @@ def statistical_draft(raw, escape, evidence=None):
     for index, row in enumerate(raw, 1):
         item = Result.model_validate(row)
         f = item.figure
-        if not f or item.chart.synthetic or f.kind not in ("regression", "survival"):
+        if not item.storedFit and (
+            not f or item.chart.synthetic or f.kind not in ("regression", "survival")
+        ):
             continue
         linked = (evidence or {}).get(str(item.id))
         if evidence is not None and not linked:
             continue
         focus = linked["index"] if linked else None
-        if f.kind == "survival":
+        if item.storedFit:
+            plan, fit = item.storedPlan, item.storedFit
+            if linked and (
+                focus != 0 or linked.get("stored") != stored_evidence.fingerprint(plan, fit)
+            ):
+                raise ValueError
+            desc = stored_evidence.describe(plan, fit)
+            methods = [f"{desc['analysis']} of {plan.field} with exposure {plan.predictors[0]}."]
+            if plan.predictors[1:]:
+                methods.append("Adjusted for " + ", ".join(plan.predictors[1:]) + ".")
+            if plan.event:
+                methods.append(
+                    f"Event indicator {plan.event}. Check that the public endpoint matches this event."
+                )
+            if plan.participant:
+                methods.append(f"Clustered by {plan.participant}.")
+            for code in fit.investigation.coding:
+                methods.append(
+                    f"{code.field} compares {code.comparison} with reference {code.reference}."
+                )
+            results = [desc["detail"]]
+            limits = "The association is exploratory. Check exposure units, reference coding, outcome timing and selection into the complete sample."
+        elif f.kind == "survival":
             if focus is not None:
                 times = sorted({0.0, f.initial, *(s.time for c in f.curves for s in c.steps)})
                 if type(focus) is not int or not 0 <= focus < len(times):
@@ -850,6 +914,24 @@ def statistical_draft(raw, escape, evidence=None):
             ]
         )
         if linked:
+            if item.storedFit:
+                lines.append("**Numerical comparison with PubMed**")
+                lines.append(
+                    escape(
+                        "Public concepts · "
+                        + " and ".join(linked["round"]["plan"]["steps"][0]["terms"])
+                    )
+                )
+                lines.extend(
+                    linked.get("leads")
+                    or [
+                        "No unambiguous same-measure passage with both search concepts and a 95% interval was identified."
+                    ]
+                )
+                if linked["leads"]:
+                    lines.append(linked["interpretation"])
+                    lines.append(stored_evidence.LIMITS)
+                lines.append("**Citation-checked literature**")
             if linked["claims"]:
                 lines.extend(dict.fromkeys(linked["claims"]))
                 lines.append(
@@ -870,7 +952,7 @@ def standalone(raw, escape, *, draft=True):
     items = [Result.model_validate(row) for row in raw]
     if any(item.compare or item.round_id or item.goal for item in items):
         raise ValueError
-    figures = sum(item.figure is not None for item in items)
+    figures = sum(item.figure is not None or item.storedFit is not None for item in items)
     examples = sum(item.chart.synthetic for item in items)
     lines = [
         "# " + (escape(items[0].chart.title) if len(items) == 1 else "Research analysis report"),
@@ -922,6 +1004,10 @@ def standalone(raw, escape, *, draft=True):
             )
         elif item.figure and item.figure.kind in methods:
             line += " · " + methods[item.figure.kind]
+        elif item.storedFit:
+            line += (
+                " · " + stored_evidence.METHOD[item.storedPlan.family][0] + " with 95% intervals."
+            )
         elif item.figure is None:
             line += " · Summary only. Check the original analysis for method details."
         lines.append(line)
@@ -934,7 +1020,7 @@ def standalone(raw, escape, *, draft=True):
             "analyses": len(items),
             "figures": figures,
             "examples": examples,
-            "settings": sum(item.run is not None for item in items),
+            "settings": sum(item.run is not None or item.storedPlan is not None for item in items),
         },
         [],
     )

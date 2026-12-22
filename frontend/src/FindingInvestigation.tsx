@@ -38,7 +38,9 @@ export function FindingInvestigation({
   statistics,
   pathways,
   variant,
+  stored,
 }: {
+  stored?: boolean
   action: FindingAction
   point: Focus
   endpoint?: string
@@ -92,8 +94,10 @@ export function FindingInvestigation({
   const [reference, check] = useState(false)
   const [curated, choose] = useState<string[]>([])
   const available = ['NCBI Gene', 'UniProt'].filter((name) => action.databases.includes(name))
-  const [topic, setTopic] = useState(id || publicTopic(row?.name))
-  const [trait, setTrait] = useState('')
+  const [topic, setTopic] = useState(
+    stored ? selection.label.replace(/_/g, ' ') : id || publicTopic(row?.name),
+  )
+  const [trait, setTrait] = useState(stored ? (endpoint?.replace(/_/g, ' ') ?? '') : '')
   const [context, setContext] = useState('')
   const [limit, budget] = useState(3)
   const [review, setReview] = useState(false)
@@ -219,8 +223,11 @@ export function FindingInvestigation({
             approval,{' '}
           </>
         )}
-        {action.model} can use your selections and the analysis title to interpret the papers. The
-        table stays out of the search.
+        {action.model}{' '}
+        {stored
+          ? 'receives your question, the aggregate estimate, interval, sample counts and diagnostic summary.'
+          : 'can use your selections and the analysis title to interpret the papers.'}{' '}
+        The table stays out of the search.
       </p>
       {id && (
         <>
@@ -327,7 +334,7 @@ export function FindingInvestigation({
       )}
       <div className="finding-fields">
         <label>
-          Fixed topic
+          {stored ? 'Public exposure term' : 'Fixed topic'}
           <input
             readOnly={batch}
             value={topic}
@@ -341,7 +348,9 @@ export function FindingInvestigation({
             ? 'Shared condition or tissue'
             : mechanism
               ? 'Initial search term · trait or phenotype'
-              : 'Initial search term'}
+              : stored
+                ? 'Public outcome term'
+                : 'Initial search term'}
           <input
             value={trait}
             maxLength={55}

@@ -10,6 +10,7 @@ from . import (
     adaptive,
     ratio_signals,
     research_questions,
+    stored_evidence,
     study_comparison,
     study_map,
     study_updates,
@@ -880,6 +881,50 @@ DESIGNS = (
 )
 
 
+def model_leads(turn):
+    p = turn.plan
+    return stored_evidence.screen(
+        p.get("findingRef", {}).get("stored"), p["steps"][0]["terms"], turn.sources
+    )
+
+
+def disagreement_probe(turn):
+    """Look for a recorded design or adjustment that could explain a contrary interval."""
+    p = turn.plan
+    if not p.get("findingRef", {}).get("stored") or p["discovery"]["priority"] != "conflicts":
+        return
+    available = eligible(turn, p["steps"][-1]["focus"])
+    for lead in model_leads(turn):
+        n = lead["source"]
+        if lead["relation"] != "Potential disagreement" or n not in available:
+            continue
+        record = records(turn)[n]
+        for phrase in (
+            *DESIGNS,
+            "effect modification",
+            "sensitivity analysis",
+            "adjusted for",
+            "subgroup analysis",
+            "follow-up",
+            "multivariable",
+            "case-control",
+        ):
+            match = re.search(
+                r"(?<!\w)" + re.escape(phrase) + r"(?!\w)",
+                record["title"] + " " + record["excerpt"],
+                re.I,
+            )
+            if match:
+                try:
+                    return derive(
+                        turn,
+                        Lead(action="search", basis=n, concept=match[0], gap="conflicting"),
+                        p["steps"],
+                    )
+                except ValueError:
+                    continue
+
+
 def statistical_probe(turn):
     """One targeted method check on early finish, within the approved query budget."""
     p = turn.plan
@@ -910,6 +955,13 @@ def statistical_probe(turn):
             "confidence interval",
         )
     )
+    if ref.get("stored"):
+        methods = {
+            None: ("linear regression", "nonlinear", "dose-response", "adjusted analysis"),
+            "repeated": ("repeated measures", "mixed effects", "longitudinal", "loss to follow-up"),
+            "cox": ("proportional hazards", "time-dependent", "adjusted hazard ratio", "censoring"),
+            "logistic": ("adjusted odds ratio", "logistic regression", "multivariable"),
+        }[ref["stored"]["family"]]
     for concept in (*methods, *DESIGNS):
         if any(concept in term.lower() for term in seed["terms"]):
             continue

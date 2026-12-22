@@ -1,3 +1,4 @@
+import { StoredEstimates } from './StoredEstimates'
 import { useEffect, useRef, useState } from 'react'
 import { ReportFigure } from './ReportFigure'
 import { disclosure, followupTimes } from './chatFigures'
@@ -21,7 +22,7 @@ type Report = {
   replay: {
     sha256: string
     snapshot: {
-      analyses?: SavedExpressionInput[]
+      analyses?: (SavedExpressionInput & {storedFit?:import('./storageSummary').Fit})[]
       rounds?: { analysisOrigin?: { clinical?: boolean; turn: string; index: number } }[]
     }
   }
@@ -111,6 +112,7 @@ function Paper({ report, comparison }: { report: Report; comparison?: Comparison
                     {children} · {result.chart.synthetic && 'Synthetic example · '}
                     {result.chart.title}
                   </h3>
+                  {result.storedFit && <StoredEstimates fit={result.storedFit} title={result.chart.title} summary={result.text} sources={[]} printOnly />}
                   {figure && (
                     <div className="investigation-plot">
                       {figure.kind === 'survival' && figure !== result.figure && (
@@ -181,6 +183,7 @@ export default function InvestigationReport({
   useEffect(() => {
     container.current?.scrollIntoView({ block: 'start' })
   }, [])
+  const hasFigure = (id: string) => choices.some(c => c.turn.id === id && (c.source.figure || c.source.storedFit?.investigation))
   const [selected, choose] = useState<Record<string, Selection>>(() =>
     cohortIds
       ? Object.fromEntries(cohortIds.map(id => [id, {level:'figure'} as Selection]))
@@ -190,7 +193,7 @@ export default function InvestigationReport({
             id,
             {
               level:
-                inline.figures && choices.find((c) => c.turn.id === id)?.source.figure
+                inline.figures && hasFigure(id)
                   ? 'figure'
                   : 'summary',
             } as Selection,
@@ -342,7 +345,7 @@ export default function InvestigationReport({
         </p>
       )}
       {inline?.figures &&
-        ids.some((id) => !choices.find((c) => c.turn.id === id)?.source.figure) && (
+        ids.some((id) => !hasFigure(id)) && (
           <p role="status">
             Some results have only a summary. Reopen the original data and save the chart to include
             those figures.
@@ -413,7 +416,7 @@ export default function InvestigationReport({
                 >
                   <option value="">Leave out</option>
                   <option value="summary">Summary only</option>
-                  {source.figure && <option value="figure">Summary and figure</option>}
+                  {(source.figure || source.storedFit?.investigation) && <option value="figure">Summary and figure</option>}
                 </select>
               </label>
               {source.figure && <small>{disclosure(source.figure)}</small>}
