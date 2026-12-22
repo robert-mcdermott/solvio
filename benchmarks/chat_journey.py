@@ -41,6 +41,8 @@ def chat(client, settings, tmp_path, request):
     }
     settings.INLINE_WORKER = True
     settings.LOCAL = tmp_path
+    settings.LIBRARY_ROOT = tmp_path / "test-files"
+    settings.LIBRARY_BUCKET = ""
     settings.CLOUD_ONLY = True
     if getattr(request, "param", None) != "live":
         settings.PROVIDER = "ollama"
@@ -50,7 +52,14 @@ def chat(client, settings, tmp_path, request):
     settings.NEXTFLOW_PILOT_USER_ID = ""
     settings.PROJECT_PIPELINE_USER_ID = ""
     settings.MEASUREMENT_USER_ID = ""
-    client.force_login(User.objects.create_user("journey"))
+    user = User.objects.create_user("journey")
+    client.force_login(user)
+    if getattr(request, "param", None) == "shared-files":
+        from solvio.labs import policy_for
+        from solvio.models import Lab, Project
+
+        lab = Lab.objects.create(owner=user, name="Methods", policy=policy_for({"default": []}))
+        Project.objects.create(lab=lab, owner=user, title="Project2")
     session = client.session.session_key
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -94,7 +103,14 @@ def chat(client, settings, tmp_path, request):
                     route.continue_()
 
                 page.route("**/*", local_only)
-                page.goto(url)
+                page.goto(
+                    url
+                    + (
+                        "?lab=" + str(lab.pk)
+                        if getattr(request, "param", None) == "shared-files"
+                        else ""
+                    )
+                )
                 # The composer mounts before the session and its tool policy arrive.
                 page.get_by_role("button", name="Search options", exact=True).wait_for()
                 yield page, posts
@@ -6443,3 +6459,82 @@ def test_conversational_plot_followup(chat):
     assert [p["attachment"]["figure"]["kind"] for p in posts] == ["scatter", "grouped"]
     assert posts[0]["attachment"]["run"]["input"] == posts[1]["attachment"]["run"]["input"]
     assert not posts[1].get("replayOf")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_chart(chat):
+    page, posts = chat
+    source = {
+        "name": "markers.csv",
+        "mimeType": "text/csv",
+        "buffer": b"id,arm,CRP,age\n1001,A,2,52\n1002,A,4,63\n1003,A,5,41\n1004,B,6,30\n1005,B,9,50\n1006,B,11,60\n",
+    }
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(source)
+    page.get_by_role("button", name="Use in chat").wait_for()
+    page.reload()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    page.get_by_role("button", name="Data library").wait_for()
+    box.fill("Plot CRP by arm in @me/ma")
+    page.get_by_role("button", name="@me/markers.csv", exact=False).click()
+    assert box.input_value().strip() == "Plot CRP by arm in @me/markers.csv"
+    box.press("Enter")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    assert saved["figure"]["kind"] == "grouped"
+    assert saved["run"]["files"][0]["number"] == 1
+    assert "1001,A" not in json.dumps(posts)
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_text("@me/markers.csv · Versions", exact=False).click()
+    page.get_by_label("New version of markers.csv").set_input_files(
+        {**source, "buffer": source["buffer"].replace(b",11,", b",81,")}
+    )
+    page.get_by_role("button", name="Download v2").wait_for()
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    assert len(posts) == 1
+    page.reload()
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_text("@me/markers.csv · Versions", exact=False).click()
+    library = page.get_by_role("region", name="Data library")
+    library.get_by_role("button", name="Delete", exact=True).click()
+    library.get_by_role("button", name="Delete all versions").click()
+    page.get_by_text("No saved files here.").wait_for()
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_text("This file version was removed", exact=False).wait_for()
+    assert len(posts) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_lab_file(chat):
+    page, posts = chat
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    page.get_by_label("Upload library file").set_input_files(
+        {
+            "name": "panel.vcf",
+            "mimeType": "text/plain",
+            "buffer": b"##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tprivateID\n1\t20\t.\tA\tT\t.\tPASS\t.\tGT\t0/1\n",
+        }
+    )
+    page.get_by_role("button", name="Reference in chat").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    assert box.input_value().strip() == "@project2/panel.vcf"
+    box.fill("How many records are in @project2/panel.vcf?")
+    box.press("Enter")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    page.get_by_role("heading", name="VCF record inventory").wait_for()
+    assert len(posts) == 1 and posts[0]["project"]
+    assert "privateID" not in json.dumps(posts)
+    page.reload()
+    page.get_by_role("heading", name="VCF record inventory").wait_for()
+    box.fill("Inspect @project2/missing.json")
+    box.press("Enter")
+    page.get_by_text("File not found here", exact=False).first.wait_for()
+    assert len(posts) == 1

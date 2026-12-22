@@ -1,0 +1,287 @@
+"""Workspace-scoped native files and content-addressed chat inputs."""
+
+import re
+import uuid
+from collections import Counter
+from urllib.parse import quote
+
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
+from django.http import Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils.http import content_disposition_header
+from django.utils.text import slugify
+from django.views.decorators.http import require_http_methods
+
+from . import library_storage as storage
+from .access import allowed, body, error, is_guest, projects, scope, writable
+from .audit import record
+from .db_scope import bind_workspace
+from .models import LibraryFile, LibraryVersion
+
+MAX_SIZE = 16 * 1024**2
+MAX_FILES = 200
+MAX_VERSIONS = 50
+PRIVATE = {"Cache-Control": "private, no-store"}
+
+
+def authorize(request, *, write=False, owner=False):
+    if not allowed(request.user) or is_guest(request.user) or not request.user.is_active:
+        raise Http404
+    lab = writable(request, owner_only=owner) if write else scope(request, lock=True)
+    bind_workspace(request.user.pk, lab.pk if lab else None)
+    if write and not lab:
+        User.objects.select_for_update().get(pk=request.user.pk)
+    return lab
+
+
+def accessible(request, lab):
+    visible = Q(project__in=projects(request))
+    if not lab:
+        visible |= Q(owner=request.user)
+    return LibraryFile.objects.filter(visible)
+
+
+def aliases(request, lab):
+    entries = list(projects(request).values_list("pk", "title"))
+    names = {pk: slugify(title) or "project" for pk, title in entries}
+    counts = Counter(names.values())
+    return {
+        pk: f"{name}~{pk.hex}" if counts[name] > 1 or name == "me" else name
+        for pk, name in names.items()
+    } | ({} if lab else {None: "me"})
+
+
+def mention(file, folders):
+    return f"@{folders[file.project_id]}/{quote(file.name, safe='')}"
+
+
+def listing(request, lab):
+    folders = aliases(request, lab)
+    items = []
+    for file in accessible(request, lab).order_by("name").prefetch_related("versions"):
+        items.append(
+            {
+                "id": file.pk,
+                "name": file.name,
+                "project": file.project_id,
+                "mention": mention(file, folders),
+                "versions": [
+                    {
+                        "id": v.pk,
+                        "number": v.number,
+                        "size": v.size,
+                        "sha256": v.sha256,
+                        "created": v.created,
+                    }
+                    for v in file.versions.all()
+                ],
+            }
+        )
+    return JsonResponse(
+        {
+            "files": items,
+            "quota": settings.LIBRARY_QUOTA,
+            "maxSize": MAX_SIZE,
+            "write": not lab or lab.role != "reader",
+            "delete": not lab or lab.role == "owner",
+        },
+        headers=PRIVATE,
+    )
+
+
+def valid_name(name):
+    return (
+        isinstance(name, str)
+        and re.fullmatch(r"[\w-][\w .()-]{0,118}\.[a-zA-Z0-9]{1,16}", name)
+        and len(name) <= 120
+    )
+
+
+def check_inspection(request, lab, project, pin):
+    return accessible(request, lab).filter(
+        Q(project=project) | Q(owner=request.user),
+        name=pin.name,
+        versions__pk=pin.id,
+        versions__number=pin.number,
+        versions__sha256=pin.sha256,
+        versions__store=storage.store_id(),
+    ).exists() and not is_guest(request.user)
+
+
+def check_pins(request, lab, project, run):
+    expected = [run.input]
+    if run.settings.kind in ("mixed", "regression") and run.settings.plan.external:
+        expected.append(run.settings.plan.external)
+    if len(run.files) != len(expected) or is_guest(request.user):
+        return False
+    allowed_files = accessible(request, lab).filter(Q(project=project) | Q(owner=request.user))
+    for pin, digest in zip(run.files, expected, strict=True):
+        version = LibraryVersion.objects.filter(
+            file__in=allowed_files,
+            pk=pin.id,
+            number=pin.number,
+            sha256=digest,
+            store=storage.store_id(),
+            suffix="." + pin.format,
+        ).first()
+        if not version:
+            return False
+    return True
+
+
+def log(lab, user, action, file, version):
+    record(
+        lab,
+        user,
+        "library." + action,
+        project=str(file.project_id),
+        file=str(file.pk),
+        version=version.number,
+    )
+
+
+def allocate(request, project_id, name, previous, version):
+    """Validate under lock both before storing bytes and before publishing metadata."""
+    lab = authorize(request, write=True)
+    if project_id:
+        project = get_object_or_404(projects(request), pk=project_id)
+        files = LibraryFile.objects.filter(project=project)
+        owner = None
+    elif not lab:
+        owner, project = request.user, None
+        files = LibraryFile.objects.filter(owner=owner)
+    else:
+        return error("Select a shared project.")
+    used = LibraryVersion.objects.filter(file__in=files).aggregate(total=Sum("size"))["total"] or 0
+    if used + version.size > settings.LIBRARY_QUOTA:
+        return error("This library is full, including previous versions.", 413)
+    file = files.filter(name=name).first()
+    if file:
+        latest = file.versions.first()
+        if str(latest.pk) != previous:
+            return error(
+                "File already exists or changed. Refresh the library and use New version.",
+                409,
+            )
+        if latest.number >= MAX_VERSIONS:
+            return error("Version limit reached. Use another filename.")
+        version.number = latest.number + 1
+    else:
+        if previous:
+            return error("Select the same filename for a new version.", 409)
+        if files.count() >= MAX_FILES:
+            return error("File limit reached for this library.")
+        file = LibraryFile(name=name, project=project, owner=owner)
+        version.number = 1
+    version.file = file
+    return lab
+
+
+@require_http_methods(["GET", "POST"])
+def collection(request):
+    with transaction.atomic():
+        lab = authorize(request, write=request.method == "POST")
+        if request.method == "GET":
+            return listing(request, lab)
+
+    upload = request.FILES.get("file")
+    if not upload or not upload.size or upload.size > MAX_SIZE:
+        return error("Choose a nonempty file up to 16 MiB.")
+    name = upload.name
+    if not valid_name(name):
+        return error(
+            "Use a filename with an extension, up to 120 characters. Use letters, digits, spaces, dots, underscores, parentheses or hyphens."
+        )
+    project_id = request.POST.get("project")
+    previous = request.POST.get("previous")
+    try:
+        project_id = uuid.UUID(project_id) if project_id else None
+    except ValueError as exc:
+        raise Http404 from exc
+    data = upload.read()
+    version = LibraryVersion(
+        uploader=request.user.pk,
+        size=len(data),
+        sha256=storage.digest(data),
+        suffix="." + name.rsplit(".", 1)[1].lower(),
+        store=storage.store_id(),
+    )
+    cleanup = False
+    try:
+        with transaction.atomic():
+            pending = allocate(request, project_id, name, previous, version)
+            if isinstance(pending, JsonResponse):
+                return pending
+        # Never hold the SQLite write lock or a lab lock across an S3 transfer.
+        cleanup = True
+        storage.put(version, data)
+        with transaction.atomic():
+            lab = allocate(request, project_id, name, previous, version)
+            if isinstance(lab, JsonResponse):
+                return lab
+            file = version.file
+            if version.number == 1:
+                file.save(force_insert=True)
+            version.save(force_insert=True)
+            log(lab, request.user, "upload", file, version)
+            response = listing(request, lab)
+        cleanup = False
+        return response
+    except storage.ERRORS:
+        return error("Storage unavailable. Check the library configuration and retry.", 503)
+    except IntegrityError:
+        return error("This file changed. Refresh the library.", 409)
+    finally:
+        if cleanup:
+            storage.schedule_removal(version)
+
+
+@require_http_methods(["DELETE", "PATCH"])
+@transaction.atomic
+def manage(request, pk):
+    lab = authorize(request, write=True, owner=request.method == "DELETE")
+    file = get_object_or_404(accessible(request, lab), pk=pk)
+    latest = file.versions.first()
+    data = body(request)
+    if data.get("previous") != str(latest.pk):
+        return error("File changed. Refresh before continuing.", 409)
+    if request.method == "DELETE":
+        log(lab, request.user, "delete", file, latest)
+        file.delete()
+    else:
+        name = data.get("name")
+        if not valid_name(name) or not name.lower().endswith(latest.suffix):
+            return error("Choose a valid filename and keep the extension.")
+        if LibraryFile.objects.filter(owner=file.owner, project=file.project, name=name).exists():
+            return error("Choose a different filename.", 409)
+        file.name = name
+        file.save(update_fields=["name"])
+        log(lab, request.user, "rename", file, latest)
+    return listing(request, lab)
+
+
+@require_http_methods(["GET"])
+def download(request, pk):
+    with transaction.atomic():
+        lab = authorize(request)
+        version = get_object_or_404(LibraryVersion, pk=pk, file__in=accessible(request, lab))
+    try:
+        data = storage.read(version)
+    except storage.ERRORS:
+        return error("File unavailable or checksum mismatch. No other version was used.", 503)
+    with transaction.atomic():
+        lab = authorize(request)
+        file = get_object_or_404(accessible(request, lab), versions=pk)
+        log(lab, request.user, "download", file, version)
+        return HttpResponse(
+            data,
+            content_type="application/octet-stream",
+            headers={
+                **PRIVATE,
+                "Content-Disposition": content_disposition_header(True, file.name),
+                "X-Content-Type-Options": "nosniff",
+            },
+        )

@@ -467,6 +467,14 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         and source excerpts. Claims can repeat details from your chat or attachments. Check both
         model destinations before submitting a question. An approved investigation with revision checks can also send the question, revised answer and public study excerpts to that reviewer.
       </p>
+      <h3>Data library</h3>
+      <p>
+        Files uploads a complete copy to the server’s private storage. In a shared project,
+        authorized members can download every version. Deleting a chat leaves these files intact.
+        An @ reference retrieves a file for browser inspection or calculation. The question,
+        version, summary and any saved chart remain in chat. Asking a model about a result can
+        share the summary. Use public, non-sensitive files only.
+      </p>
       <h3>Analyze data</h3>
       <p>
         Standard table analyses and browser bootstrap runs start in this tab. Saving a result to

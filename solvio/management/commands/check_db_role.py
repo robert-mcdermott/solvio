@@ -5,6 +5,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_libraryfile": {"file_read", "file_add", "file_edit", "file_remove"},
+    "solvio_libraryversion": {"version_read", "version_add", "version_remove"},
     "solvio_trialassessment": {"trial_read", "trial_add", "trial_remove"},
     "solvio_screeningconflictreview": {"conflict_read", "conflict_add", "conflict_remove"},
     "solvio_cohortassessment": {"cohort_read", "cohort_add", "cohort_remove"},

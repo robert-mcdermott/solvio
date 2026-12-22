@@ -156,3 +156,12 @@ if not 1 <= CONCURRENCY <= 32:
 WORKSPACE_CONCURRENCY = int(os.getenv("SOLVIO_WORKSPACE_CONCURRENCY", "0"))
 if not 0 <= WORKSPACE_CONCURRENCY <= 1000000:
     raise ImproperlyConfigured("SOLVIO_WORKSPACE_CONCURRENCY must be between 0 and 1000000.")
+
+# Native research files are private data, never served as static assets.
+LIBRARY_ROOT = os.getenv("SOLVIO_LIBRARY_ROOT", "")
+LIBRARY_BUCKET = os.getenv("SOLVIO_LIBRARY_BUCKET", "").strip()
+LIBRARY_ENDPOINT = os.getenv("SOLVIO_LIBRARY_ENDPOINT", "").strip()
+LIBRARY_REGION = os.getenv("SOLVIO_LIBRARY_REGION", "").strip()
+LIBRARY_QUOTA = int(os.getenv("SOLVIO_LIBRARY_QUOTA_MIB", "512")) * 1024**2
+if LIBRARY_ENDPOINT and not LIBRARY_BUCKET:
+    raise ImproperlyConfigured("Set SOLVIO_LIBRARY_BUCKET for S3 storage.")

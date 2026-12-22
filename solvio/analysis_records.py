@@ -381,7 +381,14 @@ class Exploratory(Settings):
     plan: InquiryPlan
 
 
+class FilePin(Settings):
+    format: Literal["csv", "tsv"]
+    id: str = Field(pattern=r"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$")
+    number: int = Field(ge=1, le=50)
+
+
 class AnalysisRecord(Settings):
+    files: list[FilePin] | None = Field(default=None, min_length=1, max_length=2)
     version: Literal["solvio.chat-run.v1"]
     input: Digest
     output: Digest

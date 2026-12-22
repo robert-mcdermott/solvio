@@ -79,6 +79,7 @@ from .models import ArtifactRevision, Bookmark, Conversation, PipelineExecutionP
 from .ncbi import NCBI
 from .oidc import providers
 from .outbound import AccessChanged
+from .research_files import check_inspection, check_pins
 from .review import can_recheck
 from .search_policy import enabled_services, permitted_search, public_tools, signature
 from .sources import PMC, PUBMED, REPORTER, TRIALS
@@ -1132,6 +1133,11 @@ def chat(request):
                 if not lab:
                     available = available.select_for_update()
                 project = get_object_or_404(available, pk=data.project)
+            inspection = data.attachment and data.attachment.inspection
+            if inspection and not check_inspection(request, lab, project, inspection):
+                return error("This file or access changed. Reopen the library.", 409)
+            if run_record and run_record.files and not check_pins(request, lab, project, run_record):
+                return error("File version or project access changed. Reopen the library.", 409)
             context = {}
             records = []
             if data.context:

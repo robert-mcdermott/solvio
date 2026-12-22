@@ -1,3 +1,5 @@
+import { inspectLibraryFile } from './fileInspection'
+import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { TableComposer, type TableDraft } from './TableComposer'
 import { calculateForChat, chatCalculationGoal, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
@@ -681,8 +683,9 @@ function App() {
   const savedRun = attached?.attachment?.run
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
-  const sameTable = localInput.current?.direct && localInput.current.hash === savedRun?.input
-    ? localInput.current.file : undefined
+  const pinned = savedRun?.files?.length === 1 ? savedRun.files[0] : undefined
+  const sameTable = pinned ?? (localInput.current?.direct && localInput.current.hash === savedRun?.input
+    ? localInput.current.file : undefined)
   const proposal =
     wantsReport || statisticResult || bypass === revisionKey
       ? undefined
@@ -1556,6 +1559,7 @@ function App() {
     replayOf?: string,
     investigationRef?: string,
     evidencePlan?: boolean,
+    resultProject = project?.id,
   ) {
     if (!target || busy || pending)
       throw Error('Choose a model and finish active requests before saving.')
@@ -1583,7 +1587,7 @@ function App() {
       route,
       reasoning,
       thread: thread || null,
-      project: project?.id || null,
+      project: resultProject || null,
     })
     if (serial !== generation.current) return
     const attachment = 'chart' in result ? result : saved.attachment
@@ -1606,7 +1610,7 @@ function App() {
       title: saved.title,
       updated: saved.created,
       running: true,
-      project_id: project?.id || null,
+      project_id: resultProject || null,
     }
     setWs((w) => ({
       ...w,
@@ -1623,7 +1627,7 @@ function App() {
         route,
         reasoning,
         contextVersion: target.version,
-        project_origin: project?.id,
+        project_origin: resultProject,
         tools: [],
         plan: {
           savedAnalysis: true,
@@ -1907,7 +1911,8 @@ function App() {
         const goal = text.trim()
         setCalculating(true)
         try {
-          const table = await matchInput(directInput, savedRun)
+          const source = directInput instanceof File ? directInput : await libraryFile(directInput)
+          const table = await matchInput(source, savedRun)
           if (serial !== generation.current) return
           const result = proposal.newStudy
             ? await calculateForChat(table, goal)
@@ -1919,6 +1924,7 @@ function App() {
             reviewChange(revisionKey)
             return
           }
+          if (pinned && result.run) result.run.files = [pinned]
           await persistResult(result, goal, '', proposal.newStudy ? undefined : attached.id)
         } catch (e) {
           if (serial === generation.current) report(e)
@@ -2203,9 +2209,31 @@ function App() {
     })
   }
 
-  async function runTable(source: File, validation?: File) {
+  async function runLibrary(goal: string, inputs: LibraryEntry[], inspect?: boolean) {
+    if (!target) throw Error('Saving results in chat requires an enabled model route, even for a browser calculation. Check workspace model access. No model call was made.')
+    if (blockTable) throw Error('Finish the active task or clear attached context first.')
+    const serial = generation.current
+    const destination = inputs.find(f => f.project)?.project ?? undefined
+    if (inspect) {
+      const entry = inputs[0]
+      const v = entry.versions[0]
+      const result = await inspectLibraryFile(await libraryFile(v, entry.name), v)
+      if (serial === generation.current)
+        await persistResult(result, text.trim(), '', undefined, undefined, undefined, destination)
+      return
+    }
+    const pins = inputs.map(({ name, versions: [v] }) => ({
+      id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
+    }))
+    const files = await Promise.all(inputs.map((entry, i) => libraryFile(pins[i], entry.name)))
+    if (serial !== generation.current) return
+    await runTable(files[0], files[1], { goal, pins, project: destination })
+  }
+
+  async function runTable(source: File, validation?: File,
+    library?: { goal: string; project?: string; pins: import('./chatReplay').FilePin[] }) {
     if (busy || pending || !text.trim()) return
-    const goal = text.trim()
+    const goal = library?.goal ?? text.trim()
     if (!chatCalculationGoal(goal) && !validation) return reviewTable(source)
     const serial = generation.current
     setCalculating(true)
@@ -2219,9 +2247,13 @@ function App() {
         const labels = table.columns.slice(0, 12).join(', ')
         throw Error('I couldn’t safely match the full request. Name the columns or use Review settings. Available columns include ' + labels + '.')
       }
-      await persistResult(result, goal, '')
+      if (library) {
+        if (!result.run) throw Error('Use a secure browser context to verify library files.')
+        result.run.files = library.pins
+      }
+      await persistResult(result, text.trim(), '', undefined, undefined, undefined, library?.project)
       if (serial !== generation.current) return
-      localInput.current = result.run ? { hash: result.run.input, file: source, direct: true } : undefined
+      localInput.current = result.run && !library ? { hash: result.run.input, file: source, direct: true } : undefined
       setTableDraft(undefined)
     } finally {
       if (serial === generation.current) setCalculating(false)
@@ -2429,6 +2461,7 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
+        library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, run: runLibrary } : undefined}
         suggestion={suggestion}
         plan={
           canPlan

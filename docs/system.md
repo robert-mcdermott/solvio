@@ -2,6 +2,8 @@
 
 Start with a single machine, SQLite and local accounts. The local research preview is for public, non-sensitive material. Keep the development service on loopback. Review outbound data flows and institutional requirements before considering a shared installation.
 
+For personal and project files, [configure private filesystem or S3-compatible storage](data-library.md#configure-storage). Include both metadata and stored files in backups.
+
 ## Run locally
 
 Install Git, uv and Node.js 22.12 or later with npm. For the default model, start Ollama and sign in for cloud access. If needed, run `ollama pull ergo:cloud`. The default model uses cloud inference through the local Ollama service. The built-in sample analysis works without a model.

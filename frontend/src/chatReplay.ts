@@ -46,7 +46,9 @@ export type Settings =
   | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
   | { kind: 'survival'; plan: SurvivalPlan; time: number | null }
 
+export type FilePin = { id: string; number: number; format: 'csv' | 'tsv' }
 export type AnalysisRecord = {
+  files?: FilePin[]
   version: 'solvio.chat-run.v1'
   input: string
   output: string

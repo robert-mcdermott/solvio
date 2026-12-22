@@ -86,6 +86,7 @@ function useTable(
   )
   return {
     fields,
+    choose,
     table,
     ready: !!table && (!!expected || confirmed || role === 'Calibration'),
     clear,

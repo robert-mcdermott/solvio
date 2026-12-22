@@ -1,3 +1,4 @@
+import { libraryFile } from './libraryInput'
 import { LocalSiteKey, useValidationTable } from './ValidationTable'
 import { RegressionPlot } from './RegressionPlot'
 import { studyMethods } from './studyAnalysis'
@@ -207,6 +208,20 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
     return choose(skillExample(examples[kind]))
   }
 
+  async function fromLibrary(second?: (f: File) => Promise<void>) {
+    if (!run?.files) return
+    clear()
+    wait(true)
+    try {
+      const [source, validation] = await Promise.all(run.files.map(pin => libraryFile(pin)))
+      if (validation) await second?.(validation)
+      await choose(source)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
   const fields = run && (
     <>
       <p>
@@ -249,11 +264,11 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
       )}
     </>
   )
-  return { fields, input, clear, error, fail, pending, wait }
+  return { fields, input, clear, error, fail, pending, wait, fromLibrary }
 }
 export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRun }) {
   const [visible, show] = useState(false)
-  const { fields, input, clear, error, fail, pending, wait } = useReplayInput(snapshot)
+  const { fields, input, clear, error, fail, pending, wait, fromLibrary } = useReplayInput(snapshot)
   const [verified, setVerified] = useState<ReopenedRun['calculation']>()
   const run = snapshot.run
   const external = (run?.settings.kind === 'regression'||run?.settings.kind==='mixed') && run.settings.plan.external
@@ -282,10 +297,12 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
           validation.clear()
           setVerified(undefined)
           show(true)
+          if (run.files) void fromLibrary('choose' in validation ? validation.choose : undefined)
         }}
       >
         <RotateCcw size={15} /> Reproduce analysis
       </button>
+      {run.files && <small>Library input · {run.files.map(f => 'v' + f.number).join(' / ')}</small>}
       {visible && (
         <Modal
           title="Reproduce analysis"

@@ -1,0 +1,66 @@
+.research-files {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  max-height: min(42dvh, 24rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.research-files header,
+.research-files div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.research-files strong {
+  margin-right: auto;
+}
+.research-files article {
+  border-top: 1px solid var(--line);
+  padding-top: 0.6rem;
+}
+.research-files summary,
+.research-files small {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.research-files summary {
+  cursor: pointer;
+  margin: 0.4rem 0;
+}
+.research-files input,
+.research-files select {
+  max-width: 100%;
+  min-width: 0;
+}
+.research-files [role='alert'] {
+  color: var(--ink);
+  margin: 0;
+}
+.library-picker {
+  position: relative;
+  cursor: pointer;
+}
+.library-picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+}
+.library-picker:focus-within {
+  outline: 2px solid var(--accent);
+}
+.chat-commands strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .composer .files-button {
+    padding-inline: 0.35rem;
+  }
+  .composer .files-button svg {
+    display: none;
+  }
+}

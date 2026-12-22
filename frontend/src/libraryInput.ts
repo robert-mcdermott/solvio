@@ -1,0 +1,78 @@
+import { request } from './api'
+import type { FilePin } from './chatReplay'
+import { chatCalculationGoal, needsValidationFile } from './chatCalculation'
+
+export type Version = Omit<FilePin, 'format'> & { size: number; sha256: string; created: string }
+export type Entry = {
+  id: string
+  project: string | null
+  name: string
+  mention: string
+  versions: Version[]
+}
+export type Inventory = {
+  files: Entry[]
+  quota: number
+  maxSize: number
+  write: boolean
+  delete: boolean
+}
+
+export const hasMention = (text: string) => /(?:^|[\s(])@[^\s@]*\//.test(text)
+export const tableFile = (file: Entry) =>
+  /\.(csv|tsv)$/i.test(file.name) && file.versions[0].size <= 1024 ** 2
+
+export async function libraryFile(
+  pin: FilePin | Version,
+  name = 'input.' + ('format' in pin ? pin.format : 'csv'),
+) {
+  try {
+    const r = await request('files/versions/' + pin.id)
+    return new File([await r.blob()], name)
+  } catch (e) {
+    if (e instanceof Error && 'status' in e && (e.status === 404 || e.status === 403))
+      throw Error('This file version was removed or access ended. No newer file was substituted.')
+    throw e
+  }
+}
+
+export function resolveFiles(text: string, inventory: Inventory, project?: string, fresh = false) {
+  const inputs: Entry[] = []
+  const goal = text
+    .replace(/(?:^|(?<=[\s(]))@[^\s@/]*\/[^\s,;?!)]*/g, (token) => {
+      const key = token.replace(/[.:]+$/, '')
+      const file = inventory.files.find((f) => f.mention === key)
+      if (!file)
+        throw Error(
+          'File not found here. Type @ to choose an available file, or check the workspace and spelling.',
+        )
+      if (file.project && file.project !== project && !fresh)
+        throw Error('Open a chat in the file’s project to analyze it.')
+      inputs.push(file)
+      return 'this table'
+    })
+    .replace(/\(\s*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (
+    inputs.length === 1 &&
+    !hasMention(goal) &&
+    (!tableFile(inputs[0]) ||
+      /\b(?:inspect|inventory|dimensions|how many (?:rows|columns))\b/i.test(goal) ||
+      goal === 'this table')
+  )
+    return { goal, inputs, inspect: true }
+  if (!inputs.length || hasMention(goal) || !inputs.every(tableFile) || !chatCalculationGoal(goal))
+    throw Error(
+      'Ask for a supported calculation and name the columns, such as “Plot CRP by arm”. No file was sent to a model.',
+    )
+  if (inputs.length !== (needsValidationFile(goal) ? 2 : 1))
+    throw Error(
+      needsValidationFile(goal)
+        ? 'Mention the training table first and the independent validation table second.'
+        : 'Use one file per calculation. A second table is supported for external trajectory validation.',
+    )
+  if (new Set(inputs.map((f) => f.project).filter(Boolean)).size > 1)
+    throw Error('Choose files from one project for this analysis.')
+  return { goal, inputs }
+}

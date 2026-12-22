@@ -12,14 +12,16 @@ Updated December 21, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
 
-## Persistent research files (planned)
+## Persistent research files
 
-A researcher should be able to ask “Plot CRP by arm in @project2/data.csv” in any authorized chat, return later and reproduce the plot against the same file version. The current project artifact store saves particular analyses. A general file library and file mentions are planned. Attaching a table to a chat will remain separate from publishing it to a project.
+[Use the data library in chat](data-library.md). A saved file keeps its native bytes. Chat capabilities depend on format and size.
 
-- [ ] **Personal and shared files.** Upload, list, download, rename, replace and remove native files in a private library or an authorized lab project. Record owner, path, size, format, checksum and immutable version. Enforce quotas, retention, access logs and deletion rules.
-- [ ] **Storage adapters.** Start with an administrator-configured private directory for development. Add S3-compatible object storage for deployments. Keep original bytes and extensions, with metadata in the database. Use opaque storage keys. Never resolve a chat mention as an arbitrary filesystem path or bucket URL.
-- [ ] **Chat and analysis.** Offer permission-filtered `@` completion, distinguish similarly named projects and show the resolved file and version in the message. Check permissions again on download, calculation, worker access and replay. Send only the necessary inputs to the selected runtime. Sharing a chat must not grant file access or send file contents to a model.
-- [ ] **Reproducibility checks.** Pin file versions and checksums in the run record. Test replacement, deletion, revoked membership and cross-project isolation on both backends. Reopen an old chart after replacement, reproduce from the pinned version and explain when access or retention prevents replay. Never silently use a newer file.
+- [x] **Personal and shared project libraries.** Upload, list, rename, version, download and delete files. Apply membership and project restrictions, capacity limits and lab activity logging.
+- [x] **Storage adapters.** Use private filesystem storage or S3-compatible storage with opaque keys and database metadata. Retry deferred object deletions.
+- [x] **Chat references.** Complete authorized filenames with `@`, calculate supported CSV and TSV results in chat, inspect JSON, FASTA and VCF, and check HDF5 and R file headers. A fresh chat can start in the referenced project.
+- [x] **Versioned replay.** Check the pinned version and digest for saved table calculations, including after replacement. Test browser replay, denied access, cross-project isolation, checksums and cleanup.
+- [ ] **Larger research files.** Support resumable uploads, range reads, compressed and indexed formats, and bounded reads of matrices and nested records. Validate large-file behavior on a live S3-compatible deployment.
+- [ ] **Execution and governance.** Extend references to approved worker and cluster tasks, recheck permissions at dispatch and execution, and define library-specific retention and hold policies.
 
 ## Chat reliability and execution
 

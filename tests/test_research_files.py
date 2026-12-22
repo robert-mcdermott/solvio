@@ -1,0 +1,266 @@
+import hashlib
+import uuid
+from io import BytesIO
+from types import SimpleNamespace
+
+import pytest
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+
+from solvio import library_storage as storage
+from solvio.models import (
+    Lab,
+    LibraryFile,
+    LibraryRemoval,
+    LibraryVersion,
+    Membership,
+    Project,
+    ProjectRestriction,
+)
+from solvio.research_files import check_pins
+
+pytestmark = pytest.mark.django_db(transaction=True)
+DATA = b"\xef\xbb\xbfarm,CRP\r\nA,1\r\nB,5\r\n"
+
+
+class Bucket:
+    def __init__(self):
+        self.objects = {}
+
+    def put_object(self, *, Bucket, Key, Body):
+        assert Bucket == "test-research" and Key.startswith("solvio/files/")
+        assert "measurements" not in Key
+        self.objects[Key] = Body
+
+    def get_object(self, *, Bucket, Key):
+        return {"Body": BytesIO(self.objects[Key])}
+
+    def delete_object(self, *, Bucket, Key):
+        self.objects.pop(Key, None)
+
+
+@pytest.fixture(params=["local", "s3"])
+def store(request, tmp_path, settings, monkeypatch):
+    settings.LIBRARY_ROOT = tmp_path
+    settings.LIBRARY_BUCKET = ""
+    settings.LIBRARY_QUOTA = 1024**2
+    if request.param == "s3":
+        bucket = Bucket()
+        settings.LIBRARY_BUCKET = "test-research"
+        monkeypatch.setattr(storage, "client", lambda: bucket)
+        return bucket.objects
+    return tmp_path
+
+
+@pytest.fixture
+def owner(client):
+    user = User.objects.create_user("owner")
+    client.force_login(user)
+    return user
+
+
+def upload(client, name="measurements.csv", data=DATA, project=None, previous=None, **headers):
+    form = {"file": SimpleUploadedFile(name, data)}
+    if project:
+        form["project"] = str(project.pk)
+    if previous:
+        form["previous"] = previous
+    return client.post("/api/files", form, **headers)
+
+
+def path(v):
+    return "/api/files/versions/" + v["id"]
+
+
+def test_private_versions_and_integrity(store, owner, client, settings):
+    item = upload(client).json()["files"][0]
+    assert item["mention"] == "@me/measurements.csv"
+    v1 = item["versions"][0]
+    assert v1["sha256"] == hashlib.sha256(DATA).hexdigest()
+    assert upload(client).status_code == 409
+    v2, prior = upload(client, data=b"new", previous=v1["id"]).json()["files"][0]["versions"]
+    assert prior == v1 and v2["number"] == 2
+    assert upload(client, previous=v1["id"]).status_code == 409
+    url = "/api/files/" + item["id"]
+    assert (
+        client.delete(url, {"previous": v1["id"]}, content_type="application/json").status_code
+        == 409
+    )
+    changed = client.patch(
+        url, {"previous": v2["id"], "name": "blood sample.csv"}, content_type="application/json"
+    )
+    assert changed.json()["files"][0]["mention"] == "@me/blood%20sample.csv"
+    first = client.get(path(v1))
+    assert first.content == DATA and "no-store" in first["Cache-Control"]
+    assert "attachment" in first["Content-Disposition"]
+    assert client.get(path(v2)).content == b"new"
+    settings.LIBRARY_QUOTA = len(DATA) + 3
+    assert upload(client, name="another.tsv").status_code == 413
+    client.force_login(User.objects.create_user("other"))
+    assert not client.get("/api/files").json()["files"]
+    assert client.get(path(v1)).status_code == 404
+    assert (
+        client.delete(url, {"previous": v2["id"]}, content_type="application/json").status_code
+        == 404
+    )
+    client.force_login(owner)
+    key = storage.key(LibraryVersion.objects.get(pk=v1["id"]))
+    if isinstance(store, dict):
+        store[key] = b"x" * len(DATA)
+    else:
+        (store / key).write_bytes(b"x" * len(DATA))
+    assert client.get(path(v1)).status_code == 503
+    assert (
+        client.delete(url, {"previous": v2["id"]}, content_type="application/json").status_code
+        == 200
+    )
+    assert client.get(path(v2)).status_code == 404
+    assert not LibraryRemoval.objects.exists()
+    assert not (store if isinstance(store, dict) else list(store.rglob("*.csv")))
+
+
+def test_scope_and_revocation(store, owner, client):
+    lab = Lab.objects.create(owner=owner, name="Shared")
+    project = Project.objects.create(owner=owner, lab=lab, title="Project2")
+    other = Project.objects.create(owner=owner, lab=lab, title="Other")
+    headers = {"HTTP_X_SOLVIO_LAB": str(lab.pk)}
+    assert upload(client, project=project).status_code == 404
+    assert upload(client, **headers).status_code == 400
+    personal = upload(client).json()["files"][0]["versions"][0]
+    assert client.get(path(personal), **headers).status_code == 404
+    member = User.objects.create_user("member")
+    membership = Membership.objects.create(user=member, lab=lab, role="editor")
+    client.force_login(member)
+    item = upload(client, project=project, **headers).json()["files"][0]
+    assert item["mention"] == "@project2/measurements.csv"
+    v = item["versions"][0]
+    assert client.get(path(v)).status_code == 404
+    assert client.get(path(v), **headers).content == DATA
+    assert (
+        client.delete(
+            "/api/files/" + item["id"],
+            {"previous": v["id"]},
+            content_type="application/json",
+            **headers,
+        ).status_code
+        == 403
+    )
+    membership.role = "reader"
+    membership.save()
+    assert upload(client, project=project, **headers).status_code == 403
+    resp = client.get("/api/files", **headers)
+    assert not resp.json()["write"]
+    pin = SimpleNamespace(id=v["id"], number=1, format="csv")
+    run = SimpleNamespace(input=v["sha256"], files=[pin], settings=SimpleNamespace(kind="table"))
+    assert check_pins(resp.wsgi_request, lab, project, run)
+    assert not check_pins(resp.wsgi_request, lab, other, run)
+    run.input = "0" * 64
+    assert not check_pins(resp.wsgi_request, lab, project, run)
+    ProjectRestriction.objects.create(project_id=project.pk, lab=lab)
+    assert not client.get("/api/files", **headers).json()["files"]
+    assert client.get(path(v), **headers).status_code == 404
+    membership.delete()
+    assert client.get(path(v), **headers).status_code == 404
+    assert lab.events.filter(action="library.download").exists()
+    project.delete()
+    assert str(LibraryVersion.objects.get().pk) == personal["id"]
+    assert len(store if isinstance(store, dict) else list(store.rglob("*.csv"))) == 1
+    client.force_login(owner)
+    assert client.get(path(personal)).content == DATA
+
+
+def test_failed_storage_and_cleanup(store, owner, client, monkeypatch):
+    put = storage.put
+
+    def broken(version, data):
+        put(version, data)
+        raise OSError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "put", broken)
+        assert upload(client).status_code == 503
+    assert not LibraryFile.objects.exists()
+    assert not (store if isinstance(store, dict) else list(store.rglob("*.csv")))
+    item = upload(client).json()["files"][0]
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "remove", lambda ticket: False)
+        LibraryFile.objects.get(pk=item["id"]).delete()
+    assert LibraryRemoval.objects.count() == 1
+    call_command("clean_library")
+    assert not LibraryRemoval.objects.exists()
+
+
+def test_names_and_non_tables(store, owner, client):
+    assert upload(client, name="bad@file.csv").status_code == 400
+    assert upload(client, name=".env").status_code == 400
+    p1, p2 = [Project.objects.create(owner=owner, title="Group") for _ in range(2)]
+    for p in (p1, p2):
+        result = upload(client, name="image.png", data=b"\x89PNG", project=p)
+    files = result.json()["files"]
+    assert len({f["mention"] for f in files}) == 2
+    assert client.get(path(files[0]["versions"][0])).content == b"\x89PNG"
+    client.logout()
+    assert client.get("/api/files").status_code == 404
+    client.force_login(User.objects.create_user("guest-" + uuid.uuid4().hex))
+    assert client.get("/api/files").status_code == 404
+
+
+def test_revoke_during_upload(store, owner, client, monkeypatch):
+    lab = Lab.objects.create(owner=owner, name="Team")
+    project = Project.objects.create(owner=owner, lab=lab, title="Site")
+    member = User.objects.create_user("uploader")
+    membership = Membership.objects.create(lab=lab, user=member, role="editor")
+    client.force_login(member)
+    put = storage.put
+
+    def revoke(version, data):
+        put(version, data)
+        membership.delete()
+
+    monkeypatch.setattr(storage, "put", revoke)
+    assert upload(client, project=project, HTTP_X_SOLVIO_LAB=str(lab.pk)).status_code == 404
+    assert not LibraryVersion.objects.exists()
+    assert not (store if isinstance(store, dict) else list(store.rglob("*.csv")))
+
+
+def test_configured_endpoint(settings, monkeypatch):
+    """Exercise boto3's endpoint construction and request serialization without a network."""
+    from botocore.awsrequest import AWSResponse
+    from botocore.httpsession import URLLib3Session
+    from urllib3.response import HTTPResponse
+
+    for env in ("AWS_PROFILE", "AWS_SESSION_TOKEN", "AWS_SECURITY_TOKEN"):
+        monkeypatch.delenv(env, raising=False)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "example")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "example")
+    settings.LIBRARY_ENDPOINT = "https://storage.example.test"
+    settings.LIBRARY_BUCKET = "lab-files"
+    settings.LIBRARY_REGION = "us-east-1"
+    version = LibraryVersion(
+        size=len(DATA), sha256=storage.digest(DATA), store=storage.store_id(), suffix=".csv"
+    )
+    calls = []
+
+    def intercept(self, request):
+        calls.append(request.method)
+        assert (
+            request.url.split("?")[0]
+            == f"https://storage.example.test/lab-files/solvio/files/{version.pk.hex}.csv"
+        )
+        assert request.headers["Authorization"].startswith(b"AWS4-HMAC-SHA256")
+        if request.method == "PUT":
+            assert DATA in request.body.read()
+        content = DATA if request.method == "GET" else b""
+        return AWSResponse(
+            request.url,
+            200,
+            {"content-length": str(len(content))},
+            HTTPResponse(body=BytesIO(content), preload_content=False),
+        )
+
+    monkeypatch.setattr(URLLib3Session, "send", intercept)
+    storage.put(version, DATA)
+    assert storage.read(version) == DATA
+    storage.schedule_removal(version)
+    assert calls == ["PUT", "GET", "DELETE"]

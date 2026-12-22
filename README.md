@@ -8,6 +8,8 @@ Solvio is an open-source, self-hosted AI assistant for biomedical research. Sear
 
 **Try the figure.** How did fatigue change by week 8? Choose **Tools → Data → Example datasets → Try sample data → Review paired change**. Inspect the Python, select **Review browser run** and approve it. Follow a participant across both panels and check which three rows lack a complete pair. The [oncology tutorial](docs/research.md) runs in your browser with synthetic data and needs no model or account.
 
+**Reuse research files.** [Save personal files or share them in a project](docs/data-library.md). Type `@` to reference a file in chat. Plot a CSV or TSV, inspect JSON, FASTA or VCF, or check an HDF5 or R file header.
+
 **Explore a new table.** Attach a public CSV or TSV and ask “What stands out in my dataset?” or name two variables. [Inspect missing values, compare independent groups and check nonlinear relationships](docs/chat-analysis.md#explore-a-new-table). Save interactive diagnostics, export an SVG or download a report. An optional local runner supports independent checks of generated Python results.
 
 **Investigate a result.** Ask “Investigate whether CRP differs by arm in my CSV. Check sensitivity and prepare a report.” Solvio [profiles the table, fits the comparison and tests how unusual observations affect it](docs/chat-analysis.md#investigate-a-table-in-chat). Inspect both fits, download an illustrated report and R script, or change the predictor in the same chat.

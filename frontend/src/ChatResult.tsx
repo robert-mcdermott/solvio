@@ -147,6 +147,18 @@ export function ResultCard({
     (result.run?.settings.kind === 'table' && !!result.run.settings.method)
   )
   const [picked, select] = useState<number | undefined>(initial)
+  if (result.inspection) return (
+    <section className="result-card" aria-label="File inspection">
+      <small>File inspection · {result.inspection.name} · v{result.inspection.number}</small>
+      <h3>{chart.title}</h3>
+      <p>{text.split('\n')[0]}</p>
+      <table><tbody>{chart.rows.map(row => <tr key={row.label}>
+        <th scope="row">{row.label}</th><td>{row.value.toLocaleString()}</td>
+      </tr>)}</tbody></table>
+      <details><summary>File fingerprint</summary>SHA-256 <code>{result.inspection.sha256}</code></details>
+      {ask && <button type="button" className="subtle" onClick={() => ask()}>Ask about this summary</button>}
+    </section>
+  )
   const index = picked ?? (figure ? initialIndex(figure) : 0)
   const point = selectedValue(chart, figure, index)
   const coefficients =

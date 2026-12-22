@@ -1,0 +1,393 @@
+import { useEffect, useRef, useState } from 'react'
+import { FolderOpen, X, Download } from 'lucide-react'
+import { api, download, type Project } from './api'
+import {
+  hasMention,
+  libraryFile,
+  resolveFiles,
+  tableFile,
+  type Entry,
+  type Inventory,
+  type Version,
+} from './libraryInput'
+import './research-files.css'
+
+export type LibraryContext = {
+  project?: Project
+  projects: Project[]
+  fresh: boolean
+  lab?: string
+  run: (goal: string, inputs: Entry[], inspect?: boolean) => Promise<void>
+}
+
+function capability(file: Entry) {
+  if (tableFile(file)) return 'Table analysis'
+  if (/\.(fa|faa|fna|fasta)$/i.test(file.name) && file.versions[0].size <= 5 * 1024 ** 2)
+    return 'Sequence counts and lengths'
+  if (/\.json$/i.test(file.name)) return 'JSON structure'
+  if (/\.vcf$/i.test(file.name)) return 'Record, sample and filter counts'
+  if (/\.(h5ad|h5|hdf5|hdf|rda|rdata|rds)$/i.test(file.name)) return 'Header check only'
+  return 'File metadata only'
+}
+
+const size = (n: number) =>
+  n < 1024
+    ? n + ' B'
+    : n < 1024 ** 2
+      ? Math.ceil(n / 1024) + ' KiB'
+      : +(n / 1024 ** 2).toFixed(2) + ' MiB'
+
+export function useResearchFiles(
+  scope: LibraryContext | undefined,
+  text: string,
+  edit: (t: string) => void,
+  focus: () => void,
+  disabled: boolean,
+) {
+  const [open, show] = useState(false)
+  const [data, set] = useState<Inventory>()
+  const [error, fail] = useState('')
+  const [working, wait] = useState(false)
+  const [destination, select] = useState('')
+  const [search, filter] = useState('')
+  const [renaming, rename] = useState('')
+  const [newName, change] = useState('')
+  const [deleting, remove] = useState('')
+  const serial = useRef(0)
+  const project = scope?.project
+  const folders = project ? [project] : scope?.fresh ? scope.projects : []
+  const folder = destination || (scope?.lab ? project?.id : null)
+  const token = text.match(/(?:^|[\s(])(@[^\s@]*)$/)?.[1]
+  const mentioned = hasMention(text)
+  const enabled = !!scope
+  const active = open || !!token || mentioned
+  const here = (file: Entry) => !file.project || scope?.fresh || file.project === project?.id
+  const files = data?.files.filter(here) ?? []
+  const current = files.filter((f) => f.project === folder)
+  const matches =
+    token && !disabled && !open && !files.some((f) => f.mention === token)
+      ? files
+          .filter(
+            (f) => f.mention.toLowerCase().startsWith(token.toLowerCase()) && token !== f.mention,
+          )
+          .slice(0, 6)
+      : []
+  const choices = matches.map((f) => [
+    f.mention,
+    capability(f) + ' · v' + f.versions[0].number + ' · ' + size(f.versions[0].size),
+  ])
+  function choose(path: string) {
+    edit(
+      (token ? text.slice(0, text.lastIndexOf('@')) : text.trimEnd() + ' ').trimStart() +
+        path +
+        ' ',
+    )
+    show(false)
+    focus()
+  }
+  async function load(run: () => Promise<Inventory>) {
+    const id = ++serial.current
+    wait(true)
+    fail('')
+    try {
+      const next = await run()
+      if (id === serial.current) {
+        set(next)
+        rename('')
+        remove('')
+      }
+    } catch (e) {
+      if (id === serial.current) fail((e as Error).message)
+    } finally {
+      if (id === serial.current) wait(false)
+    }
+  }
+  function refresh() {
+    return load(() => api<Inventory>('files'))
+  }
+  useEffect(() => {
+    select('')
+    set(undefined)
+    show(false)
+    fail('')
+    filter('')
+    wait(false)
+    return () => {
+      serial.current++
+    }
+  }, [project?.id, scope?.lab, enabled])
+  useEffect(() => {
+    if (enabled && active) void refresh()
+  }, [enabled, active, project?.id, scope?.lab])
+  async function submit() {
+    if (!scope) throw Error('Sign in and open the workspace containing this file.')
+    if (disabled) throw Error('Clear the attached context before asking about a library file.')
+    const id = serial.current
+    const next = await api<Inventory>('files')
+    if (id !== serial.current) return
+    const { goal, inputs, inspect } = resolveFiles(text, next, project?.id, scope.fresh)
+    for (const f of inputs) {
+      const previous = data?.files.find((old) => old.mention === f.mention)
+      if (previous && previous.versions[0].id !== f.versions[0].id) {
+        set(next)
+        throw Error('A file changed. Check its latest version in Files before sending again.')
+      }
+    }
+    show(false)
+    await scope.run(goal, inputs, inspect)
+  }
+  function upload(file: File, previous?: Entry) {
+    const form = new FormData()
+    form.append('file', file)
+    if (previous && previous.name !== file.name) {
+      fail('Choose a file named ' + previous.name + ' to add a version.')
+      return
+    }
+    if (folder) form.append('project', folder)
+    if (previous) form.append('previous', previous.versions[0].id)
+    return load(() => api<Inventory>('files', 'POST', form))
+  }
+  function manage(f: Entry, method: 'PATCH' | 'DELETE') {
+    return load(() =>
+      api<Inventory>('files/' + f.id, method, { previous: f.versions[0].id, name: newName }),
+    )
+  }
+  async function save(f: Entry, v: Version) {
+    fail('')
+    try {
+      download(f.name, await libraryFile(v, f.name))
+    } catch (e) {
+      fail((e as Error).message)
+    }
+  }
+  function picker(f?: Entry) {
+    return (
+      <label className="subtle library-picker">
+        {f ? 'New version' : 'Upload file'}
+        <input
+          aria-label={f ? 'New version of ' + f.name : 'Upload library file'}
+          type="file"
+          disabled={working}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) void upload(file, f)
+          }}
+        />
+      </label>
+    )
+  }
+  const button = scope && (
+    <button
+      className="subtle files-button"
+      type="button"
+      aria-expanded={open}
+      aria-label="Data library"
+      title="Manage files and insert @ references"
+      onClick={() => {
+        show(!open)
+        if (!open && active) void refresh()
+      }}
+    >
+      <FolderOpen size={17} /> Files
+    </button>
+  )
+  const refs = files.filter((f) =>
+    text.split(/[\s,;?!():]/).some((token) => token.replace(/\.$/, '') === f.mention),
+  )
+  const panel =
+    scope && open ? (
+      <section className="research-files" aria-label="Data library">
+        <header>
+          <strong>Data library</strong>
+          <button type="button" className="link" disabled={working} onClick={refresh}>
+            Refresh
+          </button>
+          <button
+            type="button"
+            className="link"
+            aria-label="Close library"
+            onClick={() => show(false)}
+          >
+            <X size={18} />
+          </button>
+        </header>
+        {scope.lab && <strong>Shared with authorized project members · {scope.lab}</strong>}
+        {folders.length ? (
+          <select
+            aria-label="Save files to"
+            value={folder ?? ''}
+            disabled={working}
+            onChange={(e) => {
+              select(e.target.value)
+              filter('')
+              fail('')
+            }}
+          >
+            {scope.lab ? (
+              <option disabled value="">
+                Choose a shared project
+              </option>
+            ) : (
+              <option value="">Personal files</option>
+            )}
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {scope.lab ? 'Shared project' : 'Private project'} · {f.title}
+                {folders.filter((other) => other.title === f.title).length > 1
+                  ? ' · ' + f.id.slice(0, 8)
+                  : ''}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <strong>
+            {scope.lab ? 'Open a lab project to access its files.' : 'Personal files'}
+          </strong>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {working && <small role="status">Updating library…</small>}
+        {data && folder !== undefined && (
+          <>
+            <small>
+              {size(current.reduce((n, f) => n + f.versions.reduce((n, v) => n + v.size, 0), 0))} of{' '}
+              {size(data.quota)} ·{' '}
+              {data.write
+                ? 'Upload public, non-sensitive files up to ' + size(data.maxSize) + '.'
+                : 'Read-only access.'}{' '}
+              Type @ to inspect files or analyze CSV and TSV up to 1 MiB.
+            </small>
+            <div>
+              {data.write && picker()}
+              <input
+                aria-label="Find a file"
+                type="search"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.preventDefault()
+                }}
+                placeholder="Find a file"
+                value={search}
+                onChange={(e) => filter(e.target.value)}
+              />
+            </div>
+            {current.length === 0 && <small>No saved files here.</small>}
+            {current
+              .filter((f) => f.name.toLowerCase().includes(search.toLowerCase()))
+              .map((f) => (
+                <article key={f.id}>
+                  <div>
+                    <strong>{f.name}</strong>
+                    <small>
+                      {capability(f)} · v{f.versions[0].number} · {size(f.versions[0].size)}
+                    </small>
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={disabled || working}
+                      onClick={() => choose(f.mention)}
+                    >
+                      {tableFile(f) ? 'Use in chat' : 'Reference in chat'}
+                    </button>
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={'Download ' + f.name}
+                      onClick={() => save(f, f.versions[0])}
+                    >
+                      <Download size={16} />
+                    </button>
+                  </div>
+                  <details>
+                    <summary>{f.mention} · Versions and details</summary>
+                    {f.versions.map((v) => (
+                      <div key={v.id}>
+                        <button type="button" className="link" onClick={() => save(f, v)}>
+                          Download v{v.number}
+                        </button>
+                        <small>
+                          {new Date(v.created).toLocaleDateString()} · {size(v.size)}
+                        </small>
+                        <small>SHA-256 {v.sha256}</small>
+                      </div>
+                    ))}
+                    {data.write && (
+                      <div>
+                        {picker(f)}
+                        <button
+                          className="link"
+                          type="button"
+                          onClick={() => {
+                            rename(f.id)
+                            change(f.name)
+                            remove('')
+                          }}
+                        >
+                          Rename
+                        </button>
+                        {data.delete && (
+                          <button
+                            type="button"
+                            className="link"
+                            onClick={() => {
+                              remove(f.id)
+                              rename('')
+                            }}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {renaming === f.id && (
+                      <div>
+                        <input
+                          value={newName}
+                          aria-label="New filename"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.preventDefault()
+                          }}
+                          onChange={(e) => change(e.target.value)}
+                        />
+                        <button
+                          className="link"
+                          type="button"
+                          disabled={working}
+                          onClick={() => manage(f, 'PATCH')}
+                        >
+                          Save name
+                        </button>
+                      </div>
+                    )}
+                    {deleting === f.id && (
+                      <div>
+                        Delete all versions? Saved charts stay in chat, but file replay will stop
+                        working.
+                        <button className="link" type="button" onClick={() => remove('')}>
+                          Cancel
+                        </button>
+                        <button
+                          className="subtle"
+                          type="button"
+                          disabled={working}
+                          onClick={() => manage(f, 'DELETE')}
+                        >
+                          Delete all versions
+                        </button>
+                      </div>
+                    )}
+                  </details>
+                </article>
+              ))}
+          </>
+        )}
+      </section>
+    ) : mentioned && !disabled ? (
+      <small role="status">
+        {refs.length === 1 ? capability(refs[0]) : 'Files in chat'} ·{' '}
+        {refs.map((f) => f.name + ' v' + f.versions[0].number).join(' · ') || 'Library file'}
+        {scope?.fresh && refs.some((f) => f.project) ? ' · Saves in the referenced project' : ''} ·
+        No model call
+      </small>
+    ) : null
+  return { button, panel, choices, choose, mentioned, submit }
+}

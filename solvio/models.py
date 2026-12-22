@@ -609,3 +609,54 @@ class RunnerEvent(models.Model):
     class Meta:
         verbose_name_plural = "Runner dashboard"
         ordering = ["-created", "-id"]
+
+
+class LibraryFile(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    name = models.CharField(max_length=120)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(owner__isnull=True, project__isnull=False)
+                | models.Q(owner__isnull=False, project__isnull=True),
+                name="one_library_scope",
+            ),
+            models.UniqueConstraint(fields=["owner", "name"], name="personal_filename"),
+            models.UniqueConstraint(fields=["project", "name"], name="project_filename"),
+        ]
+
+
+class LibraryVersion(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    file = models.ForeignKey(LibraryFile, related_name="versions", on_delete=models.CASCADE)
+    number = models.PositiveIntegerField()
+    uploader = models.PositiveBigIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    store = models.CharField(max_length=64)
+    suffix = models.CharField(max_length=20)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["file", "number"], name="library_version_number"),
+        ]
+
+
+class LibraryRemoval(models.Model):
+    """Durable deletion ticket. Contains no filename, bytes or user identity."""
+
+    id = models.UUIDField(primary_key=True)
+    store = models.CharField(max_length=64)
+    suffix = models.CharField(max_length=20)
+
+
+@receiver(pre_delete, sender=LibraryVersion)
+def remove_library_version(sender, instance, **kwargs):
+    from .library_storage import schedule_removal
+
+    schedule_removal(instance)

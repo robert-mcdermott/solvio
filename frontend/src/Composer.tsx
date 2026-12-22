@@ -1,3 +1,4 @@
+import { useResearchFiles, type LibraryContext } from './ResearchFiles'
 import { chatSkill, chatMenu, skills, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -124,6 +125,7 @@ function ComposerMenu({
 }
 
 export function Composer({
+  library,
   input,
   text,
   setText,
@@ -200,6 +202,7 @@ export function Composer({
   chooseSources: () => void
   toggleWeb: () => void
   input: RefObject<HTMLTextAreaElement | null>
+  library?: LibraryContext
   text: string
   setText: (t: string) => void
   mode: Mode
@@ -261,7 +264,9 @@ export function Composer({
   const [parsing, setParsing] = useState(false)
   const [item, highlight] = useState(0)
   const [dismissed, dismiss] = useState<string>()
-  const choices =
+  const files = useResearchFiles(library, text, setText, () => input.current?.focus(),
+    busy || parsing || projectSelection || !!(file && !file.chart))
+  const shortcutsList =
     busy || dismissed === text
       ? []
       : chatMenu(
@@ -276,9 +281,14 @@ export function Composer({
           allowInvestigation && !parsing,
           !!plan && !parsing,
         )
+  const choices = busy || dismissed === text ? [] : [...shortcutsList, ...files.choices]
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
     input.current?.focus()
+    if (cmd.includes('/') && cmd.startsWith('@')) {
+      highlight(0)
+      return files.choose(cmd)
+    }
     if (cmd === '/investigate') {
       setText('')
       setMode('investigation')
@@ -301,6 +311,12 @@ export function Composer({
   function submit() {
     if (busy || parsing || !text.trim()) return
     if (choices.length) return choose(choices[selected][0])
+    if (files.mentioned) {
+      setParsing(true)
+      report('')
+      void files.submit().catch((e) => report((e as Error).message)).finally(() => setParsing(false))
+      return
+    }
     if (suggestion?.table) return (suggestion.submit ?? suggestion.open)()
     if (/^\/plan\b/i.test(text.trim())) {
       if (plan) return plan()
@@ -398,6 +414,7 @@ export function Composer({
         submit()
       }}
     >
+      {files.panel}
       {historyLabel && !busy && !skill && !choices.length && !projectSelection && (
         <button
           type="button"
@@ -424,7 +441,7 @@ export function Composer({
           ))}
         </div>
       )}
-      {suggestion && !choices.length && !parsing && (
+      {!files.mentioned && suggestion && !choices.length && !parsing && (
         <div className="chat-skill tool-preview" role="group" aria-label="Suggested research tools">
           <strong>
             <Route size={16} /> {suggestion.label}
@@ -549,7 +566,7 @@ export function Composer({
           </button>
         </div>
       )}
-      {parsing && <small role="status">Reading file locally…</small>}
+      {parsing && <small role="status">{files.mentioned ? 'Checking library access and file version…' : 'Reading file locally…'}</small>}
       {file && (
         <div className="file">
           <FileText />
@@ -623,6 +640,7 @@ export function Composer({
         rows={2}
         maxLength={6000}
         aria-label="Ask Solvio"
+        readOnly={parsing && files.mentioned}
         placeholder="Ask a research question or drop a file to analyze…"
         onChange={(e) => {
           highlight(0)
@@ -675,6 +693,7 @@ export function Composer({
         >
           <Plus size={20} />
         </button>
+        {files.button}
         <ComposerMenu label="Tools" icon={<Wrench size={16} />}>
           <button
             type="button"
@@ -830,6 +849,7 @@ export function Composer({
             className="send"
             type="submit"
             title={
+              files.mentioned ? 'Calculate with library files' :
               inventoryPreview
                 ? (inventoryReview ? 'Preview ' : 'Search ') + inventoryPreview.source
                 : (localAction ??
@@ -844,7 +864,7 @@ export function Composer({
                           : 'Send message'))
             }
             disabled={
-              !text.trim() || parsing || !!(revision?.request && 'error' in revision.request)
+              !text.trim() || parsing || (!files.mentioned && !!(revision?.request && 'error' in revision.request))
             }
           >
             <ArrowUp size={22} strokeWidth={2.3} />

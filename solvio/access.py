@@ -191,7 +191,16 @@ class ChartSummary(BaseModel):
     synthetic: bool = Field(strict=True)
 
 
+class FileInspection(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    id: str = Field(pattern=r"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$")
+    name: str = Field(min_length=1, max_length=120)
+    number: int = Field(ge=1, le=50)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class Attachment(BaseModel):
+    inspection: FileInspection | None = None
     model_config = {"extra": "forbid"}
     run: AnalysisRecord | None = None
     figure: Figure | None = None
@@ -201,6 +210,8 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.inspection and (not self.chart or self.figure or self.run):
+            raise ValueError("An inspection requires a separate file summary.")
         f = self.figure
         mixed_plan = (
             self.run.settings.plan if self.run and self.run.settings.kind == "mixed" else None

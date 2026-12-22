@@ -7,12 +7,14 @@ import json
 import os
 from datetime import timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
 from asgiref.sync import async_to_sync
 from django.conf import settings as config
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, connection, transaction
@@ -334,6 +336,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/adaptive.sql").read_text())
         cursor.execute(Path("deploy/postgres/followup.sql").read_text())
         cursor.execute(Path("deploy/postgres/datasets.sql").read_text())
+        cursor.execute(Path("deploy/postgres/library.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
@@ -1045,6 +1048,22 @@ def main():
     config.OUTPUT_USD_PER_MILLION = "2"
     settings(action="budget", dailyUsd="1.00", reserveUsd="0.25")
     project = request(editor, "projects", title="Shared")["id"]
+    with TemporaryDirectory() as root, override_settings(LIBRARY_BUCKET="", LIBRARY_ROOT=root):
+        uploaded = editor.post(
+            "/api/files",
+            {"file": SimpleUploadedFile("data.csv", b"x,y\n1,2"), "project": project},
+        )
+        assert uploaded.status_code == 200, uploaded.content[:160]
+        entry = uploaded.json()["files"][0]
+        version = entry["versions"][0]["id"]
+        url = "/api/files/versions/" + version
+        assert reader.get(url).content == b"x,y\n1,2"
+        assert outsider.get(url).status_code == 404
+        request(editor, "files/" + entry["id"], "patch", previous=version, name="study.csv")
+        request(owner, "files/" + entry["id"], "delete", previous=version)
+        assert reader.get(url).status_code == 404
+        assert not list(Path(root).rglob("*.csv"))
+        print("Shared file version passed role checks and object cleanup")
     path = f"projects/{project}"
     request(editor, path, "patch", revision=1, notes="Synthetic note")
     request(
