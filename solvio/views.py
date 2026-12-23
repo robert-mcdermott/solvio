@@ -1157,7 +1157,9 @@ def chat(request):
                 if not lab:
                     available = available.select_for_update()
                 project = get_object_or_404(available, pk=data.project)
-            if data.attachment and (review_files := data.attachment.dictionaryReview):
+            if data.attachment and (
+                review_files := data.attachment.dictionaryReview or data.attachment.mappingRun
+            ):
                 if any(
                     not check_inspection(request, lab, project, pin, exact_scope=True)
                     for pin in review_files.sources
@@ -1207,6 +1209,21 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if data.attachment and (mapped := data.attachment.mappingRun):
+                parent = (
+                    thread.turns.filter(
+                        pk=mapped.reviewId,
+                        project_origin=data.project,
+                        status="complete",
+                        plan__savedAnalysis=True,
+                    ).first()
+                    if thread
+                    else None
+                )
+                if not parent or not mapped.matches_review(
+                    (parent.attachment or {}).get("dictionaryReview")
+                ):
+                    return error("Reopen a matching dictionary review in this conversation.", 409)
             if data.retry_search:
                 retry_plan = replay_search(data, thread)
                 if retry_plan is None:

@@ -36,7 +36,7 @@ export const checkMappings = (goal: string) =>
 type Pin = NonNullable<Attachment['inspection']>
 const decisions = ['Keep separate', 'Review', 'Convert', 'Recode', 'Aligned', 'Unmatched'] as const
 type Decision = (typeof decisions)[number]
-type Mapping = {
+export type Mapping = {
   a: string
   b: string
   unitA: string
@@ -370,6 +370,25 @@ function match(a: Field, b: Field) {
     (known(a.definition) && a.definition === b.definition)
   )
 }
+// Rebuild the operation from the pinned codebooks. No executable values
+// are extracted from the review prose or from model output.
+export function mappingOperation(pair: Mapping, books: Dataset[]) {
+  const [a, b] = books.map((table, i) =>
+    dictionary(table, schema(table)!.indices).find((f) => f.field === (i ? pair.b : pair.a))!,
+  )
+  if (!a || !b || !['Aligned', 'Convert', 'Recode'].includes(pair.decision))
+    throw Error('Resolve the field mapping before analysis.')
+  const factor = pair.decision === 'Convert' ? scale(b.unit)![1] / scale(a.unit)![1] : 1
+  const target = codes(a),
+    source = codes(b)
+  const recode = new Map<string, string>()
+  if (target && source) {
+    const index = new Map([...target].map(([code, label]) => [label, code]))
+    for (const [code, label] of source) recode.set(code, index.get(label)!)
+  }
+  return { factor, recode, target, missing: [missing(a), missing(b)] }
+}
+
 function mappings(a: Field[], b: Field[], data: Dataset[], extra: boolean) {
   const candidates = a.map((f) => b.filter((g) => match(f, g)))
   const counts = new Map<Field, number>()

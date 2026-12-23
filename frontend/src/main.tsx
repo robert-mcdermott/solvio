@@ -3,7 +3,8 @@ import { generatedGoal } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
-import { loadDictionaries } from './DictionaryCard'
+import { loadDictionaries, readSources } from './DictionaryCard'
+import { applyIntent, applyMappings, requestModel } from './mappingRun'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { TableComposer, type TableDraft } from './TableComposer'
 import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
@@ -48,7 +49,7 @@ import {
   missingExpressionSettings,
 } from './chatRevisions'
 import { validationFollowup,correctionFollowup } from './factorValidation'
-import { changes, matchInput, makeRecord, recalculate, reproduce, type ReopenedRun } from './chatReplay'
+import { changes, matchInput, makeRecord, jsonFingerprint, recalculate, reproduce, type ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { recoveredDraft } from './RecoveredResult'
 import type { RecoveredRef, PipelineRequest, PipelineReview } from './api'
@@ -1852,7 +1853,32 @@ function App() {
     })
   }
 
+  const mappingParent = resultId ? turns.find(t => t.id === resultId) : turns.at(-1)
+  const applyReview = skipDataset !== text && mappingParent?.attachment?.dictionaryReview && applyIntent(text)
   async function send(batch?: ReviewSelection) {
+    if (!batch && applyReview && mappingParent?.attachment?.dictionaryReview) {
+      const review = mappingParent.attachment.dictionaryReview
+      if (mappingParent.status !== 'complete' || (mappingParent.project_origin ?? undefined) !== project?.id ||
+          selection || memory || (file && !file.chart) || busy || pending)
+        return report('Use a completed review in the same chat with other context cleared.')
+      if (review.sources.length !== 4)
+        return report('First check these mappings against both cohort files in chat, with the reference cohort first.')
+      const serial = generation.current
+      setError('')
+      setCalculating(true)
+      try {
+        const inputs = await readSources(review.sources)
+        if (serial !== generation.current) return
+        const model = requestModel(text, review, turns, inputs[2].table)
+        const result = await applyMappings(inputs, mappingParent.id, await jsonFingerprint(review), model)
+        if (serial === generation.current) await persistResult(result.snapshot, text.trim(), '')
+      } catch (e) {
+        if (serial === generation.current) report(e)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     if (!batch && storedEdit) {
       const {id, source, action}=storedEdit
       if (action.kind==='error') return report(action.label)
@@ -2345,6 +2371,9 @@ function App() {
       // as a fresh test. Replaying the saved result is always available.
       const digest = inputs[inputs.length - 1].versions[0].sha256
       const reused = turns.some(turn => {
+        const mapped = turn.attachment?.mappingRun
+        if (mapped && (mapped.copies.includes(digest) || mapped.sources.slice(2).some(s => s.sha256 === digest)))
+          return true
         const run = turn.attachment?.run
         if (!run) return false
         const settings = run.settings
@@ -2643,6 +2672,7 @@ function App() {
             : undefined
         }
         localAction={
+          (applyReview ? 'Validate harmonized copies' : undefined) ??
           storedEdit?.action.label ??
           (wantsReport
             ? compareCohorts ? 'Compare saved cohorts' : 'Preview report from saved results'

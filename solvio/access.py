@@ -1,3 +1,4 @@
+import hashlib
 import json
 import uuid
 from functools import wraps
@@ -247,7 +248,93 @@ class DictionaryReview(BaseModel):
         return self
 
 
+MappedName = Annotated[str, Field(min_length=1, max_length=40)]
+MappingDigest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+MetricValue = Annotated[float, Field(ge=0, le=1e100, allow_inf_nan=False)]
+MappingNumber = Annotated[float, Field(ge=-1e100, le=1e100, allow_inf_nan=False)]
+
+
+class MappingScore(BaseModel):
+    wins: int = Field(ge=0, le=500)
+    model_config = {"extra": "forbid", "strict": True}
+    score: MetricValue
+    supported: bool
+    retained: list[MappedName] = Field(max_length=7)
+    gains: list[MappingNumber] = Field(min_length=2, max_length=7)
+
+
+class MappingRun(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    version: Literal[1]
+    reviewId: str = Field(pattern=r"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$")
+    reviewHash: MappingDigest
+    sources: list[FileInspection] = Field(min_length=4, max_length=4)
+    outcome: MappedName
+    factors: list[MappedName] = Field(min_length=2, max_length=7)
+    copies: list[MappingDigest] = Field(min_length=2, max_length=2)
+    metric: Literal["Brier score", "RMSE"]
+    complete: list[int] = Field(min_length=2, max_length=2)
+    totals: list[int] = Field(min_length=2, max_length=2)
+    after: MappingScore
+    baseline: MetricValue
+    before: MappingScore | None = None
+    paired: list[MappingNumber] | None = Field(default=None, min_length=3, max_length=3)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if (
+            len(set([self.outcome, *self.factors])) != 1 + len(self.factors)
+            or len(set(self.copies)) != 2
+            or len({s.id for s in self.sources}) != 4
+            or any(
+                not 30 <= n <= total <= 5000
+                for n, total in zip(self.complete, self.totals, strict=True)
+            )
+            or bool(self.before) != bool(self.paired)
+        ):
+            raise ValueError("Check the mapping inputs and comparison counts.")
+        for score in (self.before, self.after):
+            if not score:
+                continue
+            retained = set(score.retained)
+            if (
+                len(score.gains) != len(self.factors)
+                or len(retained) != len(score.retained)
+                or not retained <= set(self.factors)
+                or (self.metric == "Brier score" and max(score.score, self.baseline) > 1)
+                or score.supported != (score.score < self.baseline and score.wins >= 488)
+                or (retained and not score.supported)
+                or any(score.gains[self.factors.index(name)] <= 0 for name in retained)
+            ):
+                raise ValueError("Check validation scores and predictor decisions.")
+        if self.before and self.paired:
+            power = 2 if self.metric == "RMSE" else 1
+            delta = self.before.score**power - self.after.score**power
+            if self.paired[1] > self.paired[2] or not isclose(
+                delta,
+                self.paired[0],
+                abs_tol=1e-10 * max(1, self.before.score**power, self.after.score**power),
+            ):
+                raise ValueError("Check the paired change in squared error.")
+        return self
+
+    def matches_review(self, review):
+        if not review or review.get("sources") != [s.model_dump() for s in self.sources]:
+            return False
+        canonical = json.dumps(review, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        if hashlib.sha256(canonical.encode()).hexdigest() != self.reviewHash:
+            return False
+        for field in [self.outcome, *self.factors]:
+            matches = [row for row in review["rows"] if row["a"] == field]
+            if len(matches) != 1 or matches[0]["decision"] not in ("Aligned", "Convert", "Recode"):
+                return False
+            if field == self.outcome and self.before and matches[0]["decision"] != "Aligned":
+                return False
+        return True
+
+
 class Attachment(BaseModel):
+    mappingRun: MappingRun | None = None
     dictionaryReview: DictionaryReview | None = None
     objectivePlanner: Literal[True] | None = None
     inspection: FileInspection | None = None
@@ -294,6 +381,21 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if mapped := self.mappingRun:
+            if (
+                self.run
+                or self.figure
+                or self.inspection
+                or self.librarySource
+                or self.dictionaryReview
+                or not self.chart
+                or self.chart.synthetic
+                or self.chart.title != "Harmonized validation of " + mapped.outcome
+                or self.chart.axis != "Error increase when omitted · % of external baseline MSE"
+                or [(r.label, r.value) for r in self.chart.rows]
+                != list(zip(mapped.factors, mapped.after.gains, strict=True))
+            ):
+                raise ValueError("Harmonized validation and figure disagree.")
         if review := self.dictionaryReview:
             if (
                 self.run

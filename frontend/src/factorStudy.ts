@@ -209,7 +209,7 @@ function positiveResamples(reduced: number[], full: number[]) {
   return positive
 }
 
-export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset, test?: Dataset) {
+export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset, test?: Dataset, observeLoss?: (errors:number[])=>void) {
   if (
     p.transport !== test?.sha256 ||
     (test &&
@@ -337,6 +337,7 @@ export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset,
       joint.mse,
       positiveResamples,
       test,
+      observeLoss,
     )
     return { ...external, report: { ...external.report, factors, nTraining: n, cv: joint.mse } }
   }

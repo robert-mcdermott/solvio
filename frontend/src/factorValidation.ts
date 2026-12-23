@@ -55,7 +55,7 @@ const mean = (v: number[]) => sum(v) / v.length
 const fmt = (x: number) => String(+x.toPrecision(4))
 const normalized = (s: string) => s.trim().toLowerCase()
 const id = /^(?:(?:subject|participant|patient|person|study|record|case|sample)?id|pid)$/
-function identities(t: Dataset, seen: Set<string>) {
+export function identities(t: Dataset, seen: Set<string>) {
   const indices = t.columns.flatMap((s, i) =>
     id.test(normalized(s).replace(/[ _-]/g, '')) ? [i] : [],
   )
@@ -69,6 +69,7 @@ function identities(t: Dataset, seen: Set<string>) {
       )
     seen.add(key)
   }
+  return indices[0]
 }
 
 function independentTable(training: Dataset, test: Dataset, columns: number[], second?: Dataset) {
@@ -130,6 +131,7 @@ export function validateFactors(
   cv: number,
   positive: (a: number[], b: number[]) => number,
   third?: Dataset,
+  observeLoss?: (errors:number[])=>void,
 ) {
   // Freeze the full and every reduced model before reading validation values.
   const [y, ...x] = values
@@ -177,6 +179,7 @@ export function validateFactors(
   const baseline = mean(y)
   const base = loss(actual.map(() => baseline))
   const errors = loss(predictions)
+  observeLoss?.(errors)
   const mse = mean(errors),
     nullMse = mean(base)
   const wins = positive(base, errors)

@@ -28,3 +28,22 @@
   color: var(--muted);
   font-size: 0.9em;
 }
+.dictionary-card .mapping-score {
+  margin: 1rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.mapping-score > div {
+  margin-top: 0.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mapping-score i {
+  display: block;
+  height: 0.7rem;
+  background: var(--muted);
+}
+.mapping-score > div:last-child i {
+  background: var(--accent);
+}

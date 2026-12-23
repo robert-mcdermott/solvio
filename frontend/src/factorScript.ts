@@ -153,13 +153,37 @@ res <- data.frame(strategy=winner$name,qualified=length(stable)>0,verdict=verdic
   gain=mean(delta[,1]),lower=bounds[1,1],upper=bounds[2,1],
   reference=mean(delta[,2]),refLower=bounds[1,2],refUpper=bounds[2,2])
 `
-export function factorScript(plan: FactorPlan) {
+const pairedScript = `
+# Optional third argument is the diagnostic copy with unconverted predictors.
+if(length(commandArgs(trailingOnly=TRUE))==3) {
+  prior <- cohort(3,ids(raw))
+  stopifnot(identical(v$y,prior$y),identical(ids(loadFile(commandArgs(trailingOnly=TRUE)[2])),ids(loadFile(commandArgs(trailingOnly=TRUE)[3]))))
+  uncorrected <- if(binary) predict(full,prior,type="response") else predict(full,prior)
+  priorLoss <- (uncorrected-prior$y)^2
+  delta <- priorLoss-loss
+  seed <- 871
+  samples <- numeric(500)
+  for (b in seq_len(500)){
+    idx <- integer(N)
+    for(i in seq_len(N)){
+      seed <- (seed*16807)%%2147483647
+      idx[i] <- 1+seed%%N
+    }
+    samples[b] <- mean(delta[idx])
+  }
+  res$uncorrected <- if(binary) mean(priorLoss) else sqrt(mean(priorLoss))
+  res$change <- mean(delta)
+  res$low <- sort(samples)[13]
+  res$high <- sort(samples)[488]
+}
+`
+export function factorScript(plan: FactorPlan, mappedDiagnostic = false) {
   const ids = [...new Set([...plan.predictors, ...(plan.previous ?? [])])]
   const columns = [plan.outcome, ...ids]
   if (columns.some((i) => !Number.isInteger(i) || i < 0 || i >= 100))
     throw Error('Invalid column position')
   const positions = (a: number[]) => a.map((i) => ids.indexOf(i) + 1).join(',')
-  return `# Rscript --vanilla study.R original.csv${plan.external ? ' validation.csv' : ''}${plan.transport ? ' test.csv' : ''} (or .tsv)
+  return `# Rscript --vanilla study.R original.csv${plan.external ? ' validation.csv' : ''}${plan.transport ? ' test.csv' : mappedDiagnostic ? ' diagnostic.csv' : ''} (or .tsv)
 path <- commandArgs(trailingOnly=TRUE)[1]
 loadFile <- function(path) read.table(path,header=TRUE,sep=if(grepl("\\\\.tsv$",path,ignore.case=TRUE)) "\\t" else ",",
   colClasses="character",na.strings=NULL,check.names=FALSE,comment.char="",quote='"',fileEncoding="UTF-8-BOM")
@@ -260,6 +284,6 @@ if(length(previous)) {
   res$previous <- metric(prior)
   res$repeated <- tail(positive,1)
 }
-${plan.external ? validationScript + (plan.transport ? correctionScores : externalScores) : ''}write.csv(res,stdout(),row.names=FALSE)
+${plan.external ? validationScript + (plan.transport ? correctionScores : externalScores) : ''}${mappedDiagnostic ? pairedScript : ''}write.csv(res,stdout(),row.names=FALSE)
 `
 }

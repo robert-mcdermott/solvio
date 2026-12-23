@@ -13,15 +13,16 @@ import type { Snapshot } from './resultSummary'
 import './dictionary-card.css'
 
 export async function loadDictionaries(sources: DictionaryReview['sources']) {
-  return reviewDictionaries(
-    await Promise.all(
-      sources.map(async (pin) => ({
-        pin,
-        table: await readDataset(
-          await libraryFile({ ...pin, format: /\.tsv$/i.test(pin.name) ? 'tsv' : 'csv' }, pin.name),
-        ),
-      })),
-    ),
+  return reviewDictionaries(await readSources(sources))
+}
+export async function readSources(sources: DictionaryReview['sources']) {
+  return Promise.all(
+    sources.map(async (pin) => ({
+      pin,
+      table: await readDataset(
+        await libraryFile({ ...pin, format: /\.tsv$/i.test(pin.name) ? 'tsv' : 'csv' }, pin.name),
+      ),
+    })),
   )
 }
 
@@ -67,6 +68,12 @@ export function DictionaryCard({
         </div>
       ))}
       <p>{coverage}</p>
+      {sources.length === 4 && replay && (
+        <p>
+          To test the impact, ask “Apply the reviewed mappings and rerun validation for [outcome]”.
+          Name the outcome from A.
+        </p>
+      )}
       <div className="mapping-options" aria-label="Filter mappings">
         {[{ label: '', value: rows.length }, ...result.chart.rows]
           .filter((r) => r.value)

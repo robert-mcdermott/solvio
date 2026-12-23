@@ -50,6 +50,26 @@ event,event_90d,,binary,day 90,registry,,NA,,0=no|1=yes
 
 **Use the result.** Download the full CSV with input fingerprints. **Reproduce review** verifies the saved versions, proposals and summary. The chat stores field metadata, proposals and aggregate checks. The initial review runs in the browser without a model call. A model follow-up uses a bounded summary that prioritizes conflicts. In the loaded chat, outcome-first predictor validation and third-cohort correction check the latest review of each exact data pair. Scoring pauses if a required field lacks a single aligned mapping with matching names. Recheck revised analysis copies with their updated dictionaries. This safeguard does not extend to other models, new files or new conversations.
 
+### Apply mappings and rerun validation
+
+Review the proposed matches and observed values for both cohorts first. In the same chat, follow the four-file review with a request such as
+
+> Apply the reviewed mappings and rerun validation for disease. Did the conclusions change?
+
+> Apply the mappings and predict score using height and arm.
+
+Use the reference dictionary's column names. If the chat already has a two-cohort predictor validation on the same file contents in the same order, “Apply the mappings and rerun validation” reuses its outcome and predictors. Otherwise name the outcome. Solvio can select eligible predictors from the training table or use two to seven you name. Check the selected fields for timing and relevance. The usual [training](#compare-predictors-in-chat) and [independent validation](#test-predictors-in-an-independent-cohort) requirements apply to continuous and supported binary outcomes.
+
+Solvio reopens the four saved file versions, reproduces the review and rebuilds conversions from the dictionaries in the browser. Each required field needs a unique **Aligned**, **Convert** or **Recode** decision. Resolve conflicting definitions, visits or codes before proceeding. The original files remain unchanged. Each CSV copy keeps row order, participant IDs and just the selected model fields. Documented missing values become blanks. Incomplete rows stay in the copies and are excluded from fitting or scoring. Expand **Mappings, exclusions and decision rules** to check counts and file fingerprints.
+
+**Read the result.** Solvio fits on A and scores on B. When comparable, the uncorrected diagnostic uses the same training fits, validation participants and missing-value rules, while deliberately leaving B's predictor values in their original units and coding. It measures sensitivity to a mapping error. If the outcome needs conversion or recoding, or original category codes cannot be scored, Solvio reports only the harmonized result and leaves the size of the change undetermined.
+
+- Lower Brier score (binary) or RMSE (continuous) is better. The paired change is uncorrected minus harmonized **mean squared error**, in squared outcome units for continuous models. Positive values favor alignment. The 95% percentile interval uses 500 paired resamples of B with fixed predictions. It omits training and mapping uncertainty.
+- A conclusion changes if the model gains or loses support or any predictor changes support. The model must beat the training mean overall and in at least 488 of 500 resamples. Predictors must also pass training checks and meet the same external criterion against the model omitting them. Select a predictor to compare its contribution. A better observed score alone can reverse the ranking without changing the conclusion.
+- These are predictive checks. They cannot establish clinical importance, causality or measurement equivalence. Confirm changes on a fresh cohort if B informed your decisions.
+
+**Reproduce validation** regenerates the copies and checks the saved result. Keep all four source versions available. **Download datasets and R code** creates a ZIP containing participant-level data, including IDs. Handle it with the same safeguards as the originals. It includes `training.csv`, `validation.csv`, the optional uncorrected `diagnostic.csv`, all proposals in `review.csv`, a manifest with source and analysis fingerprints, a report and a base R script. Run `Rscript --vanilla study.R training.csv validation.csv diagnostic.csv` in the extracted folder, omitting the last argument if absent. The chat saves the aggregate comparison and file references. The derived rows stay in the browser unless you download them.
+
 ### Compare predictors in chat
 
 > What predicts score in @me/study.csv? Compare competing explanations and tell me what holds up.

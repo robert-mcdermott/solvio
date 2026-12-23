@@ -8409,12 +8409,7 @@ def test_factor_correction(chat, tmp_path, dataset):
     )
 
 
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.skipif(
-    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R"
-)
-def test_dictionary_review(chat, tmp_path):
-    """Controlled metadata differences on public observations, not claims about site protocols."""
+def mapping_files(chat, tmp_path, compatible=False):
     predictor_cohorts(tmp_path, "heart")
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
@@ -8450,6 +8445,9 @@ def test_dictionary_review(chat, tmp_path):
                     sex=1 - int(row["sex"]),
                 )
             )
+    if compatible:
+        path = tmp_path / "second.tsv"
+        path.write_text(path.read_text().replace("follow-up", "baseline"))
     for filename in ["first.csv", "second.tsv", "training.csv", "external.csv"]:
         page.get_by_role("button", name="Data library").click()
         page.get_by_label("Upload library file").set_input_files(tmp_path / filename)
@@ -8457,6 +8455,18 @@ def test_dictionary_review(chat, tmp_path):
             "button", name="Use in chat"
         ).click(timeout=20000)
         box.fill("")
+    return source
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R"
+)
+def test_dictionary_review(chat, tmp_path):
+    """Controlled metadata differences on public observations, not claims about site protocols."""
+    source = mapping_files(chat, tmp_path)
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
     card = page.get_by_role("region", name="Cohort harmonization")
     for i, question in enumerate(
         [
@@ -8507,3 +8517,71 @@ def test_dictionary_review(chat, tmp_path):
     box.press("Enter")
     page.get_by_text("Scoring paused for disease", exact=False).first.wait_for()
     assert len(posts) == 2
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R"
+)
+def test_mapping_application(chat, tmp_path):
+    """Apply controlled unit and code changes, then check the downloaded datasets with R."""
+    import hashlib
+    import io
+    import subprocess
+    import zipfile
+
+    mapping_files(chat, tmp_path, compatible=True)
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Compare the data dictionaries @me/first.csv and @me/second.tsv against @me/training.csv and @me/external.csv"
+    )
+    box.press("Enter")
+    page.get_by_role("button", name="Reproduce review").wait_for()
+    box.fill(
+        "Apply the reviewed mappings and rerun validation for disease. Did the conclusions change?"
+    )
+    box.press("Enter")
+    card = page.get_by_role("region", name="Harmonized validation")
+    try:
+        card.wait_for(timeout=10000)
+    except Exception:
+        print(page.locator("body").inner_text()[-3200:], len(posts))
+        raise
+    assert len(posts) == 2
+    run = posts[-1]["attachment"]["mappingRun"]
+    assert run["complete"] == [303, 293] and run["totals"] == [303, 294]
+    assert "validation-1" not in json.dumps(posts)
+    page.reload()
+    card.get_by_role("button", name="Reproduce validation").click()
+    card.get_by_text("Both analysis copies", exact=False).wait_for()
+    card.screenshot(path=tmp_path / "validation.png")
+    with page.expect_download() as event:
+        card.get_by_role("button", name="Download datasets and R code").click()
+    event.value.save_as(tmp_path / "analysis.zip")
+    out = tmp_path / "analysis"
+    with zipfile.ZipFile(tmp_path / "analysis.zip") as z:
+        z.extractall(out)
+    for i, filename in enumerate(["training.csv", "validation.csv"]):
+        assert hashlib.sha256((out / filename).read_bytes()).hexdigest() == run["copies"][i]
+        with (tmp_path / filename).open() as original, (out / filename).open() as copy:
+            for row, mapped in zip(csv.DictReader(original), csv.DictReader(copy), strict=True):
+                for key in ("id", "age", "sex", "disease"):
+                    assert row[key] == mapped[key]
+                if row["pulse"] == "NA":
+                    assert mapped["pulse"] == ""
+                else:
+                    assert float(mapped["pulse"]) == pytest.approx(float(row["pulse"]))
+    check = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "training.csv", "validation.csv", "diagnostic.csv"],
+        cwd=out,
+        text=True,
+    )
+    ref = list(csv.DictReader(io.StringIO(check)))
+    for key, value in zip(
+        ["external", "uncorrected", "change", "low", "high"],
+        [run["after"]["score"], run["before"]["score"], *run["paired"]],
+        strict=True,
+    ):
+        assert float(ref[0][key]) == pytest.approx(value, abs=1e-6)
+    assert [r["factor"] for r in ref if r["confirmed"] == "TRUE"] == run["after"]["retained"]

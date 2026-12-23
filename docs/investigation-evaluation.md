@@ -1694,3 +1694,23 @@ The Chromium test `test_dictionary_review` in `benchmarks/chat_journey.py` uses 
 | Ask to validate the outcome | Pause before scoring because the reviewed endpoint timing differs. No additional chat job is submitted. |
 
 The browser test blocks external model and search calls. Separate unit tests cover concentration scales, transformed values, ambiguous matches, unknown and conflicting units, time and specimen differences, invalid category codes, altered input hashes, project scope and scoring checks across three files. These tests establish behavior for controlled differences. Independent adjudication of unfamiliar site dictionaries remains open.
+
+## Harmonized validation in chat
+
+The Chromium test `test_mapping_application` follows a four-file review with “Apply the reviewed mappings and rerun validation for disease. Did the conclusions change?” It uses the same public UCI Heart Disease cohorts as the [cross-site predictor checks](#cross-site-predictor-checks). For this test the dictionaries specify matching outcome timing. The fixture deliberately expresses pulse in beats per second and reverses the sex codes in a copy of the external data. These are controlled representation changes, not observed differences in site protocols.
+
+All 303 Cleveland training records and 293 of 294 Hungarian validation records were complete. One missing pulse stayed blank in the exported CSV. Applying the mappings restored the original measurements and labels. The uncorrected diagnostic and the harmonized model used the same eligible participants.
+
+| Check | Observed |
+| --- | --- |
+| Brier score with deliberately mismatched predictors | 0.62792 |
+| Brier score after harmonization | 0.22251 |
+| Brier score from predicting the training mean | 0.24030 |
+| Paired error reduction and 95% percentile interval | 0.40540 (0.35181 to 0.45797) |
+| Resamples favoring the aligned model over the training mean | 454 of 500, below the required 488 |
+
+The observed ranking reversed. The model still lacked sufficient support against the training mean and none of pulse, age or sex passed both the training and external checks. Improving a deliberately mismatched diagnostic is insufficient evidence for a transferable model.
+
+The browser reloaded the saved result, reproduced the comparison and downloaded the ZIP. The test verified both CSV hashes, compared every row with the original preparation and executed the exported base R script. Both scores, the paired change and both interval bounds agreed within 0.000001, as did the set of supported predictors. Separate [continuous outcome tests](../frontend/tests/mappingRun.test.mjs) cover a changed conclusion, unchanged coding and withholding an invalid comparison after an outcome unit change.
+
+Use the archive and dependencies from the cross-site checks and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k mapping_application`.
