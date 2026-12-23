@@ -7556,3 +7556,160 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
     report.value.save_as(tmp_path / "air-report.html")
     html = (tmp_path / "air-report.html").read_text()
     assert "wind_speed" in html and "Missing data and influence" in html and "<svg" in html
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("case", ["public", "reversal", "ambiguous", "duplicate", "discover"])
+def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
+    """One question, two files, no local downloads or hidden model submissions."""
+    import shutil
+    import subprocess
+
+    page, posts = chat
+    transfers = []
+    page.on(
+        "request",
+        lambda r: (
+            transfers.append(r.url)
+            if (
+                (r.method == "GET" and "/api/files/versions/" in r.url)
+                or "/api/analysis/plan" in r.url
+            )
+            else None
+        ),
+    )
+    if case == "public":
+        if not shutil.which("Rscript"):
+            pytest.skip("Independent reference requires R")
+        reference = subprocess.check_output(
+            [
+                "Rscript",
+                "--vanilla",
+                "-e",
+                """
+            library(survival)
+            options(digits=16)
+            a=with(pbc,data.frame(participant_id=id, follow_up_days=time, death=as.integer(status==2), age=age))
+            b=with(subset(pbcseq,day==0),data.frame(participant_id=id,bilirubin=bili,albumin=albumin))
+            write.csv(a,"outcomes.csv",row.names=FALSE)
+            write.csv(b[nrow(b):1,],"measures.csv",row.names=FALSE)
+            d=merge(a,b,by="participant_id")
+            m=coxph(Surv(follow_up_days,death)~bilirubin+age,d,ties="breslow")
+            cat(nrow(d),nrow(a)-nrow(d),mean(d$age),mean(a$age[!a$participant_id %in% b$participant_id]),
+                exp(coef(m)[1]),exp(confint(m)[1,]))
+        """,
+            ],
+            cwd=tmp_path,
+            text=True,
+        )
+        expected = [float(x) for x in reference.split()]
+        question = "I want to understand whether bilirubin predicts time to death after adjusting for age using @me/outcomes.csv and @me/measures.csv. Include a report."
+    else:
+        alt = ",sample_id" if case == "ambiguous" else ""
+        a = ["participant_id,score" + alt]
+        b = ["participant_id,dose,age,weight,baseline_bmi" + alt]
+        for i in range(120):
+            age = 22 + i % 35
+            dose = age + i % 9
+            suffix = f",sample-{i}" if alt else ""
+            a.append(f"hidden-{i},{2 * dose - 4 * age + i % 7}{suffix}")
+            key = 0 if i == 1 and case == "duplicate" else i
+            b.append(f"hidden-{key},{dose},{age},{i % 13 + 53},{i % 11 + 20}{suffix}")
+        (tmp_path / "outcomes.csv").write_text("\n".join(a))
+        (tmp_path / "measures.csv").write_text("\n".join([b[0], *reversed(b[1:])]))
+        question = "Using @me/outcomes.csv and @me/measures.csv, does dose predict score after adjusting for age and weight? Include a report."
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    for filename in ("outcomes.csv", "measures.csv"):
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(
+            dict(name=filename, mimeType="text/csv", buffer=(tmp_path / filename).read_bytes())
+        )
+        page.locator("article").filter(has_text=filename).get_by_role(
+            "button", name="Use in chat"
+        ).click(timeout=25000)
+        box.fill("")
+    if case == "discover":
+        question = "Can you link @me/outcomes.csv and @me/measures.csv?"
+    box.fill(question)
+    box.press("Enter")
+    if case == "discover":
+        page.get_by_text("The IDs are unique", exact=False).wait_for(timeout=30000)
+        assert not posts
+        refine = page.get_by_role("textbox", name="Refine the research question")
+        refine.fill("What factors predict score?")
+        refine.press("Enter")
+        page.get_by_text("Which factor should I investigate", exact=False).wait_for()
+        assert not posts
+        refine.fill("Start with dose, adjusting for age and weight")
+        refine.press("Enter")
+    if case == "duplicate":
+        page.get_by_text("I found no shared ID", exact=False).wait_for(timeout=30000)
+        assert not posts and not transfers
+        assert not page.get_by_role("button", name="Run this analysis").count()
+        return
+    if case == "ambiguous":
+        key = page.get_by_role("combobox", name="Match records by")
+        key.wait_for(timeout=30000)
+        assert not posts
+        key.select_option(index=1)
+    if case in ("public", "ambiguous"):
+        run = page.get_by_role("button", name="Run this analysis", exact=True)
+        run.wait_for(timeout=30000)
+        assert not posts
+        if case == "public":
+            assert "106 unmatched" in page.locator(".objective-review").inner_text()
+        run.click()
+    saved = page.get_by_text("Saved in chat · No model call", exact=True)
+    saved.first.wait_for(timeout=45000)
+    assert not transfers and len(posts) == 1 and "hidden-" not in str(posts)
+    result = posts[0]["attachment"]
+    plan, fit = result["storedPlan"], result["storedFit"]
+    assert (
+        plan["key"] == "participant_id"
+        and plan["other"]["sha256"] == result["joinedSource"]["sha256"]
+    )
+    if case == "public":
+        assert plan["family"] == "cox" and plan["event"] == "death"
+        age = next(m for m in fit["linkage"] if m["field"] == "age")
+        t = fit["terms"][0]
+        assert [
+            fit["used"],
+            fit["left_only"],
+            age["matched"]["mean"],
+            age["unmatched"]["mean"],
+            t["value"],
+            t["low"],
+            t["high"],
+        ] == pytest.approx(expected, rel=1e-6)
+    else:
+        assert fit["terms"][0]["value"] > 0 > fit["investigation"]["common"]["value"]
+        assert [t["label"] for t in fit["investigation"]["individual"]] == ["age", "weight"]
+    page.reload()
+    page.get_by_role("heading", name="Which records contributed?").wait_for()
+    page.set_viewport_size({"width": 1440, "height": 4100})
+    page.locator(".exchange").last.screenshot(path=tmp_path / "linked.png")
+    with page.expect_download() as report:
+        page.get_by_role("button", name="Download research report", exact=True).last.click()
+    report.value.save_as(tmp_path / "linked.html")
+    html = (tmp_path / "linked.html").read_text()
+    for part in [
+        "Which records contributed?",
+        "outcomes.csv",
+        "measures.csv",
+        "participant_id",
+        "Research question",
+        "<svg",
+        plan["sha256"],
+        plan["other"]["sha256"],
+        "standardized difference" if case == "public" else "Why did the direction change?",
+    ]:
+        assert part in html
+    if case == "reversal":
+        box.fill("Also adjust for baseline BMI")
+        box.press("Enter")
+        saved.nth(1).wait_for(timeout=35000)
+        assert (
+            posts[1]["replayOf"]
+            and posts[1]["attachment"]["joinedSource"] == result["joinedSource"]
+        )
+        assert posts[1]["attachment"]["storedFit"]["investigation"]["comparison"]["shared"] == 120

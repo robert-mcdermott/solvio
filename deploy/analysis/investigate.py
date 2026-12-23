@@ -395,6 +395,23 @@ def investigate(plan, columns, records, counts):
         reduced = fit(np.delete(complete, i, axis=1))
         checks["omitted"].append(reduced.term(name))
 
+    # A reversal can reflect several correlated adjustments. Add each alone
+    # on exactly the same rows, keeping the prespecified model primary.
+    null = 1 if family in ("cox", "logistic") else 0
+    if (
+        plan.get("other")
+        and len(columns) >= 4
+        and (checks["common"]["value"] - null) * (full.term(x)["value"] - null) < 0
+    ):
+        checks["individual"] = []
+        for i, name in enumerate(columns[2:], 2):
+            try:
+                model = fit(complete[:, [0, 1, i] + ([-1] if extra else [])])
+                term = model.term(name)
+            except Unsupported:
+                term = None
+            checks["individual"].append(term)
+
     # Conditional sensitivity scenarios, not stochastic imputations or new observations.
     def scenario(kind, rows):
         try:

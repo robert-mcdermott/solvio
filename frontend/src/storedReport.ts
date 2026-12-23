@@ -32,6 +32,26 @@ export function storedReport(
   add('small', 'SOLVIO   /   RESEARCH ANALYSIS')
   add('h1', title)
   add('p', note.split(' · ').slice(0, 2).join(' · '))
+  if (plan?.other && fit.linkage) {
+    add('h2', 'Research question')
+    add(
+      'p',
+      'How is ' +
+        plan.predictors![0] +
+        ' associated with ' +
+        (plan.event ? 'time to ' + plan.event : plan.field) +
+        (plan.predictors!.length > 1
+          ? ' after adjustment for ' + plan.predictors!.slice(1).join(', ')
+          : '') +
+        '?',
+    )
+    add(
+      'p',
+      'Exact one-to-one matches on ' +
+        plan.key +
+        ' defined the analysis population. Unmatched records were retained only for coverage checks.',
+    )
+  }
   add('h2', 'Data and methods')
   sources.forEach((s, i) => add('p', 'File ' + (i + 1) + ' · ' + s.name + ' · version ' + s.number))
   add('p', note.split(' · ').slice(2).join(' · '))

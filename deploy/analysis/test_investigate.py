@@ -222,7 +222,13 @@ def test_drop_all_adjustments_and_reject_changed_exposure():
         out["fit"]["investigation"]["comparison"]["after"]
         == first["fit"]["investigation"]["common"]
     )
-    for patch in [dict(predictors=["age"]), dict(predictors=["dose", "arm"]), dict(previous=None)]:
+    # A first unadjusted objective is valid, but cannot claim to be a refit.
+    initial = Plan.model_validate({**args, "previous": None})
+    first_fit = analyze(initial.model_dump(), [io.BytesIO(raw)])
+    Result.model_validate(first_fit).verify(initial)
+    assert first_fit["fit"]["investigation"]["comparison"] is None
+    assert first_fit["fit"]["terms"] == out["fit"]["terms"]
+    for patch in [dict(predictors=["age"]), dict(predictors=["dose", "arm"]), dict(predictors=[])]:
         with pytest.raises(ValueError):
             Plan.model_validate({**args, **patch})
 
@@ -370,9 +376,104 @@ def test_case_mix_and_missing_adjustments_are_checked_on_matched_sites():
     assert "16/80" in missing and "Cochran" not in missing
     assert "interquartile ranges" in answer(saved, "Are measurements comparable across sites?")
     assert "reversed the point estimate at site 2" in text
-    assert "16/80" in text and "interquartile ranges do not overlap" in text and "hidden-" not in text
+    assert (
+        "16/80" in text and "interquartile ranges do not overlap" in text and "hidden-" not in text
+    )
     public = describe(plan, result.fit)["detail"]
     assert "dose" not in public and "category" not in public and "hidden-" not in public
     sites.profiles[1].summaries[-1] = 0.987654
     with pytest.raises(ValueError):
         result.verify(plan)
+
+
+def linked_fit():
+    # Some outcomes and baseline values have no partner. One group is deliberately small.
+    a = ["subject_id,score"]
+    b = ["subject_id,dose,age,weight,marker"]
+    for i in range(152):
+        age = 22 + i % 35
+        dose = age + i % 9
+        if i < 145:
+            a.append(f"private-{i},{2 * dose - 4 * age + i % 7}")
+        if i >= 18:
+            weight = "" if i % 20 == 0 else 53 + i % 13
+            b.append(f"private-{i},{dose},{age},{weight},{(i % 11) ** 2}")
+    raw = ["\n".join(lines).encode() for lines in (a, [b[0], *reversed(b[1:])])]
+    plan = Plan(
+        field="score",
+        predictors=["dose", "age", "weight", "marker"],
+        method="investigation",
+        key="subject_id",
+        format="csv",
+        size=len(raw[0]),
+        sha256="a" * 64,
+        other=dict(format="csv", size=len(raw[1]), sha256="b" * 64),
+    )
+    out = analyze(plan.model_dump(), [io.BytesIO(v) for v in raw])
+    Result.model_validate(out).verify(plan)
+    return plan, out, raw
+
+
+def test_linked_profiles_and_reversal_contract():
+    import copy
+    import statistics
+
+    plan, out, _ = linked_fit()
+    assert "private-" not in str(out)
+    fit = out["fit"]
+    assert [fit[k] for k in ("used", "missing", "left_only", "right_only")] == [120, 7, 18, 7]
+    score, dose, _, weight, _ = fit["linkage"]
+    assert (score["source"], dose["source"]) == (0, 1)
+    assert weight["matched"]["n"] == 120
+    assert dose["unmatched"] == dict(n=7, mean=None, sd=None)
+    unmatched = [-2 * (22 + i % 35) + 2 * (i % 9) + i % 7 for i in range(18)]
+    assert score["unmatched"]["mean"] == pytest.approx(statistics.mean(unmatched))
+    assert score["unmatched"]["sd"] == pytest.approx(statistics.stdev(unmatched))
+    assert fit["terms"][0]["value"] > 0 > fit["investigation"]["common"]["value"]
+    for key in ["small", "count", "missing", "wrong field", "wrong check", "no check"]:
+        result = copy.deepcopy(out)
+        audit = result["fit"]["linkage"]
+        checks = result["fit"]["investigation"]
+        if key == "small":
+            audit[1]["unmatched"].update(mean=22.0, sd=4.0)
+        elif key == "count":
+            audit[0]["matched"]["n"] += 1
+        elif key == "missing":
+            del result["fit"]["linkage"]
+        elif key == "wrong field":
+            audit[0]["field"] = "subject_id"
+        elif key == "wrong check":
+            checks["individual"][0]["label"] = "dose"
+        else:
+            del checks["individual"]
+        with pytest.raises(ValueError):
+            Result.model_validate(result).verify(plan)
+
+
+@pytest.mark.skipif(not shutil.which("Rscript"), reason="Independent reference requires R")
+def test_linked_reversal_against_r(tmp_path):
+    _, out, raw = linked_fit()
+    for i, v in enumerate(raw):
+        (tmp_path / f"{i}.csv").write_bytes(v)
+    values = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+        options(digits=16)
+        d=na.omit(merge(read.csv("0.csv"),read.csv("1.csv"),by="subject_id"))
+        for (adjustment in c("age","weight","marker")) {
+          m=lm(reformulate(c("dose",adjustment),"score"),d)
+          cat(coef(m)["dose"],confint(m,"dose")," ")
+        }
+    """,
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    checks = out["fit"]["investigation"]["individual"]
+    assert [t["label"] for t in checks] == ["age", "weight", "marker"]
+    assert [t[k] for t in checks for k in ("value", "low", "high")] == pytest.approx(
+        [float(v) for v in values.split()], rel=1e-8
+    )

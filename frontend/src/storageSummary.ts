@@ -12,6 +12,7 @@ export type PreviousModel = {
 }
 export type StoragePlan = {
   objective?: string
+  relationshipOnly?: boolean
   direct?: boolean
   previous?: PreviousModel
   format: string
@@ -33,7 +34,9 @@ export type StoragePlan = {
   predictors?: string[]
   key?: string
 }
+type Coverage = { n: number; mean: number | null; sd: number | null }
 export type Fit = {
+  linkage?: { field: string; source: 0 | 1; matched: Coverage; unmatched: Coverage }[] | null
   investigation?: import('./storedInvestigation').Investigation | null
   used: number
   missing: number
@@ -298,6 +301,7 @@ export function storageSnapshot(
       note,
       ...estimates,
       ...sections.flatMap((s) =>
+        s.title === 'Why did the direction change?' ||
         s.title === 'Model comparison' ||
         s.title === 'How robust is the finding?' ||
         s.title === 'Across institutions'

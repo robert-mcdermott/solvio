@@ -22,6 +22,7 @@ export type Suggestion = {
   context: string
   rows: number
   unmatched: [number, number]
+  origins?: number[]
 }
 const normalize = (name: string) => name.toLowerCase().replace(/[ _-]+/g, ' ')
 const binary = (c: Column) => c.kind === 'binary' || c.kind === 'binary_numeric'
@@ -261,6 +262,13 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         context,
         reason,
         rows,
+        ...(link && method === 'investigation'
+          ? {
+              origins: [...cols, ...(family === 'cox' ? [auxiliary!] : [])].map((c) =>
+                left.columns.includes(c) ? 0 : 1,
+              ),
+            }
+          : {}),
         unmatched: [left.rows - rows, right ? right.rows - rows : 0],
         title:
           (family === 'logistic'
@@ -390,7 +398,10 @@ export function verifyMatch(option: Suggestion, fit?: import('./storageSummary')
     !fit ||
     fit.used + fit.missing !== option.rows ||
     fit.left_only !== option.unmatched[0] ||
-    fit.right_only !== option.unmatched[1]
+    fit.right_only !== option.unmatched[1] ||
+    (option.origins &&
+      (option.origins.length !== fit.linkage?.length ||
+        option.origins.some((source, i) => source !== fit.linkage?.[i].source)))
   )
     throw Error('The matched population changed between inspection and analysis. No result saved.')
 }

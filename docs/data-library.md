@@ -56,7 +56,7 @@ The web service verifies the complete object against its recorded length and SHA
 
 ### Discover relationships across files
 
-In a personal workspace with the [storage runner](#run-from-storage) enabled, reference one or two saved tables. Choose **Run from storage** in the conversation. Solvio profiles the referenced files in the offline reader. You can ask for an analysis without knowing the Excel tab or the shared ID in advance.
+In a personal workspace with the [storage runner](#run-from-storage) enabled, reference one or two saved tables. For the quick comparisons below choose **Run from storage**. A [linked investigation](#investigate-two-linked-files) can start directly from a question. Solvio profiles the referenced files in the offline reader. You can ask for an analysis without knowing the Excel tab or the shared ID in advance.
 
 | Ask in chat | What happens |
 | --- | --- |
@@ -110,7 +110,29 @@ When you ask to account for baseline differences, review the suggested fields be
 
 **When wording is unclear**, refine the relationship using the available fields. For unfamiliar wording you can also open **Interpret the question with…** and review exactly what the selected model will receive. **Suggest a plan** sends just the displayed question, including any names you typed. It omits file references, inspection results, data rows and chat history. The model can propose named variable roles only. Solvio checks them against the table and waits for your review. The calculation runs in Podman. The resulting estimates, figure and report are attached to this chat.
 
-The objective flow supports one primary association at a time, with up to four adjustment fields. It does not establish causality, choose a clinically valid adjustment set, validate a predictive model or provide arbitrary subgroup filtering. Use an explicit [two-table investigation](#investigate-an-association) to join files.
+The objective flow supports one primary association at a time, with up to four adjustment fields. It does not establish causality, choose a clinically valid adjustment set, validate a predictive model or provide arbitrary subgroup filtering. You can also [investigate two linked files](#investigate-two-linked-files) in one question.
+
+### Investigate two linked files
+
+Use two files from the same study in your personal library or the same private project. Sign in with the [storage runner](#run-from-storage) enabled. After upgrading, rebuild the analysis image and frontend and restart the runner and web service. The server checks the reader source against the image.
+
+> Can you link @me/outcomes.csv and @me/measures.csv?
+
+Solvio checks shared identifiers in Podman and shows the overlap, unmatched counts and possible measurements in chat. It waits for your question. You can ask “What factors predict score?” and then “Start with dose, adjusting for age and weight.” If you already know the objective, send it in one message.
+
+> Using @me/outcomes.csv and @me/measures.csv, does dose predict score after adjusting for age and weight? Include a report.
+
+> I want to understand whether bilirubin predicts time to death after adjusting for age using @me/outcomes.csv and @me/measures.csv. Include a report.
+
+**Check the match.** Use the same ID header and one row per unit in each table. Row order can differ. A single complete one-to-one match on a person, participant, subject, patient or donor ID can run automatically when the question determines the analysis. If multiple keys or worksheets qualify, select the relationship. Review partial overlaps or generic keys such as `id` before fitting. Verify the identifier namespace and visit definition even for complete matches. Independent cohorts can reuse the same identifiers. Keep them separate. Repeated visits require a different design. Solvio never matches records by their row position.
+
+**Check who contributed.** The linked investigation uses fields from both sources. It checks the matching counts and field origins before saving. The report separates unmatched records from missing values among matched records. For each eligible numeric measure, it compares all observed matched values with observed unmatched values from that file, before complete-case selection. Mean comparisons require at least ten observed values in each group. The standardized difference divides the difference of means by the square root of the average sample variance. Constant groups may have no estimable standardized difference. Categorical predictor labels are excluded from these comparisons. Event proportions and follow-up summaries are descriptive and cannot substitute for survival estimates.
+
+**Investigate surprises.** If the adjusted point estimate moves to the other side of zero (one for odds or hazard ratios) versus the crude estimate on the same complete records, Solvio checks each of two to four adjustment variables separately. The figure and report show which individual adjustments also change the direction, with 95% intervals where estimable. Treat these as exploratory checks. They cannot determine the correct causal model.
+
+**Keep working in chat.** Ask to add a variable or remove an adjustment. The comparison reuses both saved versions and the selected key. Download the HTML report for the question, methods, file coverage, results, diagnostic checks, figure and reproduction settings. [Validation notes](investigation-evaluation.md#linked-investigations-in-chat) cover a public two-table analysis and an adjustment reversal.
+
+This workflow uses the [discovery limits](#discover-relationships-across-files), with at most two files and one selected worksheet per file. Each measurement must be unambiguous. For explicit keys, quick comparisons or other study designs see [supported requests](#compare-groups-and-fit-models).
 
 ### Investigate an association
 
@@ -120,7 +142,7 @@ Use one or two stored CSV, TSV, Parquet or XLSX files and the [personal Podman r
 
 > Investigate whether ozone is associated with temp adjusting for wind in @me/ozone.csv and @me/weather.xlsx.
 
-For a join, choose **Run from storage**. A single-file investigation starts with inspection automatically. Solvio checks the worksheet, column types and any shared identifier before computation. In an explicit “investigate whether Y is associated with X” request, Y is the outcome and X is the exposure. For a binary outcome, survival time or repeated visits, see [automatic model selection](#choose-the-model-in-chat). If the adjustment set is unspecified, Solvio can suggest candidates using field names and types. Review the choices in chat. Confirm that measurements precede exposure and fit the study design. A column name alone cannot identify a confounder. The runner uses fixed statistical calculations without a model call.
+For an explicit join in this workflow, choose **Run from storage**. A single-file investigation starts with inspection automatically. Solvio checks the worksheet, column types and any shared identifier before computation. In an explicit “investigate whether Y is associated with X” request, Y is the outcome and X is the exposure. For a binary outcome, survival time or repeated visits, see [automatic model selection](#choose-the-model-in-chat). If the adjustment set is unspecified, Solvio can suggest candidates using field names and types. Review the choices in chat. Confirm that measurements precede exposure and fit the study design. A column name alone cannot identify a confounder. The runner uses fixed statistical calculations without a model call.
 
 The investigation returns one result in the conversation. For independent observations with a continuous outcome, read these sections together.
 

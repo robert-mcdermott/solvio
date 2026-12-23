@@ -154,6 +154,11 @@ export function ResultCard({
   if (result.inspection) return (
     <section className="result-card" aria-label="File inspection">
       <small>{result.storedFit ? 'Stored analysis' : 'File inspection'} · {result.inspection.name} · v{result.inspection.number}</small>
+      {result.joinedSource && result.storedPlan?.key && <p>
+        Linked with <strong>{result.joinedSource.name}</strong> v{result.joinedSource.number} on {result.storedPlan.key}
+        {result.storedFit && <> · {result.storedFit.used + result.storedFit.missing} matched
+        {' '}· {result.storedFit.left_only + result.storedFit.right_only} unmatched</>}
+      </p>}
       <h3>{chart.title}</h3>
       {result.storedFit?.investigation ? <>
         <p>{text.split('\n')[0].split(' · ').slice(0, 3).join(' · ')}</p>

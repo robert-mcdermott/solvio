@@ -520,6 +520,7 @@ class SiteChecks(Contract):
 
 
 class Investigation(Contract):
+    individual: list[Term | None] | None = Field(default=None, min_length=2, max_length=4)
     sites: SiteChecks | None = None
     refinement: Refinement | None = None
     comparison: ModelComparison | None = None
@@ -635,7 +636,30 @@ class Investigation(Contract):
                 raise ValueError
 
 
+class Coverage(Contract):
+    n: Count
+    mean: Value | None
+    sd: Annotated[float, Field(ge=0, le=2e16, allow_inf_nan=False)] | None
+
+    def verify(self, total, categorical):
+        if (
+            self.n > total
+            or (self.mean is None) != (self.sd is None)
+            or self.mean is not None
+            and (self.n < 10 or categorical or abs(self.mean) > 2**53)
+        ):
+            raise ValueError
+
+
+class LinkedMeasure(Contract):
+    field: Name
+    source: Literal[0, 1]
+    matched: Coverage
+    unmatched: Coverage
+
+
 class Fit(Contract):
+    linkage: list[LinkedMeasure] | None = Field(default=None, min_length=2, max_length=7)
     investigation: Investigation | None = None
     used: int = Field(ge=4, le=1000000)
     missing: Count
@@ -647,6 +671,26 @@ class Fit(Contract):
     intercept: Value | None = None
 
     def verify(self, plan):
+        if self.linkage:
+            if not plan.other or not self.investigation:
+                raise ValueError
+            fields = [plan.field, *plan.predictors, *([plan.event] if plan.event else [])]
+            if [m.field for m in self.linkage] != fields:
+                raise ValueError
+            if (
+                not (plan.previous or plan.site or plan.participant)
+                and len({m.source for m in self.linkage}) != 2
+            ):
+                raise ValueError
+            total = self.used + self.missing
+            if len(self.investigation.missing) < len(fields):
+                raise ValueError
+            for index, m in enumerate(self.linkage):
+                categorical = m.field in plan.categorical
+                m.matched.verify(total, categorical)
+                m.unmatched.verify(self.right_only if m.source else self.left_only, categorical)
+                if m.matched.n != total - self.investigation.missing[index]:
+                    raise ValueError
         if not plan.other and (self.left_only or self.right_only):
             raise ValueError
         if plan.other and self.used + self.missing + max(self.left_only, self.right_only) > 100000:
@@ -658,6 +702,15 @@ class Fit(Contract):
             raise ValueError
         if self.investigation:
             self.investigation.verify(plan, self.used, self.missing)
+            individual = self.investigation.individual
+            null = 1 if plan.family in ("cox", "logistic") else 0
+            reversal = (term.value - null) * (self.investigation.common.value - null) < 0
+            if bool(individual) != bool(self.linkage and len(plan.predictors) >= 3 and reversal):
+                raise ValueError
+            if individual:
+                for field, estimate in zip(plan.predictors[1:], individual, strict=True):
+                    if estimate and (estimate.label != field or null and estimate.low <= 0):
+                        raise ValueError
             if self.investigation.refinement:
                 self.investigation.refinement.verify(plan, term)
             c = self.investigation.comparison
@@ -805,6 +858,8 @@ class Result(Contract):
             # Earlier saved chats can lack these checks. New runner responses must include them.
             if self.fit.investigation and (
                 not self.fit.investigation.refinement
+                or plan.other
+                and not self.fit.linkage
                 or plan.site
                 and not self.fit.investigation.sites.profiles
             ):

@@ -31,6 +31,7 @@ export type SiteChecks = {
   heterogeneity: { q: number; df: number; p: number; i2: number } | null
 }
 export type Investigation = {
+  individual?: (Term | null)[] | null
   sites?: SiteChecks | null
   refinement?: Refinement | null
   comparison?: {
@@ -258,7 +259,15 @@ export function comparisons(fit: Fit) {
           { ...d.common, label: 'Crude · complete rows' },
         ]
       : []),
-    ...(c ? [] : [{ ...fit.terms[0], label: 'Adjusted · complete rows' }]),
+    ...(c
+      ? []
+      : [
+          {
+            ...fit.terms[0],
+            label: d.omitted.length ? 'Adjusted · complete rows' : 'Unadjusted · complete rows',
+          },
+        ]),
+    ...(d.individual?.flatMap((t) => (t ? [{ ...t, label: 'Add only ' + t.label }] : [])) ?? []),
     ...(d.refinement ? refinementTerms(d.refinement) : []),
     ...d.omitted.map((t) => ({ ...t, label: 'Omit ' + t.label })),
     ...(g
@@ -419,6 +428,7 @@ export function investigationSections(fit: Fit) {
   const findings = [
     ...(d.sites ? [siteSection(d.sites, main, ratio)] : []),
     ...(review ? [review.conclusion] : []),
+    ...linkedSections(fit),
     ...(comparison ? [comparison] : []),
     {
       title: 'Adjustment and selection',
@@ -590,4 +600,127 @@ export function investigationSections(fit: Fit) {
     ]
   }
   return findings
+}
+
+// Matching, incomplete records and changing the model are distinct selection steps.
+function linkedSections(fit: Fit) {
+  const d = fit.investigation
+  if (!d || !fit.linkage) return []
+  const total = fit.used + fit.missing
+  const counts = [fit.left_only, fit.right_only]
+  const lines = [
+    counts
+      .map(
+        (n, i) =>
+          'File ' +
+          (i + 1) +
+          ' · ' +
+          total +
+          ' of ' +
+          (total + n) +
+          ' matched (' +
+          fmt((100 * total) / (total + n)) +
+          '%) · ' +
+          fit
+            .linkage!.filter((f) => f.source === i)
+            .map((f) => f.field)
+            .join(', '),
+      )
+      .join('. ') + '.',
+    'Of the ' +
+      total +
+      ' matches, ' +
+      fit.missing +
+      ' had incomplete model fields. The primary model used ' +
+      fit.used +
+      ' records.',
+  ]
+  let largest: { name: string; gap: number } | undefined
+  if (counts.some((n) => n > 0)) {
+    for (const m of fit.linkage) {
+      if (!counts[m.source]) continue
+      const a = m.matched,
+        b = m.unmatched
+      const observed =
+        m.field + ' · observed in ' + a.n + ' matches and ' + b.n + ' unmatched records'
+      if (a.mean === null || b.mean === null || a.sd === null || b.sd === null) {
+        lines.push(observed + '. No mean comparison available.')
+        continue
+      }
+      const scale = Math.hypot(a.sd, b.sd) / Math.SQRT2
+      const gap = scale ? (a.mean - b.mean) / scale : undefined
+      const standardized = gap !== undefined && Number.isFinite(gap)
+      if (standardized && (!largest || Math.abs(gap) > Math.abs(largest.gap)))
+        largest = { name: m.field, gap }
+      lines.push(
+        observed +
+          '. Means ' +
+          fmt(a.mean) +
+          ' and ' +
+          fmt(b.mean) +
+          (standardized
+            ? ' · standardized difference ' + fmt(gap)
+            : ' · no estimable standardized difference') +
+          '.',
+      )
+    }
+    lines.splice(
+      1,
+      0,
+      (largest && largest.gap !== 0
+        ? 'The largest observed standardized gap was for ' +
+          largest.name +
+          ' (' +
+          fmt(largest.gap) +
+          '). '
+        : '') +
+        'Check how records entered each file. Estimates may not generalize to unmatched records.',
+    )
+    lines.push(
+      'Comparisons use each observed numeric field before complete-case exclusions. Differences are matched minus unmatched means divided by the root mean square of the two sample SDs. Means require at least 10 observed values in each group and numeric coding. Differences alone cannot establish selection bias.',
+    )
+  }
+  const sections = [{ title: 'Which records contributed?', lines }]
+  if (d.individual) {
+    const ratio = effectScale(fit) !== 'Estimate'
+    const ref = ratio ? 1 : 0
+    const main = fit.terms[0]
+    const checks = d.individual.map((t, i) => {
+      const name = fit.terms[i + 1].label
+      if (!t) return 'Adding ' + name + ' alone produced no stable estimate.'
+      const direction = (t.value - ref) * (main.value - ref)
+      return (
+        'Adding ' +
+        name +
+        ' alone · ' +
+        ci(t) +
+        '. ' +
+        (direction > 0
+          ? 'The point estimate also reverses.'
+          : direction < 0
+            ? 'The point estimate keeps the crude direction.'
+            : 'The estimate reaches the null.') +
+        (t.low <= ref && t.high >= ref ? ' The interval includes ' + ref + '.' : '')
+      )
+    })
+    sections.push({
+      title: 'Why did the direction change?',
+      lines: [
+        'On the same ' +
+          fit.used +
+          ' complete records, adjustment moved the ' +
+          effectScale(fit).toLowerCase() +
+          ' for ' +
+          main.label +
+          ' from ' +
+          ci(d.common) +
+          ' to ' +
+          ci(main) +
+          '. I checked each adjustment separately, keeping the exposure and records fixed.',
+        ...checks,
+        'These exploratory fits locate sensitivity to adjustment. Correlated measures and differences in model scale can change estimates. Check timing and the study design before interpreting a variable as a confounder.',
+      ],
+    })
+  }
+  return sections
 }

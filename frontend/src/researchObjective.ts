@@ -14,9 +14,62 @@ const unsupported =
 const broad =
   /^(?:(?:what|which) (?:baseline |risk )?(?:factors|variables|predictors|features|characteristics) (?:are |might be |could be )?(?:associated with|linked to|related to|predict|explain|drive|influence)|what (?:predicts|drives|explains|influences|is associated with)|(?:identify|find|explore|investigate) (?:the )?(?:risk )?(?:factors|predictors) (?:for|of|associated with)) (.+)$/i
 
-// A new objective uses only the named library file. Preserve established commands,
+// Keep explicit join commands, quick comparisons and validation cohorts on their
+// existing paths. Only adjacent references denote tables from the same study.
+export function linkedObjective(goal: string, formats: (string | undefined)[]) {
+  if (
+    formats.length !== 2 ||
+    formats.some((f) => !f || f === 'hdf5') ||
+    /\b(?:independent|replicat\w+|external|validate|validation|cohorts|pool|compare|separately|versus|vs|by site|different sites)\b/i.test(
+      goal,
+    )
+  )
+    return
+  const pair = /\bthis table(?:,? (?:and|with|\+|&) |, | )this table\b/i
+  if (!pair.test(goal)) return
+  const normalized = goal.replace(pair, 'this table')
+  if (
+    /^(?:(?:can (?:you|we) |please )?(?:link|match|connect|join|merge|combine) this table|how (?:do|can|are) this table (?:fit together|relate|connect|linked|related|matched)|(?:can|could) this table be (?:joined|linked|matched)|what (?:connects|links) this table)[.?!]*$/i.test(
+      normalized,
+    )
+  )
+    return {
+      format: formats[0]!,
+      field: null,
+      discover: 'resolve' as const,
+      objective: goal,
+      relationshipOnly: true,
+    }
+  if (/this table,? (?:on|by|using) (?:the )?(?:key |id )?[\w.-]+/i.test(normalized)) return
+  const reduced = normalized
+    .replace(
+      /^(?:(?:can you|please) )?(?:link|join|merge|combine|connect) this table,? (?:and |to |then )?/i,
+      '',
+    )
+    .replace(/^this table[,:]? /i, '')
+    .replace(/\b(?:across|combining) this table\b/i, 'using this table')
+    .replace(/^(?:using|use) this table[,.:]? (?:to |and )?/i, '')
+    .replace(
+      /[.,?]? (?:and )?(?:investigate|check|explore) (?:any )?(?:unexpected findings|surprises|unexpected results)(?=[.,?]| and |$)/i,
+      '',
+    )
+    .trim()
+  if (/\b(?:join|merge|link on)\b/i.test(reduced)) return
+  if (
+    /^(?:is|are) .+(?:associated with|linked to|related to)/i.test(reduced) &&
+    !/\b(?:baseline|demographic) differences\b/i.test(reduced)
+  )
+    return
+  return objectiveRequest(reduced, formats[0], true)
+}
+
+// A new objective uses only the named library files. Preserve established commands,
 // explicit engine choices and questions requiring a different statistical design.
-export function objectiveRequest(goal: string, format?: string): StoragePlan | undefined {
+export function objectiveRequest(
+  goal: string,
+  format?: string,
+  linked = false,
+): StoragePlan | undefined {
   if (
     !format ||
     format === 'hdf5' ||
@@ -34,6 +87,7 @@ export function objectiveRequest(goal: string, format?: string): StoragePlan | u
   )
     return
   if (
+    !linked &&
     /^(?:please |can you )?does .+ predict .+ (?:adjust(?:ed|ing)?|control(?:ling)?) for /i.test(
       goal,
     ) &&
@@ -126,6 +180,7 @@ export function objectiveReview(
   request: StoragePlan,
   reply = '',
   proposal?: Roles,
+  selectedLink?: number,
 ) {
   const initial = roles(request.objective!)
   const follow = reply.trim().replace(/[?.!]+$/, '')
@@ -133,21 +188,61 @@ export function objectiveReview(
   const [factor, ...adjust] = short.split(
     /,? (?:and )?(?:adjust(?:ing|ed)?|control(?:ling)?) for /i,
   )
-  const tables = data.tables.filter((t) => !t.skipped)
-  const table = tables.length === 1 && data.tables.length === 1 ? tables[0] : undefined
-  const columns = table?.columns ?? []
-  const candidates = columns.filter(
-    (c) => ['numeric', 'binary', 'binary_numeric'].includes(c.kind) && !c.repeated,
-  )
+  const paired = data.tables.some((t) => t.source === 1)
+  const link = paired ? data.links[selectedLink ?? (data.links.length === 1 ? 0 : -1)] : undefined
   const stop = (guidance: string, choices: string[] = []) => ({
     guidance,
     choices,
     choice: undefined,
   })
-  if (!table)
+  if (paired && !link) {
+    if (data.links.length)
+      return stop('Which identifier and worksheets refer to the same observations?')
+    return stop(
+      data.tables.some((t) => t.skipped)
+        ? 'Check worksheet headers and remove formulas before linking the tables.'
+        : 'I found no shared ID with unique, nonempty values and matching records. Check ID names, repeated visits and leading zeros. I won’t join by row order.',
+    )
+  }
+  const tables = link ? [data.tables[link.left], data.tables[link.right]] : data.tables
+  if (tables.some((t) => t.skipped) || (!link && tables.length !== 1))
     return stop(
       'Choose one worksheet with valid headers and no formula errors before investigating this question.',
     )
+  const columns = tables.flatMap((t) => t.columns)
+  if (
+    link &&
+    columns.some(
+      (c) =>
+        c.kind === 'blocked_id' &&
+        /^(?:person|participant|patient|subject) ?id$/i.test(norm(c.name)),
+    )
+  )
+    return stop(
+      'A participant identifier is repeated or incomplete. Check the observation unit before linking these files.',
+    )
+  const candidates = columns.filter(
+    (c) =>
+      ['numeric', 'binary', 'binary_numeric'].includes(c.kind) &&
+      !c.repeated &&
+      columns.filter((other) => norm(c.name) === norm(other.name)).length === 1,
+  )
+  if (link && request.relationshipOnly && !follow) {
+    const describe = (t: (typeof tables)[number]) =>
+      t.columns
+        .filter((c) => candidates.includes(c))
+        .slice(0, 5)
+        .map((c) => c.name)
+        .join(', ') || 'no distinct numeric or binary fields'
+    return stop(
+      'The IDs are unique in each file. Check that they refer to the same observations. File 1 has ' +
+        describe(tables[0]) +
+        '. File 2 has ' +
+        describe(tables[1]) +
+        '. What relationship would you like to investigate?',
+    )
+  }
+  const scoped: Discovery = link ? { tables, links: [{ ...link, left: 0, right: 1 }] } : data
   const match = (phrase: string) => {
     const exact = columns.filter((c) => norm(c.name) === norm(phrase))
     if (exact.length) return exact
@@ -280,6 +375,7 @@ export function objectiveReview(
     method: 'investigation',
     discover: 'resolve',
     direct: true,
+    key: link?.key,
     ...(parsed.time_to_event ? { family: 'cox', event: y.name } : {}),
   }
   if (
@@ -289,11 +385,36 @@ export function objectiveReview(
     return stop(
       'Which event defines the endpoint? Ask whether the exposure predicts time to that event.',
     )
-  const result = suggestions(data, resolved)
+  if (
+    link &&
+    !parsed.time_to_event &&
+    tables.some(
+      (t) => ![x.name, y.name, ...controls].some((name) => t.columns.some((c) => c.name === name)),
+    )
+  )
+    return stop(
+      'All selected measures come from one file. Include a field from each file or ask about just that file.',
+    )
+  const result = suggestions(scoped, resolved)
   if (!result.automatic) return stop(result.guidance)
   const choice = result.automatic
+  const reviewLink =
+    !!link &&
+    (choice.unmatched.some((n) => n > 0) ||
+      data.links.length !== 1 ||
+      data.tables.some((t) => t.skipped) ||
+      columns.some((c) => c.kind === 'blocked_id') ||
+      !/^(?:subject|patient|participant|person|donor)[ _-]?id$/i.test(link.key))
   choice.reason =
-    (proposal ? 'Model-proposed roles reviewed in chat. ' : '') +
+    (link
+      ? 'One-to-one match · ' +
+        choice.context +
+        '. ' +
+        (reviewLink
+          ? 'Check that the IDs refer to the same units and visits. Only matched rows enter the model. '
+          : '')
+      : '') +
+    (proposal ? 'Model-proposed roles. ' : '') +
     (baseline
       ? 'Candidate baseline fields selected from names and types before fitting. Verify timing and relevance. '
       : '') +
@@ -303,6 +424,8 @@ export function objectiveReview(
     guidance: '',
     choices: [] as string[],
     choice,
-    review: Boolean(proposal || baseline || ('symmetric' in parsed && parsed.symmetric)),
+    review: Boolean(
+      reviewLink || proposal || baseline || ('symmetric' in parsed && parsed.symmetric),
+    ),
   }
 }

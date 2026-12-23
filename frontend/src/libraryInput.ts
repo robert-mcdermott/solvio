@@ -1,4 +1,4 @@
-import { objectiveRequest } from './researchObjective'
+import { linkedObjective, objectiveRequest } from './researchObjective'
 import { siteRequest, wantsInvestigation } from './investigationQuestion'
 import { formatOf, modelPlan } from './storedQuestions'
 import { generatedGoal } from './generatedAnalysis'
@@ -80,6 +80,23 @@ export function resolveFiles(
   ) {
     const model = objectiveRequest(goal, formatOf(inputs[0].name))
     if (model) return { goal, inputs, inspect: true, model }
+  }
+  if (
+    storageRunner &&
+    inputs.length === 2 &&
+    !hasMention(goal) &&
+    !needsValidationFile(goal) &&
+    !siteRequest(goal.replace(/[.!?]+$/, ''))
+  ) {
+    const model = linkedObjective(
+      goal,
+      inputs.map((f) => formatOf(f.name)),
+    )
+    if (model) {
+      if (inputs[0].id === inputs[1].id || inputs[0].project !== inputs[1].project)
+        throw Error('Choose two different files in the same workspace for a linked investigation.')
+      return { goal, inputs, inspect: true, model }
+    }
   }
   const storageRequired =
     /\b(?:from storage|on the server|without downloading|no download)\b/i.test(goal)

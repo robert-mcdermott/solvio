@@ -200,7 +200,36 @@ def table(file, spec, selected):
         yield names, records
 
 
-def joined(tables, columns, key, counts, *, refit=False):
+class Coverage:
+    """Streaming numeric summaries for selection checks. Never retain labels or identifiers."""
+
+    def __init__(self, numeric):
+        self.numeric = numeric
+        self.n = 0
+        self.mean = self.m2 = 0.0
+
+    def add(self, value):
+        if missing(value):
+            return
+        self.n += 1
+        if self.numeric:
+            try:
+                x = number(value)
+            except Unsupported:
+                # Unmatched records may contain text outside the model's coding.
+                self.numeric = False
+                return
+            delta = x - self.mean
+            self.mean += delta / self.n
+            self.m2 += delta * (x - self.mean)
+
+    def summary(self):
+        if not self.numeric or self.n < 10:
+            return dict(n=self.n, mean=None, sd=None)
+        return dict(n=self.n, mean=self.mean, sd=math.sqrt(max(0, self.m2) / (self.n - 1)))
+
+
+def joined(tables, columns, key, counts, *, refit=False, audit=None):
     (left, read_left), (right, read_right) = tables
     require(key in left and key in right and key not in columns, "key")
     require(all((n in left) != (n in right) for n in columns), "ambiguous")
@@ -208,6 +237,13 @@ def joined(tables, columns, key, counts, *, refit=False):
     b = [c for c in columns if c in right]
     # A later revision can drop every predictor from one side. Keep the matched population.
     require(refit or (a and b), "ambiguous")
+
+    def record(names, values, matched):
+        if audit:
+            for name, value in zip(names, values, strict=True):
+                if name in audit:
+                    audit[name][matched].add(value)
+
     lookup = {}
     for raw, *values in read_right([key, *b]):
         id_ = identifier(raw)
@@ -221,10 +257,15 @@ def joined(tables, columns, key, counts, *, refit=False):
         require(len(seen) < 100000, "limit")
         seen.add(id_)
         if id_ not in lookup:
+            record(a, values, False)
             counts["left_only"] += 1
             continue
         row = dict(zip(a + b, values + lookup.pop(id_), strict=True))
+        record(row.keys(), row.values(), True)
         yield tuple(row[n] for n in columns)
+    if audit:
+        for values in lookup.values():
+            record(b, values, False)
     counts["right_only"] = len(lookup)
     require(len(seen) > counts["left_only"], "align")
 
@@ -473,8 +514,20 @@ def analyze(plan, files):
             fields = [describe(field, [stats["observed"] + stats["missing"]], "numeric")]
             return dict(plan=plan, fields=fields, stats=stats)
         counts = dict(left_only=0, right_only=0, missing=0)
+        audit = {}
+        if method == "investigation" and len(tables) == 2:
+            # Only summarize model measures, excluding old predictors, grouping fields and IDs.
+            for name in [
+                field,
+                *plan["predictors"],
+                *([plan["event"]] if plan.get("event") else []),
+            ]:
+                numeric = name not in plan["categorical"]
+                audit[name] = (Coverage(numeric), Coverage(numeric))
         rows = (
-            joined(tables, columns, plan["key"], counts, refit=bool(plan.get("previous")))
+            joined(
+                tables, columns, plan["key"], counts, refit=bool(plan.get("previous")), audit=audit
+            )
             if len(tables) == 2
             else read(columns)
         )
@@ -484,6 +537,16 @@ def analyze(plan, files):
             else:
                 from investigate import investigate
             model = investigate(plan, columns, rows, counts)
+            if audit:
+                model["linkage"] = [
+                    dict(
+                        field=name,
+                        source=0 if name in names else 1,
+                        matched=matched.summary(),
+                        unmatched=unmatched.summary(),
+                    )
+                    for name, (unmatched, matched) in audit.items()
+                ]
             # Report the revised model's input fields. Prior-only columns are for refits.
             columns = [
                 c

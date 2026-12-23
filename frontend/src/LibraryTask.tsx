@@ -97,8 +97,8 @@ export function LibraryTask({
     const controller = new AbortController()
     let worker: Worker | undefined
     async function inspect() {
-      if ((task.storage?.method === 'investigation' || task.storage?.objective) && !partner) {
-        // A single, explicitly referenced table stays on the private runner.
+      if ((task.storage?.method === 'investigation' && !partner) || task.storage?.objective) {
+        // Explicitly referenced tables stay on the private runner.
         // Defer until the effect is committed, including in React strict mode.
         await Promise.resolve()
         if (!controller.signal.aborted) await run()
@@ -145,11 +145,17 @@ export function LibraryTask({
   )
   const objective = task.storage?.objective
   const [clarification, setClarification] = useState('')
+  const [refinedGoal, setRefinedGoal] = useState('')
+  const currentRequest = refinedGoal
+    ? { ...task.storage!, objective: refinedGoal, relationshipOnly: false }
+    : task.storage
   const [draft, setDraft] = useState('')
   const [proposal, setProposal] = useState<Roles>()
+  const [linkIndex, selectLink] = useState<number>()
+  const link = profile?.links[linkIndex ?? (profile.links.length === 1 ? 0 : -1)]
   const objectivePlan =
     objective && profile
-      ? objectiveReview(profile, task.storage!, clarification, proposal)
+      ? objectiveReview(profile, currentRequest!, clarification, proposal, linkIndex)
       : undefined
   async function interpret() {
     if (!destination || !objective) return
@@ -172,8 +178,16 @@ export function LibraryTask({
     }
   }
   function clarify(reply: string) {
-    if (!profile || !task.storage || !reply.trim()) return
-    const next = objectiveReview(profile, task.storage, reply.trim())
+    if (!profile || !currentRequest || !reply.trim()) return
+    const next = objectiveReview(profile, currentRequest, reply.trim(), undefined, linkIndex)
+    if (next.choices.length && !next.choice) {
+      setRefinedGoal(reply.trim())
+      setClarification('')
+      setProposal(undefined)
+      setDraft('')
+      fail('')
+      return
+    }
     setProposal(undefined)
     setClarification(reply.trim())
     setDraft('')
@@ -187,7 +201,11 @@ export function LibraryTask({
       if (task.storage) {
         const request = task.storage
         if (request.discover && !chosen) {
-          update('Checking fields and identifiers…')
+          update(
+            partner
+              ? 'Checking shared identifiers and matching records…'
+              : 'Checking fields and identifiers…',
+          )
           const query = { format: request.format, field: null, key: request.key }
           const response = await submitStorage(pin, partner, query, true)
           if (!alive.current) return
@@ -216,7 +234,7 @@ export function LibraryTask({
           proposal && chosen === objectivePlan?.choice
             ? { ...snapshot, objectivePlanner: true }
             : snapshot,
-          reply,
+          [refinedGoal, reply].filter(Boolean).join('\n\n'),
         )
         return
       }
@@ -277,6 +295,12 @@ export function LibraryTask({
       </strong>
       {objective ? (
         <div className="stored-review objective-review">
+          {partner && (
+            <strong>
+              {partner.source.name} · v{partner.source.number}
+            </strong>
+          )}
+          {refinedGoal && <p className="question">{refinedGoal}</p>}
           {clarification && <p className="question">{clarification}</p>}
           {pending ? (
             <p role="status">{status}</p>
@@ -288,6 +312,44 @@ export function LibraryTask({
                   .map((t) => t.rows + ' rows, ' + t.columns.length + ' fields')
                   .join(' · ')}
               </small>
+              {partner && profile.links.length > 1 && (
+                <label>
+                  Match records by
+                  <select
+                    aria-label="Match records by"
+                    value={linkIndex ?? ''}
+                    onChange={(e) => {
+                      selectLink(e.target.value === '' ? undefined : Number(e.target.value))
+                      setProposal(undefined)
+                      setRefinedGoal('')
+                      setClarification('')
+                      setDraft('')
+                      fail('')
+                    }}
+                  >
+                    <option value="">Choose a relationship</option>
+                    {profile.links.map((l, i) => (
+                      <option key={i} value={i}>
+                        {[
+                          l.key,
+                          profile.tables[l.left].sheet,
+                          profile.tables[l.right].sheet,
+                          l.matched + ' matches',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {link && (
+                <p>
+                  {link.matched} records match on <strong>{link.key}</strong>.{' '}
+                  {profile.tables[link.left].rows - link.matched} unmatched in {entry.name} and{' '}
+                  {profile.tables[link.right].rows - link.matched} in {partner?.source.name}.
+                </p>
+              )}
               {objectivePlan.choice ? (
                 <>
                   <strong>{objectivePlan.choice.title}</strong>
@@ -326,7 +388,9 @@ export function LibraryTask({
                 <summary>Available fields and missing values</summary>
                 {profile.tables.map((t, i) => (
                   <div key={i}>
-                    <strong>{t.sheet}</strong>
+                    <strong>
+                      {t.source ? partner?.source.name : entry.name} {t.sheet}
+                    </strong>
                     {t.columns.map((c) => (
                       <div key={c.name}>
                         {c.name} · {c.kind.replace('_', ' ')}
@@ -336,30 +400,35 @@ export function LibraryTask({
                   </div>
                 ))}
               </details>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  clarify(draft)
-                }}
-              >
-                <input
-                  aria-label="Refine the research question"
-                  placeholder={
-                    objectivePlan.choices.length
-                      ? 'Choose a field or type your answer…'
-                      : 'Describe the association to investigate…'
-                  }
-                  value={draft}
-                  maxLength={600}
-                  onChange={(e) => setDraft(e.target.value)}
-                />
-                <button type="submit" className="primary" disabled={!draft.trim()}>
-                  Continue
-                </button>
-              </form>
-              {!objectivePlan.choice &&
+              {(!partner || link) && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    clarify(draft)
+                  }}
+                >
+                  <input
+                    aria-label="Refine the research question"
+                    placeholder={
+                      objectivePlan.choices.length
+                        ? 'Choose a field or type your answer…'
+                        : 'Describe the association to investigate…'
+                    }
+                    value={draft}
+                    maxLength={600}
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                  <button type="submit" className="primary" disabled={!draft.trim()}>
+                    Continue
+                  </button>
+                </form>
+              )}
+              {(!partner || link) &&
+                !objectivePlan.choice &&
                 destination &&
                 !proposal &&
+                !refinedGoal &&
+                !task.storage?.relationshipOnly &&
                 !clarification &&
                 objective.length <= 2000 &&
                 !/\b(?:no model|offline|private|no ai)\b/i.test(objective) && (

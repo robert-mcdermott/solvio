@@ -69,6 +69,10 @@ export function robustness(fit: Fit) {
         'Site estimates vary beyond what the common-effect test would typically predict.',
       )
   }
+  for (const t of d.individual ?? []) {
+    if (t) checks.push({ ...t, label: 'Add only ' + t.label })
+    else warnings.push('An individual adjustment model could not be estimated.')
+  }
   checks.push(...omitted)
   if (d.comparison) checks.push({ ...d.comparison.estimate, label: 'Previous model' })
   if (d.available > fit.used && side(d.pair.value) * side(d.common.value) < 0)
@@ -137,6 +141,8 @@ export function robustness(fit: Fit) {
   )
     warnings.push('Some checks could not be estimated. Their absence leaves uncertainty.')
   const consistency =
+    side(main.value) * side(d.common.value) >= 0 &&
+    side(main.value) * side(d.pair.value) >= 0 &&
     direction &&
     !opposite.length &&
     !reversed.length &&
