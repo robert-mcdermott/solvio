@@ -276,3 +276,98 @@ def test_replication_aggregates_reconcile_with_both_cohorts_and_locked_result():
             validate(dict(report, **patch))
     with pytest.raises(ValidationError):
         validate(report, change=[1.0, 0.6, 1.7])
+
+
+@pytest.mark.django_db
+def test_explanations_require_original_investigation_one_registration_and_all_predictions():
+    from django.contrib.auth.models import User
+
+    from solvio.access import MappingTest
+    from solvio.harmonization import test_conflict
+    from solvio.models import Conversation, Turn
+
+    review, run, lock, score = registered()
+    score.update(change=[1.0, 0.2, 1.5])
+    fields = [dict(earlierMean=9, testMean=9, earlierMissing=0, testMissing=0) for _ in range(3)]
+    fields[1].update(earlierMissing=3, testMissing=10, split=9, standardized=1.8)
+    score["exploration"] = dict(
+        version=1,
+        earlier=dict(
+            total=63, n=60, observed=9, predicted=8, uncorrectedPrediction=10, before=3, after=1
+        ),
+        test=dict(
+            total=50, n=40, observed=9, predicted=9, uncorrectedPrediction=10, before=2, after=1
+        ),
+        fields=fields,
+        excluded=dict(n=10, observed=7),
+        sites=[],
+        siteStatus="absent",
+    )
+    parent = dict(lock, evaluation=score)
+    follow = dict(
+        version=1,
+        parentId=str(uuid4()),
+        fresh=dict(id=str(uuid4()), name="fresh.csv", number=1, sha256="f" * 64),
+        tests=[
+            dict(kind="mix", index=1, sign=1),
+            dict(kind="missing", index=0, sign=-1),
+            dict(kind="calibration", index=0, sign=1),
+        ],
+    )
+    plan = dict(parent, followup=follow)
+    checks = [dict(interval=[0.3, 0.1, 0.6]), dict(reason="groups"), dict(interval=[-2, -3, -1])]
+    result = dict(planId=str(uuid4()), copyHash="9" * 64, total=60, complete=60, checks=checks)
+    record = dict(parent, followup=dict(follow, result=result))
+    for patch in [
+        {"tests": follow["tests"][1:]},
+        {"tests": [*follow["tests"][:-1], dict(kind="calibration", index=0, sign=-1)]},
+        {"fresh": lock["sources"][4]},
+        {"result": dict(result, checks=checks[:2])},
+        {"result": dict(result, checks=[*checks[:2], dict(reason="groups")])},
+        {"result": dict(result, checks=[*checks[:2], dict(interval=[3, 7, 6])])},
+        {"result": dict(result, checks=[*checks[:2], dict(reason="unstable", raw=[1])])},
+    ]:
+        with pytest.raises(ValidationError):
+            MappingTest.model_validate(dict(parent, followup={**follow, **patch}))
+    attachment = dict(
+        name="test.txt",
+        text="Results",
+        mappingTest=record,
+        chart=dict(
+            title="Explanation tests for score",
+            axis="Direction relative to prediction",
+            synthetic=False,
+            rows=[
+                dict(label="Population mix", value=1),
+                dict(label="Missing measurements", value=0),
+                dict(label="Calibration", value=-1),
+            ],
+        ),
+    )
+    finished = Attachment.model_validate(attachment).mappingTest
+    attachment["chart"]["rows"][2]["value"] = 1
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(attachment)
+    chat = Conversation.objects.create(owner=User.objects.create_user("replication"))
+
+    def save(pk, **kw):
+        Turn.objects.create(
+            pk=pk, thread=chat, attachment=kw, status="complete", plan={"savedAnalysis": True}
+        )
+
+    save(run["reviewId"], dictionaryReview=review)
+    save(lock["runId"], mappingRun=run)
+    save(score["lockId"], mappingTest=lock)
+    registration = MappingTest.model_validate(plan)
+    assert test_conflict(registration, chat, None)
+    save(follow["parentId"], mappingTest=parent)
+    assert not test_conflict(registration, chat, None)
+    assert test_conflict(finished, chat, None)
+    save(result["planId"], mappingTest=plan)
+    assert not test_conflict(finished, chat, None)
+    other = dict(follow["fresh"], id=str(uuid4()), sha256="8" * 64)
+    for f in [follow, record["followup"]]:
+        swapped = MappingTest.model_validate(dict(parent, followup=dict(f, fresh=other)))
+        assert test_conflict(swapped, chat, None)
+    save(uuid4(), mappingTest=record)
+    assert test_conflict(finished, chat, None)

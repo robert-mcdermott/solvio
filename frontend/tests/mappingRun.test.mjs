@@ -284,3 +284,67 @@ test('a failed RMSE margin triggers checks once and keeps the locked evaluation 
   assert.deepEqual(snapshot.chart, replay.snapshot.chart)
   assert.doesNotMatch(replay.snapshot.text, /Exploratory checks/)
 })
+
+import {
+  register,
+  evaluateExplanations,
+  registerExplanations,
+  runExplanations,
+} from '../src/explanationTest.ts'
+
+test('fresh explanation plan verifies the entire earlier investigation before requesting D', async () => {
+  assert.ok(registerExplanations('Register these explanations for this table.'))
+  assert.ok(registerExplanations('Preregister the hypotheses on this table'))
+  assert.ok(!registerExplanations('Register these explanations for this table but change the cut'))
+  assert.ok(runExplanations('Test these explanations.'))
+  assert.ok(!runExplanations('Test these explanations on a subgroup.'))
+  const { test, load, reads } = await registeredStudy()
+  const parent = (await evaluateMapping({ ...test, minimum: 500 }, 'lock', load)).snapshot
+    .mappingTest
+  const b = (await study({ seedOffset: 3942 })).inputs[3].table
+  const rows = b.rows.map(([, ...rest], i) => ['D' + i, ...rest].join(','))
+  const table = await readDataset(new File([[b.columns.join(','), ...rows].join('\n')], 'D.csv'))
+  const pin = { id: '6', number: 1, sha256: table.sha256, name: table.name }
+  const fetch = async (pins) => (pins[0].id === '6' ? [{ table, pin }] : load(pins))
+  reads.length = 0
+  const saved = register(parent, 'original', pin)
+  assert.equal(reads.length, 0)
+  assert.throws(() => register(parent, 'original', parent.sources[4]), /new independent/)
+  const plan = saved.mappingTest
+  const tampered = structuredClone(plan)
+  tampered.followup.tests[0].sign *= -1
+  await assert.rejects(evaluateExplanations(tampered, 'plan', fetch), /predictions changed/)
+  assert.equal(reads.length, 0)
+  const altered = structuredClone(plan)
+  altered.evaluation.change[2] += 1
+  await assert.rejects(evaluateExplanations(altered, 'plan', load), /No fresh data/)
+  assert.deepEqual(reads, [['0', '1', '2', '3', '5']])
+  const { snapshot } = await evaluateExplanations(plan, 'plan', fetch)
+  const checks = snapshot.mappingTest.followup.result.checks
+  assert.equal(checks.length, plan.followup.tests.length)
+  assert.deepEqual(snapshot.mappingTest.evaluation, parent.evaluation)
+  assert.match(snapshot.text, /Original C conclusion unchanged/)
+  assert.doesNotMatch(JSON.stringify(snapshot), /D101|do not export/)
+  assert.deepEqual(
+    (await evaluateExplanations(snapshot.mappingTest, 'plan', fetch)).snapshot,
+    snapshot,
+  )
+  assert.equal(plan.followup.result, undefined)
+  const original = (await load([parent.sources[4]]))[0].table
+  for (const relabel of [false, true]) {
+    const copy = original.rows.map(([id, ...rest], i) =>
+      [relabel ? 'other' + i : id, ...rest].join(','),
+    )
+    const changed = await readDataset(
+      new File([[original.columns.join(','), ...copy.reverse()].join('\n')], 'copy.csv'),
+    )
+    const version = { ...pin, sha256: changed.sha256 }
+    const repeated = register(parent, 'original', version).mappingTest
+    await assert.rejects(
+      evaluateExplanations(repeated, 'plan', async (pins) =>
+        pins[0].id === '6' ? [{ table: changed, pin: version }] : load(pins),
+      ),
+      relabel ? /repeats/ : /disjoint/,
+    )
+  }
+})

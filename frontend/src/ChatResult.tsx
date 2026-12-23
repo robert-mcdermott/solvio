@@ -1,3 +1,4 @@
+import { ExplanationCard } from './ExplanationCard'
 import { MappingValidation, LockedValidation } from './MappingValidation'
 import { DictionaryCard } from './DictionaryCard'
 import { FactorPlot } from './FactorPlot'
@@ -157,6 +158,7 @@ export function ResultCard({
     (result.run?.settings.kind === 'table' && !!result.run.settings.method)
   )
   const [picked, select] = useState<number | undefined>(initial)
+  if (result.mappingTest?.followup) return <ExplanationCard result={result} ask={ask} replay={!preview && !!open}>{children}</ExplanationCard>
   if (result.mappingTest) return <LockedValidation result={result} ask={ask} replay={!preview && !!open}>{children}</LockedValidation>
   if (result.mappingRun) return <MappingValidation result={result} ask={ask} replay={!preview && !!open}>{children}</MappingValidation>
   if (result.dictionaryReview) return <DictionaryCard result={result} ask={ask} replay={!preview && !!open}>{children}</DictionaryCard>

@@ -107,6 +107,35 @@ Use one unambiguous site column in C, such as `site_id`, `hospital`, `institutio
 
 **Download test datasets and R code** also includes the earlier cohort copies, numbered site groups when available and `investigate.R`. Protect the archive as participant-level data. Extract it into a fresh directory and run `Rscript --vanilla investigate.R training.csv validation.csv diagnostic.csv` there. This runs the original test and writes `cohort-checks.csv`, `field-checks.csv` and, when eligible, `excluded-check.csv`. See the [worked comparison](investigation-evaluation.md#explaining-a-failed-replication).
 
+### Test explanations on fresh data
+
+After a [failed replication](#investigate-a-failed-replication), the result lists predictions for a fresh cohort D. Solvio derives them from the earlier comparisons using fixed rules in the browser. It needs no additional model call. Use a separate CSV or TSV in the same workspace with independent participants, stable participant IDs and the same definitions, coding, timing and units as B. The same 1 MiB and 5,000-row limits apply. Confirm that any site labels refer to the same institutions across files.
+
+From that result, ask in chat
+
+> Register these explanations for @me/fresh.csv
+
+Solvio reserves the version using library metadata. It saves the full set of eligible predictions, their directions, the earlier analysis and the decision rules in the conversation. It does not read D during registration. Review the predictions and the file versions. To start scoring, ask
+
+> Test these explanations.
+
+Solvio reproduces the original result before opening D. It checks versions, participant overlap, duplicate analysis tables and mapping compatibility. It applies the same model trained on A. The original decision for C stays fixed. A follow-up can have one registered file and one recorded result per original investigation in the conversation. **Reproduce checks** reruns the same test. Registration is local to the chat. The checks cannot establish whether someone already inspected D elsewhere, whether IDs were reassigned across partly overlapping samples or whether site labels changed meaning.
+
+| Prediction | What is fixed from B and C | What is measured in D |
+| --- | --- | --- |
+| Population mix | The single split that most narrowed the score reduction gap, if any, and B’s group proportions | Reweighted minus observed score reduction, with ten scored participants required per group. Matching on a known outcome is retrospective. |
+| Missing measurements | Direction of the difference in mean outcomes between excluded and scored rows in C | Excluded minus scored mean, requiring at least ten excluded participants with known outcomes |
+| Calibration | Direction of the shift in mean prediction error from B to C | Aligned mean prediction minus observed mean in D, less the fixed B value |
+| Site difference | The site with the largest absolute difference in score reduction from all other sites pooled in C | That site minus the others pooled in D. Site labels must match exactly regardless of row order. The original site size and class limits apply. |
+
+A positive score reduction favors harmonization. Differences with absolute magnitude at most 0.000000001 are treated as ties during selection. Solvio keeps the first tied candidate in field or site order. It cannot test a contrast without a direction.
+
+Solvio resamples participants in D 2,400 times per contrast with predictions fixed. It keeps uncorrected and aligned losses paired. For each of *k* registered tests, it uses the 0.025/*k* and 1 − 0.025/*k* tails of the bootstrap distribution. This Bonferroni adjustment targets 95% simultaneous coverage under independent sampling. The estimates are conditional on A, B and C. Sparse groups, clustering or unstable estimates can limit inference.
+
+**Supported** requires the estimate and both interval bounds strictly in the predicted direction. **Opposite direction** requires all three on the other side of zero. Otherwise the result is **Inconclusive**. Checks without eligible groups, enough variation or 2,376 finite resamples are **Unavailable** and still count toward *k*. A recurring pattern does not establish a cause or change the required improvement in C.
+
+**Download checks and R code** exports the plan, report, participant-level A, B and D copies, D’s uncorrected copy and, when eligible, numbered site groups. Protect the archive. Run `Rscript --vanilla check.R training.csv validation.csv diagnostic.csv` in a fresh extracted directory to produce `checks.csv`. Here `validation.csv` is D. The R program uses the registered contrasts and the browser’s site matching. Keep the original six files for replay including C. See the [browser and R comparison](investigation-evaluation.md#testing-registered-explanations).
+
 ### Compare predictors in chat
 
 > What predicts score in @me/study.csv? Compare competing explanations and tell me what holds up.

@@ -21,7 +21,7 @@ from .db_scope import bind_workspace
 from .library_contract import Fit
 from .library_contract import Plan as StoragePlan
 from .models import Bookmark, Conversation, Lab, Membership, Project
-from .replication import Replication
+from .replication import Contrast, Prediction, Replication, labels, predictions
 
 
 def error(message, status=400):
@@ -352,7 +352,26 @@ class TestScore(BaseModel):
     retained: list[MappedName] = Field(max_length=7)
 
 
+class ExplanationResult(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    planId: TurnId
+    copyHash: MappingDigest
+    total: int = Field(ge=30, le=5000)
+    complete: int = Field(ge=30, le=5000)
+    checks: list[Contrast] = Field(min_length=1, max_length=4)
+
+
+class ExplanationPlan(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    version: Literal[1]
+    parentId: TurnId
+    fresh: FileInspection
+    tests: list[Prediction] = Field(min_length=1, max_length=4)
+    result: ExplanationResult | None = None
+
+
 class MappingTest(BaseModel):
+    followup: ExplanationPlan | None = None
     model_config = {"extra": "forbid", "strict": True}
     version: Literal[1]
     runId: TurnId
@@ -377,6 +396,26 @@ class MappingTest(BaseModel):
             or len({self.outcome, *self.factors}) != 1 + len(self.factors)
         ):
             raise ValueError("Use a new test version and an absolute threshold in score units.")
+        if f := self.followup:
+            if (
+                not self.evaluation
+                or not self.evaluation.exploration
+                or f.tests != predictions(self.evaluation.exploration)
+                or any(s.id == f.fresh.id or s.sha256 == f.fresh.sha256 for s in self.sources)
+                or f.fresh.sha256 in (*self.copies, self.evaluation.copyHash)
+                or not f.fresh.name.lower().endswith((".csv", ".tsv"))
+            ):
+                raise ValueError("Use the original predictions and a fresh cohort.")
+            if (result := f.result) and (
+                result.complete > result.total
+                or result.copyHash in (*self.copies, self.evaluation.copyHash)
+                or len(result.checks) != len(f.tests)
+                or any(
+                    not check.valid(h, self.metric == "Brier score")
+                    for check, h in zip(result.checks, f.tests, strict=True)
+                )
+            ):
+                raise ValueError("Account for every registered explanation.")
         if e := self.evaluation:
             gain, lo, hi = e.change
             if (r := e.exploration) and (
@@ -401,7 +440,16 @@ class MappingTest(BaseModel):
     def matches_chart(self, chart):
         if not chart or chart.synthetic or chart.training:
             return False
-        if e := self.evaluation:
+        if f := self.followup:
+            title = (
+                "Explanation tests for " if f.result else "Registered explanations for "
+            ) + self.outcome
+            axis = "Direction relative to prediction" if f.result else "Predicted direction"
+            rows = [
+                (labels[h.kind], f.result.checks[i].direction(h.sign) if f.result else h.sign)
+                for i, h in enumerate(f.tests)
+            ]
+        elif e := self.evaluation:
             title = "Locked test of " + self.outcome
             axis = self.metric
             rows = [
@@ -420,7 +468,7 @@ class MappingTest(BaseModel):
         )
 
     def matches_run(self, run):
-        plan = self.model_dump(exclude={"runId", "minimum", "evaluation"})
+        plan = self.model_dump(exclude={"runId", "minimum", "evaluation", "followup"})
         plan["sources"].pop()
         if not run or not run.get("before") or any(run.get(k) != v for k, v in plan.items()):
             return False
@@ -431,7 +479,7 @@ class MappingTest(BaseModel):
         return True
 
     def matches_lock(self, lock):
-        return lock == self.model_dump(exclude={"evaluation"})
+        return lock == self.model_dump(exclude={"evaluation", "followup"})
 
 
 class Attachment(BaseModel):

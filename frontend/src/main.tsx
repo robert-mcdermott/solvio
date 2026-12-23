@@ -4,6 +4,7 @@ import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
 import { loadDictionaries, readSources } from './DictionaryCard'
+import { evaluateExplanations, register, registerExplanations, runExplanations } from './explanationTest'
 import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from './mappingTest'
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
@@ -1857,7 +1858,9 @@ function App() {
   const mappingParent = resultId ? turns.find(t => t.id === resultId) : turns.at(-1)
   const applyReview = skipDataset !== text && mappingParent?.attachment?.dictionaryReview && applyIntent(text)
   const locked = mappingParent?.attachment?.mappingTest
-  const runLocked = skipDataset !== text && testIntent(text, !!locked && !locked.evaluation)
+  const explanationPlan = locked?.followup
+  const runFollowup = skipDataset !== text && ((!!locked && runExplanations(text)) || (!!explanationPlan && testIntent(text, true)))
+  const runLocked = skipDataset !== text && (runFollowup || testIntent(text, !!locked && !locked.evaluation))
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
@@ -1865,16 +1868,21 @@ function App() {
       return report('The test file, model, mappings and minimum are fixed. Ask “Run the locked test” to use them unchanged, or register a new plan on a different cohort.')
     if (!batch && runLocked) {
       const test = mappingParent?.attachment?.mappingTest
-      if (!test || test.evaluation || !mappingParent || mappingParent.status !== 'complete' ||
+      if (runFollowup && !explanationPlan) return report('First register the explanations from a completed replication investigation with a fresh @file.')
+      if (runFollowup && explanationPlan?.result) return report('This plan has already run. Use Reproduce checks on the result.')
+      if (!test || (!runFollowup && test.evaluation) || !mappingParent || mappingParent.status !== 'complete' ||
           (mappingParent.project_origin ?? undefined) !== project?.id || blockTable)
         return report('Select the saved lock in this chat first. For a completed test, use Reproduce test.')
-      if (turns.some(t => t.attachment?.mappingTest?.evaluation?.lockId === mappingParent.id))
-        return report('This test has already run. Use Reproduce test on its result.')
+      if (turns.some(t => runFollowup
+          ? t.attachment?.mappingTest?.followup?.result?.planId === mappingParent.id
+          : t.attachment?.mappingTest?.evaluation?.lockId === mappingParent.id))
+        return report(runFollowup ? 'This plan has already run. Use Reproduce checks on its result.' : 'This test has already run. Use Reproduce test on its result.')
       const serial = generation.current
       setError('')
       setCalculating(true)
       try {
-        const { snapshot } = await evaluateMapping(test, mappingParent.id, async pins => {
+        const evaluate = runFollowup ? evaluateExplanations : evaluateMapping
+        const { snapshot } = await evaluate(test, mappingParent.id, async pins => {
           if (generation.current !== serial) throw Error('The chat changed.')
           return readSources(pins)
         })
@@ -1886,6 +1894,8 @@ function App() {
       }
       return
     }
+    if (!batch && lockIntent(text) && locked?.evaluation?.exploration)
+      return report('Use the original investigation and ask “Register these explanations for @me/fresh.csv” with a new independent cohort.')
     if (!batch && lockIntent(text) && mappingParent?.attachment?.mappingRun)
       return report('Include an untouched @file and a positive minimum '+mappingParent.attachment.mappingRun.metric+' improvement to lock the comparison.')
 
@@ -2344,6 +2354,17 @@ function App() {
     const entry = inputs[0]
     const question = text.trim()
     if (lockIntent(goal)) {
+      if (locked?.evaluation?.exploration && !registerExplanations(goal))
+        throw Error('Ask “Register these explanations for @me/fresh.csv” to fix the complete set of predictions for an independent cohort.')
+      if (registerExplanations(goal)) {
+        if (!mappingParent || mappingParent.status !== 'complete' || !locked ||
+            (mappingParent.project_origin ?? undefined) !== destination || destination !== project?.id)
+          throw Error('Select the completed replication investigation in this chat first.')
+        const {id,number,sha256}=entry.versions[0]
+        const result=register(locked,mappingParent.id,{name:entry.name,id,number,sha256})
+        await persistResult(result,question,'')
+        return
+      }
       const run = mappingParent?.attachment?.mappingRun
       if (!mappingParent || mappingParent.status !== 'complete' || !run ||
           (mappingParent.project_origin ?? undefined) !== destination || destination !== project?.id)
@@ -2718,6 +2739,7 @@ function App() {
         }
         localAction={
           (changingLock ? 'Check locked settings' : undefined) ??
+          (runFollowup ? 'Test registered explanations' : undefined) ??
           (runLocked ? 'Run locked test' : undefined) ??
           (applyReview ? 'Validate harmonized copies' : undefined) ??
           storedEdit?.action.label ??

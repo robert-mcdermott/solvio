@@ -121,3 +121,78 @@ class Replication(Summary):
             if not isclose(g.without, before - after, abs_tol=1e-9 * max(1, before, after)):
                 return False
         return True
+
+
+class Prediction(Summary):
+    kind: Literal["mix", "missing", "calibration", "site"]
+    index: Count
+    sign: Literal[-1, 1]
+
+
+def predictions(report):
+    """Reconstruct the whole family from B and C before accepting any registration."""
+    tests = []
+
+    def add(kind, value, index=0):
+        if abs(value) > 1e-9:
+            tests.append(Prediction(kind=kind, index=index, sign=1 if value > 0 else -1))
+
+    b, c = report.earlier, report.test
+    target, pooled = b.before - b.after, c.before - c.after
+    distance = abs(target - pooled)
+    mix = None
+    for j, field in enumerate(report.fields):
+        if field.standardized is None:
+            continue
+        delta = abs(target - field.standardized)
+        if delta < distance - 1e-9:
+            mix, distance = j, delta
+    if mix is not None:
+        add("mix", report.fields[mix].standardized - pooled, mix)
+    if report.excluded:
+        add("missing", report.excluded.observed - c.observed)
+    add("calibration", (c.predicted - c.observed) - (b.predicted - b.observed))
+    largest = 0
+    site = 0
+    for j, group in enumerate(report.sites, 1):
+        diff = (group.before - group.after) - group.without
+        if abs(diff) > abs(largest) + 1e-9:
+            largest, site = diff, j
+    if site:
+        add("site", largest, site)
+    return tests
+
+
+labels = {
+    "mix": "Population mix",
+    "missing": "Missing measurements",
+    "calibration": "Calibration",
+    "site": "Site difference",
+}
+
+
+class Contrast(Summary):
+    interval: list[Value] | None = Field(default=None, min_length=3, max_length=3)
+    reason: Literal["sites", "groups", "unstable"] | None = None
+
+    def valid(self, h, binary):
+        if self.model_fields_set == {"reason"} and self.reason:
+            return (
+                self.reason == "unstable"
+                or self.reason == "sites"
+                and h.kind == "site"
+                or self.reason == "groups"
+                and h.kind in ("mix", "missing", "site")
+            )
+        if self.model_fields_set != {"interval"} or not self.interval:
+            return False
+        _, low, high = self.interval
+        return high > low and (not binary or max(map(abs, self.interval)) <= 2 + 1e-10)
+
+    def direction(self, sign):
+        if self.interval:
+            if min(v * sign for v in self.interval) > 0:
+                return 1
+            if max(v * sign for v in self.interval) < 0:
+                return -1
+        return 0

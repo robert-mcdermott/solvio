@@ -65,3 +65,57 @@ test('suppress ambiguous site columns, missing labels, small cells and rare outc
   const { report } = investigateReplication(b, c, c.source, true)
   assert.equal(report.siteStatus, 'sparse')
 })
+
+import { propose, checkExplanations, verdict, bootstrap } from '../src/explanationTest.ts'
+
+test('checks match site labels across reordered cohorts and retain predictions that fail', () => {
+  const b = sample([20, 20], ['A', 'B'])
+  const c = sample([45, 35], ['X', 'Y'])
+  const { report } = investigateReplication(b, c, c.source, true)
+  const tests = propose(report)
+  assert.deepEqual(
+    tests.map((h) => h.kind),
+    ['mix', 'calibration', 'site'],
+  )
+  const test = { metric: 'Brier score', evaluation: { exploration: report }, followup: { tests } }
+  const d = sample([45, 5], ['Y', 'X'])
+  const { checks, groups } = checkExplanations(test, b, d, c.source, d.source)
+  assert.equal(groups[0], 2)
+  assert.equal(groups[99], 1)
+  assert.equal(verdict(tests[2], checks[2]), 'Opposite direction')
+  const unmatched = sample([45, 5], ['Y', 'Z'])
+  const unavailable = checkExplanations(test, b, unmatched, c.source, unmatched.source)
+  assert.deepEqual(unavailable.checks[2], { reason: 'sites' })
+  assert.equal(unavailable.groups, undefined)
+  const sparse = sample([49, 35], ['Y', 'X'])
+  const withheld = checkExplanations(test, b, sparse, c.source, sparse.source)
+  assert.deepEqual(withheld.checks[2], { reason: 'groups' })
+  assert.equal(withheld.groups, undefined)
+  assert.deepEqual(unavailable.checks.slice(0, 2), checks.slice(0, 2))
+  assert.equal(verdict(tests[0], { interval: [0.1, 0, 0.2] }), 'Inconclusive')
+  assert.deepEqual(
+    bootstrap(30, 3, () => 1),
+    { reason: 'unstable' },
+  )
+})
+
+test('RMSE contrast pools squared errors in each resample and uses only known outcomes', () => {
+  const b = sample([20, 20], ['A', 'B'])
+  const d = sample([45, 35], ['X', 'Y'])
+  for (let i = 0; i < 10; i++) d.rows.push(['extra' + i, '2', ''])
+  d.rows.push(['extra10', '', ''])
+  const tests = [
+    { kind: 'mix', index: 1, sign: 1 },
+    { kind: 'missing', index: 0, sign: 1 },
+  ]
+  const test = {
+    metric: 'RMSE',
+    evaluation: { exploration: { fields: [{}, { split: 19 }] } },
+    followup: { tests },
+  }
+  d.aligned.fields[0].fill(30, 0, 50)
+  const { checks } = checkExplanations(test, b, d, b.source, d.source)
+  assert.ok(Math.abs(checks[0].interval[0] - (Math.sqrt((0.6 * 20) / 80) - Math.sqrt(0.2))) < 1e-9)
+  assert.equal(checks[1].interval[0], 1.2)
+  assert.equal(verdict(tests[1], checks[1]), 'Supported')
+})

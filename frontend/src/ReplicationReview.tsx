@@ -1,3 +1,4 @@
+import { prediction, propose } from './explanationTest'
 import { useState } from 'react'
 import { readSources } from './DictionaryCard'
 import type { MappingTest } from './mappingTest'
@@ -6,6 +7,7 @@ import './replication.css'
 
 export function ReplicationReview({ test, local }: { test: MappingTest; local: boolean }) {
   const r = test.evaluation!.exploration!
+  const hypotheses = propose(r)
   const names = [test.outcome, ...test.factors]
   const [population, missing, calibration, site, next] = findings(
     r,
@@ -194,6 +196,23 @@ export function ReplicationReview({ test, local }: { test: MappingTest; local: b
           registered verdict.
         </p>
       </details>
+      {hypotheses.length > 0 && (
+        <div>
+          <h4>Predictions to test in a fresh cohort D</h4>
+          <ol>
+            {hypotheses.map((h) => (
+              <li key={h.kind}>{prediction(test, h)}</li>
+            ))}
+          </ol>
+          {local && (
+            <p>
+              To save these predictions before opening the data, ask{' '}
+              <strong>“Register these explanations for @me/fresh.csv”</strong> using your library
+              file.
+            </p>
+          )}
+        </div>
+      )}
     </section>
   )
 }

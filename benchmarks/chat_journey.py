@@ -8718,3 +8718,105 @@ def test_locked_mapping(chat, tmp_path):
     check_rows("cohort-checks.csv", [report["earlier"], report["test"], *report["sites"]])
     check_rows("field-checks.csv", report["fields"])
     check_rows("excluded-check.csv", [report["excluded"]])
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R"
+)
+def test_explanation_registration(chat, tmp_path):
+    """Disjoint participant split for software validation, not an independent study."""
+    import subprocess
+    import zipfile
+
+    mapping_files(chat, tmp_path, compatible=True)
+    mapped_cohort(tmp_path, "test.csv", "combined.csv")
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    lines = (tmp_path / "combined.csv").read_text().splitlines()
+    for name, fresh in [("third.csv", False), ("fresh.csv", True)]:
+        rows = [row for i, row in enumerate(lines[1:]) if (i % 3 == 0) == fresh]
+        path = tmp_path / name
+        path.write_text("\n".join([lines[0], *rows]) + "\n")
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(path)
+        page.locator("article").filter(has_text=name).get_by_role(
+            "button", name="Use in chat"
+        ).click(timeout=20000)
+        box.fill("")
+    downloads = []
+    page.on("request", lambda r: downloads.append(r.url) if "/files/versions/" in r.url else None)
+
+    def ask(q, target):
+        box.fill(q)
+        page.locator("button.send[type=submit]:enabled").wait_for()
+        box.press("Enter")
+        try:
+            target.or_(page.locator(".toast")).first.wait_for(timeout=12000)
+            assert target.is_visible(), page.locator(".toast").inner_text()
+        except Exception:
+            print(page.locator("body").inner_text()[-1250:], len(posts), downloads)
+            raise
+
+    ask(
+        "Compare the data dictionaries @me/first.csv and @me/second.tsv against @me/training.csv and @me/external.csv",
+        page.get_by_role("button", name="Reproduce review"),
+    )
+    ask(
+        "Apply the mappings and rerun validation for disease",
+        page.get_by_role("button", name="Reproduce validation"),
+    )
+    ask(
+        "Lock these mappings for @me/third.csv with a minimum Brier score improvement of 0.02",
+        page.get_by_role("region", name="Locked test plan"),
+    )
+    ask("Run the locked test.", page.get_by_role("region", name="Locked test result"))
+    original = posts[-1]["attachment"]["mappingTest"]
+    downloads.clear()
+    plan = page.get_by_role("region", name="Registered explanations")
+    ask("Register these explanations for @me/fresh.csv", plan)
+    saved = posts[-1]["attachment"]["mappingTest"]
+    assert {k: v for k, v in saved.items() if k != "followup"} == original
+    follow = saved["followup"]
+    assert "result" not in follow and len(follow["tests"]) == 4
+    page.reload()
+    plan.wait_for()
+    assert not downloads
+    card = page.get_by_role("region", name="Explanation results")
+    ask("Test these explanations.", card)
+    assert len(posts) == 6 and downloads[-1].endswith(follow["fresh"]["id"])
+    outcome = posts[-1]["attachment"]["mappingTest"]
+    assert {k: v for k, v in outcome.items() if k != "followup"} == original
+    assert outcome["followup"]["tests"] == follow["tests"]
+    result = outcome["followup"]["result"]
+    assert result["total"] == 108 and result["complete"] == 87
+    assert result["checks"][-1] == {"reason": "groups"}
+    assert "3 of 4 predictions supported" in card.inner_text()
+    assert "switzerland" not in json.dumps(posts).lower() and "test-0" not in json.dumps(posts)
+    page.reload()
+    card.get_by_role("button", name="Reproduce checks").click()
+    card.get_by_text("The registered checks reproduced.").wait_for()
+    page.set_viewport_size({"width": 1440, "height": 1900})
+    card.screenshot(path=tmp_path / "explanations.png")
+    with page.expect_download() as event:
+        card.get_by_role("button", name="Download checks and R code").click()
+    event.value.save_as(tmp_path / "explanations.zip")
+    out = tmp_path / "checks"
+    with zipfile.ZipFile(tmp_path / "explanations.zip") as archive:
+        archive.extractall(out)
+    subprocess.run(
+        ["Rscript", "--vanilla", "check.R", "training.csv", "validation.csv", "diagnostic.csv"],
+        cwd=out,
+        check=True,
+    )
+    with (out / "checks.csv").open() as handle:
+        for ref, actual, test in zip(
+            csv.DictReader(handle), result["checks"], follow["tests"], strict=True
+        ):
+            assert ref["kind"] == test["kind"]
+            if "reason" in actual:
+                assert ref["decision"] == actual["reason"]
+            else:
+                for key, value in zip(("estimate", "low", "high"), actual["interval"], strict=True):
+                    assert float(ref[key]) == pytest.approx(value, abs=1e-6)
+                assert ref["decision"] in card.inner_text()

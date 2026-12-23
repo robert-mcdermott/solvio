@@ -36,6 +36,18 @@ def test_conflict(test, thread, project):
             return "The saved plan or threshold changed. Reopen the original lock."
         others = others.exclude(pk=e.lockId)
     pin = test.sources[-1]
+    if f := test.followup:
+        parent = test.model_dump(exclude={"followup"}, exclude_unset=True)
+        if prior(f.parentId, "mappingTest") != parent:
+            return "Register from the original replication investigation in this chat."
+        if result := f.result:
+            expected = test.model_dump(exclude={"followup": {"result"}}, exclude_unset=True)
+            if prior(result.planId, "mappingTest") != expected:
+                return "Use the unchanged registered explanation plan."
+            others = others.exclude(pk=result.planId)
+        if others.filter(attachment__mappingTest__followup__parentId=f.parentId).exists():
+            return "This investigation already has a registered follow-up. Reopen the original plan or result."
+        pin = f.fresh
     versions = LibraryVersion.objects.filter(
         file_id=LibraryVersion.objects.filter(pk=pin.id).values("file_id")[:1]
     )

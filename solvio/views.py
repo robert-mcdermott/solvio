@@ -1163,9 +1163,14 @@ def chat(request):
                 or data.attachment.mappingRun
                 or data.attachment.mappingTest
             ):
+                review_pins = list(review_files.sources)
+                if data.attachment.mappingTest and (
+                    followup := data.attachment.mappingTest.followup
+                ):
+                    review_pins.append(followup.fresh)
                 if any(
                     not check_inspection(request, lab, project, pin, exact_scope=True)
-                    for pin in review_files.sources
+                    for pin in review_pins
                 ):
                     return error(
                         "A dictionary, cohort file or access changed. Reopen the library.", 409

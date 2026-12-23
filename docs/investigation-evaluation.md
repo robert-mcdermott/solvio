@@ -1752,3 +1752,22 @@ The uncorrected model predicted an event nearly every time. Such predictions can
 Pulse was missing for 54 participants in C and one in B. The event rate among the 54 excluded participants in C was 64.8%. Mean prediction error after alignment went from +15.6 percentage points in B to −9.5 in C. Omitting Site 1 reversed the direction of the pooled score change. These observations suggest checking recruitment, outcome ascertainment and missing measurements by site. With two sites, each omission leaves just one site. None of these observations establishes the cause of the difference or justifies changing the locked result.
 
 The browser test checks replay after reload, switching the figure to coverage, revealing and hiding the site names locally and exporting the record. The downloaded base R program recalculates the cohort and site scores, site omissions, field summaries, reweighting and excluded outcomes. The test compares these with the stored aggregates to an absolute tolerance of 0.000001. Use the archive and dependencies from the [cross-site checks](#cross-site-predictor-checks) and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k locked_mapping`.
+
+## Testing registered explanations
+
+The browser test `test_explanation_registration` uses the same training cohort, reference cohort and controlled mapping changes as the [failed replication check](#explaining-a-failed-replication). It divides the pooled Switzerland and VA files into disjoint participant sets before the chat starts. Every third row starting with the first goes to D. The remaining 215 rows form C. These records were used together in the earlier software benchmark. This split tests the registration and scoring workflow. It cannot establish prospective validity or generalization to a new institution.
+
+The Brier score reduction in this smaller C was −0.01478 (paired 95% interval −0.04703 to 0.02011). The interval crossed the required 0.02, so that decision remained inconclusive. The browser registered four directional predictions, reloaded the conversation and checked that neither step downloaded D. It then tested them with a separate chat request. Of 108 participants in D, 87 had complete model fields.
+
+| Contrast in D | Estimate | Adjusted interval | Interpretation |
+| --- | ---: | ---: | --- |
+| Reduction at B’s event mix minus observed reduction | +0.27861 | 0.17220 to 0.40818 | The estimated reduction increased under reweighting |
+| Event proportion among excluded participants minus scored participants | −0.31527 | −0.61957 to −0.01630 | Excluded participants had a lower proportion of events |
+| Mean prediction error in D minus the fixed B value | −0.26037 | −0.35572 to −0.15571 | Average prediction error shifted downward |
+| Site 1 reduction minus remaining sites | — | — | One site had fewer than five scored non-events |
+
+The three estimable contrasts supported their registered directions. The unavailable site comparison stayed in the four-test adjustment. The first contrast uses outcome information and cannot predict how much a change would help in deployment. These patterns cannot establish the cause of the shortfall.
+
+The browser test checks that the original record survives registration and scoring, reopens the result, reruns the checks and executes the exported R program. R reproduced the three estimates and interval limits within 0.000001. Site matching and suppression are handled in the browser. Additional tests cover a reversal after site reordering, duplicate participants, altered predictions, replay and attempts to swap the reserved version or omit a check.
+
+Use the archive and dependencies from the [cross-site checks](#cross-site-predictor-checks) and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k explanation_registration`.

@@ -25,13 +25,14 @@ export type MappingTest = Pick<
   MappingRun,
   'version' | 'sources' | 'copies' | 'reviewHash' | 'outcome' | 'factors' | 'metric'
 > & {
+  followup?: import('./explanationTest.ts').Followup
   runId: string
   minimum: number
   evaluation?: TestResult
 }
 
 export const lockIntent = (s: string) =>
-  /^(?:(?:please|can you|could you|now) )?(?:lock|freeze|pre-?register)\b/i.test(s.trim())
+  /^(?:(?:please|can you|could you|now) )?(?:lock|freeze|(?:pre-?)?register)\b/i.test(s.trim())
 export const testIntent = (s: string, selectedLock = false) =>
   (selectedLock &&
     /^(?:please |now )?(?:run|start|execute) (?:it|the test|this test)[.!?]*$/i.test(s.trim())) ||
@@ -160,7 +161,7 @@ export function testVerdict(test: MappingTest) {
 }
 
 // Reject a copy even if the rows were reordered and the participants relabeled.
-function signature(csv: string) {
+export function signature(csv: string) {
   const data = parseTable(csv, ',')
   return data.rows
     .map((row) => row.slice(1))
@@ -170,11 +171,55 @@ function signature(csv: string) {
     .join('\n')
 }
 
+// Apply the registered specification without running a new discovery analysis on D.
+export async function scoreHeldOut(
+  test: MappingTest,
+  lockId: string,
+  original: Inputs,
+  prior: Awaited<ReturnType<typeof applyMappings>>,
+  third: Inputs[number],
+  pin: Pin,
+  cohort: 'C' | 'D',
+) {
+  const { copies, outcome, factors, metric } = test
+  if (third.pin.id !== pin.id || third.table.sha256 !== pin.sha256)
+    throw Error('The test file does not match the registered version.')
+  const ids = new Set<string>()
+  for (const source of [...original.slice(2), third]) identities(source.table, ids)
+  const files = [...original.slice(0, 3), third]
+  const checked = reviewDictionaries(files).dictionaryReview!
+  for (const name of [outcome, ...factors]) {
+    const pair = prior.review.rows.find((r) => r.a === name)!
+    const match = checked.rows.find((r) => r.a === name)
+    if (!match || match.b !== pair.b || match.decision !== pair.decision)
+      throw Error(
+        cohort +
+          ' does not satisfy the locked mapping for ' +
+          name +
+          '. Check the original field definitions and codes. No alternative was fitted.',
+      )
+  }
+  const result = await applyMappings(files, lockId, await jsonFingerprint(checked), test)
+  if (
+    !result.rawCsv ||
+    !result.pairedScores ||
+    signature(result.validation) === signature(prior.validation)
+  )
+    throw Error(
+      'Use a distinct cohort with comparable predictor coding. The same analysis rows cannot be reused.',
+    )
+  const measured = result.snapshot.mappingRun!
+  if (measured.copies[0] !== copies[0] || measured.metric !== metric)
+    throw Error('The training specification changed.')
+  return result
+}
+
 export async function evaluateMapping(
   test: MappingTest,
   lockId: string,
   load: (pins: Pin[]) => Promise<Inputs>,
 ) {
+  if (test.followup) throw Error('Use the registered explanation test.')
   const { sources, reviewHash, copies, outcome, factors, metric } = test
   const original = await load(sources.slice(0, 4))
   const prior = await applyMappings(original, test.runId, reviewHash, test)
@@ -188,34 +233,8 @@ export async function evaluateMapping(
   )
     throw Error('The selected predictors have no unit or coding changes to test.')
   const [third] = await load([sources[4]])
-  if (third.pin.id !== sources[4].id || third.table.sha256 !== sources[4].sha256)
-    throw Error('The test file does not match the registered version.')
-  const ids = new Set<string>()
-  for (const source of [...original.slice(2), third]) identities(source.table, ids)
-  const files = [...original.slice(0, 3), third]
-  const checked = reviewDictionaries(files).dictionaryReview!
-  for (const name of [outcome, ...factors]) {
-    const pair = prior.review.rows.find((r) => r.a === name)!
-    const match = checked.rows.find((r) => r.a === name)
-    if (!match || match.b !== pair.b || match.decision !== pair.decision)
-      throw Error(
-        'C does not satisfy the locked mapping for ' +
-          name +
-          '. Check the original field definitions and codes. No alternative was fitted.',
-      )
-  }
-  const result = await applyMappings(files, lockId, await jsonFingerprint(checked), test)
-  if (
-    !result.rawCsv ||
-    !result.pairedScores ||
-    signature(result.validation) === signature(prior.validation)
-  )
-    throw Error(
-      'Use a distinct third cohort with comparable predictor coding. The same analysis rows cannot be reused.',
-    )
+  const result = await scoreHeldOut(test, lockId, original, prior, third, sources[4], 'C')
   const measured = result.snapshot.mappingRun!
-  if (measured.copies[0] !== copies[0] || measured.metric !== metric)
-    throw Error('The training specification changed.')
   const evaluation: TestResult = {
     lockId,
     copyHash: measured.copies[1],
@@ -225,7 +244,7 @@ export async function evaluateMapping(
     after: measured.after.score,
     baseline: measured.baseline,
     wins: measured.after.wins,
-    change: result.pairedScores(),
+    change: result.pairedScores!(),
     retained: measured.after.retained,
   }
   // Freeze the verdict first. A replay of a pre-investigation test keeps
@@ -305,5 +324,5 @@ export async function evaluateMapping(
   const extra = follow
     ? { earlier: prior.validation, diagnostic: prior.rawCsv!, groups: follow.groups }
     : undefined
-  return { snapshot, result, extra }
+  return { snapshot, result, extra, prior }
 }
