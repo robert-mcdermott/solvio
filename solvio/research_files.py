@@ -134,7 +134,7 @@ def runner_source(request, pin):
 def check_pins(request, lab, project, run):
     expected = [run.input]
     if (
-        run.settings.kind in ("mixed", "regression", "survivalValidation")
+        run.settings.kind in ("mixed", "regression", "survivalValidation", "factors")
         and run.settings.plan.external
     ):
         expected.append(run.settings.plan.external)

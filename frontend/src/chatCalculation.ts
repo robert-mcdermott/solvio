@@ -1,3 +1,4 @@
+import { trainingQuestion } from './factorValidation.ts'
 import { factorRequest, factorPlan } from './factorStudy.ts'
 import { survivalValidationGoal, validationPlan } from './survivalValidation.ts'
 import { fitsChat } from './chatFigures.ts'
@@ -26,7 +27,12 @@ import { externalTrajectory, trajectorySites } from './trajectoryIntent.ts'
 
 // Restrict automatic persistence to a complete local request. Explicit engines,
 // search, filters and local-only work retain the reviewed path.
+export function externalFactors(q: string) {
+  const question = trainingQuestion(q)
+  return question ? factorRequest(question) : undefined
+}
 export function chatCalculationGoal(q: string) {
+  if (externalFactors(q)) q = q.replace(/\bthen (?=validate|test|check|evaluate)/gi, 'and ')
   if (survivalValidationGoal(q))
     q = q.replace(/\bthen (?=validate|test|compare|check|explain)/gi, 'and ')
   if (
@@ -46,7 +52,7 @@ export function chatCalculationGoal(q: string) {
     return false
   if (survivalValidationGoal(q)) return true
   if (/\b(?:survival|cox|hazards?)\b/i.test(q)) return false
-  if (factorRequest(q)) return true
+  if (externalFactors(q) || factorRequest(q)) return true
   if (mixedGoal(q, true))
     return !/\b(?:adjust\w*|logistic|binary|covariates?|interactions?|confound\w*)\b/i.test(q)
   if (generatedGoal(q, true) && !exploratoryGoal(q, true)) return false
@@ -67,7 +73,11 @@ export function chatCalculationGoal(q: string) {
 }
 
 export function needsValidationFile(q: string) {
-  return survivalValidationGoal(q) || (mixedGoal(q, true) && externalTrajectory(q))
+  return (
+    !!externalFactors(q) ||
+    survivalValidationGoal(q) ||
+    (mixedGoal(q, true) && externalTrajectory(q))
+  )
 }
 
 function named(q: string, label: string) {
@@ -85,6 +95,12 @@ function resolve(table: Dataset, q: string, validation?: Dataset): Settings | un
   if (!chatCalculationGoal(q) || !!validation !== needsValidationFile(q)) return
   if (survivalValidationGoal(q))
     return { kind: 'survivalValidation', plan: validationPlan(table, q, validation) }
+  const request = externalFactors(q)
+  if (request && validation) {
+    if (!validation.sha256 || validation.sha256 === table.sha256)
+      throw Error('Use distinct training and validation cohorts.')
+    return { kind: 'factors', plan: { ...factorPlan(table, request), external: validation.sha256 } }
+  }
   const factors = factorRequest(q)
   if (factors) return { kind: 'factors', plan: factorPlan(table, factors) }
   const columns = profile(table, 'common')

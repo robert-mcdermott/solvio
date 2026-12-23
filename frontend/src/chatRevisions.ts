@@ -69,7 +69,7 @@ export function missingExpressionSettings(text: string) {
 
 export function exampleRevision(s: Settings) {
   switch (s.kind) {
-    case 'factors': return 'Remove [column name] and compare'
+    case 'factors': return s.plan.external ? 'Which predictors held up in validation?' : 'Remove [column name] and compare'
     case 'survivalValidation': return 'Which findings held up in validation?'
     case 'mixed': return s.plan.compare ? 'Which model fit best?' : 'Set the dropout shift to 2'
     case 'exploratory':
@@ -166,6 +166,7 @@ export function proposeRevision(text: string, s: Settings): Request | undefined 
       note: 'Use the complete expression result and current cutoffs. Check that the IDs are unique human gene symbols. Higher and lower expression are pooled.',
     }
   if (s.kind === 'factors') {
+    if (s.plan.external) return
     const edit = q.match(/^(?:what (?:if|happens if) (?:we |i )?|try )?(add|adding|include|including|remove|removing|drop|dropping|omit|omitting|exclude|excluding|leave out|leaving out) (.+?)(?: and (?:compare|rerun|update the report|revise the conclusion|see what changes))?$/)
     if (edit && !/[@/;?!]|\b(?:private|local|never|without|only|don['’]t|do not|no saving)\b/.test(edit[2]))
       return {settings:s, factor:{action:/^(add|includ)/.test(edit[1])?'add':'remove',name:edit[2]},note:'Reproduce the saved estimates and compare the revised model on identical complete rows.'}

@@ -58,3 +58,43 @@ def test_factor_study_settings_and_chart_must_agree():
         changed["chart"].update(bad_chart)
         with pytest.raises(ValidationError):
             Attachment.model_validate(changed)
+
+
+def test_external_predictor_chart_requires_matching_series_and_independent_input():
+    run = {
+        "version": "solvio.chat-run.v1",
+        "input": "a" * 64,
+        "output": "b" * 64,
+        "settings": {
+            "kind": "factors",
+            "plan": {"automatic": True, "outcome": 0, "predictors": [1, 2], "external": "c" * 64},
+        },
+    }
+    record = {
+        "name": "analysis.txt",
+        "text": "External predictors of score",
+        "chart": {
+            "title": "External predictors of score",
+            "axis": "Error increase when omitted · % of each baseline MSE",
+            "synthetic": False,
+            "training": [2.2, 3.1],
+            "rows": [{"label": "x", "value": 1.2}, {"label": "y", "value": -1.2}],
+        },
+        "run": run,
+    }
+    Attachment.model_validate(record)
+    for updates in (
+        {"training": None},
+        {"training": [1, 2, 3]},
+        {"synthetic": True},
+        {"training": [1, float("inf")]},
+    ):
+        changed = deepcopy(record)
+        changed["chart"].update(updates)
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(changed)
+    for digest in (None, run["input"]):
+        changed = deepcopy(record)
+        changed["run"]["settings"]["plan"]["external"] = digest
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(changed)

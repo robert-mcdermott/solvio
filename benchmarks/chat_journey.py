@@ -8173,3 +8173,125 @@ def test_library_factor_study(chat, tmp_path, dataset):
     replay.nth(1).click()
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R survival"
+)
+@pytest.mark.parametrize("dataset", ["heart", "lung"])
+def test_factor_transfer(chat, tmp_path, dataset):
+    """Train by outcome alone and verify both the frozen score and failure diagnostics."""
+    import hashlib
+    import io
+    import subprocess
+    from pathlib import Path
+
+    archive = Path(os.environ["SOLVIO_TEST_HEART_ARCHIVE"])
+    assert (
+        hashlib.sha256(archive.read_bytes()).hexdigest()
+        == "b17cd273da9ce1caa4710fce80227ea454d4dbf9fcbc8e6a9121672751563adc"
+    )
+    subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            Path(__file__).with_name("institution_reference.R"),
+            archive,
+            tmp_path,
+        ],
+        check=True,
+    )
+    for source, name in [("train", "training"), ("calibration", "validation")]:
+        with (tmp_path / dataset / (source + ".csv")).open() as f:
+            reader = csv.DictReader(f)
+            rows = list(reader)
+        with (tmp_path / (name + ".csv")).open("w") as f:
+            fields = list(rows[0])
+            writer = csv.DictWriter(f, ["id"] + (fields[::-1] if name == "validation" else fields))
+            writer.writeheader()
+            for i, row in enumerate(rows):
+                if dataset == "lung":
+                    row["sex"] = int(row["sex"]) - 1
+                writer.writerow(dict(row, id=f"{name}-{i}"))
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    replay = page.get_by_role("button", name="Reproduce analysis")
+    follow = dataset == "lung"
+    for filename in ["training.csv", "validation.csv"]:
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(tmp_path / filename)
+        page.locator("article").filter(has_text=filename).get_by_role(
+            "button", name="Use in chat"
+        ).click(timeout=20000)
+        box.fill("")
+    if follow:
+        box.fill("What predicts rating in @me/training.csv?")
+        box.press("Enter")
+        replay.first.wait_for(timeout=10000)
+        box.fill("Validate these predictors on @me/validation.csv and explain what holds up.")
+    else:
+        box.fill(
+            "What predicts disease in @me/training.csv? Validate these predictors on @me/validation.csv and explain why they might fail to generalize."
+        )
+    box.press("Enter")
+    try:
+        replay.nth(int(follow)).wait_for(timeout=10000)
+    except Exception:
+        print(page.locator("body").inner_text()[-1250:])
+        raise
+    assert len(posts) == 1 + follow
+    saved = posts[-1]["attachment"]
+    plan = saved["run"]["settings"]["plan"]
+    assert plan["automatic"] and len(saved["run"]["files"]) == 2
+    assert plan["external"] != saved["run"]["input"]
+    if follow:
+        assert posts[0]["attachment"]["run"]["files"][0] == saved["run"]["files"][0]
+        assert "12.29" in saved["text"] and "checks · clinician" in saved["text"]
+    else:
+        assert "unconfirmed · pulse" in saved["text"] and "0.2225" in saved["text"]
+        assert "changed direction" in saved["text"]
+    card = page.get_by_role("region", name="Analysis snapshot").last
+    card.screenshot(path=tmp_path / "validation.png")
+    card.get_by_role("button", name=re.compile("^(pulse|clinician) training")).click()
+    assert "/500" in card.locator(".chart-choice").inner_text()
+    for action, suffix in [
+        ("Reproduce in R", "R"),
+        ("Predictor SVG", "svg"),
+        ("Study report HTML", "html"),
+    ]:
+        with page.expect_download() as export:
+            card.get_by_role("button", name=action).click(timeout=3000)
+        export.value.save_as(tmp_path / f"validation.{suffix}")
+    assert plan["external"] in (tmp_path / "validation.html").read_text()
+    assert "Training folds" in (tmp_path / "validation.svg").read_text()
+    reference = subprocess.check_output(
+        ["Rscript", "--vanilla", "validation.R", "training.csv", "validation.csv"],
+        cwd=tmp_path,
+        text=True,
+    )
+    for ref, row, internal in zip(
+        csv.DictReader(io.StringIO(reference)),
+        saved["chart"]["rows"],
+        saved["chart"]["training"],
+        strict=True,
+    ):
+        assert ref["factor"] == row["label"]
+        assert float(ref["gain"]) == pytest.approx(internal, abs=2e-5)
+        assert float(ref["externalGain"]) == pytest.approx(row["value"], abs=2e-5)
+        line = next(s for s in saved["text"].splitlines() if s.startswith(row["label"] + " · "))
+        assert ("Passed both checks." in line) == (ref["confirmed"] == "TRUE")
+        assert f"{ref['externalWins']}/500" in line and f"shift {float(ref['shift']):.4g}" in line
+        assert f"outside {ref['outside']}" in line
+        for key in ("external", "bias"):
+            assert f"{float(ref[key]):.4g}" in saved["text"]
+        if "Follow-up on " + row["label"] + " ·" in saved["text"]:
+            assert (
+                f"{float(ref['lowerGain']):.4g}% vs {float(ref['upperGain']):.4g}%" in saved["text"]
+            )
+    page.reload()
+    replay.nth(int(follow)).click()
+    page.get_by_role("button", name="Recalculate in browser").click(timeout=10000)
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for(
+        timeout=12000
+    )

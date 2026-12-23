@@ -45,6 +45,18 @@ Use a public CSV or TSV with one independent observation per row. Name the outco
 - Header and value checks skip likely identifiers, dates, outcome-derived fields and unsupported categories. Review the selected predictors for hidden grouping, numeric category codes and measurements collected after the outcome. For repeated visits use a [longitudinal analysis](#select-a-trajectory-in-chat).
 - These [exploratory checks](investigation-evaluation.md#outcome-first-predictor-comparisons) cannot establish causality. Repeatedly editing the model against the same results can overfit the data. Confirm the final specification in an independent cohort.
 
+### Test predictors in an independent cohort
+
+> What predicts disease in @me/training.csv? Validate these predictors on @me/validation.csv and explain why they might fail to generalize.
+
+Or follow a saved library predictor result immediately with “Validate these predictors on @me/validation.csv”. Solvio reopens the pinned training file and verifies the saved result before it scores the new cohort. The chart, both file fingerprints, HTML report and R script stay in the conversation. Run the downloaded script with both unmodified files in order, for example `Rscript --vanilla study.R training.csv validation.csv`.
+
+Use two [eligible tables](#compare-predictors-in-chat) in the same workspace. Supply one unique, nonmissing participant ID column in each, such as `participant_id`. IDs must be disjoint across files. Verify that they identify different people. Relabeling IDs cannot establish independence. Use matching outcome and predictor headers, labels, units and timing. Column order can differ. Validation requires at least 30 complete rows and, for a binary outcome, at least 10 in each class. The browser rejects incompatible codes, ambiguous headers and identical sets of complete analysis rows. It cannot detect a silent unit change.
+
+**Read the comparison.** Solvio chooses predictors using training data alone. It fits the full model and each alternative with one factor omitted, then scores them without fitting to validation outcomes. Dots show training cross-validation. Bars show external performance. Each contribution is the increase in squared error when the factor is removed, divided by the error of predicting the training mean in that evaluation. Compare signs and read the absolute error scores too. The denominators can differ.
+
+**Investigate a failed finding.** Select a factor to see the change in contribution and the shift in its distribution. Expand the methods for prediction bias, coverage, missingness and error outside training ranges. If a training finding loses support, Solvio checks contributions and prediction bias on either side of a training-derived cutoff when both groups have at least ten observations. The check can suggest where to inspect measurement differences, sample selection or changes in population. It cannot identify a cause. Keep a third cohort untouched for assessing any proposed change.
+
 ### Validate a survival model in another cohort
 
 > Train a Cox model using nodes and age on @me/training.csv and validate on @me/validation.csv at 1095 days. Compare alternatives and explain what holds up.

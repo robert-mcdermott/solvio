@@ -1,3 +1,4 @@
+import { validationFollowup } from './factorValidation'
 import { factorRequest } from './factorStudy'
 import { checkCohortOrder, survivalValidationGoal } from './survivalValidation'
 import { linkedObjective, objectiveRequest } from './researchObjective'
@@ -7,7 +8,7 @@ import { generatedGoal } from './generatedAnalysis'
 import { summaryField } from './fileScan'
 import { request } from './api'
 import type { FilePin } from './chatReplay'
-import { chatCalculationGoal, needsValidationFile } from './chatCalculation'
+import { chatCalculationGoal, externalFactors, needsValidationFile } from './chatCalculation'
 
 export type Version = Omit<FilePin, 'format'> & { size: number; sha256: string; created: string }
 export type Entry = {
@@ -74,6 +75,25 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (inputs.length === 1 && validationFollowup(goal)) {
+    if (!tableFile(inputs[0])) throw Error('Use a validation CSV or TSV up to 1 MiB.')
+    return { goal, inputs }
+  }
+  if (externalFactors(goal)) {
+    if (
+      inputs.length !== 2 ||
+      inputs[0].id === inputs[1].id ||
+      inputs[0].project !== inputs[1].project ||
+      !inputs.every(tableFile) ||
+      !chatCalculationGoal(goal) ||
+      hasMention(goal)
+    )
+      throw Error(
+        'Use two distinct CSV or TSV files up to 1 MiB each in one workspace. Name the outcome, training file first and validation file second.',
+      )
+    checkCohortOrder(goal)
+    return { goal, inputs }
+  }
   if (
     inputs.length === 1 &&
     tableFile(inputs[0]) &&

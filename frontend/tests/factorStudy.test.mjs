@@ -7,8 +7,7 @@ import { factorScript } from '../src/factorScript.ts'
 
 const question =
   'Inspect this table and investigate what predicts score. Compare competing explanations and tell me what holds up.'
-function data() {
-  let seed = 203
+function data(seed = 203) {
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   return {
     name: 'private.csv',
@@ -135,4 +134,86 @@ test('stop for excessive candidates, sparse events, duplicate roles and broken r
     for (const [i, r] of t.rows.entries()) r.push(String(i % 17))
   }
   assert.throws(() => factorPlan(t, { outcome: 'score' }), /8 candidate/)
+})
+
+const externalQuestion =
+  'What predicts score in this table? Validate these predictors on this table and explain what holds up.'
+function cohorts() {
+  const cohort = (seed, marker) => {
+    const t = data(seed)
+    t.sha256 = marker.repeat(64)
+    t.columns.pop()
+    t.rows.forEach((r, i) => {
+      r.pop()
+      r[0] = marker + i
+    })
+    return t
+  }
+  return [cohort(203, 'a'), cohort(923, 'b')]
+}
+
+test('only training determines eligibility, models, coefficient estimates and held-out checks', async () => {
+  const [t, v] = cohorts()
+  const initial = await calculateForChat(t, externalQuestion, v)
+  assert.deepEqual(initial.run.settings.plan.predictors, [2, 3, 4])
+  const p = initial.run.settings.plan
+  const a = factorStudy(t, p, v).report
+  assert.ok(a.diagnostics[0].retained)
+  // Introduce a severe shift in validation outcomes and a validation-only candidate.
+  v.sha256 = 'c'.repeat(64)
+  v.columns.push('surprise')
+  for (const r of v.rows) {
+    r[1] = (200 - Number(r[1])).toFixed(6)
+    r.push('85')
+  }
+  const second = await calculateForChat(
+    t,
+    'What predicts score in this table and does it generalize to this table?',
+    v,
+  )
+  const b = factorStudy(t, second.run.settings.plan, v).report
+  assert.deepEqual(b.factors, a.factors)
+  assert.deepEqual(second.chart.training, initial.chart.training)
+  assert.ok(b.mse > b.nullMse && !b.diagnostics.some((r) => r.retained))
+  assert.match(second.text, /failed to beat/)
+  assert.doesNotMatch(second.text, /surprise/)
+  assert.throws(() => factorStudy(t, p, v), /original/)
+})
+
+test('match by header, reject overlap even on incomplete records and stop on incompatible coding', async () => {
+  const [t, v] = cohorts()
+  const initial = await calculateForChat(t, externalQuestion, v)
+  v.columns.reverse()
+  v.rows.forEach((r) => r.reverse())
+  assert.deepEqual((await calculateForChat(t, externalQuestion, v)).chart, initial.chart)
+  v.rows[0][v.columns.indexOf('age')] = 'NA'
+  v.rows[0][v.columns.indexOf('participant_id')] = 'A0'
+  await assert.rejects(calculateForChat(t, externalQuestion, v), /disjoint/)
+  v.rows[0][v.columns.indexOf('participant_id')] = 'B0'
+  v.rows[0][v.columns.indexOf('score')] = 'high'
+  await assert.rejects(calculateForChat(t, externalQuestion, v), /coding/)
+  v.columns[v.columns.indexOf('score')] = 'score (mm)'
+  await assert.rejects(calculateForChat(t, externalQuestion, v), /header/)
+  const copy = structuredClone(t)
+  copy.sha256 = v.sha256
+  copy.rows.reverse().forEach((r, i) => (r[0] = 'new' + i))
+  await assert.rejects(calculateForChat(t, externalQuestion, copy), /same analysis rows/)
+  await assert.rejects(calculateForChat(t, externalQuestion, t), /distinct/)
+})
+
+test('missing inputs, case mix and outcome coding trigger explicit checks', async () => {
+  const [t, v] = cohorts()
+  v.rows.slice(0, 30).forEach((r) => (r[3] = 'NULL'))
+  v.rows.slice(30, 60).forEach((r) => (r[3] = '91'))
+  const res = await calculateForChat(t, externalQuestion, v)
+  assert.match(res.text, /Missingness shifts.*age 16/)
+  assert.match(res.text, /RMSE outside/)
+  for (const table of [t, v])
+    table.rows.forEach((r, i) => {
+      r[1] = i % 2 ? 'Yes' : 'No'
+    })
+  v.rows[0][1] = '1'
+  await assert.rejects(calculateForChat(t, externalQuestion, v), /coding/)
+  assert.equal(await calculateForChat(t, externalQuestion), undefined)
+  assert.equal(await calculateForChat(t, externalQuestion + ' Do not save.', v), undefined)
 })

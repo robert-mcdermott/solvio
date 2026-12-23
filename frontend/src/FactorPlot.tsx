@@ -9,11 +9,13 @@ export function FactorPlot({
   picked?: number
   select?: (index: number) => void
 }) {
-  const max = Math.max(0.001, ...chart.rows.map((row) => Math.abs(row.value)))
+  const { training } = chart
+  const values = [...(training ?? []), ...chart.rows.map((r) => r.value)]
+  const max = Math.max(0.001, ...values.map(Math.abs))
   const height = 78 + chart.rows.length * 42
-  const signed = chart.rows.some((r) => r.value < 0)
-  const zero = signed ? 392 : 205
-  const scale = (signed ? 178 : 355) / max
+  const signed = values.some((v) => v < 0)
+  const zero = signed ? (training ? 343 : 392) : 205
+  const scale = (signed ? (training ? 135 : 178) : training ? 270 : 355) / max
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -36,13 +38,29 @@ export function FactorPlot({
       <text x={zero + 14} y={25} fill="#006a6a">
         Higher error
       </text>
+      {training && (
+        <g textAnchor="end" fontSize={13} fontWeight={600}>
+          <text x={562} y={25} fill="#364c99">
+            Training
+          </text>
+          <text x={652} y={25} fill="#173444">
+            External
+          </text>
+        </g>
+      )}
       {chart.rows.map(({ label, value }, i) => {
         const y = 56 + i * 42
         return (
           <g
             key={label}
             role={select ? 'button' : 'img'}
-            aria-label={label + ' ' + value.toFixed(2) + '%'}
+            aria-label={
+              label +
+              (training ? ' training ' + training[i].toFixed(2) + '%, external' : '') +
+              ' ' +
+              value.toFixed(2) +
+              '%'
+            }
             tabIndex={select ? 0 : undefined}
             onClick={() => select?.(i)}
             onKeyDown={(e) => {
@@ -73,6 +91,21 @@ export function FactorPlot({
               rx={2}
               fill={value < 0 ? '#ae5917' : '#087877'}
             />
+            {training && (
+              <>
+                <circle
+                  cx={zero + training[i] * scale}
+                  cy={y}
+                  r={5}
+                  fill="#364c99"
+                  stroke="#fff"
+                  strokeWidth={1.5}
+                />
+                <text x={562} y={y + 5} textAnchor="end" fill="#364c99">
+                  {+training[i].toPrecision(3)}%
+                </text>
+              </>
+            )}
             <text
               x={652}
               y={y + 5}
@@ -86,6 +119,11 @@ export function FactorPlot({
         )
       })}
       <path d={'M' + zero + ' 33V' + (height - 44)} stroke="#718699" pointerEvents="none" />
+      {training && (
+        <text x={649} y={height - 15} textAnchor="end" fill="#364c99">
+          ● Training folds
+        </text>
+      )}
       <text x={16} y={height - 15} fill="#3f566b">
         {chart.axis}
       </text>

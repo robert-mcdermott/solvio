@@ -2,7 +2,7 @@ import json
 import uuid
 from functools import wraps
 from math import isclose
-from typing import Literal
+from typing import Annotated, Literal
 
 from django.conf import settings
 from django.contrib.auth import login
@@ -190,6 +190,9 @@ class ChartSummary(BaseModel):
     model_config = {"extra": "forbid"}
     title: str = Field(min_length=1, max_length=120)
     axis: str = Field(min_length=1, max_length=180)
+    training: (
+        list[Annotated[float, Field(ge=-1e100, le=1e100, strict=True, allow_inf_nan=False)]] | None
+    ) = Field(default=None, min_length=2, max_length=7, exclude_if=lambda v: v is None)
     rows: list[ChartRow] = Field(min_length=1, max_length=8)
     synthetic: bool = Field(strict=True)
 
@@ -296,15 +299,37 @@ class Attachment(BaseModel):
         if self.inspection and (not self.chart or self.figure or self.run):
             raise ValueError("An inspection requires a separate file summary.")
         f = self.figure
+        if (
+            self.chart
+            and self.chart.training
+            and not (
+                self.run and self.run.settings.kind == "factors" and self.run.settings.plan.external
+            )
+        ):
+            raise ValueError("Training contributions require an external predictor comparison.")
         if self.run and self.run.settings.kind == "factors":
+            external = bool(self.run.settings.plan.external)
+            prefix = "External predictors of " if external else "Factors predicting "
+            axis = (
+                "Error increase when omitted · % of each baseline MSE"
+                if external
+                else "Extra prediction error when omitted · % of baseline error"
+            )
             if (
                 f
                 or not self.chart
-                or not self.chart.title.startswith("Factors predicting ")
-                or self.chart.axis != "Extra prediction error when omitted · % of baseline error"
+                or not self.chart.title.startswith(prefix)
+                or self.chart.axis != axis
+                or (
+                    external
+                    and (
+                        self.chart.synthetic
+                        or len(self.chart.training or []) != len(self.chart.rows)
+                    )
+                )
                 or len(self.chart.rows) != len(self.run.settings.plan.predictors)
                 or len({r.label for r in self.chart.rows}) != len(self.chart.rows)
-                or (self.run.files and len(self.run.files) != 1)
+                or (self.run.files and len(self.run.files) != (2 if external else 1))
             ):
                 raise ValueError("Expected a held-out comparison for each predictor.")
         if self.run and self.run.settings.kind == "survivalValidation":

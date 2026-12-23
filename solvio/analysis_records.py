@@ -360,6 +360,7 @@ class MixedPlan(Settings):
 
 
 class FactorPlan(Settings):
+    external: Digest | None = None
     outcome: Column
     predictors: list[Column] = Field(min_length=2, max_length=7)
     automatic: bool
@@ -454,7 +455,7 @@ class AnalysisRecord(Settings):
     @model_validator(mode="after")
     def distinct_inputs(self):
         if (
-            isinstance(self.settings, (Mixed, SurvivalValidation))
+            isinstance(self.settings, (Mixed, SurvivalValidation, Factors))
             and self.input == self.settings.plan.external
         ):
             raise ValueError("Validation requires a different cohort.")

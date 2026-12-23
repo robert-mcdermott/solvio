@@ -2,17 +2,87 @@ import type { FactorPlan } from './factorStudy.ts'
 
 // Generate code from validated positions. No file names, headers or user prose
 // are interpolated into the program.
+const validationScript = `# Match by header, use training coding and never estimate on validation rows.
+v <- loadFile(commandArgs(trailingOnly=TRUE)[2])
+headers <- function(a) tolower(trimws(names(a)))
+ids <- function(a) {
+  j <- grep("^((subject|participant|patient|person|study|record|case|sample)?id|pid)$",gsub("[ _-]","",headers(a)))
+  stopifnot(length(j)==1)
+  tolower(trimws(a[[j]]))
+}
+keys <- c(ids(raw),ids(v))
+stopifnot(!anyDuplicated(keys),!any(keys %in% c("","na","n/a","null")))
+needed <- c(1,1+active)
+requested <- headers(raw)[columns[needed]]
+pos <- match(requested,headers(v))
+stopifnot(!anyNA(pos),!anyDuplicated(headers(v)[headers(v) %in% requested]))
+v <- v[pos]
+names(v) <- names(d)[needed]
+for(i in seq_along(v)){
+  a <- tolower(trimws(raw[[columns[needed[i]]]]))
+  levels <- unique(a[!a %in% c("", "na", "n/a", "null")])
+  b <- tolower(trimws(v[[i]]))
+  b[b %in% c("", "na", "n/a", "null")] <- NA
+  if(length(levels)==2){
+    stopifnot(all(is.na(b)|b %in% levels))
+    v[[i]] <- ifelse(is.na(b),NA_real_,as.numeric(b %in% c("1","yes","case","true")))
+  }else{
+    v[[i]] <- as.numeric(b)
+    stopifnot(all(is.na(b)|is.finite(v[[i]])))
+  }
+}
+v <- v[complete.cases(v),]
+N <- nrow(v)
+stopifnot(N>=30, length(unique(v$y))>1, !binary || min(table(v$y))>=10)
+pred <- function(m) if(binary) predict(m,v,type="response") else predict(m,v)
+p <- pred(full)
+loss <- (p-v$y)^2
+ref <- (mean(d$y)-v$y)^2
+diffs <- sapply(active,function(j) (pred(fit(setdiff(active,j)))-v$y)^2-loss)
+wins <- numeric(1+length(active))
+seed <- 871
+paired <- cbind(ref-loss,diffs)
+for(b in 1:500){
+  idx <- numeric(N)
+  for(i in seq_len(N)){
+    seed <- (seed*16807)%%2147483647
+    idx[i] <- 1+seed%%N
+  }
+  wins <- wins+(colSums(paired[idx,,drop=FALSE])>0)
+}
+res$external <- if(binary) mean(loss) else sqrt(mean(loss))
+res$externalGain <- 100*colMeans(diffs)/mean(ref)
+res$externalWins <- wins[-1]
+res$baseWins <- wins[1]
+res$confirmed <- res$held & mean(loss)<mean(ref) & wins[1]>=488 & res$externalGain>0 & res$externalWins>=488
+res$bias <- mean(p-v$y)
+res$shift <- sapply(active+1,function(i) (mean(v[[i]])-mean(d[[i]]))/sqrt(mean((d[[i]]-mean(d[[i]]))^2)))
+res$outside <- sapply(active+1,function(i) sum(v[[i]]<min(d[[i]]) | v[[i]]>max(d[[i]])))
+res$lowerGain <- res$upperGain <- NA_real_
+for(i in seq_along(active)){
+  x <- d[[active[i]+1]]
+  boundary <- if(setequal(x,c(0,1))) .5 else sort(x)[ceiling(n/2)]
+  below <- v[[active[i]+1]]<=boundary
+  res$split[i] <- boundary
+  if(sum(below)>=10 && sum(!below)>=10){
+    res$lowerGain[i] <- 100*mean(diffs[below,i])/mean(ref)
+    res$upperGain[i] <- 100*mean(diffs[!below,i])/mean(ref)
+  }
+}
+`
 export function factorScript(plan: FactorPlan) {
   const ids = [...new Set([...plan.predictors, ...(plan.previous ?? [])])]
   const columns = [plan.outcome, ...ids]
   if (columns.some((i) => !Number.isInteger(i) || i < 0 || i >= 100))
     throw Error('Invalid column position')
   const positions = (a: number[]) => a.map((i) => ids.indexOf(i) + 1).join(',')
-  return `# Rscript --vanilla study.R original.csv (or .tsv)
+  return `# Rscript --vanilla study.R original.csv${plan.external ? ' validation.csv' : ''} (or .tsv)
 path <- commandArgs(trailingOnly=TRUE)[1]
-d <- read.table(path,header=TRUE,sep=if(grepl("\\\\.tsv$",path,ignore.case=TRUE)) "\\t" else ",",
+loadFile <- function(path) read.table(path,header=TRUE,sep=if(grepl("\\\\.tsv$",path,ignore.case=TRUE)) "\\t" else ",",
   colClasses="character",na.strings=NULL,check.names=FALSE,comment.char="",quote='"',fileEncoding="UTF-8-BOM")
-d <- d[c(${columns.map((i) => i + 1).join(',')})]
+raw <- loadFile(path)
+columns <- c(${columns.map((i) => i + 1).join(',')})
+d <- raw[columns]
 labels <- names(d)[-1]
 names(d) <- c("y",paste0("x",seq_along(labels)))
 d[] <- lapply(d,function(v) {
@@ -103,6 +173,6 @@ if(length(previous)) {
   res$previous <- metric(prior)
   res$repeated <- tail(positive,1)
 }
-write.csv(res,stdout(),row.names=FALSE)
+${plan.external ? validationScript : ''}write.csv(res,stdout(),row.names=FALSE)
 `
 }

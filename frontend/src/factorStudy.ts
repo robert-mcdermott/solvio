@@ -1,3 +1,4 @@
+import { validateFactors } from './factorValidation.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, profile, sum } from './descriptive.ts'
 import { independentRisk } from './studyAnalysis.ts'
@@ -13,6 +14,7 @@ export type FactorPlan = {
   outcome: number
   predictors: number[]
   automatic: boolean
+  external?: string
   previous?: number[]
 }
 
@@ -206,7 +208,13 @@ function positiveResamples(reduced: number[], full: number[]) {
   return positive
 }
 
-export function factorStudy(table: Dataset, p: FactorPlan) {
+export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset) {
+  if (
+    p.external !== validation?.sha256 ||
+    (validation &&
+      (!p.external || p.external === table.sha256 || isSample(table) || isSample(validation)))
+  )
+    throw Error('Provide the original, distinct training and validation files.')
   const cols = profile(table, 'common')
   const risk = independentRisk(table, cols)
   if (risk) throw Error(risk)
@@ -310,6 +318,19 @@ export function factorStudy(table: Dataset, p: FactorPlan) {
       backed: !!backed,
     }
   })
+  if (validation) {
+    const external = validateFactors(
+      table,
+      validation,
+      [p.outcome, ...p.predictors],
+      [y, ...x],
+      binary,
+      factors,
+      joint.mse,
+      positiveResamples,
+    )
+    return { ...external, report: { ...external.report, factors, nTraining: n, cv: joint.mse } }
+  }
   // For a reversal, fit each reduced model on exactly the same participants.
   // Report the dependencies without choosing a preferred adjustment set.
   const reversals = factors.filter((r) => r.changed)

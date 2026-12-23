@@ -217,6 +217,7 @@ export function investigationType(plan: Turn['plan']): Investigation {
 
 export type Mode = 'research' | 'deep' | 'investigation' | 'papers' | 'trials' | 'chat'
 export type ChartSummary = {
+  training?: number[]
   title: string
   axis: string
   synthetic: boolean

@@ -45,7 +45,8 @@ import {
   revisionSource,
   missingExpressionSettings,
 } from './chatRevisions'
-import { changes, matchInput, type ReopenedRun } from './chatReplay'
+import { validationFollowup } from './factorValidation'
+import { changes, matchInput, makeRecord, recalculate, reproduce, type ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { recoveredDraft } from './RecoveredResult'
 import type { RecoveredRef, PipelineRequest, PipelineReview } from './api'
@@ -2315,6 +2316,32 @@ function App() {
     const pins = inputs.map(({ name, versions: [v] }) => ({
       id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
     }))
+    if (inputs.length === 1 && validationFollowup(goal)) {
+      const parent = revisionSource(turns, project?.id)
+      const saved = parent?.attachment
+      const original = saved?.run
+      const pin = original?.files?.[0]
+      if (!parent || !saved?.chart || !pin || original?.settings.kind !== 'factors' ||
+          original.settings.plan.external || project?.id !== destination)
+        throw Error('Start with a predictor analysis in this workspace or name the outcome and both files, training first.')
+      if (pin.id === pins[0].id) throw Error('Use an independent cohort for validation.')
+      setCalculating(true)
+      try {
+        const table = await matchInput(await libraryFile(pin), original)
+        await reproduce(table, {...saved,chart:saved.chart})
+        if (serial !== generation.current) return
+        const test = await readDataset(await libraryFile(pins[0]))
+        if (!test.sha256) throw Error('Use a secure browser to verify the validation file.')
+        const settings = {kind:'factors' as const,plan:{...original.settings.plan, external:test.sha256}}
+        const {snapshot,report} = recalculate(table,settings,true,undefined,test)
+        const run = await makeRecord({input:table.sha256,settings,report})
+        if (serial !== generation.current) return
+        await persistResult({...snapshot,run:{...run,files:[pin,pins[0]]}},question,'',parent.id)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     const files = await Promise.all(inputs.map((entry, i) => libraryFile(pins[i], entry.name)))
     if (serial !== generation.current) return
     await runTable(files[0], files[1], { goal, pins, project: destination })
