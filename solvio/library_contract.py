@@ -2,6 +2,7 @@
 
 import hashlib
 import math
+import re
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -20,6 +21,7 @@ Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 Unit = Literal["visit", "baseline"]
 
 ERRORS = {
+    "window": "Use two repeated tables with a shared day offset, one with the named exposure and one with the outcome. Check the lookback window and matching participants.",
     "panel": "Check participant IDs and the shared visit column. Use one record per participant and visit, with an explicit zero time for baseline.",
     "site_id": "Use a nonempty site code for every matched row. Check missing codes and whitespace.",
     "site_count": "Use 2 to 20 sites with complete observations in at least two sites.",
@@ -73,7 +75,13 @@ class PriorModel(Contract):
     subgroup: Name | None = None
 
 
+class LabWindow(Contract):
+    exposure: Name
+    days: int = Field(ge=1, le=365)
+
+
 class Plan(Input):
+    window: LabWindow | None = None
     unit: Unit | None = None
     visit: Name | None = None
     additional: list[Input] = Field(default_factory=list, max_length=2)
@@ -101,6 +109,17 @@ class Plan(Input):
 
     @model_validator(mode="after")
     def compatible(self):
+        if self.window and (
+            not self.other
+            or not self.discover
+            and (
+                self.unit != "visit"
+                or self.predictors[:1] != [self.window.exposure]
+                or self.visit == self.window.exposure
+                or not re.fullmatch(r"(?:visit[ ._-]?)?days?", self.visit or "", re.I)
+            )
+        ):
+            raise ValueError
         if self.additional and (
             not self.other
             or not (self.unit or self.discover)
@@ -211,6 +230,8 @@ def script_hash():
         + (BUNDLE / "investigate.py").read_bytes()
         + b"\0"
         + (BUNDLE / "outcomes.py").read_bytes()
+        + b"\0"
+        + (BUNDLE / "longitudinal.py").read_bytes()
     ).hexdigest()
 
 
@@ -549,7 +570,79 @@ class SiteChecks(Contract):
                 raise ValueError
 
 
+class MixedEffect(Contract):
+    value: Value
+    low: Value
+    high: Value
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if not self.low <= self.value <= self.high or not math.isclose(
+            self.value - self.low, self.high - self.value, rel_tol=1e-6, abs_tol=1e-12
+        ):
+            raise ValueError
+        return self
+
+
+class Longitudinal(Contract):
+    time: Name
+    minGap: Value
+    maxGap: Value
+    intact: Count
+    sameDay: Count
+    gaps: Count
+    trailing: Count
+    changing: Count
+    effect: MixedEffect | None = None
+    within: MixedEffect | None = None
+    between: MixedEffect | None = None
+    complete: MixedEffect | None = None
+    exact: MixedEffect | None = None
+    lower: Value | None = None
+    higher: Value | None = None
+    icc: float | None = Field(default=None, ge=0, lt=1)
+    residual: Value | None = None
+
+    def verify(self, plan, used, missing, diagnostics):
+        if (
+            plan.unit != "visit"
+            or plan.visit != self.time
+            or not isinstance(diagnostics, RepeatedDiagnostics)
+            or not 0 < self.minGap <= self.maxGap
+            or self.intact > used
+            or self.sameDay > used
+            or self.gaps > missing
+            or self.trailing > self.gaps
+            or self.changing > diagnostics.participants - diagnostics.singletons
+            or bool(self.within) != bool(self.between)
+            or self.within
+            and self.changing < 5
+            or self.complete
+            and not 12 <= self.intact < used
+            or self.exact
+            and not 12 <= self.sameDay < used
+            or not plan.window
+            and self.sameDay != used
+            or (self.lower is not None or self.higher is not None)
+            and not self.gaps
+            or bool(self.effect) != (self.icc is not None)
+            or bool(self.effect) != (self.residual is not None)
+            or self.residual is not None
+            and self.residual <= 0
+            or not self.effect
+            and (
+                self.complete
+                or self.within
+                or self.exact
+                or self.lower is not None
+                or self.higher is not None
+            )
+        ):
+            raise ValueError
+
+
 class Investigation(Contract):
+    longitudinal: Longitudinal | None = None
     individual: list[Term | None] | None = Field(default=None, min_length=2, max_length=4)
     sites: SiteChecks | None = None
     refinement: Refinement | None = None
@@ -566,6 +659,8 @@ class Investigation(Contract):
     withheld: Literal["sparse", "variation", "unstable"] | None
 
     def verify(self, plan, used, missing):
+        if self.longitudinal:
+            self.longitudinal.verify(plan, used, missing, self.diagnostics)
         if bool(self.sites) != bool(plan.site):
             raise ValueError
         if self.sites:
@@ -692,7 +787,17 @@ SourceIndex = Literal[0, 1, 2, 3]
 PanelCount = Annotated[int, Field(ge=1, le=100000)]
 
 
+class LabTiming(Contract):
+    lab: SourceIndex
+    anchor: SourceIndex
+    days: int = Field(ge=1, le=365)
+    prior: Count
+    distinct: PanelCount
+    oldest: Value
+
+
 class Panel(Contract):
+    timing: LabTiming | None = None
     key: Name
     visit: Name
     many: list[SourceIndex] = Field(min_length=1, max_length=3)
@@ -704,19 +809,37 @@ class Panel(Contract):
     baseline: int = Field(ge=0, le=100000)
 
     def check(self, plan):
+        if bool(self.timing) != bool(plan.window):
+            raise ValueError
         if (
             len(self.rows) != len(plan.inputs)
             or len(self.people) != len(self.rows)
-            or len(self.many) >= len(self.rows)
             or self.key == self.visit
             or self.many != [i for i, n in enumerate(self.people) if n < self.rows[i]]
             or not self.baseline <= self.participants <= self.common <= min(self.people)
             or self.participants > self.matched
             or any(
                 n > self.rows[i]
-                or (i in self.many and self.matched - self.participants > self.rows[i] - n)
+                or (
+                    i in self.many
+                    and (not self.timing or i != self.timing.lab)
+                    and self.matched - self.participants > self.rows[i] - n
+                )
                 for i, n in enumerate(self.people)
             )
+        ):
+            raise ValueError
+
+        t = self.timing
+        if t and (
+            sorted([t.lab, t.anchor]) != self.many
+            or t.days != plan.window.days
+            or not 0 <= t.oldest <= t.days
+            or bool(t.prior) != bool(t.oldest)
+            or t.prior > self.matched
+            or not self.participants <= t.distinct <= min(self.rows[t.lab], self.matched)
+            or self.matched - t.prior > t.distinct
+            or t.distinct - self.participants > self.rows[t.lab] - self.people[t.lab]
         ):
             raise ValueError
 
@@ -743,6 +866,16 @@ class AlignedPanel(Panel):
             or fit.used + fit.missing != (self.matched if repeated else self.baseline)
         ):
             raise ValueError
+        if self.timing:
+            stats = fit.investigation.longitudinal if fit.investigation else None
+            if (
+                not stats
+                or self.origins[:2] != [self.timing.anchor, self.timing.lab]
+                or not self.timing.prior - fit.missing
+                <= fit.used - stats.sameDay
+                <= self.timing.prior
+            ):
+                raise ValueError
         if repeated:
             diag = fit.investigation.diagnostics if fit.investigation else None
             if (
@@ -944,6 +1077,8 @@ class Result(Contract):
             raise ValueError
         if plan.discover:
             if not self.discovery or self.fields or self.stats or self.fit:
+                raise ValueError
+            if plan.window and not self.discovery.panel:
                 raise ValueError
             self.discovery.verify(plan)
             return

@@ -7716,7 +7716,9 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("case", ["visits", "baseline", "clarify", "trend"])
+@pytest.mark.parametrize(
+    "case", ["visits", "baseline", "clarify", "trend", "irregular", "labs_first"]
+)
 def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     """Recover the original R analysis after splitting and reordering public records."""
     import shutil
@@ -7753,6 +7755,49 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         baseline=merge(subset(pbcseq,day==0)[,c("id","bili","albumin")],pbc[,c("id","time","status","age")],by="id")
         z=coxph(Surv(time,status==2)~bili+age+albumin,baseline,ties="breslow")
         cat(z$n,exp(coef(z)[1]),exp(confint(z)[1,]))
+        library(nlme)
+        check=function(df){
+            df=na.omit(df[,c("id","albumin","bili","age","day")])
+            fit=lme(bili~albumin+age+day,random=~1|id,data=df)
+            df$avg=ave(df$albumin,df$id)
+            df$dev=df$albumin-df$avg
+            split=lme(bili~dev+avg+age+day,random=~1|id,data=df)
+            cat(" ",fixef(fit)[2],fixef(fit)[2]+qnorm(c(.025,.975))*sqrt(vcov(fit)[2,2]),
+                sigma(fit),fixef(split)[2:3])
+        }
+        check(d)
+        # Deliberately perturb the observation process, preserving an independent
+        # reference on the original visit clock. No two visits are within a week.
+        stopifnot(min(unlist(tapply(b$day,b$participant_id,diff)))>7)
+        earlier=function(id,day) day>0 & id%%3!=0
+        gap=function(id,day) id%%2==0 & day>0 & day==ave(day,id,FUN=max)
+        b$day=b$day-3*earlier(b$participant_id,b$day)
+        c$bilirubin[gap(c$participant_id,c$day)]=NA
+        write.csv(b[nrow(b):1,],"early.csv",row.names=FALSE)
+        write.csv(c,"irregular.csv",row.names=FALSE)
+        d$bili[gap(d$id,d$day)]=NA
+        m=lm(bili~albumin+age+day,d)
+        v=vcovCL(m,cluster=~id,type="HC1")
+        cat(" ",nobs(m),coef(m)[2],coef(m)[2]+qt(c(.025,.975),311)*sqrt(v[2,2]))
+        check(d)
+        same=subset(d,!earlier(id,day))
+        intact=subset(d,!id %in% d$id[is.na(d$bili)])
+        slope=function(df) fixef(lme(bili~albumin+age+day,random=~1|id,data=df,na.action=na.omit))[2]
+        cat(" ",slope(same),slope(intact),sum(is.na(d$bili)),sum(earlier(d$id,d$day)))
+        f=lme(bili~albumin+age+day,random=~1|id,data=d,na.action=na.omit)
+        missing=is.na(d$bili)
+        predictions=predict(f,newdata=d[missing,],level=1)
+        shift=function(delta){
+            shifted=d
+            shifted$bili[missing]=predictions+delta*sigma(f)
+            slope(shifted)
+        }
+        intercept_variance=as.numeric(getVarCov(f))
+        cat(" ",shift(-1),shift(1),intercept_variance/(intercept_variance+sigma(f)^2))
+        m=lm(bili~albumin+day,d)
+        v=vcovCL(m,cluster=~id,type="HC1")
+        cat(" ",nobs(m),coef(m)[2],coef(m)[2]+qt(c(.025,.975),311)*sqrt(v[2,2]),
+            fixef(lme(bili~albumin+day,random=~1|id,data=d,na.action=na.omit))[2])
         """,
         ],
         cwd=tmp_path,
@@ -7763,6 +7808,21 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     if case == "visits":
         goal = "does albumin predict bilirubin after adjusting for age and day?"
         expected = values[:4]
+    elif case == "irregular":
+        names = ["irregular.csv", "people.csv", "early.csv"]
+        goal = (
+            "does time-varying albumin predict bilirubin after adjusting for age and day? "
+            "Use the latest lab within 7 days. Fit a mixed-effects model. "
+            "Check whether missing visits change the conclusion."
+        )
+        expected = values[18:22]
+    elif case == "labs_first":
+        names = ["early.csv", "irregular.csv"]
+        goal = (
+            "fit a mixed-effects model to test whether albumin predicts bilirubin adjusting "
+            "for day. Use the latest lab within 7 days."
+        )
+        expected = values[35:39]
     elif case == "trend":
         names = names[:2]
         goal = "how does bilirubin change over time after adjusting for age?"
@@ -7771,7 +7831,7 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         names.append("outcomes.csv")
         prefix = "baseline " if case == "baseline" else ""
         goal = f"does {prefix}bilirubin predict time to death after adjusting for age and albumin?"
-        expected = values[8:]
+        expected = values[8:12]
     page, posts = chat
     transfers = []
     page.on(
@@ -7811,12 +7871,40 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     result = posts[0]["attachment"]
     fit = result["storedFit"]
     plan = result["storedPlan"]
-    assert plan["unit"] == ("visit" if case in ("visits", "trend") else "baseline")
+    assert plan["unit"] == (
+        "visit" if case in ("visits", "trend", "irregular", "labs_first") else "baseline"
+    )
     assert fit["panel"]["matched"] == 1945 and fit["panel"]["participants"] == 312
     term = fit["terms"][0]
     assert [fit["used"], term["value"], term["low"], term["high"]] == pytest.approx(
         expected, rel=1e-6
     )
+    if case == "labs_first":
+        assert fit["panel"]["origins"] == [1, 0, 1]
+        assert fit["investigation"]["longitudinal"]["effect"]["value"] == pytest.approx(
+            values[39], rel=1e-4
+        )
+    if case in ("visits", "irregular"):
+        stats = fit["investigation"]["longitudinal"]
+        effect = stats["effect"]
+        assert [
+            effect["value"],
+            effect["low"],
+            effect["high"],
+            stats["residual"],
+            stats["within"]["value"],
+            stats["between"]["value"],
+        ] == pytest.approx(values[12:18] if case == "visits" else values[22:28], rel=1e-4)
+        if case == "irregular":
+            assert plan["window"] == {"exposure": "albumin", "days": 7}
+            assert [stats["exact"]["value"], stats["complete"]["value"]] == pytest.approx(
+                values[28:30], rel=1e-4
+            )
+            assert stats["gaps"] == stats["trailing"] == values[30]
+            assert fit["panel"]["timing"]["prior"] == values[31]
+            assert [stats["lower"], stats["higher"], stats["icc"]] == pytest.approx(
+                values[32:35], rel=1e-4
+            )
     page.reload()
     page.get_by_role("heading", name="Which records contributed?").wait_for()
     page.set_viewport_size({"width": 1440, "height": 4100})
@@ -7833,13 +7921,17 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         "<svg",
         plan["sha256"],
         plan["other"]["sha256"],
-        *(spec["sha256"] for spec in plan["additional"]),
+        *(spec["sha256"] for spec in plan.get("additional", [])),
     ]:
         assert token in html
-    if case == "visits":
+    if case in ("visits", "irregular"):
+        assert "Mixed-effects analysis" in html and "Within participants" in html
+        if case == "irregular":
+            assert "same-day labs" in html and "residual SD" in html
         box.fill("Also adjust for sex")
         box.press("Enter")
         saved.nth(1).wait_for(timeout=25000)
         revised = posts[1]["attachment"]
         assert revised["additionalSources"] == result["additionalSources"]
-        assert revised["storedFit"]["investigation"]["comparison"]["shared"] == 1945
+        assert revised["storedFit"]["investigation"]["comparison"]["shared"] == fit["used"]
+        assert revised["storedPlan"].get("window") == plan.get("window")

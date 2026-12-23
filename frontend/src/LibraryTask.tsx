@@ -43,6 +43,7 @@ export async function submitStorage(
     other: partner?.source,
     additional: partner?.additional?.map((p) => p.source),
     unit: plan.unit,
+    window: plan.window,
     visit: plan.visit,
     field: plan.field,
     previous: plan.previous,
@@ -222,7 +223,12 @@ export function LibraryTask({
               ? 'Checking shared identifiers and matching records…'
               : 'Checking fields and identifiers…',
           )
-          const query = { format: request.format, field: null, key: request.key }
+          const query = {
+            format: request.format,
+            field: null,
+            key: request.key,
+            window: request.window,
+          }
           const response = await submitStorage(pin, partner, query, true)
           if (!alive.current) return
           verifyStorage(response, pin, v.size, query, partner, true)

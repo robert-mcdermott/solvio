@@ -15,6 +15,14 @@ type Table = {
 }
 type Link = { left: number; right: number; key: string; matched: number }
 export type Panel = {
+  timing?: {
+    lab: number
+    anchor: number
+    days: number
+    prior: number
+    distinct: number
+    oldest: number
+  } | null
   key: string
   visit: string
   many: number[]
@@ -79,6 +87,13 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   if (request.previous && (request.key !== p.key || request.visit !== p.visit))
     return stop('The participant or visit key changed. Reopen the original investigation.')
   const repeated = p.many.includes(owner(data, outcome) ?? -1)
+  if (
+    request.longitudinal &&
+    (!repeated || !/^(?:visit )?(?:days?|weeks?|months?|years?)$/i.test(normalize(p.visit)))
+  )
+    return stop(
+      'Use a continuous visit-level outcome with elapsed days, weeks, months or years for a linked mixed model.',
+    )
   const unit = repeated ? 'visit' : 'baseline'
   if ((request.unit && request.unit !== unit) || outcome === p.visit || (repeated && request.event))
     return stop('Use a continuous visit outcome or a single clinical outcome for each participant.')
@@ -92,9 +107,13 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   const columns = panelColumns(data).map((c) =>
     c.name === p.key
       ? { ...c, kind: 'identifier' as const, repeated }
-      : c.kind === 'blocked_id'
-        ? { ...c, kind: 'identifier' as const }
-        : c,
+      : c.name === p.visit &&
+          c.kind === 'binary_numeric' &&
+          /^(?:visit )?(?:days?|weeks?|months?|years?)$/i.test(normalize(p.visit))
+        ? { ...c, kind: 'numeric' as const }
+        : c.kind === 'blocked_id'
+          ? { ...c, kind: 'identifier' as const }
+          : c,
   )
   const result = flatSuggestions(
     { tables: [{ source: 0, columns, sheet: null, rows: Math.max(...p.rows) }], links: [] },
@@ -104,7 +123,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   if (!choice) return stop(result.guidance)
   const plan = choice.plan
   const fields = [plan.field!, ...plan.predictors!, ...(plan.event ? [plan.event] : [])]
-  const origins = fields.map((c) => owner(data, c)!)
+  const origins = fields.map((c) => (p.timing && c === p.visit ? p.timing.anchor : owner(data, c)!))
   if (
     p.many.includes(origins[0]) !== repeated ||
     (!repeated && (fields.includes(p.visit) || !origins.some((i) => p.many.includes(i))))
@@ -116,6 +135,19 @@ export function suggestions(data: Discovery, request: StoragePlan) {
     return stop(
       'A file has no selected measurement. Reference just the files needed for this question or include a field from each.',
     )
+  const timing = p.timing
+  if (
+    timing?.days !== request.window?.days ||
+    (timing &&
+      (!repeated ||
+        timing.anchor !== origins[0] ||
+        timing.lab !== origins[1] ||
+        normalize(request.window!.exposure) !== normalize(plan.predictors![0])))
+  )
+    return stop(
+      'Use an exposure from the laboratory table and an outcome from a separate visit table. Restate the exposure and time window together.',
+    )
+  if (timing) plan.window = { exposure: plan.predictors![0], days: timing.days }
   Object.assign(plan, { unit, visit: p.visit, key: p.key })
   choice.panel = p
   choice.origins = origins
@@ -132,13 +164,27 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         ' participants have a matched ' +
         p.visit +
         ' 0 visit. No later visits are substituted. ') +
+    (timing
+      ? 'Latest record on or before each outcome within ' +
+        timing.days +
+        ' days. ' +
+        timing.prior +
+        ' earlier matches, ' +
+        timing.distinct +
+        ' distinct lab records. All measures from the lab file follow this rule. '
+      : '') +
     p.rows
       .map(
         (n, i) =>
           'File ' +
           (i + 1) +
           ' · ' +
-          (n - (p.many.includes(i) ? p.matched : p.participants)) +
+          (n -
+            (i === timing?.lab
+              ? timing.distinct
+              : p.many.includes(i)
+                ? p.matched
+                : p.participants)) +
           ' unmatched ' +
           (p.many.includes(i) ? 'visits' : 'participants'),
       )

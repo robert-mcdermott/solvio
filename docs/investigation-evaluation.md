@@ -1561,4 +1561,21 @@ The Cox fit uses 312 people with 125 deaths and Breslow ties. The check compares
 
 The checks compare the main estimate and interval endpoints at relative tolerance 0.000001. [Reader tests](../deploy/analysis/test_stored.py) cover incomplete visit overlap, ambiguous duplicates, fractional time offsets across workbook and CSV inputs, missing values, and invariance of baseline results to changes in later lab values. A separate synthetic binary-outcome check gives participants with an event seven extra visits each. The baseline model still counts 120 people, and its odds ratio and Wald interval match an independent R logistic regression with one row per person. These computational checks cannot establish clinical validity, adequacy of adjustment, or transportability to other populations.
 
-To repeat the browser checks, use the Podman and Chromium setup above with R, survival and sandwich installed. Run `uv run --group website pytest -q benchmarks/chat_journey.py -k library_visit_units`.
+To repeat the browser checks, use the Podman and Chromium setup above with R, survival, sandwich and nlme installed. Run `uv run --group website pytest -q benchmarks/chat_journey.py -k library_visit_units`.
+
+## Linked mixed models and missing visits
+
+The [linked chat checks](../benchmarks/chat_journey.py) use the same public records described above. The unmodified data have 1,945 complete observations across 312 people. The companion random-intercept model adjusts for age and elapsed days. A separate model uses the participant mean of albumin and the deviation from that mean on each complete visit.
+
+The second run deliberately shifts 1,072 follow-up lab timestamps three days earlier and blanks the final bilirubin measurement for 144 participants. Those changes exercise timing and missingness checks. They do not describe the original study. The seven-day window links all visits and leaves 1,801 complete rows. The shortest gap in the original files is 48 days, so the R reference can use the original pairing independently of the reader’s matching code.
+
+| Bilirubin estimate per unit of albumin | Original records | Altered records |
+| --- | ---: | ---: |
+| Mixed model, 95% Wald interval | −2.6293 (−3.0467 to −2.2119) | −1.9137 (−2.3061 to −1.5214) |
+| Within participants | −2.3509 | −1.6703 |
+| Between participants | −5.8420 | −5.1379 |
+| Intraclass correlation | 0.66457 | 0.71933 |
+
+In the altered copy, the intact-history estimate is −2.7982 across 947 visits. The same-day estimate is −1.7807 across 823 visits. Shifting the 144 missing outcomes one residual SD below or above conditional predictions gives −1.7403 and −2.0748. The sign persists while the magnitude depends on which visits contribute. These checks cannot rule out informative dropout.
+
+The browser test compares estimates against independent `nlme::lme` REML fits, using the fixed-effect covariance and normal quantiles for intervals at relative tolerance 0.0001. The altered-data checks also compare the variance fraction, restricted subsets and conditional-prediction scenarios. A two-file run puts the lab table first and omits age. [Reader tests](../deploy/analysis/test_stored.py) exercise reused records, expired and future labs, incompatible windows, measurement order and missingness. A separate synthetic stress test gives 60 of 80 participants a positive exposure slope and removes their final outcome. The mixed estimate across all complete visits is positive and the intact-history estimate is negative, with both intervals excluding zero. The public-data comparison covers one cohort with a controlled perturbation. Validation on separate cohorts and other visit processes remains open.

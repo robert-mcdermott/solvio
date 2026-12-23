@@ -241,6 +241,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     key: old.key ?? undefined,
     visit: old.visit ?? undefined,
     unit: old.unit ?? undefined,
+    window: old.window ?? undefined,
     family: old.family ?? undefined,
     event: old.event ?? undefined,
     participant: old.participant ?? undefined,
@@ -302,7 +303,12 @@ export async function refitStored(
           })),
         }
       : undefined
-  const query = { format: old.format, field: null, key: old.key ?? undefined }
+  const query = {
+    format: old.format,
+    field: null,
+    key: old.key ?? undefined,
+    window: old.window ?? undefined,
+  }
   const inventory = await submit(pin, partner, query, true)
   if (!active()) return
   verifyStorage(inventory, pin, old.size, query, partner, true)

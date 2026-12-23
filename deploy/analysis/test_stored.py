@@ -369,3 +369,112 @@ def test_binary_clinical_outcome_counts_people_against_r():
     assert [fit["terms"][0][k] for k in ("value", "low", "high")] == pytest.approx(
         [float(v) for v in expected.split()], rel=1e-6
     )
+
+
+def test_linked_labs_use_only_recent_records_within_person_and_audit_absences():
+    import json
+
+    def sources(ignored=999, unit="day"):
+        outcomes = [f"participant_id,{unit},score"]
+        patients = ["participant_id,age"]
+        labs = [f"participant_id,{unit},marker"]
+        for i in range(50):
+            pid = f"private-{i:03d}"
+            patients.append(f"{pid},{30 + (i * 11) % 37}")
+            for j, day in enumerate((0, 2, 10, 25, 50)):
+                marker = (i % 7) + ((i + 1) * max(1, j)) % 11
+                if j != 1:
+                    offset = 3 if j == 2 else 0
+                    if i == 0 and day == 0:
+                        # Both day zero and day two lack a prior record within the window.
+                        labs.append(f"{pid},-4,{ignored}")
+                        labs.append(f"{pid},3,{ignored}")
+                    else:
+                        labs.append(f"{pid},{day - offset},{marker}")
+                score = "" if i % 5 == 0 and j == 4 else 3 * marker - (i % 7) * 6 + ((i + j) % 4)
+                outcomes.append(f"{pid},{day},{score}")
+            labs.append(f"{pid},51,{ignored}")
+        return [
+            io.BytesIO(("\n".join([rows[0], *rows[:0:-1]]) + "\n").encode())
+            for rows in [outcomes, patients, labs]
+        ]
+
+    specs = dict(
+        format="csv",
+        other=dict(format="csv"),
+        additional=[dict(format="csv")],
+        window={"exposure": "marker", "days": 3},
+    )
+    plan = dict(
+        **specs,
+        unit="visit",
+        field="score",
+        method="investigation",
+        family="repeated",
+        participant="participant_id",
+        key="participant_id",
+        visit="day",
+        predictors=["marker", "age"],
+        categorical=[],
+    )
+    panel = analyze(dict(**specs, discover=True, field=None), sources())["discovery"]["panel"]
+    assert panel["matched"] == 248
+    assert panel["timing"] == dict(lab=2, anchor=0, days=3, prior=99, distinct=199, oldest=3)
+    fit = analyze(plan, sources())["fit"]
+    assert fit == analyze(plan, sources(-99000))["fit"]
+    assert "private-" not in json.dumps(fit)
+    m = fit["investigation"]["longitudinal"]
+    assert m["minGap"] == 2 and m["maxGap"] == 25
+    assert m["intact"] == 200 and m["sameDay"] == 139
+    assert m["gaps"] == m["trailing"] == 10
+    assert m["complete"] and m["exact"] and m["within"]["value"] > 0 and m["between"]
+    assert m["lower"] != m["higher"]
+    assert 0 < m["icc"] < 1
+    # The lab and outcome tables can also stand alone, in either file order.
+    paired = dict(plan, additional=[], predictors=["marker", "day"])
+    first = analyze(paired, sources()[::2])["fit"]
+    second = analyze(paired, sources()[::-2])["fit"]
+    assert first["investigation"] == second["investigation"]
+    assert second["panel"]["origins"] == [1, 0, 1]
+    assert second["panel"]["timing"]["lab"] == 0
+    with pytest.raises(Unsupported, match="window"):
+        analyze(dict(plan, visit="week"), sources(unit="week"))
+    with pytest.raises(Unsupported, match="window"):
+        analyze(dict(plan, field="marker", predictors=["score", "age"]), sources())
+    with pytest.raises(Unsupported, match="window"):
+        analyze(dict(plan, window=dict(exposure="age", days=3)), sources())
+
+
+def test_missing_histories_can_reverse_the_exposure_estimate():
+    import random
+
+    rng = random.Random(312)
+    visits = ["patient_id,day,exposure,score"]
+    people = ["patient_id,age"]
+    for i in range(80):
+        people.append(f"{i},{rng.uniform(20, 70)}")
+        intercept = rng.gauss(0, 1)
+        for day in (1, 3, 7, 24):
+            exposure = rng.gauss(0, 1)
+            # Everyone with a positive slope misses the last visit outcome.
+            outcome = intercept + (4 if i < 60 else -2) * exposure + rng.gauss(0, 0.2)
+            score = "" if day == 24 and i < 60 else outcome
+            visits.append(f"{i},{day},{exposure},{score}")
+    plan = dict(
+        format="csv",
+        other=dict(format="csv"),
+        method="investigation",
+        family="repeated",
+        unit="visit",
+        key="patient_id",
+        participant="patient_id",
+        visit="day",
+        field="score",
+        predictors=["exposure", "age"],
+        categorical=[],
+    )
+    fit = analyze(plan, [io.BytesIO("\n".join(rows).encode()) for rows in [visits, people]])["fit"]
+    results = fit["investigation"]["longitudinal"]
+    assert results["gaps"] == results["trailing"] == 60
+    assert results["intact"] == 80
+    assert results["effect"]["low"] > 0 and results["complete"]["high"] < 0

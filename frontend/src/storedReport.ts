@@ -62,6 +62,11 @@ export function storedReport(
   sources.forEach((s, i) => add('p', 'File ' + (i + 1) + ' · ' + s.name + ' · version ' + s.number))
   add('p', note.split(' · ').slice(2).join(' · '))
   add('h2', 'Results')
+  if (fit.investigation?.longitudinal)
+    add(
+      'p',
+      'The table gives marginal estimates. The figure compares them with the available mixed-model estimates.',
+    )
   const table = add('table', '')
   const headings = add('tr', '', table)
   for (const text of ['Term', effectScale(fit), 'Lower 95% CI', 'Upper 95% CI'])

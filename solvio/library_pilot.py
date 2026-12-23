@@ -11,12 +11,24 @@ from pydantic import Field
 
 from . import anndata_pilot, library_storage
 from .access import FileInspection, body, error, limited
-from .library_contract import ERRORS, Family, Input, Method, Name, Plan, PriorModel, Report, Unit
+from .library_contract import (
+    ERRORS,
+    Family,
+    Input,
+    LabWindow,
+    Method,
+    Name,
+    Plan,
+    PriorModel,
+    Report,
+    Unit,
+)
 from .research_files import AsyncChunks, runner_source
 from .visit_contract import Contract
 
 
 class Selection(Contract):
+    window: LabWindow | None = None
     unit: Unit | None = None
     visit: Name | None = None
     additional: list[FileInspection] = Field(default_factory=list, max_length=2)
@@ -104,6 +116,7 @@ async def summary(request, pk):
         plan = Plan(
             discover=selection.discover,
             unit=selection.unit,
+            window=selection.window,
             visit=selection.visit,
             additional=inputs[2:],
             **inputs[0].model_dump(),

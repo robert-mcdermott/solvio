@@ -331,7 +331,7 @@ def site_checks(values, codes, valid, family, fit, columns, categorical, base):
     return dict(rows=sites, heterogeneity=heterogeneity, profiles=profiles)
 
 
-def investigate(plan, columns, records, counts):
+def investigate(plan, columns, records, counts, schedule=None):
     if __package__:
         from .outcomes import Cox, Logistic, Repeated
     else:
@@ -387,6 +387,12 @@ def investigate(plan, columns, records, counts):
         interaction=None,
         withheld=None,
     )
+    if schedule:
+        if __package__:
+            from .longitudinal import longitudinal
+        else:
+            from longitudinal import longitudinal
+        checks["longitudinal"] = longitudinal(values, columns, plan, schedule)
     if sites:
         checks["sites"] = site_checks(
             values, sites, ~na.any(axis=1), family, fit, columns, plan["categorical"], base

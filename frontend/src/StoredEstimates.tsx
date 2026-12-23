@@ -159,7 +159,11 @@ export function StoredEstimates({
       </svg>
       {fit.investigation && (
         <details>
-          <summary>Full model coefficients</summary>
+          <summary>
+            {fit.investigation.longitudinal
+              ? 'Marginal model coefficients'
+              : 'Full model coefficients'}
+          </summary>
           <table>
             <thead>
               <tr>

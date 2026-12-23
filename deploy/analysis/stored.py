@@ -3,6 +3,8 @@
 import math
 import re
 from array import array
+from bisect import bisect_right
+from collections import defaultdict
 from contextlib import ExitStack, contextmanager
 from decimal import Decimal
 from itertools import islice
@@ -451,8 +453,53 @@ def visit_label(visit, value):
     return Decimal(text)
 
 
-def align_panel(tables, plan, columns):
-    """Inspect and execute the same exact participant/visit intersection.
+def past_labs(window, headers, many, visit, common, records):
+    """Align on the outcome clock. A lab can inform more than one visit."""
+    require(len(many) == 2 and re.fullmatch(r"(?:visit[ ._-]?)?days?", visit, re.I), "window")
+
+    def norm(name):
+        return re.sub("[ _-]+", " ", name.lower())
+
+    hits = [
+        i for i, names in enumerate(headers) for c in names if norm(c) == norm(window["exposure"])
+    ]
+    require(len(hits) == 1 and hits[0] in many, "window")
+    source = hits[0]
+    anchor = next(i for i in many if i != source)
+    times = defaultdict(list)
+    for pid, day in records[source]:
+        if pid in common:
+            times[pid].append(day)
+    for days in times.values():
+        days.sort()
+    aligned = {}
+    prior = 0
+    oldest = 0
+    for pid, day in records[anchor]:
+        days = times.get(pid)
+        if not days:
+            continue
+        index = bisect_right(days, day) - 1
+        if index < 0:
+            continue
+        age = day - days[index]
+        if age <= window["days"]:
+            aligned[pid, day] = (pid, days[index])
+            prior += int(age > 0)
+            oldest = max(oldest, age)
+    require(aligned, "window")
+    return aligned, dict(
+        lab=source,
+        anchor=anchor,
+        days=window["days"],
+        prior=prior,
+        distinct=len(set(aligned.values())),
+        oldest=float(oldest),
+    )
+
+
+def align_panel(tables, plan, columns, schedule=None):
+    """Inspect and execute the same participant and visit alignment.
 
     A visit is a compound key, never a row position or a cross product.
     All labels and values stay in this process.
@@ -474,7 +521,7 @@ def align_panel(tables, plan, columns):
             many.append(i)
         people.append(ids)
         sizes.append(n)
-    require(0 < len(many) < len(tables), "panel")
+    require(0 < len(many) <= 3, "panel")
     common = set.intersection(*people)
     shared = set.intersection(*(headers[i] for i in many))
     visits = [c for c in shared if VISIT.fullmatch(c)]
@@ -518,6 +565,20 @@ def align_panel(tables, plan, columns):
             else:
                 pairs.intersection_update(index)
         records.append(index)
+    timing = None
+    if plan.get("window"):
+        aligned, timing = past_labs(plan["window"], headers, many, visit, common, records)
+        pairs = set(aligned)
+        if columns:
+            require(
+                plan["unit"] == "visit"
+                and owners[plan["field"]] == timing["anchor"]
+                and owners[plan["predictors"][0]] == timing["lab"]
+                and plan["window"]["exposure"] == plan["predictors"][0],
+                "window",
+            )
+        if visit in owners:
+            owners[visit] = timing["anchor"]
     require(pairs, "panel")
     # Accept explicit zero offsets only. Never substitute the first available follow-up.
     baseline = {k for k in pairs if OFFSET.fullmatch(visit) and k[1] == 0}
@@ -532,6 +593,8 @@ def align_panel(tables, plan, columns):
         participants=len({p for p, _ in pairs}),
         baseline=len(baseline),
     )
+    if timing:
+        info["timing"] = timing
     if not columns:
         return info, None
     repeated = plan["unit"] == "visit"
@@ -547,16 +610,34 @@ def align_panel(tables, plan, columns):
     fields = [plan["field"], *plan["predictors"], *([plan["event"]] if plan.get("event") else [])]
     info["origins"] = [owners[c] for c in fields]
 
-    def aligned():
+    track = schedule is not None and repeated and OFFSET.fullmatch(visit)
+    if track:
+        anchor = records[owners[plan["field"]]]
+        incomplete = {pid for pid, t in anchor if (pid, t) not in pairs}
+        schedule.update(
+            times=array("d"),
+            prior=array("B"),
+            incomplete=array("B"),
+            varying=owners[plan["predictors"][0]] in many and plan["predictors"][0] != visit,
+        )
+
+    def aligned_rows():
         for pair in sorted(pairs if repeated else baseline):
             pid, time = pair
             values = {key: pid, visit: format(time, "f") if isinstance(time, Decimal) else time}
+            if track:
+                schedule["times"].append(float(time))
+                schedule["prior"].append(bool(timing and aligned[pair] != pair))
+                schedule["incomplete"].append(pid in incomplete)
             for i, index in enumerate(records):
-                if record := index[pair if i in many else pid]:
+                label = pair if i in many else pid
+                if timing and i == timing["lab"]:
+                    label = aligned[pair]
+                if record := index[label]:
                     values.update(record)
             yield tuple(values[c] for c in columns)
 
-    return info, aligned()
+    return info, aligned_rows()
 
 
 def discover(plan, files):
@@ -623,6 +704,7 @@ def discover(plan, files):
             if str(exc) not in ("panel", "key"):
                 raise
             discovery["links"] = []
+    require(not plan.get("window") or discovery.get("panel", {}).get("timing"), "window")
     return dict(plan=plan, fields=[], stats=None, discovery=discovery)
 
 
@@ -678,8 +760,9 @@ def analyze(plan, files):
                 numeric = name not in plan["categorical"]
                 audit[name] = (Coverage(numeric), Coverage(numeric))
         panel = None
+        schedule = {}
         if plan.get("unit"):
-            panel, rows = align_panel(tables, plan, columns)
+            panel, rows = align_panel(tables, plan, columns, schedule)
         else:
             require(len(tables) <= 2, "panel")
             rows = (
@@ -699,7 +782,7 @@ def analyze(plan, files):
                 from .investigate import investigate
             else:
                 from investigate import investigate
-            model = investigate(plan, columns, rows, counts)
+            model = investigate(plan, columns, rows, counts, schedule)
             if panel:
                 model["panel"] = panel
             if audit:

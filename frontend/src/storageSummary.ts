@@ -11,6 +11,8 @@ export type PreviousModel = {
   subgroup?: string | null
 }
 export type StoragePlan = {
+  window?: { exposure: string; days: number }
+  longitudinal?: boolean
   unit?: 'visit' | 'baseline'
   visit?: string
   objective?: string
@@ -186,6 +188,8 @@ export function verifyStorage(
     (plan.key ?? undefined) !== target.key ||
     (plan.sheet ?? undefined) !== (target.format === 'xlsx' ? target.sheet : undefined) ||
     JSON.stringify(plan.predictors ?? []) !== JSON.stringify(target.predictors ?? []) ||
+    plan.window?.days !== target.window?.days ||
+    plan.window?.exposure !== target.window?.exposure ||
     (plan.unit ?? undefined) !== target.unit ||
     (plan.visit ?? undefined) !== target.visit ||
     !!target.unit !== !!report.result.fit?.panel ||
@@ -269,7 +273,11 @@ export function storageSnapshot(
       ' excluded for missing values.' +
       (fit.panel
         ? target.unit === 'visit'
-          ? ' Visit-level outcome. Matched on ' + target.key + ' and ' + target.visit + '.'
+          ? target.window
+            ? ' Latest lab on or before each outcome visit within ' +
+              target.window.days +
+              ' days for the same participant.'
+            : ' Visit-level outcome. Matched on ' + target.key + ' and ' + target.visit + '.'
           : ' One outcome per participant. Linked on ' + target.key + ' at ' + target.visit + ' 0.'
         : partner
           ? ' Matched on ' +
@@ -325,6 +333,7 @@ export function storageSnapshot(
       ...sections.flatMap((s) =>
         s.title === 'Why did the direction change?' ||
         s.title === 'Model comparison' ||
+        s.title === 'Mixed-effects analysis' ||
         s.title === 'How robust is the finding?' ||
         s.title === 'Across institutions'
           ? s.lines
@@ -345,7 +354,9 @@ export function storageSnapshot(
             : target.family === 'cox'
               ? 'Cox survival analysis'
               : target.family === 'repeated'
-                ? 'Repeated measurements'
+                ? fit.investigation?.longitudinal?.effect
+                  ? 'Repeated measurements and mixed effects'
+                  : 'Repeated measurements'
                 : methodName[method],
         axis: 'Estimate and 95% CI',
         synthetic: false,

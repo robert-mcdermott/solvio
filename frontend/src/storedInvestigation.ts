@@ -1,6 +1,26 @@
 import { robustness, refinementTerms, type Refinement } from './storedRobustness.ts'
 import type { Fit, PreviousModel } from './storageSummary'
 type Term = Fit['terms'][number]
+type Effect = Pick<Term, 'value' | 'low' | 'high'>
+type Longitudinal = {
+  time: string
+  minGap: number
+  maxGap: number
+  intact: number
+  sameDay: number
+  gaps: number
+  trailing: number
+  changing: number
+  effect?: Effect | null
+  within?: Effect | null
+  between?: Effect | null
+  complete?: Effect | null
+  exact?: Effect | null
+  lower?: number | null
+  higher?: number | null
+  icc?: number | null
+  residual?: number | null
+}
 const scenarios = {
   low_covariates: 'Missing numeric covariates at their lower quartiles',
   high_covariates: 'Missing numeric covariates at their upper quartiles',
@@ -31,6 +51,7 @@ export type SiteChecks = {
   heterogeneity: { q: number; df: number; p: number; i2: number } | null
 }
 export type Investigation = {
+  longitudinal?: Longitudinal | null
   individual?: (Term | null)[] | null
   sites?: SiteChecks | null
   refinement?: Refinement | null
@@ -64,7 +85,7 @@ export type Investigation = {
   withheld: 'sparse' | 'variation' | 'unstable' | null
 }
 const fmt = (n: number) => String(+n.toPrecision(5))
-const ci = (t: Term) => fmt(t.value) + ' (95% CI ' + fmt(t.low) + ' to ' + fmt(t.high) + ')'
+const ci = (t: Effect) => fmt(t.value) + ' (95% CI ' + fmt(t.low) + ' to ' + fmt(t.high) + ')'
 export function effectScale(fit: Fit) {
   const family = fit.investigation?.diagnostics?.family
   return family === 'logistic' ? 'Odds ratio' : family === 'cox' ? 'Hazard ratio' : 'Estimate'
@@ -234,6 +255,174 @@ function modelComparison(fit: Fit) {
   return { title: 'Model comparison', lines }
 }
 
+function mixedTerms(m?: Longitudinal | null) {
+  if (!m) return []
+  const rows: [string, Effect | null | undefined][] = [
+    ['Mixed · complete visits', m.effect],
+    ['Within participants', m.within],
+    ['Between participants', m.between],
+    ['Mixed · intact histories', m.complete],
+    ['Mixed · same day', m.exact],
+  ]
+  return rows.flatMap(([label, t]) => (t ? [{ ...t, label }] : []))
+}
+
+function mixedSections(fit: Fit, m: Longitudinal) {
+  const exposure = fit.terms[0].label
+  const timing = fit.panel?.timing
+  const overview = {
+    title: 'Repeated measurements',
+    lines: [
+      'Gaps between consecutive complete visits ranged from ' +
+        fmt(m.minGap) +
+        ' to ' +
+        fmt(m.maxGap) +
+        ' ' +
+        m.time
+          .toLowerCase()
+          .replace(/^visit[ ._-]?/, '')
+          .replace(/s$/, '') +
+        's' +
+        '.',
+      'The mixed model uses linear elapsed time and a participant random intercept estimated by restricted maximum likelihood. Intervals are model-based 95% Wald intervals assuming independent participants and Gaussian random intercepts and errors.',
+    ],
+  }
+  const main = m.effect
+  if (!main)
+    return [
+      {
+        title: 'Mixed model unavailable',
+        lines: [
+          'There was too little independent variation or repeated information for a stable fit. The plot shows marginal estimates only.',
+        ],
+      },
+      overview,
+    ]
+  const different = (a: Effect, b: Effect) =>
+    (a.low > 0 || a.high < 0) !== (b.low > 0 || b.high < 0)
+  const summary = [
+    'The mixed model estimates ' +
+      ci(main) +
+      ' per unit of ' +
+      exposure +
+      '. ' +
+      (main.low > 0
+        ? 'The interval lies above zero.'
+        : main.high < 0
+          ? 'The interval lies below zero.'
+          : 'The direction is uncertain.'),
+  ]
+  if (main.value * fit.terms[0].value < 0)
+    summary.push(
+      'The marginal and mixed estimates have opposite signs. Check time adjustment and differences between participants.',
+    )
+  overview.lines.push(
+    'Intraclass correlation ' +
+      fmt(m.icc!) +
+      ' and residual SD ' +
+      fmt(m.residual!) +
+      '.' +
+      (m.icc === 0 ? ' The random intercept variance is at the zero boundary.' : ''),
+  )
+  if (m.within && m.between) {
+    summary.push(
+      'Within a participant, the estimated change is ' +
+        ci(m.within) +
+        '. Between participants, it is ' +
+        ci(m.between) +
+        '.',
+    )
+    overview.lines.push(
+      m.changing +
+        ' participants had changing exposure. The separate model includes both the deviation from each participant’s complete-visit mean and the mean itself. These describe associations and cannot establish temporal order.',
+    )
+    if (m.within.value * m.between.value < 0)
+      summary.push(
+        'Within-person and between-person estimates point in opposite directions. The combined estimate can obscure this difference.',
+      )
+  } else if (m.changing)
+    overview.lines.push(
+      'Only ' +
+        m.changing +
+        ' participants showed variation or the separate effects were not identifiable. Within-person and between-person estimates are withheld.',
+    )
+  const lines: string[] = []
+  const flags: string[] = []
+  if (m.intact < fit.used) {
+    lines.push(
+      'Restricting to participants with every recorded outcome visit matched and complete retains ' +
+        m.intact +
+        ' visits. ' +
+        (m.complete
+          ? 'The estimate is ' + ci(m.complete) + '.'
+          : 'Too few informative visits remain for a stable refit.'),
+    )
+    if (!m.complete) flags.push('The intact-history check was inconclusive.')
+    else if (m.complete.value * main.value < 0)
+      flags.push('Excluding incomplete histories reverses the estimated direction.')
+    else if (different(main, m.complete))
+      flags.push('Excluding incomplete histories changes whether the interval includes zero.')
+  }
+  if (m.gaps) {
+    lines.push(
+      m.gaps +
+        ' linked visits lack an outcome but have all predictors. ' +
+        m.trailing +
+        ' follow the last complete visit for that participant. Setting those missing outcomes to conditional predictions minus or plus one residual SD gives slopes of ' +
+        [m.lower, m.higher].map((x) => (x == null ? 'unavailable' : fmt(x))).join(' and ') +
+        ', respectively. These point estimates do not account for imputation uncertainty.',
+    )
+    if ([m.lower, m.higher].some((x) => x != null && x * main.value < 0))
+      flags.push('A missing-outcome scenario reverses the estimated direction.')
+    if (m.lower == null || m.higher == null)
+      flags.push('At least one missing-outcome refit failed.')
+  }
+  const exclusion = m.complete
+    ? 'Restricting to intact histories changed the estimate from ' +
+      fmt(main.value) +
+      ' to ' +
+      fmt(m.complete.value) +
+      '. '
+    : ''
+  const shifted =
+    m.gaps && m.lower != null && m.higher != null
+      ? 'Shifting ' +
+        m.gaps +
+        ' missing outcomes by ±1 residual SD from predicted values gave estimates of ' +
+        fmt(m.lower) +
+        ' and ' +
+        fmt(m.higher) +
+        '. '
+      : ''
+  const conclusion = flags.length
+    ? flags.join(' ')
+    : m.intact < fit.used || m.gaps
+      ? 'These checks showed no sign reversal. Informative dropout is still possible.'
+      : 'All recorded outcome visits were complete and matched for participants in the fit. Unrecorded visits cannot be assessed.'
+  summary.push(exclusion + shifted + conclusion)
+  lines.push(
+    'Checks cover recorded visits only. Unrecorded visits and people with no complete visit cannot be assessed by exclusion. Missing exposures are never filled in. Informative dropout remains possible.',
+  )
+  if (timing && m.sameDay < fit.used) {
+    lines.push(
+      'Restricting to ' +
+        m.sameDay +
+        ' complete visits with same-day labs ' +
+        (m.exact
+          ? 'gives ' + ci(m.exact) + '.'
+          : 'leaves insufficient information for a stable fit.'),
+    )
+    if (!m.exact) summary.push('The same-day comparison was inconclusive.')
+    else if (m.exact.value * main.value < 0 || different(main, m.exact))
+      summary.push('The conclusion is sensitive to the laboratory time window.')
+  }
+  return [
+    { title: 'Mixed-effects analysis', lines: summary },
+    overview,
+    { title: 'How do missing visits affect the result?', lines },
+  ]
+}
+
 // Show only effects on the same exposure scale together.
 export function comparisons(fit: Fit) {
   const d = fit.investigation
@@ -267,6 +456,7 @@ export function comparisons(fit: Fit) {
             label: d.omitted.length ? 'Adjusted · complete rows' : 'Unadjusted · complete rows',
           },
         ]),
+    ...mixedTerms(d.longitudinal),
     ...(d.individual?.flatMap((t) => (t ? [{ ...t, label: 'Add only ' + t.label }] : [])) ?? []),
     ...(d.refinement ? refinementTerms(d.refinement) : []),
     ...d.omitted.map((t) => ({ ...t, label: 'Omit ' + t.label })),
@@ -425,16 +615,25 @@ export function investigationSections(fit: Fit) {
           ', so the direction remains uncertain.'
   const comparison = modelComparison(fit)
   const review = robustness(fit)
+  const mixed = d.longitudinal ? mixedSections(fit, d.longitudinal) : []
   const findings = [
     ...(d.sites ? [siteSection(d.sites, main, ratio)] : []),
-    ...(review ? [review.conclusion] : []),
+    ...mixed.slice(0, 1),
+    ...(review
+      ? [
+          mixed.length
+            ? { ...review.conclusion, title: 'Marginal model checks' }
+            : review.conclusion,
+        ]
+      : []),
     ...linkedSections(fit),
+    ...mixed.slice(1),
     ...(comparison ? [comparison] : []),
     {
       title: 'Adjustment and selection',
       lines: [
         'The adjusted ' +
-          (ratio ? scale.toLowerCase() : 'coefficient') +
+          (ratio ? scale.toLowerCase() : d.longitudinal ? 'marginal coefficient' : 'coefficient') +
           ' for ' +
           exposure +
           ' is ' +
@@ -633,6 +832,23 @@ function linkedSections(fit: Fit) {
         ' visits across ' +
         panel.participants +
         ' participants.',
+      ...(panel.timing
+        ? [
+            'For each visit in file ' +
+              (panel.timing.anchor + 1) +
+              ', the most recent lab record in file ' +
+              (panel.timing.lab + 1) +
+              ' on or before that day was eligible within ' +
+              panel.timing.days +
+              ' days. ' +
+              panel.timing.prior +
+              ' matches used earlier records. The oldest was ' +
+              fmt(panel.timing.oldest) +
+              ' days old. ' +
+              panel.timing.distinct +
+              ' distinct lab records contributed. A record can match multiple visits.',
+          ]
+        : []),
       ...panel.rows.map(
         (n, i) =>
           'File ' +
@@ -641,7 +857,9 @@ function linkedSections(fit: Fit) {
           panel.people[i] +
           ' participants · ' +
           (panel.many.includes(i)
-            ? n + ' visits, ' + (n - panel.matched) + ' unmatched visits'
+            ? i === panel.timing?.lab
+              ? n + ' lab records, ' + (n - panel.timing.distinct) + ' unused'
+              : n + ' visits, ' + (n - panel.matched) + ' unmatched visits'
             : n - panel.participants + ' participants without a matched visit') +
           '.',
       ),

@@ -250,3 +250,18 @@ def test_panel_contract_binds_roles_and_coverage():
     ):
         with pytest.raises(ValueError):
             panel.model_copy(update=change).check(plan)
+
+    from solvio.library_contract import LabTiming
+
+    window = dict(exposure="albumin", days=7)
+    timed = Plan(**base, window=window)
+    timing = LabTiming(lab=1, anchor=2, days=7, prior=50, distinct=170, oldest=6)
+    panel.model_copy(update=dict(timing=timing)).check(timed)
+    for update in (dict(days=0), dict(days=366), dict(exposure="age")):
+        with pytest.raises(ValueError):
+            Plan(**base, window=window | update)
+    for update in (dict(lab=2), dict(days=5), dict(distinct=110), dict(oldest=8), dict(prior=199)):
+        with pytest.raises(ValueError):
+            panel.model_copy(update=dict(timing=timing.model_copy(update=update))).check(timed)
+    with pytest.raises(ValueError):
+        panel.check(timed)

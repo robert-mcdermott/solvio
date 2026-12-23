@@ -42,7 +42,7 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
       relationshipOnly: true,
     }
   if (/this table,? (?:on|by|using) (?:the )?(?:key |id )?[\w.-]+/i.test(normalized)) return
-  const reduced = normalized
+  let reduced = normalized
     .replace(
       /^(?:(?:can you|please) )?(?:link|join|merge|combine|connect) this table,? (?:and |to |then )?/i,
       '',
@@ -55,14 +55,67 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
       '',
     )
     .trim()
-  if (/\b(?:join|merge|link on)\b/i.test(reduced)) return
+  if (
+    /\b(?:join|merge|link on|random slopes?|splines?|impute|without|never|not|do not|don't)\b/i.test(
+      reduced,
+    )
+  )
+    return
+  const windowPattern =
+    /\b(?:use|using|with) (?:the )?(?:most recent|latest|last) (?:lab(?: value| measurement| result)?|measurement|value) (?:within|in) (?:the )?(?:past |previous )?(\d+) days?(?: on or before (?:each |the )?visit)?\b/i
+  const days = reduced.match(windowPattern)?.[1]
+  const mixed =
+    /\b(?:mixed[ -]effects?(?: model| regression)?|mixed model|random[ -]intercept(?: model)?|time[ -]varying|missing visits?|irregular visits?)\b/i
+  const longitudinal = mixed.test(reduced) || !!days
+  if (longitudinal) {
+    reduced = reduced
+      .replace(
+        /[.?,]?\s+(?:and )?include (?:a |an )?(?:reproducible |research )?(?:report|plot|figure)[.!?]*$/i,
+        '',
+      )
+      .replace(windowPattern, '')
+      .replace(
+        /\b(?:fit|run|use|using|with) (?:a )?(?:mixed[ -]effects?(?: model| regression)?|mixed model|random[ -]intercept(?: model)?)(?: to (?:test|check|see|assess) (?:if|whether))?/gi,
+        '',
+      )
+      .replace(/\btime[ -]varying /gi, '')
+      .replace(
+        /\b(?:and )?(?:check|assess|investigate|test) (?:whether |if |how |for )?missing visits?(?: (?:affect|change|alter) (?:the )?(?:results?|conclusions?|estimates?|findings?))?/gi,
+        '',
+      )
+      .replace(/\s+/g, ' ')
+      .replace(/^[,.: ]+|[,.?! ]+$/g, '')
+      .trim()
+    if (
+      /\b(?:nearest|next lab|future|within \d+|after each visit|before each visit|lagged|interpolat\w*)\b/i.test(
+        reduced,
+      )
+    )
+      return
+    if (roles(reduced) && !objectiveRequest(reduced, formats[0], true))
+      reduced = 'Determine whether ' + reduced
+    if (
+      days &&
+      (!Number(days) ||
+        Number(days) > 365 ||
+        !roles(reduced)?.exposure ||
+        roles(reduced)?.symmetric)
+    )
+      return
+  }
   if (
     /^(?:is|are|investigate whether) .+(?:associated with|linked to|related to)/i.test(reduced) &&
+    !longitudinal &&
     formats.length === 2 &&
     !/\b(?:baseline|demographic differences|across visits|over time)\b/i.test(reduced)
   )
     return
-  return objectiveRequest(reduced, formats[0], true)
+  const request = objectiveRequest(reduced, formats[0], true)
+  if (request && longitudinal) {
+    request.longitudinal = true
+    if (days) request.window = { days: Number(days), exposure: roles(reduced)!.exposure }
+  }
+  return request
 }
 
 // A new objective uses only the named library files. Preserve established commands,
@@ -213,6 +266,10 @@ export function objectiveReview(
     choices,
     choice: undefined,
   })
+  if (request.longitudinal && !panel)
+    return stop(
+      'A linked mixed model needs a shared participant ID, repeated continuous outcomes and elapsed time.',
+    )
   if (paired && !link && !panel) {
     if (data.links.length)
       return stop('Which identifier and worksheets refer to the same observations?')
@@ -234,7 +291,7 @@ export function objectiveReview(
   const columns = panel ? panelColumns(data) : tables.flatMap((t) => t.columns)
   if (panel && request.relationshipOnly && !follow)
     return stop(
-      'I found one-to-many records. Name an exposure and outcome. I’ll use the outcome to choose between visits and participants.',
+      'I found repeated records. Name an exposure and outcome. I’ll use the outcome to choose between visits and participants.',
     )
   if (
     link &&
@@ -406,6 +463,8 @@ export function objectiveReview(
     discover: 'resolve',
     direct: true,
     key: link?.key,
+    window: request.window,
+    longitudinal: request.longitudinal,
     ...(parsed.time_to_event ? { family: 'cox', event: y.name } : {}),
   }
   if (
@@ -449,7 +508,9 @@ export function objectiveReview(
   const reviewPanel =
     panel &&
     (panel.rows.some(
-      (n, i) => n !== (panel.many.includes(i) ? panel.matched : panel.participants),
+      (n, i) =>
+        i !== panel.timing?.lab &&
+        n !== (panel.many.includes(i) ? panel.matched : panel.participants),
     ) ||
       (choice.plan.unit === 'baseline' && panel.baseline !== panel.participants))
   const reviewLink =

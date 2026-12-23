@@ -230,3 +230,85 @@ test('keeps ordinary two-file worksheet investigations on their established path
     undefined,
   )
 })
+
+test('keeps an explicit prior lab window on the outcome clock even with labs first', () => {
+  const timing = { days: 7, prior: 100, distinct: 192, lab: 0, anchor: 1, oldest: 6 }
+  const panel = { ...visits.panel, visit: 'day', many: [0, 1], rows: [216, 240], timing }
+  const tables = ['albumin', 'bilirubin'].map((name, source) => ({
+    source,
+    rows: panel.rows[source],
+    sheet: null,
+    columns: [field('patient_id', 'blocked_id'), field('day'), field(name)],
+  }))
+  const goal =
+    'Using this table and this table, fit a mixed-effects model to test whether time-varying albumin predicts bilirubin adjusting for day. Use the latest lab within 7 days. Check whether missing visits change the conclusion. Include a report.'
+  const request = plan(goal)
+  assert.deepEqual(request.window, { days: 7, exposure: 'albumin' })
+  const review = objectiveReview({ tables, links: [], panel }, request)
+  assert.deepEqual(review.choice?.origins, [1, 0, 1], review.guidance)
+  assert.deepEqual(review.choice.plan.window, request.window)
+  assert.equal(review.review, false)
+  assert.match(review.choice.reason, /24 unmatched/)
+  assert.ok(
+    !objectiveReview({ tables, links: [], panel: { ...panel, timing: null } }, request).choice,
+  )
+  for (const bad of ['0 days', '366 days', '7 days after each visit'])
+    assert.ok(!plan(goal.replace('7 days', bad)))
+  assert.ok(!plan(goal.replace('predicts', 'is associated with')))
+  assert.ok(!plan(goal.replace('mixed-effects model', 'random slopes')))
+  assert.ok(!plan(goal.replace('Use the latest', 'Do not use the latest')))
+})
+
+test('distinguishes changes in direction and uncertainty from inability to check missingness', () => {
+  const t = { value: 1, low: 0.6, high: 1.4, label: 'marker' }
+  const m = {
+    time: 'week',
+    minGap: 1,
+    maxGap: 6,
+    intact: 45,
+    sameDay: 50,
+    gaps: 3,
+    trailing: 2,
+    changing: 15,
+    effect: t,
+    icc: 0.3,
+    residual: 2,
+    within: t,
+    between: { value: -2, low: -3, high: -1 },
+    complete: { value: 0.1, low: -0.3, high: 0.5 },
+    lower: -0.8,
+    higher: 1.2,
+  }
+  const fit = {
+    used: 50,
+    missing: 3,
+    terms: [t],
+    investigation: {
+      longitudinal: m,
+      diagnostics: {
+        family: 'repeated',
+        field: 'patient_id',
+        participants: 20,
+        largest: 4,
+        singletons: 2,
+      },
+      pair: t,
+      common: t,
+      available: 50,
+      omitted: [],
+      scenarios: [],
+      coding: [],
+      missing: [3, 0],
+    },
+  }
+  const headline = () => investigationSections(fit)[0].lines.join(' ')
+  assert.match(headline(), /opposite directions/)
+  assert.match(headline(), /changes whether the interval includes zero/)
+  assert.match(headline(), /scenario reverses/)
+  m.lower = null
+  m.complete = null
+  assert.match(headline(), /inconclusive/)
+  assert.match(headline(), /refit failed/)
+  m.effect = null
+  assert.match(headline(), /marginal estimates only/)
+})

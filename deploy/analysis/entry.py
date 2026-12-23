@@ -60,6 +60,8 @@ elif sys.argv[1:] == ["library-probe"]:
             + Path("investigate.py").read_bytes()
             + b"\0"
             + Path("outcomes.py").read_bytes()
+            + b"\0"
+            + Path("longitudinal.py").read_bytes()
         ).hexdigest(),
         "lock": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
         "h5py": version("h5py"),
