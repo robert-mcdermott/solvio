@@ -500,6 +500,7 @@ export type RecoveredRef = { artifact: string; manifest: string; kind?: 'express
 export type Attachment = {
   objectivePlanner?: boolean
   joinedSource?: Attachment['inspection']
+  additionalSources?: NonNullable<Attachment['inspection']>[]
   storedFit?: import('./storageSummary').Fit
   storedPlan?: import('./storageSummary').StorageReport['result']['plan']
   librarySource?: Attachment['inspection']

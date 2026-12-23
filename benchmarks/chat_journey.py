@@ -7713,3 +7713,133 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             and posts[1]["attachment"]["joinedSource"] == result["joinedSource"]
         )
         assert posts[1]["attachment"]["storedFit"]["investigation"]["comparison"]["shared"] == 120
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("case", ["visits", "baseline", "clarify", "trend"])
+def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
+    """Recover the original R analysis after splitting and reordering public records."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Independent reference requires R")
+    reference = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+        library(survival)
+        library(sandwich)
+        options(digits=16)
+        a=with(subset(pbc,id<=312),data.frame(participant_id=id,age=age,sex=sex))
+        b=with(pbcseq,data.frame(participant_id=id,day=day,albumin=albumin))
+        c=with(pbcseq,data.frame(participant_id=id,day=day,bilirubin=bili))
+        e=with(subset(pbc,id<=312),data.frame(participant_id=id,follow_up_days=time,death=as.integer(status==2)))
+        write.csv(a,"people.csv",row.names=FALSE)
+        write.csv(b[nrow(b):1,],"visits.csv",row.names=FALSE)
+        write.csv(c,"labs.csv",row.names=FALSE)
+        write.csv(e[nrow(e):1,],"outcomes.csv",row.names=FALSE)
+        d=merge(pbcseq,pbc[,c("id","age")],by="id",suffixes=c("_visit",""))
+        m=lm(bili~albumin+age+day,d)
+        v=vcovCL(m,cluster=~id,type="HC1")
+        cat(nobs(m),coef(m)[2],coef(m)[2]+qt(c(.025,.975),311)*sqrt(v[2,2])," ")
+        trend=lm(bili~day+age,d)
+        v=vcovCL(trend,cluster=~id,type="HC1")
+        cat(nobs(trend),coef(trend)[2],coef(trend)[2]+qt(c(.025,.975),311)*sqrt(v[2,2])," ")
+        # The two public tables differ on one baseline bilirubin. The uploaded
+        # measurements come from pbcseq, so use those actual day-zero values.
+        baseline=merge(subset(pbcseq,day==0)[,c("id","bili","albumin")],pbc[,c("id","time","status","age")],by="id")
+        z=coxph(Surv(time,status==2)~bili+age+albumin,baseline,ties="breslow")
+        cat(z$n,exp(coef(z)[1]),exp(confint(z)[1,]))
+        """,
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    values = [float(x) for x in reference.split()]
+    names = ["labs.csv", "people.csv", "visits.csv"]
+    if case == "visits":
+        goal = "does albumin predict bilirubin after adjusting for age and day?"
+        expected = values[:4]
+    elif case == "trend":
+        names = names[:2]
+        goal = "how does bilirubin change over time after adjusting for age?"
+        expected = values[4:8]
+    else:
+        names.append("outcomes.csv")
+        prefix = "baseline " if case == "baseline" else ""
+        goal = f"does {prefix}bilirubin predict time to death after adjusting for age and albumin?"
+        expected = values[8:]
+    page, posts = chat
+    transfers = []
+    page.on(
+        "request",
+        lambda r: (
+            transfers.append(r.url)
+            if (r.method == "GET" and "/api/files/versions/" in r.url)
+            or "/api/analysis/plan" in r.url
+            else None
+        ),
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    for filename in names:
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(
+            dict(name=filename, mimeType="text/csv", buffer=(tmp_path / filename).read_bytes())
+        )
+        page.locator("article").filter(has_text=filename).get_by_role(
+            "button", name="Use in chat"
+        ).click(timeout=25000)
+        box.fill("")
+    refs = ", ".join("@me/" + n for n in names[:-1]) + " and @me/" + names[-1]
+    box.fill(f"Using {refs}, {goal} Include a report.")
+    box.press("Enter")
+    if case == "clarify":
+        zero = page.get_by_role("button", name="Use day 0")
+        zero.wait_for(timeout=20000)
+        assert not posts
+        zero.click()
+    saved = page.get_by_text("Saved in chat · No model call", exact=True)
+    try:
+        saved.first.wait_for(timeout=25000)
+    except Exception:
+        print(page.locator("body").inner_text()[-1500:])
+        raise
+    assert len(posts) == 1 and not transfers
+    result = posts[0]["attachment"]
+    fit = result["storedFit"]
+    plan = result["storedPlan"]
+    assert plan["unit"] == ("visit" if case in ("visits", "trend") else "baseline")
+    assert fit["panel"]["matched"] == 1945 and fit["panel"]["participants"] == 312
+    term = fit["terms"][0]
+    assert [fit["used"], term["value"], term["low"], term["high"]] == pytest.approx(
+        expected, rel=1e-6
+    )
+    page.reload()
+    page.get_by_role("heading", name="Which records contributed?").wait_for()
+    page.set_viewport_size({"width": 1440, "height": 4100})
+    page.locator(".exchange").last.screenshot(path=tmp_path / "units.png")
+    with page.expect_download() as report:
+        page.get_by_role("button", name="Download research report", exact=True).last.click()
+    report.value.save_as(tmp_path / "units.html")
+    html = (tmp_path / "units.html").read_text()
+    for token in [
+        *names,
+        "participant_id",
+        "1945",
+        "312",
+        "<svg",
+        plan["sha256"],
+        plan["other"]["sha256"],
+        *(spec["sha256"] for spec in plan["additional"]),
+    ]:
+        assert token in html
+    if case == "visits":
+        box.fill("Also adjust for sex")
+        box.press("Enter")
+        saved.nth(1).wait_for(timeout=25000)
+        revised = posts[1]["attachment"]
+        assert revised["additionalSources"] == result["additionalSources"]
+        assert revised["storedFit"]["investigation"]["comparison"]["shared"] == 1945

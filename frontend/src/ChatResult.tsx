@@ -155,8 +155,10 @@ export function ResultCard({
     <section className="result-card" aria-label="File inspection">
       <small>{result.storedFit ? 'Stored analysis' : 'File inspection'} · {result.inspection.name} · v{result.inspection.number}</small>
       {result.joinedSource && result.storedPlan?.key && <p>
-        Linked with <strong>{result.joinedSource.name}</strong> v{result.joinedSource.number} on {result.storedPlan.key}
-        {result.storedFit && <> · {result.storedFit.used + result.storedFit.missing} matched
+        Linked with <strong>{result.joinedSource.name}</strong> v{result.joinedSource.number}
+        {result.additionalSources?.map(p=><span key={p.id}>, <strong>{p.name}</strong> v{p.number}</span>)} on {result.storedPlan.key}
+        {result.storedFit?.panel && <> · {result.storedFit.panel.matched} matched visits for {result.storedFit.panel.participants} participants</>}
+        {result.storedFit && !result.storedFit.panel && <> · {result.storedFit.used + result.storedFit.missing} matched
         {' '}· {result.storedFit.left_only + result.storedFit.right_only} unmatched</>}
       </p>}
       <h3>{chart.title}</h3>
@@ -166,7 +168,8 @@ export function ResultCard({
       </> : <p>{text.split('\n')[0]}</p>}
       {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
       {result.joinedSource && <details><summary>Second input · {result.joinedSource.name} v{result.joinedSource.number}</summary>SHA-256 <code>{result.joinedSource.sha256}</code></details>}
-      {result.storedFit ? <StoredEstimates siteFindings={siteFindings} plan={result.storedPlan} fit={result.storedFit} title={chart.title} summary={text} sources={result.joinedSource ? [result.inspection, result.joinedSource] : [result.inspection]} /> : chart.axis === 'First dimension' ? (
+      {result.additionalSources?.map((p,i)=><details key={p.id}><summary>Input {i+3} · {p.name} v{p.number}</summary>SHA-256 <code>{p.sha256}</code></details>)}
+      {result.storedFit ? <StoredEstimates siteFindings={siteFindings} plan={result.storedPlan} fit={result.storedFit} title={chart.title} summary={text} sources={result.joinedSource ? [result.inspection, result.joinedSource,...(result.additionalSources??[])] : [result.inspection]} /> : chart.axis === 'First dimension' ? (
         <table>
           <thead><tr><th>Field</th><th>Shape</th><th>Type</th></tr></thead>
           <tbody>{text.split('\nLocal Podman ·')[0].split('\n').slice(1).map(line => {

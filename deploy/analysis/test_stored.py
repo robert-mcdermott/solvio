@@ -206,3 +206,166 @@ def test_discovery_never_promotes_a_shared_measurement_to_key():
 
     assert not run()["links"]
     assert run(key="age")["links"][0]["matched"] == 4
+
+
+def test_exact_panel_intersection_and_no_postbaseline_substitution():
+    import json
+
+    def data(followup=5):
+        parent = ["participant_id,age,outcome"]
+        labs = ["participant_id,week,marker"]
+        visits = ["participant_id,week,score"]
+        for i in range(35):
+            pid = f"private-{i:03d}"
+            parent.append(f"{pid},{i + 30},{(i * 7) % 11 + i}")
+            if i == 34:
+                continue
+            for week in (0, 3, 9):
+                if (i, week) != (0, 0):
+                    value = (i % 8) if not week else followup + (i % 5) + week
+                    labs.append(f"{pid},{week},{value}")
+                if (i, week) != (1, 3):
+                    score = "" if (i, week) == (2, 9) else str(week + 2 * i + (i % 5))
+                    visits.append(f"{pid},{week},{score}")
+        return [
+            io.BytesIO(("\n".join([rows[0], *rows[:0:-1]]) + "\n").encode())
+            for rows in [visits, parent, labs]
+        ]
+
+    specs = dict(format="csv", other=dict(format="csv"), additional=[dict(format="csv")])
+    summary = analyze(dict(**specs, discover=True, field=None), data())["discovery"]
+    assert summary["panel"] == dict(
+        visit="week",
+        key="participant_id",
+        many=[0, 2],
+        rows=[101, 35, 101],
+        people=[34, 35, 34],
+        matched=100,
+        common=34,
+        participants=34,
+        baseline=33,
+    )
+    assert not summary["links"] and "private-" not in json.dumps(summary)
+    design = dict(
+        **specs,
+        key="participant_id",
+        visit="week",
+        method="investigation",
+        predictors=["marker", "age"],
+        categorical=[],
+    )
+    repeated = dict(
+        **design, unit="visit", field="score", participant="participant_id", family="repeated"
+    )
+    fit = analyze(repeated, data())["fit"]
+    assert fit["panel"]["origins"] == [0, 2, 1] and fit["used"] == 99 and fit["missing"] == 1
+    assert fit["investigation"]["diagnostics"]["participants"] == 34
+    assert "private-" not in json.dumps(fit)
+    with pytest.raises(Unsupported, match="ambiguous"):
+        analyze(dict(design, unit="baseline", field="outcome"), data())
+    baseline = dict(design, unit="baseline", field="outcome", predictors=["marker", "score"])
+    fit = analyze(baseline, data())["fit"]
+    assert fit["used"] == 33 and fit["panel"]["origins"] == [1, 2, 0]
+    assert fit == analyze(baseline, data(50000))["fit"]
+    for plan in (
+        dict(repeated, field="outcome", predictors=["marker", "score"]),
+        dict(design, unit="baseline", field="score"),
+        dict(baseline, visit="day"),
+    ):
+        with pytest.raises(Unsupported, match="panel"):
+            analyze(plan, data())
+
+
+@pytest.mark.parametrize("bad", ["01,0,2", "01,0.0,2", "01,,3", ",1,2", "01, 3,2"])
+def test_no_ambiguous_visit_or_positional_fallback(bad):
+    def tables():
+        return [
+            io.BytesIO(b"patient_id,age\n01,50\n02,45\n"),
+            io.BytesIO(f"patient_id,day,value\n01,0,1\n01,1,2\n{bad}\n".encode()),
+        ]
+
+    specs = dict(format="csv", other=dict(format="csv"))
+    profile = analyze(dict(**specs, field=None, discover=True), tables())["discovery"]
+    assert not profile.get("panel") and not profile["links"]
+    with pytest.raises(Unsupported):
+        analyze(
+            dict(
+                **specs,
+                field="value",
+                unit="visit",
+                visit="day",
+                method="investigation",
+                family="repeated",
+                participant="patient_id",
+                key="patient_id",
+                predictors=["age"],
+                categorical=[],
+            ),
+            tables(),
+        )
+
+
+def test_numeric_time_offsets_agree_across_workbook_and_text():
+    specs = dict(format="xlsx", other=dict(format="csv"), additional=[dict(format="csv")])
+    files = [
+        xlsx([["patient_id", "week", "score"], ["01", 0, 2], ["01", 1.5, 4], ["02", 0, 3]]),
+        io.BytesIO(b"patient_id,age\n01,40\n02,50\n"),
+        io.BytesIO(b"patient_id,week,level\n02,0,1\n01,1.50,6\n01,0.0,2\n"),
+    ]
+    panel = analyze(dict(**specs, field=None, discover=True), files)["discovery"]["panel"]
+    assert panel["matched"] == 3 and panel["participants"] == panel["baseline"] == 2
+
+
+def test_one_record_with_visit_marker_cannot_be_broadcast_as_static():
+    profile = analyze(
+        dict(format="csv", other=dict(format="csv"), field=None, discover=True),
+        [
+            io.BytesIO(b"participant_id,day,score\n01,0,3\n01,1,4\n"),
+            io.BytesIO(b"participant_id,day,lab\n01,1,88\n"),
+        ],
+    )["discovery"]
+    assert not profile.get("panel") and not profile["links"]
+
+
+def test_binary_clinical_outcome_counts_people_against_r():
+    if not shutil.which("Rscript"):
+        pytest.skip("Independent comparison requires R")
+    subjects = ["person_id,age,readmission"]
+    visits = ["person_id,day,marker"]
+    for i in range(1, 121):
+        subjects.append(f"{i},{25 + i % 31},{int(i % 7 < 3)}")
+        visits.append(f"{i},0,{i % 11}")
+        # Highly unbalanced follow-up, deliberately related to the outcome.
+        if i % 7 < 3:
+            visits.extend(f"{i},{j},{500 + j}" for j in range(1, 8))
+    files = [io.BytesIO(("\n".join(rows) + "\n").encode()) for rows in (subjects, visits)]
+    plan = dict(
+        format="csv",
+        other=dict(format="csv"),
+        field="readmission",
+        predictors=["marker", "age"],
+        method="investigation",
+        key="person_id",
+        unit="baseline",
+        visit="day",
+        family="logistic",
+        categorical=[],
+    )
+    fit = analyze(plan, files)["fit"]
+    assert fit["used"] == 120 and fit["panel"]["matched"] > 400
+    expected = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """i=1:120
+        d=data.frame(age=25+i%%31,readmission=as.integer(i%%7<3),marker=i%%11)
+        m=glm(readmission~marker+age, data=d, family=binomial())
+        options(digits=16)
+        cat(exp(coef(m)[2]), exp(confint.default(m)[2,]))""",
+        ],
+        text=True,
+    )
+    assert [fit["terms"][0][k] for k in ("value", "low", "high")] == pytest.approx(
+        [float(v) for v in expected.split()], rel=1e-6
+    )

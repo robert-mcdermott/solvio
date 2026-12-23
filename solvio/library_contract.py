@@ -17,7 +17,10 @@ Family = Literal["logistic", "cox", "repeated"]
 Method = Literal["groups", "correlation", "regression", "investigation"]
 Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 
+Unit = Literal["visit", "baseline"]
+
 ERRORS = {
+    "panel": "Check participant IDs and the shared visit column. Use one record per participant and visit, with an explicit zero time for baseline.",
     "site_id": "Use a nonempty site code for every matched row. Check missing codes and whitespace.",
     "site_count": "Use 2 to 20 sites with complete observations in at least two sites.",
     "site_participant": "A participant ID occurs at multiple sites. Check site assignments and use globally unique participant IDs.",
@@ -71,6 +74,9 @@ class PriorModel(Contract):
 
 
 class Plan(Input):
+    unit: Unit | None = None
+    visit: Name | None = None
+    additional: list[Input] = Field(default_factory=list, max_length=2)
     site: Name | None = None
     previous: PriorModel | None = None
     discover: bool = False
@@ -86,11 +92,35 @@ class Plan(Input):
     other: Input | None = None
 
     @property
+    def inputs(self):
+        return [self, self.other, *self.additional] if self.other else [self]
+
+    @property
     def total(self):
-        return self.size + (self.other.size if self.other else 0)
+        return sum(i.size for i in self.inputs)
 
     @model_validator(mode="after")
     def compatible(self):
+        if self.additional and (
+            not self.other
+            or not (self.unit or self.discover)
+            or any(i.format == "hdf5" or i.sheet for i in self.additional)
+        ):
+            raise ValueError
+        if (
+            bool(self.visit) != bool(self.unit)
+            or self.unit
+            and (
+                self.method != "investigation"
+                or not self.key
+                or not self.other
+                or self.visit in (self.key, self.field, self.event)
+                or any(i.sheet for i in self.inputs)
+                or (self.unit == "visit" and self.participant != self.key)
+                or (self.unit == "baseline" and (self.participant or self.visit in self.predictors))
+            )
+        ):
+            raise ValueError
         if (
             bool(self.event) != (self.family == "cox")
             or bool(self.participant) != (self.family == "repeated")
@@ -161,7 +191,7 @@ class Plan(Input):
                 names.append(self.event or self.participant)
             if self.site:
                 names.append(self.site)
-            if self.key in names or len(set(names)) != len(names):
+            if (self.key in names and self.unit != "visit") or len(set(names)) != len(names):
                 raise ValueError
         elif self.predictors or self.other:
             raise ValueError
@@ -658,7 +688,72 @@ class LinkedMeasure(Contract):
     unmatched: Coverage
 
 
+SourceIndex = Literal[0, 1, 2, 3]
+PanelCount = Annotated[int, Field(ge=1, le=100000)]
+
+
+class Panel(Contract):
+    key: Name
+    visit: Name
+    many: list[SourceIndex] = Field(min_length=1, max_length=3)
+    rows: list[PanelCount] = Field(min_length=2, max_length=4)
+    people: list[PanelCount] = Field(min_length=2, max_length=4)
+    common: PanelCount
+    matched: PanelCount
+    participants: PanelCount
+    baseline: int = Field(ge=0, le=100000)
+
+    def check(self, plan):
+        if (
+            len(self.rows) != len(plan.inputs)
+            or len(self.people) != len(self.rows)
+            or len(self.many) >= len(self.rows)
+            or self.key == self.visit
+            or self.many != [i for i, n in enumerate(self.people) if n < self.rows[i]]
+            or not self.baseline <= self.participants <= self.common <= min(self.people)
+            or self.participants > self.matched
+            or any(
+                n > self.rows[i]
+                or (i in self.many and self.matched - self.participants > self.rows[i] - n)
+                for i, n in enumerate(self.people)
+            )
+        ):
+            raise ValueError
+
+
+class AlignedPanel(Panel):
+    origins: list[SourceIndex] = Field(min_length=2, max_length=7)
+
+    def verify(self, plan, fit):
+        self.check(plan)
+        repeated = plan.unit == "visit"
+        if (
+            self.key != plan.key
+            or self.visit != plan.visit
+            or fit.linkage
+            or fit.left_only
+            or fit.right_only
+            or len(self.origins) != 1 + len(plan.predictors) + bool(plan.event)
+            or max(self.origins) >= len(self.rows)
+            or not plan.previous
+            and len(set(self.origins)) != len(self.rows)
+            or (self.origins[0] in self.many) != repeated
+            or plan.event
+            and self.origins[-1] in self.many
+            or fit.used + fit.missing != (self.matched if repeated else self.baseline)
+        ):
+            raise ValueError
+        if repeated:
+            diag = fit.investigation.diagnostics if fit.investigation else None
+            if (
+                not isinstance(diag, RepeatedDiagnostics)
+                or not self.participants - fit.missing <= diag.participants <= self.participants
+            ):
+                raise ValueError
+
+
 class Fit(Contract):
+    panel: AlignedPanel | None = None
     linkage: list[LinkedMeasure] | None = Field(default=None, min_length=2, max_length=7)
     investigation: Investigation | None = None
     used: int = Field(ge=4, le=1000000)
@@ -671,6 +766,10 @@ class Fit(Contract):
     intercept: Value | None = None
 
     def verify(self, plan):
+        if bool(self.panel) != bool(plan.unit):
+            raise ValueError
+        if self.panel:
+            self.panel.verify(plan, self)
         if self.linkage:
             if not plan.other or not self.investigation:
                 raise ValueError
@@ -705,7 +804,9 @@ class Fit(Contract):
             individual = self.investigation.individual
             null = 1 if plan.family in ("cox", "logistic") else 0
             reversal = (term.value - null) * (self.investigation.common.value - null) < 0
-            if bool(individual) != bool(self.linkage and len(plan.predictors) >= 3 and reversal):
+            if bool(individual) != bool(
+                (self.linkage or self.panel) and len(plan.predictors) >= 3 and reversal
+            ):
                 raise ValueError
             if individual:
                 for field, estimate in zip(plan.predictors[1:], individual, strict=True):
@@ -752,7 +853,7 @@ class ProfileColumn(Contract):
 
 
 class TableProfile(Contract):
-    source: Literal[0, 1]
+    source: SourceIndex
     sheet: Name | None
     rows: int = Field(ge=0, le=1000000)
     columns: list[ProfileColumn] = Field(max_length=128)
@@ -767,11 +868,31 @@ class Relationship(Contract):
 
 
 class Discovery(Contract):
-    tables: list[TableProfile] = Field(min_length=1, max_length=16)
+    panel: Panel | None = None
+    tables: list[TableProfile] = Field(min_length=1, max_length=32)
     links: list[Relationship] = Field(max_length=128)
 
     def verify(self, plan):
-        inputs = [plan, plan.other] if plan.other else [plan]
+        inputs = plan.inputs
+        if self.links and (len(inputs) != 2 or self.panel):
+            raise ValueError
+        if self.panel:
+            panel = self.panel
+            panel.check(plan)
+            if [t.rows for t in self.tables] != panel.rows:
+                raise ValueError
+            for i, t in enumerate(self.tables):
+                columns = {c.name: c for c in t.columns}
+                key = columns.get(panel.key)
+                if (
+                    t.source != i
+                    or not key
+                    or key.missing
+                    or key.kind != ("blocked_id" if i in panel.many else "identifier")
+                    or i in panel.many
+                    and (panel.visit not in columns or columns[panel.visit].missing)
+                ):
+                    raise ValueError
         if {t.source for t in self.tables} != set(range(len(inputs))) or sum(
             len(t.columns) for t in self.tables
         ) > 128:
@@ -859,7 +980,7 @@ class Result(Contract):
             if self.fit.investigation and (
                 not self.fit.investigation.refinement
                 or plan.other
-                and not self.fit.linkage
+                and not (self.fit.linkage or self.fit.panel)
                 or plan.site
                 and not self.fit.investigation.sites.profiles
             ):

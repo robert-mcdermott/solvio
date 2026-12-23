@@ -135,6 +135,7 @@ def test_second_input_must_be_owned_and_current(settings, client, tmp_path, monk
     user = User.objects.create_user("owner")
     first = upload(user, "values.csv")
     second = upload(user, "groups.csv")
+    third = upload(user, "visits.csv")
     monkeypatch.setattr(
         library_storage, "verified_copy", lambda v: pytest.fail("read before authorization")
     )
@@ -149,6 +150,13 @@ def test_second_input_must_be_owned_and_current(settings, client, tmp_path, monk
                 key="id",
                 method="groups",
             ),
+            HTTP_HOST="localhost",
+            content_type="application/json",
+        )
+        assert reply.status_code == (400 if pin == first else 404)
+        reply = client.post(
+            "/api/files/versions/" + first["id"] + "/summary",
+            dict(source=first, other=second, additional=[third, pin], field=None, discover=True),
             HTTP_HOST="localhost",
             content_type="application/json",
         )
@@ -191,3 +199,54 @@ def test_independent_digests_across_arbitrary_chunk_boundaries():
     for tail in (other[2:-1], other[2:-1] + b"x", other[2:] + b"x"):
         with pytest.raises(HTTPException):
             asyncio.run(consume(tail))
+
+
+def test_panel_contract_binds_roles_and_coverage():
+    from solvio.library_contract import Panel
+
+    spec = dict(format="csv", size=20, sha256="a" * 64)
+    base = dict(
+        **spec,
+        other=spec,
+        additional=[spec, spec],
+        key="participant_id",
+        visit="day",
+        unit="visit",
+        method="investigation",
+        field="score",
+        predictors=["albumin", "age"],
+        family="repeated",
+        participant="participant_id",
+    )
+    plan = Plan(**base)
+    assert plan.total == 80
+    for change in (
+        dict(visit=None),
+        dict(participant="other_id"),
+        dict(unit="baseline"),
+        dict(unit=None, visit=None, key="other_id"),
+        dict(additional=[spec] * 3),
+    ):
+        with pytest.raises(ValueError):
+            Plan(**(base | change))
+    panel = Panel(
+        key="participant_id",
+        visit="day",
+        rows=[120, 288, 300, 108],
+        people=[120, 103, 100, 108],
+        many=[1, 2],
+        common=98,
+        matched=198,
+        participants=91,
+        baseline=88,
+    )
+    panel.check(plan)
+    for change in (
+        dict(many=[1]),
+        dict(people=[120, 103, 100]),
+        dict(matched=285),
+        dict(baseline=92),
+        dict(participants=99),
+    ):
+        with pytest.raises(ValueError):
+            panel.model_copy(update=change).check(plan)

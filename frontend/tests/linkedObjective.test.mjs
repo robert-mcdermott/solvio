@@ -135,3 +135,98 @@ test('relationship discovery answers first without fitting an unsolicited model'
     !plan('Join this table and this table on some_key and see if smoking predicts admission'),
   )
 })
+
+const visits = {
+  tables: [
+    left,
+    {
+      source: 1,
+      sheet: null,
+      rows: 240,
+      columns: [
+        field('patient_id', 'blocked_id'),
+        field('week'),
+        field('score'),
+        field('positive', 'binary_numeric'),
+      ],
+    },
+  ],
+  links: [],
+  panel: {
+    key: 'patient_id',
+    visit: 'week',
+    many: [1],
+    rows: [80, 240],
+    people: [80, 80],
+    common: 80,
+    participants: 80,
+    matched: 240,
+    baseline: 80,
+  },
+}
+const ask = (goal, reply = '', data = visits) =>
+  objectiveReview(data, plan('Using this table and this table, ' + goal), reply)
+
+test('uses the outcome unit, checks field origins and keeps visit counts distinct from people', () => {
+  const { choice, review } = ask('Does age predict score across visits?')
+  assert.equal(review, false)
+  assert.equal(choice.rows, 240)
+  assert.deepEqual(choice.origins, [1, 0])
+  assert.equal(choice.plan.participant, choice.plan.key)
+  assert.equal(choice.plan.family, 'repeated')
+  assert.equal(choice.plan.unit, 'visit')
+  const fit = {
+    used: 231,
+    missing: 9,
+    left_only: 0,
+    right_only: 0,
+    panel: { ...visits.panel, origins: choice.origins },
+  }
+  verifyMatch(choice, fit)
+  assert.throws(() => verifyMatch(choice, { ...fit, panel: { ...fit.panel, participants: 77 } }))
+  assert.throws(() => verifyMatch(choice, { ...fit, panel: { ...fit.panel, origins: [0, 1] } }))
+  assert.match(ask('Does age predict positive?').guidance, /Repeated binary/)
+  assert.ok(!ask('Does baseline score predict positive?').choice)
+  assert.equal(
+    ask('Does age predict score?', '', { ...visits, panel: { ...visits.panel, matched: 199 } })
+      .review,
+    true,
+  )
+})
+test('uses elapsed time for trends, never a visit identifier', () => {
+  const question = 'How does score change over time after adjusting for age?'
+  assert.deepEqual(ask(question).choice.plan.predictors, ['week', 'age_years'])
+  const opaque = { ...visits, panel: { ...visits.panel, visit: 'visit_id' } }
+  assert.match(ask(question, '', opaque).guidance, /elapsed time/)
+})
+test('a single endpoint needs baseline evidence and a timing choice before fitting', () => {
+  const question = 'Does score predict admission after adjusting for age?'
+  assert.deepEqual(ask(question).choices, ['Use week 0'])
+  const { choice } = ask(question, 'Use baseline')
+  assert.equal(choice.rows, 80)
+  assert.equal(choice.plan.family, 'logistic')
+  assert.equal(choice.plan.unit, 'baseline')
+  assert.ok(!choice.plan.participant)
+  assert.deepEqual(
+    ask('Does baseline score predict admission after adjusting for age?').choice.plan,
+    choice.plan,
+  )
+  assert.ok(
+    !ask(question, 'Use week 0', { ...visits, panel: { ...visits.panel, baseline: 0 } }).choice,
+  )
+  const first = ask('What predicts admission?', 'score adjusting for age')
+  assert.deepEqual(
+    objectiveReview(visits, { format: 'csv', objective: first.continuation }, 'Use week 0').choice
+      .plan,
+    choice.plan,
+  )
+})
+
+test('keeps ordinary two-file worksheet investigations on their established path', () => {
+  assert.equal(
+    plan(
+      'Investigate whether ozone is associated with temp adjusting for wind in this table and this table. Include a report.',
+    ),
+    undefined,
+  )
+})

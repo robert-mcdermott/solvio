@@ -605,7 +605,57 @@ export function investigationSections(fit: Fit) {
 // Matching, incomplete records and changing the model are distinct selection steps.
 function linkedSections(fit: Fit) {
   const d = fit.investigation
-  if (!d || !fit.linkage) return []
+  if (!d) return []
+  const panel = fit.panel
+  if (panel) {
+    const diag = d.diagnostics
+    const lines = [
+      diag?.family === 'repeated'
+        ? 'The model uses ' +
+          fit.used +
+          ' complete visits from ' +
+          diag.participants +
+          ' participants. Intervals account for repeated observations within each participant.'
+        : 'The model uses one outcome for each of ' +
+          fit.used +
+          ' participants. ' +
+          panel.baseline +
+          ' had measurements linked at ' +
+          panel.visit +
+          ' 0 before excluding incomplete rows. Later visits never replace baseline.',
+      panel.common +
+        ' participants appear in every file. Matching ' +
+        panel.key +
+        ' and ' +
+        panel.visit +
+        ' gives ' +
+        panel.matched +
+        ' visits across ' +
+        panel.participants +
+        ' participants.',
+      ...panel.rows.map(
+        (n, i) =>
+          'File ' +
+          (i + 1) +
+          ' · ' +
+          panel.people[i] +
+          ' participants · ' +
+          (panel.many.includes(i)
+            ? n + ' visits, ' + (n - panel.matched) + ' unmatched visits'
+            : n - panel.participants + ' participants without a matched visit') +
+          '.',
+      ),
+      'Outcome from file ' +
+        (panel.origins[0] + 1) +
+        '. ' +
+        fit.terms.map((t, i) => t.label + ' from file ' + (panel.origins[i + 1] + 1)).join(', ') +
+        '.' +
+        (diag?.family === 'cox' ? ' Event from file ' + (panel.origins.at(-1)! + 1) + '.' : ''),
+      'Check that identifiers refer to the same participants and visit schedules across files. Missing visits and incomplete measurements may change who contributes.',
+    ]
+    return linkageFindings(fit, lines)
+  }
+  if (!fit.linkage) return []
   const total = fit.used + fit.missing
   const counts = [fit.left_only, fit.right_only]
   const lines = [
@@ -680,6 +730,10 @@ function linkedSections(fit: Fit) {
       'Comparisons use each observed numeric field before complete-case exclusions. Differences are matched minus unmatched means divided by the root mean square of the two sample SDs. Means require at least 10 observed values in each group and numeric coding. Differences alone cannot establish selection bias.',
     )
   }
+  return linkageFindings(fit, lines)
+}
+function linkageFindings(fit: Fit, lines: string[]) {
+  const d = fit.investigation!
   const sections = [{ title: 'Which records contributed?', lines }]
   if (d.individual) {
     const ratio = effectScale(fit) !== 'Estimate'

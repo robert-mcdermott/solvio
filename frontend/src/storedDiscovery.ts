@@ -7,14 +7,25 @@ type Column = {
   kind: 'identifier' | 'blocked_id' | 'numeric' | 'binary' | 'binary_numeric' | 'constant' | 'other'
 }
 type Table = {
-  source: 0 | 1
+  source: 0 | 1 | 2 | 3
   sheet: string | null
   rows: number
   columns: Column[]
   skipped?: 'label' | 'formula' | null
 }
 type Link = { left: number; right: number; key: string; matched: number }
-export type Discovery = { tables: Table[]; links: Link[] }
+export type Panel = {
+  key: string
+  visit: string
+  many: number[]
+  rows: number[]
+  people: number[]
+  common: number
+  participants: number
+  matched: number
+  baseline: number
+}
+export type Discovery = { tables: Table[]; links: Link[]; panel?: Panel | null }
 export type Suggestion = {
   plan: StoragePlan
   title: string
@@ -23,6 +34,7 @@ export type Suggestion = {
   rows: number
   unmatched: [number, number]
   origins?: number[]
+  panel?: Panel
 }
 const normalize = (name: string) => name.toLowerCase().replace(/[ _-]+/g, ' ')
 const binary = (c: Column) => c.kind === 'binary' || c.kind === 'binary_numeric'
@@ -36,7 +48,107 @@ const describe = (method: keyof typeof methodName) => {
   return 'Two numeric measures support a check for a linear association.'
 }
 
+// Reuse the same outcome and adjustment checks as a single table. Preserve
+// ambiguous measurements, collapsing only the two verified keys.
+export function panelColumns(data: Discovery) {
+  const p = data.panel!
+  return data.tables.flatMap((t) =>
+    t.columns.filter((c) =>
+      c.name === p.key
+        ? t.source === 0
+        : c.name !== p.visit || !p.many.includes(t.source) || t.source === p.many[0],
+    ),
+  )
+}
+function owner(data: Discovery, name: string) {
+  return data.tables.find((t) => t.columns.some((c) => normalize(c.name) === normalize(name)))
+    ?.source
+}
+
 export function suggestions(data: Discovery, request: StoragePlan) {
+  const p = data.panel
+  if (!p || request.method !== 'investigation') return flatSuggestions(data, request)
+  const stop = (guidance: string) => ({
+    options: [] as Suggestion[],
+    automatic: undefined,
+    guidance,
+    limited: false,
+  })
+  const outcome = request.event ?? request.field
+  if (!outcome) return stop('Identify one clinical outcome or repeated measurement.')
+  if (request.previous && (request.key !== p.key || request.visit !== p.visit))
+    return stop('The participant or visit key changed. Reopen the original investigation.')
+  const repeated = p.many.includes(owner(data, outcome) ?? -1)
+  const unit = repeated ? 'visit' : 'baseline'
+  if ((request.unit && request.unit !== unit) || outcome === p.visit || (repeated && request.event))
+    return stop('Use a continuous visit outcome or a single clinical outcome for each participant.')
+  if (!repeated && !p.baseline)
+    return stop(
+      'A participant outcome needs a verified baseline. Supply a day, week, month or year offset of 0, or prepare a participant-level table.',
+    )
+  const rows = repeated ? p.matched : p.baseline
+  if (rows < 12 || (repeated && p.participants < 12))
+    return stop('At least 12 matched participants are needed for this analysis.')
+  const columns = panelColumns(data).map((c) =>
+    c.name === p.key
+      ? { ...c, kind: 'identifier' as const, repeated }
+      : c.kind === 'blocked_id'
+        ? { ...c, kind: 'identifier' as const }
+        : c,
+  )
+  const result = flatSuggestions(
+    { tables: [{ source: 0, columns, sheet: null, rows: Math.max(...p.rows) }], links: [] },
+    { ...request, key: undefined, participant: repeated ? p.key : undefined },
+  )
+  const choice = result.automatic
+  if (!choice) return stop(result.guidance)
+  const plan = choice.plan
+  const fields = [plan.field!, ...plan.predictors!, ...(plan.event ? [plan.event] : [])]
+  const origins = fields.map((c) => owner(data, c)!)
+  if (
+    p.many.includes(origins[0]) !== repeated ||
+    (!repeated && (fields.includes(p.visit) || !origins.some((i) => p.many.includes(i))))
+  )
+    return stop(
+      'Use a participant-level endpoint and at least one baseline measurement from the visit records.',
+    )
+  if (!request.previous && data.tables.some((t) => !origins.includes(t.source)))
+    return stop(
+      'A file has no selected measurement. Reference just the files needed for this question or include a field from each.',
+    )
+  Object.assign(plan, { unit, visit: p.visit, key: p.key })
+  choice.panel = p
+  choice.origins = origins
+  choice.rows = rows
+  choice.reason =
+    (repeated
+      ? 'One row per matched visit. ' +
+        p.matched +
+        ' visits from ' +
+        p.participants +
+        ' participants before exclusions. '
+      : 'One row per participant. ' +
+        p.baseline +
+        ' participants have a matched ' +
+        p.visit +
+        ' 0 visit. No later visits are substituted. ') +
+    p.rows
+      .map(
+        (n, i) =>
+          'File ' +
+          (i + 1) +
+          ' · ' +
+          (n - (p.many.includes(i) ? p.matched : p.participants)) +
+          ' unmatched ' +
+          (p.many.includes(i) ? 'visits' : 'participants'),
+      )
+      .join(', ') +
+    '. ' +
+    choice.reason
+  return result
+}
+
+function flatSuggestions(data: Discovery, request: StoragePlan) {
   const { tables, links } = data
   const paired = tables.some((t) => t.source === 1)
   const investigation = request.method === 'investigation'
@@ -399,7 +511,14 @@ export function verifyMatch(option: Suggestion, fit?: import('./storageSummary')
     fit.used + fit.missing !== option.rows ||
     fit.left_only !== option.unmatched[0] ||
     fit.right_only !== option.unmatched[1] ||
-    (option.origins &&
+    !!option.panel !== !!fit.panel ||
+    (option.panel &&
+      (Object.entries(option.panel).some(
+        ([key, value]) => JSON.stringify(fit.panel![key as keyof Panel]) !== JSON.stringify(value),
+      ) ||
+        JSON.stringify(option.origins) !== JSON.stringify(fit.panel?.origins))) ||
+    (!option.panel &&
+      option.origins &&
       (option.origins.length !== fit.linkage?.length ||
         option.origins.some((source, i) => source !== fit.linkage?.[i].source)))
   )

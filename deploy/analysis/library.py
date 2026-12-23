@@ -261,8 +261,9 @@ def delimited(file, fmt, field):
 
 def run(stream):
     try:
-        plan = json.loads(stream.readline(4096))
-        specs = [plan] + ([plan["other"]] if plan.get("other") else [])
+        plan = json.loads(stream.readline(16384))
+        specs = [plan] + ([plan["other"]] if plan.get("other") else []) + plan.get("additional", [])
+        require(1 <= len(specs) <= 4, "limit")
         require(0 < sum(spec["size"] for spec in specs) <= MAX_BYTES, "limit")
         with ExitStack() as stack:
             files = []

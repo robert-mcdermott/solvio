@@ -1544,3 +1544,21 @@ A question about time to death and bilirubin adjusted for age triggered a review
 **Synthetic reversals.** With 120 linked rows, the crude slope was −1.6908 and the adjusted slope was 1.9668. The age-only adjustment reproduced the reversal and the weight-only adjustment kept the original direction. The browser checks the report, then adds a covariate on the same versions. A [separate reader test](../deploy/analysis/test_investigate.py) checks three individual adjustment fits and confidence limits against independent R estimates on the same complete matched observations. It checks suppression of small-group summaries and rejection of inconsistent counts and field labels. The sensitivity checks cannot identify a causal explanation.
 
 **Reproduction.** Build the updated reader and frontend and use the Podman and Chromium setup above. With R and the survival package installed, run `uv run --group website pytest -q benchmarks/chat_journey.py -k library_linked_objective`. The cases also cover asking how files link before specifying the question, choosing among multiple IDs and stopping when duplicate IDs prevent a valid match.
+
+## Participant and visit units in chat
+
+The [browser test](../benchmarks/chat_journey.py) uses a temporary personal library, Chromium, the production frontend and an isolated Podman reader. The public R survival package supplies 1,945 visit rows from `pbcseq` and 312 corresponding participant records from `pbc`. The test splits these into up to four files, reverses the visit and outcome files, asks a question with @ references, reloads the saved conversation and downloads the illustrated report. It checks the input hashes, figure and source names. The direct paths require no model call or raw library download to the browser.
+
+| Inputs | Analysis | R estimate | 95% interval |
+| --- | --- | ---: | ---: |
+| Labs and participants | Bilirubin slope per day, adjusted for age | 0.00026550 | −0.00017606 to 0.00070706 |
+| Labs, participants and visits | Bilirubin slope per albumin unit, adjusted for age and day | −3.93744 | −4.74813 to −3.12676 |
+| All four files, including outcomes | Hazard ratio per baseline bilirubin unit, adjusted for age and baseline albumin | 1.14950 | 1.11852 to 1.18133 |
+
+The independent R fits use the original records before file splitting. Both linear fits use all 1,945 observations with participant-clustered HC1 covariance from `sandwich::vcovCL` and t intervals with 311 degrees of freedom. The test also adds sex to the three-file analysis after reload and checks the shared sample and saved file versions.
+
+The Cox fit uses 312 people with 125 deaths and Breslow ties. The check compares the number of people with `coxph`’s `n` field. Its `nobs` method counts events. One baseline bilirubin value differs between the two source tables in survival 3.8-6. The reference uses day-zero lab values from `pbcseq` and age, follow-up and event status from `pbc`, matching the uploaded columns. Both a direct baseline request and a question that requires a timing clarification are tested.
+
+The checks compare the main estimate and interval endpoints at relative tolerance 0.000001. [Reader tests](../deploy/analysis/test_stored.py) cover incomplete visit overlap, ambiguous duplicates, fractional time offsets across workbook and CSV inputs, missing values, and invariance of baseline results to changes in later lab values. A separate synthetic binary-outcome check gives participants with an event seven extra visits each. The baseline model still counts 120 people, and its odds ratio and Wald interval match an independent R logistic regression with one row per person. These computational checks cannot establish clinical validity, adequacy of adjustment, or transportability to other populations.
+
+To repeat the browser checks, use the Podman and Chromium setup above with R, survival and sandwich installed. Run `uv run --group website pytest -q benchmarks/chat_journey.py -k library_visit_units`.

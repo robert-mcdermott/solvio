@@ -4,6 +4,7 @@ import math
 import re
 from array import array
 from contextlib import ExitStack, contextmanager
+from decimal import Decimal
 from itertools import islice
 from zipfile import ZipFile
 
@@ -432,8 +433,134 @@ def profile(names, read, budget, paired, explicit):
     return dict(rows=rows, columns=columns), keys
 
 
+PERSON = re.compile(r"(?:person|subject|patient|participant)[ ._-]?id", re.I)
+VISIT = re.compile(
+    r"(?:visit[ ._-]?(?:id|number|day|week|month)|visit|time[ ._-]?point|days?|weeks?|months?|years?)",
+    re.I,
+)
+OFFSET = re.compile(r"(?:visit[ ._-]?)?(?:days?|weeks?|months?|years?)", re.I)
+
+
+def visit_label(visit, value):
+    if not OFFSET.fullmatch(visit):
+        return identifier(value)
+    # Offsets are quantities. Numeric equivalents like 0 and 0.0 must never
+    # introduce two visits at baseline, even across different file formats.
+    text = str(value)
+    require(len(text) <= 48 and re.fullmatch(r"[+-]?[0-9]+(?:[.][0-9]+)?", text), "panel")
+    return Decimal(text)
+
+
+def align_panel(tables, plan, columns):
+    """Inspect and execute the same exact participant/visit intersection.
+
+    A visit is a compound key, never a row position or a cross product.
+    All labels and values stay in this process.
+    """
+    headers = [set(names) for names, _ in tables]
+    keys = {c for names in headers for c in names if PERSON.fullmatch(c)}
+    require(len(keys) == 1, "panel")
+    key = keys.pop()
+    require(all(key in names for names in headers) and plan.get("key") in (None, key), "panel")
+    people, sizes, many = [], [], []
+    for i, (_, read) in enumerate(tables):
+        ids = set()
+        n = 0
+        for (pid,) in read([key]):
+            n += 1
+            require(n <= 100000, "limit")
+            ids.add(identifier(pid))
+        if n > len(ids):
+            many.append(i)
+        people.append(ids)
+        sizes.append(n)
+    require(0 < len(many) < len(tables), "panel")
+    common = set.intersection(*people)
+    shared = set.intersection(*(headers[i] for i in many))
+    visits = [c for c in shared if VISIT.fullmatch(c)]
+    require(common and len(visits) == 1, "panel")
+    visit = visits[0]
+    require(plan.get("visit") in (None, visit), "panel")
+    # A single observed visit per person is not necessarily a static attribute.
+    require(
+        all(
+            i in many or not any(VISIT.fullmatch(c) for c in names)
+            for i, names in enumerate(headers)
+        ),
+        "panel",
+    )
+    owners = {}
+    for c in columns:
+        if c == key:
+            continue
+        candidates = [i for i, names in enumerate(headers) if c in names]
+        require(len(candidates) == 1 or (c == visit and candidates == many), "ambiguous")
+        owners[c] = candidates[0]
+
+    if columns and not plan.get("previous"):
+        require(set(owners.values()) == set(range(len(tables))), "ambiguous")
+    records = []
+    pairs = None
+    for i, (_, read) in enumerate(tables):
+        selected = [c for c in owners if owners[c] == i and c != visit]
+        index = {}
+        repeated = i in many
+        for row in read([key, *([visit] if repeated else []), *selected]):
+            pid = identifier(row[0])
+            label = (pid, visit_label(visit, row[1])) if repeated else pid
+            require(label not in index, "panel")
+            index[label] = (
+                dict(zip(selected, row[2 if repeated else 1 :], strict=True)) if selected else None
+            )
+        if repeated:
+            if pairs is None:
+                pairs = {k for k in index if k[0] in common}
+            else:
+                pairs.intersection_update(index)
+        records.append(index)
+    require(pairs, "panel")
+    # Accept explicit zero offsets only. Never substitute the first available follow-up.
+    baseline = {k for k in pairs if OFFSET.fullmatch(visit) and k[1] == 0}
+    info = dict(
+        key=key,
+        visit=visit,
+        many=many,
+        rows=sizes,
+        people=list(map(len, people)),
+        common=len(common),
+        matched=len(pairs),
+        participants=len({p for p, _ in pairs}),
+        baseline=len(baseline),
+    )
+    if not columns:
+        return info, None
+    repeated = plan["unit"] == "visit"
+    require((owners[plan["field"]] in many) == repeated and plan["field"] != visit, "panel")
+    if not repeated:
+        require(
+            baseline
+            and visit not in owners
+            and any(i in many for i in owners.values())
+            and (not plan.get("event") or owners[plan["event"]] not in many),
+            "panel",
+        )
+    fields = [plan["field"], *plan["predictors"], *([plan["event"]] if plan.get("event") else [])]
+    info["origins"] = [owners[c] for c in fields]
+
+    def aligned():
+        for pair in sorted(pairs if repeated else baseline):
+            pid, time = pair
+            values = {key: pid, visit: format(time, "f") if isinstance(time, Decimal) else time}
+            for i, index in enumerate(records):
+                if record := index[pair if i in many else pid]:
+                    values.update(record)
+            yield tuple(values[c] for c in columns)
+
+    return info, aligned()
+
+
 def discover(plan, files):
-    specs = [plan, plan["other"]] if plan.get("other") else [plan]
+    specs = [plan, plan["other"], *plan.get("additional", [])] if plan.get("other") else [plan]
     budget = dict(columns=128, cells=4000000, ids=400000)
     tables, keys = [], []
     for index, (spec, file) in enumerate(zip(specs, files, strict=True)):
@@ -444,7 +571,7 @@ def discover(plan, files):
                     sheet = check_name(ws.title)
                     try:
                         data, ids = profile(
-                            *sheet_table(ws), budget, len(files) == 2, plan.get("key")
+                            *sheet_table(ws), budget, len(files) > 1, plan.get("key")
                         )
                     except Unsupported as exc:
                         if str(exc) not in ("label", "formula"):
@@ -454,11 +581,11 @@ def discover(plan, files):
                     keys.append(ids)
         else:
             with table(file, spec, []) as pair:
-                data, ids = profile(*pair, budget, len(files) == 2, plan.get("key"))
+                data, ids = profile(*pair, budget, len(files) > 1, plan.get("key"))
                 tables.append(dict(source=index, sheet=None, **data))
                 keys.append(ids)
     links = []
-    for i, left in enumerate(tables):
+    for i, left in enumerate(tables if len(files) == 2 else []):
         if left["source"]:
             break
         for j, right in enumerate(tables):
@@ -470,7 +597,33 @@ def discover(plan, files):
                     if matched:
                         require(len(links) < 128, "limit")
                         links.append(dict(left=i, right=j, key=key, matched=matched))
-    return dict(plan=plan, fields=[], stats=None, discovery=dict(tables=tables, links=links))
+    keys.clear()
+    discovery = dict(tables=tables, links=links)
+    if (
+        len(files) > 1
+        and len(tables) == len(files)
+        and not any(t.get("skipped") for t in tables)
+        and any(
+            c["kind"] == "blocked_id" and PERSON.fullmatch(c["name"])
+            for t in tables
+            for c in t["columns"]
+        )
+    ):
+        try:
+            with ExitStack() as stack:
+                for file in files:
+                    file.seek(0)
+                readers = [
+                    stack.enter_context(table(file, spec, []))
+                    for file, spec in zip(files, specs, strict=True)
+                ]
+                discovery["panel"], _ = align_panel(readers, plan, [])
+                discovery["links"] = []
+        except Unsupported as exc:
+            if str(exc) not in ("panel", "key"):
+                raise
+            discovery["links"] = []
+    return dict(plan=plan, fields=[], stats=None, discovery=discovery)
 
 
 def analyze(plan, files):
@@ -483,7 +636,7 @@ def analyze(plan, files):
         columns.extend(c for c in plan["previous"]["predictors"] if c not in columns)
     if plan.get("event") or plan.get("participant"):
         columns.append(plan.get("event") or plan["participant"])
-    specs = [plan, plan["other"]] if plan.get("other") else [plan]
+    specs = [plan, plan["other"], *plan.get("additional", [])] if plan.get("other") else [plan]
     if plan.get("site"):
         columns.append(plan["site"])
     with ExitStack() as stack:
@@ -515,7 +668,7 @@ def analyze(plan, files):
             return dict(plan=plan, fields=fields, stats=stats)
         counts = dict(left_only=0, right_only=0, missing=0)
         audit = {}
-        if method == "investigation" and len(tables) == 2:
+        if method == "investigation" and len(tables) == 2 and not plan.get("unit"):
             # Only summarize model measures, excluding old predictors, grouping fields and IDs.
             for name in [
                 field,
@@ -524,19 +677,31 @@ def analyze(plan, files):
             ]:
                 numeric = name not in plan["categorical"]
                 audit[name] = (Coverage(numeric), Coverage(numeric))
-        rows = (
-            joined(
-                tables, columns, plan["key"], counts, refit=bool(plan.get("previous")), audit=audit
+        panel = None
+        if plan.get("unit"):
+            panel, rows = align_panel(tables, plan, columns)
+        else:
+            require(len(tables) <= 2, "panel")
+            rows = (
+                joined(
+                    tables,
+                    columns,
+                    plan["key"],
+                    counts,
+                    refit=bool(plan.get("previous")),
+                    audit=audit,
+                )
+                if len(tables) == 2
+                else read(columns)
             )
-            if len(tables) == 2
-            else read(columns)
-        )
         if method == "investigation":
             if __package__:
                 from .investigate import investigate
             else:
                 from investigate import investigate
             model = investigate(plan, columns, rows, counts)
+            if panel:
+                model["panel"] = panel
             if audit:
                 model["linkage"] = [
                     dict(

@@ -83,7 +83,8 @@ export function resolveFiles(
   }
   if (
     storageRunner &&
-    inputs.length === 2 &&
+    inputs.length >= 2 &&
+    inputs.length <= 4 &&
     !hasMention(goal) &&
     !needsValidationFile(goal) &&
     !siteRequest(goal.replace(/[.!?]+$/, ''))
@@ -93,11 +94,20 @@ export function resolveFiles(
       inputs.map((f) => formatOf(f.name)),
     )
     if (model) {
-      if (inputs[0].id === inputs[1].id || inputs[0].project !== inputs[1].project)
-        throw Error('Choose two different files in the same workspace for a linked investigation.')
+      if (
+        new Set(inputs.map((f) => f.id)).size !== inputs.length ||
+        inputs.some((f) => f.project !== inputs[0].project)
+      )
+        throw Error('Choose different files in the same workspace for a linked investigation.')
       return { goal, inputs, inspect: true, model }
     }
   }
+  if (inputs.length > 2)
+    throw Error(
+      storageRunner
+        ? 'For a longitudinal investigation, group two to four @files together and name an exposure and outcome. Use one shared participant ID and one visit column.'
+        : 'Investigating multiple visit files requires the personal Podman file inspection runner.',
+    )
   const storageRequired =
     /\b(?:from storage|on the server|without downloading|no download)\b/i.test(goal)
   if (

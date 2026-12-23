@@ -32,7 +32,7 @@ export function storedReport(
   add('small', 'SOLVIO   /   RESEARCH ANALYSIS')
   add('h1', title)
   add('p', note.split(' · ').slice(0, 2).join(' · '))
-  if (plan?.other && fit.linkage) {
+  if (plan?.other && (fit.linkage || fit.panel)) {
     add('h2', 'Research question')
     add(
       'p',
@@ -47,9 +47,15 @@ export function storedReport(
     )
     add(
       'p',
-      'Exact one-to-one matches on ' +
-        plan.key +
-        ' defined the analysis population. Unmatched records were retained only for coverage checks.',
+      fit.panel
+        ? plan.unit === 'visit'
+          ? 'The outcome is measured at each visit. Uncertainty accounts for repeated measurements within participants.'
+          : 'Each participant contributes one outcome. Only measurements at ' +
+            plan.visit +
+            ' 0 enter the model.'
+        : 'Exact one-to-one matches on ' +
+            plan.key +
+            ' defined the analysis population. Unmatched records were retained only for coverage checks.',
     )
   }
   add('h2', 'Data and methods')

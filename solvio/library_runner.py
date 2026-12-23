@@ -19,7 +19,7 @@ class LibraryRunner(Runner):
 
 async def input_stream(request, plan):
     yield plan.model_dump_json().encode() + b"\n"
-    specs = [plan, plan.other] if plan.other else [plan]
+    specs = plan.inputs
     index = 0
     remaining = plan.size
     digest = hashlib.sha256()

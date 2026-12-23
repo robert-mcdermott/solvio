@@ -752,6 +752,8 @@ def section(raw, escape, comparisons, rounds):
             lines.append(f"Input SHA-256 · {plan.sha256}")
             if plan.other:
                 lines.append(f"Second input SHA-256 · {plan.other.sha256}")
+            for i, spec in enumerate(plan.additional, 3):
+                lines.append(f"Input {i} SHA-256 · {spec.sha256}")
         elif item.figure:
             lines.append("**From the saved figure**")
             lines.extend(escape(line) for line in calculations(item))

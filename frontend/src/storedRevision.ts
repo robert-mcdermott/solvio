@@ -211,7 +211,9 @@ export function editModel(source: Attachment, text: string): Action | undefined 
   const all = [
     old.field,
     ...predictors,
-    ...[old.key, old.event, old.participant, old.site].filter((n): n is string => !!n),
+    ...[old.key, old.event, old.unit === 'visit' ? undefined : old.participant, old.site].filter(
+      (n): n is string => !!n,
+    ),
   ]
   if (
     predictors.length > 5 ||
@@ -237,6 +239,8 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     sheet: old.sheet ?? undefined,
     otherSheet: old.other?.sheet ?? undefined,
     key: old.key ?? undefined,
+    visit: old.visit ?? undefined,
+    unit: old.unit ?? undefined,
     family: old.family ?? undefined,
     event: old.event ?? undefined,
     participant: old.participant ?? undefined,
@@ -265,7 +269,11 @@ export function editModel(source: Attachment, text: string): Action | undefined 
       ' v' +
       source.inspection!.number +
       (source.joinedSource
-        ? ' + ' + source.joinedSource.name + ' v' + source.joinedSource.number
+        ? ' + ' +
+          source.joinedSource.name +
+          ' v' +
+          source.joinedSource.number +
+          (source.additionalSources ?? []).map((p) => ' + ' + p.name + ' v' + p.number).join('')
         : ''),
   }
 }
@@ -285,7 +293,14 @@ export async function refitStored(
     old = source.storedPlan!
   const partner =
     source.joinedSource && old.other
-      ? { source: source.joinedSource, size: old.other.size }
+      ? {
+          source: source.joinedSource,
+          size: old.other.size,
+          additional: source.additionalSources?.map((source, i) => ({
+            source,
+            size: old.additional![i].size,
+          })),
+        }
       : undefined
   const query = { format: old.format, field: null, key: old.key ?? undefined }
   const inventory = await submit(pin, partner, query, true)
@@ -311,6 +326,8 @@ export async function refitStored(
     plan.event !== request.event ||
     plan.participant !== request.participant ||
     plan.key !== request.key ||
+    plan.unit !== request.unit ||
+    plan.visit !== request.visit ||
     plan.sheet !== request.sheet ||
     plan.otherSheet !== request.otherSheet ||
     plan.predictors?.[0] !== request.predictors?.[0] ||

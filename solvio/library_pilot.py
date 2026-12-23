@@ -7,15 +7,19 @@ import httpx
 from asgiref.sync import sync_to_async
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
+from pydantic import Field
 
 from . import anndata_pilot, library_storage
 from .access import FileInspection, body, error, limited
-from .library_contract import ERRORS, Family, Input, Method, Name, Plan, PriorModel, Report
+from .library_contract import ERRORS, Family, Input, Method, Name, Plan, PriorModel, Report, Unit
 from .research_files import AsyncChunks, runner_source
 from .visit_contract import Contract
 
 
 class Selection(Contract):
+    unit: Unit | None = None
+    visit: Name | None = None
+    additional: list[FileInspection] = Field(default_factory=list, max_length=2)
     previous: PriorModel | None = None
     discover: bool = False
     otherSheet: Name | None = None
@@ -74,11 +78,20 @@ async def summary(request, pk):
         source = selection.source
         if str(pk) != source.id:
             raise ValueError
-        pins = [source, selection.other] if selection.other else [source]
+        if selection.additional and not selection.other:
+            raise ValueError
+        pins = [source, selection.other, *selection.additional] if selection.other else [source]
         versions = [await runner_source(request, pin) for pin in pins]
         if (
             len({v.file_id for v in versions}) != len(pins)
-            or len({v.file.project_id for v in versions if v.file.project_id}) > 1
+            or len(
+                {
+                    v.file.project_id
+                    for v in versions
+                    if v.file.project_id or selection.additional or selection.unit
+                }
+            )
+            > 1
         ):
             return error("Select different files from a single project.")
         if selection.sheet and not any(pin.name.lower().endswith(".xlsx") for pin in pins):
@@ -90,6 +103,9 @@ async def summary(request, pk):
             inputs[1] = describe(selection.other, versions[1], selection.otherSheet)
         plan = Plan(
             discover=selection.discover,
+            unit=selection.unit,
+            visit=selection.visit,
+            additional=inputs[2:],
             **inputs[0].model_dump(),
             field=selection.field,
             method=selection.method,

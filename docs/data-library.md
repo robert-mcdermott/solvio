@@ -67,7 +67,7 @@ In a personal workspace with the [storage runner](#run-from-storage) enabled, re
 
 **How suggestions work.** Solvio checks the types of the columns, the number of observed levels and the available rows. It offers up to 12 compatible analyses in file order. It does not fit every combination or rank findings by statistical significance. When the question names a specific relationship, one clear match can proceed automatically after the initial runner confirmation. Solvio asks you to choose when several sheets or keys match, or an inferred key leaves unmatched records. An open-ended request always waits for your choice. Suggestions are based on rules and cannot establish a study design, independence or clinical relevance.
 
-**How matching works.** Solvio checks common ID headers such as `id`, `subject_id` and `participantID`. Both tables need the same exact key name. The runner checks all candidate IDs for uniqueness, missing values and overlap. It returns overlap counts without sending individual identifiers to chat. A unique shared measurement such as age is never chosen automatically as the key. For other key names, specify the join explicitly. Check that the IDs refer to the same participants, specimens or visits. Field matching during discovery ignores capitalization and treats spaces, underscores and hyphens alike. Ambiguous measurements must be disambiguated in the source.
+**How matching works for one-to-one comparisons.** For longitudinal data, [link participants and visits](#link-participants-and-visits). Solvio checks common ID headers such as `id`, `subject_id` and `participantID`. Both tables need the same exact key name. The runner checks all candidate IDs for uniqueness, missing values and overlap. It returns overlap counts without sending individual identifiers to chat. A unique shared measurement such as age is never chosen automatically as the key. For other key names, specify the join explicitly. Check that the IDs refer to the same participants, specimens or visits. Field matching during discovery ignores capitalization and treats spaces, underscores and hyphens alike. Ambiguous measurements must be disambiguated in the source.
 
 **Scope.** Discovery supports Excel, CSV, TSV, gzip-delimited tables and Parquet. Use “from storage” for one small CSV or TSV. It examines up to eight visible worksheets per workbook, 128 columns and four million data cells in total. A pair supports up to 100,000 rows per table and 400,000 candidate ID entries overall. A single table supports up to one million rows within the format limits. Sheets with invalid headers, formulas or error cells are marked as skipped. For wider inputs use an explicit selection where possible. Analysis rereads the same pinned versions and checks matched and unmatched counts against discovery before saving. Existing browser calculations and HDF5 vectors use their own paths.
 
@@ -124,7 +124,7 @@ Solvio checks shared identifiers in Podman and shows the overlap, unmatched coun
 
 > I want to understand whether bilirubin predicts time to death after adjusting for age using @me/outcomes.csv and @me/measures.csv. Include a report.
 
-**Check the match.** Use the same ID header and one row per unit in each table. Row order can differ. A single complete one-to-one match on a person, participant, subject, patient or donor ID can run automatically when the question determines the analysis. If multiple keys or worksheets qualify, select the relationship. Review partial overlaps or generic keys such as `id` before fitting. Verify the identifier namespace and visit definition even for complete matches. Independent cohorts can reuse the same identifiers. Keep them separate. Repeated visits require a different design. Solvio never matches records by their row position.
+**Check the match.** Use the same ID header and one row per unit in each table. Row order can differ. A single complete one-to-one match on a person, participant, subject, patient or donor ID can run automatically when the question determines the analysis. If multiple keys or worksheets qualify, select the relationship. Review partial overlaps or generic keys such as `id` before fitting. Verify the identifier namespace and visit definition even for complete matches. Independent cohorts can reuse the same identifiers. Keep them separate. For repeated visits, [link participants and visits](#link-participants-and-visits). Solvio never matches records by their row position.
 
 **Check who contributed.** The linked investigation uses fields from both sources. It checks the matching counts and field origins before saving. The report separates unmatched records from missing values among matched records. For each eligible numeric measure, it compares all observed matched values with observed unmatched values from that file, before complete-case selection. Mean comparisons require at least ten observed values in each group. The standardized difference divides the difference of means by the square root of the average sample variance. Constant groups may have no estimable standardized difference. Categorical predictor labels are excluded from these comparisons. Event proportions and follow-up summaries are descriptive and cannot substitute for survival estimates.
 
@@ -133,6 +133,33 @@ Solvio checks shared identifiers in Podman and shows the overlap, unmatched coun
 **Keep working in chat.** Ask to add a variable or remove an adjustment. The comparison reuses both saved versions and the selected key. Download the HTML report for the question, methods, file coverage, results, diagnostic checks, figure and reproduction settings. [Validation notes](investigation-evaluation.md#linked-investigations-in-chat) cover a public two-table analysis and an adjustment reversal.
 
 This workflow uses the [discovery limits](#discover-relationships-across-files), with at most two files and one selected worksheet per file. Each measurement must be unambiguous. For explicit keys, quick comparisons or other study designs see [supported requests](#compare-groups-and-fit-models).
+
+### Link participants and visits
+
+Use the [personal Podman storage runner](#run-from-storage) to investigate two to four related tables from one personal workspace or a single private project. After upgrading, rebuild the analysis image and frontend and restart the runner and web service. Group the file references together in one message. If you are unsure what matches, start with “Can you link @me/people.csv and @me/labs.csv?”
+
+| File | One row per | Example columns |
+| --- | --- | --- |
+| people.csv | Participant | `participant_id`, `age`, `sex` |
+| visits.csv | Participant and visit | `participant_id`, `day`, `albumin` |
+| labs.csv | Participant and visit | `participant_id`, `day`, `bilirubin` |
+| outcomes.csv | Participant | `participant_id`, `follow_up_days`, `death` |
+
+> Using @me/labs.csv and @me/people.csv, how does bilirubin change over time after adjusting for age?
+
+> Using @me/labs.csv, @me/people.csv and @me/visits.csv, does albumin predict bilirubin after adjusting for age and day? Include a report.
+
+**When the outcome repeats**, Solvio fits a marginal linear model for continuous measurements. Each complete visit contributes one observation. Uncertainty is clustered by participant and the sensitivity analysis checks what happens when participants have equal weight. A time trend estimates the population association with elapsed time. It can reflect differences in who returned for each visit. It does not estimate a separate slope for every person. Use at least 12 complete participants, including at least five with repeated observations. Repeated binary events and time-varying survival models are unsupported.
+
+> Using @me/labs.csv, @me/people.csv, @me/visits.csv and @me/outcomes.csv, does baseline bilirubin predict time to death after adjusting for age and albumin? Include a report.
+
+**When the outcome occurs once**, Solvio keeps one record per participant. Continuous outcomes use linear regression, binary outcomes use logistic regression and time-to-event questions use a duration and event indicator for Cox regression. All visit-level predictors come from the same zero-offset visit. If you omit timing, choose the baseline visit in chat. Participants missing that visit stay outside the fit. Confirm that zero really means baseline, that measurements precede the outcome and that event coding and follow-up are appropriate. Visit numbers and opaque IDs alone cannot establish baseline.
+
+**How files match.** Use one shared column such as `participant_id`, `patient_id`, `person_id` or `subject_id`. At least one file must have one row per person. Repeated tables need one shared visit field such as `day`, `week`, `month`, `year` or `visit_id`. Match numeric offsets exactly in the same units and use identical labels for visit IDs. Multiple observations per participant at the same visit require preparation first. Solvio will not pick a nearest date or average conflicting lab values. Keep each measurement name unique across files and select a measurement from every referenced file. Check identifier namespaces and visit definitions even if all records match.
+
+Solvio shows partial overlap for review. The report separates participants present in every file, matching visits, eligible baseline records and complete observations. Review these counts before interpreting the estimates. Ask “Also adjust for sex” to compare fits using the same file versions. Download the HTML report with the figure, model settings, field sources and file hashes. [See the independent checks against R](investigation-evaluation.md#participant-and-visit-units-in-chat).
+
+Use CSV, TSV, gzip-compressed CSV or TSV, Parquet or a workbook with one visible values-only worksheet. The limits are 100,000 rows per file, 128 columns and four million cells across files, 32 MiB per workbook and 256 MiB total.
 
 ### Investigate an association
 

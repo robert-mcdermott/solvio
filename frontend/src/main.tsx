@@ -2286,7 +2286,7 @@ function App() {
         if (inputs.some(f => /\.xlsx$/i.test(f.name) && f.versions[0].size > 32 * 1024 ** 2) ||
           inputs.reduce((total, f) => total + f.versions[0].size, 0) > 256 * 1024 ** 2)
           throw Error('Use at most 32 MiB per workbook and 256 MiB in total.')
-        setFileTask({ entry, question, goal, storage, other: inputs[1] })
+        setFileTask({ entry, question, goal, storage, other: inputs[1], additional: inputs.slice(2) })
         return
       }
       const ann = /\.h5ad$/i.test(entry.name) && !/\b(?:header|signature)\b/i.test(goal)

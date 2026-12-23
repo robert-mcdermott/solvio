@@ -206,6 +206,7 @@ class Attachment(BaseModel):
     objectivePlanner: Literal[True] | None = None
     inspection: FileInspection | None = None
     joinedSource: FileInspection | None = None
+    additionalSources: list[FileInspection] = Field(default_factory=list, max_length=2)
     storedFit: Fit | None = None
     storedPlan: StoragePlan | None = None
     librarySource: FileInspection | None = None
@@ -229,6 +230,8 @@ class Attachment(BaseModel):
         return (
             self.model_dump(include={"inspection", "joinedSource"})
             == {k: prior.get(k) for k in ("inspection", "joinedSource")}
+            and [p.model_dump() for p in self.additionalSources]
+            == prior.get("additionalSources", [])
             and (not old.site or old.site == plan.site)
             and plan.model_dump(exclude=design | {"site"})
             == old.model_dump(exclude=design | {"site"})
@@ -247,6 +250,14 @@ class Attachment(BaseModel):
     def validate_aggregate_figure(self):
         if self.objectivePlanner and not self.storedPlan:
             raise ValueError("Question planning requires a stored investigation.")
+        if self.additionalSources and (
+            not self.storedPlan
+            or len(
+                {p.id for p in (self.inspection, self.joinedSource, *self.additionalSources) if p}
+            )
+            != 2 + len(self.additionalSources)
+        ):
+            raise ValueError("Distinct input versions required.")
         if self.storedPlan:
             plan = self.storedPlan
             if (
@@ -254,6 +265,7 @@ class Attachment(BaseModel):
                 or not self.storedFit
                 or not self.inspection
                 or plan.sha256 != self.inspection.sha256
+                or [i.sha256 for i in plan.additional] != [p.sha256 for p in self.additionalSources]
                 or bool(plan.other) != bool(self.joinedSource)
                 or plan.other
                 and plan.other.sha256 != self.joinedSource.sha256

@@ -1,5 +1,5 @@
 import type { Discovery } from './storedDiscovery'
-import { suggestions } from './storedDiscovery.ts'
+import { suggestions, panelColumns } from './storedDiscovery.ts'
 import type { StoragePlan } from './storageSummary'
 
 export type Roles = {
@@ -18,15 +18,16 @@ const broad =
 // existing paths. Only adjacent references denote tables from the same study.
 export function linkedObjective(goal: string, formats: (string | undefined)[]) {
   if (
-    formats.length !== 2 ||
+    formats.length < 2 ||
+    formats.length > 4 ||
     formats.some((f) => !f || f === 'hdf5') ||
     /\b(?:independent|replicat\w+|external|validate|validation|cohorts|pool|compare|separately|versus|vs|by site|different sites)\b/i.test(
       goal,
     )
   )
     return
-  const pair = /\bthis table(?:,? (?:and|with|\+|&) |, | )this table\b/i
-  if (!pair.test(goal)) return
+  const pair = /\bthis table(?:(?:,? (?:and|with|\+|&) |, | )this table){1,3}\b/i
+  if (goal.match(pair)?.[0].match(/this table/gi)?.length !== formats.length) return
   const normalized = goal.replace(pair, 'this table')
   if (
     /^(?:(?:can (?:you|we) |please )?(?:link|match|connect|join|merge|combine) this table|how (?:do|can|are) this table (?:fit together|relate|connect|linked|related|matched)|(?:can|could) this table be (?:joined|linked|matched)|what (?:connects|links) this table)[.?!]*$/i.test(
@@ -56,8 +57,9 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
     .trim()
   if (/\b(?:join|merge|link on)\b/i.test(reduced)) return
   if (
-    /^(?:is|are) .+(?:associated with|linked to|related to)/i.test(reduced) &&
-    !/\b(?:baseline|demographic) differences\b/i.test(reduced)
+    /^(?:is|are|investigate whether) .+(?:associated with|linked to|related to)/i.test(reduced) &&
+    formats.length === 2 &&
+    !/\b(?:baseline|demographic differences|across visits|over time)\b/i.test(reduced)
   )
     return
   return objectiveRequest(reduced, formats[0], true)
@@ -100,6 +102,10 @@ export function objectiveRequest(
   const symmetric =
     relation?.symmetric && relation.adjustments.length > 0 && !/^investigate whether /i.test(goal)
   if (
+    !(
+      linked &&
+      (relation?.symmetric || /^how does .+ change (?:over time|across visits)/i.test(q))
+    ) &&
     !symmetric &&
     !broad.test(q) &&
     !/\b(?:my (?:research )?(?:goal|objective|question|hypothesis)|our (?:research )?(?:goal|objective|question|hypothesis)|(?:I|we) (?:want|need|hope|aim|would like) to |(?:I|we)['’]d like to |help me (?:understand|determine|assess|study|explore|find out)|(?:understand|determine|assess|examine|find out|study|evaluate|figure out) (?:if|whether|how)|(?:account|adjust|control)(?:ing)? for (?:baseline|demographic) (?:differences|factors|characteristics)|(?:is|does) .+ (?:increase|decrease|affect|affects|influence|a risk factor for|a predictor of) |(?:does|do) .+ predict .+|(?:explore|investigate) (?:the )?(?:link|effect|impact|association|relationship) (?:of|between))\b/i.test(
@@ -182,7 +188,18 @@ export function objectiveReview(
   proposal?: Roles,
   selectedLink?: number,
 ) {
-  const initial = roles(request.objective!)
+  const panel = data.panel
+  const progress = /^how does (.+?) change (?:over time|across visits)(?=[,?. ]|$)/i
+  const prompt = clean(request.objective!)
+  const trend = progress.test(prompt)
+  const elapsed = panel && /^(?:visit )?(?:days?|weeks?|months?|years?)$/i.test(norm(panel.visit))
+  const initial = roles(
+    trend && panel && elapsed
+      ? prompt.replace(progress, (_, y: string) => panel.visit + ' predicts ' + y)
+      : panel
+        ? prompt.replace(/ (?:over time|across visits)\b/i, '')
+        : request.objective!,
+  )
   const follow = reply.trim().replace(/[?.!]+$/, '')
   const short = follow.replace(/^(?:use|start with|focus on|try|look at|let['’]s use) /i, '')
   const [factor, ...adjust] = short.split(
@@ -190,26 +207,35 @@ export function objectiveReview(
   )
   const paired = data.tables.some((t) => t.source === 1)
   const link = paired ? data.links[selectedLink ?? (data.links.length === 1 ? 0 : -1)] : undefined
-  const stop = (guidance: string, choices: string[] = []) => ({
+  const stop = (guidance: string, choices: string[] = [], continuation?: string) => ({
+    continuation,
     guidance,
     choices,
     choice: undefined,
   })
-  if (paired && !link) {
+  if (paired && !link && !panel) {
     if (data.links.length)
       return stop('Which identifier and worksheets refer to the same observations?')
     return stop(
       data.tables.some((t) => t.skipped)
         ? 'Check worksheet headers and remove formulas before linking the tables.'
-        : 'I found no shared ID with unique, nonempty values and matching records. Check ID names, repeated visits and leading zeros. I won’t join by row order.',
+        : 'I found no shared ID that links these records safely. For repeated measurements, use a participant ID and one shared visit field with a unique value per participant and visit. Check missing IDs, duplicate visits and leading zeros. I won’t join by row order.',
     )
   }
+  if (trend && !elapsed)
+    return stop(
+      'A time trend needs repeated measurements with a numeric day, week, month or year offset. Visit IDs alone do not define elapsed time.',
+    )
   const tables = link ? [data.tables[link.left], data.tables[link.right]] : data.tables
-  if (tables.some((t) => t.skipped) || (!link && tables.length !== 1))
+  if (tables.some((t) => t.skipped) || (!link && !panel && tables.length !== 1))
     return stop(
       'Choose one worksheet with valid headers and no formula errors before investigating this question.',
     )
-  const columns = tables.flatMap((t) => t.columns)
+  const columns = panel ? panelColumns(data) : tables.flatMap((t) => t.columns)
+  if (panel && request.relationshipOnly && !follow)
+    return stop(
+      'I found one-to-many records. Name an exposure and outcome. I’ll use the outcome to choose between visits and participants.',
+    )
   if (
     link &&
     columns.some(
@@ -267,7 +293,9 @@ export function objectiveReview(
         ? { ...initial, symmetric: false }
         : { ...initial, symmetric: false, outcome: initial.exposure, exposure: initial.outcome }
       : undefined
+  const useZero = panel && ['baseline', panel.visit + ' 0'].some((s) => norm(short) === norm(s))
   const parsed =
+    (useZero ? initial : undefined) ??
     proposal ??
     directed ??
     (follow
@@ -311,7 +339,9 @@ export function objectiveReview(
         )
         .map((c) => c.name),
     )
-  const xs = match(parsed.exposure)
+  const baselineExposure =
+    panel && /^baseline /i.test(parsed.exposure) && !match(parsed.exposure).length
+  const xs = match(baselineExposure ? parsed.exposure.replace(/^baseline /i, '') : parsed.exposure)
   if (xs.length !== 1)
     return stop(
       'I couldn’t uniquely match “' +
@@ -398,6 +428,30 @@ export function objectiveReview(
   const result = suggestions(scoped, resolved)
   if (!result.automatic) return stop(result.guidance)
   const choice = result.automatic
+  if (panel && choice.plan.unit === 'baseline' && !useZero && !baselineExposure)
+    return stop(
+      'The outcome occurs once per participant. Which visit should supply the predictors? I won’t use later measurements by default.',
+      ['Use ' + panel.visit + ' 0'],
+      parsed.exposure +
+        ' predicts ' +
+        (parsed.time_to_event ? 'time to ' : '') +
+        parsed.outcome +
+        (controls.length ? ' adjusting for ' + controls.join(', ') : ''),
+    )
+  if (
+    panel &&
+    baselineExposure &&
+    (choice.plan.unit !== 'baseline' || !panel.many.includes(choice.origins![1]))
+  )
+    return stop(
+      'This design would mix a baseline exposure with follow-up values. Provide the baseline exposure in a participant-level file.',
+    )
+  const reviewPanel =
+    panel &&
+    (panel.rows.some(
+      (n, i) => n !== (panel.many.includes(i) ? panel.matched : panel.participants),
+    ) ||
+      (choice.plan.unit === 'baseline' && panel.baseline !== panel.participants))
   const reviewLink =
     !!link &&
     (choice.unmatched.some((n) => n > 0) ||
@@ -425,7 +479,11 @@ export function objectiveReview(
     choices: [] as string[],
     choice,
     review: Boolean(
-      reviewLink || proposal || baseline || ('symmetric' in parsed && parsed.symmetric),
+      reviewPanel ||
+      reviewLink ||
+      proposal ||
+      baseline ||
+      ('symmetric' in parsed && parsed.symmetric),
     ),
   }
 }

@@ -23,6 +23,7 @@ type Pin = NonNullable<Attachment['inspection']>
 export type FileTask = {
   entry: Entry
   other?: Entry
+  additional?: Entry[]
   question: string
   goal: string
   program?: { table: Dataset; analysis: GeneratedGoal }
@@ -40,6 +41,9 @@ export async function submitStorage(
     discover,
     source: pin,
     other: partner?.source,
+    additional: partner?.additional?.map((p) => p.source),
+    unit: plan.unit,
+    visit: plan.visit,
     field: plan.field,
     previous: plan.previous,
     sheet: plan.sheet,
@@ -85,6 +89,10 @@ export function LibraryTask({
       ? {
           source: { id: second.id, name: other.name, number: second.number, sha256: second.sha256 },
           size: second.size,
+          additional: task.additional?.map(({ name, versions: [v] }) => ({
+            source: { id: v.id, name, number: v.number, sha256: v.sha256 },
+            size: v.size,
+          })),
         }
       : undefined
   const fields = useMemo(() => (program ? schema(program.table) : []), [program])
@@ -143,12 +151,20 @@ export function LibraryTask({
     () => (profile && task.storage ? suggestions(profile, task.storage) : undefined),
     [profile, task.storage],
   )
-  const objective = task.storage?.objective
+  // A quick two-file request can also uncover visits. Let the researcher
+  // resolve the endpoint in chat before choosing the observation unit.
+  const objective =
+    task.storage?.objective ??
+    (profile?.panel
+      ? task.goal.replace(/this table(?:,? (?:and|with|to|&) |, )this table/i, 'this table')
+      : undefined)
   const [clarification, setClarification] = useState('')
   const [refinedGoal, setRefinedGoal] = useState('')
   const currentRequest = refinedGoal
     ? { ...task.storage!, objective: refinedGoal, relationshipOnly: false }
-    : task.storage
+    : objective
+      ? { ...task.storage!, objective }
+      : task.storage
   const [draft, setDraft] = useState('')
   const [proposal, setProposal] = useState<Roles>()
   const [linkIndex, selectLink] = useState<number>()
@@ -181,7 +197,7 @@ export function LibraryTask({
     if (!profile || !currentRequest || !reply.trim()) return
     const next = objectiveReview(profile, currentRequest, reply.trim(), undefined, linkIndex)
     if (next.choices.length && !next.choice) {
-      setRefinedGoal(reply.trim())
+      setRefinedGoal(('continuation' in next && next.continuation) || reply.trim())
       setClarification('')
       setProposal(undefined)
       setDraft('')
@@ -216,7 +232,8 @@ export function LibraryTask({
             const result = objectiveReview(data, request)
             if (!result.choice || result.review) return
             chosen = result.choice
-          } else chosen = suggestions(data, request).automatic
+          } else if (data.panel) return
+          else chosen = suggestions(data, request).automatic
           if (!chosen) return
         }
         if (!alive.current) return
@@ -297,7 +314,9 @@ export function LibraryTask({
         <div className="stored-review objective-review">
           {partner && (
             <strong>
-              {partner.source.name} · v{partner.source.number}
+              {[partner, ...(partner.additional ?? [])]
+                .map((p) => p.source.name + ' · v' + p.source.number)
+                .join(' · ')}
             </strong>
           )}
           {refinedGoal && <p className="question">{refinedGoal}</p>}
@@ -342,6 +361,13 @@ export function LibraryTask({
                     ))}
                   </select>
                 </label>
+              )}
+              {profile.panel && (
+                <p>
+                  {profile.panel.common} participants share {profile.panel.key} across the files.{' '}
+                  {profile.panel.matched} visits match on {profile.panel.visit} for{' '}
+                  {profile.panel.participants} participants.
+                </p>
               )}
               {link && (
                 <p>
@@ -389,7 +415,7 @@ export function LibraryTask({
                 {profile.tables.map((t, i) => (
                   <div key={i}>
                     <strong>
-                      {t.source ? partner?.source.name : entry.name} {t.sheet}
+                      {[entry, other, ...(task.additional ?? [])][t.source]?.name} {t.sheet}
                     </strong>
                     {t.columns.map((c) => (
                       <div key={c.name}>
@@ -400,7 +426,7 @@ export function LibraryTask({
                   </div>
                 ))}
               </details>
-              {(!partner || link) && (
+              {(!partner || link || profile.panel) && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault()
@@ -423,7 +449,7 @@ export function LibraryTask({
                   </button>
                 </form>
               )}
-              {(!partner || link) &&
+              {(!partner || link || profile.panel) &&
                 !objectivePlan.choice &&
                 destination &&
                 !proposal &&
@@ -459,7 +485,9 @@ export function LibraryTask({
           {partner && (
             <p>
               <strong>
-                {partner.source.name} · v{partner.source.number}
+                {[partner, ...(partner.additional ?? [])]
+                  .map((p) => p.source.name + ' · v' + p.source.number)
+                  .join(' · ')}
               </strong>{' '}
               {task.storage.key ? (
                 <>

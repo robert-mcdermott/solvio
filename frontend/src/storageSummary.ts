@@ -11,6 +11,8 @@ export type PreviousModel = {
   subgroup?: string | null
 }
 export type StoragePlan = {
+  unit?: 'visit' | 'baseline'
+  visit?: string
   objective?: string
   relationshipOnly?: boolean
   direct?: boolean
@@ -36,6 +38,7 @@ export type StoragePlan = {
 }
 type Coverage = { n: number; mean: number | null; sd: number | null }
 export type Fit = {
+  panel?: (import('./storedDiscovery').Panel & { origins: number[] }) | null
   linkage?: { field: string; source: 0 | 1; matched: Coverage; unmatched: Coverage }[] | null
   investigation?: import('./storedInvestigation').Investigation | null
   used: number
@@ -53,7 +56,8 @@ export const methodName = {
   regression: 'Linear regression',
   investigation: 'Association investigation',
 }
-export type Partner = { source: Source; size: number }
+type PinnedInput = { source: Source; size: number }
+export type Partner = PinnedInput & { additional?: PinnedInput[] }
 type FileSpec = { sha256: string; size: number; sheet?: string | null; format: string }
 export type StorageReport = {
   image: string
@@ -62,6 +66,7 @@ export type StorageReport = {
     discovery?: import('./storedDiscovery').Discovery | null
     plan: Omit<StoragePlan, 'discover'> & { discover?: boolean } & FileSpec & {
         other?: FileSpec | null
+        additional?: FileSpec[]
       }
     fit?: Fit | null
     fields: { name: string; shape: number[]; kind: string }[]
@@ -181,6 +186,19 @@ export function verifyStorage(
     (plan.key ?? undefined) !== target.key ||
     (plan.sheet ?? undefined) !== (target.format === 'xlsx' ? target.sheet : undefined) ||
     JSON.stringify(plan.predictors ?? []) !== JSON.stringify(target.predictors ?? []) ||
+    (plan.unit ?? undefined) !== target.unit ||
+    (plan.visit ?? undefined) !== target.visit ||
+    !!target.unit !== !!report.result.fit?.panel ||
+    (plan.additional?.length ?? 0) !== (partner?.additional?.length ?? 0) ||
+    plan.additional?.some((spec, i) => {
+      const input = partner!.additional![i]
+      return (
+        spec.sha256 !== input.source.sha256 ||
+        spec.size !== input.size ||
+        spec.format !== formatOf(input.source.name) ||
+        !!spec.sheet
+      )
+    }) ||
     !!partner !== !!plan.other ||
     (partner &&
       (plan.other?.sha256 !== partner.source.sha256 ||
@@ -249,15 +267,19 @@ export function storageSnapshot(
       ' complete rows · ' +
       fit.missing +
       ' excluded for missing values.' +
-      (partner
-        ? ' Matched on ' +
-          target.key +
-          ' · ' +
-          fit.left_only +
-          ' unmatched in file 1 · ' +
-          fit.right_only +
-          ' unmatched in file 2.'
-        : '')
+      (fit.panel
+        ? target.unit === 'visit'
+          ? ' Visit-level outcome. Matched on ' + target.key + ' and ' + target.visit + '.'
+          : ' One outcome per participant. Linked on ' + target.key + ' at ' + target.visit + ' 0.'
+        : partner
+          ? ' Matched on ' +
+            target.key +
+            ' · ' +
+            fit.left_only +
+            ' unmatched in file 1 · ' +
+            fit.right_only +
+            ' unmatched in file 2.'
+          : '')
     const detail =
       target.family === 'logistic'
         ? 'Logistic regression with Wald 95% intervals. Odds ratios are per unit increase or the coded contrast.'
@@ -313,6 +335,7 @@ export function storageSnapshot(
     return {
       ...base,
       joinedSource: partner?.source,
+      additionalSources: partner?.additional?.map((p) => p.source),
       storedFit: fit,
       storedPlan: fit.investigation ? plan : undefined,
       chart: {
