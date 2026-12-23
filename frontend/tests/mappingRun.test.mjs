@@ -231,6 +231,7 @@ test('reproduce frozen inputs before loading C, compare paired RMSE and keep row
   assert.ok(Math.abs(evaluation.change[0] - (evaluation.before - evaluation.after)) < 1e-9)
   assert.ok(evaluation.change[1] > 0.5)
   assert.match(snapshot.text, /met the locked threshold/)
+  assert.equal(evaluation.exploration, undefined)
   assert.doesNotMatch(JSON.stringify(snapshot), /C109|do not export/)
   assert.deepEqual((await evaluateMapping(snapshot.mappingTest, 'lock', load)).snapshot, snapshot)
   assert.match(factorScript(result.plan, true, test.minimum), /minimum <- 0.5/)
@@ -261,4 +262,25 @@ test('a modest or uncertain benefit does not pass the margin even with strong ba
   assert.match(verdict([-0.03, -0.05, -0.01])[0], /increased/)
   assert.match(verdict([0.03, 0.02, 0.05])[0], /met the locked/)
   assert.match(verdict([0.03, 0.01, 0.05])[2], /beat the training mean/)
+})
+
+test('a failed RMSE margin triggers checks once and keeps the locked evaluation unchanged', async () => {
+  const { test, load } = await registeredStudy()
+  const strict = { ...test, minimum: 500 }
+  const { snapshot, extra } = await evaluateMapping(strict, 'lock', load)
+  const saved = snapshot.mappingTest
+  const { exploration, ...fixed } = saved.evaluation
+  assert.equal(exploration.siteStatus, 'absent')
+  assert.equal(exploration.test.n, 119)
+  assert.equal(exploration.fields[0].standardized, undefined)
+  assert.ok(Number.isFinite(exploration.fields[1].standardized))
+  assert.ok(extra.earlier && extra.diagnostic)
+  assert.match(snapshot.text, /Exploratory checks/)
+  assert.deepEqual((await evaluateMapping(saved, 'lock', load)).snapshot, snapshot)
+  const legacy = { ...strict, evaluation: fixed }
+  const replay = await evaluateMapping(legacy, 'lock', load)
+  assert.deepEqual(replay.snapshot.mappingTest, legacy)
+  assert.deepEqual(testVerdict(legacy), testVerdict(saved))
+  assert.deepEqual(snapshot.chart, replay.snapshot.chart)
+  assert.doesNotMatch(replay.snapshot.text, /Exploratory checks/)
 })

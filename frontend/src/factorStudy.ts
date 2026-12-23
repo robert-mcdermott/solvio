@@ -1,4 +1,4 @@
-import { validateFactors } from './factorValidation.ts'
+import { validateFactors, type ValidationTrace } from './factorValidation.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, profile, sum } from './descriptive.ts'
 import { independentRisk } from './studyAnalysis.ts'
@@ -209,7 +209,7 @@ function positiveResamples(reduced: number[], full: number[]) {
   return positive
 }
 
-export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset, test?: Dataset, observeLoss?: (errors:number[])=>void) {
+export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset, test?: Dataset, observeLoss?: (trace: ValidationTrace) => void) {
   if (
     p.transport !== test?.sha256 ||
     (test &&

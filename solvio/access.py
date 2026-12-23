@@ -21,6 +21,7 @@ from .db_scope import bind_workspace
 from .library_contract import Fit
 from .library_contract import Plan as StoragePlan
 from .models import Bookmark, Conversation, Lab, Membership, Project
+from .replication import Replication
 
 
 def error(message, status=400):
@@ -337,6 +338,7 @@ TurnId = Annotated[str, Field(pattern=r"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]
 
 
 class TestScore(BaseModel):
+    exploration: Replication | None = None
     model_config = {"extra": "forbid", "strict": True}
     lockId: TurnId
     copyHash: MappingDigest
@@ -377,6 +379,12 @@ class MappingTest(BaseModel):
             raise ValueError("Use a new test version and an absolute threshold in score units.")
         if e := self.evaluation:
             gain, lo, hi = e.change
+            if (r := e.exploration) and (
+                (min(gain, lo) >= self.minimum and e.after < e.baseline and e.wins >= 488)
+                or not r.test.matches(e.total, e.complete, e.before, e.after)
+                or not r.consistent(self.metric == "Brier score", self.factors)
+            ):
+                raise ValueError("Exploratory checks do not match the locked comparison.")
             if (
                 e.complete > e.total
                 or e.copyHash in self.copies
@@ -414,7 +422,13 @@ class MappingTest(BaseModel):
     def matches_run(self, run):
         plan = self.model_dump(exclude={"runId", "minimum", "evaluation"})
         plan["sources"].pop()
-        return bool(run and run.get("before") and all(run.get(k) == v for k, v in plan.items()))
+        if not run or not run.get("before") or any(run.get(k) != v for k, v in plan.items()):
+            return False
+        if self.evaluation and (r := self.evaluation.exploration):
+            return r.earlier.matches(
+                run["totals"][1], run["complete"][1], run["before"]["score"], run["after"]["score"]
+            )
+        return True
 
     def matches_lock(self, lock):
         return lock == self.model_dump(exclude={"evaluation"})

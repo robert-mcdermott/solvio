@@ -1,0 +1,67 @@
+.replication {
+  margin-block: 1rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.replication h4 {
+  margin: 0.35rem 0;
+}
+.replication figure {
+  margin: 0.8rem 0;
+}
+.replication-row {
+  display: grid;
+  grid-template-columns: minmax(0, 22%) 1fr 6em;
+  gap: 0.6rem;
+  align-items: center;
+  margin-block: 0.35rem;
+}
+.replication-row strong {
+  text-align: right;
+}
+.replication-track {
+  position: relative;
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+  height: 0.7rem;
+}
+.replication-track[data-zero='true']::after {
+  content: '';
+  position: absolute;
+  width: 1px;
+  background: var(--muted);
+  top: -0.3rem;
+  bottom: -0.3rem;
+  left: 50%;
+}
+.replication-track i {
+  position: absolute;
+  background: var(--accent);
+  height: 100%;
+}
+.replication-row:nth-child(-n + 2) i {
+  background: var(--muted);
+}
+.replication figcaption {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.replication-scroll {
+  overflow-x: auto;
+}
+.replication-scroll table {
+  width: 100%;
+  text-align: right;
+  font-size: 0.92em;
+}
+.replication-scroll :is(td, th) {
+  padding: 0.4rem;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.replication-scroll th:first-child {
+  text-align: left;
+}
+.replication details {
+  margin-top: 0.65rem;
+}

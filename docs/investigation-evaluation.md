@@ -1735,3 +1735,20 @@ The large observed reduction on B did not persist. On C the upper bound was belo
 The test reopens the conversation, reproduces the result, checks the exported cohort labels and runs the downloaded R script. Both scores, the change, the interval bounds and the threshold agree within 0.000001. The two decisions also agree. Additional tests exercise altered plans, repeated files, participant overlap, duplicated analysis rows with new IDs and the difference in RMSE for a continuous outcome.
 
 Use the same archive and dependencies as the [cross-site checks](#cross-site-predictor-checks) and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k locked_mapping`.
+
+## Explaining a failed replication
+
+The [locked harmonization test](#locked-harmonization-test) also checks the follow-up investigation in chat. It uses the same UCI Heart Disease cohorts and controlled changes to pulse units and sex codes. The locked C result remains a reduction of −0.01071 with a 95% interval from −0.03994 to 0.01901. The interval falls short of the registered 0.02 improvement and includes zero.
+
+| Scored group | Complete | Observed event rate | Mean prediction before mapping | Mean prediction after mapping | Brier score reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier B | 293/294 | 36.2% | 99.1% | 51.8% | 0.40540 |
+| Test C | 269/323 | 85.1% | 99.2% | 75.6% | −0.01071 |
+| Site 1 in C | 122/123 | 93.4% | 99.2% | 73.4% | −0.06969 |
+| Site 2 in C | 147/200 | 78.2% | 99.3% | 77.4% | 0.03823 |
+
+The uncorrected model predicted an event nearly every time. Such predictions can score well in a group with many events. When C’s event and non-event groups were weighted to B’s proportions, the reduction moved to 0.24745. Of four separate comparisons, only matching the outcome mix narrowed the gap. The other checks split on pulse, age and sex. Using outcome labels this way is a retrospective sensitivity check. It cannot estimate performance in a new population.
+
+Pulse was missing for 54 participants in C and one in B. The event rate among the 54 excluded participants in C was 64.8%. Mean prediction error after alignment went from +15.6 percentage points in B to −9.5 in C. Omitting Site 1 reversed the direction of the pooled score change. These observations suggest checking recruitment, outcome ascertainment and missing measurements by site. With two sites, each omission leaves just one site. None of these observations establishes the cause of the difference or justifies changing the locked result.
+
+The browser test checks replay after reload, switching the figure to coverage, revealing and hiding the site names locally and exporting the record. The downloaded base R program recalculates the cohort and site scores, site omissions, field summaries, reweighting and excluded outcomes. The test compares these with the stored aggregates to an absolute tolerance of 0.000001. Use the archive and dependencies from the [cross-site checks](#cross-site-predictor-checks) and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k locked_mapping`.

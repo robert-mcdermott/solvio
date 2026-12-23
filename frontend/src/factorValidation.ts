@@ -121,6 +121,13 @@ function independentTable(training: Dataset, test: Dataset, columns: number[], s
   return columns.map((_, j) => rows.map((r) => r[j]))
 }
 
+export type ValidationTrace = {
+  actual: number[]
+  fields: number[][]
+  predictions: number[]
+  errors: number[]
+}
+
 export function validateFactors(
   training: Dataset,
   test: Dataset,
@@ -131,7 +138,7 @@ export function validateFactors(
   cv: number,
   positive: (a: number[], b: number[]) => number,
   third?: Dataset,
-  observeLoss?: (errors:number[])=>void,
+  observeLoss?: (trace: ValidationTrace) => void,
 ) {
   // Freeze the full and every reduced model before reading validation values.
   const [y, ...x] = values
@@ -179,7 +186,7 @@ export function validateFactors(
   const baseline = mean(y)
   const base = loss(actual.map(() => baseline))
   const errors = loss(predictions)
-  observeLoss?.(errors)
+  observeLoss?.({ actual, fields, predictions, errors })
   const mse = mean(errors),
     nullMse = mean(base)
   const wins = positive(base, errors)

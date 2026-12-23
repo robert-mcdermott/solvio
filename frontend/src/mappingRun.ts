@@ -4,7 +4,7 @@ import { readDataset, type Dataset } from './dataset.ts'
 import { measurement, profile, isMissing, sum } from './descriptive.ts'
 import { mappingOperation, reviewDictionaries, type DictionaryReview } from './dictionaryReview.ts'
 import { factorPlan, factorStudy, factorRequest } from './factorStudy.ts'
-import { identities } from './factorValidation.ts'
+import { identities, type ValidationTrace } from './factorValidation.ts'
 import { independentRisk } from './studyAnalysis.ts'
 import type { Snapshot } from './resultSummary.ts'
 
@@ -162,11 +162,11 @@ function score(training: Dataset, validation: Dataset, metric: MappingRun['metri
     automatic: false,
     external: validation.sha256!,
   }
-  let losses: number[] = []
-  const { report, snapshot } = factorStudy(training, plan, validation, undefined, (errors) => {
-    losses = errors
+  let trace: ValidationTrace | undefined
+  const { report, snapshot } = factorStudy(training, plan, validation, undefined, (values) => {
+    trace = values
   })
-  if (!('diagnostics' in report) || !report.diagnostics || !losses.length)
+  if (!('diagnostics' in report) || !report.diagnostics || !trace?.errors.length)
     throw Error('External comparison failed.')
   const measure = (x: number) => (metric === 'RMSE' ? Math.sqrt(x) : x)
   const summary: Score = {
@@ -180,7 +180,7 @@ function score(training: Dataset, validation: Dataset, metric: MappingRun['metri
     summary,
     baseline: measure(report.nullMse),
     complete: [report.nTraining, report.n],
-    losses,
+    trace,
     plan,
     details: snapshot.text,
   }
@@ -343,7 +343,10 @@ export async function applyMappings(
     after: aligned.summary,
     baseline: aligned.baseline,
     ...(diagnostic
-      ? { before: diagnostic.summary, paired: interval(diagnostic.losses, aligned.losses) }
+      ? {
+          before: diagnostic.summary,
+          paired: interval(diagnostic.trace.errors, aligned.trace.errors),
+        }
       : {}),
   }
   const operations = fields.map((f, j) => {
@@ -404,8 +407,16 @@ export async function applyMappings(
     snapshot,
     review,
     rawCsv,
+    // Only the local follow-up calculation gets access to row-level data.
+    comparisonRows: diagnostic
+      ? () => ({
+          rows: b.table.rows,
+          aligned: aligned.trace,
+          original: diagnostic.trace,
+        })
+      : undefined,
     pairedScores: diagnostic
-      ? () => interval(diagnostic.losses, aligned.losses, metric === 'RMSE')
+      ? () => interval(diagnostic.trace.errors, aligned.trace.errors, metric === 'RMSE')
       : undefined,
     training: a.csv,
     validation: b.csv,

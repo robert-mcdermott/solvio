@@ -93,6 +93,20 @@ The lock belongs to this conversation. Solvio checks saved file references, incl
 
 **Reproduce test** uses the pinned versions after reload. **Download test datasets and R code** includes participant-level A and C copies, the uncorrected C diagnostic, mapping details, a manifest, a report and a base R script. Run `Rscript --vanilla study.R training.csv validation.csv diagnostic.csv` with C as `validation.csv`. Keep the original five files available for browser replay.
 
+### Investigate a failed replication
+
+When the locked test cannot establish the required improvement or the aligned model fails the training mean check, Solvio adds **What could explain the difference?** below the result in chat. No extra request is needed. These checks reuse the fitted model and the same predictions. They leave the registered threshold, interval and both decisions intact.
+
+- **Score reduction** compares the earlier cohort B, test cohort C and eligible sites in C. Positive values favor the reviewed mappings. Expand **Compare scores, calibration and site omissions** to see whether leaving one site out reverses the direction of the pooled change.
+- **Mean error** shows the aligned prediction mean minus the observed mean. For binary outcomes, −0.10 means the average predicted probability was ten percentage points too low. Inspect the original predictions too. An apparently competitive score can hide extreme predictions when one outcome dominates. The mean alone cannot assess calibration across the prediction range.
+- **Coverage** shows the percentage of participants scored. Expand **Compare measurements and population mix** for missing counts across all rows and field means among complete rows. If at least ten excluded participants in C have known outcomes, Solvio compares their mean outcome with that of scored participants. This check cannot recover unmeasured values or determine the missingness mechanism.
+
+To check population differences, Solvio splits each predictor at B’s lower median (0.5 for 0/1 fields). Each side needs ten complete observations in each cohort. It reweights C’s squared errors using B’s group proportions for one field at a time, taking square roots after pooling for RMSE. For binary outcomes it also checks the event mix. The report highlights the largest narrowing of the gap between cohorts, if any. Matching on known outcomes is retrospective and cannot estimate future performance. Correlated fields and multiple comparisons can produce misleading leads. Test a proposed explanation on fresh data.
+
+Use one unambiguous site column in C, such as `site_id`, `hospital`, `institution` or `center`, with consistent, complete labels. Solvio shows the breakdown for 2–12 sites when each has at least 30 scored participants and, for a binary outcome, at least five in each class. Otherwise it explains why the breakdown was withheld. Sites are numbered by first appearance. **Show site names locally** reads the pinned file again. The saved comparison contains numbered aggregates.
+
+**Download test datasets and R code** also includes the earlier cohort copies, numbered site groups when available and `investigate.R`. Protect the archive as participant-level data. Extract it into a fresh directory and run `Rscript --vanilla investigate.R training.csv validation.csv diagnostic.csv` there. This runs the original test and writes `cohort-checks.csv`, `field-checks.csv` and, when eligible, `excluded-check.csv`. See the [worked comparison](investigation-evaluation.md#explaining-a-failed-replication).
+
 ### Compare predictors in chat
 
 > What predicts score in @me/study.csv? Compare competing explanations and tell me what holds up.

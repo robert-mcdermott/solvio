@@ -8413,7 +8413,8 @@ def mapped_cohort(tmp_path, original, output):
     with (tmp_path / original).open() as f:
         source = list(csv.DictReader(f))
     with (tmp_path / output).open("w") as f:
-        writer = csv.DictWriter(f, ["id", "age", "disease", "rate", "sex"])
+        site = ["site"] if original == "test.csv" else []
+        writer = csv.DictWriter(f, ["id", "age", "disease", "rate", "sex", *site])
         writer.writeheader()
         for row in source:
             writer.writerow(
@@ -8423,6 +8424,7 @@ def mapped_cohort(tmp_path, original, output):
                     disease=row["disease"],
                     rate="NA" if row["pulse"] == "NA" else format(float(row["pulse"]) / 60, ".10g"),
                     sex=1 - int(row["sex"]),
+                    **{name: row[name] for name in site},
                 )
             )
     return source
@@ -8658,6 +8660,18 @@ def test_locked_mapping(chat, tmp_path):
     page.reload()
     card.get_by_role("button", name="Reproduce test").click()
     card.get_by_text("The locked analysis", exact=False).wait_for()
+    checks = card.get_by_role("region", name="Exploratory replication checks")
+    assert "switzerland" not in json.dumps(posts).lower()
+    assert "Omitting Site 1" in checks.inner_text()
+    assert e["exploration"]["test"]["after"] == e["after"]
+    assert len(e["exploration"]["sites"]) == 2
+    checks.get_by_role("button", name="Coverage").click()
+    assert "73.5%" in checks.inner_text()
+    checks.get_by_role("button", name="Show site names locally").click()
+    checks.get_by_text("switzerland", exact=True).first.wait_for()
+    checks.get_by_role("button", name="Hide site names").click()
+    checks.get_by_role("button", name="Score reduction").click()
+    page.set_viewport_size({"width": 1440, "height": 1900})
     card.screenshot(path=tmp_path / "test.png")
     with page.expect_download() as event:
         card.get_by_role("button", name="Download test datasets and R code").click()
@@ -8681,3 +8695,26 @@ def test_locked_mapping(chat, tmp_path):
         assert float(row[key]) == pytest.approx(value, abs=1e-6)
     assert (row["met"] == "TRUE") == (min(e["change"][:2]) >= plan["minimum"])
     assert (row["beatsMean"] == "TRUE") == (e["after"] < e["baseline"] and e["wins"] >= 488)
+    subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            "investigate.R",
+            "training.csv",
+            "validation.csv",
+            "diagnostic.csv",
+        ],
+        cwd=out,
+        check=True,
+    )
+    report = e["exploration"]
+
+    def check_rows(filename, records):
+        with (out / filename).open() as handle:
+            for ref, actual in zip(csv.DictReader(handle), records, strict=True):
+                for name, value in actual.items():
+                    assert float(ref[name]) == pytest.approx(value, abs=1e-6), name
+
+    check_rows("cohort-checks.csv", [report["earlier"], report["test"], *report["sites"]])
+    check_rows("field-checks.csv", report["fields"])
+    check_rows("excluded-check.csv", [report["excluded"]])

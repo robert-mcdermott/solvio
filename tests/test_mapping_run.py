@@ -220,3 +220,59 @@ def test_holdout_bound_to_saved_version_threshold_and_conversation():
     assert not test_conflict(result, chat, None)
     save(uuid4(), dict(mappingTest=result.model_dump()))
     assert test_conflict(result, chat, None)
+
+
+def test_replication_aggregates_reconcile_with_both_cohorts_and_locked_result():
+    from solvio.access import MappingTest
+
+    _, run, lock, score = registered()
+    score.update(complete=60, total=70, change=[1.0, 0.3, 1.7])
+
+    def perf(total, n, before, after):
+        return dict(
+            total=total,
+            n=n,
+            before=before,
+            after=after,
+            observed=9,
+            predicted=8,
+            uncorrectedPrediction=10,
+        )
+
+    fields = [dict(earlierMean=9, testMean=9, earlierMissing=0, testMissing=0) for _ in range(3)]
+    fields[1].update(earlierMissing=3, testMissing=10, split=9, standardized=0.7)
+    report = dict(
+        version=1,
+        earlier=perf(63, 60, 3, 1),
+        test=perf(70, 60, 2, 1),
+        fields=fields,
+        excluded=dict(n=10, observed=8),
+        siteStatus="available",
+        sites=[
+            dict(perf(30, 30, 1, 1), without=7**0.5 - 1),
+            dict(perf(40, 30, 7**0.5, 1), without=0),
+        ],
+    )
+
+    def validate(info, **extra):
+        return MappingTest.model_validate(
+            dict(lock, evaluation={**score, **extra, "exploration": info})
+        )
+
+    assert validate(report).matches_run(run)
+    assert not validate(dict(report, earlier=perf(63, 60, 4, 1))).matches_run(run)
+    for patch in [
+        {"test": perf(70, 60, 2, 1.1)},
+        {"sites": []},
+        {"siteStatus": "sparse"},
+        {"sites": [dict(report["sites"][0], without=0), report["sites"][1]]},
+        {"sites": [dict(report["sites"][0], after=0.5), report["sites"][1]]},
+        {"sites": [dict(report["sites"][0], predicted=7), report["sites"][1]]},
+        {"fields": fields[:2]},
+        {"excluded": dict(n=11, observed=8)},
+        {"siteNames": ["private"]},
+    ]:
+        with pytest.raises(ValidationError):
+            validate(dict(report, **patch))
+    with pytest.raises(ValidationError):
+        validate(report, change=[1.0, 0.6, 1.7])

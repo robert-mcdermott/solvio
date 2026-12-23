@@ -5,12 +5,18 @@ import { jsonFingerprint } from './chatReplay'
 import { readSources } from './DictionaryCard'
 import { mappingCsv } from './dictionaryReview'
 import { factorScript } from './factorScript'
+import { ReplicationReview } from './ReplicationReview'
+import { replicationScript } from './replicationScript'
 import { evaluateMapping, testVerdict } from './mappingTest'
 import { applyMappings, interpret } from './mappingRun'
 import type { Snapshot } from './resultSummary'
 
 const fmt = (x: number) => String(+x.toPrecision(5))
-function bundle(result: Awaited<ReturnType<typeof applyMappings>>, locked?: Snapshot) {
+function bundle(
+  result: Awaited<ReturnType<typeof applyMappings>>,
+  locked?: Snapshot,
+  extra?: Awaited<ReturnType<typeof evaluateMapping>>['extra'],
+) {
   const script = factorScript(result.plan, !!result.rawCsv, locked?.mappingTest?.minimum)
   const test = locked?.mappingTest
   // The two-table diagnostics label the second input B. For a locked
@@ -33,6 +39,14 @@ function bundle(result: Awaited<ReturnType<typeof applyMappings>>, locked?: Snap
   if (locked) {
     files['README.txt'] +=
       '\nThis locked test uses training.csv (A) and validation.csv (C). The B dictionary was applied to C. In review.csv, the rules refer to dictionary B and the checks cover A and C. In manifest.json, copies are the original A and B hashes. evaluation.copyHash identifies the C copy. The diagnostic keeps the uncorrected C predictor values. Change is in the score units. Positive values favor harmonization. The met and beatsMean columns check the locked margin and training mean separately.\n'
+  }
+  if (extra) {
+    files['earlier.csv'] = extra.earlier
+    files['earlier-diagnostic.csv'] = extra.diagnostic
+    files['investigate.R'] = replicationScript
+    if (extra.groups) files['site-groups.csv'] = 'group\n' + extra.groups.join('\n') + '\n'
+    files['README.txt'] +=
+      '\nExploratory checks use earlier.csv and earlier-diagnostic.csv (B). Run in this extracted directory with Rscript --vanilla investigate.R training.csv validation.csv diagnostic.csv. Compare cohort-checks.csv and field-checks.csv with evaluation.exploration in manifest.json. Field order is outcome then predictors. Site numbers follow first appearance in C. When included, site-groups.csv follows validation.csv row order. The excluded outcome check requires at least ten known outcomes among excluded test rows. Reweighting changes one group proportion at a time with frozen predictions. These exploratory checks leave the locked verdict unchanged.\n'
   }
   if (result.rawCsv) files['diagnostic.csv'] = result.rawCsv
   const bytes = zipSync(
@@ -228,7 +242,7 @@ export function LockedValidation({
       const hash = (s: Snapshot) => jsonFingerprint([s.mappingTest, s.chart, s.text])
       if ((await hash(rebuilt.snapshot)) !== (await hash(result)))
         throw Error('The rebuilt result differs from this test. No files exported.')
-      if (save) download('locked-test.zip', bundle(rebuilt.result, rebuilt.snapshot))
+      if (save) download('locked-test.zip', bundle(rebuilt.result, rebuilt.snapshot, rebuilt.extra))
       setStatus('The locked analysis and test result reproduced.')
     } catch (err) {
       setStatus((err as Error).message)
@@ -272,6 +286,7 @@ export function LockedValidation({
             {lines[2]} {lines[3]}
           </p>
           <p>{result.text.split('\n').find((line) => line.startsWith('In B,'))}</p>
+          {e.exploration && <ReplicationReview test={test} local={replay} />}
         </>
       ) : (
         <>
@@ -339,7 +354,12 @@ export function LockedValidation({
           )}
         </div>
       )}
-      {e && replay && <small>The download includes participant IDs and selected values.</small>}
+      {e && replay && (
+        <small>
+          The download includes participant IDs and selected values
+          {e.exploration ? ' from all three cohorts' : ''}.
+        </small>
+      )}
       {status && <p role="status">{status}</p>}
       {children}
     </section>

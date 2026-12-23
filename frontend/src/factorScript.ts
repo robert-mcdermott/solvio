@@ -10,8 +10,8 @@ ids <- function(a) {
   stopifnot(length(j)==1)
   tolower(trimws(a[[j]]))
 }
-cohort <- function(k,used){
-v <- loadFile(commandArgs(trailingOnly=TRUE)[k])
+cohort <- function(k,used,path=commandArgs(trailingOnly=TRUE)[k]){
+v <- loadFile(path)
 keys <- c(used,ids(v))
 stopifnot(!anyDuplicated(keys),!any(keys %in% c("","na","n/a","null")))
 needed <- c(1,1+active)

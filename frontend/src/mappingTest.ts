@@ -1,3 +1,4 @@
+import { investigateReplication, findings, type Replication } from './replication.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { jsonFingerprint } from './chatReplay.ts'
 import { reviewDictionaries } from './dictionaryReview.ts'
@@ -8,6 +9,7 @@ import { parseTable } from './dataset.ts'
 type Pin = MappingRun['sources'][number]
 type Inputs = Parameters<typeof applyMappings>[0]
 type TestResult = {
+  exploration?: Replication
   lockId: string
   copyHash: string
   complete: number
@@ -226,6 +228,20 @@ export async function evaluateMapping(
     change: result.pairedScores(),
     retained: measured.after.retained,
   }
+  // Freeze the verdict first. A replay of a pre-investigation test keeps
+  // the original snapshot and never adds a post-hoc interpretation to it.
+  const uncertain =
+    Math.min(...evaluation.change.slice(0, 2)) < test.minimum || !measured.after.supported
+  const follow =
+    uncertain && (!test.evaluation || test.evaluation.exploration)
+      ? investigateReplication(
+          prior.comparisonRows!(),
+          result.comparisonRows!(),
+          third.table,
+          metric === 'Brier score',
+        )
+      : undefined
+  if (follow) evaluation.exploration = follow.report
   const mappingTest = { ...test, evaluation }
   const { before, after, baseline } = evaluation
   const exploratory = run.before.score - run.after.score
@@ -278,7 +294,16 @@ export async function evaluateMapping(
         '.',
       comparison,
       'Fit on A alone. The uncorrected sensitivity check uses the same participants with original predictor units and codes. The interval measures test composition with fixed predictions. Verify cohort independence and protocol equivalence. This cannot establish clinical utility or causation.',
+      ...(follow
+        ? [
+            'Exploratory checks only. The locked verdict stands. These comparisons cannot establish why results differed.',
+            ...findings(follow.report, [outcome, ...factors], metric === 'Brier score'),
+          ]
+        : []),
     ].join('\n'),
   }
-  return { snapshot, result }
+  const extra = follow
+    ? { earlier: prior.validation, diagnostic: prior.rawCsv!, groups: follow.groups }
+    : undefined
+  return { snapshot, result, extra }
 }
