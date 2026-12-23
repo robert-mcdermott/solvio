@@ -331,6 +331,42 @@ def site_checks(values, codes, valid, family, fit, columns, categorical, base):
     return dict(rows=sites, heterogeneity=heterogeneity, profiles=profiles)
 
 
+def updated_cox(values, updates, fit, label):
+    """Split each complete baseline history without shifting the risk-set origin."""
+    intervals = []
+    starts = []
+    updated = ignored = missing_updates = 0
+    for row, history in zip(values, updates, strict=True):
+        if np.isnan(row).any():
+            continue
+        stop, exposure = row[:2]
+        start = 0.0
+        for when, raw in history:
+            if when >= stop:
+                ignored += 1
+                continue
+            if missing(raw):
+                missing_updates += 1
+                continue
+            require(when > start, "updated")
+            intervals.append([when, exposure, *row[2:-1], 0.0])
+            starts.append(start)
+            exposure = number(raw)
+            start = when
+        updated += int(start > 0)
+        intervals.append([stop, exposure, *row[2:]])
+        starts.append(start)
+    require(updated > 0, "updated")
+    model = fit(np.asarray(intervals), start=np.asarray(starts))
+    return dict(
+        effect=model.term(label),
+        intervals=len(starts),
+        updated=updated,
+        ignored=ignored,
+        missing=missing_updates,
+    )
+
+
 def investigate(plan, columns, records, counts, schedule=None):
     if __package__:
         from .outcomes import Cox, Logistic, Repeated
@@ -387,7 +423,9 @@ def investigate(plan, columns, records, counts, schedule=None):
         interaction=None,
         withheld=None,
     )
-    if schedule:
+    if plan.get("unit") == "updated":
+        checks["updated"] = updated_cox(values, schedule["updates"], Cox, x)
+    elif schedule:
         if __package__:
             from .longitudinal import longitudinal
         else:

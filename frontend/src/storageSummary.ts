@@ -13,7 +13,7 @@ export type PreviousModel = {
 export type StoragePlan = {
   window?: { exposure: string; days: number }
   longitudinal?: boolean
-  unit?: 'visit' | 'baseline'
+  unit?: 'visit' | 'baseline' | 'updated'
   visit?: string
   objective?: string
   relationshipOnly?: boolean
@@ -192,6 +192,7 @@ export function verifyStorage(
     plan.window?.exposure !== target.window?.exposure ||
     (plan.unit ?? undefined) !== target.unit ||
     (plan.visit ?? undefined) !== target.visit ||
+    (target.unit === 'updated') !== !!report.result.fit?.investigation?.updated ||
     !!target.unit !== !!report.result.fit?.panel ||
     (plan.additional?.length ?? 0) !== (partner?.additional?.length ?? 0) ||
     plan.additional?.some((spec, i) => {
@@ -278,7 +279,13 @@ export function storageSnapshot(
               target.window.days +
               ' days for the same participant.'
             : ' Visit-level outcome. Matched on ' + target.key + ' and ' + target.visit + '.'
-          : ' One outcome per participant. Linked on ' + target.key + ' at ' + target.visit + ' 0.'
+          : target.unit === 'updated'
+            ? ' One outcome per participant. Time-updated exposure compared with baseline in the same cohort.'
+            : ' One outcome per participant. Linked on ' +
+              target.key +
+              ' at ' +
+              target.visit +
+              ' 0.'
         : partner
           ? ' Matched on ' +
             target.key +
@@ -333,6 +340,8 @@ export function storageSnapshot(
       ...sections.flatMap((s) =>
         s.title === 'Why did the direction change?' ||
         s.title === 'Model comparison' ||
+        s.title === 'Selected trajectory' ||
+        s.title === 'Time-updated exposure' ||
         s.title === 'Mixed-effects analysis' ||
         s.title === 'How robust is the finding?' ||
         s.title === 'Across institutions'
@@ -352,7 +361,9 @@ export function storageSnapshot(
           target.family === 'logistic'
             ? 'Logistic regression'
             : target.family === 'cox'
-              ? 'Cox survival analysis'
+              ? target.unit === 'updated'
+                ? 'Time-dependent Cox analysis'
+                : 'Cox survival analysis'
               : target.family === 'repeated'
                 ? fit.investigation?.longitudinal?.effect
                   ? 'Repeated measurements and mixed effects'

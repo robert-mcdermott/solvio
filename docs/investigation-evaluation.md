@@ -1579,3 +1579,19 @@ The second run deliberately shifts 1,072 follow-up lab timestamps three days ear
 In the altered copy, the intact-history estimate is −2.7982 across 947 visits. The same-day estimate is −1.7807 across 823 visits. Shifting the 144 missing outcomes one residual SD below or above conditional predictions gives −1.7403 and −2.0748. The sign persists while the magnitude depends on which visits contribute. These checks cannot rule out informative dropout.
 
 The browser test compares estimates against independent `nlme::lme` REML fits, using the fixed-effect covariance and normal quantiles for intervals at relative tolerance 0.0001. The altered-data checks also compare the variance fraction, restricted subsets and conditional-prediction scenarios. A two-file run puts the lab table first and omits age. [Reader tests](../deploy/analysis/test_stored.py) exercise reused records, expired and future labs, incompatible windows, measurement order and missingness. A separate synthetic stress test gives 60 of 80 participants a positive exposure slope and removes their final outcome. The mixed estimate across all complete visits is positive and the intact-history estimate is negative, with both intervals excluding zero. The public-data comparison covers one cohort with a controlled perturbation. Validation on separate cohorts and other visit processes remains open.
+
+## Trajectory selection and time-updated survival
+
+The [linked chat benchmark](../benchmarks/chat_journey.py) uses the same public data and controlled changes described above. Run the browser checks with `uv run --group website pytest -q benchmarks/chat_journey.py -k library_visit_units` after rebuilding the personal analysis image and frontend.
+
+| Investigation | Observed result |
+| --- | --- |
+| Original 1,945 visits with age and albumin | Quadratic time with correlated random intercepts and slopes. Albumin estimate −1.2739 (95% interval −1.6247 to −0.9232). Participant slope SD 0.004124 per day. |
+| Shifted lab times and 144 deliberately missing outcomes | Linear time with random slopes. Available-outcome estimate −0.9170. Pooled across 20 completions, −0.9171 (−1.2329 to −0.6013). |
+| Time to death, adjusted for age, 312 people | Baseline bilirubin hazard ratio 1.1648. Time-updated hazard ratio 1.1947 (1.1723 to 1.2176). 285 people had updates across 1,807 intervals. The analysis ignored 138 measurements at or after the endpoint. |
+
+The original trajectory comparison checks the exposure coefficient, slope SD and maximum-likelihood AIC against `nlme::lme`. The survival comparison uses `survival::tmerge` and `coxph` with Breslow ties and checks interval counts, both hazard ratios and confidence limits. The baseline estimate here adjusts for age alone. The earlier four-file example also adjusts for baseline albumin.
+
+[Additional reader tests](../deploy/analysis/test_curves.py) use generated repeated records to check curve values, confidence limits, slope SD, AIC and time-updated risk sets against R. A dense covariance calculation checks the grouped solver, including a participant with no observed outcome. The imputation checks cover repeatability and the interval width calculated in R from the runner’s within- and between-imputation variances. They do not independently reproduce the stochastic draws or establish repeated-sample coverage. A separate check verifies that changing all values measured at or after follow-up ends has no effect on the time-updated result.
+
+These checks address numerical agreement and chat behavior on one public cohort and generated records. The choice of model, the observation process and the missingness assumptions still need evaluation in independent populations.

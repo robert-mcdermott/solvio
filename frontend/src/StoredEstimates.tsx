@@ -1,9 +1,65 @@
 import { StoredSites } from './StoredSites'
 import { comparisons, investigationSections, effectScale, limitations } from './storedInvestigation'
 import { storedReport } from './storedReport'
-import { useRef } from 'react'
+import type { Trajectory } from './storedInvestigation'
+import { useRef, useState } from 'react'
 import { download, type Attachment } from './api'
 import type { Fit } from './storageSummary'
+
+function MeanCurve({ model, clock, field }: { model: Trajectory; clock: string; field: string }) {
+  const min = Math.min(...model.curve.map((p) => p.low))
+  const max = Math.max(...model.curve.map((p) => p.high))
+  const x = (i: number) => 88 + i * 23
+  const y = (v: number) => 205 - (145 * (v - min)) / (max - min || 1)
+  const fmt = (v: number) => String(+v.toPrecision(4))
+  const points = (key: 'low' | 'value' | 'high') =>
+    model.curve.map((p, i) => x(i) + ',' + y(p[key]))
+  const time = (i: number) => fmt(model.start + ((model.end - model.start) * i) / 20)
+  return (
+    <g>
+      <text x={12} y={18} fontWeight="bold">
+        Adjusted mean · {field.slice(0, 40)}
+      </text>
+      <text x={12} y={39}>
+        Observed time range · pointwise 95% confidence interval
+      </text>
+      {[min, (min + max) / 2, max].map((v) => (
+        <g key={v}>
+          <line x1={88} x2={548} y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".2" />
+          <text x={80} y={y(v) + 4} textAnchor="end">
+            {fmt(v)}
+          </text>
+        </g>
+      ))}
+      <polygon
+        points={[...points('low'), ...points('high').reverse()].join(' ')}
+        fill="#159c98"
+        opacity=".22"
+      />
+      <polyline
+        points={points('value').join(' ')}
+        stroke="currentColor"
+        strokeWidth={2}
+        fill="none"
+      />
+      {model.curve.map((p, i) => (
+        <circle key={i} cx={x(i)} cy={y(p.value)} r={3} fill="var(--accent)">
+          <title>
+            {clock} {time(i)} · {fmt(p.value)} [{fmt(p.low)}, {fmt(p.high)}]
+          </title>
+        </circle>
+      ))}
+      {[0, 5, 10, 15, 20].map((i) => (
+        <text key={i} x={x(i)} y={228} textAnchor="middle">
+          {time(i)}
+        </text>
+      ))}
+      <text x={318} y={249} textAnchor="middle">
+        {clock}
+      </text>
+    </g>
+  )
+}
 
 export function StoredEstimates({
   fit,
@@ -22,6 +78,7 @@ export function StoredEstimates({
   plan?: Attachment['storedPlan']
   sources: NonNullable<Attachment['inspection']>[]
 }) {
+  const [expanded, setExpanded] = useState(false)
   const ref = useRef<SVGSVGElement>(null)
   const sites = fit.investigation?.sites
   const terms = comparisons(fit)
@@ -40,6 +97,12 @@ export function StoredEstimates({
     if (!ref.current) return
     const plot = ref.current.cloneNode(true) as SVGSVGElement
     plot.setAttribute('color', '#20344c')
+    plot.setAttribute('viewBox', '0 0 580 ' + (space + fullBottom + 28))
+    plot.querySelectorAll('[display="none"]').forEach((row) => row.removeAttribute('display'))
+    plot.querySelector('line[data-null]')?.setAttribute('y2', String(fullBottom))
+    plot
+      .querySelectorAll('text[data-limit]')
+      .forEach((label) => label.setAttribute('y', String(fullBottom + 15)))
     plot.querySelectorAll('circle').forEach((dot) => dot.setAttribute('fill', '#077770'))
     if (report) {
       const plots = Array.from(
@@ -61,7 +124,12 @@ export function StoredEstimates({
     }
     download('estimates.svg', new XMLSerializer().serializeToString(plot), 'image/svg+xml')
   }
-  const bottom = terms.length * 65 + 55
+  const m = fit.investigation?.longitudinal
+  const space = m?.trajectory ? 275 : 0
+  const compact = !!(m?.trajectory || fit.investigation?.updated) && !printOnly
+  const visible = compact && !expanded ? Math.min(4, terms.length) : terms.length
+  const bottom = visible * 65 + 55
+  const fullBottom = terms.length * 65 + 55
   return (
     <figure className="library-histogram">
       {sections.length > 0 && (
@@ -97,72 +165,94 @@ export function StoredEstimates({
         ref={ref}
         role="img"
         aria-label={title + ' with 95% confidence intervals'}
-        viewBox={'0 0 580 ' + (bottom + 28)}
+        viewBox={'0 0 580 ' + (bottom + space + 28)}
         fill="currentColor"
         fontFamily="sans-serif"
         fontSize={13}
       >
         <desc>{summary.split('\n')[0]}</desc>
-        <text x="12" y="17" fontWeight="bold">
-          {fit.investigation
-            ? scale +
-              ' for ' +
-              fit.terms[0].label.slice(0, 30) +
-              ' · 95% CI' +
-              (ratio ? ' · log scale' : '')
-            : title + ' · 95% CI · n = ' + fit.used}
-        </text>
-        <text x="12" y="36">
-          {subtitle.length > 66 ? subtitle.slice(0, 63) + '…' : subtitle}
-        </text>
-        <line
-          x1={x(reference)}
-          x2={x(reference)}
-          y1="47"
-          y2={bottom}
-          stroke="currentColor"
-          opacity=".4"
-          strokeDasharray="3 4"
-        />
-        {terms.map((t, i) => (
-          <g key={t.label} transform={'translate(0 ' + (i * 65 + 66) + ')'}>
-            <title>
-              {t.label} · {t.value} [{t.low}, {t.high}]
-            </title>
-            <text
-              x="12"
-              textLength={t.label.length > 30 ? 230 : undefined}
-              lengthAdjust="spacingAndGlyphs"
+        {m?.trajectory && (
+          <MeanCurve model={m.trajectory} clock={m.time} field={plan?.field ?? subtitle} />
+        )}
+        <g transform={'translate(0 ' + space + ')'}>
+          <text x="12" y="17" fontWeight="bold">
+            {fit.investigation
+              ? scale +
+                ' for ' +
+                fit.terms[0].label.slice(0, 30) +
+                ' · 95% CI' +
+                (ratio ? ' · log scale' : '')
+              : title + ' · 95% CI · n = ' + fit.used}
+          </text>
+          <text x="12" y="36">
+            {subtitle.length > 66 ? subtitle.slice(0, 63) + '…' : subtitle}
+          </text>
+          <line
+            data-null=""
+            x1={x(reference)}
+            x2={x(reference)}
+            y1="47"
+            y2={bottom}
+            stroke="currentColor"
+            opacity=".4"
+            strokeDasharray="3 4"
+          />
+          {terms.map((t, i) => (
+            <g
+              key={t.label}
+              display={i >= visible ? 'none' : undefined}
+              transform={'translate(0 ' + (i * 65 + 66) + ')'}
             >
-              {t.label}
-            </text>
-            <text x="568" textAnchor="end">
-              {fmt(t.value)} [{fmt(t.low)}, {fmt(t.high)}]
-            </text>
-            <line
-              x1={x(t.low)}
-              x2={x(t.high)}
-              y1="24"
-              y2="24"
-              stroke="currentColor"
-              strokeWidth="2"
-            />
-            <circle cx={x(t.value)} cy="24" r="5" fill="var(--accent)" />
-          </g>
-        ))}
-        <text x="12" y={bottom + 15}>
-          {fmt(min)}
-        </text>
-        <text x="568" y={bottom + 15} textAnchor="end">
-          {fmt(max)}
-        </text>
+              <title>
+                {t.label} · {t.value} [{t.low}, {t.high}]
+              </title>
+              <text
+                x="12"
+                textLength={t.label.length > 30 ? 230 : undefined}
+                lengthAdjust="spacingAndGlyphs"
+              >
+                {t.label}
+              </text>
+              <text x="568" textAnchor="end">
+                {fmt(t.value)} [{fmt(t.low)}, {fmt(t.high)}]
+              </text>
+              <line
+                x1={x(t.low)}
+                x2={x(t.high)}
+                y1="24"
+                y2="24"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
+              <circle cx={x(t.value)} cy="24" r="5" fill="var(--accent)" />
+            </g>
+          ))}
+          <text data-limit="" x="12" y={bottom + 15}>
+            {fmt(min)}
+          </text>
+          <text data-limit="" x="568" y={bottom + 15} textAnchor="end">
+            {fmt(max)}
+          </text>
+        </g>
       </svg>
+      {compact && terms.length > 4 && (
+        <button
+          type="button"
+          className="link"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Show key estimates' : 'Show all ' + terms.length + ' estimates'}
+        </button>
+      )}
       {fit.investigation && (
         <details>
           <summary>
             {fit.investigation.longitudinal
               ? 'Marginal model coefficients'
-              : 'Full model coefficients'}
+              : fit.investigation.updated
+                ? 'Baseline model coefficients'
+                : 'Full model coefficients'}
           </summary>
           <table>
             <thead>
@@ -186,16 +276,27 @@ export function StoredEstimates({
           </table>
         </details>
       )}
-      {sections.slice(1).map((s) => (
-        <section key={s.title}>
-          <h4>{s.title}</h4>
-          {s.lines.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </section>
-      ))}
+      {sections.slice(1).map((s) =>
+        compact &&
+        s.title !== 'Which records contributed?' &&
+        !s.title.startsWith('Mixed-effects analysis') ? (
+          <details key={s.title}>
+            <summary>{s.title}</summary>
+            {s.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </details>
+        ) : (
+          <section key={s.title}>
+            <h4>{s.title}</h4>
+            {s.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </section>
+        ),
+      )}
       {sections.length > 0 && <p>These are exploratory associations. {limitations(fit)}</p>}
-      {plan && (
+      {plan && !fit.investigation?.updated && (
         <p>
           <small>
             Continue in chat to add or remove adjustments, test a subgroup, compare sites or compare

@@ -610,6 +610,25 @@ def align_panel(tables, plan, columns, schedule=None):
     fields = [plan["field"], *plan["predictors"], *([plan["event"]] if plan.get("event") else [])]
     info["origins"] = [owners[c] for c in fields]
 
+    if plan["unit"] == "updated":
+        # One time-varying numeric exposure. Adjustments must be fixed at entry.
+        clock = re.sub(r"^visit[ ._-]?", "", visit.lower()).rstrip("s")
+        exposure = plan["predictors"][0]
+        require(
+            len(many) == 1
+            and owners[exposure] in many
+            and all(owners[name] not in many for name in plan["predictors"][1:])
+            and exposure not in plan["categorical"]
+            and re.search(r"[ ._-]" + clock + r"s?$", plan["field"], re.I)
+            and not plan.get("previous"),
+            "updated",
+        )
+        updates = defaultdict(list)
+        for pid, time in sorted(pairs):
+            if time > 0 and (pid, 0) in baseline:
+                updates[pid].append((float(time), records[many[0]][pid, time][exposure]))
+        schedule["updates"] = [updates[pid] for pid, _ in sorted(baseline)]
+
     track = schedule is not None and repeated and OFFSET.fullmatch(visit)
     if track:
         anchor = records[owners[plan["field"]]]

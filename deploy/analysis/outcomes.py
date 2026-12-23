@@ -102,7 +102,7 @@ class Logistic(Model):
 class Cox(Model):
     """Breslow ties. Risk sets include censors at each event time."""
 
-    def __init__(self, data):
+    def __init__(self, data, start=None):
         time, x, status = data[:, 0], data[:, 1:-1], data[:, -1]
         require(status.sum() >= max(5, x.shape[1] + 1), "few_events")
         z, scale = standardized(x)
@@ -114,21 +114,35 @@ class Cox(Model):
         active = deaths > 0
         d, risk = deaths[active], ends[active]
         observed = np.add.reduceat(z * event[:, None], starts, axis=0)[active]
+        if start is not None:
+            # For (start, stop] subtract intervals starting at or after each event.
+            require(np.all((0 <= start) & (start < time)), "time")
+            left = start[order]
+            entering = np.argsort(-left)
+            cut = np.searchsorted(-left[entering], -t[risk], side="right")
+
+        def risk_sum(a):
+            sums = a.cumsum(axis=0)[risk]
+            if start is not None:
+                entering_sums = a[entering].cumsum(axis=0)
+                sums[cut > 0] -= entering_sums[cut[cut > 0] - 1]
+            return sums
+
         log_time = np.log(t[risk])
         log_time -= np.average(log_time, weights=d)
 
         def evaluate(beta, diagnostics=False):
             eta = z @ beta
             weights = np.exp(eta - eta.max())
-            sums = weights.cumsum()[risk]
+            sums = risk_sum(weights)
             require(np.all(sums > 0), "unstable_model")
-            means = np.cumsum(weights[:, None] * z, axis=0)[risk] / sums[:, None]
+            means = risk_sum(weights[:, None] * z) / sums[:, None]
             scores = observed - d[:, None] * means
             # Accumulate second moments a column at a time to bound memory.
             info = np.empty((len(beta), len(beta)))
             cross = np.empty(len(beta))
             for j in range(len(beta)):
-                moment = np.cumsum((weights * z[:, j])[:, None] * z, axis=0)[risk]
+                moment = risk_sum((weights * z[:, j])[:, None] * z)
                 blocks = d[:, None] * (moment / sums[:, None] - means[:, j, None] * means)
                 info[j] = blocks.sum(axis=0)
                 if diagnostics and j == 0:
@@ -158,6 +172,10 @@ class Cox(Model):
             return event @ eta - d @ (np.log(sums) + eta.max()), scores.sum(axis=0), info
 
         beta, inverse = maximize(evaluate, z.shape[1])
+        if start is not None:
+            self.slopes = beta / scale
+            self.cov = inverse / np.outer(scale, scale)
+            return
         ph, residual = evaluate(beta, True)
         self.exposure_scale = scale[0]
         self.slopes = beta / scale

@@ -255,7 +255,11 @@ test('keeps an explicit prior lab window on the outcome clock even with labs fir
   for (const bad of ['0 days', '366 days', '7 days after each visit'])
     assert.ok(!plan(goal.replace('7 days', bad)))
   assert.ok(!plan(goal.replace('predicts', 'is associated with')))
-  assert.ok(!plan(goal.replace('mixed-effects model', 'random slopes')))
+  assert.ok(!plan(goal.replace('mixed-effects model', 'splines')))
+  assert.deepEqual(
+    plan(goal.replace('mixed-effects model', 'random slope model')).window,
+    request.window,
+  )
   assert.ok(!plan(goal.replace('Use the latest', 'Do not use the latest')))
 })
 
@@ -311,4 +315,33 @@ test('distinguishes changes in direction and uncertainty from inability to check
   assert.match(headline(), /refit failed/)
   m.effect = null
   assert.match(headline(), /marginal estimates only/)
+})
+
+test('routes changing exposures by event timing and protects baseline questions', () => {
+  const events = {
+    ...visits,
+    tables: [{ ...left, columns: [...left.columns, field('follow_up_weeks')] }, visits.tables[1]],
+  }
+  const q = 'Does time-varying score predict time to admission after adjusting for age?'
+  const run = ask(q, '', events)
+  assert.equal(run.choice?.plan.unit, 'updated', run.guidance)
+  assert.equal(run.review, false)
+  const plain = q.replace('time-varying ', '')
+  assert.deepEqual(ask(plain, '', events).choices, ['Use week 0', 'Use time-varying exposure'])
+  assert.equal(ask(plain, 'Use time-varying exposure', events).choice?.plan.unit, 'updated')
+  assert.equal(ask(plain, 'Use week 0', events).choice?.plan.unit, 'baseline')
+  assert.match(
+    ask(q, '', {
+      ...events,
+      tables: [{ ...left, columns: [...left.columns, field('follow_up_days')] }, visits.tables[1]],
+    }).guidance,
+    /matching units/,
+  )
+  assert.ok(!plan('Using this table and this table, ' + q + ' Use multiple imputation.'))
+})
+test('recognizes trajectory selection and imputation within one chat request', () => {
+  const result = ask(
+    'How does score change over time adjusting for age? Compare random slopes and nonlinear trajectories. Use multiple imputation for missing outcomes. Include a report.',
+  )
+  assert.deepEqual(result.choice?.plan.predictors, ['week', 'age_years'], result.guidance)
 })

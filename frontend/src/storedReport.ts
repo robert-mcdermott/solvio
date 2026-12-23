@@ -50,9 +50,11 @@ export function storedReport(
       fit.panel
         ? plan.unit === 'visit'
           ? 'The outcome is measured at each visit. Uncertainty accounts for repeated measurements within participants.'
-          : 'Each participant contributes one outcome. Only measurements at ' +
-            plan.visit +
-            ' 0 enter the model.'
+          : plan.unit === 'updated'
+            ? 'Follow-up is split at exposure updates. The table shows the baseline comparison.'
+            : 'Each participant contributes one outcome. Only measurements at ' +
+              plan.visit +
+              ' 0 enter the model.'
         : 'Exact one-to-one matches on ' +
             plan.key +
             ' defined the analysis population. Unmatched records were retained only for coverage checks.',

@@ -2,7 +2,19 @@ import { robustness, refinementTerms, type Refinement } from './storedRobustness
 import type { Fit, PreviousModel } from './storageSummary'
 type Term = Fit['terms'][number]
 type Effect = Pick<Term, 'value' | 'low' | 'high'>
+type Candidate = { slope: boolean; curved: boolean; aic: number }
+export type Trajectory = {
+  candidates: Candidate[]
+  selected: number
+  start: number
+  end: number
+  slopeSD: number
+  effect: Effect
+  curve: Effect[]
+  pooled?: { effect: Effect; seed: number; draws: number; within: number; between: number } | null
+}
 type Longitudinal = {
+  trajectory?: Trajectory | null
   time: string
   minGap: number
   maxGap: number
@@ -51,6 +63,13 @@ export type SiteChecks = {
   heterogeneity: { q: number; df: number; p: number; i2: number } | null
 }
 export type Investigation = {
+  updated?: {
+    effect: Term
+    intervals: number
+    updated: number
+    ignored: number
+    missing: number
+  } | null
   longitudinal?: Longitudinal | null
   individual?: (Term | null)[] | null
   sites?: SiteChecks | null
@@ -258,13 +277,127 @@ function modelComparison(fit: Fit) {
 function mixedTerms(m?: Longitudinal | null) {
   if (!m) return []
   const rows: [string, Effect | null | undefined][] = [
-    ['Mixed · complete visits', m.effect],
+    ['Selected trajectory', m.trajectory?.effect],
+    ['Multiple imputation', m.trajectory?.pooled?.effect],
+    ['Linear · random intercept', m.effect],
     ['Within participants', m.within],
     ['Between participants', m.between],
     ['Mixed · intact histories', m.complete],
     ['Mixed · same day', m.exact],
   ]
   return rows.flatMap(([label, t]) => (t ? [{ ...t, label }] : []))
+}
+
+function trajectorySections(fit: Fit, m: Longitudinal) {
+  const model = m.trajectory
+  if (!model) return []
+  const choice = model.candidates[model.selected]
+  const name = (c: Candidate) =>
+    (c.curved ? 'Quadratic' : 'Linear') +
+    ' time with ' +
+    (c.slope ? 'participant-specific intercepts and slopes' : 'participant-specific intercepts')
+  const exposure = fit.terms[0].label
+  const summary = [
+    name(choice) +
+      '. ' +
+      (m.time === exposure
+        ? 'Average change per ' + m.time + ' across the observed range'
+        : 'Estimate per unit of ' + exposure) +
+      ' is ' +
+      ci(model.effect) +
+      '.',
+  ]
+  const p = model.pooled
+  if (p) {
+    const a = model.effect,
+      b = p.effect
+    const interpretation =
+      a.value * b.value < 0
+        ? 'The estimated direction reverses.'
+        : (a.low > 0 || a.high < 0) !== (b.low > 0 || b.high < 0)
+          ? 'Whether the interval includes zero depends on imputation.'
+          : 'The direction and whether the interval includes zero were unchanged.'
+    summary.push(
+      'After multiple imputation of ' +
+        m.gaps +
+        ' missing outcomes, the pooled estimate is ' +
+        ci(b) +
+        '. ' +
+        interpretation,
+    )
+  } else if (m.gaps) summary.push('The missing-outcome model could not be pooled.')
+  if (
+    model.effect.value * m.effect!.value >= 0 &&
+    (model.effect.low > 0 || model.effect.high < 0) !== (m.effect!.low > 0 || m.effect!.high < 0)
+  )
+    summary.push(
+      'The selected and linear random-intercept intervals disagree about whether zero is plausible.',
+    )
+  if (model.effect.value * m.effect!.value < 0)
+    summary.push('The direction differs from the linear random-intercept model.')
+  const lines = [
+    'Compared models on the same ' +
+      fit.used +
+      ' complete visits by maximum likelihood. Prefer the simplest model within two AIC points of the minimum and refit by restricted maximum likelihood. Unstable or unsupported fits are omitted.',
+    ...model.candidates.map(
+      (c, i) =>
+        name(c) + ' · AIC ' + c.aic.toFixed(2) + (i === model.selected ? ' · selected' : ''),
+    ),
+    'The figure shows estimated means at average covariate values over observed follow-up with pointwise 95% Wald intervals. Intervals omit model selection uncertainty. Sparse times may have little support.' +
+      (choice.slope
+        ? ' Estimated SD of participant slopes per unit of ' +
+          m.time +
+          ' is ' +
+          fmt(model.slopeSD) +
+          '.'
+        : ''),
+  ]
+  if (p)
+    lines.push(
+      'Assuming outcomes are missing at random given the model, ' +
+        p.draws +
+        ' draws (seed ' +
+        p.seed +
+        ') vary residual scale, coefficients, participant effects and observation noise. Each completed dataset uses generalized least squares with fixed covariance ratios. Rubin pooling combines mean within-imputation variance ' +
+        fmt(p.within) +
+        ' and between-imputation variance ' +
+        fmt(p.between) +
+        '. Uncertainty in covariance ratios is omitted. Missing predictors and absent visits are not imputed.',
+    )
+  return [
+    { title: 'Selected trajectory', lines: summary },
+    { title: 'Model selection and uncertainty', lines },
+  ]
+}
+
+function updatedSection(fit: Fit, u: NonNullable<Investigation['updated']>) {
+  const a = fit.terms[0],
+    b = u.effect
+  return {
+    title: 'Time-updated exposure',
+    lines: [
+      'The hazard ratio per unit of ' +
+        b.label +
+        ' is ' +
+        ci(b) +
+        ' using the latest observed value before each event. The baseline comparison is ' +
+        ci(a) +
+        '. ' +
+        ((a.value - 1) * (b.value - 1) < 0 ? 'The estimates fall on opposite sides of one. ' : '') +
+        'These are associations. Changes in health can influence both measurement timing and exposure.',
+      fit.used +
+        ' participants contributed ' +
+        u.intervals +
+        ' intervals. ' +
+        u.updated +
+        ' had updates. ' +
+        u.ignored +
+        ' records at or after follow-up ended were ignored. ' +
+        u.missing +
+        ' missing updates retained the previous value.',
+      'Each participant enters at time zero with complete baseline data. A new value applies only after its measurement. Adjustments remain fixed. Both Cox fits use Breslow ties. Coefficients, diagnostics and sensitivity checks below refer to the baseline comparison. Check carry-forward assumptions and time-dependent confounding.',
+    ],
+  }
 }
 
 function mixedSections(fit: Fit, m: Longitudinal) {
@@ -417,7 +550,11 @@ function mixedSections(fit: Fit, m: Longitudinal) {
       summary.push('The conclusion is sensitive to the laboratory time window.')
   }
   return [
-    { title: 'Mixed-effects analysis', lines: summary },
+    ...trajectorySections(fit, m),
+    {
+      title: m.trajectory ? 'Mixed-effects analysis · linear comparison' : 'Mixed-effects analysis',
+      lines: summary,
+    },
     overview,
     { title: 'How do missing visits affect the result?', lines },
   ]
@@ -430,6 +567,8 @@ export function comparisons(fit: Fit) {
   const g = d.interaction
   const c = d.comparison
   return [
+    ...(d.updated ? [{ ...d.updated.effect, label: 'Time-updated exposure' }] : []),
+    ...mixedTerms(d.longitudinal),
     ...(c
       ? [
           { ...c.estimate, label: 'Previous · n = ' + c.used },
@@ -442,9 +581,11 @@ export function comparisons(fit: Fit) {
             : []),
         ]
       : []),
-    ...(d.omitted.length
+    ...(d.omitted.length && !d.updated
       ? [
-          { ...d.pair, label: 'Crude · available pairs' },
+          ...(d.available === fit.used && d.longitudinal
+            ? []
+            : [{ ...d.pair, label: 'Crude · available pairs' }]),
           { ...d.common, label: 'Crude · complete rows' },
         ]
       : []),
@@ -453,10 +594,13 @@ export function comparisons(fit: Fit) {
       : [
           {
             ...fit.terms[0],
-            label: d.omitted.length ? 'Adjusted · complete rows' : 'Unadjusted · complete rows',
+            label: d.updated
+              ? 'Baseline exposure'
+              : d.omitted.length
+                ? 'Adjusted · complete rows'
+                : 'Unadjusted · complete rows',
           },
         ]),
-    ...mixedTerms(d.longitudinal),
     ...(d.individual?.flatMap((t) => (t ? [{ ...t, label: 'Add only ' + t.label }] : [])) ?? []),
     ...(d.refinement ? refinementTerms(d.refinement) : []),
     ...d.omitted.map((t) => ({ ...t, label: 'Omit ' + t.label })),
@@ -618,12 +762,15 @@ export function investigationSections(fit: Fit) {
   const mixed = d.longitudinal ? mixedSections(fit, d.longitudinal) : []
   const findings = [
     ...(d.sites ? [siteSection(d.sites, main, ratio)] : []),
+    ...(d.updated ? [updatedSection(fit, d.updated)] : []),
     ...mixed.slice(0, 1),
     ...(review
       ? [
-          mixed.length
-            ? { ...review.conclusion, title: 'Marginal model checks' }
-            : review.conclusion,
+          d.updated
+            ? { ...review.conclusion, title: 'Baseline model checks' }
+            : mixed.length
+              ? { ...review.conclusion, title: 'Marginal model checks' }
+              : review.conclusion,
         ]
       : []),
     ...linkedSections(fit),

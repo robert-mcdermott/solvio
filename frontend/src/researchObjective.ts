@@ -1,5 +1,5 @@
 import type { Discovery } from './storedDiscovery'
-import { suggestions, panelColumns } from './storedDiscovery.ts'
+import { suggestions, panelColumns, normalizeTimeUnit } from './storedDiscovery.ts'
 import type { StoragePlan } from './storageSummary'
 
 export type Roles = {
@@ -21,7 +21,7 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
     formats.length < 2 ||
     formats.length > 4 ||
     formats.some((f) => !f || f === 'hdf5') ||
-    /\b(?:independent|replicat\w+|external|validate|validation|cohorts|pool|compare|separately|versus|vs|by site|different sites)\b/i.test(
+    /\b(?:independent|replicat\w+|external|validate|validation|cohorts|pool|compare(?! (?:participant[ -]specific )?(?:random slopes?|nonlinear))|separately|versus|vs|by site|different sites)\b/i.test(
       goal,
     )
   )
@@ -55,18 +55,19 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
       '',
     )
     .trim()
-  if (
-    /\b(?:join|merge|link on|random slopes?|splines?|impute|without|never|not|do not|don't)\b/i.test(
-      reduced,
-    )
-  )
+  if (/\b(?:join|merge|link on|splines?|impute|without|never|not|do not|don't)\b/i.test(reduced))
     return
   const windowPattern =
     /\b(?:use|using|with) (?:the )?(?:most recent|latest|last) (?:lab(?: value| measurement| result)?|measurement|value) (?:within|in) (?:the )?(?:past |previous )?(\d+) days?(?: on or before (?:each |the )?visit)?\b/i
   const days = reduced.match(windowPattern)?.[1]
   const mixed =
     /\b(?:mixed[ -]effects?(?: model| regression)?|mixed model|random[ -]intercept(?: model)?|time[ -]varying|missing visits?|irregular visits?)\b/i
-  const longitudinal = mixed.test(reduced) || !!days
+  const changing = /\btime[ -](?:dependent|varying|updated)\b/i.test(reduced)
+  const trajectory =
+    /\b(?:random slopes?|nonlinear (?:time|trajector\w*|trends?)|multiple imputation|select the best model)\b/i.test(
+      reduced,
+    )
+  const longitudinal = mixed.test(reduced) || !!days || changing || trajectory
   if (longitudinal) {
     reduced = reduced
       .replace(
@@ -75,14 +76,20 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
       )
       .replace(windowPattern, '')
       .replace(
-        /\b(?:fit|run|use|using|with) (?:a )?(?:mixed[ -]effects?(?: model| regression)?|mixed model|random[ -]intercept(?: model)?)(?: to (?:test|check|see|assess) (?:if|whether))?/gi,
+        /\b(?:fit|run|use|using|with) (?:a )?(?:mixed[ -]effects?(?: model| regression)?|mixed model|random[ -]intercept(?: model)?|random[ -]slopes?(?: model)?)(?: to (?:test|check|see|assess) (?:if|whether))?/gi,
         '',
       )
-      .replace(/\btime[ -]varying /gi, '')
+      .replace(/\btime[ -](?:dependent|varying|updated) /gi, '')
+      .replace(
+        /\b(?:and )?(?:compare|consider|test|try|check|include|use|with|allow(?: for)?) (?:participant[ -]specific )?(?:random slopes?|nonlinear (?:time|trajector\w*|trends?)|multiple imputation(?: for missing (?:outcomes|visits))?)(?: and (?:nonlinear (?:time|trajector\w*|trends?)|random slopes?|multiple imputation))?\b/gi,
+        '',
+      )
+      .replace(/\b(?:and )?select the best model\b/gi, '')
       .replace(
         /\b(?:and )?(?:check|assess|investigate|test) (?:whether |if |how |for )?missing visits?(?: (?:affect|change|alter) (?:the )?(?:results?|conclusions?|estimates?|findings?))?/gi,
         '',
       )
+      .replace(/[?.]\s*[.?!\s]+/g, '. ')
       .replace(/\s+/g, ' ')
       .replace(/^[,.: ]+|[,.?! ]+$/g, '')
       .trim()
@@ -112,7 +119,10 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
     return
   const request = objectiveRequest(reduced, formats[0], true)
   if (request && longitudinal) {
-    request.longitudinal = true
+    if (changing && roles(reduced)?.time_to_event) {
+      if (days || trajectory || /\bbaseline\b/i.test(roles(reduced)!.exposure)) return
+      request.unit = 'updated'
+    } else request.longitudinal = true
     if (days) request.window = { days: Number(days), exposure: roles(reduced)!.exposure }
   }
   return request
@@ -266,7 +276,7 @@ export function objectiveReview(
     choices,
     choice: undefined,
   })
-  if (request.longitudinal && !panel)
+  if ((request.longitudinal || request.unit === 'updated') && !panel)
     return stop(
       'A linked mixed model needs a shared participant ID, repeated continuous outcomes and elapsed time.',
     )
@@ -350,9 +360,10 @@ export function objectiveReview(
         ? { ...initial, symmetric: false }
         : { ...initial, symmetric: false, outcome: initial.exposure, exposure: initial.outcome }
       : undefined
+  const updateExposure = panel && norm(short) === 'time varying exposure'
   const useZero = panel && ['baseline', panel.visit + ' 0'].some((s) => norm(short) === norm(s))
   const parsed =
-    (useZero ? initial : undefined) ??
+    (useZero || updateExposure ? initial : undefined) ??
     proposal ??
     directed ??
     (follow
@@ -465,6 +476,7 @@ export function objectiveReview(
     key: link?.key,
     window: request.window,
     longitudinal: request.longitudinal,
+    unit: updateExposure ? 'updated' : request.unit,
     ...(parsed.time_to_event ? { family: 'cox', event: y.name } : {}),
   }
   if (
@@ -490,7 +502,18 @@ export function objectiveReview(
   if (panel && choice.plan.unit === 'baseline' && !useZero && !baselineExposure)
     return stop(
       'The outcome occurs once per participant. Which visit should supply the predictors? I won’t use later measurements by default.',
-      ['Use ' + panel.visit + ' 0'],
+      [
+        'Use ' + panel.visit + ' 0',
+        ...(choice.plan.event &&
+        panel.many.length === 1 &&
+        panel.many.includes(choice.origins![1]) &&
+        !choice.plan.categorical?.includes(x.name) &&
+        elapsed &&
+        normalizeTimeUnit(choice.plan.field!) === normalizeTimeUnit(panel.visit) &&
+        !choice.origins!.slice(2).some((i) => panel.many.includes(i))
+          ? ['Use time-varying exposure']
+          : []),
+      ],
       parsed.exposure +
         ' predicts ' +
         (parsed.time_to_event ? 'time to ' : '') +
@@ -512,7 +535,7 @@ export function objectiveReview(
         i !== panel.timing?.lab &&
         n !== (panel.many.includes(i) ? panel.matched : panel.participants),
     ) ||
-      (choice.plan.unit === 'baseline' && panel.baseline !== panel.participants))
+      (choice.plan.unit !== 'visit' && panel.baseline !== panel.participants))
   const reviewLink =
     !!link &&
     (choice.unmatched.some((n) => n > 0) ||

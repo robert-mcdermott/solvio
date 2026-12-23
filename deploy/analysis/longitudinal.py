@@ -6,8 +6,10 @@ import numpy as np
 from scipy.optimize import minimize_scalar
 
 if __package__:
+    from .curves import trajectories
     from .library import require
 else:
+    from curves import trajectories
     from library import require
 
 
@@ -104,6 +106,8 @@ def longitudinal(values, columns, plan, schedule):
     if not main:
         return out
     out.update(effect=main["effects"][0], icc=main["icc"], residual=main["residual"])
+    time_index = columns.index(plan["visit"]) - 1 if plan["visit"] in columns else x.shape[1] - 1
+    out["trajectory"] = trajectories(y, x, ids, times, time_index, valid, outcome_gap)
     if schedule["varying"]:
         exposure = x[valid, 0]
         center = np.bincount(group, weights=exposure) / counts

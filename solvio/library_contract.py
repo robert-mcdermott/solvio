@@ -18,9 +18,10 @@ Family = Literal["logistic", "cox", "repeated"]
 Method = Literal["groups", "correlation", "regression", "investigation"]
 Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 
-Unit = Literal["visit", "baseline"]
+Unit = Literal["visit", "baseline", "updated"]
 
 ERRORS = {
+    "updated": "Use a numeric exposure measured at zero and during follow-up, fixed adjustments, and matching elapsed time units. Only changes before the event or censoring can contribute.",
     "window": "Use two repeated tables with a shared day offset, one with the named exposure and one with the outcome. Check the lookback window and matching participants.",
     "panel": "Check participant IDs and the shared visit column. Use one record per participant and visit, with an explicit zero time for baseline.",
     "site_id": "Use a nonempty site code for every matched row. Check missing codes and whitespace.",
@@ -109,6 +110,24 @@ class Plan(Input):
 
     @model_validator(mode="after")
     def compatible(self):
+        if self.unit == "updated" and (
+            self.family != "cox"
+            or self.previous
+            or self.site
+            or self.subgroup
+            or self.visit in self.predictors
+            or not self.predictors
+            or self.predictors[0] in self.categorical
+            or not re.fullmatch(
+                r"(?:visit[ ._-]?)?(?:days?|weeks?|months?|years?)", self.visit or "", re.I
+            )
+            or not re.search(
+                r"[ ._-]" + re.sub(r"^visit[ ._-]?", "", self.visit.lower()).rstrip("s") + r"s?$",
+                self.field or "",
+                re.I,
+            )
+        ):
+            raise ValueError
         if self.window and (
             not self.other
             or not self.discover
@@ -232,6 +251,8 @@ def script_hash():
         + (BUNDLE / "outcomes.py").read_bytes()
         + b"\0"
         + (BUNDLE / "longitudinal.py").read_bytes()
+        + b"\0"
+        + (BUNDLE / "curves.py").read_bytes()
     ).hexdigest()
 
 
@@ -584,7 +605,55 @@ class MixedEffect(Contract):
         return self
 
 
+class Candidate(Contract):
+    curved: bool
+    slope: bool
+    aic: Value
+
+
+class Pooled(Contract):
+    draws: Literal[20]
+    seed: Literal[312]
+    within: Value
+    between: Value
+    effect: MixedEffect
+
+
+class Trajectory(Contract):
+    candidates: list[Candidate] = Field(min_length=1, max_length=4)
+    selected: int = Field(ge=0, le=3)
+    start: Value
+    end: Value
+    effect: MixedEffect
+    slopeSD: Value
+    curve: list[MixedEffect] = Field(min_length=21, max_length=21)
+    pooled: Pooled | None = None
+
+    @model_validator(mode="after")
+    def coherent(self):
+        if (
+            self.end <= self.start
+            or self.selected >= len(self.candidates)
+            or len({(c.slope, c.curved) for c in self.candidates}) != len(self.candidates)
+            or self.slopeSD < 0
+            or bool(self.slopeSD) != self.candidates[self.selected].slope
+            or self.pooled
+            and (self.pooled.within <= 0 or self.pooled.between < 0)
+        ):
+            raise ValueError
+        return self
+
+
+class UpdatedCox(Contract):
+    effect: Term
+    intervals: Count
+    updated: Count
+    ignored: Count
+    missing: Count
+
+
 class Longitudinal(Contract):
+    trajectory: Trajectory | None = None
     time: Name
     minGap: Value
     maxGap: Value
@@ -606,6 +675,8 @@ class Longitudinal(Contract):
     def verify(self, plan, used, missing, diagnostics):
         if (
             plan.unit != "visit"
+            or self.trajectory
+            and (not self.effect or self.trajectory.pooled and not self.gaps)
             or plan.visit != self.time
             or not isinstance(diagnostics, RepeatedDiagnostics)
             or not 0 < self.minGap <= self.maxGap
@@ -642,6 +713,7 @@ class Longitudinal(Contract):
 
 
 class Investigation(Contract):
+    updated: UpdatedCox | None = None
     longitudinal: Longitudinal | None = None
     individual: list[Term | None] | None = Field(default=None, min_length=2, max_length=4)
     sites: SiteChecks | None = None
@@ -659,6 +731,8 @@ class Investigation(Contract):
     withheld: Literal["sparse", "variation", "unstable"] | None
 
     def verify(self, plan, used, missing):
+        if bool(self.updated) != (plan.unit == "updated"):
+            raise ValueError
         if self.longitudinal:
             self.longitudinal.verify(plan, used, missing, self.diagnostics)
         if bool(self.sites) != bool(plan.site):
@@ -866,6 +940,19 @@ class AlignedPanel(Panel):
             or fit.used + fit.missing != (self.matched if repeated else self.baseline)
         ):
             raise ValueError
+        if plan.unit == "updated":
+            u = fit.investigation.updated if fit.investigation else None
+            if (
+                not u
+                or len(self.many) != 1
+                or self.origins[1] not in self.many
+                or any(i in self.many for i in self.origins[2:])
+                or u.effect.label != plan.predictors[0]
+                or u.effect.low <= 0
+                or not 1 <= u.updated <= min(fit.used, u.intervals - fit.used)
+                or u.intervals + u.ignored + u.missing + fit.missing > self.matched
+            ):
+                raise ValueError
         if self.timing:
             stats = fit.investigation.longitudinal if fit.investigation else None
             if (

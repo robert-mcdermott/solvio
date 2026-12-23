@@ -73,6 +73,10 @@ function owner(data: Discovery, name: string) {
     ?.source
 }
 
+export function normalizeTimeUnit(name: string) {
+  return name.match(/(?:^|[ ._-])(day|week|month|year)s?$/i)?.[1].toLowerCase()
+}
+
 export function suggestions(data: Discovery, request: StoragePlan) {
   const p = data.panel
   if (!p || request.method !== 'investigation') return flatSuggestions(data, request)
@@ -94,7 +98,12 @@ export function suggestions(data: Discovery, request: StoragePlan) {
     return stop(
       'Use a continuous visit-level outcome with elapsed days, weeks, months or years for a linked mixed model.',
     )
-  const unit = repeated ? 'visit' : 'baseline'
+  const updated = request.unit === 'updated'
+  if (updated && (repeated || !request.event || p.many.length !== 1 || !normalizeTimeUnit(p.visit)))
+    return stop(
+      'Use one repeated exposure table with elapsed time and a separate participant table with duration and event.',
+    )
+  const unit = repeated ? 'visit' : updated ? 'updated' : 'baseline'
   if ((request.unit && request.unit !== unit) || outcome === p.visit || (repeated && request.event))
     return stop('Use a continuous visit outcome or a single clinical outcome for each participant.')
   if (!repeated && !p.baseline)
@@ -135,6 +144,17 @@ export function suggestions(data: Discovery, request: StoragePlan) {
     return stop(
       'A file has no selected measurement. Reference just the files needed for this question or include a field from each.',
     )
+  if (
+    updated &&
+    (normalizeTimeUnit(p.visit) !== normalizeTimeUnit(plan.field!) ||
+      !p.many.includes(origins[1]) ||
+      origins.slice(2).some((i) => p.many.includes(i)) ||
+      plan.categorical?.includes(plan.predictors![0]) ||
+      plan.previous)
+  )
+    return stop(
+      'Ask a new time-to-event question with one numeric changing exposure, baseline adjustments and matching units in the visit and duration headers.',
+    )
   const timing = p.timing
   if (
     timing?.days !== request.window?.days ||
@@ -159,11 +179,13 @@ export function suggestions(data: Discovery, request: StoragePlan) {
         ' visits from ' +
         p.participants +
         ' participants before exclusions. '
-      : 'One row per participant. ' +
-        p.baseline +
-        ' participants have a matched ' +
-        p.visit +
-        ' 0 visit. No later visits are substituted. ') +
+      : updated
+        ? 'Time-updated Cox model from time zero with the last known exposure before each event. Compare the same participants at baseline. '
+        : 'One row per participant. ' +
+          p.baseline +
+          ' participants have a matched ' +
+          p.visit +
+          ' 0 visit. No later visits are substituted. ') +
     (timing
       ? 'Latest record on or before each outcome within ' +
         timing.days +
@@ -250,7 +272,7 @@ function flatSuggestions(data: Discovery, request: StoragePlan) {
       site = choices[0]
     }
     const durationName =
-      /^(?:survival|follow up|followup|time to event|time)(?: time| days| months| years)?$/i
+      /^(?:survival|follow up|followup|time to event|time)(?: time| days| weeks| months| years)?$/i
     function offer(cols: Column[]) {
       let [y, ...x] = cols
       const clusters = fields.filter((c) => c.repeated)

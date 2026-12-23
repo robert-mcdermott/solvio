@@ -7717,7 +7717,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
-    "case", ["visits", "baseline", "clarify", "trend", "irregular", "labs_first"]
+    "case", ["visits", "baseline", "clarify", "trend", "irregular", "labs_first", "updated"]
 )
 def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     """Recover the original R analysis after splitting and reordering public records."""
@@ -7744,6 +7744,11 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         write.csv(c,"labs.csv",row.names=FALSE)
         write.csv(e[nrow(e):1,],"outcomes.csv",row.names=FALSE)
         d=merge(pbcseq,pbc[,c("id","age")],by="id",suffixes=c("_visit",""))
+        follow=merge(a,e)
+        risk=tmerge(follow,follow,id=participant_id,endpoint=event(follow_up_days,death))
+        risk=tmerge(risk,c,id=participant_id,exposure=tdc(day,bilirubin))
+        changing=coxph(Surv(tstart,tstop,endpoint)~exposure+age,data=risk,ties="breslow")
+        entry=coxph(Surv(time,status==2)~bili+age,subset(merge(pbcseq,pbc[,c("id","time","status","age")],by="id",suffixes=c("_visit","")),day==0),ties="breslow")
         m=lm(bili~albumin+age+day,d)
         v=vcovCL(m,cluster=~id,type="HC1")
         cat(nobs(m),coef(m)[2],coef(m)[2]+qt(c(.025,.975),311)*sqrt(v[2,2])," ")
@@ -7766,6 +7771,9 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
                 sigma(fit),fixef(split)[2:3])
         }
         check(d)
+        d$scaled=(d$day-max(d$day)/2)/(max(d$day)/2)
+        selected=lme(bili~albumin+age+scaled+I(scaled^2),random=~scaled|id,data=d)
+        selectedAIC=AIC(update(selected,method="ML"))
         # Deliberately perturb the observation process, preserving an independent
         # reference on the original visit clock. No two visits are within a week.
         stopifnot(min(unlist(tapply(b$day,b$participant_id,diff)))>7)
@@ -7798,6 +7806,8 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         v=vcovCL(m,cluster=~id,type="HC1")
         cat(" ",nobs(m),coef(m)[2],coef(m)[2]+qt(c(.025,.975),311)*sqrt(v[2,2]),
             fixef(lme(bili~albumin+day,random=~1|id,data=d,na.action=na.omit))[2])
+        for (model in list(entry,changing))cat(" ",model$n,exp(coef(model)[1]),exp(confint(model)[1,]))
+        cat(" ",fixef(selected)[2],sqrt(getVarCov(selected)[2,2])*2/max(d$day),selectedAIC)
         """,
         ],
         cwd=tmp_path,
@@ -7823,6 +7833,10 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
             "for day. Use the latest lab within 7 days."
         )
         expected = values[35:39]
+    elif case == "updated":
+        names = ["labs.csv", "people.csv", "outcomes.csv"]
+        goal = "does time-varying bilirubin predict time to death after adjusting for age?"
+        expected = values[40:44]
     elif case == "trend":
         names = names[:2]
         goal = "how does bilirubin change over time after adjusting for age?"
@@ -7872,13 +7886,23 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     fit = result["storedFit"]
     plan = result["storedPlan"]
     assert plan["unit"] == (
-        "visit" if case in ("visits", "trend", "irregular", "labs_first") else "baseline"
+        "visit"
+        if case in ("visits", "trend", "irregular", "labs_first")
+        else "updated"
+        if case == "updated"
+        else "baseline"
     )
     assert fit["panel"]["matched"] == 1945 and fit["panel"]["participants"] == 312
     term = fit["terms"][0]
     assert [fit["used"], term["value"], term["low"], term["high"]] == pytest.approx(
         expected, rel=1e-6
     )
+    if case == "updated":
+        u = fit["investigation"]["updated"]
+        effect = u["effect"]
+        assert [u["intervals"], effect["value"], effect["low"], effect["high"]] == pytest.approx(
+            values[44:48], rel=1e-6
+        )
     if case == "labs_first":
         assert fit["panel"]["origins"] == [1, 0, 1]
         assert fit["investigation"]["longitudinal"]["effect"]["value"] == pytest.approx(
@@ -7887,6 +7911,17 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     if case in ("visits", "irregular"):
         stats = fit["investigation"]["longitudinal"]
         effect = stats["effect"]
+        trajectory = stats["trajectory"]
+        model = trajectory["candidates"][trajectory["selected"]]
+        assert model["slope"] and model["curved"] == (case == "visits")
+        if case == "visits":
+            assert [
+                trajectory["effect"]["value"],
+                trajectory["slopeSD"],
+                model["aic"],
+            ] == pytest.approx(values[48:51], rel=1e-4)
+        else:
+            assert trajectory["pooled"]["draws"] == 20
         assert [
             effect["value"],
             effect["low"],
@@ -7909,6 +7944,10 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     page.get_by_role("heading", name="Which records contributed?").wait_for()
     page.set_viewport_size({"width": 1440, "height": 4100})
     page.locator(".exchange").last.screenshot(path=tmp_path / "units.png")
+    if case in ("visits", "irregular"):
+        toggle = page.get_by_role("button", name=re.compile(r"Show all [0-9]+ estimates"))
+        toggle.click(timeout=5000)
+        page.get_by_role("button", name="Show key estimates").click(timeout=5000)
     with page.expect_download() as report:
         page.get_by_role("button", name="Download research report", exact=True).last.click()
     report.value.save_as(tmp_path / "units.html")
@@ -7924,9 +7963,14 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         *(spec["sha256"] for spec in plan.get("additional", [])),
     ]:
         assert token in html
+    if case == "updated":
+        assert "Time-updated exposure" in html and "Baseline exposure" in html
     if case in ("visits", "irregular"):
+        assert "Selected trajectory" in html and "Adjusted mean" in html
+        assert 'display="none"' not in html and "Omit age" in html
         assert "Mixed-effects analysis" in html and "Within participants" in html
         if case == "irregular":
+            assert "Rubin pooling" in html and "Multiple imputation" in html
             assert "same-day labs" in html and "residual SD" in html
         box.fill("Also adjust for sex")
         box.press("Enter")
