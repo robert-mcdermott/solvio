@@ -1,3 +1,5 @@
+import { FactorPlot } from './FactorPlot'
+import { factorScript } from './factorScript'
 import { ValidationScores } from './ValidationScores'
 import { survivalValidationScript } from './survivalValidationScript'
 import { mixedScript } from './mixedScript'
@@ -82,7 +84,7 @@ export function StudyDownloads({
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
-  const script = settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
+  const script = settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
     settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
       ? inquiryScript(settings.plan, figure)
       : settings?.kind === 'regression'
@@ -154,6 +156,8 @@ export function StudyDownloads({
   async function save(svg = false, patterns = false, validation = false, dropout = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
+      if (svg && settings?.kind==='factors')
+        return download('predictors.svg',renderToStaticMarkup(<FactorPlot chart={chart}/>),'image/svg+xml')
       if (svg && settings?.kind==='survivalValidation')
         return download('concordance.svg',renderToStaticMarkup(<ValidationScores chart={chart}/>),'image/svg+xml')
       if (svg && figure) {
@@ -197,6 +201,7 @@ export function StudyDownloads({
                   : 'REGRESSION REPORT'}
             </small>
             <h1>{chart.title}</h1>
+            {settings?.kind==='factors' && <FactorPlot chart={chart}/>}
             {settings?.kind==='survivalValidation' && <ValidationScores chart={chart}/>}
             <StudyText snapshot={snapshot} article />
             {figure &&
@@ -209,7 +214,7 @@ export function StudyDownloads({
                 <p>
                   Keep all original files unchanged. Use Reproduce analysis in the saved chat to
                   verify fingerprints, or run the independent R calculation below. Column positions
-                  start at {(settings?.kind==='mixed'||settings?.kind==='survivalValidation')?'zero':'one'}.
+                  start at {(settings?.kind==='mixed'||settings?.kind==='survivalValidation'||settings?.kind==='factors')?'zero':'one'}.
                 </p>
                 <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
                 <pre>{script}</pre>
@@ -261,6 +266,7 @@ export function StudyDownloads({
           Conditional effects SVG
         </button>
       )}
+      {settings?.kind==='factors' && <button type="button" className="subtle" onClick={()=>save(true)}>Predictor SVG</button>}
       {settings?.kind==='survivalValidation' && <button type="button" className="subtle" onClick={()=>save(true)}>Concordance SVG</button>}
       {script && (
         <button type="button" className="subtle" onClick={() => download('study.R', script)}>

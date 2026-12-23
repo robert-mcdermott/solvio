@@ -296,6 +296,17 @@ class Attachment(BaseModel):
         if self.inspection and (not self.chart or self.figure or self.run):
             raise ValueError("An inspection requires a separate file summary.")
         f = self.figure
+        if self.run and self.run.settings.kind == "factors":
+            if (
+                f
+                or not self.chart
+                or not self.chart.title.startswith("Factors predicting ")
+                or self.chart.axis != "Extra prediction error when omitted · % of baseline error"
+                or len(self.chart.rows) != len(self.run.settings.plan.predictors)
+                or len({r.label for r in self.chart.rows}) != len(self.chart.rows)
+                or (self.run.files and len(self.run.files) != 1)
+            ):
+                raise ValueError("Expected a held-out comparison for each predictor.")
         if self.run and self.run.settings.kind == "survivalValidation":
             if (
                 f

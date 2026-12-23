@@ -716,7 +716,7 @@ function App() {
           : undefined
   const directInput =
     proposal && 'settings' in proposal &&
-    (proposal.model || (proposal.newStudy && chatCalculationGoal(text))) &&
+    (proposal.factor || proposal.model || (proposal.newStudy && chatCalculationGoal(text))) &&
     !attached?.attachment?.chart?.synthetic
       ? sameTable
       : undefined
@@ -1469,6 +1469,7 @@ function App() {
       survival: 'kaplan_meier',
       mixed: undefined,
       survivalValidation: undefined,
+      factors: undefined,
       exploratory: undefined,
       regression: undefined,
       table: undefined,
@@ -1984,7 +1985,7 @@ function App() {
                 ...attached.attachment, chart: attached.attachment.chart,
               }, proposal)).snapshot
           if (serial !== generation.current) return
-          if (!result?.figure) {
+          if (!result || (!result.figure && result.run?.settings.kind !== 'factors')) {
             reviewChange(revisionKey)
             return
           }

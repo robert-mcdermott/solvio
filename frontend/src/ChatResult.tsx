@@ -1,3 +1,4 @@
+import { FactorPlot } from './FactorPlot'
 import { ValidationScores } from './ValidationScores'
 import { StoredEstimates } from './StoredEstimates'
 import { LibraryHistogram } from './LibraryHistogram'
@@ -146,6 +147,7 @@ export function ResultCard({
   const kind = plotKind(result)
   const comparison = figure?.kind === 'regression' && (figure.comparison || figure.external)
   const study = figure?.kind === 'trajectory' || figure?.kind === 'mixed' || figure?.kind === 'regression' || figure?.kind === 'exploration'
+  const factors = result.run?.settings.kind === 'factors'
   const validationRun = result.run?.settings.kind === 'survivalValidation'
   const expanded = !comparison && (
     preview || study ||
@@ -198,7 +200,9 @@ export function ResultCard({
     </section>
   )
   const index = picked ?? (figure ? initialIndex(figure) : 0)
-  const point = selectedValue(chart, figure, index)
+  const selected = selectedValue(chart, figure, index)
+  const detail = factors && text.split('\n').slice(4,4+chart.rows.length)[index]
+  const point = detail ? {...selected, detail: selected.detail + ' · ' + detail} : selected
   const coefficients =
     figure?.kind === 'scatter' &&
     chart.rows.length > 0 &&
@@ -221,6 +225,7 @@ export function ResultCard({
         </small>
         <h3>{chart.title}</h3>
         {result.librarySource && <details><summary>Library input · {result.librarySource.name} v{result.librarySource.number}</summary>SHA-256 <code>{result.librarySource.sha256}</code></details>}
+        {factors && <><p>{text.split('\n')[1]}</p><p>{text.split('\n')[2]}</p></>}
         {validationRun && <p>{text.split('\n')[1]}</p>}
         {comparison && <StudyText snapshot={result} lead />}
         {result.pipelineResult && figure?.kind === 'volcano' && (
@@ -231,7 +236,7 @@ export function ResultCard({
             authorize={authorize}
           />
         )}
-        {validationRun ? <ValidationScores chart={chart} select={preview ? undefined : select} picked={picked} /> : figure ? (
+        {factors ? <FactorPlot chart={chart} select={preview ? undefined : select} picked={picked} /> : validationRun ? <ValidationScores chart={chart} select={preview ? undefined : select} picked={picked} /> : figure ? (
           <div className="chat-figure">
             <ChatFigureView
               figure={figure}
@@ -343,9 +348,9 @@ export function ResultCard({
         <summary>
           {comparison
             ? 'Competing explanations, sensitivity and methods'
-            : validationRun ? 'Calibration, case mix and model checks' : study ? 'Model results and methods' : 'Summary and values'}
+            : factors ? 'Competing explanations, model checks and methods' : validationRun ? 'Calibration, case mix and model checks' : study ? 'Model results and methods' : 'Summary and values'}
         </summary>
-        {validationRun ? text.split('\n').slice(2, -chart.rows.length - 1).map((line,i) => <p key={i}>{line}</p>) : study ? <StudyText snapshot={result} /> : <p>{text}</p>}
+        {validationRun || factors ? text.split('\n').slice(factors ? 3 : 2, -chart.rows.length - 1).map((line,i) => <p key={i}>{line}</p>) : study ? <StudyText snapshot={result} /> : <p>{text}</p>}
       </details>
       {ask && (
         <button type="button" className="subtle" onClick={() => ask()}>

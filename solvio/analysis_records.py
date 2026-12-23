@@ -359,6 +359,29 @@ class MixedPlan(Settings):
         return self
 
 
+class FactorPlan(Settings):
+    outcome: Column
+    predictors: list[Column] = Field(min_length=2, max_length=7)
+    automatic: bool
+    previous: list[Column] | None = Field(default=None, min_length=2, max_length=7)
+
+    @model_validator(mode="after")
+    def compare(self):
+        for columns in (self.predictors, self.previous or []):
+            if self.outcome in columns or len(set(columns)) != len(columns):
+                raise ValueError("Separate the outcome and predictors.")
+        if self.previous and (
+            self.automatic or len(set(self.previous) ^ set(self.predictors)) != 1
+        ):
+            raise ValueError("Revise one factor at a time.")
+        return self
+
+
+class Factors(Settings):
+    kind: Literal["factors"]
+    plan: FactorPlan
+
+
 class SurvivalValidationPlan(Settings):
     external: Digest
     id: Column
@@ -416,6 +439,7 @@ class AnalysisRecord(Settings):
     settings: Annotated[
         Expression
         | Survival
+        | Factors
         | SurvivalValidation
         | Forest
         | Table

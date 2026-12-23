@@ -8075,3 +8075,101 @@ def test_public_survival_validation(chat, tmp_path, assumption):
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
     assert len(posts) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("dataset", ["swiss", "binary"])
+def test_library_factor_study(chat, tmp_path, dataset):
+    """Start with a research question, then challenge the first fit in the same chat."""
+    import io
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Reference fits require R")
+    page, posts = chat
+    binary = dataset == "binary"
+    source = "MASS::Pima.tr" if binary else "swiss"
+    subprocess.run(
+        ["Rscript", "--vanilla", "-e", f'write.csv({source},"table.csv",row.names=FALSE)'],
+        cwd=tmp_path,
+        check=True,
+    )
+    library_question(
+        page,
+        "study.csv",
+        (tmp_path / "table.csv").read_bytes(),
+        "Which factors predict type in @me/study.csv? Include a report."
+        if binary
+        else "What predicts Fertility in @me/study.csv? Compare competing explanations and tell me what holds up.",
+    )
+    replay = page.get_by_role("button", name="Reproduce analysis")
+    for i, name in enumerate(["first", "revised"]):
+        if i:
+            box = page.get_by_role("textbox", name="Ask Solvio")
+            box.fill("Drop skin" if binary else "Remove Education and compare")
+            box.press("Enter")
+        try:
+            replay.nth(i).wait_for(timeout=8000)
+        except Exception:
+            print(page.locator("body").inner_text()[-1200:], len(posts))
+            raise
+        assert len(posts) == i + 1
+        saved = posts[i]["attachment"]
+        settings = saved["run"]["settings"]
+        assert settings["kind"] == "factors"
+        assert settings["plan"]["automatic"] is (not i)
+        if i:
+            first = posts[0]["attachment"]["run"]
+            assert saved["run"]["files"] == first["files"]
+            assert settings["plan"]["previous"] == first["settings"]["plan"]["predictors"]
+            assert "Previous → revised" in saved["text"]
+            assert ("Prediction error fell." if binary else "Prediction error rose.") in saved[
+                "text"
+            ]
+        else:
+            assert ("bp → glu, age" if binary else "Agriculture · 0.1942 → -0.1721") in saved[
+                "text"
+            ]
+        card = page.get_by_role("region", name="Analysis snapshot").last
+        card.screenshot(path=tmp_path / f"{name}.png")
+        card.get_by_role("button", name=re.compile(r"^(?:npreg|Agriculture) ")).click()
+        assert "/5 folds" in card.locator(".chart-choice").inner_text()
+        for action, suffix in [
+            ("Reproduce in R", "R"),
+            ("Predictor SVG", "svg"),
+            ("Study report HTML", "html"),
+        ]:
+            with page.expect_download() as export:
+                card.get_by_role("button", name=action).click(timeout=3000)
+            export.value.save_as(tmp_path / f"{name}.{suffix}")
+        assert "Factor omitted" in (tmp_path / f"{name}.svg").read_text()
+        assert saved["run"]["input"] in (tmp_path / f"{name}.html").read_text()
+        result = subprocess.check_output(
+            ["Rscript", "--vanilla", f"{name}.R", "table.csv"], cwd=tmp_path, text=True
+        )
+        for actual, row in zip(
+            csv.DictReader(io.StringIO(result)), saved["chart"]["rows"], strict=True
+        ):
+            assert actual["factor"] == row["label"]
+            assert float(actual["gain"]) == pytest.approx(row["value"], abs=2e-4)
+            assert f"{float(actual['joint']):.4g}" in saved["text"]
+            line = next(s for s in saved["text"].splitlines() if s.startswith(row["label"] + " · "))
+            assert f"{actual['folds']}/5 folds" in line
+            assert f"{actual['positive']}/500 resamples" in line
+            assert ("· held up" in line) == (actual["held"] == "TRUE")
+            assert float(line.split(", p ")[1].split(",")[0]) == pytest.approx(
+                float(actual["holm"]), rel=0.001, abs=1e-8
+            )
+            if i:
+                assert f"{actual['repeated']}/500 paired resamples" in saved["text"]
+                assert (
+                    f"{float(actual['previous']):.4g} → {float(actual['joint']):.4g}"
+                    in saved["text"]
+                )
+            for key in ["crude", "adjusted", "lower", "upper", "omit"]:
+                assert f"{float(actual[key]):.4g}" in line
+    page.reload()
+    replay.nth(1).click()
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()

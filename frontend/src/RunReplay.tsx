@@ -36,6 +36,7 @@ const methods = {
 }
 function describe(s: Settings) {
   switch (s.kind) {
+    case 'factors': return ['Competing predictors', 'Five-fold comparison', 'Complete rows', 'Influence check']
     case 'survivalValidation': return ['External Cox validation', s.plan.horizon+' '+s.plan.unit, 'Training and validation cohorts', 'Breslow ties']
     case 'mixed': return s.plan.compare ? ['Trajectory model comparison', 'Recorded visit times', 'Maximum likelihood and AIC', ...(s.plan.pool ? ['20 imputations for eligible gaps'] : []), ...(s.plan.external ? ['Separate validation cohort'] : [])] : ['Linear mixed model', 'Participant random intercept', 'Final outcome sensitivity']
     case 'exploratory':
@@ -202,7 +203,7 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
   async function chooseExample() {
     if (!run) return
     const kind = run.settings.kind
-    if (kind === 'survivalValidation') return
+    if (kind === 'factors' || kind === 'survivalValidation') return
     if (kind === 'mixed') return choose(walkingFile())
     if (kind === 'cohort') return choose(cohortFile())
     if (kind === 'table' || kind === 'workflow' || kind === 'regression' || kind === 'exploratory') {
@@ -332,7 +333,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   method and assumptions before interpretation.
                 </p>
                 {run.settings.kind==='regression' && <LocalSiteKey table={validation.test ?? validation.table} site={run.settings.plan.site} />}
-                {verified.kind==='survivalValidation' ? <p>The training model and external validation match the saved analysis.</p> : external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
+                {verified.kind==='factors' ? <p>The factor comparisons and prediction errors match the saved result.</p> : verified.kind==='survivalValidation' ? <p>The training model and external validation match the saved analysis.</p> : external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
                   <RegressionPlot figure={verified.report.figure} /> :
                 <button
                   type="button"

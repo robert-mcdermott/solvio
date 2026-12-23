@@ -28,6 +28,23 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
 
+### Compare predictors in chat
+
+> What predicts score in @me/study.csv? Compare competing explanations and tell me what holds up.
+
+Use a public CSV or TSV with one independent observation per row. Name the outcome using its column header. Solvio inspects the table in the browser and uses all eligible predictors when there are two to seven. To specify the set, ask “What predicts score in @me/study.csv using age, dose and activity?”
+
+**Read the chart.** Each bar shows how held-out mean squared error changed when Solvio removed one factor and refit the others. A positive bar means predictions got worse without the factor. Percentages use the error of the training-mean model as the denominator. Select a bar to see the crude and adjusted estimates. Expand **Competing explanations, model checks and methods** for missing counts, coding and sensitivity checks. When adjustment reverses an estimate, Solvio tests whether removing another variable restores its original direction.
+
+**Revise the model.** Try “Remove activity and compare” or “Add temperature and update the report”. Solvio verifies the original calculation and evaluates both specifications on identical folds and rows complete for the union of their fields. Adding a field with missing data can change the previous model’s score on this common sample. The first chat result remains intact. Download the HTML report, SVG or R script. Preserve the input file and row order for replay.
+
+**Check the design.**
+
+- Use one uncompressed table up to 1 MiB, 5,000 rows, 100 columns and 100,000 data cells. Missing markers are blanks, NA, N/A and null. The minimum is 30 complete rows and five per coefficient including the intercept. Binary outcomes also require five cases and five noncases per predictor. Unstable fits may require more data.
+- Numeric fields with at least five distinct values enter as continuous measurements. Binary fields use 0/1, no/yes, false/true or control/case with the second value positive. Solvio reports linear slopes and root mean squared error for continuous outcomes, odds ratios and Brier score for binary outcomes.
+- Header and value checks skip likely identifiers, dates, outcome-derived fields and unsupported categories. Review the selected predictors for hidden grouping, numeric category codes and measurements collected after the outcome. For repeated visits use a [longitudinal analysis](#select-a-trajectory-in-chat).
+- These [exploratory checks](investigation-evaluation.md#outcome-first-predictor-comparisons) cannot establish causality. Repeatedly editing the model against the same results can overfit the data. Confirm the final specification in an independent cohort.
+
 ### Validate a survival model in another cohort
 
 > Train a Cox model using nodes and age on @me/training.csv and validate on @me/validation.csv at 1095 days. Compare alternatives and explain what holds up.

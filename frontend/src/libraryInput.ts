@@ -1,3 +1,4 @@
+import { factorRequest } from './factorStudy'
 import { checkCohortOrder, survivalValidationGoal } from './survivalValidation'
 import { linkedObjective, objectiveRequest } from './researchObjective'
 import { siteRequest, wantsInvestigation } from './investigationQuestion'
@@ -73,6 +74,14 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (
+    inputs.length === 1 &&
+    tableFile(inputs[0]) &&
+    !hasMention(goal) &&
+    factorRequest(goal) &&
+    chatCalculationGoal(goal)
+  )
+    return { goal, inputs }
   if (survivalValidationGoal(goal)) {
     if (
       inputs.length !== 2 ||

@@ -1,3 +1,4 @@
+import { factorRequest, factorPlan } from './factorStudy.ts'
 import { survivalValidationGoal, validationPlan } from './survivalValidation.ts'
 import { fitsChat } from './chatFigures.ts'
 import { makeRecord, recalculate, type Settings } from './chatReplay.ts'
@@ -45,6 +46,7 @@ export function chatCalculationGoal(q: string) {
     return false
   if (survivalValidationGoal(q)) return true
   if (/\b(?:survival|cox|hazards?)\b/i.test(q)) return false
+  if (factorRequest(q)) return true
   if (mixedGoal(q, true))
     return !/\b(?:adjust\w*|logistic|binary|covariates?|interactions?|confound\w*)\b/i.test(q)
   if (generatedGoal(q, true) && !exploratoryGoal(q, true)) return false
@@ -83,6 +85,8 @@ function resolve(table: Dataset, q: string, validation?: Dataset): Settings | un
   if (!chatCalculationGoal(q) || !!validation !== needsValidationFile(q)) return
   if (survivalValidationGoal(q))
     return { kind: 'survivalValidation', plan: validationPlan(table, q, validation) }
+  const factors = factorRequest(q)
+  if (factors) return { kind: 'factors', plan: factorPlan(table, factors) }
   const columns = profile(table, 'common')
   const fields = fieldsFromProfile(columns)
   const route = tableExecution(q, fields)
@@ -195,6 +199,7 @@ export async function calculateForChat(
   if (
     !figure &&
     settings.kind !== 'survivalValidation' &&
+    settings.kind !== 'factors' &&
     /\b(?:plot|graph|figure|chart)\b/i.test(q)
   )
     return
