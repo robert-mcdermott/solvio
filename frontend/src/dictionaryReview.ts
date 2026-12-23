@@ -521,32 +521,36 @@ export function mappingLabel(r: Mapping) {
     r.a + (r.unitA ? ' (' + r.unitA + ')' : '') || '—',
   ].join(' → ')
 }
-export function mappingCsv(report: DictionaryReview) {
+export function mappingCsv(report: DictionaryReview, testFields?: string[]) {
   return [
     [
       'Reference A',
       'Unit A',
-      'Source B',
+      testFields ? 'Source C (dictionary B)' : 'Source B',
       'Unit B',
       'Decision',
-      'Proposal only',
+      testFields ? 'Reviewed rule (B dictionary)' : 'Proposal only',
       'Basis',
-      'Data checks',
+      testFields ? 'Data checks (A and C)' : 'Data checks',
       ...report.sources.map(
-        (_, i) => ['Dictionary A', 'Dictionary B', 'Cohort A', 'Cohort B'][i] + ' SHA-256',
+        (_, i) =>
+          ['Dictionary A', 'Dictionary B', 'Cohort A', testFields ? 'Cohort C' : 'Cohort B'][i] +
+          ' SHA-256',
       ),
     ],
-    ...report.rows.map((r) => [
-      r.a,
-      r.unitA,
-      r.b,
-      r.unitB,
-      r.decision,
-      r.action,
-      r.basis,
-      r.checks,
-      ...report.sources.map((s) => s.sha256),
-    ]),
+    ...report.rows
+      .filter((r) => !testFields || testFields.includes(r.a))
+      .map((r) => [
+        r.a,
+        r.unitA,
+        r.b,
+        r.unitB,
+        r.decision,
+        r.action,
+        r.basis,
+        testFields ? r.checks.replace(' · B ', ' · C ') : r.checks,
+        ...report.sources.map((s) => s.sha256),
+      ]),
   ]
     .map((row) => row.map(csvCell).join(','))
     .join('\r\n')

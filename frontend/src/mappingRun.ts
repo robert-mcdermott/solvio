@@ -127,20 +127,32 @@ async function copy(name: string, columns: string[], rows: string[][]) {
   if (!table.sha256) throw Error('Use HTTPS or localhost to verify analysis copies.')
   return { csv, table, hash: table.sha256 }
 }
-function interval(raw: number[], adjusted: number[]) {
+export function interval(raw: number[], adjusted: number[], root = false) {
   if (raw.length !== adjusted.length)
     throw Error('The two comparisons require identical observations.')
   const diff = raw.map((loss, i) => loss - adjusted[i])
   let seed = 871
   const means = Array.from({ length: 500 }, () => {
-    let total = 0
+    let total = 0,
+      before = 0,
+      after = 0
     for (let i = 0; i < diff.length; i++) {
       seed = (seed * 16807) % 2147483647
-      total += diff[seed % diff.length]
+      const k = seed % diff.length
+      total += diff[k]
+      if (root) {
+        before += raw[k]
+        after += adjusted[k]
+      }
     }
-    return total / diff.length
+    return root
+      ? Math.sqrt(before / diff.length) - Math.sqrt(after / diff.length)
+      : total / diff.length
   }).sort((a, b) => a - b)
-  return [sum(diff) / diff.length, means[12], means[487]]
+  const change = root
+    ? Math.sqrt(sum(raw) / diff.length) - Math.sqrt(sum(adjusted) / diff.length)
+    : sum(diff) / diff.length
+  return [change, means[12], means[487]]
 }
 
 function score(training: Dataset, validation: Dataset, metric: MappingRun['metric'], n: number) {
@@ -392,6 +404,9 @@ export async function applyMappings(
     snapshot,
     review,
     rawCsv,
+    pairedScores: diagnostic
+      ? () => interval(diagnostic.losses, aligned.losses, metric === 'RMSE')
+      : undefined,
     training: a.csv,
     validation: b.csv,
     details: aligned.details,

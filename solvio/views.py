@@ -73,6 +73,7 @@ from .db_scope import bind_workspace
 from .discovery import Limits as DiscoveryLimits
 from .discovery import comparison_scope, continuation, seed
 from .evidence import saved_trial
+from .harmonization import test_conflict as mapping_test_conflict
 from .inventory_review import Selection as InventorySelection
 from .labs import describe, permits, public_routes, reserve_request
 from .models import ArtifactRevision, Bookmark, Conversation, PipelineExecutionPolicy, Turn
@@ -1158,7 +1159,9 @@ def chat(request):
                     available = available.select_for_update()
                 project = get_object_or_404(available, pk=data.project)
             if data.attachment and (
-                review_files := data.attachment.dictionaryReview or data.attachment.mappingRun
+                review_files := data.attachment.dictionaryReview
+                or data.attachment.mappingRun
+                or data.attachment.mappingTest
             ):
                 if any(
                     not check_inspection(request, lab, project, pin, exact_scope=True)
@@ -1209,6 +1212,11 @@ def chat(request):
                     return error(
                         "The project for this chat changed. Reload before continuing.", 409
                     )
+            if data.attachment and data.attachment.mappingTest:
+                if issue := mapping_test_conflict(
+                    data.attachment.mappingTest, thread, data.project
+                ):
+                    return error(issue, 409)
             if data.attachment and (mapped := data.attachment.mappingRun):
                 parent = (
                     thread.turns.filter(

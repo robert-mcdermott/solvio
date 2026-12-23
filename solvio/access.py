@@ -333,7 +333,95 @@ class MappingRun(BaseModel):
         return True
 
 
+TurnId = Annotated[str, Field(pattern=r"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$")]
+
+
+class TestScore(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    lockId: TurnId
+    copyHash: MappingDigest
+    complete: int = Field(ge=30)
+    total: int = Field(le=5000)
+    before: MetricValue
+    after: MetricValue
+    baseline: MetricValue
+    wins: int = Field(ge=0, le=500)
+    change: list[MappingNumber] = Field(min_length=3, max_length=3)
+    retained: list[MappedName] = Field(max_length=7)
+
+
+class MappingTest(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    version: Literal[1]
+    runId: TurnId
+    sources: list[FileInspection] = Field(min_length=5, max_length=5)
+    copies: list[MappingDigest] = Field(min_length=2, max_length=2)
+    reviewHash: MappingDigest
+    outcome: MappedName
+    factors: list[MappedName] = Field(min_length=2, max_length=7)
+    metric: Literal["RMSE", "Brier score"]
+    minimum: float = Field(gt=0, le=1e50, allow_inf_nan=False)
+    evaluation: TestScore | None = None
+
+    @model_validator(mode="after")
+    def consistent(self):
+        limit = 1 if self.metric == "Brier score" else 1e50
+        pin = self.sources[-1]
+        if (
+            self.minimum > limit
+            or len({p.id for p in self.sources}) != 5
+            or pin.sha256 in self.copies
+            or any(pin.sha256 == p.sha256 for p in self.sources[:-1])
+            or len({self.outcome, *self.factors}) != 1 + len(self.factors)
+        ):
+            raise ValueError("Use a new test version and an absolute threshold in score units.")
+        if e := self.evaluation:
+            gain, lo, hi = e.change
+            if (
+                e.complete > e.total
+                or e.copyHash in self.copies
+                or max(e.before, e.after, e.baseline, abs(lo), abs(hi)) > limit
+                or lo > hi
+                or not isclose(gain, e.before - e.after, abs_tol=1e-12)
+                or not set(e.retained) <= set(self.factors)
+                or len(set(e.retained)) != len(e.retained)
+                or (e.retained and (e.wins < 488 or e.baseline <= e.after))
+            ):
+                raise ValueError("Inconsistent held-out comparison.")
+        return self
+
+    def matches_chart(self, chart):
+        if not chart or chart.synthetic or chart.training:
+            return False
+        if e := self.evaluation:
+            title = "Locked test of " + self.outcome
+            axis = self.metric
+            rows = [
+                ("Training mean", e.baseline),
+                ("Uncorrected", e.before),
+                ("Harmonized", e.after),
+            ]
+        else:
+            title = "Locked harmonization of " + self.outcome
+            axis = self.metric + " reduction"
+            rows = [("Minimum improvement", self.minimum)]
+        return (
+            chart.title == title
+            and chart.axis == axis
+            and rows == [(r.label, r.value) for r in chart.rows]
+        )
+
+    def matches_run(self, run):
+        plan = self.model_dump(exclude={"runId", "minimum", "evaluation"})
+        plan["sources"].pop()
+        return bool(run and run.get("before") and all(run.get(k) == v for k, v in plan.items()))
+
+    def matches_lock(self, lock):
+        return lock == self.model_dump(exclude={"evaluation"})
+
+
 class Attachment(BaseModel):
+    mappingTest: MappingTest | None = None
     mappingRun: MappingRun | None = None
     dictionaryReview: DictionaryReview | None = None
     objectivePlanner: Literal[True] | None = None
@@ -381,6 +469,14 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if test := self.mappingTest:
+            if self.model_fields_set - {
+                "name",
+                "text",
+                "chart",
+                "mappingTest",
+            } or not test.matches_chart(self.chart):
+                raise ValueError("The test plan and aggregate chart must agree.")
         if mapped := self.mappingRun:
             if (
                 self.run

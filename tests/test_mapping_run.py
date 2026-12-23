@@ -89,3 +89,134 @@ def test_mapping_run_rejects_unpaired_changes_and_inconsistent_support():
             Attachment.model_validate(invalid)
     del run["before"], run["paired"]
     assert Attachment.model_validate(record).mappingRun.before is None
+
+
+def registered():
+    record, review = example()
+    run = record["mappingRun"]
+    locked = {
+        key: run[key]
+        for key in ("version", "sources", "copies", "outcome", "factors", "metric", "reviewHash")
+    }
+    locked.update(
+        runId=str(uuid4()),
+        minimum=0.5,
+        sources=[*run["sources"], dict(id=str(uuid4()), name="new.csv", number=1, sha256="d" * 64)],
+    )
+    score = dict(
+        lockId=str(uuid4()),
+        copyHash="e" * 64,
+        complete=40,
+        total=50,
+        before=2.0,
+        after=1.0,
+        baseline=1.75,
+        wins=490,
+        change=[1.0, 0.6, 1.4],
+        retained=["pulse"],
+    )
+    return review, run, locked, score
+
+
+def test_locked_scores_require_matching_figures_and_bounds():
+    _, run, lock, score = registered()
+    saved = dict(
+        name="test.txt",
+        text="Summary",
+        mappingTest=lock,
+        chart=dict(
+            title="Locked harmonization of score",
+            synthetic=False,
+            axis="RMSE reduction",
+            rows=[dict(label="Minimum improvement", value=0.5)],
+        ),
+    )
+    assert Attachment.model_validate(saved).mappingTest.matches_run(run)
+    for minimum in (0, -1, 0.4):
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(dict(saved, mappingTest=dict(lock, minimum=minimum)))
+    saved.update(
+        mappingTest=dict(lock, evaluation=score),
+        chart=dict(
+            title="Locked test of score",
+            synthetic=False,
+            axis="RMSE",
+            rows=[
+                dict(label="Training mean", value=1.75),
+                dict(label="Uncorrected", value=2.0),
+                dict(label="Harmonized", value=1.0),
+            ],
+        ),
+    )
+    assert Attachment.model_validate(saved).mappingTest.matches_lock(lock)
+    for patch in (
+        {"complete": 51},
+        {"after": 1.2},
+        {"wins": 301},
+        {"change": [1, 1.4, 0.6]},
+        {"change": [2, 0.6, 1.4]},
+        {"copyHash": lock["copies"][0]},
+        {"retained": ["impostor"]},
+        {"raw": [1, 2]},
+    ):
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(
+                dict(saved, mappingTest=dict(lock, evaluation=dict(score, **patch)))
+            )
+
+
+@pytest.mark.django_db
+def test_holdout_bound_to_saved_version_threshold_and_conversation():
+    from django.contrib.auth.models import User
+
+    from solvio.access import MappingTest
+    from solvio.harmonization import test_conflict
+    from solvio.models import Conversation, LibraryFile, LibraryVersion, Turn
+
+    review, run, lock, score = registered()
+    user = User.objects.create_user("researcher")
+    chat = Conversation.objects.create(owner=user)
+    other = Conversation.objects.create(owner=user)
+    file = LibraryFile.objects.create(owner=user, name="new.csv")
+
+    def version(pin):
+        LibraryVersion.objects.create(
+            pk=pin["id"],
+            file=file,
+            number=pin["number"],
+            sha256=pin["sha256"],
+            size=99,
+            uploader=user.pk,
+        )
+
+    version(lock["sources"][-1])
+
+    def save(pk, attachment):
+        return Turn.objects.create(
+            pk=pk,
+            thread=chat,
+            attachment=attachment,
+            status="complete",
+            plan={"savedAnalysis": True},
+        )
+
+    save(run["reviewId"], dict(dictionaryReview=review))
+    save(lock["runId"], dict(mappingRun=run))
+    plan = MappingTest.model_validate(lock)
+    assert not test_conflict(plan, chat, None)
+    assert test_conflict(plan, other, None)
+    assert test_conflict(plan, chat, uuid4())
+    assert test_conflict(plan.model_copy(update={"factors": ["sex", "pulse"]}), chat, None)
+    result = MappingTest.model_validate(dict(lock, evaluation=score))
+    assert test_conflict(result, chat, None)
+    save(score["lockId"], dict(mappingTest=lock))
+    assert test_conflict(plan, chat, None)
+    assert not test_conflict(result, chat, None)
+    assert test_conflict(result.model_copy(update={"minimum": 0.7}), chat, None)
+    changed = dict(lock["sources"][-1], id=str(uuid4()), number=2, sha256="f" * 64)
+    version(changed)
+    new = MappingTest.model_validate(dict(lock, sources=[*lock["sources"][:-1], changed]))
+    assert test_conflict(new, chat, None)
+    assert not test_conflict(result, chat, None)
+    save(uuid4(), dict(mappingTest=result.model_dump()))
+    assert test_conflict(result, chat, None)

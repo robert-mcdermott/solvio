@@ -1714,3 +1714,24 @@ The observed ranking reversed. The model still lacked sufficient support against
 The browser reloaded the saved result, reproduced the comparison and downloaded the ZIP. The test verified both CSV hashes, compared every row with the original preparation and executed the exported base R script. Both scores, the paired change and both interval bounds agreed within 0.000001, as did the set of supported predictors. Separate [continuous outcome tests](../frontend/tests/mappingRun.test.mjs) cover a changed conclusion, unchanged coding and withholding an invalid comparison after an outcome unit change.
 
 Use the archive and dependencies from the cross-site checks and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k mapping_application`.
+
+## Locked harmonization test
+
+The browser test `test_locked_mapping` extends the [two-cohort check](#harmonized-validation-in-chat). It trains on Cleveland (A), checks the mappings on the Hungarian cohort (B) and reserves a pool of the Switzerland and VA records (C). Both B and C have deliberately changed pulse units and reversed sex codes in copies of the public data. The dictionaries and representations are controlled test inputs. This exercise checks the software's conclusions under those conditions. It does not establish the equivalence of the actual study protocols.
+
+The test registers a minimum absolute Brier score reduction of 0.02 before reading C. This cutoff exercises the decision rule and has no established clinical interpretation. The browser records file requests and verifies that neither registration nor reloading the plan downloads C. A separate chat request starts scoring.
+
+| Measure | Earlier cohort B | Held-out cohort C |
+| --- | ---: | ---: |
+| Complete participants | 293/294 | 269/323 |
+| Uncorrected diagnostic | 0.62792 | 0.14634 |
+| Harmonized Brier score | 0.22251 | 0.15706 |
+| Reduction (positive favors harmonization) | 0.40540 | −0.01071 |
+| Paired 95% interval | 0.35181 to 0.45797 | −0.03994 to 0.01901 |
+| Training mean forecast | 0.24030 | 0.28069 |
+
+The large observed reduction on B did not persist. On C the upper bound was below 0.02. The interval included zero, leaving the direction uncertain. Separately, the aligned model beat the training mean in 500 of 500 resamples. The low diagnostic error on C cannot establish that mismatched predictor codes are correct. This pooled test does not establish performance at each site. The interval conditions on complete rows, fixed predictions and independent participants.
+
+The test reopens the conversation, reproduces the result, checks the exported cohort labels and runs the downloaded R script. Both scores, the change, the interval bounds and the threshold agree within 0.000001. The two decisions also agree. Additional tests exercise altered plans, repeated files, participant overlap, duplicated analysis rows with new IDs and the difference in RMSE for a continuous outcome.
+
+Use the same archive and dependencies as the [cross-site checks](#cross-site-predictor-checks) and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k locked_mapping`.

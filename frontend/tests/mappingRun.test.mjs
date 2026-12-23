@@ -5,8 +5,18 @@ import { jsonFingerprint } from '../src/chatReplay.ts'
 import { reviewDictionaries } from '../src/dictionaryReview.ts'
 import { readDataset, parseTable } from '../src/dataset.ts'
 
+import {
+  evaluateMapping,
+  lockMapping,
+  testIntent,
+  testVerdict,
+  threshold,
+} from '../src/mappingTest.ts'
+import { factorScript } from '../src/factorScript.ts'
+
 const model = { outcome: 'score', factors: ['height', 'arm'] }
 async function study({
+  seedOffset = 0,
   overlap = false,
   endpoint = false,
   conflict = false,
@@ -30,7 +40,7 @@ async function study({
     ].join('\n'),
   )
   const tables = [0, 1].map((i) => {
-    let seed = 789 + i
+    let seed = 789 + i + seedOffset
     function draw() {
       seed = (seed * 16807) % 2147483647
       return seed / 2147483647
@@ -155,4 +165,100 @@ test('use a prior matched factor specification or require an outcome, never sile
     /Name one outcome/,
   )
   assert.equal(applyIntent('What do these mappings mean?'), false)
+})
+
+async function registeredStudy({ overlap = false, copy = false, invalid = false } = {}) {
+  const { inputs, run } = await study()
+  const original = (await run()).snapshot.mappingRun
+  const tableB = copy ? inputs[3].table : (await study({ seedOffset: 4567 })).inputs[3].table
+  const source = tableB.rows.map(([id, y, x, z, other], i) =>
+    [overlap ? id : 'C' + i, y, x, invalid && i === 0 ? 2 : z, other].join(','),
+  )
+  const table = await readDataset(
+    new File([[tableB.columns.join(','), ...source.reverse()].join('\n')], 'new.csv'),
+  )
+  const pin = { name: table.name, id: '5', number: 1, sha256: table.sha256 }
+  const test = lockMapping('run', original, pin, 0.5).mappingTest
+  const reads = []
+  const load = async (pins) => {
+    reads.push(pins.map((p) => p.id))
+    return pins.map((p) => (p.id === pin.id ? { pin, table } : inputs[Number(p.id)]))
+  }
+  return { test, reads, load, original }
+}
+test('hold-out plan requires an explicit absolute margin in the right metric and a separate run', () => {
+  assert.equal(
+    threshold(
+      'Lock these mappings for this table with a minimum Brier score improvement of 0.02',
+      'Brier score',
+    ),
+    0.02,
+  )
+  assert.equal(
+    threshold('Freeze the strategy on this table with a 0.5 RMSE reduction', 'RMSE'),
+    0.5,
+  )
+  for (const tail of [
+    'RMSE improvement of 0.2',
+    'Brier reduction of 0',
+    'Brier reduction of 1.1',
+    'Brier reduction of 2%',
+    'Brier reduction of .02 in women',
+    'Brier reduction of .01 or .02',
+  ]) {
+    assert.throws(() =>
+      threshold('Lock these mappings for this table with a minimum ' + tail, 'Brier score'),
+    )
+  }
+  assert.ok(testIntent('Run the locked test.'))
+  assert.ok(!testIntent('Run the locked test with a lower threshold.'))
+  assert.ok(!testIntent('Run it.'))
+  assert.ok(testIntent('Run it.', true))
+})
+test('reproduce frozen inputs before loading C, compare paired RMSE and keep rows out of the transcript', async () => {
+  const { test, reads, load, original } = await registeredStudy()
+  assert.deepEqual(reads, [])
+  assert.throws(() => lockMapping('run', original, original.sources[3], 1), /new cohort/)
+  await assert.rejects(
+    evaluateMapping({ ...test, copies: ['x', test.copies[1]] }, 'lock', load),
+    /No test data/,
+  )
+  assert.deepEqual(reads, [['0', '1', '2', '3']])
+  const { snapshot, result } = await evaluateMapping(test, 'lock', load)
+  assert.deepEqual(reads.slice(-2), [['0', '1', '2', '3'], ['5']])
+  const evaluation = snapshot.mappingTest.evaluation
+  assert.equal(evaluation.complete, 119)
+  assert.ok(Math.abs(evaluation.change[0] - (evaluation.before - evaluation.after)) < 1e-9)
+  assert.ok(evaluation.change[1] > 0.5)
+  assert.match(snapshot.text, /met the locked threshold/)
+  assert.doesNotMatch(JSON.stringify(snapshot), /C109|do not export/)
+  assert.deepEqual((await evaluateMapping(snapshot.mappingTest, 'lock', load)).snapshot, snapshot)
+  assert.match(factorScript(result.plan, true, test.minimum), /minimum <- 0.5/)
+  assert.equal(test.evaluation, undefined)
+})
+test('reject repeated participants, copied rows, incompatible codes and changed test versions', async () => {
+  for (const [opt, err] of [
+    ['overlap', /disjoint/],
+    ['copy', /same analysis rows/],
+    ['invalid', /locked mapping/],
+  ]) {
+    const { test, load } = await registeredStudy({ [opt]: true })
+    await assert.rejects(evaluateMapping(test, 'lock', load), err)
+  }
+  const { test, load } = await registeredStudy()
+  test.sources[4] = { ...test.sources[4], sha256: '1'.repeat(64) }
+  await assert.rejects(evaluateMapping(test, 'lock', load), /registered version/)
+})
+test('a modest or uncertain benefit does not pass the margin even with strong baseline support', () => {
+  const verdict = (change) =>
+    testVerdict({
+      minimum: 0.02,
+      metric: 'Brier score',
+      evaluation: { change, after: 0.1, baseline: 0.3, wins: 500, retained: [] },
+    })
+  assert.match(verdict([0.03, 0.01, 0.05])[0], /inconclusive/)
+  assert.match(verdict([0.01, -0.001, 0.019])[0], /fell short/)
+  assert.match(verdict([-0.03, -0.05, -0.01])[0], /increased/)
+  assert.match(verdict([0.03, 0.02, 0.05])[0], /met the locked/)
+  assert.match(verdict([0.03, 0.01, 0.05])[2], /beat the training mean/)
 })

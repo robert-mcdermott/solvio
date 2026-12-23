@@ -8409,6 +8409,25 @@ def test_factor_correction(chat, tmp_path, dataset):
     )
 
 
+def mapped_cohort(tmp_path, original, output):
+    with (tmp_path / original).open() as f:
+        source = list(csv.DictReader(f))
+    with (tmp_path / output).open("w") as f:
+        writer = csv.DictWriter(f, ["id", "age", "disease", "rate", "sex"])
+        writer.writeheader()
+        for row in source:
+            writer.writerow(
+                dict(
+                    id=row["id"],
+                    age=row["age"],
+                    disease=row["disease"],
+                    rate="NA" if row["pulse"] == "NA" else format(float(row["pulse"]) / 60, ".10g"),
+                    sex=1 - int(row["sex"]),
+                )
+            )
+    return source
+
+
 def mapping_files(chat, tmp_path, compatible=False):
     predictor_cohorts(tmp_path, "heart")
     page, posts = chat
@@ -8430,21 +8449,7 @@ def mapping_files(chat, tmp_path, compatible=False):
             + "sex,sex,,binary,baseline,record,1=F|0=M,NA\n"
         ).replace(",", "\t")
     )
-    with (tmp_path / "validation.csv").open() as f:
-        source = list(csv.DictReader(f))
-    with (tmp_path / "external.csv").open("w") as f:
-        writer = csv.DictWriter(f, ["id", "age", "disease", "rate", "sex"])
-        writer.writeheader()
-        for row in source:
-            writer.writerow(
-                dict(
-                    id=row["id"],
-                    age=row["age"],
-                    disease=row["disease"],
-                    rate="NA" if row["pulse"] == "NA" else format(float(row["pulse"]) / 60, ".10g"),
-                    sex=1 - int(row["sex"]),
-                )
-            )
+    source = mapped_cohort(tmp_path, "validation.csv", "external.csv")
     if compatible:
         path = tmp_path / "second.tsv"
         path.write_text(path.read_text().replace("follow-up", "baseline"))
@@ -8585,3 +8590,94 @@ def test_mapping_application(chat, tmp_path):
     ):
         assert float(ref[0][key]) == pytest.approx(value, abs=1e-6)
     assert [r["factor"] for r in ref if r["confirmed"] == "TRUE"] == run["after"]["retained"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R"
+)
+def test_locked_mapping(chat, tmp_path):
+    """Register a threshold using metadata, reload, score a held-out pool and verify with R."""
+    import io
+    import subprocess
+    import zipfile
+
+    mapping_files(chat, tmp_path, compatible=True)
+    mapped_cohort(tmp_path, "test.csv", "untouched.csv")
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(tmp_path / "untouched.csv")
+    page.locator("article").filter(has_text="untouched.csv").get_by_role(
+        "button", name="Use in chat"
+    ).click()
+    downloads = []
+    page.on("request", lambda r: downloads.append(r.url) if "/files/versions/" in r.url else None)
+
+    def ask(q, target):
+        box.fill(q)
+        page.locator("button.send[type=submit]:enabled").wait_for()
+        box.press("Enter")
+        try:
+            target.or_(page.locator(".toast")).first.wait_for(timeout=12000)
+            assert target.is_visible(), page.locator(".toast").inner_text()
+        except Exception:
+            print(page.locator("body").inner_text()[-1400:], len(posts), downloads)
+            raise
+
+    ask(
+        "Compare the data dictionaries @me/first.csv and @me/second.tsv against @me/training.csv and @me/external.csv",
+        page.get_by_role("button", name="Reproduce review"),
+    )
+    ask(
+        "Apply the mappings and rerun validation for disease",
+        page.get_by_role("button", name="Reproduce validation"),
+    )
+    downloads.clear()
+    lock = page.get_by_role("region", name="Locked test plan")
+    ask(
+        "Lock these mappings for @me/untouched.csv with a minimum Brier score improvement of 0.02",
+        lock,
+    )
+    assert not downloads and len(posts) == 3
+    plan = posts[-1]["attachment"]["mappingTest"]
+    assert plan["minimum"] == 0.02 and "evaluation" not in plan
+    page.reload()
+    lock.wait_for()
+    assert not downloads
+    card = page.get_by_role("region", name="Locked test result")
+    ask("Run the locked test.", card)
+    assert len(posts) == 4 and downloads[-1].endswith(plan["sources"][-1]["id"])
+    test = posts[-1]["attachment"]["mappingTest"]
+    e = test["evaluation"]
+    assert {k: v for k, v in test.items() if k != "evaluation"} == plan
+    assert "test-0" not in json.dumps(posts)
+    assert e["total"] == 323 and e["complete"] == 269
+    assert e["change"][1] < 0 < e["change"][2] < plan["minimum"]
+    assert "direction reversed" in card.inner_text()
+    page.reload()
+    card.get_by_role("button", name="Reproduce test").click()
+    card.get_by_text("The locked analysis", exact=False).wait_for()
+    card.screenshot(path=tmp_path / "test.png")
+    with page.expect_download() as event:
+        card.get_by_role("button", name="Download test datasets and R code").click()
+    event.value.save_as(tmp_path / "test.zip")
+    out = tmp_path / "export"
+    with zipfile.ZipFile(tmp_path / "test.zip") as z:
+        z.extractall(out)
+    assert "second cohort" not in (out / "report.txt").read_text()
+    assert "Cohort C SHA-256" in (out / "review.csv").read_text()
+    output = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "training.csv", "validation.csv", "diagnostic.csv"],
+        cwd=out,
+        text=True,
+    )
+    row = next(csv.DictReader(io.StringIO(output)))
+    for key, value in zip(
+        ["external", "uncorrected", "change", "low", "high", "minimum"],
+        [e["after"], e["before"], *e["change"], plan["minimum"]],
+        strict=True,
+    ):
+        assert float(row[key]) == pytest.approx(value, abs=1e-6)
+    assert (row["met"] == "TRUE") == (min(e["change"][:2]) >= plan["minimum"])
+    assert (row["beatsMean"] == "TRUE") == (e["after"] < e["baseline"] and e["wins"] >= 488)

@@ -5,23 +5,34 @@ import { jsonFingerprint } from './chatReplay'
 import { readSources } from './DictionaryCard'
 import { mappingCsv } from './dictionaryReview'
 import { factorScript } from './factorScript'
+import { evaluateMapping, testVerdict } from './mappingTest'
 import { applyMappings, interpret } from './mappingRun'
 import type { Snapshot } from './resultSummary'
 
 const fmt = (x: number) => String(+x.toPrecision(5))
-function bundle(result: Awaited<ReturnType<typeof applyMappings>>) {
-  const script = factorScript(result.plan, !!result.rawCsv)
+function bundle(result: Awaited<ReturnType<typeof applyMappings>>, locked?: Snapshot) {
+  const script = factorScript(result.plan, !!result.rawCsv, locked?.mappingTest?.minimum)
+  const test = locked?.mappingTest
+  // The two-table diagnostics label the second input B. For a locked
+  // comparison the opening verdict above already describes cohort C.
+  const details = test
+    ? ['External validation details for A and C', ...result.details.split('\n').slice(2)].join('\n')
+    : result.details
   const files: Record<string, string> = {
     'training.csv': result.training,
     'validation.csv': result.validation,
     'study.R': script,
-    'manifest.json': JSON.stringify(result.snapshot.mappingRun, null, 2),
-    'review.csv': mappingCsv(result.review),
-    'report.txt': result.snapshot.text + '\n\n' + result.details,
+    'manifest.json': JSON.stringify(locked?.mappingTest ?? result.snapshot.mappingRun, null, 2),
+    'review.csv': mappingCsv(result.review, test ? [test.outcome, ...test.factors] : undefined),
+    'report.txt': (locked ?? result.snapshot).text + '\n\n' + details,
     'README.txt':
       'Run from this directory with base R.\nRscript --vanilla study.R training.csv validation.csv' +
       (result.rawCsv ? ' diagnostic.csv' : '') +
-      '\n\nThe two analysis tables contain the participant ID, outcome and selected predictors. Blanks are missing. The optional diagnostic copy uses original predictor values for sensitivity checks only. The manifest lists SHA-256 hashes for training then validation. Retain the original dictionary and cohort files separately.\n',
+      '\n\nThe two analysis tables contain the participant ID, outcome and selected predictors. Blanks are missing. The optional diagnostic copy uses original predictor values for sensitivity checks only. The manifest lists SHA-256 hashes for the analysis copies. Retain the original dictionary and cohort files separately.\n',
+  }
+  if (locked) {
+    files['README.txt'] +=
+      '\nThis locked test uses training.csv (A) and validation.csv (C). The B dictionary was applied to C. In review.csv, the rules refer to dictionary B and the checks cover A and C. In manifest.json, copies are the original A and B hashes. evaluation.copyHash identifies the C copy. The diagnostic keeps the uncorrected C predictor values. Change is in the score units. Positive values favor harmonization. The met and beatsMean columns check the locked margin and training mean separately.\n'
   }
   if (result.rawCsv) files['diagnostic.csv'] = result.rawCsv
   const bytes = zipSync(
@@ -173,11 +184,162 @@ export function MappingValidation({
               </button>
             )}
           </div>
+          {before && (
+            <details>
+              <summary>Test these mappings on an untouched cohort</summary>
+              <p>
+                Choose a cohort that follows B’s dictionary. Set a meaningful absolute reduction
+                before opening it. Ask “Lock these mappings for @me/test.csv with a minimum {metric}{' '}
+                improvement of [value]”.
+              </p>
+            </details>
+          )}
           <small>
             Download includes participant IDs and selected values. The original files are unchanged.
           </small>
         </>
       )}
+      {status && <p role="status">{status}</p>}
+      {children}
+    </section>
+  )
+}
+
+export function LockedValidation({
+  result,
+  ask,
+  replay,
+  children,
+}: {
+  result: Snapshot
+  ask?: () => void
+  replay: boolean
+  children?: ReactNode
+}) {
+  const test = result.mappingTest!
+  const { sources, minimum, evaluation: e, metric } = test
+  const cohort = sources[4]
+  const [status, setStatus] = useState('')
+  async function verify(save: boolean) {
+    if (!e) return
+    setStatus('Checking…')
+    try {
+      const rebuilt = await evaluateMapping(test, e.lockId, readSources)
+      const hash = (s: Snapshot) => jsonFingerprint([s.mappingTest, s.chart, s.text])
+      if ((await hash(rebuilt.snapshot)) !== (await hash(result)))
+        throw Error('The rebuilt result differs from this test. No files exported.')
+      if (save) download('locked-test.zip', bundle(rebuilt.result, rebuilt.snapshot))
+      setStatus('The locked analysis and test result reproduced.')
+    } catch (err) {
+      setStatus((err as Error).message)
+    }
+  }
+  const lines = e ? testVerdict(test) : []
+  return (
+    <section
+      className="result-card dictionary-card"
+      aria-label={e ? 'Locked test result' : 'Locked test plan'}
+    >
+      <small>
+        {cohort.name} v{cohort.number} ·{' '}
+        {e ? e.complete + '/' + e.total + ' complete test rows' : 'Test plan saved · C reserved'}
+      </small>
+      <h3>{result.chart.title}</h3>
+      {e ? (
+        <>
+          <p>
+            <strong>{lines[0]}</strong> {lines[1]}
+          </p>
+          <figure className="mapping-score">
+            <figcaption>{metric} on C · Lower is better</figcaption>
+            {result.chart.rows.map((r) => (
+              <div key={r.label}>
+                <span>{r.label}</span>
+                <span>
+                  <i
+                    style={{
+                      width:
+                        (100 * r.value) / Math.max(e.baseline, e.before, e.after, Number.EPSILON) +
+                        '%',
+                    }}
+                  />
+                </span>
+                <strong>{fmt(r.value)}</strong>
+              </div>
+            ))}
+          </figure>
+          <p>
+            {lines[2]} {lines[3]}
+          </p>
+          <p>{result.text.split('\n').find((line) => line.startsWith('In B,'))}</p>
+        </>
+      ) : (
+        <>
+          <p>
+            Predict {test.outcome} from {test.factors.join(', ')}. Use B’s reviewed rules on C with
+            the model trained on A.
+          </p>
+          <p>
+            Minimum reduction in {metric} <strong>{minimum}</strong>. Both the estimate and the
+            lower 95% bound must reach this threshold.
+          </p>
+          <p>
+            Check that C is independent and uses B’s units, coding, timing and methods.{' '}
+            {replay && (
+              <>
+                Then ask <strong>“Run the locked test.”</strong>
+              </>
+            )}
+          </p>
+        </>
+      )}
+      <details>
+        <summary>Locked rules and file versions</summary>
+        <p>
+          Compare uncorrected minus harmonized {metric} on the same complete rows. The uncorrected
+          values deliberately ignore predictor mappings. The 95% interval uses 500 paired resamples
+          with predictions fixed. Beating the training mean requires lower error overall and in at
+          least 488 resamples. Neither check establishes clinical utility.
+        </p>
+        {sources.map((s) => (
+          <p key={s.id}>
+            {s.name} v{s.number} · <code>{s.sha256}</code>
+          </p>
+        ))}
+        <p>
+          Review SHA-256 · <code>{test.reviewHash}</code>
+        </p>
+      </details>
+      {replay && (
+        <div className="mapping-options">
+          {e && (
+            <>
+              <button
+                type="button"
+                className="subtle"
+                disabled={status === 'Checking…'}
+                onClick={() => verify(false)}
+              >
+                Reproduce test
+              </button>
+              <button
+                type="button"
+                className="subtle"
+                disabled={status === 'Checking…'}
+                onClick={() => verify(true)}
+              >
+                Download test datasets and R code
+              </button>
+            </>
+          )}
+          {ask && (
+            <button type="button" className="subtle" onClick={() => ask()}>
+              {e ? 'Ask about this test' : 'Use this lock in chat'}
+            </button>
+          )}
+        </div>
+      )}
+      {e && replay && <small>The download includes participant IDs and selected values.</small>}
       {status && <p role="status">{status}</p>}
       {children}
     </section>

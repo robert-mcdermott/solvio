@@ -4,6 +4,7 @@ import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
 import { loadDictionaries, readSources } from './DictionaryCard'
+import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from './mappingTest'
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { TableComposer, type TableDraft } from './TableComposer'
@@ -1855,7 +1856,39 @@ function App() {
 
   const mappingParent = resultId ? turns.find(t => t.id === resultId) : turns.at(-1)
   const applyReview = skipDataset !== text && mappingParent?.attachment?.dictionaryReview && applyIntent(text)
+  const locked = mappingParent?.attachment?.mappingTest
+  const runLocked = skipDataset !== text && testIntent(text, !!locked && !locked.evaluation)
+  const changingLock = locked && !runLocked && skipDataset !== text &&
+    /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if (!batch && changingLock)
+      return report('The test file, model, mappings and minimum are fixed. Ask “Run the locked test” to use them unchanged, or register a new plan on a different cohort.')
+    if (!batch && runLocked) {
+      const test = mappingParent?.attachment?.mappingTest
+      if (!test || test.evaluation || !mappingParent || mappingParent.status !== 'complete' ||
+          (mappingParent.project_origin ?? undefined) !== project?.id || blockTable)
+        return report('Select the saved lock in this chat first. For a completed test, use Reproduce test.')
+      if (turns.some(t => t.attachment?.mappingTest?.evaluation?.lockId === mappingParent.id))
+        return report('This test has already run. Use Reproduce test on its result.')
+      const serial = generation.current
+      setError('')
+      setCalculating(true)
+      try {
+        const { snapshot } = await evaluateMapping(test, mappingParent.id, async pins => {
+          if (generation.current !== serial) throw Error('The chat changed.')
+          return readSources(pins)
+        })
+        if (serial === generation.current) await persistResult(snapshot, text.trim(), '')
+      } catch(e) {
+        if (generation.current === serial) report(e)
+      } finally {
+        if (generation.current === serial) setCalculating(false)
+      }
+      return
+    }
+    if (!batch && lockIntent(text) && mappingParent?.attachment?.mappingRun)
+      return report('Include an untouched @file and a positive minimum '+mappingParent.attachment.mappingRun.metric+' improvement to lock the comparison.')
+
     if (!batch && applyReview && mappingParent?.attachment?.dictionaryReview) {
       const review = mappingParent.attachment.dictionaryReview
       if (mappingParent.status !== 'complete' || (mappingParent.project_origin ?? undefined) !== project?.id ||
@@ -2310,6 +2343,16 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
+    if (lockIntent(goal)) {
+      const run = mappingParent?.attachment?.mappingRun
+      if (!mappingParent || mappingParent.status !== 'complete' || !run ||
+          (mappingParent.project_origin ?? undefined) !== destination || destination !== project?.id)
+        throw Error('First apply the reviewed mappings in this chat, then lock the test from the harmonized validation result.')
+      const { id, number, sha256 } = entry.versions[0]
+      const result = lockMapping(mappingParent.id, run, {name:entry.name,id,number,sha256}, threshold(goal,run.metric))
+      await persistResult(result,question,'')
+      return
+    }
     if (reviewRequest(goal, inputs)) {
       const sources = inputs.map(({ name, versions: [{ id, number, sha256 }] }) => ({
         name, id, number, sha256,
@@ -2371,6 +2414,8 @@ function App() {
       // as a fresh test. Replaying the saved result is always available.
       const digest = inputs[inputs.length - 1].versions[0].sha256
       const reused = turns.some(turn => {
+        const test = turn.attachment?.mappingTest
+        if (test && (test.sources[4].sha256 === digest || test.evaluation?.copyHash === digest)) return true
         const mapped = turn.attachment?.mappingRun
         if (mapped && (mapped.copies.includes(digest) || mapped.sources.slice(2).some(s => s.sha256 === digest)))
           return true
@@ -2672,6 +2717,8 @@ function App() {
             : undefined
         }
         localAction={
+          (changingLock ? 'Check locked settings' : undefined) ??
+          (runLocked ? 'Run locked test' : undefined) ??
           (applyReview ? 'Validate harmonized copies' : undefined) ??
           storedEdit?.action.label ??
           (wantsReport

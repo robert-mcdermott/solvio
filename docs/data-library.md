@@ -70,6 +70,29 @@ Solvio reopens the four saved file versions, reproduces the review and rebuilds 
 
 **Reproduce validation** regenerates the copies and checks the saved result. Keep all four source versions available. **Download datasets and R code** creates a ZIP containing participant-level data, including IDs. Handle it with the same safeguards as the originals. It includes `training.csv`, `validation.csv`, the optional uncorrected `diagnostic.csv`, all proposals in `review.csv`, a manifest with source and analysis fingerprints, a report and a base R script. Run `Rscript --vanilla study.R training.csv validation.csv diagnostic.csv` in the extracted folder, omitting the last argument if absent. The chat saves the aggregate comparison and file references. The derived rows stay in the browser unless you download them.
 
+### Lock mappings for a third cohort
+
+Start from a completed harmonized comparison. Reserve an independent CSV or TSV in the same library workspace. Cohort C must follow B's dictionary, including measurement methods, timing, units, coding and missing markers. This test requires at least one converted or recoded predictor and a valid uncorrected comparison. An outcome that needs conversion or recoding cannot support this comparison. The same file size and complete-case requirements apply.
+
+Decide the smallest worthwhile absolute reduction in prediction error for your study. Record your justification in the study protocol. For a binary outcome, a chat request might read
+
+> Lock these mappings for @me/untouched.csv with a minimum Brier score improvement of 0.02.
+
+For a continuous outcome use “minimum RMSE improvement of 0.5” with a value in the outcome's units. These values illustrate syntax. Solvio has no universal cutoff. Percentages and a threshold for the wrong metric are rejected.
+
+The saved plan fixes the reviewed rules, training and validation copies, outcome, predictors, test version and minimum using file metadata. At registration Solvio does not download C. Check the plan and confirm independently that the participants are distinct and the dictionary applies. Then ask
+
+> Run the locked test.
+
+Solvio reproduces the earlier analysis, fits on A and applies the frozen rules to C without selecting replacements. The chart shows the training mean forecast, the uncorrected diagnostic and the harmonized score on identical complete test rows. Read two separate conclusions.
+
+1. **Did the mapping help enough?** The estimate and lower bound of the paired 95% interval must both reach your minimum. An upper bound below the minimum indicates a shortfall. An interval crossing the minimum leaves the answer uncertain. For RMSE, Solvio takes the difference of the two root mean squared errors in each resample. For Brier scores, it uses the difference in mean squared errors.
+2. **Did the aligned model beat the training mean?** The model must have lower error overall and in at least 488 of 500 paired resamples. Both checks hold predictions fixed. A low score from deliberately mismatched codes does not justify using those codes.
+
+The lock belongs to this conversation. Solvio checks saved file references, including earlier versions of the same library file, and rejects a changed threshold or a second recorded test under the same lock. It also checks participant IDs and repeated sets of complete analysis rows. It cannot rule out prior use elsewhere, partially overlapping cohorts with reassigned IDs or undocumented differences in measurement. The plan stays in the conversation. Solvio does not register it with a public registry.
+
+**Reproduce test** uses the pinned versions after reload. **Download test datasets and R code** includes participant-level A and C copies, the uncorrected C diagnostic, mapping details, a manifest, a report and a base R script. Run `Rscript --vanilla study.R training.csv validation.csv diagnostic.csv` with C as `validation.csv`. Keep the original five files available for browser replay.
+
 ### Compare predictors in chat
 
 > What predicts score in @me/study.csv? Compare competing explanations and tell me what holds up.

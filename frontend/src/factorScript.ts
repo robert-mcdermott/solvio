@@ -169,15 +169,22 @@ if(length(commandArgs(trailingOnly=TRUE))==3) {
       seed <- (seed*16807)%%2147483647
       idx[i] <- 1+seed%%N
     }
-    samples[b] <- mean(delta[idx])
+    samples[b] <- if(locked && !binary) sqrt(mean(priorLoss[idx]))-sqrt(mean(loss[idx])) else mean(delta[idx])
   }
   res$uncorrected <- if(binary) mean(priorLoss) else sqrt(mean(priorLoss))
-  res$change <- mean(delta)
+  res$change <- if(locked) res$uncorrected-res$external else mean(delta)
   res$low <- sort(samples)[13]
   res$high <- sort(samples)[488]
+  if(locked) {
+    res$minimum <- minimum
+    res$met <- res$low>=minimum & res$change>=minimum
+    res$beatsMean <- mean(loss)<mean(ref) && wins[1]>=488
+  }
 }
 `
-export function factorScript(plan: FactorPlan, mappedDiagnostic = false) {
+export function factorScript(plan: FactorPlan, mappedDiagnostic = false, minimum?: number) {
+  if (minimum !== undefined && (!mappedDiagnostic || !Number.isFinite(minimum) || minimum<=0))
+    throw Error('Invalid threshold')
   const ids = [...new Set([...plan.predictors, ...(plan.previous ?? [])])]
   const columns = [plan.outcome, ...ids]
   if (columns.some((i) => !Number.isInteger(i) || i < 0 || i >= 100))
@@ -284,6 +291,6 @@ if(length(previous)) {
   res$previous <- metric(prior)
   res$repeated <- tail(positive,1)
 }
-${plan.external ? validationScript + (plan.transport ? correctionScores : externalScores) : ''}${mappedDiagnostic ? pairedScript : ''}write.csv(res,stdout(),row.names=FALSE)
+${plan.external ? validationScript + (plan.transport ? correctionScores : externalScores) : ''}${mappedDiagnostic ? (minimum === undefined ? 'locked <- FALSE\n' : 'locked <- TRUE\nminimum <- '+minimum+'\nstopifnot(length(commandArgs(trailingOnly=TRUE))==3)\n') + pairedScript : ''}write.csv(res,stdout(),row.names=FALSE)
 `
 }

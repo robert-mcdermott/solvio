@@ -1,3 +1,4 @@
+import { lockIntent } from './mappingTest'
 import { reviewRequest } from './dictionaryReview'
 import { validationFollowup, correctionFollowup } from './factorValidation'
 import { factorRequest } from './factorStudy'
@@ -81,6 +82,11 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (lockIntent(goal)) {
+    if (inputs.length !== 1 || inputs[0].project !== (project ?? null) || !tableFile(inputs[0]) || hasMention(goal))
+      throw Error('Name one untouched CSV or TSV up to 1 MiB in the same workspace.')
+    return { goal, inputs }
+  }
   if (reviewRequest(goal, inputs)) {
     if (!fresh && inputs[0]?.project !== (project ?? null))
       throw Error('Compare dictionaries in the same workspace as the files.')

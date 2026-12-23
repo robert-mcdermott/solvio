@@ -499,6 +499,7 @@ export type PipelineReview =
     }
 export type RecoveredRef = { artifact: string; manifest: string; kind?: 'expression' }
 export type Attachment = {
+  mappingTest?: import('./mappingTest').MappingTest
   mappingRun?: import('./mappingRun').MappingRun
   dictionaryReview?: import('./dictionaryReview').DictionaryReview
   objectivePlanner?: boolean
