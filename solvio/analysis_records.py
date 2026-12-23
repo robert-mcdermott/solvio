@@ -360,6 +360,7 @@ class MixedPlan(Settings):
 
 
 class FactorPlan(Settings):
+    transport: Digest | None = None
     external: Digest | None = None
     outcome: Column
     predictors: list[Column] = Field(min_length=2, max_length=7)
@@ -368,6 +369,8 @@ class FactorPlan(Settings):
 
     @model_validator(mode="after")
     def compare(self):
+        if self.transport and (not self.external or self.transport == self.external):
+            raise ValueError("Choose separate calibration and test files.")
         for columns in (self.predictors, self.previous or []):
             if self.outcome in columns or len(set(columns)) != len(columns):
                 raise ValueError("Separate the outcome and predictors.")
@@ -433,7 +436,7 @@ class FilePin(Settings):
 
 
 class AnalysisRecord(Settings):
-    files: list[FilePin] | None = Field(default=None, min_length=1, max_length=2)
+    files: list[FilePin] | None = Field(default=None, min_length=1, max_length=3)
     version: Literal["solvio.chat-run.v1"]
     input: Digest
     output: Digest
@@ -454,6 +457,14 @@ class AnalysisRecord(Settings):
 
     @model_validator(mode="after")
     def distinct_inputs(self):
+        correction = isinstance(self.settings, Factors) and self.settings.plan.transport
+        if correction and self.input == correction:
+            raise ValueError("A test cohort must be independent.")
+        if self.files and (
+            (len(self.files) == 3) != bool(correction)
+            or len({p.id for p in self.files}) != len(self.files)
+        ):
+            raise ValueError("Verify the number and identity of the input versions.")
         if (
             isinstance(self.settings, (Mixed, SurvivalValidation, Factors))
             and self.input == self.settings.plan.external

@@ -1,4 +1,4 @@
-import { trainingQuestion } from './factorValidation.ts'
+import { trainingQuestion, correctionQuestion } from './factorValidation.ts'
 import { factorRequest, factorPlan } from './factorStudy.ts'
 import { survivalValidationGoal, validationPlan } from './survivalValidation.ts'
 import { fitsChat } from './chatFigures.ts'
@@ -27,11 +27,16 @@ import { externalTrajectory, trajectorySites } from './trajectoryIntent.ts'
 
 // Restrict automatic persistence to a complete local request. Explicit engines,
 // search, filters and local-only work retain the reviewed path.
+export function correctionFactors(q: string) {
+  const question = correctionQuestion(q)
+  return question ? factorRequest(question) : undefined
+}
 export function externalFactors(q: string) {
   const question = trainingQuestion(q)
   return question ? factorRequest(question) : undefined
 }
 export function chatCalculationGoal(q: string) {
+  if (correctionFactors(q)) q = correctionQuestion(q)!
   if (externalFactors(q)) q = q.replace(/\bthen (?=validate|test|check|evaluate)/gi, 'and ')
   if (survivalValidationGoal(q))
     q = q.replace(/\bthen (?=validate|test|compare|check|explain)/gi, 'and ')
@@ -74,6 +79,7 @@ export function chatCalculationGoal(q: string) {
 
 export function needsValidationFile(q: string) {
   return (
+    !!correctionFactors(q) ||
     !!externalFactors(q) ||
     survivalValidationGoal(q) ||
     (mixedGoal(q, true) && externalTrajectory(q))
@@ -95,7 +101,7 @@ function resolve(table: Dataset, q: string, validation?: Dataset): Settings | un
   if (!chatCalculationGoal(q) || !!validation !== needsValidationFile(q)) return
   if (survivalValidationGoal(q))
     return { kind: 'survivalValidation', plan: validationPlan(table, q, validation) }
-  const request = externalFactors(q)
+  const request = correctionFactors(q) ?? externalFactors(q)
   if (request && validation) {
     if (!validation.sha256 || validation.sha256 === table.sha256)
       throw Error('Use distinct training and validation cohorts.')
@@ -206,10 +212,20 @@ export async function calculateForChat(
   table: Dataset,
   q: string,
   validation?: Dataset,
+  test?: Dataset,
 ): Promise<Snapshot | undefined> {
+  if (!!test !== !!correctionFactors(q)) return
   const settings = resolve(table, q, validation)
+  if (test && settings?.kind === 'factors' && test.sha256) settings.plan.transport = test.sha256
   if (!settings) return
-  const { snapshot, figure, report } = recalculate(table, settings, true, undefined, validation)
+  const { snapshot, figure, report } = recalculate(
+    table,
+    settings,
+    true,
+    undefined,
+    validation,
+    test,
+  )
   if (figure && !fitsChat(figure))
     throw Error('This figure exceeds the chat size limit. Review settings to explore it locally.')
   if (

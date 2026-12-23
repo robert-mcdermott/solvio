@@ -138,6 +138,8 @@ def check_pins(request, lab, project, run):
         and run.settings.plan.external
     ):
         expected.append(run.settings.plan.external)
+    if run.settings.kind == "factors" and run.settings.plan.transport:
+        expected.append(run.settings.plan.transport)
     if len(run.files) != len(expected) or is_guest(request.user):
         return False
     allowed_files = accessible(request, lab).filter(Q(project=project) | Q(owner=request.user))

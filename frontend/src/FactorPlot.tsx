@@ -10,6 +10,10 @@ export function FactorPlot({
   select?: (index: number) => void
 }) {
   const { training } = chart
+  const correction = chart.title.startsWith('Correction test · ')
+  const unit = correction ? '' : '%'
+  const series = correction ? 'Calibration' : 'Training'
+  const external = correction ? 'Test' : 'External'
   const values = [...(training ?? []), ...chart.rows.map((r) => r.value)]
   const max = Math.max(0.001, ...values.map(Math.abs))
   const height = 78 + chart.rows.length * 42
@@ -28,7 +32,7 @@ export function FactorPlot({
     >
       <rect width="670" height={height} fill="#fff" rx={8} />
       <text x={16} y={25} fill="#173444" fontWeight="600">
-        Factor omitted
+        {correction ? 'Model' : 'Factor omitted'}
       </text>
       {signed && (
         <text x={zero - 14} y={25} textAnchor="end" fill="#8a4613">
@@ -36,15 +40,15 @@ export function FactorPlot({
         </text>
       )}
       <text x={zero + 14} y={25} fill="#006a6a">
-        Higher error
+        {correction ? 'Prediction error' : 'Higher error'}
       </text>
       {training && (
         <g textAnchor="end" fontSize={13} fontWeight={600}>
           <text x={562} y={25} fill="#364c99">
-            Training
+            {series}
           </text>
           <text x={652} y={25} fill="#173444">
-            External
+            {external}
           </text>
         </g>
       )}
@@ -56,10 +60,18 @@ export function FactorPlot({
             role={select ? 'button' : 'img'}
             aria-label={
               label +
-              (training ? ' training ' + training[i].toFixed(2) + '%, external' : '') +
+              (training
+                ? ' ' +
+                  series.toLowerCase() +
+                  ' ' +
+                  training[i].toFixed(3) +
+                  unit +
+                  ', ' +
+                  external.toLowerCase()
+                : '') +
               ' ' +
-              value.toFixed(2) +
-              '%'
+              value.toFixed(3) +
+              unit
             }
             tabIndex={select ? 0 : undefined}
             onClick={() => select?.(i)}
@@ -71,7 +83,7 @@ export function FactorPlot({
             }}
             style={{ cursor: select ? 'pointer' : 'default' }}
           >
-            <title>{label + ' · ' + value.toPrecision(4) + '%'}</title>
+            <title>{label + ' · ' + value.toPrecision(4) + unit}</title>
             <rect
               x={6}
               y={y - 19}
@@ -102,7 +114,8 @@ export function FactorPlot({
                   strokeWidth={1.5}
                 />
                 <text x={562} y={y + 5} textAnchor="end" fill="#364c99">
-                  {+training[i].toPrecision(3)}%
+                  {+training[i].toPrecision(correction ? 4 : 3)}
+                  {unit}
                 </text>
               </>
             )}
@@ -113,7 +126,8 @@ export function FactorPlot({
               fill="#173444"
               fontWeight={picked === i ? 700 : 500}
             >
-              {+value.toPrecision(3)}%
+              {+value.toPrecision(correction ? 4 : 3)}
+              {unit}
             </text>
           </g>
         )
@@ -121,7 +135,7 @@ export function FactorPlot({
       <path d={'M' + zero + ' 33V' + (height - 44)} stroke="#718699" pointerEvents="none" />
       {training && (
         <text x={649} y={height - 15} textAnchor="end" fill="#364c99">
-          ● Training folds
+          ● {series} folds
         </text>
       )}
       <text x={16} y={height - 15} fill="#3f566b">

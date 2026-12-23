@@ -36,7 +36,7 @@ const methods = {
 }
 function describe(s: Settings) {
   switch (s.kind) {
-    case 'factors': return s.plan.external ? ['Frozen predictors','Independent cohort','Paired validation checks'] : ['Competing predictors', 'Five-fold comparison', 'Complete rows', 'Influence check']
+    case 'factors': return s.plan.transport ? ['Training, calibration and independent test', 'Paired correction checks'] : s.plan.external ? ['Frozen predictors','Independent cohort','Paired validation checks'] : ['Competing predictors', 'Five-fold comparison', 'Complete rows', 'Influence check']
     case 'survivalValidation': return ['External Cox validation', s.plan.horizon+' '+s.plan.unit, 'Training and validation cohorts', 'Breslow ties']
     case 'mixed': return s.plan.compare ? ['Trajectory model comparison', 'Recorded visit times', 'Maximum likelihood and AIC', ...(s.plan.pool ? ['20 imputations for eligible gaps'] : []), ...(s.plan.external ? ['Separate validation cohort'] : [])] : ['Linear mixed model', 'Participant random intercept', 'Final outcome sensitivity']
     case 'exploratory':
@@ -117,11 +117,11 @@ export function SettingsPreview({
         <p>
           Input SHA-256 <code>{input}</code>
         </p>
-        {(settings.kind==='mixed'||settings.kind==='factors'||settings.kind==='survivalValidation')&&settings.plan.external&&<p>Validation SHA-256 <code>{settings.plan.external}</code></p>}
-        {settings.kind === 'regression' && settings.plan.external && (
+        {(settings.kind==='mixed'||settings.kind==='survivalValidation')&&settings.plan.external&&<p>Validation SHA-256 <code>{settings.plan.external}</code></p>}
+        {(settings.kind === 'regression'||settings.kind==='factors') && settings.plan.external && (
           <p>{settings.plan.transport?'Calibration':'Validation'} SHA-256 <code>{settings.plan.external}</code></p>
         )}
-        {settings.kind === 'regression' && settings.plan.transport && (
+        {(settings.kind === 'regression'||settings.kind==='factors') && settings.plan.transport && (
           <p>Test SHA-256 <code>{settings.plan.transport}</code></p>
         )}
         {output && (
@@ -213,13 +213,14 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
     return choose(skillExample(examples[kind]))
   }
 
-  async function fromLibrary(second?: (f: File) => Promise<void>) {
+  async function fromLibrary(second?: (f: File) => Promise<void>,third?:(f:File)=>Promise<void>) {
     if (!run?.files) return
     clear()
     wait(true)
     try {
-      const [source, validation] = await Promise.all(run.files.map(pin => libraryFile(pin)))
+      const [source, validation, test] = await Promise.all(run.files.map(pin => libraryFile(pin)))
       if (validation) await second?.(validation)
+      if(test) await third?.(test)
       await choose(source)
     } catch (e) {
       fail((e as Error).message)
@@ -277,7 +278,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
   const [verified, setVerified] = useState<ReopenedRun['calculation']>()
   const run = snapshot.run
   const external = (run?.settings.kind === 'regression'||run?.settings.kind==='mixed'||run?.settings.kind==='factors'||run?.settings.kind==='survivalValidation') && run.settings.plan.external
-  const transport = run?.settings.kind === 'regression' ? run.settings.plan.transport : undefined
+  const transport = run?.settings.kind === 'regression'||run?.settings.kind==='factors' ? run.settings.plan.transport : undefined
   const validation = useValidationTable(external || undefined,undefined,!!transport,transport)
   if (!run) return null
   async function verify() {
@@ -302,7 +303,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
           validation.clear()
           setVerified(undefined)
           show(true)
-          if (run.files) void fromLibrary('choose' in validation ? validation.choose : undefined)
+          if (run.files) void fromLibrary(validation.choose,'chooseTest' in validation ? validation.chooseTest : undefined)
         }}
       >
         <RotateCcw size={15} /> Reproduce analysis

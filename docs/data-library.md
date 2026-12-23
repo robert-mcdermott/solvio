@@ -57,6 +57,24 @@ Use two [eligible tables](#compare-predictors-in-chat) in the same workspace. Su
 
 **Investigate a failed finding.** Select a factor to see the change in contribution and the shift in its distribution. Expand the methods for prediction bias, coverage, missingness and error outside training ranges. If a training finding loses support, Solvio checks contributions and prediction bias on either side of a training-derived cutoff when both groups have at least ten observations. The check can suggest where to inspect measurement differences, sample selection or changes in population. It cannot identify a cause. Keep a third cohort untouched for assessing any proposed change.
 
+### Test a correction on a third cohort
+
+> What predicts disease in @me/training.csv? Calibrate on @me/calibration.csv and test on @me/test.csv.
+
+Or follow the [two-file predictor comparison](#test-predictors-in-an-independent-cohort) in the same chat.
+
+> Try corrective strategies and test the best one on @me/test.csv and revise the conclusion.
+
+Use three separate library tables in one workspace, in training, calibration and test order. The two-file limits and ID, header and coding checks apply to all three. The follow-up verifies the earlier result using its exact file versions. The second cohort now serves as calibration data and can no longer provide an independent test of the chosen correction.
+
+**Reserve the third cohort before you start.** The app checks participant IDs, fingerprints and repeated complete analysis tables. It also checks the loaded chat for earlier use of the test file in predictor or regression runs. Changed IDs, other chats and analyses outside Solvio can hide reuse. Confirm that participants are independent and the third cohort had no role in planning the changes.
+
+**Read the decision.** Solvio considers adjusting average predictions, adjusting both their level and spread, and omitting one factor at a time. It compares these options using five folds on cohort two. Only one proposal goes to the test cohort. If none improves overall error and at least four folds, the best alternative is marked exploratory. Solvio never promotes a different choice after seeing test scores.
+
+Dots show calibration scores and bars show test scores. Compare the proposed and original models within the same cohort. Lower is better. Select a row for details or expand **Strategy selection, uncertainty and test results**. The report includes paired intervals and mean prediction errors. For a binary outcome these errors compare mean predicted probability with the observed proportion. A test improvement can still be insufficient if the proposed model cannot clearly beat a constant forecast.
+
+Use **Reproduce analysis** to repeat the saved comparison. To run the R export separately, use `Rscript --vanilla study.R training.csv calibration.csv test.csv` with the original files in order. See [validation examples and limitations](investigation-evaluation.md#third-cohort-correction-checks).
+
 ### Validate a survival model in another cohort
 
 > Train a Cox model using nodes and age on @me/training.csv and validate on @me/validation.csv at 1095 days. Compare alternatives and explain what holds up.

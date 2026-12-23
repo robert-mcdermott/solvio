@@ -15,6 +15,7 @@ export type FactorPlan = {
   predictors: number[]
   automatic: boolean
   external?: string
+  transport?: string
   previous?: number[]
 }
 
@@ -208,8 +209,15 @@ function positiveResamples(reduced: number[], full: number[]) {
   return positive
 }
 
-export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset) {
+export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset, test?: Dataset) {
   if (
+    p.transport !== test?.sha256 ||
+    (test &&
+      (!validation ||
+        !p.transport ||
+        p.transport === p.external ||
+        p.transport === table.sha256 ||
+        isSample(test))) ||
     p.external !== validation?.sha256 ||
     (validation &&
       (!p.external || p.external === table.sha256 || isSample(table) || isSample(validation)))
@@ -328,6 +336,7 @@ export function factorStudy(table: Dataset, p: FactorPlan, validation?: Dataset)
       factors,
       joint.mse,
       positiveResamples,
+      test,
     )
     return { ...external, report: { ...external.report, factors, nTraining: n, cv: joint.mse } }
   }

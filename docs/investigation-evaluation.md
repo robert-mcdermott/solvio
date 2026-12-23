@@ -1661,3 +1661,23 @@ The first test asks a single question with two file references. The second start
 A term must pass the [internal checks](#outcome-first-predictor-comparisons) before it can be confirmed. In validation, the whole model must improve on the fixed training mean and including the term must improve on its frozen omission model. Both gains must be positive overall and in at least 488 of 500 paired resamples. The training mean, coefficients and cutoffs stay fixed. The diagnostic split uses the unconfirmed factor with the largest training gain, or the factor with the most negative external contribution if none lost support. It uses the lower training median or 0.5 for binary fields. This heuristic does not control the error rate across exploratory follow-ups.
 
 To reproduce, build the frontend and set `SOLVIO_TEST_HEART_ARCHIVE` to the absolute path of the UCI ZIP. With R survival and Chromium available, run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k factor_transfer`.
+
+## Third-cohort correction checks
+
+The [chat journeys](../benchmarks/chat_journey.py) extend the [cross-site checks](#cross-site-predictor-checks) with the third table from the [institution benchmark](../benchmarks/institution_reference.R). Solvio fits on training, selects on calibration and evaluates one frozen alternative on test. These datasets have been used in earlier development work. Within each run the test data stay out of strategy selection. This is a reproducibility exercise, not prospective validation.
+
+| Input and proposed change | Original → proposed on calibration | Original → proposed on test | Decision |
+| --- | --- | --- | --- |
+| Heart disease, adjust the intercept and slope of predicted log odds | Brier score 0.2225 → 0.1949 | 0.1571 → 0.2295 | Reject the change |
+| Lung study, omit age | RMSE 12.29 → 12.26 | 11.33 → 11.23 | Inconclusive |
+
+- **Heart disease.** Training used Cleveland, calibration used Hungary and testing pooled Switzerland and VA. The proposal improved four of five calibration folds. Mean predicted minus observed changed from +0.1562 in calibration to −0.09533 on test before adjustment. Adjustment widened the test gap to −0.2861. The reduction in mean squared error was −0.07244 with a paired bootstrap interval of −0.08906 to −0.05516. Site pooling describes this mix and can hide different site-level results.
+- **Lung study.** The test used sites 1 and 12, separate from the training and calibration sites within one study. Omitting age helped in three calibration folds and was exploratory. The estimated reduction in test mean squared error was 2.22 with an interval of −2.155 to 6.56. The test cannot establish benefit.
+
+The fixed candidates are an intercept correction, an intercept plus positive slope correction when estimable, and training models that omit each predictor in turn. Five deterministic calibration folds estimate scores for the corrections. Frozen omission models are evaluated on the same rows. A candidate must improve aggregate error and at least four folds to qualify. The lowest qualifying error wins. If none qualifies, only the leading exploratory candidate is tested. Recalibration coefficients are then estimated on the whole calibration table. No other candidate is ranked on test outcomes.
+
+Solvio resamples paired test errors 500 times with seed 871. The 13th and 488th sorted mean differences form a percentile interval. Positive values favor the change. Support requires qualification and positive lower limits against both the original model and the training-mean forecast. These intervals condition on fixed predictions and assume independent observations. They omit selection and model-fitting uncertainty.
+
+The test executes the downloaded R program, compares selection, scores, prediction bias and paired bounds, checks the chart and report, blocks reuse of a scored file and replays all three pinned versions after reload. The [synthetic tests](../frontend/tests/factorStudy.test.mjs) hold the first two inputs fixed while reversing a shift in the third. The selected proposal and fits must remain identical even as the verdict changes from benefit to harm.
+
+Use the same archive and dependencies as the cross-site checks and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k factor_correction`.

@@ -138,7 +138,7 @@ test('stop for excessive candidates, sparse events, duplicate roles and broken r
 
 const externalQuestion =
   'What predicts score in this table? Validate these predictors on this table and explain what holds up.'
-function cohorts() {
+function cohorts(seed = 923, marker = 'b') {
   const cohort = (seed, marker) => {
     const t = data(seed)
     t.sha256 = marker.repeat(64)
@@ -149,7 +149,7 @@ function cohorts() {
     })
     return t
   }
-  return [cohort(203, 'a'), cohort(923, 'b')]
+  return [cohort(203, 'a'), cohort(seed, marker)]
 }
 
 test('only training determines eligibility, models, coefficient estimates and held-out checks', async () => {
@@ -216,4 +216,58 @@ test('missing inputs, case mix and outcome coding trigger explicit checks', asyn
   await assert.rejects(calculateForChat(t, externalQuestion, v), /coding/)
   assert.equal(await calculateForChat(t, externalQuestion), undefined)
   assert.equal(await calculateForChat(t, externalQuestion + ' Do not save.', v), undefined)
+})
+
+const correction =
+  'What predicts score in this table? Calibrate on this table and test on this table.'
+function shifted(seed, marker, amount) {
+  const t = cohorts(seed, marker)[1]
+  t.rows.forEach((r) => {
+    r[1] = (+r[1] + amount).toFixed(6)
+  })
+  return t
+}
+
+test('third cohort can overturn a proposal but cannot change calibration or fitted parameters', async () => {
+  const t = cohorts()[0],
+    c = shifted(923, 'b', 20)
+  const check = async (test) => {
+    const snapshot = await calculateForChat(t, correction, c, test)
+    const result = factorStudy(t, snapshot.run.settings.plan, c, test)
+    assert.doesNotMatch(snapshot.text, /private note|subject-/)
+    return result.report
+  }
+  const success = await check(shifted(607, 'c', 20))
+  const failure = await check(shifted(607, 'd', -20))
+  assert.equal(success.verdict, 'improved')
+  assert.equal(failure.verdict, 'worse')
+  assert.ok(success.proposal.qualified)
+  assert.ok(success.proposal.selected.coefficients.intercept > 15)
+  assert.deepEqual(success.proposal, failure.proposal)
+  assert.deepEqual(success.factors, failure.factors)
+  assert.deepEqual(success.before, failure.before)
+  assert.ok(success.change.lower > 0 && failure.change.upper < 0)
+})
+
+test('three-file checks cover overlap with either earlier input and unchanged replay identities', async () => {
+  const [t, c] = cohorts()
+  const third = shifted(609, 'c', 10)
+  const result = await calculateForChat(t, correction, c, third)
+  const plan = result.run.settings.plan
+  assert.throws(() => factorStudy(t, plan, c), /distinct/)
+  assert.throws(() => factorStudy(t, plan, third, c), /distinct/)
+  for (const previous of [t, c]) {
+    await assert.rejects(calculateForChat(t, correction, c, previous), /distinct/)
+    const copy = structuredClone(previous)
+    copy.sha256 = 'd'.repeat(64)
+    copy.rows.reverse().forEach((r, i) => (r[0] = 'duplicate-' + i))
+    await assert.rejects(calculateForChat(t, correction, c, copy), /repeats/)
+    const partial = structuredClone(third)
+    partial.rows[0][0] = previous.rows[0][0]
+    partial.rows[0][1] = 'NA'
+    await assert.rejects(calculateForChat(t, correction, c, partial), /disjoint/)
+  }
+  assert.equal(await calculateForChat(t, correction, c), undefined)
+  assert.equal(await calculateForChat(t, correction + ' Do not save.', c, third), undefined)
+  assert.equal(await calculateForChat(t, externalQuestion, c, third), undefined)
 })

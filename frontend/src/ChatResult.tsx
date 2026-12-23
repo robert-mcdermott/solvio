@@ -348,7 +348,7 @@ export function ResultCard({
         <summary>
           {comparison
             ? 'Competing explanations, sensitivity and methods'
-            : factors ? 'Competing explanations, model checks and methods' : validationRun ? 'Calibration, case mix and model checks' : study ? 'Model results and methods' : 'Summary and values'}
+            : factors ? (result.run?.settings.kind==='factors' && result.run.settings.plan.transport ? 'Strategy selection, uncertainty and test results' : 'Competing explanations, model checks and methods') : validationRun ? 'Calibration, case mix and model checks' : study ? 'Model results and methods' : 'Summary and values'}
         </summary>
         {validationRun || factors ? text.split('\n').slice(factors ? 3 : 2, -chart.rows.length - 1).map((line,i) => <p key={i}>{line}</p>) : study ? <StudyText snapshot={result} /> : <p>{text}</p>}
       </details>

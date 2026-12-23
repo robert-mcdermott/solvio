@@ -98,3 +98,61 @@ def test_external_predictor_chart_requires_matching_series_and_independent_input
         changed["run"]["settings"]["plan"]["external"] = digest
         with pytest.raises(ValidationError):
             Attachment.model_validate(changed)
+
+
+def test_correction_requires_distinct_cohorts_and_three_valid_scores():
+    settings = {
+        "kind": "factors",
+        "plan": {
+            "automatic": True,
+            "outcome": 0,
+            "predictors": [1, 2],
+            "external": "c" * 64,
+            "transport": "d" * 64,
+        },
+    }
+    record = {
+        "name": "analysis.txt",
+        "text": "Correction test",
+        "run": {
+            "version": "solvio.chat-run.v1",
+            "input": "a" * 64,
+            "output": "b" * 64,
+            "settings": settings,
+            "files": [
+                {"number": 1, "format": "csv", "id": f"00000000-0000-0000-0000-00000000000{i}"}
+                for i in range(3)
+            ],
+        },
+        "chart": {
+            "title": "Correction test · response",
+            "axis": "Brier score · lower is better",
+            "training": [0.22, 0.19, 0.27],
+            "rows": [
+                {"label": name, "value": 0.17}
+                for name in ["Original model", "Proposed change", "Training mean"]
+            ],
+            "synthetic": False,
+        },
+    }
+    Attachment.model_validate(record)
+    for bad in [
+        {"transport": "a" * 64},
+        {"transport": "c" * 64},
+        {"external": None},
+        {"transport": None},
+    ]:
+        changed = deepcopy(record)
+        changed["run"]["settings"]["plan"].update(bad)
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(changed)
+    for bad in [[0.1, 0.2], [-0.1, 0.2, 0.3], [0.1, 1.3, 0.2]]:
+        changed = deepcopy(record)
+        changed["chart"]["training"] = bad
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(changed)
+    for pins in [record["run"]["files"][:2], record["run"]["files"][:1] * 3]:
+        changed = deepcopy(record)
+        changed["run"]["files"] = pins
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(changed)

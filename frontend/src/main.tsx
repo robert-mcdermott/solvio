@@ -4,7 +4,7 @@ import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { TableComposer, type TableDraft } from './TableComposer'
-import { calculateForChat, chatCalculationGoal, needsValidationFile } from './chatCalculation'
+import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
 import { FastaPreview } from './FastaPreview'
 import { fastaFile, fastaSummary, fastaTypes } from './fasta'
@@ -45,7 +45,7 @@ import {
   revisionSource,
   missingExpressionSettings,
 } from './chatRevisions'
-import { validationFollowup } from './factorValidation'
+import { validationFollowup,correctionFollowup } from './factorValidation'
 import { changes, matchInput, makeRecord, recalculate, reproduce, type ReopenedRun } from './chatReplay'
 import { modelSummary, type Focus } from './chatFigures'
 import { recoveredDraft } from './RecoveredResult'
@@ -2316,27 +2316,45 @@ function App() {
     const pins = inputs.map(({ name, versions: [v] }) => ({
       id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
     }))
-    if (inputs.length === 1 && validationFollowup(goal)) {
+    const correction = correctionFollowup(goal)
+    if (correction || correctionFactors(goal)) {
+      // Prevent a previous score in the loaded conversation from being presented
+      // as a fresh test. Replaying the saved result is always available.
+      const digest = inputs[inputs.length - 1].versions[0].sha256
+      const reused = turns.some(turn => {
+        const run = turn.attachment?.run
+        if (!run) return false
+        const settings = run.settings
+        if (settings.kind === 'factors' || settings.kind === 'regression') {
+          return [run.input, settings.plan.external, settings.plan.transport].includes(digest)
+        }
+        return false
+      })
+      if (reused) throw Error('That file already contributed to a predictor analysis in this chat. Choose a fresh test cohort or reproduce the saved result.')
+    }
+    if (inputs.length === 1 && (validationFollowup(goal)||correction)) {
       const parent = revisionSource(turns, project?.id)
       const saved = parent?.attachment
       const original = saved?.run
       const pin = original?.files?.[0]
       if (!parent || !saved?.chart || !pin || original?.settings.kind !== 'factors' ||
-          original.settings.plan.external || project?.id !== destination)
-        throw Error('Start with a predictor analysis in this workspace or name the outcome and both files, training first.')
-      if (pin.id === pins[0].id) throw Error('Use an independent cohort for validation.')
+          original.settings.plan.transport || !!original.settings.plan.external!==correction || project?.id !== destination)
+        throw Error(correction?'First validate predictors on a second library cohort in this workspace. Save an untouched third cohort for the test.':'Start with a predictor analysis in this workspace or name the outcome and both files, training first.')
+      const priorPins = original.files!
+      if (priorPins.some(p=>p.id===pins[0].id)) throw Error('Use an independent cohort for validation.')
       setCalculating(true)
       try {
         const table = await matchInput(await libraryFile(pin), original)
-        await reproduce(table, {...saved,chart:saved.chart})
+        const second = correction ? await readDataset(await libraryFile(priorPins[1])) : undefined
+        await reproduce(table, {...saved,chart:saved.chart},second)
         if (serial !== generation.current) return
         const test = await readDataset(await libraryFile(pins[0]))
         if (!test.sha256) throw Error('Use a secure browser to verify the validation file.')
-        const settings = {kind:'factors' as const,plan:{...original.settings.plan, external:test.sha256}}
-        const {snapshot,report} = recalculate(table,settings,true,undefined,test)
+        const settings = {kind:'factors' as const,plan:{...original.settings.plan, ...(correction?{transport:test.sha256}:{external:test.sha256})}}
+        const {snapshot,report} = recalculate(table,settings,true,undefined,second??test,correction?test:undefined)
         const run = await makeRecord({input:table.sha256,settings,report})
         if (serial !== generation.current) return
-        await persistResult({...snapshot,run:{...run,files:[pin,pins[0]]}},question,'',parent.id)
+        await persistResult({...snapshot,run:{...run,files:[...priorPins,pins[0]]}},question,'',parent.id)
       } finally {
         if (serial === generation.current) setCalculating(false)
       }
@@ -2344,11 +2362,11 @@ function App() {
     }
     const files = await Promise.all(inputs.map((entry, i) => libraryFile(pins[i], entry.name)))
     if (serial !== generation.current) return
-    await runTable(files[0], files[1], { goal, pins, project: destination })
+    await runTable(files[0], files[1], { goal, pins, project: destination, test:files[2] })
   }
 
   async function runTable(source: File, validation?: File,
-    library?: { goal: string; project?: string; pins: import('./chatReplay').FilePin[] }) {
+    library?: { goal: string; test?: File; project?: string; pins: import('./chatReplay').FilePin[] }) {
     if (busy || pending || !text.trim()) return
     const goal = library?.goal ?? text.trim()
     if (!chatCalculationGoal(goal) && !validation) return reviewTable(source)
@@ -2358,7 +2376,7 @@ function App() {
       const table = await readDataset(source)
       const second = validation ? await readDataset(validation) : undefined
       if (serial !== generation.current) return
-      const result = await calculateForChat(table, goal, second)
+      const result = await calculateForChat(table, goal, second, library?.test ? await readDataset(library.test) : undefined)
       if (serial !== generation.current) return
       if (!result) {
         const labels = table.columns.slice(0, 12).join(', ')

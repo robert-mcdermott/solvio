@@ -8175,15 +8175,8 @@ def test_library_factor_study(chat, tmp_path, dataset):
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
 
 
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.skipif(
-    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R survival"
-)
-@pytest.mark.parametrize("dataset", ["heart", "lung"])
-def test_factor_transfer(chat, tmp_path, dataset):
-    """Train by outcome alone and verify both the frozen score and failure diagnostics."""
+def predictor_cohorts(tmp_path, dataset):
     import hashlib
-    import io
     import subprocess
     from pathlib import Path
 
@@ -8202,7 +8195,7 @@ def test_factor_transfer(chat, tmp_path, dataset):
         ],
         check=True,
     )
-    for source, name in [("train", "training"), ("calibration", "validation")]:
+    for source, name in [("train", "training"), ("calibration", "validation"), ("test", "test")]:
         with (tmp_path / dataset / (source + ".csv")).open() as f:
             reader = csv.DictReader(f)
             rows = list(reader)
@@ -8214,6 +8207,19 @@ def test_factor_transfer(chat, tmp_path, dataset):
                 if dataset == "lung":
                     row["sex"] = int(row["sex"]) - 1
                 writer.writerow(dict(row, id=f"{name}-{i}"))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R survival"
+)
+@pytest.mark.parametrize("dataset", ["heart", "lung"])
+def test_factor_transfer(chat, tmp_path, dataset):
+    """Train by outcome alone and verify both the frozen score and failure diagnostics."""
+    import io
+    import subprocess
+
+    predictor_cohorts(tmp_path, dataset)
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
     replay = page.get_by_role("button", name="Reproduce analysis")
@@ -8294,4 +8300,110 @@ def test_factor_transfer(chat, tmp_path, dataset):
     page.get_by_role("button", name="Recalculate in browser").click(timeout=10000)
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for(
         timeout=12000
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R survival"
+)
+@pytest.mark.parametrize("dataset", ["heart", "lung"])
+def test_factor_correction(chat, tmp_path, dataset):
+    """Use one prompt or continue the last external validation and independently reproduce selection."""
+    import io
+    import subprocess
+
+    predictor_cohorts(tmp_path, dataset)
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    replay = page.get_by_role("button", name="Reproduce analysis")
+    follow = dataset == "heart"
+    for filename in ["training.csv", "validation.csv", "test.csv"]:
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(tmp_path / filename)
+        page.locator("article").filter(has_text=filename).get_by_role(
+            "button", name="Use in chat"
+        ).click(timeout=20000)
+        box.fill("")
+    if follow:
+        box.fill("What predicts disease in @me/training.csv? Validate it on @me/validation.csv.")
+        box.press("Enter")
+        replay.first.wait_for(timeout=12000)
+        box.fill(
+            "Try corrective strategies and test the best one on @me/test.csv and revise the conclusion."
+        )
+    else:
+        box.fill(
+            "What predicts rating in @me/training.csv? Calibrate on @me/validation.csv and test on @me/test.csv."
+        )
+    box.press("Enter")
+    try:
+        replay.nth(int(follow)).wait_for(timeout=12000)
+    except Exception:
+        print(page.locator("body").inner_text()[-1450:])
+        raise
+    assert len(posts) == 1 + follow
+    saved = posts[-1]["attachment"]
+    plan = saved["run"]["settings"]["plan"]
+    assert len(saved["run"]["files"]) == 3
+    box.fill(
+        "What predicts rating in @me/training.csv? Calibrate on @me/validation.csv and test on @me/test.csv."
+    )
+    box.press("Enter")
+    page.get_by_text("That file already contributed", exact=False).first.wait_for(timeout=5000)
+    assert len(posts) == 1 + follow
+    box.fill("")
+    if follow:
+        assert posts[0]["attachment"]["run"]["files"] == saved["run"]["files"][:2]
+        assert "Reject the change" in saved["text"]
+        assert "widened that test gap" in saved["text"]
+    else:
+        assert "did not establish" in saved["text"]
+    card = page.get_by_role("region", name="Analysis snapshot").last
+    card.screenshot(path=tmp_path / "correction.png")
+    card.get_by_role("button", name=re.compile("^Proposed change calibration")).click()
+    assert ("slope" if follow else "Omit age") in card.locator(".chart-choice").inner_text()
+    for action, suffix in [
+        ("Reproduce in R", "R"),
+        ("Predictor SVG", "svg"),
+        ("Study report HTML", "html"),
+    ]:
+        with page.expect_download() as export:
+            card.get_by_role("button", name=action).click(timeout=3000)
+        export.value.save_as(tmp_path / f"correction.{suffix}")
+    assert plan["transport"] in (tmp_path / "correction.html").read_text()
+    assert "Calibration folds" in (tmp_path / "correction.svg").read_text()
+    result = subprocess.check_output(
+        ["Rscript", "--vanilla", "correction.R", "training.csv", "validation.csv", "test.csv"],
+        cwd=tmp_path,
+        text=True,
+    )
+    for ref, row, value in zip(
+        csv.DictReader(io.StringIO(result)),
+        saved["chart"]["rows"],
+        saved["chart"]["training"],
+        strict=True,
+    ):
+        assert ref["strategy"] in saved["text"]
+        assert ref["model"] == row["label"]
+        assert ref["verdict"] == ("worse" if follow else "uncertain")
+        assert float(ref["calibration"]) == pytest.approx(value, abs=2e-6)
+        assert float(ref["test"]) == pytest.approx(row["value"], abs=2e-6)
+        for key in [
+            "gain",
+            "lower",
+            "upper",
+            "reference",
+            "refLower",
+            "refUpper",
+            "calibrationBias",
+            "originalBias",
+            "proposedBias",
+        ]:
+            assert f"{float(ref[key]):.4g}" in saved["text"]
+    page.reload()
+    replay.nth(int(follow)).click()
+    page.get_by_role("button", name="Recalculate in browser").click(timeout=10000)
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for(
+        timeout=10000
     )

@@ -3,14 +3,16 @@ import type { FactorPlan } from './factorStudy.ts'
 // Generate code from validated positions. No file names, headers or user prose
 // are interpolated into the program.
 const validationScript = `# Match by header, use training coding and never estimate on validation rows.
-v <- loadFile(commandArgs(trailingOnly=TRUE)[2])
+
 headers <- function(a) tolower(trimws(names(a)))
 ids <- function(a) {
   j <- grep("^((subject|participant|patient|person|study|record|case|sample)?id|pid)$",gsub("[ _-]","",headers(a)))
   stopifnot(length(j)==1)
   tolower(trimws(a[[j]]))
 }
-keys <- c(ids(raw),ids(v))
+cohort <- function(k,used){
+v <- loadFile(commandArgs(trailingOnly=TRUE)[k])
+keys <- c(used,ids(v))
 stopifnot(!anyDuplicated(keys),!any(keys %in% c("","na","n/a","null")))
 needed <- c(1,1+active)
 requested <- headers(raw)[columns[needed]]
@@ -34,7 +36,13 @@ for(i in seq_along(v)){
 v <- v[complete.cases(v),]
 N <- nrow(v)
 stopifnot(N>=30, length(unique(v$y))>1, !binary || min(table(v$y))>=10)
-pred <- function(m) if(binary) predict(m,v,type="response") else predict(m,v)
+v
+}
+v <- cohort(2,ids(raw))
+N <- nrow(v)
+`
+
+const externalScores = `pred <- function(m) if(binary) predict(m,v,type="response") else predict(m,v)
 p <- pred(full)
 loss <- (p-v$y)^2
 ref <- (mean(d$y)-v$y)^2
@@ -70,13 +78,88 @@ for(i in seq_along(active)){
   }
 }
 `
+const correctionScores = `secondIDs <- ids(loadFile(commandArgs(trailingOnly=TRUE)[2]))
+# Lock the proposed correction before opening the test file.
+score <- function(z) if(binary) mean(z) else sqrt(mean(z))
+predictOn <- function(m,data) if(binary) predict(m,data,type="response") else predict(m,data)
+link <- function(p) if(binary) qlogis(pmax(1e-12,pmin(p,1-1e-12))) else p
+adjust <- function(z,b) if(binary) plogis(b[1]+z*b[2]) else b[1]+z*b[2]
+estimate <- function(z,y,scale){
+  if(!scale) {
+    a <- if(binary) uniroot(function(a) sum(plogis(z+a)-y),c(-60,60),tol=1e-12)$root else mean(y-z)
+    return(c(a,1))
+  }
+  if(length(y)<30 || length(unique(z))<2 || (binary && min(table(factor(y,levels=0:1)))<10)) return(NULL)
+  m <- if(binary) glm(y~z,family=binomial()) else lm(y~z)
+  b <- unname(coef(m))
+  if(any(!is.finite(b)) || b[2]<=0 || (binary && (!m$converged || any(abs(z*b[2])>40) ||
+      abs(b[2])+1.95996398454*summary(m)$coefficients[2,2]>log(1e100)))) return(NULL)
+  b
+}
+fold <- splitFold(nrow(v))
+p <- predictOn(full,v)
+z <- link(p)
+loss <- (p-v$y)^2
+better <- function(a,b) a<b*(1-1e-10)
+candidate <- function(name,p,b=NULL,omit=NULL){
+  e <- (p-v$y)^2
+  wins <- sum(better(tapply(e,fold,sum),tapply(loss,fold,sum)))
+  list(name=name,mse=mean(e),wins=wins,b=b,omit=omit)
+}
+calibrate <- function(scale){
+  b <- estimate(z,v$y,scale)
+  if(is.null(b)) return(NULL)
+  held <- numeric(nrow(v))
+  for(k in 0:4){
+    i <- fold!=k
+    part <- estimate(z[i],v$y[i],scale)
+    if(is.null(part)) return(NULL)
+    held[!i] <- adjust(z[!i],part)
+  }
+  candidate(if(scale) "Intercept and slope adjustment" else "Intercept adjustment",held,b)
+}
+omissions <- lapply(active,function(j) fit(setdiff(active,j)))
+choices <- Filter(Negate(is.null),list(calibrate(FALSE),calibrate(TRUE)))
+for(i in seq_along(active)) choices[[length(choices)+1]] <- candidate(
+  paste("Omit",labels[active[i]]),predictOn(omissions[[i]],v),omit=i)
+stable <- Filter(function(a) a$wins>=4 && better(a$mse,mean(loss)),choices)
+winner <- Reduce(function(a,b) if(better(b$mse,a$mse)) b else a,
+                 if(length(stable)) stable else choices)
+test <- cohort(3,c(ids(raw),secondIDs))
+original <- predictOn(full,test)
+proposed <- if(is.null(winner$b)) predictOn(omissions[[winner$omit]],test) else adjust(link(original),winner$b)
+originalLoss <- (test$y-original)^2
+newLoss <- (test$y-proposed)^2
+baseLoss <- (test$y-mean(d$y))^2
+delta <- cbind(originalLoss-newLoss,baseLoss-newLoss)
+seed <- 871
+N <- nrow(test)
+draws <- matrix(0,500,2)
+for(b in 1:500){
+  idx <- numeric(N)
+  for(i in seq_len(N)){
+    seed <- (seed*16807)%%2147483647
+    idx[i] <- 1+seed%%N
+  }
+  draws[b,] <- colMeans(delta[idx,,drop=FALSE])
+}
+bounds <- apply(draws,2,function(x) sort(x)[c(13,488)])
+verdict <- if(bounds[2,1]<0) "worse" else if(bounds[1,1]<=0) "uncertain" else if(!length(stable)) "exploratory" else if(bounds[1,2]<=0) "baseline" else "improved"
+res <- data.frame(strategy=winner$name,qualified=length(stable)>0,verdict=verdict,
+  calibrationBias=mean(p-v$y),originalBias=mean(original-test$y),proposedBias=mean(proposed-test$y),
+  model=c("Original model","Proposed change","Training mean"),
+  calibration=c(score(loss),score(winner$mse),score((v$y-mean(d$y))^2)),
+  test=c(score(originalLoss),score(newLoss),score(baseLoss)),
+  gain=mean(delta[,1]),lower=bounds[1,1],upper=bounds[2,1],
+  reference=mean(delta[,2]),refLower=bounds[1,2],refUpper=bounds[2,2])
+`
 export function factorScript(plan: FactorPlan) {
   const ids = [...new Set([...plan.predictors, ...(plan.previous ?? [])])]
   const columns = [plan.outcome, ...ids]
   if (columns.some((i) => !Number.isInteger(i) || i < 0 || i >= 100))
     throw Error('Invalid column position')
   const positions = (a: number[]) => a.map((i) => ids.indexOf(i) + 1).join(',')
-  return `# Rscript --vanilla study.R original.csv${plan.external ? ' validation.csv' : ''} (or .tsv)
+  return `# Rscript --vanilla study.R original.csv${plan.external ? ' validation.csv' : ''}${plan.transport ? ' test.csv' : ''} (or .tsv)
 path <- commandArgs(trailingOnly=TRUE)[1]
 loadFile <- function(path) read.table(path,header=TRUE,sep=if(grepl("\\\\.tsv$",path,ignore.case=TRUE)) "\\t" else ",",
   colClasses="character",na.strings=NULL,check.names=FALSE,comment.char="",quote='"',fileEncoding="UTF-8-BOM")
@@ -111,6 +194,7 @@ deletedSE <- summary(deletedFit)$coefficients[-1,2]
 deletedCritical <- if(binary) qnorm(.975) else qt(.975,df.residual(deletedFit))
 stable <- sign(coef(deletedFit)[-1])==sign(co[,1]) & abs(coef(deletedFit)[-1])>deletedCritical*deletedSE
 # Reproduce the deterministic five folds using double arithmetic.
+splitFold <- function(n){
 order <- seq_len(n)
 seed <- 1701
 for(i in n:2) {
@@ -120,6 +204,9 @@ for(i in n:2) {
 }
 fold <- integer(n)
 fold[order] <- (seq_len(n)-1) %% 5
+fold
+}
+fold <- splitFold(n)
 loss <- function(keys) {
   lapply(0:4,function(k) {
     m <- fit(keys,d[fold!=k,])
@@ -173,6 +260,6 @@ if(length(previous)) {
   res$previous <- metric(prior)
   res$repeated <- tail(positive,1)
 }
-${plan.external ? validationScript : ''}write.csv(res,stdout(),row.names=FALSE)
+${plan.external ? validationScript + (plan.transport ? correctionScores : externalScores) : ''}write.csv(res,stdout(),row.names=FALSE)
 `
 }

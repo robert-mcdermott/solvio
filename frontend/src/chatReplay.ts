@@ -102,7 +102,7 @@ export function recalculate(
   const kind = settings.kind
   switch (kind) {
     case 'factors':
-      return { kind, plan:settings.plan, ...factorStudy(table, settings.plan, validation) }
+      return { kind, plan:settings.plan, ...factorStudy(table, settings.plan, validation, test) }
     case 'survivalValidation':
       return { kind, plan: settings.plan, ...validateSurvival(table, settings.plan, validation) }
     case 'mixed':

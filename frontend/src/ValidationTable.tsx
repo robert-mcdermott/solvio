@@ -198,16 +198,18 @@ export function useValidationTable(
   return {
     fields: (
       <>
-        <p>
+        {!expected && <p>
           Train on the original file. Choose an alternative model, ridge penalty and correction on
           the second. Test on the third file and check multiple imputation for missing predictors.
           All three tables stay in your browser. Match headers, units and category labels.
-        </p>
+        </p>}
         {second.fields}
         {second.ready && third.fields}
       </>
     ),
     site: undefined,
+    choose: second.choose,
+    chooseTest: third.choose,
     ready: second.ready && third.ready,
     table: second.table,
     test: third.table,

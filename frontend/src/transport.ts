@@ -16,12 +16,12 @@ type Scored = ReturnType<typeof scoreCohort>
 const mean = (x: number[]) => sum(x) / x.length
 const fmt = (x: number) => String(+x.toPrecision(4))
 const inverseLogit = (x: number) => 1 / (1 + Math.exp(-x))
-function predictor(p: number, binary: boolean) {
+export function predictor(p: number, binary: boolean) {
   if (!binary) return p
   const bounded = Math.min(1 - 1e-12, Math.max(1e-12, p))
   return Math.log(bounded / (1 - bounded))
 }
-function apply(c: Correction, x: number[], binary: boolean) {
+export function apply(c: Correction, x: number[], binary: boolean) {
   return x.map((v) => {
     const estimate = c.intercept + c.slope * v
     if (!Number.isFinite(estimate)) throw Error('Unstable recalibration. Check measurement scales.')
@@ -29,7 +29,7 @@ function apply(c: Correction, x: number[], binary: boolean) {
   })
 }
 
-function shift(x: number[], y: number[], binary: boolean): Correction {
+export function shift(x: number[], y: number[], binary: boolean): Correction {
   if (!binary) return { slope: 1, intercept: mean(y.map((v, i) => v - x[i])) }
   // The logistic intercept score is monotone. With clipped logits and both
   // outcomes present, these brackets cover all allowed cohort sizes.
@@ -44,7 +44,7 @@ function shift(x: number[], y: number[], binary: boolean): Correction {
   return { slope: 1, intercept: (lo + hi) / 2 }
 }
 
-function rescale(x: number[], y: number[], binary: boolean): Correction | undefined {
+export function rescale(x: number[], y: number[], binary: boolean): Correction | undefined {
   if (x.length < 30 || (binary && Math.min(sum(y), y.length - sum(y)) < 10)) return
   const center = mean(x)
   const variation = sum(x.map((v) => (v - center) ** 2))

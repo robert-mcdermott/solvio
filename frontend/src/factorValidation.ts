@@ -1,8 +1,31 @@
+import { correctFactors } from './factorCorrection.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, measurement, profile, sum } from './descriptive.ts'
 import { independentRisk } from './studyAnalysis.ts'
 import { fitPrediction } from './modelRefinement.ts'
 import { snapshot } from './resultSummary.ts'
+
+// File references are replaced with "this table" in mention order.
+// Match explicit roles before the general two-file routing.
+export function correctionFollowup(q: string) {
+  return (
+    /^(?:(?:please|can you|could you|now) )?(?:(?:propose|try|compare|evaluate|investigate) (?:a |the |possible )?(?:corrective strategies|corrections?|improvements?|fixes)|(?:improve|correct|recalibrate|fix) (?:it|this|the|this model|the model))[, ]+(?:and |then )?(?:test|check|evaluate|validate)(?: (?:it|them|the change|the correction|the best one|the result|the best strategy))? (?:on|in|against|using) this table(?: and (?:update|revise) (?:the )?(?:conclusion|conclusions|report))?[.?!]*$/i.test(
+      q.trim(),
+    ) ||
+    /^(?:test|evaluate|try|validate) (?:a |the |possible )?(?:corrections?|corrective strategies|improvements?|best correction) (?:on|in|against|using) this table[.?!]*$/i.test(
+      q.trim(),
+    )
+  )
+}
+export function correctionQuestion(q: string) {
+  if (q.length > 2000) return
+  const m = q
+    .trim()
+    .match(
+      /^(.+? this table)[,;?. ]+(?:and |then )?(?:calibrate|recalibrate|validate|choose corrections|compare (?:corrections|corrective strategies))(?: it| the model)? (?:on|using|in) this table[,;?. ]+(?:and |then )?(?:test|evaluate|check|validate)(?: it| the correction| the best correction| the best strategy| improvements| corrections| the result)? (?:on|using|in|against) this table(?: and (?:update|revise) (?:the )?(?:report|conclusions?))?[.?!]*$/i,
+    )
+  if (m && m[1].split('this table').length === 2) return m[1]
+}
 
 // Keep automatic execution limited to a whole, unambiguous two-cohort request.
 const validation =
@@ -48,12 +71,13 @@ function identities(t: Dataset, seen: Set<string>) {
   }
 }
 
-function independentTable(training: Dataset, test: Dataset, columns: number[]) {
+function independentTable(training: Dataset, test: Dataset, columns: number[], second?: Dataset) {
   if (test.rows.length > 5000) throw Error('Use at most 5,000 validation rows.')
   const risk = independentRisk(test, profile(test, 'common'))
   if (risk) throw Error(risk)
   const seen = new Set<string>()
   identities(training, seen)
+  if (second) identities(second, seen)
   identities(test, seen)
   const fields = columns.map((j) => {
     const name = normalized(training.columns[j])
@@ -105,6 +129,7 @@ export function validateFactors(
   factors: Evidence[],
   cv: number,
   positive: (a: number[], b: number[]) => number,
+  third?: Dataset,
 ) {
   // Freeze the full and every reduced model before reading validation values.
   const [y, ...x] = values
@@ -126,6 +151,27 @@ export function validateFactors(
     if (!errors.every((v) => Number.isFinite(v) && v <= 1e100))
       throw Error('Validation predictions are unstable. Check units and scales.')
     return errors
+  }
+  if (third) {
+    return correctFactors(
+      training.columns[columns[0]],
+      factors.map((r) => r.name),
+      binary,
+      values,
+      [actual, ...fields],
+      full,
+      reduced,
+      () => {
+        const next = independentTable(training, third, columns, test)
+        const key = signatures(next).join(';')
+        if ([values, [actual, ...fields]].some((v) => signatures(v).join(';') === key))
+          throw Error(
+            'The test cohort repeats earlier analysis rows. Choose an untouched third cohort.',
+          )
+        return next
+      },
+      [training.rows.length, test.rows.length, third.rows.length],
+    )
   }
   const predictions = full.predictions(fields)
   const baseline = mean(y)

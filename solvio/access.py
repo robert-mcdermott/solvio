@@ -315,6 +315,24 @@ class Attachment(BaseModel):
                 if external
                 else "Extra prediction error when omitted · % of baseline error"
             )
+            correction = self.run.settings.plan.transport
+            if correction:
+                prefix = "Correction test · "
+                if (
+                    not self.chart
+                    or self.chart.axis
+                    not in ("RMSE · lower is better", "Brier score · lower is better")
+                    or [r.label for r in self.chart.rows]
+                    != ["Original model", "Proposed change", "Training mean"]
+                ):
+                    raise ValueError("Expected an original, challenger and baseline.")
+                axis = self.chart.axis
+                limit = 1 if axis.startswith("Brier") else 1e100
+                if any(
+                    not 0 <= x <= limit
+                    for x in [*(self.chart.training or []), *(r.value for r in self.chart.rows)]
+                ):
+                    raise ValueError("Invalid test scores.")
             if (
                 f
                 or not self.chart
@@ -327,9 +345,15 @@ class Attachment(BaseModel):
                         or len(self.chart.training or []) != len(self.chart.rows)
                     )
                 )
-                or len(self.chart.rows) != len(self.run.settings.plan.predictors)
+                or (
+                    not correction
+                    and len(self.chart.rows) != len(self.run.settings.plan.predictors)
+                )
                 or len({r.label for r in self.chart.rows}) != len(self.chart.rows)
-                or (self.run.files and len(self.run.files) != (2 if external else 1))
+                or (
+                    self.run.files
+                    and len(self.run.files) != (3 if correction else 2 if external else 1)
+                )
             ):
                 raise ValueError("Expected a held-out comparison for each predictor.")
         if self.run and self.run.settings.kind == "survivalValidation":
