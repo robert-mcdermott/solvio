@@ -1,3 +1,5 @@
+import { ValidationScores } from './ValidationScores'
+import { survivalValidationScript } from './survivalValidationScript'
 import { mixedScript } from './mixedScript'
 import { PatternPlot } from './PatternResults'
 import type { ExploreOutput } from './exploration'
@@ -80,7 +82,7 @@ export function StudyDownloads({
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
-  const script = settings?.kind === 'mixed' ? mixedScript(settings.plan) :
+  const script = settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
     settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
       ? inquiryScript(settings.plan, figure)
       : settings?.kind === 'regression'
@@ -152,6 +154,8 @@ export function StudyDownloads({
   async function save(svg = false, patterns = false, validation = false, dropout = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
+      if (svg && settings?.kind==='survivalValidation')
+        return download('concordance.svg',renderToStaticMarkup(<ValidationScores chart={chart}/>),'image/svg+xml')
       if (svg && figure) {
         const markup = renderToStaticMarkup(
           patterns && figure.kind === 'regression' ? (
@@ -193,6 +197,7 @@ export function StudyDownloads({
                   : 'REGRESSION REPORT'}
             </small>
             <h1>{chart.title}</h1>
+            {settings?.kind==='survivalValidation' && <ValidationScores chart={chart}/>}
             <StudyText snapshot={snapshot} article />
             {figure &&
               !(figure.kind === 'regression' && (figure.comparison || figure.external)) && (
@@ -204,7 +209,7 @@ export function StudyDownloads({
                 <p>
                   Keep all original files unchanged. Use Reproduce analysis in the saved chat to
                   verify fingerprints, or run the independent R calculation below. Column positions
-                  start at {settings?.kind==='mixed'?'zero':'one'}.
+                  start at {(settings?.kind==='mixed'||settings?.kind==='survivalValidation')?'zero':'one'}.
                 </p>
                 <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
                 <pre>{script}</pre>
@@ -256,6 +261,7 @@ export function StudyDownloads({
           Conditional effects SVG
         </button>
       )}
+      {settings?.kind==='survivalValidation' && <button type="button" className="subtle" onClick={()=>save(true)}>Concordance SVG</button>}
       {script && (
         <button type="button" className="subtle" onClick={() => download('study.R', script)}>
           Reproduce in R

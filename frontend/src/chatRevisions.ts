@@ -67,6 +67,7 @@ export function missingExpressionSettings(text: string) {
 
 export function exampleRevision(s: Settings) {
   switch (s.kind) {
+    case 'survivalValidation': return 'Which findings held up in validation?'
     case 'mixed': return s.plan.compare ? 'Which model fit best?' : 'Set the dropout shift to 2'
     case 'exploratory':
       return 'Change the predictor to [column name]'

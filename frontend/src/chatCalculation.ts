@@ -1,3 +1,4 @@
+import { survivalValidationGoal, validationPlan } from './survivalValidation.ts'
 import { fitsChat } from './chatFigures.ts'
 import { makeRecord, recalculate, type Settings } from './chatReplay.ts'
 import { directPlot, fieldsFromProfile, index, localPlan } from './dataPlans.ts'
@@ -25,11 +26,13 @@ import { externalTrajectory, trajectorySites } from './trajectoryIntent.ts'
 // Restrict automatic persistence to a complete local request. Explicit engines,
 // search, filters and local-only work retain the reviewed path.
 export function chatCalculationGoal(q: string) {
+  if (survivalValidationGoal(q))
+    q = q.replace(/\bthen (?=validate|test|compare|check|explain)/gi, 'and ')
   if (
     !q.trim() ||
     q.length > 2000 ||
     q.trim().startsWith('/') ||
-    /[<>=]|\b(?:private|sensitive|confidential|local(?:ly)? only|offline|don['’]t|do not|no saving|without|never|only|avoid|filter\w*|subset\w*|exclud\w*|among|where|above|below|older|younger|restrict\w*|instead|then|literature|published|papers?|search|evidence|pubmed|nextflow|slurm|docker|podman|python|container|bootstrap|paired|matched|stratif\w*|weighted|spearman|anova|survival|cox|hazards?|genomics|expression|proteomics|gwas|pipeline)\b/i.test(
+    /[<>=]|\b(?:private|sensitive|confidential|local(?:ly)? only|offline|don['’]t|do not|no saving|without|never|only|avoid|filter\w*|subset\w*|exclud\w*|among|where|above|below|older|younger|restrict\w*|instead|then|literature|published|papers?|search|evidence|pubmed|nextflow|slurm|docker|podman|python|container|bootstrap|paired|matched|stratif\w*|weighted|spearman|anova|genomics|expression|proteomics|gwas|pipeline)\b/i.test(
       q,
     )
   )
@@ -40,6 +43,8 @@ export function chatCalculationGoal(q: string) {
     )
   )
     return false
+  if (survivalValidationGoal(q)) return true
+  if (/\b(?:survival|cox|hazards?)\b/i.test(q)) return false
   if (mixedGoal(q, true))
     return !/\b(?:adjust\w*|logistic|binary|covariates?|interactions?|confound\w*)\b/i.test(q)
   if (generatedGoal(q, true) && !exploratoryGoal(q, true)) return false
@@ -60,7 +65,7 @@ export function chatCalculationGoal(q: string) {
 }
 
 export function needsValidationFile(q: string) {
-  return mixedGoal(q, true) && externalTrajectory(q)
+  return survivalValidationGoal(q) || (mixedGoal(q, true) && externalTrajectory(q))
 }
 
 function named(q: string, label: string) {
@@ -76,6 +81,8 @@ function named(q: string, label: string) {
 
 function resolve(table: Dataset, q: string, validation?: Dataset): Settings | undefined {
   if (!chatCalculationGoal(q) || !!validation !== needsValidationFile(q)) return
+  if (survivalValidationGoal(q))
+    return { kind: 'survivalValidation', plan: validationPlan(table, q, validation) }
   const columns = profile(table, 'common')
   const fields = fieldsFromProfile(columns)
   const route = tableExecution(q, fields)
@@ -185,7 +192,12 @@ export async function calculateForChat(
   const { snapshot, figure, report } = recalculate(table, settings, true, undefined, validation)
   if (figure && !fitsChat(figure))
     throw Error('This figure exceeds the chat size limit. Review settings to explore it locally.')
-  if (!figure && /\b(?:plot|graph|figure|chart)\b/i.test(q)) return
+  if (
+    !figure &&
+    settings.kind !== 'survivalValidation' &&
+    /\b(?:plot|graph|figure|chart)\b/i.test(q)
+  )
+    return
   const run = await makeRecord({ input: table.sha256, settings, report })
   return { ...snapshot, figure, run }
 }

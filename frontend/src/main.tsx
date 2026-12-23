@@ -1468,6 +1468,7 @@ function App() {
       forest: 'forest_plot',
       survival: 'kaplan_meier',
       mixed: undefined,
+      survivalValidation: undefined,
       exploratory: undefined,
       regression: undefined,
       table: undefined,

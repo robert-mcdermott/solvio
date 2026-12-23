@@ -1,3 +1,4 @@
+import { ValidationScores } from './ValidationScores'
 import { StoredEstimates } from './StoredEstimates'
 import { LibraryHistogram } from './LibraryHistogram'
 import { StudyDownloads, StudyText } from './StudyDownloads'
@@ -145,6 +146,7 @@ export function ResultCard({
   const kind = plotKind(result)
   const comparison = figure?.kind === 'regression' && (figure.comparison || figure.external)
   const study = figure?.kind === 'trajectory' || figure?.kind === 'mixed' || figure?.kind === 'regression' || figure?.kind === 'exploration'
+  const validationRun = result.run?.settings.kind === 'survivalValidation'
   const expanded = !comparison && (
     preview || study ||
     (result.run?.settings.kind === 'survival' && !!result.run.settings.plan.comparison?.kmCheck) ||
@@ -219,6 +221,7 @@ export function ResultCard({
         </small>
         <h3>{chart.title}</h3>
         {result.librarySource && <details><summary>Library input · {result.librarySource.name} v{result.librarySource.number}</summary>SHA-256 <code>{result.librarySource.sha256}</code></details>}
+        {validationRun && <p>{text.split('\n')[1]}</p>}
         {comparison && <StudyText snapshot={result} lead />}
         {result.pipelineResult && figure?.kind === 'volcano' && (
           <PipelineRecord
@@ -228,7 +231,7 @@ export function ResultCard({
             authorize={authorize}
           />
         )}
-        {figure ? (
+        {validationRun ? <ValidationScores chart={chart} select={preview ? undefined : select} picked={picked} /> : figure ? (
           <div className="chat-figure">
             <ChatFigureView
               figure={figure}
@@ -340,9 +343,9 @@ export function ResultCard({
         <summary>
           {comparison
             ? 'Competing explanations, sensitivity and methods'
-            : study ? 'Model results and methods' : 'Summary and values'}
+            : validationRun ? 'Calibration, case mix and model checks' : study ? 'Model results and methods' : 'Summary and values'}
         </summary>
-        {study ? <StudyText snapshot={result} /> : <p>{text}</p>}
+        {validationRun ? text.split('\n').slice(2, -chart.rows.length - 1).map((line,i) => <p key={i}>{line}</p>) : study ? <StudyText snapshot={result} /> : <p>{text}</p>}
       </details>
       {ask && (
         <button type="button" className="subtle" onClick={() => ask()}>

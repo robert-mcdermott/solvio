@@ -296,6 +296,26 @@ class Attachment(BaseModel):
         if self.inspection and (not self.chart or self.figure or self.run):
             raise ValueError("An inspection requires a separate file summary.")
         f = self.figure
+        if self.run and self.run.settings.kind == "survivalValidation":
+            if (
+                f
+                or not self.chart
+                or self.chart.synthetic
+                or self.chart.title != "External survival validation"
+                or self.chart.axis != "Harrell C · 0.5 is chance · higher is better"
+                or len(self.chart.rows) not in (2, 4, 6)
+                or any(
+                    left.label.removesuffix(" · training")
+                    != right.label.removesuffix(" · validation")
+                    for left, right in zip(self.chart.rows[::2], self.chart.rows[1::2], strict=True)
+                )
+                or any(
+                    not 0 <= r.value <= 1
+                    or not r.label.endswith(" · validation" if i % 2 else " · training")
+                    for i, r in enumerate(self.chart.rows)
+                )
+            ):
+                raise ValueError("Expected paired training and validation concordance scores.")
         mixed_plan = (
             self.run.settings.plan if self.run and self.run.settings.kind == "mixed" else None
         )

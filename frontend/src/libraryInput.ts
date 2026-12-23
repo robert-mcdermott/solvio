@@ -1,3 +1,4 @@
+import { checkCohortOrder, survivalValidationGoal } from './survivalValidation'
 import { linkedObjective, objectiveRequest } from './researchObjective'
 import { siteRequest, wantsInvestigation } from './investigationQuestion'
 import { formatOf, modelPlan } from './storedQuestions'
@@ -72,6 +73,27 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (survivalValidationGoal(goal)) {
+    if (
+      inputs.length !== 2 ||
+      inputs[0].id === inputs[1].id ||
+      inputs[0].project !== inputs[1].project ||
+      hasMention(goal)
+    )
+      throw Error(
+        'Use two different tables in the same workspace. Mention training first, validation second.',
+      )
+    if (
+      !inputs.every(tableFile) ||
+      !chatCalculationGoal(goal) ||
+      /\b(?:from storage|on the server|no download)\b/i.test(goal)
+    )
+      throw Error(
+        'Browser survival validation supports two CSV or TSV files up to 1 MiB each. Check the requested method and filters.',
+      )
+    checkCohortOrder(goal)
+    return { goal, inputs }
+  }
   if (
     storageRunner &&
     inputs.length === 1 &&

@@ -36,6 +36,7 @@ const methods = {
 }
 function describe(s: Settings) {
   switch (s.kind) {
+    case 'survivalValidation': return ['External Cox validation', s.plan.horizon+' '+s.plan.unit, 'Training and validation cohorts', 'Breslow ties']
     case 'mixed': return s.plan.compare ? ['Trajectory model comparison', 'Recorded visit times', 'Maximum likelihood and AIC', ...(s.plan.pool ? ['20 imputations for eligible gaps'] : []), ...(s.plan.external ? ['Separate validation cohort'] : [])] : ['Linear mixed model', 'Participant random intercept', 'Final outcome sensitivity']
     case 'exploratory':
       return ['Exploratory investigation', s.plan.outcome + ' by ' + s.plan.predictor, 'Complete rows and sensitivity refit']
@@ -115,7 +116,7 @@ export function SettingsPreview({
         <p>
           Input SHA-256 <code>{input}</code>
         </p>
-        {settings.kind==='mixed'&&settings.plan.external&&<p>Validation SHA-256 <code>{settings.plan.external}</code></p>}
+        {(settings.kind==='mixed'||settings.kind==='survivalValidation')&&settings.plan.external&&<p>Validation SHA-256 <code>{settings.plan.external}</code></p>}
         {settings.kind === 'regression' && settings.plan.external && (
           <p>{settings.plan.transport?'Calibration':'Validation'} SHA-256 <code>{settings.plan.external}</code></p>
         )}
@@ -201,6 +202,7 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
   async function chooseExample() {
     if (!run) return
     const kind = run.settings.kind
+    if (kind === 'survivalValidation') return
     if (kind === 'mixed') return choose(walkingFile())
     if (kind === 'cohort') return choose(cohortFile())
     if (kind === 'table' || kind === 'workflow' || kind === 'regression' || kind === 'exploratory') {
@@ -273,7 +275,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
   const { fields, input, clear, error, fail, pending, wait, fromLibrary } = useReplayInput(snapshot)
   const [verified, setVerified] = useState<ReopenedRun['calculation']>()
   const run = snapshot.run
-  const external = (run?.settings.kind === 'regression'||run?.settings.kind==='mixed') && run.settings.plan.external
+  const external = (run?.settings.kind === 'regression'||run?.settings.kind==='mixed'||run?.settings.kind==='survivalValidation') && run.settings.plan.external
   const transport = run?.settings.kind === 'regression' ? run.settings.plan.transport : undefined
   const validation = useValidationTable(external || undefined,undefined,!!transport,transport)
   if (!run) return null
@@ -330,7 +332,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   method and assumptions before interpretation.
                 </p>
                 {run.settings.kind==='regression' && <LocalSiteKey table={validation.test ?? validation.table} site={run.settings.plan.site} />}
-                {external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
+                {verified.kind==='survivalValidation' ? <p>The training model and external validation match the saved analysis.</p> : external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
                   <RegressionPlot figure={verified.report.figure} /> :
                 <button
                   type="button"

@@ -187,7 +187,13 @@ export function accumulate(dest: ReturnType<typeof moments>, x: number[], weight
 
 // Sweep backwards by time. All members of a tie enter the risk set together.
 // Only the event subset is fractionally removed in each Efron denominator.
-function evaluate(rows: Row[], beta: number[], diagnose = false, clock?: Map<number, number>) {
+function evaluate(
+  rows: Row[],
+  beta: number[],
+  diagnose = false,
+  clock?: Map<number, number>,
+  ties: 'efron' | 'breslow' = 'efron',
+) {
   const p = beta.length,
     score = zeros(p),
     info = matrix(p),
@@ -220,7 +226,7 @@ function evaluate(rows: Row[], beta: number[], diagnose = false, clock?: Map<num
       }
     }
     for (let l = 0; l < d; l++) {
-      const f = l / d,
+      const f = ties === 'breslow' ? 0 : l / d,
         denom = risk.weight - f * deaths.weight
       loglik -= Math.log(denom)
       const mean = risk.first.map((v, j) => (v - f * deaths.first[j]) / denom)
@@ -290,13 +296,7 @@ export function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: C
     ...contrasts.map((c) => c.name + ' vs ' + spec.reference),
     ...spec.covariates.map((j) => table.columns[j]),
   ]
-  const p = names.length,
-    c = plan.columns
-  const events = curves.reduce((s, r) => s + r.events, 0)
-  if (events <= p)
-    throw Error(
-      'Too few events for the requested coefficients. Reduce the model or obtain more follow-up.',
-    )
+  const c = plan.columns
   if (curves.some((r) => !r.events))
     throw Error('A cohort has no events. A finite hazard ratio cannot be established.')
   const rows = table.rows.map((r) => ({
@@ -307,6 +307,21 @@ export function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: C
       ...spec.covariates.map((j) => Number(r[j])),
     ],
   }))
+  return fitCoxRows(rows, names, 'efron', spec.kmCheck)
+}
+
+// Takes ownership of the rows for scaling and risk-set ordering.
+export function fitCoxRows(
+  rows: Row[],
+  names: string[],
+  ties: 'efron' | 'breslow',
+  kmCheck = false,
+) {
+  const p = names.length
+  if (rows.filter((r) => r.event).length <= p)
+    throw Error(
+      'Too few events for the requested coefficients. Reduce the model or obtain more follow-up.',
+    )
   if (!rows.some((r) => !r.event || r.time !== rows[0].time))
     throw Error('All participants had the event at the same time. No event ordering is available.')
   const scales = names.map((_, j) => {
@@ -318,13 +333,13 @@ export function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: C
   })
   rows.sort((a, b) => b.time - a.time)
   let beta = zeros(p),
-    fit = evaluate(rows, beta)
+    fit = evaluate(rows, beta, false, undefined, ties)
   const initial = fit.loglik
   for (let iteration = 0; iteration < 35; iteration++) {
     const solve = factor(fit.info)
     const step = solve(fit.score)
     if (Math.max(...step.map(Math.abs)) < 1e-8) {
-      const final = evaluate(rows, beta, true)
+      const final = evaluate(rows, beta, true, undefined, ties)
       const ph = diagnostics(final, solve)
       const coefficients = names.map((name, j) => {
         const unit = zeros(p)
@@ -356,8 +371,8 @@ export function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: C
       return {
         coefficients,
         ph: ph.global,
-        ...(spec.kmCheck
-          ? { km: diagnostics(evaluate(rows, beta, true, failureClock(rows)), solve) }
+        ...(kmCheck
+          ? { km: diagnostics(evaluate(rows, beta, true, failureClock(rows), ties), solve) }
           : {}),
         likelihoodRatio: test(Math.max(0, 2 * (final.loglik - initial)), p),
       }
@@ -366,7 +381,7 @@ export function cox(table: Dataset, plan: SurvivalPlan, curves: Curve[], spec: C
     while (true) {
       const next = beta.map((b, j) => b + scale * step[j])
       if (next.every((b) => Math.abs(b) < 80)) {
-        const candidate = evaluate(rows, next)
+        const candidate = evaluate(rows, next, false, undefined, ties)
         if (candidate.loglik >= fit.loglik - 1e-10) {
           beta = next
           fit = candidate

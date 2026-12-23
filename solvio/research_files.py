@@ -133,7 +133,10 @@ def runner_source(request, pin):
 
 def check_pins(request, lab, project, run):
     expected = [run.input]
-    if run.settings.kind in ("mixed", "regression") and run.settings.plan.external:
+    if (
+        run.settings.kind in ("mixed", "regression", "survivalValidation")
+        and run.settings.plan.external
+    ):
         expected.append(run.settings.plan.external)
     if len(run.files) != len(expected) or is_guest(request.user):
         return False

@@ -359,6 +359,27 @@ class MixedPlan(Settings):
         return self
 
 
+class SurvivalValidationPlan(Settings):
+    external: Digest
+    id: Column
+    time: Column
+    event: Column
+    predictors: list[Column] = Field(min_length=1, max_length=6)
+    horizon: float = Field(gt=0, le=1e100)
+    unit: Literal["days", "weeks", "months", "years"]
+
+    @model_validator(mode="after")
+    def distinct_columns(self):
+        if len({self.id, self.time, self.event, *self.predictors}) != 3 + len(self.predictors):
+            raise ValueError("Use separate columns for IDs, outcomes and predictors.")
+        return self
+
+
+class SurvivalValidation(Settings):
+    kind: Literal["survivalValidation"]
+    plan: SurvivalValidationPlan
+
+
 class Mixed(Settings):
     kind: Literal["mixed"]
     plan: MixedPlan
@@ -395,6 +416,7 @@ class AnalysisRecord(Settings):
     settings: Annotated[
         Expression
         | Survival
+        | SurvivalValidation
         | Forest
         | Table
         | Workflow
@@ -407,7 +429,10 @@ class AnalysisRecord(Settings):
 
     @model_validator(mode="after")
     def distinct_inputs(self):
-        if isinstance(self.settings, Mixed) and self.input == self.settings.plan.external:
+        if (
+            isinstance(self.settings, (Mixed, SurvivalValidation))
+            and self.input == self.settings.plan.external
+        ):
             raise ValueError("Validation requires a different cohort.")
         if isinstance(self.settings, Regression) and self.input in (
             self.settings.plan.external,

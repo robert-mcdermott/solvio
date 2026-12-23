@@ -7979,3 +7979,99 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         assert revised["additionalSources"] == result["additionalSources"]
         assert revised["storedFit"]["investigation"]["comparison"]["shared"] == fit["used"]
         assert revised["storedPlan"].get("window") == plan.get("window")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("assumption", ["early", "late", "age-first"])
+def test_public_survival_validation(chat, tmp_path, assumption):
+    """Validate frozen predictions in a different study. Re-run the exported script."""
+    import io
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    if not shutil.which("Rscript"):
+        pytest.skip("The public cohorts and reference require R survival")
+    reference = subprocess.check_output(
+        ["Rscript", "--vanilla", Path(__file__).with_name("survival_validation.R"), assumption],
+        text=True,
+        cwd=tmp_path,
+    )
+    expected = [[float(value) for value in line.split()] for line in reference.splitlines()]
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    for filename in ("training.csv", "validation.csv"):
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(tmp_path / filename)
+        page.locator("article").filter(has_text=filename).get_by_role(
+            "button", name="Use in chat"
+        ).click(timeout=25000)
+        box.fill("")
+    questions = {
+        "early": "Train a Cox model using nodes and age on @me/training.csv and validate on "
+        "@me/validation.csv at 1095 days. Compare alternatives and explain what holds up.",
+        "late": "Will a survival model trained on @me/training.csv using nodes and age "
+        "generalize to @me/validation.csv at 1095 days?",
+        "age-first": "Train a Cox model on @me/training.csv using age and nodes, then validate "
+        "it on @me/validation.csv at 1095 days. What holds up?",
+    }
+    box.fill(questions[assumption])
+    box.press("Enter")
+    page.get_by_role("button", name="Reproduce analysis").wait_for(timeout=15000)
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    assert len(saved["run"]["files"]) == 2
+    assert "2982 → 686" in saved["text"] and "exaggerated" in saved["text"]
+    assert "No alternative clearly improved ranking" in saved["text"]
+    if assumption == "age-first":
+        assert "depended on the specification" in saved["text"]
+        assert "age alone" in saved["text"] and "favors the original" in saved["text"]
+    assert "R1393" not in json.dumps(posts)
+    assert len(saved["chart"]["rows"]) == 6
+    for i, (training, validation, se, paired, slope, slope_se, predicted, observed) in enumerate(
+        expected
+    ):
+        assert saved["chart"]["rows"][2 * i]["value"] == pytest.approx(training, abs=1e-9)
+        assert saved["chart"]["rows"][2 * i + 1]["value"] == pytest.approx(validation, abs=1e-9)
+        for estimate, error in [(slope, slope_se), (validation, se)]:
+            assert (
+                f"{estimate:.4g} (95% CI {estimate - 1.96 * error:.4g} to {estimate + 1.96 * error:.4g})"
+                in saved["text"]
+            )
+        assert f"Predicted risk {predicted:.1%}" in saved["text"]
+        assert f"{observed:.1%} observed" in saved["text"]
+        if i:
+            delta = validation - expected[0][1]
+            assert (
+                f"Paired change {delta:.4g} (95% CI {delta - 1.96 * paired:.4g} to {delta + 1.96 * paired:.4g})"
+                in saved["text"]
+            )
+    card = page.get_by_role("region", name="Analysis snapshot")
+    card.get_by_role("button", name="Linear terms · validation", exact=False).click()
+    card.screenshot(path=tmp_path / "validation.png")
+    for action, name in (
+        ("Study report HTML", "report.html"),
+        ("Concordance SVG", "scores.svg"),
+        ("Reproduce in R", "study.R"),
+    ):
+        with page.expect_download() as export:
+            card.get_by_role("button", name=action).click()
+        export.value.save_as(tmp_path / name)
+    assert saved["run"]["output"] in (tmp_path / "report.html").read_text()
+    assert "Harrell C" in (tmp_path / "scores.svg").read_text()
+    out = subprocess.check_output(
+        ["Rscript", "--vanilla", "study.R", "training.csv", "validation.csv"],
+        text=True,
+        cwd=tmp_path,
+    )
+    ph = re.findall(r"Time trend p · training ([0-9.e-]+), validation ([0-9.e-]+)\.", saved["text"])
+    for actual, target, trend in zip(csv.DictReader(io.StringIO(out)), expected, ph, strict=True):
+        assert [float(x) for x in list(actual.values())[1:9]] == pytest.approx(target, abs=1e-8)
+        assert f"gave C {float(actual['withinOriginal']):.4g}" in saved["text"]
+        for key, value in zip(("trainingPH", "validationPH"), trend, strict=True):
+            assert float(value) == pytest.approx(float(actual[key]), rel=0.0005)
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    assert len(posts) == 1

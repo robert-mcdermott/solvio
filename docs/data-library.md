@@ -17,7 +17,7 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 | File | Available in chat |
 | --- | --- |
 | Excel (.xlsx) | List visible sheets, inspect columns, summarize a field or fit a [supported model](#compare-groups-and-fit-models) in the personal Podman runner. |
-| CSV, TSV | Count rows and columns, summarize a numeric column and plot its distribution. The [browser models](chat-analysis.md#1-ask-about-a-table) use uncompressed UTF-8 tables up to 1 MiB, 10,000 rows and 100,000 cells. For external trajectory validation, mention the training file first and the independent file second. Larger tables support [storage models](#compare-groups-and-fit-models). |
+| CSV, TSV | Count rows and columns, summarize a numeric column and plot its distribution. The [browser models](chat-analysis.md#1-ask-about-a-table) use uncompressed UTF-8 tables up to 1 MiB, 10,000 rows and 100,000 cells. For external trajectory or [survival validation](#validate-a-survival-model-in-another-cohort), mention the training file first and the independent file second. Larger tables support [storage models](#compare-groups-and-fit-models). |
 | JSON | Inspect the top-level structure. Summarize a numeric field in an array of objects. Up to 16 MiB uncompressed. |
 | JSON Lines (.jsonl, .ndjson) | Count records and distinct top-level keys. Summarize a numeric field, including a nested field specified by its dotted path. |
 | FASTA, FA, FNA, FAA | Count records, repeated identifiers and lengths, including N50 and L50. Unaligned sequences with up to 500,000 records and 16 Mi characters of identifiers. |
@@ -27,6 +27,20 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 | H5AD | Check the HDF5 header in the browser or use the separate AnnData inventory below. |
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
+
+### Validate a survival model in another cohort
+
+> Train a Cox model using nodes and age on @me/training.csv and validate on @me/validation.csv at 1095 days. Compare alternatives and explain what holds up.
+
+Use two independent public cohorts in one workspace, training first. Solvio reads the two files in the browser and returns a comparison plot and interpretation in chat. The initial calculation makes no model call. A saved result includes column labels, aggregate estimates, settings and version references. Select a score to ask a follow-up question. Expand **Calibration, case mix and model checks** for uncertainty, assumptions and exclusions. **Reproduce analysis** verifies both file versions and the result fingerprint. Download the study report, SVG or R script from the same message.
+
+- Use uncompressed CSV or TSV within the browser limits above. Each participant should appear once with a unique ID. Use matching headers such as `participant_id,time_days,event,nodes,age`. Column order can differ. Use positive follow-up times and encode the event as 1 and right censoring as 0. Specify one horizon in days, weeks, months or years matching the file units.
+- Name one to six numeric **baseline** predictors after “using”. Put the predictor of primary interest first. Verify compatible units, coding, time origin and endpoint definitions. Confirm that the cohorts have independent participants. Distinct IDs and file fingerprints alone cannot establish independence.
+- Solvio rejects missing endpoints, duplicate or overlapping IDs and ambiguous time or event columns. Rows missing any predictor are excluded from every specification. Each cohort needs at least 30 complete rows, 10 events, an event by the horizon and 10 people still at risk there. These are computational safeguards. The precision required for a particular study may call for much larger cohorts.
+- The original model uses all named predictors as linear terms. Solvio also evaluates the first predictor alone when applicable. It tries a log(1 + x) term for the most right-skewed eligible predictor in training when skewness exceeds 1, values are nonnegative and there are more than two levels. Training determines the coefficients and baseline hazard. Validation outcomes are reserved for scoring and diagnostics.
+- Harrell C compares risk ranking over observed follow-up. A value of 0.5 indicates chance ranking. A calibration slope near 1 is desirable. Average predicted risk and the Kaplan–Meier estimate compare absolute risk at the requested horizon. Agreement on any one measure can coexist with disagreement on another. If values extend beyond training ranges, Solvio repeats the original ranking check within those ranges when enough participants remain.
+
+Review early censoring, exclusions, changes in population and time trends before drawing conclusions. Comparisons are exploratory. Reserve a further independent cohort to confirm a model selected after inspection. This workflow assumes a single endpoint and baseline covariates. For changing exposures see [linked measurements](#investigate-time-varying-exposure). See [public cohort checks](investigation-evaluation.md#external-survival-validation) for a worked example.
 
 ### Summarize a large dataset
 

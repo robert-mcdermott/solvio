@@ -1595,3 +1595,35 @@ The original trajectory comparison checks the exposure coefficient, slope SD and
 [Additional reader tests](../deploy/analysis/test_curves.py) use generated repeated records to check curve values, confidence limits, slope SD, AIC and time-updated risk sets against R. A dense covariance calculation checks the grouped solver, including a participant with no observed outcome. The imputation checks cover repeatability and the interval width calculated in R from the runner’s within- and between-imputation variances. They do not independently reproduce the stochastic draws or establish repeated-sample coverage. A separate check verifies that changing all values measured at or after follow-up ends has no effect on the time-updated result.
 
 These checks address numerical agreement and chat behavior on one public cohort and generated records. The choice of model, the observation process and the missingness assumptions still need evaluation in independent populations.
+
+## External survival validation
+
+Can a model rank participants in another study while misrepresenting the differences in their risks? The [two-file chat workflow](data-library.md#validate-a-survival-model-in-another-cohort) tests this with a baseline Cox model. The model specifications here exercise validation behavior. They are exploratory and have no clinical application.
+
+The [reference script](../benchmarks/survival_validation.R) reads [Rotterdam](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/rotterdam.html) for training and [GBSG](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/gbsg.html) for validation from R survival 3.8-6. Rotterdam includes 2,982 participants. GBSG contains 686 complete prognostic records from a node-positive trial. Study-specific prefixes distinguish the existing ID namespaces. Both tables use follow-up in days and the first recurrence or death as the event.
+
+In Rotterdam, 43 deaths occurred after documented recurrence follow-up ended without a recorded relapse. The primary analysis censors those records at last recurrence follow-up. The second preparation assumes they remained recurrence-free until death. Both analyses use the same GBSG validation participants. This is a sensitivity analysis, not independent confirmation of a revised model.
+
+| Training specification | Training C | Validation C (95% CI) | Calibration slope (95% CI) | Predicted risk at day 1,095 |
+| --- | ---: | ---: | ---: | ---: |
+| Positive nodes and age | 0.647 | 0.638 (0.605–0.672) | 0.653 (0.504–0.802) | 36.1% |
+| Positive nodes alone | 0.650 | 0.645 (0.613–0.677) | 0.654 (0.506–0.801) | 36.4% |
+| log(1 + positive nodes) and age | 0.647 | 0.642 (0.609–0.675) | 1.207 (0.940–1.474) | 41.0% |
+
+**What held up.** All three rankings were above chance. Neither alternative clearly improved ranking in a paired comparison. The original model gave a mean prediction near the Kaplan–Meier risk of 35.7%, yet its calibration slope suggested exaggerated risk differences. The transformed specification moved the slope toward one while increasing the average prediction error. Elapsed-time tests flagged nonproportionality in training, so a single slope may obscure changes over follow-up.
+
+**A failed specification.** A third prompt put age first, which made age alone the reduced model. Its validation C was 0.481 (95% CI 0.446–0.517), consistent with chance. The paired difference relative to nodes and age was −0.157 (95% CI −0.200 to −0.114). The comparison tests whether Solvio distinguishes a meaningful loss in ranking from the inconclusive differences above. It reuses the same participants.
+
+**What could explain the difference.** Mean node count shifted by 0.52 training standard deviations. Restricting the original score to the 681 participants within both training ranges gave C 0.641. Early censoring occurred in 1.4% of training and 18.8% of validation participants. Counting the later deaths changed the original model's validation C to 0.636, its slope to 0.656 and its average prediction to 35.9%. These checks leave the main interpretation intact. They cannot isolate a cause, establish independent censoring or rule out selection bias.
+
+**Reproduce the check.** Build the frontend and run the following command with Chromium, R and the survival package installed.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest -q benchmarks/chat_journey.py -k public_survival_validation
+```
+
+The [browser test](../benchmarks/chat_journey.py) uploads both tables, asks the question in chat, checks scores, intervals and risk against independent R calculations, selects a score, downloads HTML, SVG and R, executes the downloaded script and verifies replay after reload. No external model or search call is required. The initial calculations are deterministic. This exercise covers three prompts and two prepared versions of a single study pair. It cannot measure general language understanding or first-time researcher success.
+
+Cox fits and baseline hazards use Breslow ties. Harrell C counts equal risk scores as half credit and compares same-time failures with censored records. For each participant, the influence contribution is their concordance credit minus C times their comparable pair count, divided by the total number of comparable pairs. Paired standard errors use the norm of the difference in these contributions. The intervals condition on the training fit. Calibration slopes use a validation Cox model with the frozen score as its sole covariate. The validation fit never updates predictions. Time trends use elapsed-time score tests against R's cox.zph. Comparisons are exploratory with no multiplicity adjustment.
+
+For a distinct longitudinal check, see [Berkeley and Chard growth cohorts](../benchmarks/first-use.md#longitudinal-imputation-and-external-validation). External validation of linked time-varying covariates and correction on a third independent cohort remain open.

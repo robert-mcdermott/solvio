@@ -1,3 +1,4 @@
+import { validateSurvival, type SurvivalValidationPlan } from './survivalValidation.ts'
 import { runMixed, type MixedPlan } from './mixed.ts'
 import type { InquiryPlan } from './exploratoryGoal.ts'
 import { investigateTable } from './exploratoryStudy.ts'
@@ -36,6 +37,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
+  | { kind: 'survivalValidation'; plan: SurvivalValidationPlan }
   | { kind: 'mixed'; plan: MixedPlan }
   | { kind: 'exploratory'; plan: InquiryPlan }
   | { kind: 'regression'; plan: RegressionPlan }
@@ -97,6 +99,8 @@ export function recalculate(
 ) {
   const kind = settings.kind
   switch (kind) {
+    case 'survivalValidation':
+      return { kind, plan: settings.plan, ...validateSurvival(table, settings.plan, validation) }
     case 'mixed':
       return {kind, plan:settings.plan, ...runMixed(table,settings.plan,validation)}
     case 'exploratory': {
