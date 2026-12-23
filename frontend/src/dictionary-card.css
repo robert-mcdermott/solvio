@@ -1,0 +1,30 @@
+.dictionary-card {
+  overflow-wrap: anywhere;
+}
+.dictionary-card .mapping-options,
+.dictionary-card article > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: baseline;
+}
+.dictionary-card .mapping-options {
+  margin: 0.8rem 0;
+}
+.dictionary-card .mapping-options [aria-pressed='true'] {
+  outline: 2px solid currentColor;
+}
+.dictionary-card .mapping-list {
+  max-height: 55vh;
+  overflow: auto;
+  margin-bottom: 0.8rem;
+}
+.dictionary-card .mapping-list article {
+  border-top: 1px solid var(--line);
+  padding: 0.7rem 0.2rem;
+}
+.dictionary-card article b {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.9em;
+}

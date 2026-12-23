@@ -1,3 +1,4 @@
+import { checkReviewedFactors, type DictionaryReview } from './dictionaryReview.ts'
 import { trainingQuestion, correctionQuestion } from './factorValidation.ts'
 import { factorRequest, factorPlan } from './factorStudy.ts'
 import { survivalValidationGoal, validationPlan } from './survivalValidation.ts'
@@ -213,11 +214,13 @@ export async function calculateForChat(
   q: string,
   validation?: Dataset,
   test?: Dataset,
+  reviews: (DictionaryReview | undefined)[] = [],
 ): Promise<Snapshot | undefined> {
   if (!!test !== !!correctionFactors(q)) return
   const settings = resolve(table, q, validation)
   if (test && settings?.kind === 'factors' && test.sha256) settings.plan.transport = test.sha256
   if (!settings) return
+  if (settings.kind === 'factors') checkReviewedFactors(reviews, table, settings.plan)
   const { snapshot, figure, report } = recalculate(
     table,
     settings,

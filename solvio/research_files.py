@@ -102,9 +102,12 @@ def valid_name(name):
     )
 
 
-def check_inspection(request, lab, project, pin):
+def check_inspection(request, lab, project, pin, *, exact_scope=False):
+    scope = Q(project=project)
+    if not exact_scope:
+        scope |= Q(owner=request.user)
     return accessible(request, lab).filter(
-        Q(project=project) | Q(owner=request.user),
+        scope,
         name=pin.name,
         versions__pk=pin.id,
         versions__number=pin.number,

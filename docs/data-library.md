@@ -28,6 +28,28 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
 
+### Compare cohort dictionaries
+
+> Can we harmonize these cohorts? Compare the data dictionaries @me/first.csv and @me/second.tsv.
+
+> Check these mappings against @me/training.csv and @me/external.csv.
+
+You can also mention all four files in one question. The first dictionary sets the reference (A). The second describes the source (B). Mention the cohort tables in the same order. Solvio recognizes dictionaries by their column headers. The immediate follow-up uses the original dictionary versions. Use separate, public, non-sensitive CSV or TSV files in the same workspace, up to 1 MiB each. Each dictionary can describe up to 100 fields in single-line entries. For long definitions, review a subset of variables at a time.
+
+**Prepare one row per field.** Use `variable`, `field` or `column` for the exact name in the data. Include a shared `concept_id` from the same coding system or a precise `definition`. A short `label` can suggest a match. Provide `type` (numeric, categorical or binary), `unit`, `visit`, `method` and, when relevant, `specimen` and `transform`. Put categorical values in `coding` as `0=no|1=yes`. Blanks count as missing. List other exact markers in `missing`, for example `NA|-999`. Keep missing codes distinct from valid categories.
+
+```csv
+variable,concept_id,unit,type,visit,method,specimen,missing,transform,coding
+marker,lab_marker,mg/L,numeric,baseline,assay_1,serum,NA,raw,
+event,event_90d,,binary,day 90,registry,,NA,,0=no|1=yes
+```
+
+**Read the proposal.** Select a decision to filter the list. For the same documented marker, protocol and timing, Solvio proposes multiplying observed mg/dL values by 10 to match an mg/L reference. Reversed binary codes get a simultaneous remapping when all labels correspond uniquely. Timing differences prompt a check for a common visit window. Specimen or method differences require agreement evidence. Review unresolved matches, transformed scales, unrecognized metadata and missing codes. Solvio never infers equivalence from similar distributions or guesses a mass-to-molar conversion.
+
+**Check the observations.** With both tables, Solvio checks documented column coverage, counts missing values, and flags invalid numeric entries or codes outside the dictionary for paired fields. Confirm the file order and the protocols yourself. Matching metadata cannot establish measurement equivalence. The review leaves the source files intact.
+
+**Use the result.** Download the full CSV with input fingerprints. **Reproduce review** verifies the saved versions, proposals and summary. The chat stores field metadata, proposals and aggregate checks. The initial review runs in the browser without a model call. A model follow-up uses a bounded summary that prioritizes conflicts. In the loaded chat, outcome-first predictor validation and third-cohort correction check the latest review of each exact data pair. Scoring pauses if a required field lacks a single aligned mapping with matching names. Recheck revised analysis copies with their updated dictionaries. This safeguard does not extend to other models, new files or new conversations.
+
 ### Compare predictors in chat
 
 > What predicts score in @me/study.csv? Compare competing explanations and tell me what holds up.

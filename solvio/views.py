@@ -1157,6 +1157,14 @@ def chat(request):
                 if not lab:
                     available = available.select_for_update()
                 project = get_object_or_404(available, pk=data.project)
+            if data.attachment and (review_files := data.attachment.dictionaryReview):
+                if any(
+                    not check_inspection(request, lab, project, pin, exact_scope=True)
+                    for pin in review_files.sources
+                ):
+                    return error(
+                        "A dictionary, cohort file or access changed. Reopen the library.", 409
+                    )
             inspection = data.attachment and (
                 data.attachment.inspection or data.attachment.librarySource
             )

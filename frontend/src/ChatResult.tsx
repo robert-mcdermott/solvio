@@ -1,3 +1,4 @@
+import { DictionaryCard } from './DictionaryCard'
 import { FactorPlot } from './FactorPlot'
 import { ValidationScores } from './ValidationScores'
 import { StoredEstimates } from './StoredEstimates'
@@ -155,6 +156,7 @@ export function ResultCard({
     (result.run?.settings.kind === 'table' && !!result.run.settings.method)
   )
   const [picked, select] = useState<number | undefined>(initial)
+  if (result.dictionaryReview) return <DictionaryCard result={result} ask={ask} replay={!preview && !!open}>{children}</DictionaryCard>
   if (result.inspection) return (
     <section className="result-card" aria-label="File inspection">
       <small>{result.storedFit ? 'Stored analysis' : 'File inspection'} · {result.inspection.name} · v{result.inspection.number}</small>

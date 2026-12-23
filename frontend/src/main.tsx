@@ -2,6 +2,8 @@ import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
+import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
+import { loadDictionaries } from './DictionaryCard'
 import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { TableComposer, type TableDraft } from './TableComposer'
 import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
@@ -2282,6 +2284,27 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
+    if (reviewRequest(goal, inputs)) {
+      const sources = inputs.map(({ name, versions: [{ id, number, sha256 }] }) => ({
+        name, id, number, sha256,
+      }))
+      if (checkMappings(goal) && sources.length === 2) {
+        const last = turns.at(-1)
+        const saved = last?.attachment?.dictionaryReview
+        if (!saved || last?.status !== 'complete' || (last.project_origin ?? undefined) !== destination)
+          throw Error('Compare two dictionaries in this chat first, or mention the two dictionaries and both cohort files together.')
+        sources.unshift(...saved.sources.slice(0, 2))
+      }
+      setCalculating(true)
+      try {
+        const result = await loadDictionaries(sources)
+        if (serial !== generation.current) return
+        await persistResult(result, question, '', undefined, undefined, undefined, destination)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     if (inspect) {
       const storage = model ?? storagePlan(entry.name, entry.versions[0].size, goal, !!ws.anndataPilot)
       if (storage) {
@@ -2351,6 +2374,7 @@ function App() {
         const test = await readDataset(await libraryFile(pins[0]))
         if (!test.sha256) throw Error('Use a secure browser to verify the validation file.')
         const settings = {kind:'factors' as const,plan:{...original.settings.plan, ...(correction?{transport:test.sha256}:{external:test.sha256})}}
+        checkReviewedFactors(turns.map(t => t.attachment?.dictionaryReview), table, settings.plan)
         const {snapshot,report} = recalculate(table,settings,true,undefined,second??test,correction?test:undefined)
         const run = await makeRecord({input:table.sha256,settings,report})
         if (serial !== generation.current) return
@@ -2376,7 +2400,10 @@ function App() {
       const table = await readDataset(source)
       const second = validation ? await readDataset(validation) : undefined
       if (serial !== generation.current) return
-      const result = await calculateForChat(table, goal, second, library?.test ? await readDataset(library.test) : undefined)
+      const result = await calculateForChat(
+        table, goal, second, library?.test ? await readDataset(library.test) : undefined,
+        turns.map(t => t.attachment?.dictionaryReview),
+      )
       if (serial !== generation.current) return
       if (!result) {
         const labels = table.columns.slice(0, 12).join(', ')

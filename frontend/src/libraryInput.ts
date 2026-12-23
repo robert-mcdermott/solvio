@@ -1,3 +1,4 @@
+import { reviewRequest } from './dictionaryReview'
 import { validationFollowup, correctionFollowup } from './factorValidation'
 import { factorRequest } from './factorStudy'
 import { checkCohortOrder, survivalValidationGoal } from './survivalValidation'
@@ -80,6 +81,29 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (reviewRequest(goal, inputs)) {
+    if (!fresh && inputs[0]?.project !== (project ?? null))
+      throw Error('Compare dictionaries in the same workspace as the files.')
+    if (
+      ![2, 4].includes(inputs.length) ||
+      new Set(inputs.map((f) => f.id)).size !== inputs.length ||
+      new Set(inputs.map((f) => f.project)).size !== 1 ||
+      !inputs.every(tableFile) ||
+      hasMention(goal)
+    )
+      throw Error(
+        'Mention two dictionaries and optionally both cohort tables in matching order. Use distinct CSV or TSV files up to 1 MiB each in one workspace.',
+      )
+    if (
+      /\b(?:from storage|on the server|without downloading|no download|podman|container|docker|python|slurm|nextflow|private|do not|don['’]t|never|only locally)\b/i.test(
+        goal,
+      )
+    )
+      throw Error(
+        'A dictionary review reads files in this browser and saves proposals in chat. No files were opened.',
+      )
+    return { goal, inputs }
+  }
   if (correctionFactors(goal)) {
     if (
       inputs.length !== 3 ||

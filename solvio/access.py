@@ -205,7 +205,50 @@ class FileInspection(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+MAPPING_DECISIONS = ("Keep separate", "Review", "Convert", "Recode", "Aligned", "Unmatched")
+
+
+class FieldMapping(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    a: str = Field(max_length=120)
+    b: str = Field(max_length=120)
+    unitA: str = Field(max_length=32)
+    unitB: str = Field(max_length=32)
+    basis: str = Field(max_length=1300)
+    decision: str
+    action: str = Field(min_length=1, max_length=4000)
+    checks: str = Field(max_length=180)
+
+
+class DictionaryReview(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    version: Literal[1]
+    sources: list[FileInspection] = Field(min_length=2, max_length=4)
+    rows: list[FieldMapping] = Field(min_length=1, max_length=200)
+    coverage: str = Field(min_length=1, max_length=250)
+
+    @model_validator(mode="after")
+    def check_review(self):
+        if (
+            len(self.sources) not in (2, 4)
+            or len({s.id for s in self.sources}) != len(self.sources)
+            or any(not s.name.lower().endswith((".csv", ".tsv")) for s in self.sources)
+        ):
+            raise ValueError("Provide two dictionaries and optionally two cohort tables.")
+        for row in self.rows:
+            if (
+                row.decision not in MAPPING_DECISIONS
+                or not (row.a or row.b)
+                or (row.decision == "Unmatched" and row.a and row.b)
+                or (row.decision not in ("Review", "Unmatched") and not (row.a and row.b))
+                or bool(row.checks) != bool(row.a and row.b and len(self.sources) == 4)
+            ):
+                raise ValueError("Check dictionary mappings and source coverage.")
+        return self
+
+
 class Attachment(BaseModel):
+    dictionaryReview: DictionaryReview | None = None
     objectivePlanner: Literal[True] | None = None
     inspection: FileInspection | None = None
     joinedSource: FileInspection | None = None
@@ -251,6 +294,23 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if review := self.dictionaryReview:
+            if (
+                self.run
+                or self.figure
+                or self.inspection
+                or self.librarySource
+                or not self.chart
+                or self.chart.synthetic
+                or self.chart.title != "Cohort harmonization"
+                or self.chart.axis != "Proposed field mappings"
+                or [(r.label, r.value) for r in self.chart.rows]
+                != [
+                    (decision, sum(row.decision == decision for row in review.rows))
+                    for decision in MAPPING_DECISIONS
+                ]
+            ):
+                raise ValueError("Dictionary summary and mappings must agree.")
         if self.objectivePlanner and not self.storedPlan:
             raise ValueError("Question planning requires a stored investigation.")
         if self.additionalSources and (

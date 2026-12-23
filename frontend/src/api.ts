@@ -499,6 +499,7 @@ export type PipelineReview =
     }
 export type RecoveredRef = { artifact: string; manifest: string; kind?: 'expression' }
 export type Attachment = {
+  dictionaryReview?: import('./dictionaryReview').DictionaryReview
   objectivePlanner?: boolean
   joinedSource?: Attachment['inspection']
   additionalSources?: NonNullable<Attachment['inspection']>[]

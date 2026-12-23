@@ -287,3 +287,74 @@ def test_large_file_is_verified_before_streaming(store, owner, client, settings)
             target.write(b"x")
     failure = client.get(path(version))
     assert failure.status_code == 503 and not failure.streaming
+
+
+def test_dictionary_scope_pins_and_summary(store, owner, client):
+    from copy import deepcopy
+
+    from pydantic import ValidationError
+
+    from solvio.access import MAPPING_DECISIONS, Attachment
+    from solvio.research_files import check_inspection
+
+    project = Project.objects.create(owner=owner, title="Other")
+    sources = []
+    for name in ["a.csv", "b.tsv", "observed.csv", "external.tsv"]:
+        response = upload(client, name=name)
+        entry = next(f for f in response.json()["files"] if f["name"] == name)
+        v = entry["versions"][0]
+        sources.append(dict(id=v["id"], number=1, name=name, sha256=v["sha256"]))
+    attachment = {
+        "name": "harmonization.txt",
+        "text": "Proposals only",
+        "dictionaryReview": {
+            "version": 1,
+            "sources": sources,
+            "coverage": "Two cohorts",
+            "rows": [
+                {
+                    "a": "a",
+                    "b": "b",
+                    "unitA": "m",
+                    "unitB": "cm",
+                    "basis": "Height",
+                    "decision": "Convert",
+                    "action": "Divide by 100",
+                    "checks": "All observed",
+                }
+            ],
+        },
+        "chart": {
+            "title": "Cohort harmonization",
+            "axis": "Proposed field mappings",
+            "synthetic": False,
+            "rows": [
+                {"label": decision, "value": int(decision == "Convert")}
+                for decision in MAPPING_DECISIONS
+            ],
+        },
+    }
+    validated = Attachment.model_validate(attachment)
+    request = response.wsgi_request
+    for pin in validated.dictionaryReview.sources:
+        assert check_inspection(request, None, None, pin, exact_scope=True)
+        assert not check_inspection(request, None, project, pin, exact_scope=True)
+    pin.sha256 = "a" * 64
+    assert not check_inspection(request, None, None, pin, exact_scope=True)
+    for n in range(6):
+        bad = deepcopy(attachment)
+        review = bad["dictionaryReview"]
+        if n == 0:
+            review["sources"].pop()
+        if n == 1:
+            review["sources"][1] = review["sources"][0]
+        if n == 2:
+            review["rows"][0]["decision"] = "Aligned"
+        if n == 3:
+            review["sources"] = review["sources"][:2]
+        if n == 4:
+            review["rows"][0]["raw"] = ["participant"]
+        if n == 5:
+            bad["chart"]["rows"].reverse()
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(bad)

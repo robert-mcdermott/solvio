@@ -1681,3 +1681,16 @@ Solvio resamples paired test errors 500 times with seed 871. The 13th and 488th 
 The test executes the downloaded R program, compares selection, scores, prediction bias and paired bounds, checks the chart and report, blocks reuse of a scored file and replays all three pinned versions after reload. The [synthetic tests](../frontend/tests/factorStudy.test.mjs) hold the first two inputs fixed while reversing a shift in the third. The selected proposal and fits must remain identical even as the verdict changes from benefit to harm.
 
 Use the same archive and dependencies as the cross-site checks and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k factor_correction`.
+
+## Cohort dictionary checks
+
+The Chromium test `test_dictionary_review` in `benchmarks/chat_journey.py` uses the same R preparation and public UCI Heart Disease archive as the [cross-site predictor checks](#cross-site-predictor-checks). The test creates two controlled codebooks and changes the representation of two fields in a copy of the second table. The visit labels, methods and mappings are test inputs. They do not describe actual differences between the original study protocols.
+
+| Check | Observed in chat |
+| --- | --- |
+| Compare CSV and TSV dictionaries | Propose multiplying beats per second by 60, reverse the binary labels in one step, retain age and keep the differently timed outcome separate. |
+| Check both tables in a follow-up | Identify 0 missing rate values among 303 reference rows and 1 among 294 external rows. No participant identifiers appear in the saved mappings. |
+| Replace a dictionary and reload | Reproduce the original review using version 1 even with version 2 available. Filtering to the conflict still exports all four proposals. |
+| Ask to validate the outcome | Pause before scoring because the reviewed endpoint timing differs. No additional chat job is submitted. |
+
+The browser test blocks external model and search calls. Separate unit tests cover concentration scales, transformed values, ambiguous matches, unknown and conflicting units, time and specimen differences, invalid category codes, altered input hashes, project scope and scoring checks across three files. These tests establish behavior for controlled differences. Independent adjudication of unfamiliar site dictionaries remains open.

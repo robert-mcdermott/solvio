@@ -8407,3 +8407,103 @@ def test_factor_correction(chat, tmp_path, dataset):
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for(
         timeout=10000
     )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R"
+)
+def test_dictionary_review(chat, tmp_path):
+    """Controlled metadata differences on public observations, not claims about site protocols."""
+    predictor_cohorts(tmp_path, "heart")
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    header = "variable,concept_id,units,type,visit,method,coding,missing\n"
+    (tmp_path / "first.csv").write_text(
+        header
+        + "pulse,peak,beats/min,numeric,exercise,monitor,,NA\n"
+        + "age,age,years,numeric,baseline,record,,NA\n"
+        + "disease,status,,binary,baseline,record,0=no|1=yes,NA\n"
+        + "sex,sex,,binary,baseline,record,0=F|1=M,NA\n"
+    )
+    (tmp_path / "second.tsv").write_text(
+        (
+            header
+            + "rate,peak,beats/s,numeric,exercise,monitor,,NA\n"
+            + "age,age,years,numeric,baseline,record,,NA\n"
+            + "disease,status,,binary,follow-up,record,0=no|1=yes,NA\n"
+            + "sex,sex,,binary,baseline,record,1=F|0=M,NA\n"
+        ).replace(",", "\t")
+    )
+    with (tmp_path / "validation.csv").open() as f:
+        source = list(csv.DictReader(f))
+    with (tmp_path / "external.csv").open("w") as f:
+        writer = csv.DictWriter(f, ["id", "age", "disease", "rate", "sex"])
+        writer.writeheader()
+        for row in source:
+            writer.writerow(
+                dict(
+                    id=row["id"],
+                    age=row["age"],
+                    disease=row["disease"],
+                    rate="NA" if row["pulse"] == "NA" else format(float(row["pulse"]) / 60, ".10g"),
+                    sex=1 - int(row["sex"]),
+                )
+            )
+    for filename in ["first.csv", "second.tsv", "training.csv", "external.csv"]:
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(tmp_path / filename)
+        page.locator("article").filter(has_text=filename).get_by_role(
+            "button", name="Use in chat"
+        ).click(timeout=20000)
+        box.fill("")
+    card = page.get_by_role("region", name="Cohort harmonization")
+    for i, question in enumerate(
+        [
+            "Can we harmonize these cohorts? Compare the data dictionaries @me/first.csv and @me/second.tsv",
+            "Check these mappings against @me/training.csv and @me/external.csv",
+        ]
+    ):
+        box.fill(question)
+        box.press("Enter")
+        try:
+            card.nth(i).get_by_role("button", name="Reproduce review").wait_for(timeout=10000)
+        except Exception:
+            print(page.locator("body").inner_text()[-1400:], len(posts))
+            raise
+        assert len(posts) == i + 1
+        saved = posts[i]["attachment"]["dictionaryReview"]
+        assert len(saved["sources"]) == 2 + i * 2
+        assert [r["decision"] for r in saved["rows"]] == [
+            "Convert",
+            "Aligned",
+            "Keep separate",
+            "Recode",
+        ]
+        assert "by 60 " in saved["rows"][0]["action"]
+        assert "1 → 0 (F)" in saved["rows"][3]["action"]
+        assert "validation-1" not in json.dumps(posts[i])
+    missing = sum(row["pulse"] == "NA" for row in source)
+    assert saved["rows"][0]["checks"] == f"A 0/303 missing · B {missing}/294 missing"
+    # Replace a dictionary with a conflicting version before reloading the conversation.
+    first = tmp_path / "first.csv"
+    first.write_bytes(first.read_bytes().replace(b"beats/min", b"beats/s"))
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_text("@me/first.csv · Versions and details", exact=True).click()
+    page.get_by_label("New version of first.csv").set_input_files(first)
+    page.get_by_role("button", name="Download v2").wait_for()
+    page.reload()
+    card.nth(1).get_by_role("button", name="Reproduce review").click()
+    card.last.get_by_text("All proposals and checks match the saved review.").wait_for()
+    card.last.screenshot(path=tmp_path / "harmonization.png")
+    card.last.get_by_role("button", name="Keep separate", exact=False).click()
+    assert card.last.locator("article").count() == 1
+    with page.expect_download() as download:
+        card.last.get_by_role("button", name="Download all mappings").click()
+    download.value.save_as(tmp_path / "mappings.csv")
+    with (tmp_path / "mappings.csv").open() as f:
+        assert len(list(csv.DictReader(f))) == 4
+    box.fill("What predicts disease in @me/training.csv? Validate on @me/external.csv")
+    box.press("Enter")
+    page.get_by_text("Scoring paused for disease", exact=False).first.wait_for()
+    assert len(posts) == 2
