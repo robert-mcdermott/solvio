@@ -39,6 +39,7 @@ export const databases = ['PubMed Central', 'ClinicalTrials.gov', 'NIH RePORTER'
 export type Discovery = {
   pathwayFollowup?: boolean
   pathwayFullText?: boolean
+  estimateFullText?: boolean
   databases?: string[]
   limit: 2 | 3
   priority: 'gaps' | 'conflicts'
@@ -597,6 +598,8 @@ type SearchPolicy = ToolVersion & {
   allowDesignCheck?: boolean
   emptyRetry?: string
   pathwayFollowup?: string[]
+  estimateExtraction?: boolean
+  estimateArchive?: {limit: number; destination: string; tableRowLimit: number}
   pathwayArchive?: {limit: number; destination: string; tableRowLimit?: number}
   transfer?: 'first term' | 'search terms' | 'core project number' | 'PubMed IDs'
   timeoutSeconds?: number

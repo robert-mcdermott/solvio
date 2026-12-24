@@ -337,6 +337,12 @@ def extract(sentence, terms):
     return dict(entry, qualified=qualified)
 
 
+GROUP_SCOPE = re.compile(
+    r"\b(?:subgroups?|stratified|strata|males?|females?|men|women|children|adults|smokers|patients aged|younger|older)\b",
+    re.I,
+)
+
+
 def side(bounds, null):
     return 1 if bounds and bounds[0] > null else -1 if bounds and bounds[1] < null else 0
 
@@ -358,7 +364,7 @@ def eligible(sources, excluded):
         yield n, row
 
 
-def compare(ref, terms, sources, excluded):
+def compare(ref, terms, sources, excluded, *, check_scope=True):
     fit = ref["quantitative"]
     null = 1 if fit["measure"] in RATIOS else 0
     direction = side(fit["bounds"], null)
@@ -395,6 +401,8 @@ def compare(ref, terms, sources, excluded):
             )
         elif fit.get("checkContrast"):
             mismatch = "Confirm the saved event and category order before comparing."
+        elif check_scope and GROUP_SCOPE.search(v["passage"]):
+            mismatch = "Check the reported population. A subgroup estimate cannot stand in for the overall result."
         elif v["qualified"]:
             mismatch = (
                 "Check the exposure, endpoint, subgroup and model qualifications in this passage."
@@ -484,9 +492,12 @@ def screening(terms):
 
 
 def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
+    from . import estimate_extraction
+
     fit = ref["quantitative"]
     terms = ref["publicTerms"]
-    rows = compare(ref, terms, sources, excluded)
+    extended = any("estimateReview" in search for search in searches)
+    rows = compare(ref, terms, sources, excluded, check_scope=extended)
     lines = [
         "## How does the estimate compare with published studies?",
         f"**Saved analysis** · {escape(ref['observation']['analysis'])} · {ref['observation']['detail']}",
@@ -504,7 +515,8 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
     for m in rows:
         lines.append(f"### {m['relation']} · {cite(m['source'])}")
         lines.append(
-            summary(m["measure"], m["estimate"], m["bounds"])
+            (estimate_extraction.adjustment(m["passage"]) + " · " if extended else "")
+            + summary(m["measure"], m["estimate"], m["bounds"])
             + "."
             + (" " + m["reason"] if m["reason"] else "")
         )
@@ -525,9 +537,11 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
                     and not re.search(r"\[\d+\]|\{\{|\]\(|https?://", limit)
                 ):
                     lines.append("Reported caution · “" + escape(limit) + "”")
+    details, extra = estimate_extraction.render(ref, sources, searches, excluded, cite, escape)
+    lines.extend(details)
     # Quoted context stays separate from the interval comparison, even if
     # a screening model considers it a direct result.
-    shown = {m["source"] for m in rows}
+    shown = {m["source"] for m in rows} | extra
     context = []
     for n, r in eligible(sources, excluded):
         if n in shown:
@@ -597,10 +611,14 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
         lines.append(
             "Estimates with different definitions are shown separately and excluded from directional comparisons."
         )
+    if archive := next((s for s in searches if "archiveLinks" in s), None):
+        lines.append(
+            f"PubMed Central · {len(archive['archiveLinks'])} linked full-text excerpts. The articles and their abstracts represent the same studies."
+        )
     failures = sum(bool(t.get("failure") or t.get("error")) for t in searches)
     gaps = sum(t.get("abstractScreen", {}).get("incomplete", 0) for t in searches)
     lines.append(
-        f"PubMed · {len(sources)} retained records · {len(rows)} candidate comparisons · {failures} failed attempts · {gaps} incomplete screening batches. "
+        f"PubMed · {sum(r['kind'] == PUBMED for r in sources)} retained records · {len(rows)} candidate comparisons · {failures} failed attempts · {gaps} incomplete screening batches. "
         "Only explicit single estimates with 95% intervals were considered. Compare populations, units, adjustments and possible study overlap. Interval directions are descriptive. No pooled effect or test of heterogeneity was calculated."
     )
     return "\n\n".join(lines)

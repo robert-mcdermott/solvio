@@ -3477,6 +3477,7 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
             kind=kind,
             key=f"PMID {i}",
             title="Prospective cohort study",
+            **({"pmcid": "PMC101"} if i == 1 else {}),
             excerpt=[
                 "Smoking was associated with birth weight (beta 40, 95% CI 15 to 65).",
                 "Smoking was associated with birth weight (beta -125, 95% CI -150 to -100).",
@@ -3495,8 +3496,24 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
             )
         ], rows
 
+    async def archive(self):
+        assert self.query == "PMC101"
+        return b"""<pmc-articleset><article article-type="research-article">
+          <front><article-meta><article-id pub-id-type="pmid">1</article-id>
+          <article-id pub-id-type="pmc">101</article-id></article-meta></front>
+          <body><table-wrap><label>Table 2</label><caption>Smoking and birth weight</caption>
+          <table><thead><tr><th>Subgroup</th><th>Crude beta (95% CI)</th>
+          <th>Adjusted beta (95% CI)</th></tr></thead>
+          <tbody><tr><td>Term births</td><td>25 (5 to 45)</td><td>-18 (-30 to -6)</td></tr>
+          </tbody></table></table-wrap></body></article></pmc-articleset>"""
+
     async def screen(prompt, payload, *args, **kwargs):
         screens.append(payload)
+        if "candidates" in payload:
+            assert payload["candidates"]["1"]["column"] == "Adjusted beta (95% CI)"
+            return dict(
+                selections=[dict(id="1", group="Term births"), dict(id="2", group="invented group")]
+            )
         return {"1": ["direct", "difference", None, 1, None]}
 
     def guard(route):
@@ -3509,6 +3526,7 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
     page.route("**/api/chat", guard)
     monkeypatch.setattr("solvio.evidence.retrieve", retrieve)
     monkeypatch.setattr("solvio.orchestrator.ask", screen)
+    monkeypatch.setattr("solvio.search_http.PublicSearch.archive_xml", archive)
     ask(
         "Compare this estimate with published studies on smoking and birth weight. Investigate conflicting findings."
     )
@@ -3528,7 +3546,7 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
         ["smoking", "birth weight", "prospective cohort"],
         ["smoking", "birth weight", "sensitivity analysis"],
     ]
-    assert len(screens) == 3 and "input.csv" not in str(screens) and "yes vs" not in str(screens)
+    assert len(screens) == 4 and "input.csv" not in str(screens) and "yes vs" not in str(screens)
     page.reload()
     title.wait_for()
     click("Integrated research report")
@@ -3537,6 +3555,8 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
     path = tmp_path / "estimate-replay.json"
     event.value.save_as(path)
     report = verified_replay(path)["markdown"]
+    assert "Term births" in report and "beta -18 (95% CI -30 to -6)" in report
+    assert "invented group" not in report and "Table 2 row 1" in report
     assert "What the follow-up searches added" in report
     assert "Prospective cohort" in report and "Sensitivity analysis" in report
     assert "Opposite interval directions" in report and "Same interval direction" in report

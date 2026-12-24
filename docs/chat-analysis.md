@@ -146,6 +146,18 @@ Each numerical candidate needs a labelled estimate and an adjacent 95% confidenc
 
 Open **Integrated research report** in chat to inspect the search history and citations. **Replay JSON** preserves the retained evidence and saved estimate for offline report verification. Reproducing the underlying analysis still requires the original data and analysis settings.
 
+### Check adjusted estimates and subgroups
+
+> Compare this estimate with published studies on diabetes and mortality. Investigate conflicting evidence and check the adjusted results by subgroup.
+
+This is part of the same chat investigation. When the workspace uses NCBI for PubMed and permits automatic PubMed Central reads, Solvio can look up two linked papers in one request. It prioritizes possible disagreements and subgroup evidence. Include “abstracts only” to skip the archive. A missing link, inaccessible paper or unsupported table layout can leave only the abstract available.
+
+**Additional estimates for review** shows selected results from abstracts, Results passages and statistical tables. For each table entry, check the paper, table number, body row, heading and printed values. A row can show both crude and adjusted results. The comparison identifies the selected column and preserves the surrounding row. A numbered model can require checking the footnotes to learn which variables it included. Solvio leaves the adjustment unclear when it cannot establish it from the labels.
+
+Solvio checks the article identifiers and extracts the effect and 95% interval from the same passage or row. A model selects candidate IDs and can copy subgroup wording. The software reads the numbers from the source again when producing the report. These checks establish what was printed. A researcher still needs to verify that the exposure, population, outcome, follow-up and adjustment set answer the question. An estimate for one subgroup cannot establish an overall effect or a difference between subgroups.
+
+The archive receives linked public article IDs. The additional model call uses public search concepts and selected public text. The private analysis rows and coefficient stay out of this call. The replay file includes the retained passages and table cells so Solvio can repeat the checks without another model call. [See validation and coverage limits](investigation-evaluation.md#checking-full-text-estimates).
+
 ## Check a regression in a container
 
 In a personal chat, attach a public CSV or TSV and ask “Is log(Ozone) associated with Temp after adjusting for Wind and Solar.R?” You can also ask first, for example “Use Podman to regress log(Ozone) on Temp, adjusting for Wind and Solar.R. Show a sensitivity plot.” Substitute your column names. A request for Python, a container or a supported transformation selects this workflow. No model call is required.

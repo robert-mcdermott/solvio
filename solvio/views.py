@@ -699,6 +699,12 @@ def chat(request):
             return error("Use one verified comparison in its project chat with PubMed only.")
         if target.fingerprint != cohort.modelVersion:
             return error("The model changed. Review the destination again.", 409)
+    if (
+        data.discovery
+        and data.discovery.estimateFullText
+        and not (data.finding_ref and data.finding_ref.quantitative)
+    ):
+        return error("Linked estimate tables require a saved statistical comparison.")
     if data.discovery and data.discovery.pathwayFullText and not data.discovery.pathwayFollowup:
         return error("Full-text comparison requires a reviewed multi-pathway plan.")
     if (
@@ -1152,7 +1158,7 @@ def chat(request):
                 return error("This search is disabled for the lab. Review available sources.", 403)
             if (
                 data.discovery
-                and data.discovery.pathwayFullText
+                and (data.discovery.pathwayFullText or data.discovery.estimateFullText)
                 and (enabled_services(lab).get(PUBMED) != NCBI or PMC not in enabled_services(lab))
             ):
                 return error(

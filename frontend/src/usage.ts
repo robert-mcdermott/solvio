@@ -21,6 +21,7 @@ export type CallUsage = {
     | 'extraction'
     | 'extraction2'
     | 'extraction3'
+    | 'screenEstimates'
     | `screen${1 | 2 | 3}_${1 | 2 | 3 | 4 | 5 | 6 | 7}`
   input: number | null
   output: number | null
@@ -60,6 +61,7 @@ const labels = {
   extraction: 'Evidence extraction',
   extraction2: 'Evidence extraction · batch 2',
   extraction3: 'Evidence extraction · batch 3',
+  screenEstimates: 'Statistical evidence extraction',
   analysis: 'Analysis planning',
 }
 

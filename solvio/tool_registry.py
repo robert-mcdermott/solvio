@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from . import pathway_tables, topic_screen
+from . import estimate_tables, pathway_tables, topic_screen
 from .ncbi import NCBI
 from .reporter import CORE
 from .search_http import (
@@ -70,6 +70,9 @@ class PrimaryOutcome(Contract):
 
 
 class EvidenceRecord(Contract):
+    estimateRows: list[estimate_tables.Row] = Field(
+        default_factory=list, max_length=estimate_tables.LIMIT
+    )
     pathwayRows: list[pathway_tables.TableRow] = Field(
         default_factory=list, max_length=pathway_tables.LIMIT
     )
@@ -109,7 +112,7 @@ def validate_result(kind, service, count, records, *, watch=False, screen=False)
     if len(result.records) > min(result.count, limit) or any(
         row.kind != kind
         or row.service != service
-        or (row.pathwayRows and (kind != PMC or service != NCBI))
+        or ((row.pathwayRows or row.estimateRows) and (kind != PMC or service != NCBI))
         or (kind == REPORTER) != (row.award is not None)
         for row in result.records
     ):

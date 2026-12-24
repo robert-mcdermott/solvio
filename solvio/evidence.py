@@ -986,6 +986,10 @@ def preview_search(plan, available):
             preview["candidateLimit"] = topic_screen.LIMIT
             preview["screeningLimit"] = topic_screen.LIMIT
             preview["screeningBatches"] = abstract_batches.MAX_CALLS
+            if not index and plan.get("findingRef", {}).get("quantitative"):
+                preview["estimateExtraction"] = True
+                if plan["discovery"].get("estimateFullText"):
+                    preview["estimateArchive"] = pathway_articles.disclosure(available)
             if not index and (choices := pathway_followup.options(plan)):
                 if plan["discovery"].get("pathwayFullText"):
                     preview["pathwayArchive"] = pathway_articles.disclosure(available)

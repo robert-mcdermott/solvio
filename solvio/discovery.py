@@ -123,6 +123,7 @@ GAPS = {
 class Limits(Contract):
     pathwayFollowup: bool = False
     pathwayFullText: bool = False
+    estimateFullText: bool = False
     limit: int = Field(ge=2, le=3)
     priority: Literal["gaps", "conflicts"]
     review: bool
@@ -137,7 +138,11 @@ class Limits(Contract):
 
 
 def destinations(limits):
-    return [PUBMED, *limits.get("databases", []), *([PMC] if limits.get("pathwayFullText") else [])]
+    return [
+        PUBMED,
+        *limits.get("databases", []),
+        *([PMC] if limits.get("pathwayFullText") or limits.get("estimateFullText") else []),
+    ]
 
 
 def routes(limits, available):
@@ -1116,7 +1121,8 @@ def matches(turn):
     steps = p["steps"]
     count = len(steps)
     if (
-        not 1 <= count <= limits.limit
+        (limits.estimateFullText and not p.get("findingRef", {}).get("quantitative"))
+        or not 1 <= count <= limits.limit
         or len(p["sources"]) != count
         or p["sources"][0] != PUBMED
         or duplicate(p.get("continuation", {}), PUBMED, steps[0]["terms"], initial=True)

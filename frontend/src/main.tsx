@@ -1884,7 +1884,12 @@ function App() {
       const sent = await queueRelated('chat', {
         question: text.trim(), thread, project: project?.id, route, reasoning,
         mode: 'investigation', orchestrated: true, searchPolicy: ws.searchPolicy,
-        discovery: { priority: 'conflicts', limit: 3, review: reviewSearch },
+        discovery: {
+          priority: 'conflicts', limit: 3, review: reviewSearch,
+          ...(compareEstimate && pubmed === 'NCBI' && ws.tools.some(t => t.name === 'PubMed Central' && !t.reviewRequired)
+            && !/\b(?:abstracts? only|only (?:use )?abstracts?|no full[ -]?text)\b/i.test(text)
+            ? { estimateFullText: true } : {}),
+        },
         initialTerms: compareEstimate?.terms ?? ['prediction model', 'external validation'],
         findingRef: { turn: source.id, index: compareEstimate?.index ?? 0, version: target.version,
           ...(compareEstimate ? { quantitative: true } : { replication: true }) },

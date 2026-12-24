@@ -366,13 +366,14 @@ export function Exchange({
   const otherEstimates = turn.claimAudit?.recoveredEstimates?.filter(estimate =>
     !turn.checkedConclusion?.items.some(item =>
       item.statement === estimate.statement && item.source === estimate.source))
+  const estimateArchive = turn.plan.queries?.[0]?.estimateArchive
   const findingCalls = turn.plan.queries?.[0]?.extractFindings ? 1 : 0
   const secondReadCalls = turn.plan.queries?.[0]?.secondReading ? 1 : 0
   const screeningCalls = discovery
     ? discovery.limit * (turn.plan.queries?.[0]?.screeningBatches ?? 0)
     : (turn.plan.queries?.reduce((n, q) => n + (q.screeningBatches ?? 0), 0) ?? 0)
   const retryCalls = turn.plan.queries?.[0]?.retryResponse ? 1 : 0
-  const investigationCalls = (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls + retryCalls
+  const investigationCalls = turn.plan.queries?.[0]?.estimateExtraction ? screeningCalls + 1 : (discovery ? discovery.limit + 2 : 5) + screeningCalls + findingCalls + secondReadCalls + retryCalls
     + (turn.plan.queries?.[0]?.reviseConclusion ? 3 : 0)
     + Number(!!turn.plan.queries?.[0]?.conclusionAudit) + Number(!!turn.plan.queries?.[0]?.recoverPrimary) + (turn.plan.queries?.[0]?.checkCoverage ? 2 : 0)
   const proposal =
@@ -623,7 +624,7 @@ export function Exchange({
             ))}
             <small>
               {turn.plan.findingRef.kind === 'quantitative'
-                ? 'PubMed receives the two search concepts and follow-up terms. Screening uses public abstracts. The comparison uses your saved primary estimate.'
+                ? 'PubMed receives the two search concepts and follow-up terms. The model reviews public evidence. Solvio checks numbers against the source before comparing with your saved estimate.'
                 : turn.plan.findingRef.kind === 'replication'
                 ? 'PubMed receives general methods terms. The comparison uses the saved cohort checks and retained abstracts.'
                 : turn.plan.findingRef.kind === 'stored'
@@ -948,7 +949,12 @@ export function Exchange({
                 <strong>{discoveryLabel(discovery)}</strong>
               </p>
               {turn.plan.findingRef?.kind === 'quantitative' ? (
+                <>
                 <p>Check the public terms for the exposure and outcome before sending them to PubMed. Both stay in each search. Solvio can add a method or study design to investigate missing or conflicting results. {discovery.review ? 'Review each search separately.' : 'Approval covers the follow-up searches.'}</p>
+                {estimateArchive && (
+                  <p>Solvio can send up to {estimateArchive.limit} linked article IDs to {estimateArchive.destination} in one PubMed Central request. The model can review public Results passages and up to {estimateArchive.tableRowLimit} table rows per paper.</p>
+                )}
+                </>
               ) : turn.plan.findingRef?.kind === 'replication' ? (
                 <p>Search external validation studies and explore gaps in the evidence on population mix, missing measurements, calibration and sites.</p>
               ) : turn.plan.findingRef?.pathwaySet ? (
@@ -1011,7 +1017,7 @@ export function Exchange({
                   <>Round {turn.plan.continuation.round} · New approval required. </>
                 )}
                 {['quantitative', 'replication'].includes(turn.plan.findingRef?.kind ?? '')
-                  ? 'The model screens public abstracts. Solvio checks quotations against the retained text.'
+                  ? 'The model screens public evidence. Solvio checks quotations against the retained text.'
                   : 'The model reads retrieved excerpts and checks citations.'} Up to{' '}
                 {investigationCalls} model
                 calls, including planning. {!turn.plan.queries?.[0]?.pathwayFollowup &&

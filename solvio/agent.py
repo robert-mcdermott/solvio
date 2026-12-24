@@ -22,6 +22,7 @@ from . import (
     corrections,
     discovery,
     estimate_evidence,
+    estimate_extraction,
     finding_evidence,
     funding,
     genomic_evidence,
@@ -1390,6 +1391,43 @@ async def search(
                 turn.notice = (
                     turn.notice + " Full text unavailable. Continuing with abstracts."
                 ).strip()
+    query = (turn.plan.get("queries") or [{}])[0]
+    if (
+        query.get("estimateExtraction")
+        and len(turn.plan["steps"]) == turn.plan["discovery"]["limit"]
+    ):
+        finding = turn.plan["findingRef"]
+        if archive := query.get("estimateArchive"):
+            selected = estimate_extraction.targets(finding, turn.sources, turn.searches)
+            if selected:
+                verify_approval(turn)
+                turn.stage = "Checking linked results and statistical tables"
+                yield turn
+                verify_approval(turn)
+                trace, articles = await pathway_articles.read_selected(
+                    selected, turn.sources, archive, terms=finding["publicTerms"]
+                )
+                turn.searches.append(trace)
+                turn.sources.extend(articles)
+                if trace.get("failure"):
+                    turn.notice = (
+                        turn.notice + " Full text unavailable. Continuing with abstracts."
+                    ).strip()
+        pool = estimate_extraction.candidates(
+            finding, turn.sources, turn.searches, replication_evidence.withheld(turn.searches)
+        )
+        if turn.searches:
+            turn.searches[0]["estimateReview"] = dict(attempted=0, picks={})
+        if pool:
+            verify_approval(turn)
+            if any(call["stage"] == estimate_extraction.STAGE for call in turn.usage):
+                raise AccessChanged
+            turn.stage = "Checking subgroup and adjusted estimates against cited passages"
+            yield turn
+            verify_approval(turn)
+            turn.searches[0]["estimateReview"] = await estimate_extraction.review(
+                pool, finding["publicTerms"], route, orchestrator.ask
+            )
     if "inventoryReview" in turn.plan:
         expected = ["PMID " + uid for uid in turn.plan["inventoryReview"]["pmids"]]
         if [r["key"] for r in turn.sources] != expected:

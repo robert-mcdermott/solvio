@@ -51,7 +51,7 @@ SCHEMA = "solvio.investigation.v1"
 PAPERS = (PUBMED, PMC)
 KINDS = (*PAPERS, TRIALS, REPORTER, GEO)
 MODEL = ("provider", "model", "reasoning", "route")
-SOURCE = (*discovery.COMPARISON_FIELDS, "pmcid", "pathwayRows")
+SOURCE = (*discovery.COMPARISON_FIELDS, "pmcid", "pathwayRows", "estimateRows")
 SEARCH = (
     "focus",
     "kind",
@@ -62,6 +62,7 @@ SEARCH = (
     "kept",
     "pathwayFollowup",
     "archiveLinks",
+    "estimateReview",
     "tableRowLimit",
     "abstractsRanked",
     "abstractScreen",
@@ -866,7 +867,7 @@ def history(rounds, mapping, entries):
                 )
                 + (
                     "One NCBI archive request for up to two linked articles allowed · "
-                    if settings.get("pathwayFullText")
+                    if settings.get("pathwayFullText") or settings.get("estimateFullText")
                     else ""
                 )
                 + ("Review each query" if settings["review"] else "Automatic follow-ups")

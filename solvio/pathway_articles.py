@@ -9,7 +9,7 @@ import httpx
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
-from . import pathway_review, pathway_tables, study_map
+from . import estimate_tables, pathway_review, pathway_tables, study_map
 from .ncbi import NCBI
 from .publications import doi, pmid
 from .search_http import EUROPE, PublicSearch, linked_route
@@ -153,11 +153,16 @@ def sections(article, patterns, budget=3500):
     return ""
 
 
-def parse(raw, selected, sources, brief):
+def parse(raw, selected, sources, brief, *, terms=None):
     root = fromstring(raw)
     if root.tag != "pmc-articleset" or len(root) > len(selected):
         raise ValueError("Unexpected archive batch")
-    patterns = [pathway_review.phrase(t["pathway"]) for t in pathway_review.context(brief)]
+    patterns = (
+        [re.compile(r"(?<!\w)" + re.escape(t) + r"(?!\w)", re.I) for t in terms]
+        if terms
+        else [pathway_review.phrase(t["pathway"]) for t in pathway_review.context(brief)]
+    )
+    tables = estimate_tables if terms else pathway_tables
     found = {}
     for article in root.findall("article"):
         if article.get("article-type") != "research-article":
@@ -181,11 +186,9 @@ def parse(raw, selected, sources, brief):
             continue
         rows = []
         table_text = ""
-        for row in pathway_tables.collect(article, patterns):
-            line = pathway_tables.line(row)
-            candidate = (
-                table_text + " " + line + "." if table_text else pathway_tables.MARKER + line + "."
-            )
+        for row in tables.collect(article, terms or patterns):
+            line = tables.line(row)
+            candidate = table_text + " " + line + "." if table_text else tables.MARKER + line + "."
             if len(candidate) > 2400:
                 break
             rows.append(row)
@@ -210,13 +213,29 @@ def parse(raw, selected, sources, brief):
         if item["excerpt"] == text:
             found[uid] = dict(item, pmid=pmid(original), service=NCBI)
             if rows:
-                found[uid]["pathwayRows"] = rows
+                found[uid]["estimateRows" if terms else "pathwayRows"] = rows
     return [found[uid] for uid in selected if uid in found]
 
 
 async def read(selected, sources, brief, policy):
     if not selected or selected != candidates(brief, sources) or len(selected) > LIMIT:
         raise ValueError("Invalid article selection")
+    return await read_selected(selected, sources, policy, brief=brief)
+
+
+async def read_selected(selected, sources, policy, *, brief=None, terms=None):
+    if (
+        not selected
+        or len(selected) > LIMIT
+        or not all(
+            valid_id(uid)
+            and sources[n - 1].get("pmcid") == uid
+            and sources[n - 1]["kind"] == PUBMED
+            and not sources[n - 1].get("publicationAlerts")
+            for uid, n in selected.items()
+        )
+    ):
+        raise ValueError("Invalid linked paper")
     query = ",".join(selected)
     trace = dict(
         kind=PMC,
@@ -235,7 +254,7 @@ async def read(selected, sources, brief, policy):
         try:
             async with asyncio.timeout(policy["timeoutSeconds"]):
                 raw = await lookup.archive_xml()
-            papers = parse(raw, selected, sources, brief)
+            papers = parse(raw, selected, sources, brief, terms=terms)
             validate_result(PMC, NCBI, len(papers), papers)
             trace.update(count=len(papers), kept=len(papers))
             for i, paper in enumerate(papers, len(sources) + 1):
