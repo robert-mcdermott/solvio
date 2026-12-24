@@ -732,6 +732,14 @@ def chat(request):
                 )
             )
             or (
+                finding.replication
+                and (
+                    finding.model_fields_set - {"turn", "index", "version", "replication"}
+                    or data.discovery.limit != 3
+                    or data.discovery.priority != "conflicts"
+                )
+            )
+            or (
                 finding.stored and finding.model_fields_set - {"turn", "index", "version", "stored"}
             )
             or (finding.additional and data.discovery.limit != 1 + len(finding.additional))
@@ -1255,6 +1263,7 @@ def chat(request):
                             finding.turn,
                             finding.index,
                             clinical=True,
+                            replication=finding.replication,
                             stored=finding.stored,
                             statistic=finding.statistic,
                             pathway=finding.pathway,

@@ -26,6 +26,7 @@ from . import (
     pathway_tables,
     ratio_comparison,
     ratio_signals,
+    replication_evidence,
     report_analysis,
     research_questions,
     stored_evidence,
@@ -163,6 +164,14 @@ def snapshot(chain, repeats):
                         | (
                             {"stored": plan["findingRef"]["stored"]["fingerprint"]}
                             if plan["findingRef"].get("stored")
+                            else {}
+                        )
+                        | (
+                            {
+                                "replicationRef": plan["findingRef"],
+                                "withheldPmids": replication_evidence.withheld(turn.searches),
+                            }
+                            if plan["findingRef"].get("replication")
                             else {}
                         )
                         | ({"clinical": True} if plan["findingRef"].get("clinical") else {})
@@ -820,6 +829,10 @@ def history(rounds, mapping, entries):
                 "Browser comparison · "
                 + ", ".join(f"C{i} · {md(digest)}" for i, digest in enumerate(brief["inputs"], 1))
                 + ". The server checks saved settings and retained overlaps. Reproduce the full comparison with the original files."
+            )
+        elif ref := r.get("analysisOrigin", {}).get("replicationRef"):
+            lines.append(
+                f"Saved analysis · {md(ref['turn'])} · SHA-256 · {md(ref['replication']['digest'])}"
             )
         elif origin := r.get("analysisOrigin"):
             item = (
@@ -1742,6 +1755,42 @@ def render(data):
             raise ValueError
         previous = r["id"]
     entries, mapping = index_sources(rounds)
+    cohort_context = []
+    for r, local in zip(rounds, mapping, strict=True):
+        if ref := r.get("analysisOrigin", {}).get("replicationRef"):
+            excluded = set(r["analysisOrigin"]["withheldPmids"])
+            # Later rounds may introduce an alert or identifier conflict.
+            excluded.update(
+                pmid(s) for n, s in enumerate(r["sources"], 1) if entries[local[n] - 1]["flags"]
+            )
+            cohort_context.append(
+                replication_evidence.render(
+                    ref,
+                    r["sources"],
+                    r.get("screeningPassages", {}),
+                    r["searches"],
+                    lambda n, local=local: link(local[n]),
+                    md,
+                    excluded=excluded,
+                )
+            )
+    if len(rounds) == 1 and not combined and cohort_context:
+        r = rounds[0]
+        lines = [
+            "# " + md(r["question"]),
+            *cohort_context,
+            *history(rounds, mapping, entries),
+            *references(entries),
+            "---",
+            f"Solvio investigation report v1 · Snapshot SHA-256 · {fingerprint(data)}",
+        ]
+        counts = {
+            "rounds": 1,
+            "records": len(entries),
+            "repeats": len(r["sources"]) - len(entries),
+            "review": 0,
+        }
+        return "\n\n".join(lines) + "\n", counts, []
     version = data.get("comparisonVersion", 1)
     recovered = {}
     estimates = {}
@@ -1774,7 +1823,7 @@ def render(data):
         "repeats": repeated,
         "review": len(groups["Needs review"]),
     }
-    lines = ["# " + md(rounds[0]["question"])]
+    lines = ["# " + md(rounds[0]["question"]), *cohort_context]
     if len(rounds) > 1 and rounds[-1]["question"] != rounds[0]["question"]:
         lines.append("**Latest focus** · " + md(rounds[-1]["question"]))
     genomic_details = []

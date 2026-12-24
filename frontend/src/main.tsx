@@ -4,6 +4,7 @@ import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
 import { loadDictionaries, readSources } from './DictionaryCard'
+import { replicationRequest } from './replication'
 import { evaluateExplanations, register, registerExplanations, runExplanations } from './explanationTest'
 import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from './mappingTest'
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
@@ -1859,11 +1860,33 @@ function App() {
   const applyReview = skipDataset !== text && mappingParent?.attachment?.dictionaryReview && applyIntent(text)
   const locked = mappingParent?.attachment?.mappingTest
   const explanationPlan = locked?.followup
+  const investigateChecks = !!locked?.evaluation?.exploration && (!explanationPlan || explanationPlan.result) &&
+    !file && !sources.length && (mode === 'research' || mode === 'chat') &&
+    skipDataset !== text && !noLookup(text) && replicationRequest(text)
   const runFollowup = skipDataset !== text && ((!!locked && runExplanations(text)) || (!!explanationPlan && testIntent(text, true)))
   const runLocked = skipDataset !== text && (runFollowup || testIntent(text, !!locked && !locked.evaluation))
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if (!batch && investigateChecks) {
+      if (!mappingParent || mappingParent.status !== 'complete' ||
+          (mappingParent.project_origin ?? undefined) !== project?.id || blockTable)
+        return report('Select a completed cohort investigation from this chat first.')
+      if (!target || !pubmed || !ws.searchPolicy || !thread)
+        return report('Comparing explanations requires PubMed access and a configured model.')
+      const sent = await queueRelated('chat', {
+        question: text.trim(), thread, project: project?.id, route, reasoning,
+        mode: 'investigation', orchestrated: true, searchPolicy: ws.searchPolicy,
+        discovery: { priority: 'conflicts', limit: 3, review: reviewSearch },
+        initialTerms: ['prediction model', 'external validation'],
+        findingRef: { turn: mappingParent.id, index: 0, version: target.version, replication: true },
+      })
+      if (sent) {
+        clearSelection()
+        setText('')
+      }
+      return
+    }
     if (!batch && changingLock)
       return report('The test file, model, mappings and minimum are fixed. Ask “Run the locked test” to use them unchanged, or register a new plan on a different cohort.')
     if (!batch && runLocked) {
@@ -2738,6 +2761,7 @@ function App() {
             : undefined
         }
         localAction={
+          (investigateChecks ? 'Compare explanations with PubMed' : undefined) ??
           (changingLock ? 'Check locked settings' : undefined) ??
           (runFollowup ? 'Test registered explanations' : undefined) ??
           (runLocked ? 'Run locked test' : undefined) ??

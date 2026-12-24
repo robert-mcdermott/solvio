@@ -174,6 +174,7 @@ export function ExplanationCard({
           {message && <p role="status">{message}</p>}
         </>
       )}
+      {e && <p>Ask “Compare these findings with published evidence” for a research report in this chat.</p>}
       {children}
     </section>
   )

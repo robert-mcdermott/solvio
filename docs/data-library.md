@@ -136,6 +136,22 @@ Solvio resamples participants in D 2,400 times per contrast with predictions fix
 
 **Download checks and R code** exports the plan, report, participant-level A, B and D copies, D’s uncorrected copy and, when eligible, numbered site groups. Protect the archive. Run `Rscript --vanilla check.R training.csv validation.csv diagnostic.csv` in a fresh extracted directory to produce `checks.csv`. Here `validation.csv` is D. The R program uses the registered contrasts and the browser’s site matching. Keep the original six files for replay including C. See the [browser and R comparison](investigation-evaluation.md#testing-registered-explanations).
 
+### Compare replication findings with published evidence
+
+After a locked cohort test shows exploratory checks, or after testing the registered explanations in D, ask in the same chat
+
+> Investigate these findings and compare competing explanations with published evidence.
+
+Solvio retrieves the saved comparison and reports the threshold decision for C alongside the training mean benchmark. It examines the eligible contrasts for population mix, missing measurements, calibration and site differences. Before D, these are exploratory. After D, the report distinguishes recurring patterns, reversals, inconclusive results and checks that could not run. Multiple explanations can coexist. A change in the observed mix, for example, can also shift average prediction error.
+
+The initial PubMed search pairs “prediction model” with “external validation”. Up to two further searches target methods related to the contrasts. Solvio prioritizes gaps in the retained abstracts, starting with reversed predictions when coverage is equal. The four follow-up topics are case mix, missing data, calibration and between-center heterogeneity. A topic without a local directional check can appear as **Literature only**.
+
+PubMed receives fixed methods terms. The configured screening model receives a general methods question and public paper text. Neither step needs participant rows, file names, column names or the original prompt. The choice of follow-up topic can reveal the type of discrepancy under investigation. Search review settings and lab policy still apply.
+
+The chat report quotes matching sentences from retained abstracts, links the sources and suggests checks that could distinguish explanations. Sentence matching uses wording and screening cues. Review null or similarity wording in context. A paper on another population cannot establish the cause of a local discrepancy. The search does not target a specific disease or establish complete coverage. Solvio leaves comparisons open when passages are missing and preserves the original statistical decision.
+
+Choose **Integrated research report** for HTML, Markdown or Replay JSON. The report includes the question, aggregate findings, search history and source references. Review these before sharing. Replay rebuilds the report from the saved evidence. Use the original result’s reproduction controls and pinned files to rerun the statistical calculations. See the [browser evaluation](investigation-evaluation.md#replication-evidence-report).
+
 ### Compare predictors in chat
 
 > What predicts score in @me/study.csv? Compare competing explanations and tell me what holds up.

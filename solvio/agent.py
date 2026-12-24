@@ -35,6 +35,7 @@ from . import (
     project_papers,
     pubmed_inventory,
     ratio_comparison,
+    replication_evidence,
     research_questions,
     scatter_repair,
     stored_evidence,
@@ -840,6 +841,7 @@ async def select_next_read(turn, route, model, completed):
     limits = plan.get("discovery")
     # These are independent, pre-reviewed questions. An empty or duplicate
     # batch for one pathway cannot answer the next one.
+    replication = plan.get("findingRef", {}).get("replication")
     batch = plan.get("findingRef", {}).get("pathwaySet")
     if limits:
         if reads >= limits["limit"]:
@@ -847,6 +849,7 @@ async def select_next_read(turn, route, model, completed):
             return
         if (
             not batch
+            and not replication
             and not discovery.eligible(turn, plan["finished"][-1])
             and not (reads == 1 and discovery.empty_retry(turn))
         ):
@@ -858,6 +861,7 @@ async def select_next_read(turn, route, model, completed):
     # A failed service says nothing about the value of remaining approved options.
     if (
         not batch
+        and not replication
         and reads > 1
         and turn.sources
         and not turn.searches[-1].get("failure")
@@ -872,7 +876,15 @@ async def select_next_read(turn, route, model, completed):
     # another read, save the decision and the original raw batches atomically.
     turn.stage = "Choosing the next approved search"
     yield turn
-    if batch:
+    if replication:
+        used = {
+            plan[field]["replication"] for field in ("decision", "nextDecision") if field in plan
+        }
+        kind = replication_evidence.next_kind(plan["findingRef"], turn.sources, used, turn.searches)
+        plan["steps"].append(discovery.replication_step(reads + 1, kind))
+        plan["sources"].append(PUBMED)
+        choice = discovery.replication_choice(reads + 1, kind)
+    elif batch:
         query = discovery.pathway_queries(plan["findingRef"], plan["steps"][0]["terms"])[reads]
         plan["steps"].append(query)
         plan["sources"].append(PUBMED)
@@ -919,7 +931,9 @@ async def screen_abstracts(turn, route, order):
         trace = attempts[-1]
         question = discovery.screening_question(turn)
         finding = turn.plan.get("findingRef", {})
-        if finding.get("pathwaySet") or finding.get("cohort"):
+        if finding.get("replication"):
+            question = replication_evidence.screening(turn.plan["steps"][step - 1]["terms"])
+        elif finding.get("pathwaySet") or finding.get("cohort"):
             topic, context = turn.plan["steps"][step - 1]["terms"][:2]
             question = f"What published evidence directly evaluates {topic} in {context}? Distinguish pathway analysis from gene mentions."
         if "_pool" not in trace:
@@ -1053,9 +1067,20 @@ async def search(
         required = required_reviews(scope if limits else turn.plan["sources"])
         if required:
             turn.plan["reviewTools"] = list(dict.fromkeys(required))
-        pause_for_review(turn)
-        yield turn
-        return
+        if (
+            not required
+            and turn.plan.get("findingRef", {}).get("replication")
+            and not limits["review"]
+        ):
+            turn.plan.update(checkpoint="approved", queries=preview_search(turn.plan, services()))
+            turn.plan["reviewId"] = orchestrator.approval_id(turn)
+            verify_approval(turn)
+            turn.stage = "Searching PubMed for external validation studies"
+            yield turn
+        else:
+            pause_for_review(turn)
+            yield turn
+            return
     elif "retryOf" in turn.plan:
         if checkpoint != "requested" or turn.mode not in ("papers", "trials"):
             raise AccessChanged
@@ -1361,6 +1386,16 @@ async def search(
             ]
         async for snapshot in select_next_read(turn, route, followup_model, completed):
             yield snapshot
+        if turn.plan.get("stopReason") and turn.plan.get("findingRef", {}).get("replication"):
+            verify_approval(turn)
+            selected = abstract_batches.extracts(turn.searches, turn.sources).get(
+                "screeningPassages", {}
+            )
+            turn.answer = replication_evidence.answer(turn, selected)
+            turn.status = "complete"
+            turn.stage = "Compared competing explanations with published evidence"
+            yield turn
+            return
         if turn.plan.get("stopReason") and turn.plan.get("comparisonScope"):
             verify_approval(turn)
             discovery.include_comparators(turn)

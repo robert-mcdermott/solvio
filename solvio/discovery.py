@@ -9,6 +9,7 @@ from pydantic import Field, TypeAdapter, field_validator
 from . import (
     adaptive,
     ratio_signals,
+    replication_evidence,
     research_questions,
     stored_evidence,
     study_comparison,
@@ -530,9 +531,30 @@ def pathway_decision(n):
     return {"action": "search", "gap": "pathway", "option": n, "basisKey": None}
 
 
+def replication_step(n, kind):
+    return step([replication_evidence.SEED, replication_evidence.TOPICS[kind]], n, "methods")
+
+
+def replication_choice(n, kind):
+    return {
+        "action": "search",
+        "gap": "methods",
+        "option": n,
+        "basisKey": None,
+        "concept": replication_evidence.TOPICS[kind],
+        "replication": kind,
+    }
+
+
 def seed(raw, parent, *, finding=None):
     terms = SearchArguments.model_validate(raw).terms
     if terms != raw["terms"] or duplicate(parent, PUBMED, terms, initial=True):
+        raise ValueError
+    if (
+        finding
+        and finding.get("replication")
+        and terms != [replication_evidence.SEED, replication_evidence.DEFAULT]
+    ):
         raise ValueError
     pathway_queries(finding, terms)
     return {"sources": [PUBMED], "steps": [step(terms, 1, finding=finding)]}
@@ -1085,6 +1107,32 @@ def matches(turn):
         or (count > 1 and not limits.review and p["checkpoint"] != "approved")
     ):
         return False
+    if p.get("findingRef", {}).get("replication"):
+        if (
+            limits.limit != 3
+            or limits.databases
+            or limits.priority != "conflicts"
+            or p["sources"] != [PUBMED] * count
+            or steps[0]["terms"] != [replication_evidence.SEED, replication_evidence.DEFAULT]
+        ):
+            return False
+        used = set()
+        for n, field in enumerate(("decision", "nextDecision"), 2):
+            if n > count:
+                if field in p:
+                    return False
+                continue
+            choice = p.get(field, {})
+            kind = choice.get("replication")
+            if (
+                kind not in replication_evidence.TOPICS
+                or kind in used
+                or choice != replication_choice(n, kind)
+                or steps[n - 1] != replication_step(n, kind)
+            ):
+                return False
+            used.add(kind)
+        return True
     if expected := pathway_queries(p.get("findingRef"), steps[0]["terms"]):
         return (
             limits.limit == len(expected)

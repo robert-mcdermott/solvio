@@ -86,6 +86,8 @@ def chat(client, settings, tmp_path, request):
                 page.set_default_timeout(8000)
                 posts = []
 
+                replication_case = request.node.originalname == "test_explanation_registration"
+
                 def local_only(route):
                     request = route.request
                     if not request.url.startswith(url + "/"):
@@ -98,6 +100,10 @@ def chat(client, settings, tmp_path, request):
                             return route.continue_()
                         if data.get("pipeline") or not (
                             (data.get("attachment") or {}).get("chart")
+                            or (
+                                replication_case
+                                and (data.get("findingRef") or {}).get("replication")
+                            )
                             or data.get("expressionResult")
                             or (data.get("siteReview") and data.get("analysisRef"))
                         ):
@@ -8724,7 +8730,7 @@ def test_locked_mapping(chat, tmp_path):
 @pytest.mark.skipif(
     not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="requires UCI Heart Disease and R"
 )
-def test_explanation_registration(chat, tmp_path):
+def test_explanation_registration(chat, tmp_path, monkeypatch):
     """Disjoint participant split for software validation, not an independent study."""
     import subprocess
     import zipfile
@@ -8820,3 +8826,68 @@ def test_explanation_registration(chat, tmp_path):
                 for key, value in zip(("estimate", "low", "high"), actual["interval"], strict=True):
                     assert float(ref[key]) == pytest.approx(value, abs=1e-6)
                 assert ref["decision"] in card.inner_text()
+
+    # Exercise the chat, worker, evidence links and report without external requests.
+    from solvio import topic_screen
+    from solvio.management.commands.replay_investigation import verified_replay
+
+    calls, screens = [], []
+
+    async def screen(prompt, payload, *args, **kwargs):
+        screens.append(payload["question"])
+        return {"1": ["direct", "difference", None, 1, None]}
+
+    async def retrieve(kind, terms, **kwargs):
+        assert kwargs["screen_pool"]
+        calls.append(terms)
+        record = {
+            "kind": kind,
+            "key": f"PMID {len(calls)}",
+            "title": "External validation of a prediction model",
+            "excerpt": [
+                "Calibration was poorer after external validation in a second cohort.",
+                "Outcomes were similar despite missing measurements in the second cohort.",
+                "Case mix differed between institutions in this validation.",
+            ][len(calls) - 1],
+        }
+        rows, ranking = topic_screen.rank([record], terms, kwargs["prior"], synonyms=True)
+        return [
+            {
+                "kind": kind,
+                "count": 1,
+                "query": " AND ".join(terms),
+                "topicScreen": ranking,
+                "_pool": rows,
+                "_batches": [],
+            }
+        ], rows
+
+    monkeypatch.setattr("solvio.orchestrator.ask", screen)
+    monkeypatch.setattr("solvio.evidence.retrieve", retrieve)
+    downloads.clear()
+    heading = page.get_by_text("Why did performance differ across cohorts?", exact=True)
+    ask(
+        "Investigate these findings and compare competing explanations with published evidence.",
+        heading,
+    )
+    assert len(screens) == 3 and all(
+        "prediction model" in q and "competing" not in q and "disease" not in q for q in screens
+    )
+    assert len(calls) == 3 and calls[0] == ["prediction model", "external validation"]
+    assert len({x[1] for x in calls}) == 3 and all(x[0] == "prediction model" for x in calls)
+    assert not downloads
+    page.reload()
+    heading.wait_for()
+    page.get_by_text("Calibration was poorer", exact=False).first.wait_for()
+    page.get_by_role("button", name="Integrated research report", exact=True).click()
+    page.get_by_text("Snapshot SHA-256", exact=False).first.wait_for()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Replay JSON", exact=True).click()
+    path = tmp_path / "investigation.json"
+    download.value.save_as(path)
+    replay = verified_replay(path)
+    report = replay["markdown"]
+    assert "Supported in D" in report and "Unavailable" in report
+    assert "Calibration was poorer" in report and "[E1](#e1)" in report
+    assert "fresh.csv" not in path.read_text() and "switzerland" not in path.read_text().lower()
+    assert replay["counts"]["records"] == 3

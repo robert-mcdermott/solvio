@@ -6,7 +6,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import expression_evidence, genomic_evidence, stored_evidence, variant_review
+from . import (
+    expression_evidence,
+    genomic_evidence,
+    replication_evidence,
+    stored_evidence,
+    variant_review,
+)
 from .chat_figures import Volcano, question_attachment
 from .correlation import verified_coefficients
 
@@ -48,6 +54,7 @@ class Selection(BaseModel):
         default_factory=list, max_length=2
     )
     pathway: bool = Field(default=False, strict=True)
+    replication: bool = Field(default=False, strict=True)
     stored: bool = Field(default=False, strict=True)
     statistic: bool = Field(default=False, strict=True)
     genomic: bool = Field(default=False, strict=True)
@@ -66,6 +73,7 @@ def resolve(
     index,
     *,
     clinical=False,
+    replication=False,
     stored=False,
     statistic=False,
     pathway=False,
@@ -88,6 +96,23 @@ def resolve(
         or {"recoveredRef", "pipelineReview", "analysisRef"} & saved.plan.keys()
     ):
         raise ValueError
+    if replication:
+        if (
+            index
+            or stored
+            or statistic
+            or pathway
+            or additional
+            or genomic
+            or reference
+            or curated
+            or trait
+        ):
+            raise ValueError
+        return {
+            "turn": str(saved.pk),
+            **replication_evidence.resolve(saved.attachment.get("mappingTest")),
+        }
     if stored:
         if index or statistic or pathway or additional or genomic or reference or curated or trait:
             raise ValueError
@@ -203,6 +228,7 @@ def current(thread, turn):
                 pathway=ref["kind"] == "pathway",
                 additional=[x["index"] for x in ref.get("pathwaySet", [])[1:]],
                 clinical=ref.get("clinical", False),
+                replication=ref["kind"] == "replication",
                 stored=ref["kind"] == "stored",
                 statistic=ref["kind"] == "statistic",
                 genomic="genomic" in ref,

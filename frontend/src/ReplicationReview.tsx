@@ -213,6 +213,7 @@ export function ReplicationReview({ test, local }: { test: MappingTest; local: b
           )}
         </div>
       )}
+      {local && hypotheses.length > 0 && <p>Ask “Compare these explanations with published evidence” to investigate them in PubMed.</p>}
     </section>
   )
 }

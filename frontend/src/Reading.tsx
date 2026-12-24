@@ -612,7 +612,7 @@ export function Exchange({
           <div>
             <button
               className="link"
-              onClick={() => jump(turn.plan.findingRef!.turn, ['statistic', 'pathway', 'stored'].includes(turn.plan.findingRef!.kind) ? undefined : turn.plan.findingRef!.index)}
+              onClick={() => jump(turn.plan.findingRef!.turn, ['statistic', 'pathway', 'stored', 'replication'].includes(turn.plan.findingRef!.kind) ? undefined : turn.plan.findingRef!.index)}
             >
               ↗ {turn.plan.findingRef.observation.analysis} ·{' '}
               {turn.plan.findingRef.observation.label}
@@ -622,7 +622,9 @@ export function Exchange({
               <p key={r.index}><strong>{r.label}</strong> · {r.detail}</p>
             ))}
             <small>
-              {turn.plan.findingRef.kind === 'stored'
+              {turn.plan.findingRef.kind === 'replication'
+                ? 'PubMed receives general methods terms. The comparison uses the saved cohort checks and retained abstracts.'
+                : turn.plan.findingRef.kind === 'stored'
                 ? 'Review the public search terms. The model receives your question and this aggregate result at synthesis. File contents stay out of the search.'
                 : 'Researcher-supplied results · Used for comparison only. The model receives the selection at synthesis.'}
             </small>
@@ -943,7 +945,9 @@ export function Exchange({
               <p>
                 <strong>{discoveryLabel(discovery)}</strong>
               </p>
-              {turn.plan.findingRef?.pathwaySet ? (
+              {turn.plan.findingRef?.kind === 'replication' ? (
+                <p>Search external validation studies and explore gaps in the evidence on population mix, missing measurements, calibration and sites.</p>
+              ) : turn.plan.findingRef?.pathwaySet ? (
                 <div>
                   <p>
                     One PubMed search per pathway. {discovery.review
@@ -2093,7 +2097,7 @@ export function Exchange({
             <>
               <button className="subtle" onClick={() => setReportOpen(true)}>
                 <FileText />
-                {turn.plan.findingRef?.genomic ? 'Genomic evidence report' : 'Investigation report'}
+                {turn.plan.findingRef?.kind === 'replication' ? 'Integrated research report' : turn.plan.findingRef?.genomic ? 'Genomic evidence report' : 'Investigation report'}
                 {turn.plan.continuation && ' · ' + turn.plan.continuation.round + ' rounds'}
               </button>
               {linkedAnalysis && (

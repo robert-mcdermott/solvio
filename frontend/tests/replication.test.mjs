@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { investigateReplication, findings, siteLabels } from '../src/replication.ts'
+import { replicationRequest, investigateReplication, findings, siteLabels } from '../src/replication.ts'
 
 function sample(events, labels) {
   const rows = [],
@@ -118,4 +118,23 @@ test('RMSE contrast pools squared errors in each resample and uses only known ou
   assert.ok(Math.abs(checks[0].interval[0] - (Math.sqrt((0.6 * 20) / 80) - Math.sqrt(0.2))) < 1e-9)
   assert.equal(checks[1].interval[0], 1.2)
   assert.equal(verdict(tests[1], checks[1]), 'Supported')
+})
+
+test('request an evidence comparison from cohort checks without intercepting other tasks', () => {
+  for (const q of [
+    'Compare these explanations with published evidence',
+    'What does the literature say about these unexpected findings?',
+    'Why did our model fail to generalize?',
+    'Investigate these findings and write a research report.',
+    'Search PubMed to help explain the failed replication',
+  ])
+    assert.equal(replicationRequest(q), true, q)
+  for (const q of [
+    'Register these explanations for @me/data.csv',
+    "Don't search PubMed for these results",
+    'What papers came out this week?',
+    'Reproduce the results',
+    'Export my plot',
+  ])
+    assert.equal(replicationRequest(q), false, q)
 })

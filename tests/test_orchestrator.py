@@ -3393,3 +3393,60 @@ def test_stored_overlap_is_a_review_prompt_not_an_identity_claim():
         possible_overlap({"family": "repeated"}, {"detail": ", 128 complete rows"}, records) == []
     )
     assert "possibleOverlap" not in comparison_context({"family": "cox"}, records)
+
+
+@pytest.mark.parametrize("review", [True, False])
+def test_replication_report_policy_and_recovery(saved_finding, client, monkeypatch, review):
+    from solvio import replication_evidence as literature
+
+    saved, params = saved_finding
+    ref = dict(
+        kind="replication",
+        index=0,
+        replication=dict(
+            hypotheses=[dict(kind="mix", status="Exploratory", note="Outcome shift.")],
+            version=1,
+            methods="Paired comparisons.",
+            digest="a" * 64,
+        ),
+        observation=dict(analysis="Cross-cohort validation", label="Checks", detail="Uncertain."),
+    )
+    monkeypatch.setattr(literature, "resolve", lambda raw: ref)
+    params.update(
+        question="Investigate these unexpected findings", discovery=dict(LIMITS, review=review)
+    )
+    params["findingRef"]["replication"] = True
+    assert post(client, "chat", **params).status_code == 400
+    params["initialTerms"] = ["prediction model", "external validation"]
+    assert (
+        post(
+            client, "chat", **dict(params, findingRef=dict(params["findingRef"], stored=True))
+        ).status_code
+        == 400
+    )
+    calls = []
+
+    async def empty(kind, terms, **kwargs):
+        calls.append(terms)
+        return [
+            {"kind": kind, "count": None, "query": " AND ".join(terms), "failure": "timeout"}
+        ], []
+
+    monkeypatch.setattr(evidence, "retrieve", empty)
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    if review:
+        for i in range(3):
+            for _ in range(4):
+                advance(turn)
+                if turn.status == "awaiting":
+                    break
+            assert turn.status == "awaiting" and len(calls) == i
+            assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert len(calls) == 3 and calls[1] == ["prediction model", "case mix"]
+    assert "3 search attempts failed" in turn.answer and "remains open" in turn.answer
+    assert not turn.sources and discovery.matches(turn)
+    turn.plan["steps"][1]["terms"][1] = "unreviewed private term"
+    assert not discovery.matches(turn)

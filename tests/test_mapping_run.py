@@ -278,14 +278,7 @@ def test_replication_aggregates_reconcile_with_both_cohorts_and_locked_result():
         validate(report, change=[1.0, 0.6, 1.7])
 
 
-@pytest.mark.django_db
-def test_explanations_require_original_investigation_one_registration_and_all_predictions():
-    from django.contrib.auth.models import User
-
-    from solvio.access import MappingTest
-    from solvio.harmonization import test_conflict
-    from solvio.models import Conversation, Turn
-
+def explanation_case():
     review, run, lock, score = registered()
     score.update(change=[1.0, 0.2, 1.5])
     fields = [dict(earlierMean=9, testMean=9, earlierMissing=0, testMissing=0) for _ in range(3)]
@@ -318,6 +311,18 @@ def test_explanations_require_original_investigation_one_registration_and_all_pr
     checks = [dict(interval=[0.3, 0.1, 0.6]), dict(reason="groups"), dict(interval=[-2, -3, -1])]
     result = dict(planId=str(uuid4()), copyHash="9" * 64, total=60, complete=60, checks=checks)
     record = dict(parent, followup=dict(follow, result=result))
+    return review, run, lock, score, parent, follow, plan, checks, result, record
+
+
+@pytest.mark.django_db
+def test_explanations_require_original_investigation_one_registration_and_all_predictions():
+    from django.contrib.auth.models import User
+
+    from solvio.access import MappingTest
+    from solvio.harmonization import test_conflict
+    from solvio.models import Conversation, Turn
+
+    review, run, lock, score, parent, follow, plan, checks, result, record = explanation_case()
     for patch in [
         {"tests": follow["tests"][1:]},
         {"tests": [*follow["tests"][:-1], dict(kind="calibration", index=0, sign=-1)]},
@@ -371,3 +376,32 @@ def test_explanations_require_original_investigation_one_registration_and_all_pr
         assert test_conflict(swapped, chat, None)
     save(uuid4(), mappingTest=record)
     assert test_conflict(finished, chat, None)
+
+
+def test_explanation_report_keeps_contrast_directions_and_private_fields_separate():
+    from solvio import replication_evidence as literature
+
+    _, _, lock, _, parent, _, plan, _, _, record = explanation_case()
+    for raw in (lock, plan):
+        with pytest.raises(ValueError):
+            literature.resolve(raw)
+    before = literature.resolve(parent)
+    ref = literature.resolve(record)
+    assert before["observation"]["detail"] == ref["observation"]["detail"]
+    assert {r["status"] for r in before["replication"]["hypotheses"]} == {"Exploratory"}
+    rows = ref["replication"]["hypotheses"]
+    assert [r["status"] for r in rows] == ["Supported in D", "Unavailable", "Opposite direction"]
+    assert "reversed in D" in literature.discussion(rows)
+    assert literature.next_kind(ref, [], set()) == "calibration"
+    assert ".csv" not in json.dumps(ref) and record["runId"] not in json.dumps(ref)
+    assert before["replication"]["digest"] != ref["replication"]["digest"]
+
+    # A failed threshold alone need not produce any eligible contrast.
+    r = parent["evaluation"]["exploration"]
+    r["test"]["predicted"] = 8
+    r["fields"][1]["standardized"] = 0.7
+    r["excluded"]["observed"] = 9
+    empty = literature.resolve(parent)
+    assert not empty["replication"]["hypotheses"]
+    assert "did not identify" in literature.discussion([])
+    assert literature.next_kind(empty, [], set()) in literature.TOPICS

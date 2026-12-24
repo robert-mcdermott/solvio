@@ -1771,3 +1771,11 @@ The three estimable contrasts supported their registered directions. The unavail
 The browser test checks that the original record survives registration and scoring, reopens the result, reruns the checks and executes the exported R program. R reproduced the three estimates and interval limits within 0.000001. Site matching and suppression are handled in the browser. Additional tests cover a reversal after site reordering, duplicate participants, altered predictions, replay and attempts to swap the reserved version or omit a check.
 
 Use the archive and dependencies from the [cross-site checks](#cross-site-predictor-checks) and run `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k explanation_registration`.
+
+### Replication evidence report
+
+The same browser test continues from the [registered checks](#testing-registered-explanations). A single chat request starts a PubMed investigation. The test supplies three simulated abstracts and simulated screening responses. It exercises actual search selection, passage validation, source numbering, page reload, report export and offline replay. It checks that no additional library files download during the investigation, that the screening prompts omit the local outcome and that the report preserves supported and unavailable tests.
+
+Separate tests cover reversed directions, publication alerts, conflicting identifiers, unrelated papers, missing passages, failed searches, altered query terms and review before each search. These are software checks. They do not measure live PubMed recall, model accuracy or the scientific applicability of retrieved studies.
+
+In a separate live NCBI retrieval check, Solvio paired “prediction model” with “external validation”, then chose “case mix” and “missing data” from the gaps in the retained results. Each search produced a pool of 24 abstracts and six retained records before model screening. Across 18 distinct records the sentence matcher returned candidates for all four topics. This check used the retrieval and matching functions only. It did not call a cloud model or assess the candidates for scientific relevance. Results can change as PubMed updates.

@@ -264,3 +264,33 @@ export function findings(r: Replication, names: string[], binary: boolean) {
           : 'Check collection methods and calibration in another independent sample.'
   return [population, missing, calibration, site, next]
 }
+
+export function replicationRequest(text: string) {
+  if (
+    /@|\b(?:without|skip|avoid|no|never|don’t|don't|do not)\s+(?:a |the |using )?(?:external|search\w*|pubmed|literature|papers?|web|publications?)\b/i.test(
+      text,
+    )
+  )
+    return false
+  const context =
+    /\b(?:(?:these|this|our|my|those|the) (?:unexpected |statistical |registered |cohort |validation )?(?:results?|findings?|checks?|patterns?|explanations?|differences?|hypotheses|analys[ie]s|model|estimates?)|cohorts?|replicat\w*|generali[sz]\w*|harmoni[sz]\w*|competing explanations?)\b/i.test(
+      text,
+    )
+  if (
+    context &&
+    /\b(?:investigate|explain|why)\b/i.test(text) &&
+    /\b(?:fail\w*|didn['’]t|did not|worse|revers\w*|unexpected)\b/i.test(text)
+  )
+    return true
+  const evidence =
+    /\b(?:pubmed|literature|published|papers?|publications?|external evidence|other studies|research report)\b/i.test(
+      text,
+    )
+  return (
+    context &&
+    evidence &&
+    /\b(?:investigate|explain|compare|assess|evaluate|explore|relate|support|review|search|check|find|why|how|what|report|evidence)\b/i.test(
+      text,
+    )
+  )
+}
