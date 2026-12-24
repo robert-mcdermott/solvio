@@ -44,6 +44,7 @@ SAME = "Same interval direction"
 UNCLEAR = "Direction unresolved"
 DIFFERENT = "Check definitions"
 RATIOS = ("odds ratio", "hazard ratio")
+PH_REVIEW = "Review the proportional hazards assumption."
 
 
 def concept(label):
@@ -110,7 +111,7 @@ def resolve(saved, index, *, question=""):
         if plan.family == "cox" and (
             fit.investigation.diagnostics.ph is None or fit.investigation.diagnostics.ph < 0.05
         ):
-            notes.append("Review the proportional hazards assumption.")
+            notes.append(PH_REVIEW)
         raw = [saved["storedPlan"], saved["storedFit"]]
     elif kind == "regression":
         fig = RegressionFigure.model_validate(raw)
@@ -138,6 +139,24 @@ def resolve(saved, index, *, question=""):
             notes.append(
                 f"The unadjusted estimate was {crude.estimate:.5g} on the same rows. Check whether published models control for the same factors."
             )
+    elif kind == "mixed":
+        from .mixed import MixedFigure
+
+        fig = MixedFigure.model_validate(raw)
+        if len(fig.arms) != 1:
+            raise ValueError
+        x, y, n = fig.time, fig.outcome, fig.arms[0].n
+        if unit := re.fullmatch(r"(?:.+ \()?(day|week|month|year)s?\)?", x, re.I):
+            x = unit[1].lower()
+        _, change, variance = fig.contrast()
+        span = fig.times[-1] - fig.times[0]
+        half = 1.959963984540054 * math.sqrt(variance)
+        estimate, bounds = change / span, [(change - half) / span, (change + half) / span]
+        method, measure = "Linear random-intercept model", "beta"
+        notes.append(
+            f"Change per time unit over {span:.5g} time units. "
+            "Counted participants once. Check visit schedules, follow-up and missing visits."
+        )
     elif kind == "survival":
         fig = Survival.model_validate(raw)
         if fig.competing or not fig.hazards or fig.hazards[0].model != "cox":
@@ -199,6 +218,7 @@ def resolve(saved, index, *, question=""):
         observation=dict(analysis=method, label=measure, detail=detail),
         quantitative=dict(
             version=1,
+            **({"longitudinal": True} if kind == "mixed" else {}),
             studyProfile=studies.profile(terms, factors, question, contrast),
             terms=terms,
             measure=measure,
@@ -334,7 +354,10 @@ def extract(sentence, terms, *, profile=False):
             re.I,
         )
     )
-    if not direct and not paired:
+    trend = re.search(
+        rf"(?<!\w)(?:change in {y}|{y} (?:changed|change|slope)) per {x}" + tail, prefix
+    )
+    if not direct and not paired and not trend:
         # A subtype, subgroup or modified outcome can be displayed for review only.
         modifier = r"(?:(?:reduction|increase) in )?(?:(?:a |an |the )?(?:increased |reduced |higher |lower )?(?:lifetime )?prevalence of )?(?:(?!(?:or|and|but|after|with|for|without|in|among)\b)[\w-]+ ){0,4}"
         suffix = r"(?: (?:risk|incidence|development|prevalence))?(?: (?:among|in) [\w-]+(?: [\w-]+){0,5})?"
@@ -351,7 +374,7 @@ def extract(sentence, terms, *, profile=False):
         prefix,
     ):
         qualified = True
-    return dict(entry, qualified=qualified)
+    return dict(entry, qualified=qualified, **({"trend": True} if trend else {}))
 
 
 GROUP_SCOPE = re.compile(
@@ -381,6 +404,27 @@ def eligible(sources, excluded):
         yield n, row
 
 
+def contrast_warning(text, measure):
+    """Explain why a compound result cannot supply a single sensitivity target."""
+    if measure != "hazard ratio":
+        return
+    s = normalize(text)
+    if re.search(r"\bpre[- ]?morbid\b", s) and re.search(r"\bpost[- ]?morbid\b", s):
+        return "Check exposure timing before and after disease onset. A baseline measurement cannot stand in for both."
+    if re.search(
+        r"\b(?:competing risks?|time[- ]varying|time[- ]dependent|subdistribution|cause[- ]specific)\b",
+        s,
+    ):
+        return "Check the risk set, event definition and exposure timing before comparing a fixed Cox coefficient."
+    if (
+        re.search(r"\b(?:hr|hrs|hazard ratios?)\b", s)
+        and len(re.findall(r"\d+[.·]\d+\s*[-–]\s*\d+[.·]\d+", s)) >= 2
+    ):
+        if re.search(r"\b(?:overweight|obesity|bmi|quartiles?|tertiles?|quintiles?)\b", s):
+            return "Several intervals and exposure categories appear together. Match the category boundaries and reference group first."
+        return "Several intervals appear together. Verify the endpoint and model for each estimate."
+
+
 def compare(ref, terms, sources, excluded, *, check_scope=True):
     fit = ref["quantitative"]
     null = 1 if fit["measure"] in RATIOS else 0
@@ -406,6 +450,11 @@ def compare(ref, terms, sources, excluded, *, check_scope=True):
         mismatch = None
         if v["measure"] != fit["measure"]:
             mismatch = "The measures differ."
+        elif warning := contrast_warning(v["passage"], fit["measure"]):
+            v["contrastWarning"] = True
+            mismatch = warning
+        elif bool(fit.get("longitudinal")) != bool(v.get("trend")):
+            mismatch = "A change over time requires an explicit slope per matching time unit."
         elif other and (
             re.search(
                 r"\b(?:not (?:significantly )?(?:associated|linked|correlated)|no (?:significant )?(?:association|correlation|difference)|non[- ]?significant)\b",
@@ -440,6 +489,10 @@ def compare(ref, terms, sources, excluded, *, check_scope=True):
             r"\b(?:vs|versus|compared (?:with|to)|per (?:sd|standard deviation))\b", text
         ):
             mismatch = "Check the exposure contrast and scale."
+        # Preserve the signed v1 finding payload. Keep numerical contrasts available
+        # for exploration while withholding directional conclusions about a constant HR.
+        if not mismatch and fit["measure"] == "hazard ratio" and PH_REVIEW in fit.get("notes", []):
+            mismatch = "The saved proportional hazards checks were flagged or unavailable. Review time dependence before interpreting a single ratio."
         if profile:
             checks = v["checks"] = studies.assess(profile, terms, v, row.get("excerpt", ""))
             v["adjustment"] = checks["adjustment"]
@@ -493,7 +546,11 @@ def retain(ref, pool, chosen, trace, original):
 def choose(ref, terms, sources, searches, used):
     matches = compare(ref, terms, sources, withheld(searches))
     conflict = next((m for m in matches if m["relation"] == OPPOSITE), None)
-    method = METHODS[ref["quantitative"]["measure"]]
+    method = (
+        "longitudinal"
+        if ref["quantitative"].get("longitudinal")
+        else METHODS[ref["quantitative"]["measure"]]
+    )
     if conflict:
         record = sources[conflict["source"] - 1]
         text = normalize(record["title"] + " " + record["excerpt"]).replace("-", " ")
@@ -612,9 +669,19 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
     # a screening model considers it a direct result.
     shown = {m["source"] for m in rows} | extra
     context = []
+    held = []
     for n, r in eligible(sources, excluded):
         if n in shown:
             continue
+        if (
+            profile
+            and fit["measure"] == "hazard ratio"
+            and estimate_extraction.mentions(r.get("title", "") + " " + r.get("excerpt", ""), terms)
+        ):
+            for sentence in split_passages(r.get("excerpt", ""), comparisons=True):
+                if warning := contrast_warning(sentence, fit["measure"]):
+                    held.append(f"{cite(n)} · {warning}")
+                    break
         screened = selected.get(r["key"], {}).get("result", "")
         # Surface a traceable passage even when screening was unavailable.
         # A co-mention is never used to assign an effect to the saved variables.
@@ -634,6 +701,8 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
             ):
                 context.append(f"{cite(n)} · “{escape(quote)}”")
                 break
+    if held:
+        lines += ["### Why some contrasts need review", *held[:4]]
     if context:
         lines += [
             "### Related passages outside the numerical comparison",

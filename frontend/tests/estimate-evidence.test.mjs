@@ -43,6 +43,9 @@ test('select only supported estimates and preserve other investigations', () => 
   const scatter = { chart, figure: { kind: 'scatter', x: 'ozone', y: 'temperature' } }
   assert.equal(ask(question, scatter).index, 0)
   assert.equal(ask('Compare my Spearman correlation with published studies', scatter).index, 1)
+  const mixed = { kind: 'mixed', time: 'Visit (years)', outcome: 'distance', arms: [{}] }
+  assert.deepEqual(ask(question, { figure: mixed }).terms, ['year', 'distance'])
+  assert.equal(ask(question, { figure: { ...mixed, arms: [{}, {}] } }), undefined)
   const survival = {
     kind: 'survival',
     endpoint: 'death',
@@ -59,7 +62,10 @@ test('select only supported estimates and preserve other investigations', () => 
   }
   assert.equal(ask(question, stored), undefined)
   assert.deepEqual(
-    ask('Which studies support our model? Compare with published studies on glucose and score? We measured glucose in mg/dL.', stored).terms,
+    ask(
+      'Which studies support our model? Compare with published studies on glucose and score? We measured glucose in mg/dL.',
+      stored,
+    ).terms,
     ['glucose', 'score'],
   )
   for (const q of [

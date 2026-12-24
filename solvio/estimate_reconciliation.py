@@ -123,14 +123,14 @@ def propose(ref, sources, searches):
     terms = ref["publicTerms"]
     if (
         not profile
-        or fit["measure"] not in ("beta", "odds ratio")
+        or fit["measure"] not in ("beta", *estimates.RATIOS)
         or fit.get("checkContrast")
         or fit.get("groups")
         or [normalize(t) for t in terms]
         != [normalize(studies.without_unit(t)) for t in fit["terms"]]
     ):
         return []
-    null = 1 if fit["measure"] == "odds ratio" else 0
+    null = 1 if fit["measure"] in estimates.RATIOS else 0
     direction = estimates.side(fit["bounds"], null)
     if not direction:
         return []
@@ -139,8 +139,10 @@ def propose(ref, sources, searches):
         text = item["passage"]
         if (
             item["measure"] != fit["measure"]
+            or bool(fit.get("longitudinal")) != bool(item.get("trend"))
             or item["qualified"]
             or estimates.side(item["bounds"], null) != -direction
+            or item.get("contrastWarning")
             or item.get("inconsistent")
             or re.search(
                 r"\b(?:vs|versus|compared|opposite|inverse coding|decrease in|reduction in|subgroups?|stratified|summary|pooled)\b",
@@ -150,6 +152,20 @@ def propose(ref, sources, searches):
         ):
             continue
         changes = alternatives(profile, item, terms)
+        if fit.get("longitudinal"):
+            changes = {k: v for k, v in changes.items() if k in {"age", "sex"}}
+            if (
+                re.match(
+                    r"^(?:results?: )?(?:among|in) participants with (?:all visits completed|complete visits|complete follow-up), ",
+                    text,
+                    re.I,
+                )
+                and not item["checks"]["holds"]
+                and item["adjustment"] != "Adjusted"
+            ):
+                changes["completeVisits"] = True
+        elif fit["measure"] == "hazard ratio":
+            changes = {k: v for k, v in changes.items() if k in {"age", "sex", "adjust"}}
         if not changes:
             continue
         n = item["source"]

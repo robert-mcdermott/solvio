@@ -42,6 +42,34 @@ def balanced():
     )
 
 
+def test_slope_comparison_uses_participants_and_scheduled_time_units():
+    from solvio.estimate_evidence import resolve
+    from solvio.estimate_reconciliation import propose
+    from solvio.sources import PUBMED
+
+    raw = dict(balanced(), time="Follow-up (days)")
+    ref = dict(resolve(dict(figure=raw), 0), publicTerms=["day", "score"])
+    q = ref["quantitative"]
+    assert q["longitudinal"] and q["estimate"] == pytest.approx(2 / 14)
+    assert q["bounds"][0] == pytest.approx((2 - 1.959963984540054 * 0.8**0.5) / 14)
+    assert "n = 8" in ref["observation"]["detail"]
+
+    def proposal(passage):
+        return propose(
+            ref, [dict(key="PMID 1", kind=PUBMED, title="Repeated measures", excerpt=passage)], []
+        )
+
+    effect = "change in score per day (beta -0.3, 95% CI -0.5 to -0.1)."
+    assert proposal("Among female participants, " + effect)[0]["changes"] == {"sex": "female"}
+    assert proposal("Among participants with complete visits, " + effect)[0]["changes"] == {
+        "completeVisits": True
+    }
+    assert not proposal("Among female participants, " + effect.replace("per day", "per year"))
+    assert not proposal(
+        "Among female participants, day was associated with score (beta -3, 95% CI -4 to -2)."
+    )
+
+
 def test_reconstruct_balanced_reml_and_review():
     raw = balanced()
     f = MixedFigure.model_validate(raw)

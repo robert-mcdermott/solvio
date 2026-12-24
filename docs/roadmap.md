@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 22, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 23, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -52,6 +52,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [x] **[Check adjusted estimates and subgroup results](chat-analysis.md#check-adjusted-estimates-and-subgroups).** Read linked PubMed Central articles where available. Verify the measurements in selected passages and table rows, preserve the reported population and keep them separate from the overall comparison. [Test results and limitations](investigation-evaluation.md#checking-full-text-estimates).
 - [x] **[Assess comparability before interpreting direction](chat-analysis.md#which-studies-support-our-result).** Compare populations, exposure definitions, scales and named adjustment factors. Trace provisional support, challenges and unresolved differences to cited passages in chat and replay. [Evaluation limits](investigation-evaluation.md#study-comparability-checks).
 - [x] **[Rerun saved regressions to investigate disagreements](chat-analysis.md#rerun-analyses-to-investigate-a-disagreement).** Test explicit population, covariate and measurement differences locally, compare adjustments on common rows and export a cited sensitivity supplement. [Browser and R checks](investigation-evaluation.md#disagreement-refits).
+- [x] **[Test disagreements across designs](chat-analysis.md#rerun-analyses-to-investigate-a-disagreement).** Refit supported Cox models, single linear mixed trajectories and two-cohort regressions. [Check published contrasts and independent R fits](investigation-evaluation.md#published-disagreements-and-time-models).
 - [ ] **Validate disagreement explanations independently.** Compare proposed refits with reviewer-specified contrasts, measure missed or inappropriate tests and evaluate how often directional changes persist in independent samples.
 - [x] **[Compare unexpected cohort findings with PubMed](data-library.md#compare-replication-findings-with-published-evidence).** Target gaps in the evidence for competing explanations. Preserve the locked result and show source passages, uncertainties and further checks in chat and the exported report. [Browser and replay checks](investigation-evaluation.md#replication-evidence-report).
 - [ ] **Validate the relevance of replication evidence.** Have independent reviewers judge the populations, designs and measurements in the retrieved studies and check how often the report overlooks conflicting evidence.

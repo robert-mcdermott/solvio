@@ -306,7 +306,7 @@ function App() {
     | { artifact?: string; visits?: boolean }
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
-  const localInput = useRef<{ hash: string; file: File; direct?: boolean } | undefined>(undefined)
+  const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
   const [fileTask, setFileTask] = useState<FileTask>()
   const [tableDraft, setTableDraft] = useState<TableDraft>()
   const [calculating, setCalculating] = useState(false)
@@ -2546,7 +2546,7 @@ function App() {
       }
       await persistResult(result, text.trim(), '', undefined, undefined, undefined, library?.project)
       if (serial !== generation.current) return
-      localInput.current = result.run && !library ? { hash: result.run.input, file: source, direct: true } : undefined
+      localInput.current = result.run && !library ? { hash: result.run.input, file: source, validation, direct: true } : undefined
       setTableDraft(undefined)
     } finally {
       if (serial === generation.current) setCalculating(false)
@@ -3100,6 +3100,7 @@ function App() {
     return {
       rerun: regression?.run ? {
         saved: regression, latest: latest?.id === turn.id,
+        validation: localInput.current?.hash === regression.run.input ? localInput.current.validation : undefined,
         file: localInput.current?.hash === regression.run.input ? localInput.current.file : undefined,
       } : undefined,
       choices: origin ? reportChoices : [],

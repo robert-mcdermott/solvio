@@ -36,7 +36,28 @@ export function externalFactors(q: string) {
   const question = trainingQuestion(q)
   return question ? factorRequest(question) : undefined
 }
+// Separate an explicit validation request before matching column names. Leave
+// model selection, transport and more complex designs on their existing paths.
+function validationRegression(q: string) {
+  if (q.length > 2000) return
+  const request = q
+    .trim()
+    .match(
+      /^(.+?)[,.?!;]?\s+(?:(?:and|then) )?(?:validate|test)(?: (?:it|this|the model))? (?:on|in|against|using) (?:another|(?:a |the )?(?:second|separate|independent|external)) (?:cohort|table|dataset|file)[.!?]?$/i,
+    )?.[1]
+  if (
+    request &&
+    regressionRequest(request) &&
+    !validationGoal(request) &&
+    /\b(?:adjust(?:ed|ing)? for|controlling for)\b/i.test(request) &&
+    !/\b(?:third|interactions?|curvature|nonlinear|compare|site.specific|strategies|calibrat\w*|refine\w*|mixed|longitudinal)\b/i.test(
+      request,
+    )
+  )
+    return request
+}
 export function chatCalculationGoal(q: string) {
+  q = validationRegression(q) ?? q
   if (correctionFactors(q)) q = correctionQuestion(q)!
   if (externalFactors(q)) q = q.replace(/\bthen (?=validate|test|check|evaluate)/gi, 'and ')
   if (survivalValidationGoal(q))
@@ -80,6 +101,7 @@ export function chatCalculationGoal(q: string) {
 
 export function needsValidationFile(q: string) {
   return (
+    !!validationRegression(q) ||
     !!correctionFactors(q) ||
     !!externalFactors(q) ||
     survivalValidationGoal(q) ||
@@ -100,6 +122,12 @@ function named(q: string, label: string) {
 
 function resolve(table: Dataset, q: string, validation?: Dataset): Settings | undefined {
   if (!chatCalculationGoal(q) || !!validation !== needsValidationFile(q)) return
+  const regression = validationRegression(q)
+  if (regression && validation) {
+    const model = resolve(table, regression)
+    if (model?.kind !== 'regression' || !model.plan.adjust.length || !validation.sha256) return
+    return { kind: 'regression', plan: { ...model.plan, external: validation.sha256 } }
+  }
   if (survivalValidationGoal(q))
     return { kind: 'survivalValidation', plan: validationPlan(table, q, validation) }
   const request = correctionFactors(q) ?? externalFactors(q)

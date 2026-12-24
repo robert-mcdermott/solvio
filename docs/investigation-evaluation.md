@@ -1804,6 +1804,40 @@ The browser regression journey now includes a fourth simulated PubMed record wit
 
 The controlled cases in `frontend/tests/reconciliation.test.mjs` include a subgroup reversal, a changed complete-case sample, binary event coding, multiplicative odds transformations, sparse groups and edited inputs. R linear and logistic fits provide additional numerical checks on the threshold and odds-ratio refits. The backend checks in `tests/test_study_comparability.py` cover ambiguous or excluded evidence and incompatible units. These are software tests. The simulated publications provide no independent evidence about the dataset. Prospective testing against independently reviewed disagreements remains open.
 
+### Published disagreements and time models
+
+Three targeted checks use five original PubMed abstracts. The benchmark supplies the article identifiers and numerical anchors. It exercises interval matching, publication alerts, decisions to withhold refits and the explanations in the report. It does not evaluate search recall or a model's ability to discover an explanation.
+
+| Published example | Expected decision |
+| --- | --- |
+| BMI and mortality in [Flegal et al.](https://pubmed.ncbi.nlm.nih.gov/23280227/) and the [Global BMI Mortality Collaboration](https://pubmed.ncbi.nlm.nih.gov/27423262/) | Flag several exposure ranges and intervals. Match category and reference boundaries before comparing the broad overweight estimate with either narrower band. |
+| Hormone therapy and coronary outcomes in [Grodstein et al.](https://pubmed.ncbi.nlm.nih.gov/8672166/) and the [WHI trial](https://pubmed.ncbi.nlm.nih.gov/12117397/) | Withhold the record with a correction alert and require endpoint matching for the trial's multi-outcome passage. The observational relative risk and trial hazard ratio also use different measures. |
+| [ARIC analysis of obesity and mortality after heart failure](https://pubmed.ncbi.nlm.nih.gov/27283142/) | Flag exposure timing. The estimates before and after disease onset cannot both represent the same baseline measurement. |
+
+Reproduce from the repository root with network access for the first download.
+
+```sh
+mkdir -p output/validation
+curl -fsS 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=23280227,27423262,8672166,12117397,27283142&retmode=xml' -o output/validation/reconciliation-published.xml
+SOLVIO_CLOUD_ONLY=1 uv run pytest -q benchmarks/published_disagreements.py
+```
+
+All three are cases where a direct rerun would be misleading. They informed the implementation. They cannot measure performance on unseen studies or establish how often a refit correctly explains a real disagreement.
+
+**Independent numerical checks.** With R, `survival` and `nlme` installed, run `npm test --prefix frontend`. The time-model tests check the Cox coefficients on the hazard ratio scale and common-row controls against `coxph` on NCCTG lung data. They compare Orthodont slopes and normal-approximation interval bounds against `lme` for the overall and female samples. The tolerance is 0.000001 in absolute units. Additional controlled cases check incomplete visits, changed baseline fields, proportional hazards cautions, file identity and whether the same age restriction reverses direction in both cohorts.
+
+**Chat checks.** Build the frontend and [prepare the UCI archive](../benchmarks/first-use.md) before running `SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'longitudinal_disagreement_chat or two_cohort_disagreement_chat or cox_disagreement_chat'`. The tests use real NCCTG lung, Orthodont and UCI Heart Disease measurements with simulated search and screening results. The NCCTG check requires the proportional hazards warning seen independently with R’s `cox.zph`. A change from age and sex adjustment to age alone is checked against separate R logistic fits on Cleveland and Hungarian records. Reopening both files must reproduce the supplement. These are software checks using public data. The simulated conflicting estimates have no clinical meaning.
+
+The following reference values are software regression targets. Each row uses a separately fitted model. The two UCI rows use the processed maximum heart rate field named `pulse` by the benchmark. [UCI Heart Disease data dictionary](https://archive.ics.uci.edu/dataset/45/heart+disease).
+
+| Dataset | Check | Participants | R reference |
+| --- | --- | ---: | ---: |
+| NCCTG lung | Performance hazard ratio, replacing age with ECOG on common rows | 226 | 1.00744 |
+| Orthodont | Annual distance slope, full cohort | 27 | 0.660185 |
+| Orthodont | Annual distance slope, female participants | 11 | 0.479545 |
+| UCI Cleveland | Pulse odds ratio adjusted for age | 303 | 0.960107 |
+| UCI Hungarian | Pulse odds ratio adjusted for age | 293 | 0.969074 |
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.

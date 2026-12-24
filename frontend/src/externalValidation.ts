@@ -41,7 +41,7 @@ export function checkOverlap(training: Dataset, test: Dataset) {
   return checked
 }
 
-function validationInput(training: Dataset, test: Dataset, input: Input, role: string) {
+export function validationInput(training: Dataset, test: Dataset, input: Input, role: string) {
   if (!training.sha256 || !test.sha256 || training.sha256 === test.sha256)
     throw Error('Choose a different ' + role.toLowerCase() + ' file with independent observations.')
   const risk = independentRisk(test, profile(test, 'common'))

@@ -4,12 +4,12 @@ import { download, type Turn } from './api'
 import { libraryFile } from './libraryInput'
 import { matchInput } from './chatReplay'
 import { intervalText } from './regression'
-import { eligibleRegression, reconcile, type Reconciliation } from './reconciliation'
+import { eligibleAnalysis, reconcile, type Reconciliation } from './reconciliation'
 
-export type AnalysisInput = { saved: Snapshot; file?: File; latest: boolean }
+export type AnalysisInput = { saved: Snapshot; file?: File; validation?: File; latest: boolean }
 
 function describe(fit: Reconciliation['original']) {
-  return intervalText(fit) + ' · n = ' + fit.n
+  return intervalText(fit) + ' · n = ' + fit.n + (fit.diagnostic ? ' · ' + fit.diagnostic : '')
 }
 
 const caution =
@@ -29,6 +29,15 @@ function summary(report: Reconciliation) {
   )
 }
 
+function independence(report: Reconciliation) {
+  return (
+    (report.cohorts?.idsChecked
+      ? 'No shared identifiers detected.'
+      : 'No shared identifier field to check overlap.') +
+    ' Confirm independent participants and comparable measurements.'
+  )
+}
+
 function save(report: Reconciliation, turn: Turn, saved: Snapshot) {
   // A plain-text supplement stays local. Never include data rows or the file handle.
   const lines = [
@@ -39,8 +48,15 @@ function save(report: Reconciliation, turn: Turn, saved: Snapshot) {
     report.measure + ' · ' + report.exposure + ' and ' + report.outcome,
     'Original adjustment · ' + (report.adjustment.join(', ') || 'none'),
     'Saved result · ' + describe(report.original),
+    ...(report.cohorts
+      ? [
+          'Validation baseline · ' + describe(report.cohorts.baseline),
+          'Validation SHA-256 · ' + report.cohorts.input,
+          independence(report),
+        ]
+      : []),
     caution,
-    'Models use complete observations, the original event and predictor coding and the same regression family. Adjustment checks also refit the original specification on the common rows.',
+    'Sensitivity checks preserve the original model family. Adjustment checks use common observations. Longitudinal fits report change per time unit and count participants.',
     'Input SHA-256 · ' + report.input,
     'Analysis SHA-256 · ' + report.output,
     'Saved settings · ' + JSON.stringify(saved.run!.settings),
@@ -74,7 +90,11 @@ export function ReconciliationPanel({
 }) {
   const { saved, file, latest } = input
   const run = saved.run!
-  const pin = run.files?.length === 1 ? run.files[0] : undefined
+  const external = run.settings.kind === 'regression' ? run.settings.plan.external : undefined
+  const pin = run.files?.length === (external ? 2 : 1) ? run.files[0] : undefined
+  const secondPin = external && pin ? run.files?.[1] : undefined
+  const [second, setSecond] = useState<File>()
+  const validation = second ?? input.validation
   const [chosen, setChosen] = useState<File>()
   const [requested, setRequested] = useState(false)
   const [report, setReport] = useState<Reconciliation>()
@@ -82,13 +102,14 @@ export function ReconciliationPanel({
   const proposals = turn.plan.reconciliation!
   const active =
     !!chosen ||
+    !!second ||
     requested ||
     (latest &&
       !/\b(?:without|no|skip|avoid|do not|don['’]t)\s+(?:any\s+)?(?:re-?(?:fit|run|analy)\w*|sensitivity checks?)\b/i.test(
         turn.question,
       ))
   const ready =
-    eligibleRegression(saved) &&
+    eligibleAnalysis(saved) &&
     proposals.every((p) => {
       const paper = turn.sources[p.source - 1]
       return (
@@ -98,9 +119,10 @@ export function ReconciliationPanel({
         [p.passage, ...p.context].every((s) => paper.excerpt.includes(s))
       )
     })
-  const loading = ready && active && !!(chosen || file || pin)
+  const loading =
+    ready && active && !!(chosen || file || pin) && (!external || !!(validation || secondPin))
   // Key this operation to the investigation and verified run, not every chat render.
-  const [job] = useState(() => ({ saved, proposals, pin }))
+  const [job] = useState(() => ({ saved, proposals, pin, secondPin, external }))
   useEffect(() => {
     if (!loading || report) return
     const controller = new AbortController()
@@ -109,7 +131,14 @@ export function ReconciliationPanel({
       const source = chosen ?? file ?? (await libraryFile(job.pin!, undefined, controller.signal))
       const table = await matchInput(source, job.saved.run!)
       if (controller.signal.aborted) return
-      const result = await reconcile(table, job.saved, job.proposals)
+      const other = job.external
+        ? await matchInput(
+            validation ?? (await libraryFile(job.secondPin!, undefined, controller.signal)),
+            { ...job.saved.run!, input: job.external },
+          )
+        : undefined
+      if (controller.signal.aborted) return
+      const result = await reconcile(table, job.saved, job.proposals, other)
       if (!controller.signal.aborted) setReport(result)
     }
     void execute().catch((e) => {
@@ -117,7 +146,7 @@ export function ReconciliationPanel({
         setError(e instanceof Error ? e.message : 'Could not verify the original model.')
     })
     return () => controller.abort()
-  }, [job, loading, chosen, file, report])
+  }, [job, loading, chosen, file, validation, report])
   if (!ready) return null
   return (
     <section className="study-findings" aria-label="Sensitivity checks against published findings">
@@ -127,13 +156,20 @@ export function ReconciliationPanel({
           <p>{summary(report)}</p>
           <p>{report.conclusion}</p>
           <strong>
-            Saved {report.measure.toLowerCase()} · {describe(report.original)}
+            {report.cohorts ? 'Training cohort' : 'Saved'} {report.measure.toLowerCase()} ·{' '}
+            {describe(report.original)}
           </strong>
           <p>
             {report.adjustment.length
               ? 'Adjusted for ' + report.adjustment.join(', ') + '.'
               : 'Unadjusted model.'}
           </p>
+          {report.cohorts && (
+            <p>
+              Validation cohort baseline · {describe(report.cohorts.baseline)}.{' '}
+              {independence(report)}
+            </p>
+          )}
           {report.results.map(({ proposal: p, checks }) => (
             <div key={p.source}>
               <button className="link" type="button" onClick={() => inspect(p.source - 1)}>
@@ -172,28 +208,46 @@ export function ReconciliationPanel({
             <p>
               Solvio found testable differences in {proposals.length} published{' '}
               {proposals.length === 1 ? 'estimate' : 'estimates'}. Refit locally with the unchanged
-              original table. Rows stay in this browser.
+              original {external ? 'tables' : 'table'}. Rows stay in this browser.
             </p>
           )}
-          {(!loading || error) &&
-            ((!file && !pin) || error ? (
-              <label>
-                Original table for sensitivity checks{' '}
-                <input
-                  type="file"
-                  accept=".csv,.tsv"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) setChosen(f)
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            ) : (
-              <button className="subtle" type="button" onClick={() => setRequested(true)}>
-                Rerun sensitivity checks
-              </button>
-            ))}
+          {(!loading || error) && (
+            <>
+              {(!(chosen || file || pin) || error) && (
+                <label>
+                  Original table for sensitivity checks{' '}
+                  <input
+                    type="file"
+                    accept=".csv,.tsv"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) setChosen(f)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              )}
+              {external && (!(validation || secondPin) || error) && (
+                <label>
+                  Original validation cohort{' '}
+                  <input
+                    type="file"
+                    accept=".csv,.tsv"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) setSecond(f)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              )}
+              {!active && (file || pin) && (!external || validation || secondPin) && (
+                <button className="subtle" type="button" onClick={() => setRequested(true)}>
+                  Rerun sensitivity checks
+                </button>
+              )}
+            </>
+          )}
         </>
       )}
     </section>

@@ -63,6 +63,9 @@ export function estimateRequest(
     index = /\bspearman\b/i.test(q) ? 1 : 0
   } else if (fig?.kind === 'regression') {
     labels = [fig.exposure, fig.outcome]
+  } else if (fig?.kind === 'mixed' && fig.arms.length === 1) {
+    const unit = fig.time.match(/^(?:.+ \()?(day|week|month|year)s?\)?$/i)
+    labels = [unit?.[1].toLowerCase() ?? fig.time, fig.outcome]
   } else if (fig?.kind === 'grouped' && fig.welch) {
     labels = [fig.groupBy, fig.measure]
   } else if (fig?.kind === 'survival' && !fig.competing && fig.hazards?.[0]?.model === 'cox') {

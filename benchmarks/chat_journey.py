@@ -9026,3 +9026,213 @@ def test_explanation_registration(chat, tmp_path, monkeypatch):
     assert "Calibration was poorer" in report and "[E1](#e1)" in report
     assert "fresh.csv" not in path.read_text() and "switzerland" not in path.read_text().lower()
     assert replay["counts"]["records"] == 3
+
+
+@pytest.mark.django_db(transaction=True)
+def test_longitudinal_disagreement_chat(chat, monkeypatch):
+    """Public Orthodont measurements and a simulated contrary result, via the composer."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R")
+    data = subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """if(!requireNamespace("nlme",quietly=TRUE))quit(status=77)
+            d<-nlme::Orthodont
+            write.csv(data.frame(id=d$Subject,year=d$age,distance=d$distance,sex=d$Sex),row.names=FALSE)""",
+        ],
+        capture_output=True,
+    )
+    if data.returncode == 77:
+        pytest.skip("Requires nlme")
+    data.check_returncode()
+    page, posts = chat
+    with page.expect_file_chooser() as picker:
+        page.get_by_role("button", name="Attach a public", exact=False).click()
+    picker.value.set_files(dict(name="visits.csv", mimeType="text/csv", buffer=data.stdout))
+    goal = page.get_by_role("textbox", name="Ask about this table")
+    goal.fill("Fit a longitudinal random intercept model for distance by year in this dataset.")
+    goal.press("Enter")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert posts[0]["attachment"]["figure"]["kind"] == "mixed"
+    simulated_disagreement(
+        chat,
+        monkeypatch,
+        ["year", "distance"],
+        "Among female participants, change in distance per year (beta -0.3, 95% CI -0.5 to -0.1).",
+        1,
+    )
+    supplement = download(page, "Download sensitivity checks")
+    assert "Refit · 0.47955" in supplement and "n = 11" in supplement
+    assert "Saved result · 0.66019" in supplement and "n = 27" in supplement
+    assert "visits.csv" not in supplement and "M01" not in supplement
+    assert len(posts) == 2 and "attachment" not in posts[1]
+
+
+def simulated_disagreement(chat, monkeypatch, concepts, passage, checks):
+    from solvio import topic_screen
+
+    page, posts = chat
+    queries = []
+
+    async def retrieve(kind, terms, **kwargs):
+        queries.append(terms)
+        paper = dict(
+            kind=kind,
+            key="PMID 1",
+            title="Prospective cohort of " + " and ".join(concepts),
+            excerpt=passage,
+        )
+        rows, ranking = topic_screen.rank([paper], terms, kwargs["prior"], synonyms=True)
+        return [
+            dict(
+                kind=kind,
+                count=1,
+                query=" AND ".join(terms),
+                topicScreen=ranking,
+                _pool=rows,
+                _batches=[],
+            )
+        ], rows
+
+    async def screen(prompt, payload, *args, **kwargs):
+        return {key: ["direct", "difference", None, 1, None] for key in payload["papers"]}
+
+    def guard(route):
+        payload = route.request.post_data_json
+        posts.append(payload)
+        if (payload.get("findingRef") or {}).get("quantitative"):
+            return route.continue_()
+        return route.abort()
+
+    page.route("**/api/chat", guard)
+    monkeypatch.setattr("solvio.evidence.retrieve", retrieve)
+    monkeypatch.setattr("solvio.orchestrator.ask", screen)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Compare our result with published studies on "
+        + " and ".join(concepts)
+        + ". Investigate disagreements."
+    )
+    box.press("Enter")
+    panel = page.get_by_role("region", name="Sensitivity checks against published findings")
+    try:
+        panel.get_by_text(
+            f"{checks} of {checks} sensitivity checks completed.", exact=False
+        ).wait_for(timeout=15000)
+    except Exception:
+        print(page.locator("body").inner_text()[-1600:], queries, len(posts))
+        raise
+    assert queries[0] == concepts
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"), reason="Requires UCI data")
+def test_two_cohort_disagreement_chat(chat, tmp_path, monkeypatch):
+    """Public UCI cohorts and a simulated contrary estimate. No clinical interpretation."""
+    import hashlib
+    import subprocess
+    from pathlib import Path
+
+    archive = Path(os.environ["SOLVIO_TEST_HEART_ARCHIVE"])
+    assert (
+        hashlib.sha256(archive.read_bytes()).hexdigest()
+        == "b17cd273da9ce1caa4710fce80227ea454d4dbf9fcbc8e6a9121672751563adc"
+    )
+    subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            Path(__file__).with_name("institution_reference.R"),
+            archive,
+            tmp_path,
+        ],
+        check=True,
+    )
+    root = tmp_path / "heart"
+    page, posts = chat
+    with page.expect_file_chooser() as picker:
+        page.get_by_role("button", name="Attach a public", exact=False).click()
+    picker.value.set_files(root / "train.csv")
+    goal = page.get_by_role("textbox", name="Ask about this table")
+    goal.fill(
+        "Regress disease on pulse adjusting for age and sex, then validate on a second cohort."
+    )
+    goal.press("Enter")
+    page.get_by_label("Validation table").set_input_files(root / "calibration.csv")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    simulated_disagreement(
+        chat,
+        monkeypatch,
+        ["pulse", "disease"],
+        "After adjusting for age, pulse was associated with disease (OR 1.1, 95% CI 1.05 to 1.15).",
+        2,
+    )
+    supplement = download(page, "Download sensitivity checks")
+    # Independent R glm(disease ~ pulse + age, family=binomial()) on each complete sample.
+    assert "Refit · 0.96011" in supplement and "n = 303" in supplement
+    assert "Refit · 0.96907" in supplement and "n = 293" in supplement
+    assert "No reversal was verified in both cohorts" in supplement
+    assert "calibration.csv" not in supplement
+    assert len(posts) == 2 and "attachment" not in posts[1]
+    page.reload()
+    page.get_by_label("Original validation cohort").set_input_files(root / "calibration.csv")
+    page.get_by_label("Original table for sensitivity checks").set_input_files(root / "train.csv")
+    assert download(page, "Download sensitivity checks") == supplement
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cox_disagreement_chat(chat, monkeypatch):
+    """Public NCCTG records, explicit event coding and a simulated conflicting paper."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R")
+    data = subprocess.run(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """if(!requireNamespace("survival",quietly=TRUE))quit(status=77)
+            d<-subset(survival::lung,!is.na(ph.karno))
+            write.csv(data.frame(id=seq_len(nrow(d)),time=d$time,status=d$status-1,
+              performance=d$ph.karno,age=d$age,ecog=d$ph.ecog),row.names=FALSE)""",
+        ],
+        capture_output=True,
+    )
+    if data.returncode == 77:
+        pytest.skip("Requires survival")
+    data.check_returncode()
+    page, posts = chat
+    page.get_by_role("textbox", name="Ask Solvio").fill(
+        "Fit a Cox model for performance adjusting for age in my CSV."
+    )
+    page.get_by_label("Choose a skill table").set_input_files(
+        dict(name="lung.csv", mimeType="text/csv", buffer=data.stdout)
+    )
+    page.get_by_label("Time origin", exact=True).fill("Entry")
+    page.get_by_label("Event of interest", exact=True).fill("Death")
+    for label, value in [("Time unit", "days"), ("Event code", "1"), ("Right-censored code", "0")]:
+        page.get_by_role("combobox", name=label, exact=True).select_option(value)
+    page.get_by_role("checkbox", name="I checked the time origin").check()
+    for name in ("Estimate survival", "Survival curves", "Save chart and settings"):
+        page.get_by_role("button", name=name, exact=True).click()
+    page.get_by_role("button", name="Reproduce analysis").wait_for()
+    simulated_disagreement(
+        chat,
+        monkeypatch,
+        ["performance", "death"],
+        "After adjusting for ecog, performance was associated with death (HR 1.1, 95% CI 1.05 to 1.15).",
+        1,
+    )
+    report = download(page, "Download sensitivity checks")
+    assert "Refit · 1.0074 (95% CI 0.98845 to 1.0268)" in report
+    # R cox.zph flags time dependence for the baseline performance term on both time scales.
+    assert "PH score checks" in report and "Time dependence flagged" in report
+    assert "The original proportional hazards checks require review" in report
+    assert "lung.csv" not in report and len(posts) == 2

@@ -136,7 +136,7 @@ After saving an analysis of your data, ask in the same chat
 
 Use the public exposure and outcome for your study in that order. You can also ask “Does this estimate agree with the published literature?” and review the proposed labels before the search. When you supply both public terms, the search can start immediately if workspace policy and your review settings permit it. The workspace needs PubMed access and a configured screening model. The search uses public terms and the model screens abstracts. This comparison keeps your dataset rows out of both requests. The saved result and replay file can include variable names and group labels. Review them before sharing.
 
-Solvio compares the primary estimate from a saved linear or logistic regression, a Cox model without competing events, a two-group Welch comparison or a paired scatter plot. Pearson is the default for correlations. Ask for Spearman by name to compare rank correlations. For a data library investigation, ask explicitly about comparability, support, conflicting evidence or effect sizes to compare the first predictor in linear, participant-clustered, logistic or Cox regression. Synthetic examples and pipeline results are excluded.
+Solvio compares the primary estimate from a saved linear or logistic regression, a Cox model without competing events, a single linear random-intercept trajectory, a two-group Welch comparison or a paired scatter plot. Pearson is the default for correlations. Ask for Spearman by name to compare rank correlations. For a data library investigation, ask explicitly about comparability, support, conflicting evidence or effect sizes to compare the first predictor in linear, participant-clustered, logistic or Cox regression. Synthetic examples and pipeline results are excluded.
 
 The investigation runs up to three searches. If evidence is sparse, Solvio looks for the method and then for passages linking the two concepts. If the intervals point in opposite directions, it can look for the study design mentioned in the abstract or check sensitivity analyses and confounding. The report identifies new estimates from each follow-up. Repeated records do not count as independent confirmation.
 
@@ -162,7 +162,7 @@ This is a rule-based reading of retained passages. It can miss synonyms, complex
 
 ### Rerun analyses to investigate a disagreement
 
-After saving a single-table linear or logistic regression, ask in the same chat
+After saving a supported analysis, ask in the same chat
 
 > Compare our result with published studies on glucose and score. We measured glucose in mg/dL. Investigate disagreements and rerun the analysis to test possible explanations.
 
@@ -180,7 +180,15 @@ Each check changes one feature. Other study differences can remain.
 | Explicit exposure threshold | Tests a reported greater-than or greater-than-or-equal cutoff with matching units against the remaining observations. This changes the contrast from a slope to a group difference. |
 | Measurement scale | Refits supported positive unit conversions and increments, checking the new coefficient or odds ratio and its bounds against the mathematical conversion. A positive scale change cannot reverse direction. No mass-to-molar conversion is inferred. |
 
-The panel shows sample sizes, intervals, changes in direction and failed checks. A reversal suggests a possible explanation. It does not establish a cause, demonstrate a subgroup interaction or resolve unmeasured confounding. The intervals are exploratory and have no multiplicity correction. The checks exclude pooled imputation fits, multi-table validation runs, survival models and analyses executed directly in storage.
+The panel shows sample sizes, intervals, changes in direction and failed checks. A reversal suggests a possible explanation. It does not establish a cause, demonstrate a subgroup interaction or resolve unmeasured confounding. The intervals are exploratory and have no multiplicity correction. These checks exclude pooled imputation, three-cohort transport studies and analyses executed directly in storage.
+
+**Survival.** For a single cohort with a numeric primary predictor and ordinary Cox regression, ask “Compare our result with published studies on performance and death. Could population differences or adjustment explain the disagreement?” Solvio keeps the event codes, time origin and censoring fixed. It can restrict baseline age or sex and refit with named numeric baseline covariates. When proportional hazards checks flag a problem or are unavailable, the panel withholds a reversal conclusion. Competing risks, time-dependent effects and grouped survival contrasts need separate review.
+
+**Repeated measurements.** For a table with participant ID, year and distance, ask “Fit a longitudinal random intercept model for distance by year.” Follow up with “Compare our result with published studies on year and distance. Investigate disagreements.” Solvio compares a single linear slope per time unit with explicitly labelled changes per matching unit. It keeps all visits for selected participants, checks that the visit schedule is preserved and counts participants. An explicit complete-visit result can trigger a separate complete-visit fit. Loss to follow-up can bias that subset. Nonlinear trajectories and differences between arms require separate review.
+
+**Two cohorts.** Attach a training CSV or TSV and ask “Regress score on dose adjusting for weight, then validate on a second cohort.” Supply a separate validation file when the composer requests it. Use the same column names, units and category definitions. Ask “Compare our result with published studies on dose and score. Investigate disagreements.” An eligible conflict with the training estimate triggers separate refits using the same proposed changes. Solvio checks the original prediction result before using validation outcomes to estimate new associations. These are exploratory analyses. Keep a fresh cohort for any subsequent confirmatory test.
+
+A shared reversal requires the same check and source, with opposite intervals before and after the change in each cohort. A cohort that already agrees with the publication cannot count as a reversal. The download records both fingerprints and the validation baseline. After reopening the conversation, supply both unchanged local files if needed.
 
 Use **Download sensitivity checks** to save the text supplement with the integrated report. It includes settings, fingerprints, source passages and refits. Local refits stay in the browser and are excluded from the server's replay JSON and model context. Review the supplement for sensitive labels before sharing. [Verification and limitations](investigation-evaluation.md#disagreement-refits).
 

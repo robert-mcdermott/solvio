@@ -231,7 +231,19 @@ def test_cox_estimate_and_replay_of_followup():
     ]
     report = e.render(ref, [article(1, TEXT.replace("OR", "HR"))], {}, history, str, str)
     assert "No new eligible estimate" in report and "Search unavailable" in report
-    assert e.OPPOSITE in report and "Review the proportional hazards" in report
+    assert "Review the proportional hazards" in report
+    assert "Review time dependence" in report and e.OPPOSITE not in report
+    assert "Challenges the direction provisionally" not in report
+    from solvio.estimate_reconciliation import propose
+
+    cohort = "We enrolled participants aged 40 to 70 years. "
+    hr = TEXT.replace("OR", "HR")
+    assert propose(ref, [article(1, cohort + hr)], [])[0]["changes"] == {
+        "age": {"low": 40, "high": 70}
+    }
+    assert not propose(ref, [article(1, cohort + TEXT)], [])
+    for label in ["time-dependent", "cause-specific", "post-morbid and pre-morbid"]:
+        assert not propose(ref, [article(1, cohort + "In the " + label + " model, " + hr)], [])
     term["hr"] = 3
     with pytest.raises(ValueError):
         e.resolve(dict(figure=fig), 0)

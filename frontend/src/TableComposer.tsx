@@ -131,7 +131,7 @@ export function TableComposer({
       )}
       {validation && !external && (
         <small role="alert">
-          Remove the validation file or ask for external validation of a longitudinal model.
+          Remove the validation file or ask to validate the model on a second cohort.
         </small>
       )}
       <small>

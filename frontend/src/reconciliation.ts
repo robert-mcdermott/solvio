@@ -1,3 +1,5 @@
+import { validationInput } from './externalValidation.ts'
+import { timeAnalysis } from './timeReconciliation.ts'
 import { replayCalculation } from './chatReplay.ts'
 import { checkFit } from './checkFit.ts'
 import type { Dataset } from './dataset.ts'
@@ -16,6 +18,7 @@ export type Proposal = {
   context: string[]
   published: Interval
   changes: {
+    completeVisits?: boolean
     age?: { low: number; high: number }
     sex?: 'female' | 'male'
     adjust?: string[]
@@ -24,8 +27,8 @@ export type Proposal = {
     threshold?: { value: number; inclusive: boolean; unit: string }
   }
 }
-type Fit = Interval & { n: number }
-type Check = { label: string; fit?: Fit; control?: Fit; interpretation: string }
+export type Fit = Interval & { n: number; diagnostic?: string; caution?: boolean }
+export type Check = { label: string; fit?: Fit; control?: Fit; interpretation: string }
 export type Rerun = { proposal: Proposal; checks: Check[] }
 const normalized = (name: string) =>
   name.replaceAll('_', ' ').trim().toLowerCase().replace(/\s+/g, ' ')
@@ -54,9 +57,13 @@ function fit(y: number[], xs: number[][], binary: boolean): Fit {
   return interval(model.terms[0], y.length)
 }
 
-function interpret(before: Fit, after: Fit, target: Interval, zero: number) {
+export function interpret(before: Fit, after: Fit, target: Interval, zero: number) {
+  if (before.caution || after.caution)
+    return 'The proportional hazards diagnostics require review. Direction remains unresolved.'
   if (!side(after, zero))
     return 'The refit interval includes the null. The disagreement is unresolved.'
+  if (side(before, zero) === side(target, zero) && side(after, zero) !== side(target, zero))
+    return 'This cohort already pointed in the published direction. The change moves it away.'
   if (side(after, zero) !== side(target, zero))
     return 'The refit interval still points away from the published direction.'
   if (side(before, zero) === side(target, zero))
@@ -66,31 +73,146 @@ function interpret(before: Fit, after: Fit, target: Interval, zero: number) {
   return 'The direction reverses toward the published result in this sensitivity check. The change is a possible explanation.'
 }
 
-export function eligibleRegression(saved: Snapshot) {
+export function eligibleAnalysis(saved: Snapshot) {
   const settings = saved.run?.settings
+  if (saved.chart.synthetic || saved.pipelineResult) return false
+  if (settings?.kind === 'survival') {
+    const p = settings.plan
+    return (
+      !!p.comparison?.cox &&
+      !p.competing &&
+      p.columns.group === -1 &&
+      saved.figure?.kind === 'survival' &&
+      saved.figure.hazards?.[0]?.model === 'cox'
+    )
+  }
+  if (settings?.kind === 'mixed')
+    return settings.plan.group === -1 && !settings.plan.compare && saved.figure?.kind === 'mixed'
   return (
     settings?.kind === 'regression' &&
-    !settings.plan.external &&
     !settings.plan.pool &&
-    saved.figure?.kind === 'regression' &&
-    !saved.chart.synthetic &&
-    !saved.pipelineResult
+    !settings.plan.transport &&
+    saved.figure?.kind === 'regression'
   )
 }
 
-export async function reconcile(table: Dataset, saved: Snapshot, proposals: Proposal[]) {
-  if (!eligibleRegression(saved) || !table.sha256 || !proposals.length || proposals.length > 3)
-    throw Error('Use one original table and a saved complete-case regression.')
-  const { rebuilt } = await replayCalculation(table, saved)
+export async function reconcile(
+  table: Dataset,
+  saved: Snapshot,
+  proposals: Proposal[],
+  validation?: Dataset,
+) {
+  if (!eligibleAnalysis(saved) || !table.sha256 || !proposals.length || proposals.length > 3)
+    throw Error('Select a supported original fit and up to three published estimates.')
+  const { rebuilt } = await replayCalculation(table, saved, validation)
+  const fingerprints = { input: table.sha256, output: saved.run!.output }
+  if (rebuilt.kind === 'survival' || rebuilt.kind === 'mixed') {
+    const spec = timeAnalysis(table, rebuilt, interpret)
+    checkDirection(proposals, spec.original, spec.zero)
+    const results = proposals.map(spec.run)
+    return {
+      ...fingerprints,
+      ...spec.description,
+      original: spec.original,
+      results,
+      cohorts: undefined,
+      conclusion: conclude(results, spec.original, spec.zero),
+    }
+  }
   if (rebuilt.kind !== 'regression' || !rebuilt.figure)
     throw Error('Could not verify the saved fit.')
   const plan = rebuilt.plan,
     binary = plan.event !== undefined,
     zero = binary ? 1 : 0
+  const input = regressionInput(table, plan)
+  const { selected, values, n } = input
+  const original = interval(rebuilt.figure.intervals[0], n)
+  checkDirection(proposals, original, zero)
+  const results = regressions(table, selected, values, original, binary, proposals)
+  let conclusion = conclude(results, original, zero)
+  let cohorts
+  if (validation && plan.external) {
+    // This explores the association anew. Never update the frozen prediction or its scores.
+    const other = validationInput(table, validation, input, 'Validation')
+    const fields = selected.map((c) => ({ ...c, index: validation.columns.indexOf(c.name) }))
+    const baseline = fit(other.values[0], other.values.slice(1), binary)
+    const repeats = regressions(
+      validation,
+      fields,
+      other.values,
+      baseline,
+      binary,
+      proposals,
+      regressionFields(profile(table, 'common')),
+    )
+    cohorts = { baseline, input: plan.external, idsChecked: other.idsChecked }
+    const shared: string[] = []
+    for (const [i, result] of results.entries()) {
+      const second = repeats[i]
+      for (const check of result.checks) {
+        const match = second.checks.find((c) => c.label === check.label)
+        if (
+          match &&
+          reversed(check, original, result.proposal, zero) &&
+          reversed(match, baseline, result.proposal, zero)
+        )
+          shared.push(check.label + ' (PMID ' + result.proposal.pmid + ')')
+      }
+      result.checks = [
+        ...result.checks.map((c) => ({ ...c, label: 'Training · ' + c.label })),
+        ...second.checks.map((c) => ({ ...c, label: 'Validation · ' + c.label })),
+      ]
+    }
+    conclusion =
+      'Training cohort — ' +
+      conclusion +
+      ' Validation cohort — ' +
+      conclude(repeats, baseline, zero) +
+      ' ' +
+      (shared.length
+        ? 'The same reversal appeared in both cohorts for ' + shared.join(', ') + '.'
+        : 'No reversal was verified in both cohorts for the same check.') +
+      ' These exploratory refits leave the original prediction scores unchanged.'
+  }
+  return {
+    ...fingerprints,
+    conclusion,
+    original,
+    results,
+    cohorts,
+    measure: binary ? 'Odds ratio' : 'Linear coefficient',
+    adjustment: selected.slice(2).map((c) => c.name),
+    exposure: rebuilt.figure.exposure,
+    outcome: rebuilt.figure.outcome,
+  }
+}
+
+function checkDirection(proposals: Proposal[], original: Fit, zero: number) {
+  for (const { published } of proposals) {
+    if (
+      !Object.values(published).every(Number.isFinite) ||
+      !(published.lower < published.estimate && published.estimate < published.upper) ||
+      (zero === 1 && published.lower <= 0)
+    )
+      throw Error('Check the published confidence interval.')
+    if (!side(original, zero) || side(original, zero) !== -side(published, zero))
+      throw Error('The two intervals no longer indicate opposing directions.')
+  }
+}
+
+function regressions(
+  table: Dataset,
+  selected: ReturnType<typeof regressionInput>['selected'],
+  values: number[][],
+  original: Fit,
+  binary: boolean,
+  proposals: Proposal[],
+  trainingFields?: ReturnType<typeof regressionFields>,
+) {
+  const n = original.n,
+    zero = binary ? 1 : 0
   const cols = profile(table, 'common')
   const fields = regressionFields(cols)
-  const { selected, values, n } = regressionInput(table, plan, cols)
-  const original = interval(rebuilt.figure.intervals[0], n)
   const [y, x, ...covariates] = values
   // Keep the full-table reference categories and event order for every subset.
   const rows = table.rows.filter((row) => selected.every((c) => !isMissing(row[c.index], 'common')))
@@ -106,13 +228,6 @@ export async function reconcile(table: Dataset, saved: Snapshot, proposals: Prop
   const results: Rerun[] = []
   for (const proposal of proposals) {
     const { published, changes } = proposal
-    if (
-      !(published.lower < published.estimate && published.estimate < published.upper) ||
-      (binary && published.lower <= 0)
-    )
-      throw Error('Check the published confidence interval.')
-    if (!side(original, zero) || side(original, zero) !== -side(published, zero))
-      throw Error('The two intervals no longer indicate opposing directions.')
     const checks: Check[] = []
     function attempt(label: string, run: () => Omit<Check, 'label'>) {
       try {
@@ -193,6 +308,20 @@ export async function reconcile(table: Dataset, saved: Snapshot, proposals: Prop
             selected.slice(0, 2).some((c) => c.index === matched[0].index)
           )
             throw Error('No unique eligible covariate for ' + name + '. No proxy substituted.')
+          if (trainingFields) {
+            const origin = trainingFields.filter((c) => normalized(c.name) === normalized(name))
+            const target = matched[0]
+            if (
+              origin.length !== 1 ||
+              origin[0].name !== target.name ||
+              (origin[0].distinct === 2) !== (target.distinct === 2) ||
+              (target.distinct === 2 &&
+                !target.examples.every((v) => origin[0].examples.includes(v)))
+            )
+              throw Error(
+                'Check the name, measurement scale and levels of ' + name + ' across cohorts.',
+              )
+          }
           return matched[0]
         })
         if (targets.length > 4 || new Set(targets).size !== targets.length)
@@ -275,32 +404,34 @@ export async function reconcile(table: Dataset, saved: Snapshot, proposals: Prop
     }
     results.push({ proposal, checks })
   }
+  return results
+}
+
+function reversed(c: Check, original: Fit, proposal: Proposal, zero: number) {
+  const before = c.control ?? original
+  return (
+    c.fit &&
+    !original.caution &&
+    !before.caution &&
+    !c.fit.caution &&
+    side(c.fit, zero) === side(proposal.published, zero) &&
+    side(before, zero) === -side(proposal.published, zero) &&
+    side(original, zero) === side(before, zero)
+  )
+}
+function conclude(results: Rerun[], original: Fit, zero: number) {
   const reversals = results.flatMap(({ proposal, checks }) =>
     checks
-      .filter(
-        (c) =>
-          c.fit &&
-          side(c.fit, zero) === side(proposal.published, zero) &&
-          side(c.control ?? original, zero) === side(original, zero),
-      )
+      .filter((c) => reversed(c, original, proposal, zero))
       .map((c) => c.label + ' (PMID ' + proposal.pmid + ')'),
   )
-  const conclusion = reversals.length
+  if (original.caution)
+    return 'The original proportional hazards checks require review. A constant hazard ratio may be misleading.'
+  return reversals.length
     ? 'The following changes reversed the interval direction toward the published finding — ' +
-      reversals.join(' · ') +
-      '.'
+        reversals.join(' · ') +
+        '.'
     : 'No completed check demonstrated a reversal toward the published direction against its baseline.'
-  return {
-    conclusion,
-    original,
-    results,
-    measure: binary ? 'Odds ratio' : 'Linear coefficient',
-    input: table.sha256,
-    output: saved.run!.output,
-    adjustment: selected.slice(2).map((c) => c.name),
-    exposure: rebuilt.figure.exposure,
-    outcome: rebuilt.figure.outcome,
-  }
 }
 
 export type Reconciliation = Awaited<ReturnType<typeof reconcile>>
