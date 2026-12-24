@@ -136,7 +136,7 @@ After saving an analysis of your data, ask in the same chat
 
 Use the public exposure and outcome for your study in that order. You can also ask “Does this estimate agree with the published literature?” and review the proposed labels before the search. When you supply both public terms, the search can start immediately if workspace policy and your review settings permit it. The workspace needs PubMed access and a configured screening model. The search uses public terms and the model screens abstracts. This comparison keeps your dataset rows out of both requests. The saved result and replay file can include variable names and group labels. Review them before sharing.
 
-Solvio compares the primary estimate from a saved linear or logistic regression, a Cox model without competing events, a two-group Welch comparison or a paired scatter plot. Pearson is the default for correlations. Ask for Spearman by name to compare rank correlations. For a data library investigation, ask explicitly about conflicting evidence or effect sizes to compare the first predictor in linear, participant-clustered, logistic or Cox regression. Synthetic examples and pipeline results are excluded.
+Solvio compares the primary estimate from a saved linear or logistic regression, a Cox model without competing events, a two-group Welch comparison or a paired scatter plot. Pearson is the default for correlations. Ask for Spearman by name to compare rank correlations. For a data library investigation, ask explicitly about comparability, support, conflicting evidence or effect sizes to compare the first predictor in linear, participant-clustered, logistic or Cox regression. Synthetic examples and pipeline results are excluded.
 
 The investigation runs up to three searches. If evidence is sparse, Solvio looks for the method and then for passages linking the two concepts. If the intervals point in opposite directions, it can look for the study design mentioned in the abstract or check sensitivity analyses and confounding. The report identifies new estimates from each follow-up. Repeated records do not count as independent confirmation.
 
@@ -145,6 +145,20 @@ Each numerical candidate needs a labelled estimate and an adjacent 95% confidenc
 **Opposite interval directions** means the two intervals lie on opposite sides of one for odds or hazard ratios, or zero for slopes, correlations or differences. This is a prompt for review. It does not establish a contradiction, test heterogeneity or pool effects. Abstracts frequently lack enough detail for comparison. [See the retrieval checks and limitations](investigation-evaluation.md#statistical-evidence-comparisons).
 
 Open **Integrated research report** in chat to inspect the search history and citations. **Replay JSON** preserves the retained evidence and saved estimate for offline report verification. Reproducing the underlying analysis still requires the original data and analysis settings.
+
+### Which studies support our result?
+
+After saving a supported analysis, ask in the same conversation
+
+> How comparable are our findings to published studies on glucose and score? Our cohort included adults. We measured glucose in mg/dL. We defined glucose as fasting glucose. Which studies support or challenge our result?
+
+Replace the two public terms with your exposure and outcome. Add short statements about your cohort and measurements when the saved labels lack that information. Solvio can recognize some explicit descriptions, including “We enrolled children” and “We measured birth weight in grams.” Check **Local comparison** to see what it understood. Population and measurement statements are supplied by the researcher. Solvio does not verify them against participant records.
+
+The comparison uses the saved fit's primary contrast and adjustment variables when available. It looks for population wording, exposure definitions, measurement units and adjustment lists in each numerical passage and explicit methods sentences from that abstract. Open the cited record to check the wording. A paper can describe several models. A statement about adjustment in one alone cannot supply the missing variables for another. A detected difference in adjustment can direct the next search toward confounding or sensitivity analyses.
+
+The first section groups cited findings by provisional support, challenge, unresolved direction or comparability review. For example, an odds ratio interval entirely below one can challenge the direction of an interval above one. If one model controls for different factors, or one exposure is measured per ten units, Solvio can hold that comparison for review. Compare the eligibility criteria, units, reference group and timing of potential confounders before interpreting a difference. The report lists details it could not verify. Matching words cannot establish that the populations are interchangeable, the exposure was measured equivalently or the model controlled confounding.
+
+This is a rule-based reading of retained passages. It can miss synonyms, complex recruitment criteria, units in footnotes and changes in coding. It neither converts coefficients between scales nor estimates a causal effect. The saved report includes the local comparison details. Review it before sharing. [See how these checks were tested](investigation-evaluation.md#study-comparability-checks).
 
 ### Check adjusted estimates and subgroups
 

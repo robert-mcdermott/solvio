@@ -1275,6 +1275,7 @@ def chat(request):
                             finding.turn,
                             finding.index,
                             clinical=True,
+                            question=data.question,
                             quantitative=data.initial_terms if finding.quantitative else None,
                             replication=finding.replication,
                             stored=finding.stored,

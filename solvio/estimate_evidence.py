@@ -6,6 +6,7 @@ import math
 import re
 
 from . import stored_evidence
+from . import study_comparability as studies
 from .correlation import verified_coefficients
 from .publications import conflicting_ids, doi, pmid
 from .replication_evidence import withheld
@@ -66,11 +67,13 @@ def summary(measure, estimate, bounds):
     )
 
 
-def resolve(saved, index):
+def resolve(saved, index, *, question=""):
     from .chat_figures import GroupedFigure, RegressionFigure, Scatter, Survival
 
     raw = saved.get("figure") or {}
     kind = raw.get("kind")
+    factors = []
+    contrast = ""
     notes = []
     groups = []
     bounds = None
@@ -88,6 +91,10 @@ def resolve(saved, index):
         method, measure = stored_evidence.METHOD[plan.family]
         x, y = plan.predictors[0], plan.event or plan.field
         check_coding = any(code.field == x for code in fit.investigation.coding)
+        factors = list(plan.predictors[1:])
+        for code in fit.investigation.coding:
+            if code.field == x:
+                contrast = f"{code.comparison} vs {code.reference}"
         if fit.investigation.updated:
             notes.append(
                 "The exposure changes during follow-up. Verify the risk windows and timing of measurements."
@@ -108,6 +115,9 @@ def resolve(saved, index):
     elif kind == "regression":
         fig = RegressionFigure.model_validate(raw)
         x, y, n = fig.exposure, fig.outcome, fig.n
+        factors = studies.regression_factors(fig)
+        if " vs " in x:
+            contrast = x
         t = fig.intervals[0]
         estimate, bounds = t.estimate, [t.lower, t.upper]
         measure = "odds ratio" if fig.odds else "beta"
@@ -133,6 +143,7 @@ def resolve(saved, index):
         if fig.competing or not fig.hazards or fig.hazards[0].model != "cox":
             raise ValueError
         h = fig.hazards[0]
+        factors = [a.name for a in h.terms[1:]]
         t = h.terms[0]
         x, y, n = t.name, fig.endpoint, sum(c.n for c in fig.curves)
         estimate, bounds = t.hr, [t.lower, t.upper]
@@ -149,6 +160,7 @@ def resolve(saved, index):
         g = [row for row in fig.groups if row.value is not None]
         x, y, n = fig.groupBy, fig.measure, sum(row.observed for row in g)
         groups = [g[1].value, g[0].value]
+        contrast = " minus ".join(groups)
         estimate, bounds = w.means[1] - w.means[0], [w.lower, w.upper]
         method, measure = "Welch comparison", "mean difference"
         notes.append(
@@ -187,6 +199,7 @@ def resolve(saved, index):
         observation=dict(analysis=method, label=measure, detail=detail),
         quantitative=dict(
             version=1,
+            studyProfile=studies.profile(terms, factors, question, contrast),
             terms=terms,
             measure=measure,
             estimate=estimate,
@@ -282,12 +295,16 @@ def interval(sentence, terms=()):
     return dict(measure=measure, estimate=value, bounds=[lo, hi], passage=sentence), prefix
 
 
-def extract(sentence, terms):
+def extract(sentence, terms, *, profile=False):
     parsed = interval(sentence, terms)
     if not parsed or not terms or len(terms) != 2:
         return
     entry, prefix = parsed
     x, y = (re.escape(normalize(t)) for t in terms)
+    if profile:
+        # Ignore explicit unit annotations for matching only. Keep them in the quote
+        # and check their scale separately before using the interval direction.
+        prefix = re.sub(rf"(?<!\w)({x}|{y})\s*\({studies.SCALE}\)", r"\1", prefix, flags=re.I)
     # A pair of adjustment variables is not a reported association.
     if re.search(
         r"\b(?:adjust(?:ing|ed)? for|controlled for|including|covariates?)(?: [\w-]+){0,3} "
@@ -368,13 +385,18 @@ def compare(ref, terms, sources, excluded, *, check_scope=True):
     fit = ref["quantitative"]
     null = 1 if fit["measure"] in RATIOS else 0
     direction = side(fit["bounds"], null)
+    profile = fit.get("studyProfile")
     aligned = [normalize(t) for t in terms] == [normalize(t) for t in fit["terms"]]
+    if profile and not aligned:
+        aligned = [normalize(t) for t in terms] == [
+            normalize(studies.without_unit(t)) for t in fit["terms"]
+        ]
     matches = []
     for n, row in eligible(sources, excluded):
         hits = [
             v
             for s in split_passages(row.get("excerpt") or "", comparisons=True)
-            if (v := extract(s, terms))
+            if (v := extract(s, terms, profile=bool(profile)))
         ]
         if len(hits) != 1:
             continue
@@ -417,6 +439,15 @@ def compare(ref, terms, sources, excluded, *, check_scope=True):
             r"\b(?:vs|versus|compared (?:with|to)|per (?:sd|standard deviation))\b", text
         ):
             mismatch = "Check the exposure contrast and scale."
+        if profile:
+            checks = v["checks"] = studies.assess(profile, terms, v, row.get("excerpt", ""))
+            v["adjustment"] = checks["adjustment"]
+            if checks["holds"] and not mismatch:
+                mismatch = (
+                    "Resolve differences in "
+                    + ", ".join(checks["holds"])
+                    + " before comparing directions."
+                )
         relation = (
             DIFFERENT
             if mismatch
@@ -468,6 +499,10 @@ def choose(ref, terms, sources, searches, used):
         options = [d for d in DESIGNS if d in text] + ["sensitivity analysis", "confounding"]
         basis = record["key"]
         gap = "conflicting"
+    elif any("adjustment" in m.get("checks", {}).get("holds", []) for m in matches):
+        options = ["confounding", "sensitivity analysis"]
+        basis = None
+        gap = "methods"
     elif any(m["relation"] == SAME for m in matches):
         options = ["meta analysis", "sensitivity analysis"]
         basis = None
@@ -497,13 +532,31 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
     fit = ref["quantitative"]
     terms = ref["publicTerms"]
     extended = any("estimateReview" in search for search in searches)
-    rows = compare(ref, terms, sources, excluded, check_scope=extended)
+    rows = compare(
+        ref, terms, sources, excluded, check_scope=extended or bool(fit.get("studyProfile"))
+    )
     lines = [
         "## How does the estimate compare with published studies?",
         f"**Saved analysis** · {escape(ref['observation']['analysis'])} · {ref['observation']['detail']}",
         *fit["notes"],
         f"**PubMed search** · {escape(terms[0])} and {escape(terms[1])}.",
     ]
+    if profile := fit.get("studyProfile"):
+        lines.append("**Local comparison** · " + escape(studies.local_description(profile)))
+        if rows:
+            lines.append("### Which findings support or challenge our result?")
+            for relation, label in [
+                (SAME, "Supports the direction provisionally"),
+                (OPPOSITE, "Challenges the direction provisionally"),
+                (UNCLEAR, "Direction uncertain"),
+                (DIFFERENT, "Held for comparability review"),
+            ]:
+                refs = [cite(m["source"]) for m in rows if m["relation"] == relation]
+                if refs:
+                    lines.append("**" + label + "** · " + " ".join(refs))
+            lines.append(
+                "These labels describe where the intervals fall relative to the null. Unreported details remain unknown. Different adjustment sets can change the association. A covariate list alone cannot establish control of confounding."
+            )
     if fit["coding"]:
         lines.append(
             "Confirm the exposure contrast, reference category and event definition before interpreting signs."
@@ -515,12 +568,27 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
     for m in rows:
         lines.append(f"### {m['relation']} · {cite(m['source'])}")
         lines.append(
-            (estimate_extraction.adjustment(m["passage"]) + " · " if extended else "")
+            (
+                (m.get("adjustment") or studies.adjustment(m["passage"])) + " · "
+                if extended or profile
+                else ""
+            )
             + summary(m["measure"], m["estimate"], m["bounds"])
             + "."
             + (" " + m["reason"] if m["reason"] else "")
         )
         lines.append("“" + escape(m["passage"]) + "”")
+        if profile:
+            if m["relation"] in (OPPOSITE, SAME):
+                null = 1 if fit["measure"] in RATIOS else 0
+                local = "above" if fit["bounds"][0] > null else "below"
+                published = "above" if m["bounds"][0] > null else "below"
+                lines.append(
+                    f"Both intervals lie {local} {null}. Their magnitudes may still differ."
+                    if published == local
+                    else f"The published interval lies {published} {null} and the saved interval lies {local} {null}. Verify that both analyses use the same contrast."
+                )
+            lines.extend(studies.describe(m["checks"], escape))
         if m["relation"] == OPPOSITE:
             r = sources[m["source"] - 1]
             designs = [

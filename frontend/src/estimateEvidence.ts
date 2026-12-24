@@ -29,9 +29,9 @@ export function estimateRequest(
     return
   const q = question.trim().replace(/[.? !]+$/, '')
   const literature =
-    /\b(?:literature|published|publications?|papers?|pubmed|other studies|(?:conflicting|contradictory|external|prior|existing) (?:evidence|studies|research))\b/i
+    /\b(?:literature|published|publications?|papers?|pubmed|other studies|these studies|those studies|which studies|(?:conflicting|contradictory|external|prior|existing) (?:evidence|studies|research))\b/i
   const compare =
-    /\b(?:compare|consistent|support|agree|disagree|conflict\w*|contradict\w*|challenge|replicate|investigate|check|disagreements?|reconcile|validate|corroborate|align|contrast|match|hold up|stack up|explain|similar|differ|evidence for)\b/i
+    /\b(?:compare|comparab\w*|consistent|support\w*|agree|disagree|conflict\w*|contradict\w*|challeng\w*|replicate|investigate|check|disagreements?|reconcile|validate|corroborate|align|contrast|match|hold up|stack up|explain|similar|differ|evidence for)\b/i
   const local =
     /\b(?:these|this|our|my|it|that|the (?:results?|findings?|model|estimate|association)|conflicting (?:studies|evidence))\b/i
   if (
@@ -46,7 +46,7 @@ export function estimateRequest(
   if (data.storedPlan?.method === 'investigation' && data.storedFit?.investigation) {
     // Keep the existing manuscript workflow for ordinary storage requests.
     if (
-      !/\b(?:quantitative\w*|conflict\w*|contradict\w*|disagree\w*|published estimates?|effect sizes?|intervals?)\b/i.test(
+      !/\b(?:comparab\w*|support\w*|challeng\w*|quantitative\w*|conflict\w*|contradict\w*|disagree\w*|published estimates?|effect sizes?|intervals?)\b/i.test(
         q,
       )
     )
@@ -69,7 +69,7 @@ export function estimateRequest(
     labels = [fig.hazards[0].terms[0].name, fig.endpoint]
   } else return
   const named = q.match(
-    /\b(?:research|evidence|studies|papers?|publications?|literature|pubmed|estimates?) (?:on|about|for) ([\p{L}\p{N}+_ -]+?) and ([\p{L}\p{N}+_ -]+?)(?:[.,;]| and (?:write|prepare|investigate|include|look|explain|check|search)\b|$)/iu,
+    /\b(?:research|evidence|studies|papers?|publications?|literature|pubmed|estimates?) (?:on|about|for) ([\p{L}\p{N}+_ -]+?) and ([\p{L}\p{N}+_ -]+?)(?:[.,;?!]| and (?:write|prepare|investigate|include|look|explain|check|search)\b|$)/iu,
   )
   const terms = (named ? named.slice(1) : labels).map(term)
   const error =

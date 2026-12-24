@@ -54,6 +54,23 @@ test('select only supported estimates and preserve other investigations', () => 
     storedFit: { investigation: {} },
   }
   assert.equal(ask(question, stored), undefined)
+  assert.deepEqual(
+    ask('Which studies support our model? Compare with published studies on glucose and score? We measured glucose in mg/dL.', stored).terms,
+    ['glucose', 'score'],
+  )
+  for (const q of [
+    'How comparable are these studies to our model?',
+    'Which studies support or challenge our findings?',
+  ]) {
+    assert.deepEqual(ask(q, stored).terms, ['age', 'relapse'])
+  }
+  assert.deepEqual(
+    ask(
+      'How comparable are our findings to published studies on age and relapse? Our cohort included adults. We measured age in years.',
+      stored,
+    ).terms,
+    ['age', 'relapse'],
+  )
   assert.deepEqual(ask('Investigate conflicting evidence for my results.', stored).terms, [
     'age',
     'relapse',

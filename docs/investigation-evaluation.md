@@ -1790,6 +1790,14 @@ A separate live NCBI check ran two queries per pair, one targeting method labels
 
 This check exercised retrieval and deterministic comparison before model screening. It used no patient records or cloud inference. It measures neither recall nor accuracy. No independent reviewer established comparability. That abstract-only check missed complex sentences and did not evaluate full text. A sparse result leaves the question open.
 
+### Study comparability checks
+
+The [chat comparison](chat-analysis.md#which-studies-support-our-result) uses a deterministic assessment after extraction. In the browser test above, the researcher refits the model without age. The comparison reads the remaining adjustment variable from the revised fit, picks up explicit cohort and unit descriptions in the follow-up and checks the cited methods wording. The test inspects the search terms and screening requests, then verifies the exported report after reloading. The papers and researcher descriptions are controlled inputs for testing.
+
+Run `SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_study_comparability.py tests/test_estimate_evidence.py tests/test_estimate_extraction.py`. These checks vary the population, measurement scale, exposure definition and adjustment set while holding the numerical result fixed. They also exercise uncertain context, ratio and difference nulls, conflicting model descriptions, isolated study records and compatibility with older reports.
+
+Replaying the saved PubMed samples above exposed an ambiguity in population extraction. A percentage describing the composition of a cohort could be mistaken for a subgroup restriction. A regression check now covers that case. These samples informed development. Measuring missed discrepancies and false agreement requires independent review on new study pairs.
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.

@@ -3479,7 +3479,7 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
             title="Prospective cohort study",
             **({"pmcid": "PMC101"} if i == 1 else {}),
             excerpt=[
-                "Smoking was associated with birth weight (beta 40, 95% CI 15 to 65).",
+                "We enrolled adults. Birth weight was measured in grams. After adjusting for weight, smoking was associated with birth weight (beta 40, 95% CI 15 to 65).",
                 "Smoking was associated with birth weight (beta -125, 95% CI -150 to -100).",
                 "Smoking was associated with birth weight (beta 1, 95% CI -100 to 102).",
             ][i - 1],
@@ -3528,7 +3528,7 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
     monkeypatch.setattr("solvio.orchestrator.ask", screen)
     monkeypatch.setattr("solvio.search_http.PublicSearch.archive_xml", archive)
     ask(
-        "Compare this estimate with published studies on smoking and birth weight. Investigate conflicting findings."
+        "How comparable are our results to published studies on smoking and birth weight? Our cohort included adults. We measured birth weight in grams. Investigate conflicting findings."
     )
     title = page.get_by_text("How does the estimate compare with published studies?", exact=True)
     try:
@@ -3546,6 +3546,8 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
         ["smoking", "birth weight", "prospective cohort"],
         ["smoking", "birth weight", "sensitivity analysis"],
     ]
+    assert "Our cohort" not in str(screens) and "We measured birth weight" not in str(screens)
+    page.get_by_text("Challenges the direction provisionally", exact=True).wait_for()
     assert len(screens) == 4 and "input.csv" not in str(screens) and "yes vs" not in str(screens)
     page.reload()
     title.wait_for()
@@ -3556,6 +3558,11 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
     event.value.save_as(path)
     report = verified_replay(path)["markdown"]
     assert "Term births" in report and "beta -18 (95% CI -30 to -6)" in report
+    assert "The named adjustment variables match" in report
+    assert "adjusted for weight" in report and "Outcome units · grams" in report
+    assert "published interval lies above 0 and the saved interval lies below 0" in report
+    assert "Supports the direction provisionally" in report
+    assert "Population · adults" in report and "Challenges the direction provisionally" in report
     assert "invented group" not in report and "Table 2 row 1" in report
     assert "What the follow-up searches added" in report
     assert "Prospective cohort" in report and "Sensitivity analysis" in report

@@ -6,7 +6,7 @@ import re
 from functools import partial
 
 from . import estimate_evidence as estimates
-from . import estimate_tables, pathway_articles
+from . import estimate_tables, pathway_articles, study_comparability
 from .providers import IncompleteResponse, ProviderError, generate, structured_route
 from .publications import pmid
 from .replication_evidence import withheld
@@ -71,18 +71,6 @@ def targets(ref, sources, searches):
                 (n not in opposing, not bool(estimates.GROUP_SCOPE.search(s["excerpt"])), n, key)
             )
     return {key: n for _, _, n, key in sorted(ranked)[: pathway_articles.LIMIT]}
-
-
-def adjustment(text):
-    adj = bool(
-        re.search(
-            r"\b(?:adjusted|adjusting for|multivariable|multivariate|aOR|aHR|aRR)\b", text, re.I
-        )
-    )
-    crude = bool(re.search(r"\b(?:crude|unadjusted|univariable)\b", text, re.I))
-    if adj == crude:
-        return "Adjustment unclear"
-    return "Adjusted" if adj else "Crude"
 
 
 def linked_concepts(sentence, terms):
@@ -174,7 +162,7 @@ def table_candidates(article, terms):
                     passage=line,
                     column=item["column"],
                     strata=item["strata"],
-                    adjustment=adjustment(row["panel"] + " " + item["column"]),
+                    adjustment=study_comparability.adjustment(row["panel"] + " " + item["column"]),
                 )
 
 
@@ -207,7 +195,7 @@ def candidates(ref, sources, searches, excluded):
                 pool.append(dict(item, source=n, location="Results"))
     for item in pool:
         item["recordKey"] = sources[item["source"] - 1]["key"]
-        item.setdefault("adjustment", adjustment(item["passage"]))
+        item.setdefault("adjustment", study_comparability.adjustment(item["passage"]))
     pool.sort(
         key=lambda r: (
             "column" not in r,
@@ -310,6 +298,9 @@ def render(ref, sources, searches, excluded, cite, escape):
                 "“" + escape(item["passage"]) + "”",
             ]
         )
+        if profile := ref["quantitative"].get("studyProfile"):
+            checks = study_comparability.assess(profile, ref["publicTerms"], item, group=group)
+            lines.extend(study_comparability.describe(checks, escape))
     if lines:
         lines[:0] = [
             "### Additional estimates for review",

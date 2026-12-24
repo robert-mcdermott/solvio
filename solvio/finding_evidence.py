@@ -76,6 +76,7 @@ def resolve(
     *,
     clinical=False,
     quantitative=None,
+    question="",
     replication=False,
     stored=False,
     statistic=False,
@@ -115,7 +116,7 @@ def resolve(
         return {
             "turn": str(saved.pk),
             "publicTerms": quantitative,
-            **estimate_evidence.resolve(saved.attachment, index),
+            **estimate_evidence.resolve(saved.attachment, index, question=question),
         }
     if replication:
         if (
@@ -249,6 +250,7 @@ def current(thread, turn):
                 pathway=ref["kind"] == "pathway",
                 additional=[x["index"] for x in ref.get("pathwaySet", [])[1:]],
                 clinical=ref.get("clinical", False),
+                question=turn.question,
                 quantitative=ref["publicTerms"] if ref["kind"] == "quantitative" else None,
                 replication=ref["kind"] == "replication",
                 stored=ref["kind"] == "stored",
