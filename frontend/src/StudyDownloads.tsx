@@ -1,3 +1,4 @@
+import { workflowScript } from './workflowScript'
 import { FactorPlot } from './FactorPlot'
 import { factorScript } from './factorScript'
 import { ValidationScores } from './ValidationScores'
@@ -84,7 +85,7 @@ export function StudyDownloads({
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
-  const script = settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
+  const script = settings?.kind === 'workflow' ? workflowScript(run) : settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
     settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
       ? inquiryScript(settings.plan, figure)
       : settings?.kind === 'regression'
@@ -218,6 +219,7 @@ export function StudyDownloads({
                   verify fingerprints, or run the independent R calculation below. Column positions
                   start at {(settings?.kind==='mixed'||settings?.kind==='survivalValidation'||settings?.kind==='factors')?'zero':'one'}.
                 </p>
+                {settings?.kind === 'workflow' && <p>Run the R script on the original library download. It checks the file fingerprint before computing each step. Use R with tools::sha256sum or the openssl package.</p>}
                 <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
                 <pre>{script}</pre>
               </>

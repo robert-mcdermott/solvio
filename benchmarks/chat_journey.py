@@ -6707,13 +6707,28 @@ def test_library_lab_workflow(chat):
         page.get_by_text(name, exact=True).first.wait_for()
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
+    saving = []
+    page.route("**/api/runs/*/events**", lambda route: saving.append(route), times=1)
     box.fill("Summarize CRP, compare CRP by arm, then plot CRP versus age in @project2/markers.csv")
     box.press("Enter")
     page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
     assert len(posts) == 1 and posts[0]["project"]
+    draft = "Repeat this workflow on @project2/second.csv"
+    box.fill(draft)
+    box.press("Enter")
+    page.get_by_text("Draft retained.", exact=False).wait_for()
+    saving[0].continue_()
+    page.get_by_text("Ready to send your draft.", exact=False).wait_for()
+    assert box.input_value() == draft and len(posts) == 1
+    box.fill("")
+    script = download(page, "Reproduce in R")
+    assert posts[0]["attachment"]["run"]["input"] in script
+    report = download(page, "Study report HTML")
+    assert "5 shared across all steps" in report and "<svg" in report and "sha256sum" in report
     page.reload()
     page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
     box.fill("Repeat this workflow on @project2/second.csv")
+    page.get_by_title("Calculate with library files", exact=True).wait_for()
     box.press("Enter")
     page.get_by_text("6 shared across all steps", exact=False).first.wait_for()
     assert len(posts) == 2 and posts[1]["project"] == posts[0]["project"]

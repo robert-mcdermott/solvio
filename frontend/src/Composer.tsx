@@ -262,6 +262,7 @@ export function Composer({
 }) {
   const skillFile = useRef<HTMLInputElement>(null)
   const [parsing, setParsing] = useState(false)
+  const [unsent, setUnsent] = useState<string>()
   const [item, highlight] = useState(0)
   const [dismissed, dismiss] = useState<string>()
   const files = useResearchFiles(library, text, setText, () => input.current?.focus(),
@@ -309,7 +310,9 @@ export function Composer({
     if (cmd === '/context' || cmd === '/compact') inspect(cmd === '/compact')
   }
   function submit() {
-    if (busy || parsing || !text.trim()) return
+    if (parsing || !text.trim()) return
+    if (busy) return setUnsent(text)
+    setUnsent(undefined)
     if (choices.length) return choose(choices[selected][0])
     if (files.mentioned) {
       setParsing(true)
@@ -415,6 +418,13 @@ export function Composer({
       }}
     >
       {files.panel}
+      {unsent && unsent === text && (
+        <small role="status">
+          {busy
+            ? 'Draft retained. Wait for the current task to finish or resolve its review before sending.'
+            : 'Ready to send your draft. Press Enter to send.'}
+        </small>
+      )}
       {historyLabel && !busy && !skill && !choices.length && !projectSelection && (
         <button
           type="button"
@@ -643,6 +653,7 @@ export function Composer({
         readOnly={parsing && files.mentioned}
         placeholder="Ask a research question or drop a file to analyze…"
         onChange={(e) => {
+          setUnsent(undefined)
           highlight(0)
           dismiss(undefined)
           setText(e.target.value)

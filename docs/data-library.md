@@ -30,6 +30,8 @@ To apply the same steps to another public, non-sensitive file, follow immediatel
 
 Solvio reopens the original version and checks that its results reproduce before using the next file. It matches exact column names and types even when the columns have moved. Changed names, missing fields, inaccessible versions or a failed step stop the run. Both results remain separate, each with its own file version and fingerprints. Use **Reproduce analysis** to check either one. Confirm that units, populations and definitions support any comparison.
 
+Download **Study report HTML** for all step summaries, the selected figure when available, and a copy of the analysis settings and code. **Reproduce in R** downloads the calculation separately. Run `Rscript --vanilla study.R original.csv` with the exact library download. R checks the file's SHA-256 before recomputing each estimate and the shared row count. This requires R with `tools::sha256sum` or the `openssl` package. The script contains column positions and a fingerprint. The report can contain measurements and group labels.
+
 Use one CSV or TSV up to 1 MiB per request and two to four explicit steps. Supported steps summarize a numeric field, count categories, compare a measurement by group, correlate two measurements or plot one against another. Name at most one plot. Use independent observations. The browser reads the files and saves results and settings in chat without a model call. Scatter plots include the plotted values.
 
 ## What Solvio can do with each format
