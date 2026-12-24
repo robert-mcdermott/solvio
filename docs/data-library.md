@@ -84,7 +84,13 @@ File A comes first and file B second. The chart shows the percentage of rows use
 
 Use two distinct CSV or TSV files up to 1 MiB each in the same personal library or project. Ask for two to four steps. Use “correlate” for the coefficients. The comparison draws one coverage chart. Selected headers and data types must match exactly, though column order can differ. Confirm that units, measurement methods and category definitions agree. Two files may contain overlapping samples. The comparison is descriptive and makes no test of independence or replication.
 
-**Reproduce analysis** checks both input fingerprints and recalculates the saved estimates in the browser. Download **Coverage SVG** or **Study report HTML** for the figure and findings. The comparison itself runs in the browser without a model call. It does not run the exported scripts automatically. To check the results independently, supply the two original downloads in order.
+Add “Verify with Python.” to the request, or ask “Compare these two workflows and verify with Python.” If either saved workflow already includes a Python check, Solvio repeats that check on both files automatically. To check an existing comparison and save the verification in chat, ask “Verify this comparison with Python.”
+
+Solvio reopens both pinned versions and independently calculates each step in browser Python, including the rows used, shared-row sensitivity results and differences between matched estimates. It checks that absent groups stay absent. If a file is unavailable, Python fails or the calculations disagree, the draft stays in the composer. No unchecked comparison is saved. This verifies the calculation, leaving questions about measurement comparability and study design for the researcher.
+
+**Reproduce analysis** replays the browser calculation. **Verify with Python** runs another check in this tab and offers a verification JSON download with estimates, both file fingerprints and the runtime and script details. These actions make no model call. The saved check records what the browser reported. The server checks file access and the recorded versions and fingerprints, without rerunning the calculation.
+
+Download **Coverage SVG** or **Study report HTML** for the figure and findings. For independent checks outside Solvio, open **R and Python scripts** and supply the two original downloads in order.
 
 ```sh
 uv run --no-project comparison.py first.csv second.csv

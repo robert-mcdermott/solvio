@@ -1,3 +1,4 @@
+import { asksToCompareWorkflows } from './workflowComparison.ts'
 import { fitsChat } from './chatFigures.ts'
 import { makeRecord, recalculate, reproduce, type FilePin } from './chatReplay.ts'
 import { modelPlan, schema } from './dataPlans.ts'
@@ -14,19 +15,35 @@ const repeat =
 // An explicit Python cross-check is a final step, never permission to ignore
 // a requested engine, privacy constraint, filter, or other analysis.
 const check =
-  /(?:^|[,;.] *| +)(?:and then |then |and )?(?:verify|check|cross-check|double-check|reproduce)(?: (?:it|them|this|that|everything|(?:the |this |that |these |all |my )?(?:steps|workflow|estimates|calculations|results|findings|numbers)))? (?:in|with|using) (?:browser )?python(?: in (?:this|the) browser)?[.!?]?$/i
+  /(?:^|[,;.] *| +)(?:and then |then |and )?(?:verify|check|cross-check|double-check|reproduce)(?: (?:it|them|this|that|everything|(?:the |this |that |these |all |my )?(?:steps|workflow|comparison|differences|estimates|calculations|results|findings|numbers)))? (?:in|with|using) (?:browser )?python(?: in (?:this|the) browser)?[.!?]?$/i
 const inPython =
   /^(?:(?:can|could|would) you )?(?:please )?(?:(?:use|run) (?:browser )?python to |(?:in|using) (?:browser )?python,? )/i
 
-export function librarySteps(request: string) {
-  if (request.length > 2000) return
+function workflowRequest(request: string) {
   const text = request.trim()
   const goal = text
     .replace(inPython, '')
     .replace(check, '')
     .replace(/ (?:using|in) (?:browser )?python[.!?]?$/i, '')
     .trim()
-  const python = goal !== text
+  return { goal, python: goal !== text }
+}
+
+export function compareFollowup(text: string, savedComparison: boolean) {
+  if (text.length > 2000 || text.includes('@')) return
+  const { goal, python } = workflowRequest(text.trim().replace(/\s+/g, ' '))
+  if (savedComparison) {
+    const request = text
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/^(?:(?:can|could|would) you )?(?:please )?(?:now,? )?/i, '')
+    if (request && !request.replace(check, '')) return { action: 'verify' as const, python: true }
+  } else if (asksToCompareWorkflows(goal)) return { action: 'compare' as const, python }
+}
+
+export function librarySteps(request: string) {
+  if (request.length > 2000) return
+  const { goal, python } = workflowRequest(request)
   if (repeat.test(goal)) return { action: 'repeat', goal, python } as const
   if (!suggestsWorkflow(goal)) return
   if (
@@ -44,16 +61,18 @@ export function librarySteps(request: string) {
   return { action: 'compose', goal, python } as const
 }
 
-export function comparisonGoal(text: string) {
+export function comparisonGoal(raw: string) {
+  if (raw.length > 2000) return
+  const { goal: text, python } = workflowRequest(raw)
   // Multiple references inserted by the file picker are space-separated.
   const end =
     / (?:(?:across|between|in|for) )?this table(?: and | vs\.? | versus |, | )this table[.!?]?$/i
   const start = /^(?:(?:across|in|using|for) )?this table(?: and |, | )this table,? /i
-  if (text.length > 2000 || /\b(?:plot|graph)\b/i.test(text)) return
+  if (/\b(?:plot|graph)\b/i.test(text)) return
   const goal = end.test(text) ? text.replace(end, ' in this table') : text.replace(start, '')
   if (goal === text) return
   const request = librarySteps(goal)
-  if (request?.action === 'compose' && !request.python) return request.goal
+  if (request?.action === 'compose') return { goal: request.goal, python: python || request.python }
 }
 
 export async function compareLibraryResults(

@@ -20,6 +20,7 @@ function browserPython(): Plugin {
     files.set(name, read('./browser-python/' + name))
   files.set('workflow-worker.mjs', read('./browser-python/workflow-worker.mjs'))
   files.set('workflow.py', read('./browser-python/workflow.py'))
+  files.set('workflow_compare.py', read('./browser-python/workflow_compare.py'))
   files.set('bootstrap.py', read('../deploy/analysis/bootstrap.py'))
   const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
   const manifest = Buffer.from(
@@ -42,7 +43,7 @@ function browserPython(): Plugin {
     },
     configureServer(server) {
       server.middlewares.use('/' + folder, (req, res) => {
-        const name = req.url?.slice(1) ?? ''
+        const name = req.url?.slice(1).split('?')[0] ?? ''
         const data = files.get(name)
         if (!data) {
           res.statusCode = 404

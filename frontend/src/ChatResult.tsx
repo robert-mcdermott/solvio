@@ -238,8 +238,8 @@ export function ResultCard({
         <h3>{chart.title}</h3>
         {result.librarySource && <details><summary>Library input · {result.librarySource.name} v{result.librarySource.number}</summary>SHA-256 <code>{result.librarySource.sha256}</code></details>}
         {workflow && <p>{workflow[0]}</p>}
-        {workflow && result.run?.pythonCheck && (
-          <small>At save time, the browser reported matching estimates and contributing rows in Python {result.run.pythonCheck.python}.</small>
+        {(workflow || contrast) && result.run?.pythonCheck && (
+          <small>At save time, the browser reported matching estimates and contributing rows{contrast ? ' in both files and matching differences' : ''} in Python {result.run.pythonCheck.python}.</small>
         )}
         {factors && <><p>{text.split('\n')[1]}</p><p>{text.split('\n')[2]}</p></>}
         {validationRun && <p>{text.split('\n')[1]}</p>}

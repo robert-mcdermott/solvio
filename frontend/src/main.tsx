@@ -1,6 +1,5 @@
 import { checkWorkflow } from './workflowVerification'
-import { asksToCompareWorkflows } from './workflowComparison'
-import { comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
+import { compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
@@ -440,7 +439,9 @@ function App() {
     : undefined
   const editRun = editSource?.attachment?.run
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
-  const compareRuns = !!editPin && editRun?.settings.kind === 'workflow' && asksToCompareWorkflows(text)
+  const compareRuns = editRun?.files && (editRun.settings.kind === 'workflow' || editRun.settings.kind === 'workflowComparison')
+    ? compareFollowup(text, editRun.settings.kind === 'workflowComparison') : undefined
+  const checkComparison = compareRuns?.python || !!editRun?.pythonCheck || !!turns.at(-2)?.attachment?.run?.pythonCheck
   const workflowChange = editPin && editRun?.settings.kind === 'workflow' && editRun.settings.rowCoverage &&
     !editRun.settings.checks?.length ? workflowEdit(text) : undefined
   const verifyChange = !!workflowChange && !('error' in workflowChange) &&
@@ -1891,7 +1892,19 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
-    if (!batch && compareRuns) {
+    if (!batch && compareRuns?.action === 'verify') {
+      const saved = editSource?.attachment
+      const pins = editRun?.files
+      if (blockTable || !target || !editable || !editSource || !saved?.chart || !editRun || pins?.length !== 2)
+        return report('Select the original two-file comparison in an editable chat.')
+      const result = {...saved,chart:saved.chart,run:{...editRun}}
+      await saveWorkflow(true,text.trim(),async signal=>{
+        const [source,second] = await Promise.all(pins.map(pin=>libraryFile(pin,undefined,signal)))
+        return {source,second,result}
+      },project?.id,editSource.id)
+      return
+    }
+    if (!batch && compareRuns?.action === 'compare') {
       const previous = turns.at(-2)
       const before = previous?.attachment
       const current = editSource?.attachment
@@ -1904,19 +1917,11 @@ function App() {
         return report('Compare two consecutive library workflows in this chat, or name both files in a new workflow.')
       const first = {...before, chart: before.chart}, second = {...current, chart: current.chart}
       const pins = [a.files[0], b.files[0]]
-      const serial = generation.current
-      setCalculating(true)
-      setError('')
-      try {
-        const [left,right] = await Promise.all(pins.map(pin => libraryFile(pin)))
-        if (serial !== generation.current) return
+      await saveWorkflow(checkComparison,text.trim(),async signal=>{
+        const [left,right] = await Promise.all(pins.map(pin => libraryFile(pin,undefined,signal)))
         const result = await compareLibraryResults(await matchInput(left,a),first,await matchInput(right,b),second)
-        if (serial === generation.current) await persistResult(result,text.trim(),'')
-      } catch (e) {
-        if (serial === generation.current) report(e)
-      } finally {
-        if (serial === generation.current) setCalculating(false)
-      }
+        return {source:left,second:right,result}
+      })
       return
     }
     if (!batch && workflowChange) {
@@ -2446,7 +2451,7 @@ function App() {
   async function saveWorkflow(
     python: boolean,
     question: string,
-    prepare: (signal?: AbortSignal) => Promise<{ source: File; result: ChartSnapshot } | undefined>,
+    prepare: (signal?: AbortSignal) => Promise<{ source: File; second?: File; result: ChartSnapshot } | undefined>,
     destination?: string,
     replayOf?: string,
   ) {
@@ -2460,11 +2465,11 @@ function App() {
     try {
       const prepared = await prepare(signal)
       if (!prepared || serial !== generation.current) return
-      const { source, result } = prepared
+      const { source, second, result } = prepared
       if (!result.run) throw Error('The workflow could not be verified.')
       if (signal) {
         signal.throwIfAborted()
-        result.run.pythonCheck = (await checkWorkflow(result, source, signal)).receipt
+        result.run.pythonCheck = (await checkWorkflow(result, source, signal, second)).receipt
         signal.throwIfAborted()
         if (serial !== generation.current) return
         setWorkflowCheck(undefined)
@@ -2554,7 +2559,8 @@ function App() {
       return
     }
     const steps = inputs.length === 1 ? librarySteps(goal) : undefined
-    if (!steps && (requestsR(goal) || /\b(?:python|docker|podman|container)\b/i.test(goal))) {
+    const both = inputs.length === 2 ? comparisonGoal(goal) : undefined
+    if (!steps && !both && (requestsR(goal) || /\b(?:python|docker|podman|container)\b/i.test(goal))) {
       const analysis = generatedGoal(goal, true)
       if (!analysis) throw Error('Name the outcome and predictors for a supported Python analysis.')
       const v = entry.versions[0]
@@ -2567,22 +2573,16 @@ function App() {
     const pins = inputs.map(({ name, versions: [v] }) => ({
       id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
     }))
-    const both = inputs.length === 2 ? comparisonGoal(goal) : undefined
     if (both) {
-      setCalculating(true)
-      try {
-        const [a,b] = await Promise.all(pins.map(async (pin,i) => {
-          const table = await readDataset(await libraryFile(pin,inputs[i].name))
-          if (table.sha256 !== inputs[i].versions[0].sha256) throw Error('File fingerprint changed. No comparison was saved.')
-          return table
-        }))
+      return saveWorkflow(both.python,question,async signal=>{
+        const files = await Promise.all(pins.map((pin,i) => libraryFile(pin,inputs[i].name,signal)))
         if (serial !== generation.current) return
-        const result = await compareLibraryInputs(a,b,both,pins)
-        if (serial === generation.current) await persistResult(result,question,'',undefined,undefined,undefined,destination)
-      } finally {
-        if (serial === generation.current) setCalculating(false)
-      }
-      return
+        const tables = await Promise.all(files.map(file=>readDataset(file)))
+        if (tables.some((table,i)=>table.sha256 !== inputs[i].versions[0].sha256))
+          throw Error('File fingerprint changed. No comparison was saved.')
+        const result = await compareLibraryInputs(tables[0],tables[1],both.goal,pins)
+        return {source:files[0],second:files[1],result}
+      },destination)
     }
     if (steps) {
       const repeatCheck = steps.action === 'repeat' && !!turns.at(-1)?.attachment?.run?.pythonCheck
@@ -2923,7 +2923,8 @@ function App() {
             : undefined
         }
         localAction={
-          (compareRuns ? 'Replay and compare the last two workflows' : undefined) ??
+          (compareRuns?.action === 'verify' ? 'Verify both files and differences with Python' :
+            compareRuns ? 'Replay and compare the last two workflows' + (checkComparison ? ' · Verify with Python' : '') : undefined) ??
           (workflowChange ? 'error' in workflowChange ? 'Check workflow instructions' :
             (verifyChange ? 'Recalculate and verify with Python' : 'Recalculate workflow') +
             ' · Original library file v' + editPin?.number : undefined) ??

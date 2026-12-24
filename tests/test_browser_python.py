@@ -14,6 +14,7 @@ def sha256(data):
     [
         ("workflow-worker.mjs", "text/javascript"),
         ("workflow.py", "text/plain"),
+        ("workflow_compare.py", "text/plain"),
         ("fit-worker.mjs", "text/javascript"),
         ("fit-program.mjs", "text/javascript"),
         ("worker.mjs", "text/javascript"),
@@ -98,6 +99,7 @@ def test_workflow_check_bound_to_one_version_and_exact_result():
         dict(pythonCheck=dict(check, python="unknown")),
         dict(pythonCheck=dict(check, resultSha256="short")),
         dict(pythonCheck=dict(check, code="arbitrary")),
+        dict(pythonCheck=dict(check, secondInput="d" * 64, secondFileVersion=3)),
         dict(settings=dict(settings, rowCoverage=False)),
         dict(settings=dict(kind="table", plan=step)),
     ):

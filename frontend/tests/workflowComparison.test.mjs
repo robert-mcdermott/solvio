@@ -6,9 +6,14 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { reproduce } from '../src/chatReplay.ts'
 import { readDataset } from '../src/dataset.ts'
-import { comparisonGoal, compareLibraryResults, runLibrarySteps } from '../src/libraryWorkflow.ts'
-import { asksToCompareWorkflows } from '../src/workflowComparison.ts'
-import { comparisonPython } from '../src/workflowPython.ts'
+import {
+  compareFollowup,
+  comparisonGoal,
+  compareLibraryResults,
+  runLibrarySteps,
+} from '../src/libraryWorkflow.ts'
+import { asksToCompareWorkflows, workflowDifferences } from '../src/workflowComparison.ts'
+import { comparisonPython, verifyComparison, workflowEstimates } from '../src/workflowPython.ts'
 import { workflowScript } from '../src/workflowScript.ts'
 
 const first = 'arm,score,age\nA,1,20\nA,2,NA\nB,3,40\nB,4,50\nC,5,60\nNA,6,70'
@@ -19,7 +24,7 @@ const question =
 async function fixture() {
   const a = await readDataset(new File([first], 'a.csv'))
   const b = await readDataset(new File([second], 'b.tsv'))
-  const left = await runLibrarySteps(a, comparisonGoal(question))
+  const left = await runLibrarySteps(a, comparisonGoal(question).goal)
   left.run.files = [{ id: 'first', format: 'csv', number: 2 }]
   const right = await runLibrarySteps(b, 'Repeat this workflow on this table', {
     table: a,
@@ -31,7 +36,26 @@ async function fixture() {
 }
 test('direct and follow-up comparison requests keep the entire research objective', () => {
   assert.ok(comparisonGoal(question))
-  assert.equal(comparisonGoal(question + ' in Python'), undefined)
+  assert.equal(comparisonGoal(question).python, false)
+  for (const verified of [
+    'Using Python, ' + question,
+    question + ' in Python',
+    question + '. Verify the differences with Python.',
+  ]) {
+    assert.deepEqual(comparisonGoal(verified), { ...comparisonGoal(question), python: true })
+  }
+  assert.equal(comparisonGoal(question + ' without using Python'), undefined)
+  assert.equal(comparisonGoal('Use Docker to ' + question), undefined)
+  assert.deepEqual(compareFollowup('Compare both workflows and verify with Python.', false), {
+    action: 'compare',
+    python: true,
+  })
+  assert.deepEqual(compareFollowup('Can you verify this comparison using Python?', true), {
+    action: 'verify',
+    python: true,
+  })
+  assert.equal(compareFollowup('Verify with Python but skip missing groups', true), undefined)
+  assert.equal(compareFollowup('Do not verify with Python', true), undefined)
   assert.equal(comparisonGoal(question + ' for women only'), undefined)
   assert.equal(comparisonGoal(question.replace('correlate', 'plot')), undefined)
   assert.ok(asksToCompareWorkflows('Compare these two workflows.'))
@@ -65,6 +89,92 @@ test('workflow comparisons align categories by value, retain absent groups and d
   other.run.files = right.run.files
   await assert.rejects(compareLibraryResults(a, left, b, other), /same steps/)
 })
+test('verification requires an exact replay, both worker sources, both row sets and matched differences', async () => {
+  const { saved, a, b } = await fixture()
+  const files = [new File([first], 'a.csv'), new File([second], 'b.tsv')]
+  const { first: left, second: right } = await reproduce(a, saved, b)
+  const actual = {
+    a: await workflowEstimates(a, left),
+    b: await workflowEstimates(b, right),
+    changes: workflowDifferences(left, right),
+  }
+  const runtime = { digest: 'a'.repeat(64), version: 'test', python: '3.14.0' }
+  let stops = 0
+  const sent = []
+  function check({
+    snapshot = saved,
+    inputs = files,
+    driver = 'driver',
+    output = actual,
+    cancel = false,
+  } = {}) {
+    const controller = new AbortController()
+    return verifyComparison(
+      snapshot,
+      inputs,
+      'source',
+      'driver',
+      runtime,
+      controller.signal,
+      (url) => {
+        assert.match(url, /workflow-worker\.mjs\?compare=1$/)
+        const worker = {
+          postMessage({ bytes, second, plan }) {
+            sent.push({ bytes, second, plan: JSON.parse(plan) })
+            if (cancel) controller.abort()
+            else
+              queueMicrotask(() => worker.onmessage({ data: { output: JSON.stringify(output) } }))
+          },
+          terminate() {
+            stops++
+          },
+        }
+        queueMicrotask(() => worker.onmessage({ data: { ...runtime, source: 'source', driver } }))
+        return worker
+      },
+    )
+  }
+  await assert.rejects(check({ inputs: [files[0], files[0]] }), /fingerprint/)
+  await assert.rejects(check({ snapshot: { ...saved, text: 'tampered' } }), /differs/)
+  assert.equal(stops, 0)
+  await assert.rejects(check({ driver: 'changed' }), /could not verify both/)
+  assert.equal(sent.length, 0)
+  assert.deepEqual(await check(), actual)
+  assert.deepEqual(
+    sent[0].plan.map((p) => p.sha256),
+    [a.sha256, b.sha256],
+  )
+  assert.equal(new TextDecoder().decode(sent[0].bytes), first)
+  assert.equal(new TextDecoder().decode(sent[0].second), second)
+  const errors = [
+    (data) => {
+      data.a.steps[0].mask = 'x'
+    },
+    (data) => {
+      data.b.steps[1].statistics.mean += 1
+    },
+    (data) => {
+      delete data.b.sensitivity
+    },
+    (data) => {
+      data.changes[0][0].metric_or_label = 'Z'
+    },
+    (data) => {
+      data.changes[2].find((row) => row.metric_or_label === 'C').b_minus_a = 0
+    },
+    (data) => {
+      data.changes[3][0].b_minus_a *= -1
+    },
+  ]
+  for (const corrupt of errors) {
+    const output = structuredClone(actual)
+    corrupt(output)
+    await assert.rejects(check({ output }), /disagrees/)
+  }
+  await assert.rejects(check({ cancel: true }), { name: 'AbortError' })
+  assert.equal(stops, errors.length + 3)
+})
+
 test('downloaded scripts recompute both ordered files and reject changed inputs', async (t) => {
   const { saved } = await fixture()
   const dir = mkdtempSync(join(tmpdir(), 'solvio-compare-'))

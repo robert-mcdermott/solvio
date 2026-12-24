@@ -6843,7 +6843,7 @@ def test_library_workflow_comparison(chat):
     def send(question, count):
         box.fill(question)
         box.press("Enter")
-        done.nth(count - 1).wait_for(timeout=8000)
+        done.nth(count - 1).wait_for(timeout=35000)
         assert len(posts) == count and posts[-1]["project"]
         return posts[-1]["attachment"]["run"]
 
@@ -6852,7 +6852,9 @@ def test_library_workflow_comparison(chat):
     card = page.get_by_role("region", name="Compared workflow findings")
     card.get_by_text("Mean 3.5 → 5.5 (Δ 2)", exact=False).wait_for()
     card.get_by_text("opposite signs", exact=False).first.wait_for()
+    assert "pythonCheck" not in pair
     assert "Observed rows per step" in download(page, "Coverage SVG")
+    page.get_by_text("R and Python scripts", exact=True).click()
     assert "File B" in download(page, "Reproduce in R")
     assert "def compare(" in download(page, "Download Python comparison")
     report = download(page, "Study report HTML")
@@ -6876,6 +6878,35 @@ def test_library_workflow_comparison(chat):
     page.get_by_text("This file version was removed or access ended.", exact=False).wait_for()
     assert len(posts) == 3 and box.input_value() == question
     assert send(question, 4) == pair
+    page.reload()
+    done.nth(3).wait_for()
+    verify = "Verify this comparison with Python"
+    # The comparison driver must match the installed runtime before it receives data.
+    page.route("**/workflow_compare.py", lambda route: route.fulfill(status=503), times=1)
+    box.fill(verify)
+    box.press("Enter")
+    page.get_by_text("Browser Python could not verify both files", exact=False).wait_for(
+        timeout=35000
+    )
+    assert len(posts) == 4 and box.input_value() == verify
+    checked = send(verify, 5)
+    assert posts[-1]["replayOf"]
+    assert {k: v for k, v in checked.items() if k != "pythonCheck"} == pair
+    check = checked["pythonCheck"]
+    assert check["input"] == a["input"] and check["secondInput"] == b["input"]
+    assert check["fileVersion"] == check["secondFileVersion"] == 1
+    assert check["output"] == pair["output"]
+    page.reload()
+    page.get_by_role("button", name="Verify with Python").last.click()
+    page.get_by_text("Python matched both files", exact=False).wait_for(timeout=35000)
+    replay = json.loads(download(page, "Download verification JSON"))
+    assert replay["resultSha256"] == check["resultSha256"]
+    assert replay["result"]["changes"][1][0]["b_minus_a"] == 2
+    assert replay["version"] == "solvio.workflow-comparison-check.v1"
+    assert len(posts) == 5
+    send(steps + " in @project2/a.csv. Verify with Python.", 6)
+    send("Repeat this workflow on @project2/b.csv", 7)
+    assert send(question, 8) == checked
 
 
 @pytest.mark.django_db(transaction=True)
@@ -7020,6 +7051,7 @@ def library_question(page, filename, data, question):
 @pytest.mark.django_db(transaction=True)
 def test_library_penguin_comparison(chat, tmp_path):
     """Exercise the whole comparison with a change in species mix and reordered columns."""
+    import hashlib
     import shutil
     import subprocess
 
@@ -7067,15 +7099,21 @@ def test_library_penguin_comparison(chat, tmp_path):
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
         "Count sex, summarize body mass, compare body mass by species, then correlate body "
-        "mass with flipper len across @me/biscoe.csv and @me/dream.csv"
+        "mass with flipper len across @me/biscoe.csv and @me/dream.csv. Verify with Python."
     )
     box.press("Enter")
-    page.get_by_text("The group mix differs", exact=False).first.wait_for(timeout=8000)
+    page.get_by_text("The group mix differs", exact=False).first.wait_for(timeout=35000)
+    page.get_by_text("in both files and matching differences", exact=False).first.wait_for()
+    page.get_by_text("R and Python scripts", exact=True).click()
     assert len(posts) == 1
     text = posts[0]["attachment"]["text"]
     assert "A 163/168 · B 123/124" in text and "absent" in text
+    proof = posts[0]["attachment"]["run"]["pythonCheck"]
+    assert proof["secondInput"] == hashlib.sha256((tmp_path / "dream.csv").read_bytes()).hexdigest()
     py = tmp_path / "comparison.py"
     py.write_text(download(page, "Download Python comparison"))
+    assert proof["scriptSha256"] == hashlib.sha256(py.read_bytes()).hexdigest()
+    assert "matching differences" in download(page, "Study report HTML")
     result = json.loads(
         subprocess.check_output(["uv", "run", "--offline", "--no-project", str(py), *files])
     )

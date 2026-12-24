@@ -1,6 +1,7 @@
 import type { Runtime } from './browserBootstrap.ts'
 import { matchInput, reproduce } from './chatReplay.ts'
 import type { Dataset } from './dataset.ts'
+import { workflowDifferences } from './workflowComparison.ts'
 import { contributes, sensitivity } from './workflowSensitivity.ts'
 import type { Snapshot } from './resultSummary.ts'
 import type { WorkflowResults } from './tableWorkflow.ts'
@@ -91,6 +92,7 @@ const estimates = new Set([
   'max',
   'pearson',
   'spearman',
+  'b_minus_a',
 ])
 export function matchesWorkflow(expected: unknown, received: unknown, field = ''): boolean {
   if (typeof expected === 'number' && estimates.has(field))
@@ -100,7 +102,7 @@ export function matchesWorkflow(expected: unknown, received: unknown, field = ''
       Number.isFinite(expected) &&
       Math.abs(expected - received) <=
         1e-9 * Math.max(Math.abs(expected), Math.abs(received)) +
-          (field === 'pearson' || field === 'spearman' ? 1e-12 : 0)
+          (field === 'pearson' || field === 'spearman' || field === 'b_minus_a' ? 1e-12 : 0)
     )
   if (!expected || typeof expected !== 'object') return expected === received
   if (
@@ -133,11 +135,55 @@ export async function verifyWorkflow(
   const calculation = await reproduce(table, snapshot)
   if (calculation.kind !== 'workflow') throw Error('Expected a workflow.')
   const expected = await workflowEstimates(table, calculation.results)
-  const bytes = await file.arrayBuffer()
+  return verifyInWorker(expected, [file], plan, source, runtime, signal, start)
+}
+
+export async function verifyComparison(
+  snapshot: Snapshot,
+  files: [File, File],
+  source: string,
+  driver: string,
+  runtime: Runtime,
+  signal: AbortSignal,
+  start = (url: string) => new Worker(url, { type: 'module', credentials: 'omit' }),
+) {
+  const run = snapshot.run
+  const inputs = run && comparisonInputs(run)
+  const plans = inputs?.map(workflowRecipe)
+  if (!inputs || !plans?.[0] || !plans[1] || !driver || !/^[0-9a-f]{64}$/.test(runtime.digest))
+    throw Error('This comparison is unavailable for Python verification.')
+  const [a, b] = await Promise.all(inputs.map((part, i) => matchInput(files[i], part)))
   signal.throwIfAborted()
-  const worker = start('/assets/python-' + runtime.digest + '/workflow-worker.mjs')
+  const calculation = await reproduce(a, snapshot, b)
+  if (calculation.kind !== 'workflowComparison') throw Error('Expected a two-file comparison.')
+  const expected = {
+    a: await workflowEstimates(a, calculation.first),
+    b: await workflowEstimates(b, calculation.second),
+    changes: workflowDifferences(calculation.first, calculation.second),
+  }
+  return verifyInWorker(expected, files, plans, source, runtime, signal, start, driver)
+}
+
+async function verifyInWorker<T>(
+  expected: T,
+  files: File[],
+  plan: unknown,
+  source: string,
+  runtime: Runtime,
+  signal: AbortSignal,
+  start: (url: string) => Worker,
+  driver?: string,
+) {
+  signal.throwIfAborted()
+  const buffers = await Promise.all(files.map((file) => file.arrayBuffer()))
+  signal.throwIfAborted()
+  const worker = start(
+    '/assets/python-' + runtime.digest + '/workflow-worker.mjs' + (driver ? '?compare=1' : ''),
+  )
   const unavailable =
-    'Browser Python could not verify this file. Check the runtime or rerun the downloaded script.'
+    'Browser Python could not verify ' +
+    (driver ? 'both files' : 'this file') +
+    '. Check the runtime or rerun the downloaded script.'
   let timer: ReturnType<typeof setTimeout> | undefined
   let cancel: (() => void) | undefined
   try {
@@ -161,14 +207,19 @@ export async function verifyWorkflow(
             if (
               data?.version !== runtime.version ||
               data?.python !== runtime.python ||
-              data?.source !== source
+              data?.source !== source ||
+              data?.driver !== driver
             )
               throw Error()
             ready = true
-            worker.postMessage({ bytes, plan: JSON.stringify(plan) }, [bytes])
+            worker.postMessage(
+              { bytes: buffers[0], second: buffers[1], plan: JSON.stringify(plan) },
+              buffers,
+            )
             return
           }
-          if (typeof data?.output !== 'string' || data.output.length > 200000) throw Error()
+          if (typeof data?.output !== 'string' || data.output.length > (driver ? 500000 : 200000))
+            throw Error()
           const actual = JSON.parse(data.output)
           if (!matchesWorkflow(expected, actual))
             return reject(

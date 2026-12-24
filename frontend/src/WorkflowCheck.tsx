@@ -17,20 +17,27 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
   const script = workflowCode(snapshot)
   const run = snapshot.run
   const pin = run?.files?.[0]
+  const paired = run?.settings.kind === 'workflowComparison'
   if (!script || !pin || !run) return null
   async function check() {
-    if (!pin || !script || !run || task.current) return
+    if (!pin || !script || !run?.files || task.current) return
     const controller = new AbortController()
     task.current = controller
     const { signal } = controller
-    setState({ progress: 'Checking access to the saved file version…' })
+    setState({
+      progress: paired
+        ? 'Checking access to both file versions…'
+        : 'Checking access to the saved file version…',
+    })
     try {
-      const file = await libraryFile(pin, undefined, signal)
+      const [file, second] = await Promise.all(
+        run.files.map((p) => libraryFile(p, undefined, signal)),
+      )
       signal.throwIfAborted()
       setState({
         progress: 'Replaying the saved workflow and checking estimates in browser Python…',
       })
-      const { receipt, checked, record } = await checkWorkflow(snapshot, file, signal)
+      const { receipt, checked, record } = await checkWorkflow(snapshot, file, signal, second)
       signal.throwIfAborted()
       setState({ checked, record, python: receipt.python })
     } catch (e) {
@@ -57,7 +64,7 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
         <button
           type="button"
           className="subtle"
-          title="Reopen the library version and compare calculations locally using Pyodide"
+          title="Reopen saved inputs and compare calculations locally using Pyodide"
           onClick={check}
         >
           Verify with Python
@@ -66,14 +73,19 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
       <details>
         <summary>R and Python scripts</summary>
         <p>
-          Use the original library download. Both scripts check its fingerprint before computing the
-          estimates.
+          {paired
+            ? 'Use both original files in order, A then B. The scripts check both fingerprints.'
+            : 'Use the original library download. Both scripts check its fingerprint before computing the estimates.'}
         </p>
         <button type="button" className="subtle" onClick={() => download('study.R', rScript)}>
           Reproduce in R
         </button>{' '}
-        <button type="button" className="subtle" onClick={() => download('workflow.py', script)}>
-          Download Python
+        <button
+          type="button"
+          className="subtle"
+          onClick={() => download(paired ? 'comparison.py' : 'workflow.py', script)}
+        >
+          {paired ? 'Download Python comparison' : 'Download Python'}
         </button>
       </details>
       {state.error && <p role="alert">{state.error}</p>}

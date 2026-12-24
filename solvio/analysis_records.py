@@ -471,6 +471,10 @@ class WorkflowCheck(Settings):
     input: Digest
     output: Digest
     fileVersion: int = Field(ge=1, le=50)
+    secondInput: Digest | None = Field(default=None, exclude_if=lambda v: v is None)
+    secondFileVersion: int | None = Field(
+        default=None, ge=1, le=50, exclude_if=lambda v: v is None
+    )
     python: str = Field(pattern=r"^3\.[0-9]{1,2}\.[0-9]{1,3}$")
     runtime: Digest
     scriptSha256: Digest
@@ -506,7 +510,19 @@ class AnalysisRecord(Settings):
         ):
             raise ValueError("Use two different pinned tables for a workflow comparison.")
         check = self.pythonCheck
-        if check or (isinstance(self.settings, Workflow) and self.settings.sharedRows):
+        comparison = isinstance(self.settings, WorkflowComparison)
+        if check and (
+            not self.files
+            or check.fileVersion != self.files[0].number
+            or check.input != self.input
+            or check.output != self.output
+            or check.secondInput != (self.settings.plan.external if comparison else None)
+            or check.secondFileVersion != (self.files[1].number if comparison else None)
+        ):
+            raise ValueError("The Python check must describe these exact inputs and result.")
+        if (check and not comparison) or (
+            isinstance(self.settings, Workflow) and self.settings.sharedRows
+        ):
             if (
                 not isinstance(self.settings, Workflow)
                 or self.settings.checks
@@ -519,12 +535,6 @@ class AnalysisRecord(Settings):
                 )
             ):
                 raise ValueError("These checks require a descriptive library workflow.")
-            if check and (
-                self.files[0].number != check.fileVersion
-                or check.input != self.input
-                or check.output != self.output
-            ):
-                raise ValueError("The Python check must describe this exact library workflow.")
         correction = isinstance(self.settings, Factors) and self.settings.plan.transport
         if correction and self.input == correction:
             raise ValueError("A test cohort must be independent.")

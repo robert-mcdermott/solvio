@@ -60,6 +60,8 @@ export type AnalysisRecord = {
     input: string
     output: string
     fileVersion: number
+    secondInput?: string
+    secondFileVersion?: number
     python: string
     runtime: string
     scriptSha256: string

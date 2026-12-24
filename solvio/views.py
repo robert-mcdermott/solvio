@@ -1512,6 +1512,19 @@ def chat(request):
                     return error(
                         "Use the original chat, input and analysis type for revisions.", 409
                     )
+                elif prior["settings"]["kind"] == "workflowComparison":
+                    # A verification follow-up is a check of both existing workflows,
+                    # never an edit to the inputs, calculation or displayed findings.
+                    previous = parent.attachment
+                    if (
+                        not run_record.pythonCheck
+                        or prior["files"] != attachment["run"].get("files")
+                        or prior["settings"] != attachment["run"]["settings"]
+                        or prior["output"] != run_record.output
+                        or previous["chart"] != attachment["chart"]
+                        or previous["text"] != attachment["text"]
+                    ):
+                        return error("Verify the original two files and unchanged comparison.", 409)
                 elif prior["settings"]["kind"] == "workflow" and prior.get("files"):
                     # Equal bytes can belong to distinct uploads or projects. A linked
                     # revision keeps the original version. Repeats are separate runs.

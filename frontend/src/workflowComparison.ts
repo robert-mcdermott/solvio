@@ -48,8 +48,12 @@ function checkFields(a: Dataset, b: Dataset, plan: ComparisonPlan) {
 
 type Report = WorkflowResults[number]['report']
 const fmt = (v: number | null) => (v === null ? 'unavailable' : String(+v.toPrecision(5)))
+function difference(a: number | null, b: number | null) {
+  return a === null || b === null ? null : b - a
+}
+
 function pair(a: number | null, b: number | null, correlation = false) {
-  const change = a === null || b === null ? null : b - a
+  const change = difference(a, b)
   const sign =
     correlation &&
     a !== null &&
@@ -79,6 +83,33 @@ function categories(r: Report) {
   }
   return values
 }
+function metrics(r: Report): Map<string | null, number | null> {
+  if ('pearson' in r)
+    return new Map([
+      ['pearson', r.pearson],
+      ['spearman', r.spearman],
+    ])
+  if ('statistics' in r && r.statistics)
+    return new Map([
+      ['mean', r.statistics.mean],
+      ['median', r.statistics.median],
+    ])
+  return new Map([...categories(r)].map(([label, c]) => [label, c.value]))
+}
+
+// Match by the actual category label, including null for missing groups. No
+// difference is available when either file lacks the estimate or category.
+export function workflowDifferences(a: WorkflowResults, b: WorkflowResults) {
+  return a.map(({ report }, i) => {
+    const left = metrics(report),
+      right = metrics(b[i].report)
+    return [...new Set([...left.keys(), ...right.keys()])].map((label) => ({
+      metric_or_label: label,
+      b_minus_a: difference(left.get(label) ?? null, right.get(label) ?? null),
+    }))
+  })
+}
+
 function findings(a: Report, b: Report) {
   const name = a.column.name
   if ('pearson' in a && 'pearson' in b)
@@ -169,6 +200,8 @@ export function compareWorkflows(a: Dataset, plan: ComparisonPlan, b?: Dataset) 
     )
   })
   return {
+    first,
+    second,
     report: {
       sizes,
       shared,

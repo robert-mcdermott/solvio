@@ -684,7 +684,33 @@ def test_two_workflow_inputs_require_matching_plans_access_and_digests(
         synthetic=False,
         rows=[dict(label=f"Step {i} · {side}", value=100) for i in (1, 2) for side in "AB"],
     )
-    assert done(client, attachment=record).attachment["run"] == run
+    prior = done(client, attachment=record)
+    assert prior.attachment["run"] == run
+    ref = dict(thread=str(prior.thread_id), replayOf=str(prior.pk))
+    check = dict(
+        input=run["input"],
+        fileVersion=1,
+        secondInput=b["sha256"],
+        secondFileVersion=1,
+        output=run["output"],
+        python="3.14.0",
+        runtime="c" * 64,
+        scriptSha256="d" * 64,
+        resultSha256="e" * 64,
+    )
+    verified = record | dict(run=run | dict(pythonCheck=check))
+    assert done(client, **ref, attachment=verified).attachment["run"]["pythonCheck"] == check
+    for change in (
+        dict(secondInput=run["input"]),
+        dict(secondInput=None),
+        dict(secondFileVersion=2),
+        dict(fileVersion=2),
+        dict(output="a" * 64),
+    ):
+        invalid = record | dict(run=run | dict(pythonCheck=check | change))
+        assert post(client, **ref, attachment=invalid).status_code == 400
+    assert post(client, **ref, attachment=record).status_code == 409
+    assert post(client, **ref, attachment=verified | dict(text="Different")).status_code == 409
     other_project = Project.objects.create(owner=user, title="Separate scope")
     assert post(client, attachment=record, project=str(other_project.pk)).status_code == 409
     for invalid in [pins[:1], [pins[0], pins[0]]]:

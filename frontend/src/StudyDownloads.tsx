@@ -232,7 +232,7 @@ export function StudyDownloads({
                 {(settings?.kind === 'workflow' || settings?.kind === 'workflowComparison') && (
                   <>
                     <h2>Independent Python calculation</h2>
-                    {run?.pythonCheck && <p>At save time, the browser reported matching estimates and contributing rows in Python {run.pythonCheck.python}. This checks the arithmetic and row selection. It does not assess the study design.</p>}
+                    {run?.pythonCheck && <p>At save time, the browser reported matching estimates and contributing rows{settings.kind === 'workflowComparison' ? ' in both files and matching differences' : ''} in Python {run.pythonCheck.python}. This checks the arithmetic and row selection. It does not assess the study design.</p>}
                     <pre>{workflowCode(snapshot)}</pre>
                   </>
                 )}
@@ -286,16 +286,11 @@ export function StudyDownloads({
       )}
       {settings?.kind==='workflowComparison' && script && <>
         <button type="button" className="subtle" onClick={()=>save(true)}>Coverage SVG</button>
-        <button type="button" className="subtle" onClick={()=>{
-          const py = workflowCode(snapshot)
-          if (py) download('comparison.py', py)
-          else fail('The script is unavailable for these settings.')
-        }}>Download Python comparison</button>
       </>}
       {settings?.kind==='factors' && <button type="button" className="subtle" onClick={()=>save(true)}>Predictor SVG</button>}
       {settings?.kind==='survivalValidation' && <button type="button" className="subtle" onClick={()=>save(true)}>Concordance SVG</button>}
-      {script && (settings?.kind === 'workflow' && run && !preview ? (
-        <WorkflowCheck snapshot={snapshot} rScript={script} key={run.files?.[0]?.id + ':' + run.output} />
+      {script && ((settings?.kind === 'workflow' || settings?.kind === 'workflowComparison') && run && !preview ? (
+        <WorkflowCheck snapshot={snapshot} rScript={script} key={run.files?.map(p=>p.id).join(':') + ':' + run.output} />
       ) : (
         <button type="button" className="subtle" onClick={() => download('study.R', script)}>
           Reproduce in R
