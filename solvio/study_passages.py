@@ -73,7 +73,7 @@ def split_passages(text, *, comparisons=False):
     # Keep punctuation, internal whitespace, units and negative signs unchanged.
     boundary = r"(?<=[.!?])\s+|[\r\n]+"
     if comparisons:
-        boundary = r"(?i:(?<!\bvs\.))" + boundary
+        boundary = r"(?i:(?<!\bvs\.)(?<!\bc\.i\.))" + boundary
     return [s.strip() for s in re.split(boundary, text) if s.strip()]
 
 

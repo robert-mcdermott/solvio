@@ -6,6 +6,7 @@ from . import (
     claim_audit,
     claim_parts,
     conclusion_check,
+    inference_repair,
     inference_review,
     orchestrator,
     ratio_comparison,
@@ -240,8 +241,15 @@ def summary(audit, plan, answer, sources, checks):
             if any(not row["supporting"] for row in rows):
                 issues.append("Claims without direct support")
     reading = plan.get("secondReading") or {}
+    deduction = audit.get("statisticalInterpretation") or {}
+    excluded = set()
+    if deduction.get("kind") == "reviewed" and audit.get("reasoningCheck") == "pass":
+        excluded = inference_repair.outside(
+            deduction, conclusion_check.packet("", sources, comparisons=True)["papers"]
+        )
     if reading.get("status") not in ("agree", "inspect") or any(
-        p.get("uncovered") for p in reading.get("passages", [])
+        p.get("uncovered") and (p["source"], p["text"]) not in excluded
+        for p in reading.get("passages", [])
     ):
         issues.append("Unresolved second reading")
     pairs = claim_audit.pairs(answer, version=plan.get("claimVersion", 1))
@@ -330,6 +338,8 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
         if not check_claims or data["flagged"]:
             return unavailable
         data["statisticalInterpretation"] = deduction["text"]
+        if deduction.get("kind") == "reviewed":
+            data["reviewPassages"] = sorted(deduction["scope"])
     if links := study_updates.links(turn.sources):
         data["reportLinks"] = links
     if editions := study_updates.edition_status(turn.plan.get("comparisonScope", {}), turn.sources):
@@ -377,7 +387,8 @@ in responses. A description of only one side can earn at most partial credit."""
                 prompt
                 + (claim_parts.PROMPT if check_claims else "")
                 + (COMPARISON_PROMPT if comparison else "")
-                + (DEDUCTION_PROMPT if deduction else ""),
+                + (DEDUCTION_PROMPT if deduction else "")
+                + (inference_repair.CHECK if "reviewPassages" in data else ""),
                 data,
                 route,
                 "revisionCheck" if revision else "answerCheck",
@@ -399,6 +410,8 @@ in responses. A description of only one side can earn at most partial credit."""
                 return {"status": "unmatched"}
         evidence = raw.pop("evidence", None) if check_claims else None
         responses = raw.pop("responses", None) if "requests" in data else None
+        if "reviewPassages" in data and raw.pop("scope", None) != deduction["scope"]:
+            return {"status": "unmatched"}
         if deduction:
             challenge = raw.pop("challenge", None)
             reasoning = raw.pop("reasoningCheck", None)

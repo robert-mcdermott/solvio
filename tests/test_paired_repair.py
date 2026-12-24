@@ -8,9 +8,12 @@ from benchmarks import paired_repair as pr
 from benchmarks.review_concordance import HERE, READER, WRITER, digest, read
 
 
-def test_recorded_evaluation_is_complete_and_recalculates():
+@pytest.mark.parametrize("file", ["paired_repair_scores.json", "focused_repair_scores.json"])
+def test_recorded_evaluation_is_complete_and_recalculates(file):
     manifest = read(pr.MANIFEST)
-    scores = read(HERE / "paired_repair_scores.json")
+    scores = read(HERE / file)
+    assert scores["inputs"] == read(HERE / "paired_repair_scores.json")["inputs"]
+    assert scores["model"] == WRITER and scores["grader"] == READER
     assert scores["manifest"] == digest(manifest)
     assert scores["rubric"] == digest(pr.RUBRIC)
     assert len({r["pmid"] for r in manifest.values()}) == 6

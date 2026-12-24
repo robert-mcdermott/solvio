@@ -2023,6 +2023,32 @@ uv run -m benchmarks.paired_repair --grade "$base/grading" --runs "$base/review"
 uv run -m benchmarks.paired_repair --score "$base/grading" --runs "$base/review"
 ```
 
+### Keeping the findings fixed during review
+
+With the [same six pairs](#paired-correction-on-six-additional-publications), Solvio delivered three corrections and four complete summaries from the six sound controls. This is a development regression check. The prompts and numerical checks were refined using these cases. They do not measure accuracy on unseen studies.
+
+A draft with one opening interpretation and up to five cited numerical findings from one publication can now keep those findings fixed. The writer may retain the opening, correct it or abstain. The citation reviewer checks the measurements again. A fresh review sees the proposed interpretation, question, results and study passages without the earlier verdicts. Both passes must agree about which flagged passages relate to the question. An unresolved counterexample, a missing answer or an interpretation that would disappear from the checked summary prevents publication of the edit.
+
+| Outcome | Previous run | [Focused review](../benchmarks/focused_repair_scores.json) |
+| --- | ---: | ---: |
+| Flawed answers repaired and graded correct | 0/6 | 3/6 |
+| Changes to sound controls | 0/6 | 1/6 |
+| Sound controls changed to a wrong or incomplete answer | 0/6 | 0/6 |
+| Complete, correct chat summaries from flawed drafts | 0/6 | 3/6 |
+| Complete, correct chat summaries from sound drafts | 1/6 | 4/6 |
+| Empty summaries | 5/12 | 1/12 |
+| Summaries graded wrong | 0/12 | 1/12 |
+
+**Where it worked.** The post-infarction, symptomatic referral and coffee drafts received corrected interpretations. The cited measurements stayed unchanged. The numerical checks can now associate a shared percentage unit with the value at the requested threshold in a labelled series and check a ratio against a named transition. They keep the original quotation intact.
+
+**Where it stopped.** The aspirin correction failed the reviewer's inference check. The flawed antigen answer lacked complete citation support, and the reviewers disagreed about passage coverage for the sound version. The final check on the flawed supplement answer was unavailable. Withheld or unavailable revisions leave the original draft accessible for review. They are not successful repairs.
+
+**Grading disagreement.** Sonnet accepted five of the six original sound controls. It marked the unchanged coffee interpretation wrong because the opening said “coffee” while the cited result specified unsweetened coffee. The earlier evaluation accepted that wording. We kept the adverse grade, including in the chat score. This illustrates why an independent human review is needed. The main run used 71 Haiku 5.5 calls through Anthropic and 12 separate Sonnet 5.5 grading calls. The initial review flagged all six flawed inferences and two sound ones. The same model can perform several checks within Solvio.
+
+**Separate retest after protecting supported wording.** The symptomatic referral control was paraphrased unnecessarily in the main run. Solvio now protects cited clauses that the claim review and the separate reading link to the same result. We repeated only that pair with fresh checks (12 Haiku calls and two Sonnet grading calls). The sound answer remained identical. The flawed answer was corrected. Both full answers and both summaries earned correct grades. This one follow-up cannot isolate the effect of the change from model variability. It does not replace any score in the table.
+
+Use the commands above with fresh run directories for a new evaluation. In this comparison the question, excerpt and rubric hashes matched the earlier run. The benchmark replays the chat summary from saved evidence. We also rendered the [chat component](../frontend/tests/conclusionReview.test.mjs) offline with all 12 main responses and both retest responses. The ten accepted interpretations had source buttons and the four unresolved cases had review warnings. This check excludes search, original drafting and interactive browser use.
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.

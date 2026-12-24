@@ -696,7 +696,9 @@ def checked_conclusions(rounds, mapping, entries):
         heading = "Partial findings" if summary["partial"] else "Findings"
         if deduction := summary.get("interpretation"):
             lines.append(f"**Round {i} · Statistical interpretation**")
-            lines.append(md(deduction["text"]) + " " + link(local[deduction["source"]]))
+            lines.append(
+                md(clean_claim(deduction["text"])) + " " + link(local[deduction["source"]])
+            )
         lines.append(f"**Round {i} · {heading}**")
         for item in summary["items"]:
             n = item["source"]
@@ -1170,7 +1172,9 @@ def history(rounds, mapping, entries):
                         if passage["result"]
                         else "Limitation"
                     )
-                    if passage.get("uncovered"):
+                    if passage.get("outsideQuestion"):
+                        label += " · Outside this question"
+                    elif passage.get("uncovered"):
                         label += " · Check against citation evidence"
                     if passage.get("additional"):
                         label += " · Additional result from second reading"
@@ -1197,7 +1201,12 @@ def history(rounds, mapping, entries):
                 ):
                     raise ValueError("Invalid revision")
                 lines.append(
-                    "**Revised after evidence review** · Original concerns · "
+                    (
+                        "**Interpretation confirmed**"
+                        if revision.get("preserved")
+                        else "**Revised after evidence review**"
+                    )
+                    + " · Original concerns · "
                     + md(", ".join(revision["priorIssues"]) or "Missing evidence")
                 )
                 lines.extend(verified_comparison(r, local, entries))
@@ -1228,7 +1237,9 @@ def history(rounds, mapping, entries):
                 lines.append("Whole-answer check unavailable.")
             else:
                 lines.append(
-                    "**Whole-answer check** · Revised answer checked by the citation reviewer in a fresh call. The reviewer may use the same model as the writer."
+                    "**Whole-answer check** · The original interpretation was retained after checking the findings and the inference separately."
+                    if revised and revision.get("preserved")
+                    else "**Whole-answer check** · Revised answer checked by the citation reviewer in a fresh call. The reviewer may use the same model as the writer."
                     if revised
                     else "**Whole-answer check** · Claims checked by the selected citation reviewer in a fresh call."
                     if "claims" in audit

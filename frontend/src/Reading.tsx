@@ -18,7 +18,7 @@ import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { CohortSource, Discussion, type LiteratureAction } from './CohortLiterature'
 import { PipelineCard } from './PipelineCard'
-import { checkedAnswer, coverageLabel, retryWithTerms, type PipelineChoice } from './api'
+import { checkedAnswer, interpretationText, coverageLabel, retryWithTerms, type PipelineChoice } from './api'
 import { RecoveredResult } from './RecoveredResult'
 import { ProjectComparison, ShareComparison } from './ProjectComparison'
 import { ResultCard } from './ChatResult'
@@ -1834,7 +1834,7 @@ export function Exchange({
             <section className="study-findings" aria-label="Conclusions from checked findings">
               {interpretation && <>
                 <strong>Statistical interpretation</strong>
-                <p>{interpretation.text}{' '}
+                <p>{interpretationText(interpretation)}{' '}
                   <button className="link" type="button"
                     onClick={() => inspect(interpretation.source - 1)}
                     title="Inspect the supporting study">[{interpretation.source}]</button>
@@ -2403,7 +2403,7 @@ function ConclusionAudit({ audit, revision, sameModel, inspect, plan, refine }: 
   const points = audit.issues.length === 1 ? audit.issues[0] : audit.issues.length + ' points to review'
   return (
     <details className="study-findings" open={addressed < parts.length || (!revised && (results.length > 0 || disputed))}>
-      <summary>{revised ? 'Revised after checking the evidence' : 'Whole-answer check'}
+      <summary>{revised && revision.preserved ? 'Interpretation confirmed' : revised ? 'Revised after checking the evidence' : 'Whole-answer check'}
         {parts.length > 0 && ' · ' + addressed + ' of ' + parts.length + ' parts addressed'}
         {audit.issues.length ? ' · ' + points : !parts.length && ' · No additional gaps flagged'}
       </summary>
@@ -2428,7 +2428,14 @@ function ConclusionAudit({ audit, revision, sameModel, inspect, plan, refine }: 
       })}
       {audit.issues.length > 1 && <p>{audit.issues.join(' · ')}</p>}
       {revised ? (
-        <p className="fine">Solvio revised the answer once. {sameModel ? 'The same model checked the citations and conclusion in fresh calls.' : 'The selected reviewer checked the citations and conclusion in fresh calls.'} Check the interpretation against the original studies.</p>
+        <p className="fine">
+          {revision.preserved ? 'The original interpretation and findings passed a fresh review.'
+            : revision.preserved === false ? 'Solvio corrected the interpretation and kept the reported findings unchanged.'
+            : 'Solvio revised the answer once.'}{' '}
+          {sameModel ? 'The same model checked the citations and conclusion in fresh calls.'
+            : 'The selected reviewer checked the citations and conclusion in fresh calls.'}{' '}
+          Check the interpretation against the original studies.
+        </p>
       ) : audit.claims ? (
         <p className="fine">{sameModel ? 'The same model reviewed the draft in a separate call.' : 'The selected citation reviewer checked the draft.'} Compare the populations, endpoints and timing. Differences in significance alone do not establish a contradiction.</p>
       ) : (
@@ -2474,7 +2481,7 @@ function SecondReading({ check, inspect }: {
   check: NonNullable<Turn['plan']['secondReading']>
   inspect: (index: number) => void
 }) {
-  const flag = ['disagree', 'unresolved', 'insufficient'].includes(check.status) || !!check.omitted?.length || check.passages?.some(p => p.uncovered)
+  const flag = ['disagree', 'unresolved', 'insufficient'].includes(check.status) || !!check.omitted?.length || check.passages?.some(p => p.uncovered && !p.outsideQuestion)
   if (check.status === 'unavailable') return <p className="fine">{check.summary}</p>
   return (
     <details className="second-reading" open={flag}>
@@ -2485,7 +2492,7 @@ function SecondReading({ check, inspect }: {
         <blockquote key={i}>
           <button type="button" className="link" onClick={() => inspect(item.source - 1)}>
             {item.result ? (item.basis ? 'Result and limitation' : 'Result') : 'Limitation'} [{item.source}]
-            {item.uncovered && ' · Check against citation evidence'}
+            {item.outsideQuestion ? ' · Outside this question' : item.uncovered && ' · Check against citation evidence'}
             {item.additional && ' · Additional result'}
             {check.omitted?.includes(item.source) ? ' · Uncited in answer' : ''}
           </button>

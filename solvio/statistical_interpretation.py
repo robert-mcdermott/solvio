@@ -202,4 +202,8 @@ def matches(proposal, checks, papers, reading):
     if not proposal or any(c["verdict"] != "support" for c in checks):
         return False
     facts = selected_facts(checks, reading)
+    if proposal.get("kind") == "reviewed":
+        from . import inference_repair
+
+        return inference_repair.matches(proposal, facts, papers, reading)
     return proposal == derive(proposal.get("kind"), proposal.get("anchor"), facts, papers, reading)

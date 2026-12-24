@@ -11,6 +11,7 @@ from . import (
     conclusion_audit,
     conclusion_check,
     grouped_estimates,
+    inference_repair,
     inference_review,
     orchestrator,
     ratio_comparison,
@@ -791,6 +792,31 @@ async def revise(turn, route, reading, authorize, original_note):
             ):
                 interpretation = statistical_interpretation.propose(data, reading, turn.review)
             text = "\n\n".join(fixed_lines(data)) if interpretation else None
+        focused = (
+            None
+            if interpretation or reconstructed or moved or rebuild
+            else inference_repair.select(turn, data, reading)
+        )
+        if focused:
+            turn.stage = "Checking the interpretation without rewriting the results"
+            yield turn
+            raw = await orchestrator.ask(
+                inference_repair.SCOPE
+                + inference_repair.PROMPT
+                + (inference_repair.PROTECTED if "protectedClauses" in focused else ""),
+                focused,
+                route,
+                "revision",
+                partial(generate, effort=turn.reasoning),
+                passages=True,
+            )
+            opening = inference_repair.decision(raw, focused, turn)
+            if not opening:
+                turn.plan["revision"] = dict(
+                    state, status="withheld", issues=["Interpretation or scope remains unresolved"]
+                )
+                return
+            text = turn.answer.strip().partition("\n")[2].strip()
         if rebuild:
             text = comparison_draft(fixed_lines(data), data, rebuild)
         if text is None:
@@ -862,7 +888,7 @@ async def revise(turn, route, reading, authorize, original_note):
                 passages=True,
             )
             text = candidate(raw, data)
-        else:
+        elif not focused:
             state["exact"] = True
         if previous.get("inferenceVersion") == inference_review.VERSION:
             if remaining := inference_review.concerns(text):
@@ -884,6 +910,26 @@ async def revise(turn, route, reading, authorize, original_note):
         yield turn
         trial.review, note = await review.assess(trial, route, revision=True)
         state["status"] = "withheld"
+        targets = data["missed"]
+        if focused and not note:
+            interpretation = inference_repair.bind(
+                opening, focused, raw["scope"], trial.review, reading
+            )
+            if not interpretation:
+                turn.plan["revision"] = dict(state, reason="passages")
+                return
+            trial.statistical_interpretation = interpretation
+            # This scope is provisional until the fresh reviewer agrees on every ID.
+            # Even agreement cannot set aside an opposing passage.
+            excluded = inference_repair.outside(interpretation, data["papers"])
+            if any(
+                (x["source"], data["papers"][x["source"]][x["passage"]]) in excluded
+                for x in data.get("contrary", [])
+            ):
+                turn.plan["revision"] = dict(state, reason="passages")
+                return
+            targets = [m for m in targets if (m["source"], m["text"]) not in excluded]
+            state["targets"] = len(targets)
         if (
             not note
             and trial.review
@@ -895,7 +941,7 @@ async def revise(turn, route, reading, authorize, original_note):
             )
             and all(c["verdict"] == "support" for c in trial.review)
             and retained(
-                turn.review,
+                turn.review[-len(focused["findings"]) :] if focused else turn.review,
                 trial.review,
                 comparison=bool(rebuild or reconstructed),
                 changes=data.get("reattributed"),
@@ -913,7 +959,7 @@ async def revise(turn, route, reading, authorize, original_note):
             audit = await conclusion_audit.audit(trial, route, revision=True, comparison=comparison)
             added = [
                 i
-                for i in data["missed"]
+                for i in targets
                 if (i["source"], " ".join(i["text"].split())) in support(trial.review)
             ]
             if ((rebuild or reconstructed) and not comparison) or audit["status"] == "unmatched":
@@ -934,13 +980,26 @@ async def revise(turn, route, reading, authorize, original_note):
                 missing_interval(turn.question, trial.review, i["source"], i["text"]) for i in added
             ):
                 state["reason"] = "estimates"
-            elif len(added) == len(data["missed"]) and accepted(
-                audit, previous, added, data["held"]
-            ):
+            elif len(added) == len(targets) and accepted(audit, previous, added, data["held"]):
                 authorize(turn)
                 state.update(
                     status="applied", recovered=added, priorIssues=previous.get("issues", [])
                 )
+                if focused:
+                    state["preserved"] = interpretation["kept"]
+                    if not inference_repair.visible(trial, audit, state):
+                        turn.plan["revision"] = dict(
+                            status="withheld", targets=state["targets"], reason="passages"
+                        )
+                        return
+                    second = trial.plan["secondReading"]
+                    for item in second["passages"]:
+                        if item.get("uncovered") and (item["source"], item["text"]) in excluded:
+                            item["outsideQuestion"] = True
+                    if any(item.get("outsideQuestion") for item in second["passages"]):
+                        second["summary"] = (
+                            "Both checks classified the extra results as outside the question."
+                        )
                 if comparison:
                     state["comparison"] = comparison
                 turn.answer = text
@@ -948,7 +1007,7 @@ async def revise(turn, route, reading, authorize, original_note):
                 turn.plan.update(secondReading=trial.plan["secondReading"], conclusionAudit=audit)
                 if original_note:
                     turn.notice = turn.notice.removesuffix(original_note).rstrip()
-            elif len(added) != len(data["missed"]):
+            elif len(added) != len(targets):
                 state["reason"] = "passages"
             elif audit.get("issues"):
                 state["issues"] = audit["issues"]

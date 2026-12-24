@@ -233,7 +233,7 @@ def compare(answer, reading, review=(), *, findings=None):
         "direction": reading["direction"],
         "caution": reading["caution"],
         "passages": [
-            {k: v for k, v in p.items() if k not in ("uncovered", "additional")}
+            {k: v for k, v in p.items() if k not in ("uncovered", "additional", "outsideQuestion")}
             for p in reading["passages"]
         ],
     }

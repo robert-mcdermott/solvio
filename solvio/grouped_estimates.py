@@ -28,6 +28,49 @@ GROUP_CHECK = (
 )
 
 
+def diagnostic_percent(claim, passage):
+    """Bind a shared trailing percentage only within an ordered threshold series."""
+    point = re.search(rf"\b({NUMBER}) [μµ]g/g\b", claim, re.I)
+    if not point:
+        return passage
+    match = re.search(
+        r"\bcut-off values of ([\d, .and]+) [μµ]g(?:/g| haemoglobin per g faeces)\b"
+        r"[^;]{0,120}?\bwas ([^;]{1,180}?) per cent respectively\b",
+        passage,
+        re.I,
+    )
+    if not match:
+        return passage
+    group = r"\b(?:high|low)-risk\b"
+    metric = r"\b(?:sensitivity|specificity|positive predictive value|negative predictive value)\b"
+    population = passage[: match.end()]
+    if suffix := re.match(
+        r" for those with (?:high|low)-risk symptoms", passage[match.end() :], re.I
+    ):
+        population += suffix[0]
+    for pattern, region in ((group, population), (metric, passage[: match.start(2)])):
+        labels = re.findall(pattern, claim.lower())
+        if len(labels) != 1 or labels != re.findall(pattern, region.lower()):
+            return passage
+    thresholds = re.split(r", (?:and )?| and ", match[1])
+    values = re.split(r", (?:and )?| and ", re.sub(r" \([^()]*\)", "", match[2]))
+    if (
+        len(values) != len(thresholds)
+        or len(set(thresholds)) != len(values)
+        or any(not re.fullmatch(NUMBER, s) for s in thresholds + values)
+        or point[1] not in thresholds
+    ):
+        return passage
+    target = values[thresholds.index(point[1])]
+    if not re.search(r"(?<![\d.])" + re.escape(target) + "%", claim):
+        return passage
+    offsets = list(re.finditer(r"(?<![\d.])" + re.escape(target) + r"(?![\d.])", match[2]))
+    if len(offsets) != 1:
+        return passage
+    end = match.start(2) + offsets[0].end()
+    return passage[:end] + "%" + passage[end:]
+
+
 def series(text, *, quarters=False):
     """Parse a complete list. Never zip a partial list or inherit a missing CI level."""
     rows = []

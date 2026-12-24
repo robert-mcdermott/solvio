@@ -252,6 +252,16 @@ def statistical_checks(claim, parts):
         r"\1 ",
         claim,
     )
+    # For transitions reported as a list, only accept the explicitly
+    # labelled first interval and its exact origin and destination.
+    for part in parts:
+        first = re.search(
+            r"\b(hazard ratio|risk ratio|odds ratio)s were (\d+(?:\.\d+)? \([^()]+\)) "
+            r"for (?:the )?(transition from [a-z -]+? to [a-z -]+?) and \d",
+            part,
+        )
+        if first and re.search(r"\b" + re.escape(first[3]) + r"(?=[,.;:]|$)", claim):
+            results.update(trial_effects(f"{first[1]} {first[2]}"))
     results.update(grouped_estimates.grouped_effects(claim, parts))
     if claimed := set(unlabelled_bounds(measure_claim)):
         available = {(effect, interval[1:]) for effect, interval in results if interval}

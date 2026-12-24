@@ -999,6 +999,7 @@ export type Turn = {
       status: 'applied'
       comparison?: RatioComparison
       targets: number
+      preserved?: boolean
       priorIssues: string[]
       recovered: { source: number; text: string }[]
     }
@@ -1051,7 +1052,7 @@ export type Turn = {
       status: 'agree' | 'disagree' | 'unresolved' | 'insufficient' | 'inspect' | 'unavailable'
       concern?: string
       omitted?: number[]
-      passages?: { source: number; text: string; result: boolean; basis: boolean; additional?: boolean; uncovered?: boolean }[]
+      passages?: { source: number; text: string; result: boolean; basis: boolean; additional?: boolean; uncovered?: boolean; outsideQuestion?: boolean }[]
     }
     studyMap?: {
       terms: string[]
@@ -1326,6 +1327,11 @@ export function exportChat(title: string, turns: Turn[]) {
 
 export const coverageLabel = { answered: 'Addressed', partial: 'Partial', open: 'Open' }
 
+// The original interpretation may already carry the citation that chat links below.
+export function interpretationText({ text, source }: { text: string; source: number }) {
+  return text.replace(/\s*\[(\d+)\]/g, (marker, id) => Number(id) === source ? '' : marker).trim()
+}
+
 export function checkedAnswer(t: Turn) {
   const draft = cohortDraft(t)
   if (draft) return [
@@ -1354,7 +1360,7 @@ export function checkedAnswer(t: Turn) {
   return [
     'Conclusions from checked findings',
     ...(lead?.interpretation ? [
-      'Statistical interpretation', `${lead.interpretation.text} [${lead.interpretation.source}]`, 'Reported findings',
+      'Statistical interpretation', `${interpretationText(lead.interpretation)} [${lead.interpretation.source}]`, 'Reported findings',
     ] : []),
     ...(lead?.items.map(item => `- ${item.text} [${item.source}] ${item.note}`.trim()) ??
       ['No conclusion passed the direct evidence checks.']),
@@ -1539,8 +1545,8 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           '> Automatic Results section match for review [' + source + '] · ' + text,
         ),
         ...(t.plan.revision?.status === 'applied' ? [
-          '### Revised after verification',
-          'Revised citations and conclusion checked by ' + t.reviewer?.model + '.',
+          t.plan.revision.preserved ? '### Interpretation confirmed' : '### Revised after verification',
+          'Citations and conclusion checked by ' + t.reviewer?.model + '.',
           ...(t.plan.revision.comparison ? [
             'Checked ' + t.plan.revision.comparison.measure + ' estimates', t.plan.revision.comparison.summary, t.plan.revision.comparison.limits,
             ...t.plan.revision.comparison.items.flatMap(item => [

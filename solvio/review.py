@@ -14,7 +14,7 @@ from . import (
 )
 from .budget import BudgetDenied
 from .catalog import reviewer_route
-from .grouped_estimates import step_counts
+from .grouped_estimates import diagnostic_percent, step_counts
 from .interpretation import adjacent_site_limit, design_checks, interpretation_checks
 from .outbound import AccessChanged
 from .providers import IncompleteResponse, ProviderError, generate
@@ -181,7 +181,7 @@ def check_quantities(statement, parts):
         return probability_notation(decimal_notation(value))
 
     statement = normalized(statement)
-    parts = [normalized(part) for part in parts]
+    parts = [diagnostic_percent(statement, normalized(part)) for part in parts]
     if len(parts) == 1:
         return quantity_checks(statement, parts[0])
     checks = quantity_checks(statement, ". ".join(parts))
