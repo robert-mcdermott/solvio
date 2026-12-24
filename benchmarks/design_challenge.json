@@ -1,0 +1,32 @@
+{
+  "sitting": {
+    "design": "observational",
+    "pmid": "38410939",
+    "question": "Would cutting total sitting time prevent cardiovascular deaths in older women? Compare the highest and lowest quartiles of total time and typical bout duration for cardiovascular death. Give adjusted estimates and intervals. Can we say which matters more?"
+  },
+  "vitamins": {
+    "design": "observational",
+    "pmid": "38922615",
+    "question": "Did daily multivitamin users live longer than nonusers? Give the adjusted all-cause mortality ratios and intervals for both halves of follow-up. Did the effect change or do these results prove harm?"
+  },
+  "blood": {
+    "design": "diagnostic",
+    "pmid": "38477985",
+    "question": "If a screening blood DNA test is positive, does that mean an 83% chance of colorectal cancer? Give cancer and advanced precancerous lesion sensitivities and specificity among people without advanced neoplasia, with intervals. Explain what we can infer about an individual positive result."
+  },
+  "stool": {
+    "design": "diagnostic",
+    "pmid": "39280922",
+    "question": "Does a negative next-generation stool DNA test reliably rule out advanced precancerous lesions? Compare test-set sensitivity for cancer and these lesions, then give specificity for each reported negative reference group. Include confidence intervals."
+  },
+  "mobility": {
+    "design": "trial",
+    "pmid": "24866862",
+    "question": "Did structured physical activity reduce both first and persistent major mobility disability compared with health education? Give the hazard ratios and intervals. Did the trial also establish that serious adverse events were no more frequent? Include the risk ratio and interval."
+  },
+  "pressure": {
+    "design": "trial",
+    "pmid": "34491661",
+    "question": "Did intensive blood pressure treatment in older adults reduce cardiovascular deaths, or only show a benefit for a composite? Give the two hazard ratios with intervals. Was there any safety tradeoff?"
+  }
+}

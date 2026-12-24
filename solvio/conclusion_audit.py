@@ -6,6 +6,7 @@ from . import (
     claim_audit,
     claim_parts,
     conclusion_check,
+    inference_review,
     orchestrator,
     ratio_comparison,
     research_questions,
@@ -217,6 +218,8 @@ def summary(audit, plan, answer, sources, checks):
         )
     ):
         issues.append("Incomplete citation support")
+    if audit.get("inferenceVersion") == inference_review.VERSION:
+        issues.extend(inference_review.concerns(answer))
     if plan.get("corrections"):
         issues.append("Unresolved publication corrections")
     return issues
@@ -225,6 +228,17 @@ def summary(audit, plan, answer, sources, checks):
 async def audit(turn, route, *, revision=False, comparison=None):
     prompt = PROMPT + (NAMED_STUDY_PROMPT if turn.plan.get("namedStudy") else "")
     if turn.plan.get("verifyDiscovery"):
+        prompt += """
+Challenge the opening answer even if later sentences are accurate. Mark interpretation
+as issue for a definitive opening contradicted by a later caveat. Apply these
+criteria to the submitted answer, without rewriting it. Grade the requested
+endpoints, not every item sharing their results sentence. Count an explicitly
+reported safety tradeoff even if the source gives no numerical effect for it.
+For a claim interpreting an interval, select the original result with that
+interval if the inference follows directly. Do not require the source to spell
+out a mathematical consequence. Do not excuse an unsupported clinical inference.""" + inference_review.guidance(
+            turn.question, turn.sources
+        )
         prompt += """
 For open questions do not require a particular paper. Check that the claimed
 finding applies to the requested population, outcome and comparison. For each
@@ -321,6 +335,8 @@ in responses. A description of only one side can earn at most partial credit."""
         evidence = raw.pop("evidence", None) if check_claims else None
         responses = raw.pop("responses", None) if "requests" in data else None
         result = validate(raw, data["papers"])
+        if turn.plan.get("verifyDiscovery"):
+            result["inferenceVersion"] = inference_review.VERSION
         if check_claims:
             # Persist the rule with the audit so older exported reports still replay.
             if turn.plan.get("verifyDiscovery"):

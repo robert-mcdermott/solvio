@@ -10,6 +10,9 @@ from . import (
     completeness,
     conclusion_audit,
     conclusion_check,
+    estimate_recovery,
+    grouped_estimates,
+    inference_review,
     orchestrator,
     ratio_comparison,
     research_questions,
@@ -92,6 +95,9 @@ def missing_interval(question, checks, source, text):
         and 0 < bounds[0] < 100
         and 0 < bounds[1] < effect[1] < bounds[2]
     }
+    components = grouped_estimates.component_series(passage)
+    if components:
+        targets.update(components.values())
     if not targets:
         return False
     # A single passage can report multiple doses. When the question
@@ -108,7 +114,10 @@ def missing_interval(question, checks, source, text):
             continue
         claim = stats.normalize(check["claim"])
         if not stats.arm_mismatch(claim, [passage]):
-            found.update(stats.trial_effects(claim))
+            matched = stats.trial_effects(claim)
+            if components:
+                matched &= {grouped_estimates.component_effect(claim, passage)}
+            found.update(matched)
     return not arms <= found if arms else not (targets & found)
 
 
@@ -273,6 +282,9 @@ def packet(turn, reading):
         limit=claim_audit.LIMIT - len(extra) - len(fixed),
         held=sorted({c["source"] for c in plan.get("corrections", [])}),
     )
+    if audit.get("inferenceVersion") == inference_review.VERSION:
+        if concerns := inference_review.concerns(turn.answer):
+            data["inferenceChecks"] = concerns
     if links := study_updates.links(turn.sources):
         data["reportLinks"] = links
     if editions := study_updates.confirmed_editions(plan.get("comparisonScope", {}), turn.sources):
@@ -485,6 +497,88 @@ def narrow_partial(turn, data, reading):
     if claim_audit.pairs(line) != [dict(source=n, claim=line)]:
         return None
     return turn.answer.replace(original, line)
+
+
+def component_revision(data, reading):
+    """Propose a narrow interval reading for an overstated uncited lead.
+
+    Only reuse a labelled component in a result independently selected by
+    both readers. All support and whole-answer checks still run afterwards.
+    """
+    if (
+        data.get("inferenceChecks") != [inference_review.DIRECTION]
+        or data["missed"]
+        or data["held"]
+        or data.get("contrary")
+        or data.get("reattributed")
+        or data["additionalDetails"]
+        or len(data["papers"]) != 1
+        or any(c["verdict"] == "conflict" for c in data.get("unsupported", []))
+    ):
+        return None
+    anchor = inference_review.ambiguous_lead(
+        [s.strip() for s in claim_audit.prose_lines(data["draft"]) if s.strip()]
+    )
+    if not anchor:
+        return None
+    line, effect = anchor
+    if not effect[1][1] < 1 < effect[1][2]:
+        return None
+    for row in data["supported"]:
+        if row["claim"] != line:
+            continue
+        n = row["source"]
+        for p in reading["passages"]:
+            if (
+                not p["result"]
+                or p["source"] != n
+                or p["text"] != row["evidence"]
+                or p["text"] not in data["papers"][n].values()
+            ):
+                continue
+            label = inference_review.component_label(line, effect, p["text"])
+            if not label:
+                return None
+            statements = []
+            if data["limit"] > 1 and re.search(r"\bcomposite\b", data["question"], re.I):
+                if statement := composite_statement(data, reading, n, effect[0][0]):
+                    statements.append([n, statement])
+            statements.append(
+                [
+                    n,
+                    f"For {label}, the results do not establish a difference because the {effect[0][0]} interval includes the null and permits both a decrease and an increase.",
+                ]
+            )
+            return candidate({"statements": statements}, data)
+    return None
+
+
+def composite_statement(data, reading, source, kind):
+    """Interpret an explicitly requested composite only against its own result."""
+    matches = [
+        r
+        for r in data["supported"]
+        if r["source"] == source
+        and re.search(r"\bcomposite (?:primary )?(?:outcome|endpoint)\b", r["claim"], re.I)
+    ]
+    if len(matches) != 1:
+        return None
+    primary = matches[0]
+    ratio = estimate_recovery.interval(primary["claim"], trial=True)
+    if (
+        not ratio
+        or ratio[0][0] != kind
+        or ratio != estimate_recovery.interval(primary["evidence"], trial=True)
+        or primary["evidence"] not in data["papers"][source].values()
+        or not any(
+            q["result"] and q["source"] == source and q["text"] == primary["evidence"]
+            for q in reading["passages"]
+        )
+        or ratio[1][1] <= 1 <= ratio[1][2]
+    ):
+        return None
+    side, direction = ("below", "lower") if ratio[1][2] < 1 else ("above", "higher")
+    return f"The composite outcome showed a {direction} {kind.split()[0]} with the {kind} interval entirely {side} the null."
 
 
 def exact_repair(data):
@@ -766,6 +860,10 @@ async def revise(turn, route, reading, authorize, original_note):
             for part in data["openRequests"].values()
         ):
             rebuild = reconstructed = moved = text = None
+        if data.get("inferenceChecks"):
+            # A citation-only change cannot repair a faulty inference.
+            rebuild = reconstructed = moved = None
+            text = component_revision(data, reading)
         if rebuild:
             text = comparison_draft(fixed_lines(data), data, rebuild)
         if text is None:
@@ -773,6 +871,20 @@ async def revise(turn, route, reading, authorize, original_note):
             yield turn
             raw = await orchestrator.ask(
                 PROMPT
+                + (
+                    "\nResolve inferenceChecks explicitly in the corrected statements. "
+                    "Use the study's results to answer the question narrowly. Remove unsupported "
+                    "speculation. Preserve direct findings and their limits. If a component or subgroup "
+                    "interval spans the null, explicitly state what the study did not establish about "
+                    "that outcome. If asked whether a negative test rules out a condition, use "
+                    "the sensitivity for that specific condition to explain false negatives and "
+                    "distinguish this from the probability after a negative test. Give a direct "
+                    "answer even when supported rows already contain all the numbers. Do not "
+                    "repeat the numbers or present general methodology as a measured study result."
+                    + inference_review.guidance(turn.question, turn.sources)
+                    if data.get("inferenceChecks")
+                    else ""
+                )
                 + (
                     research_questions.COMPARISON_GUIDE + study_updates.GUIDE
                     if turn.plan.get("recoverComparisons") or turn.plan.get("continuation")
@@ -825,6 +937,10 @@ async def revise(turn, route, reading, authorize, original_note):
             text = candidate(raw, data)
         else:
             state["exact"] = True
+        if previous.get("inferenceVersion") == inference_review.VERSION:
+            if remaining := inference_review.concerns(text):
+                turn.plan["revision"] = dict(state, status="withheld", issues=remaining)
+                return
         if text == turn.answer and not rebuild:
             raise ValueError
         trial = SimpleNamespace(

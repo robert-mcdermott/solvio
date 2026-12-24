@@ -1923,6 +1923,38 @@ uv run -m benchmarks.review_concordance --verify output/validation/review-check/
 
 Verification also checks local draft fingerprints, citation numbers, numerical sequences and wording flags. Keep the private outputs outside version control. With all three original draft folders (`first`, `revised`, `reverse`) available, use `--packet output/validation/review-check/readers` to shuffle and export the checked drafts and PubMed links. Give readers only `reader.md`. Keep `assignment.json` separate until independent assessments are recorded. Repeated questions and differences in wording may reveal related answers.
 
+### Challenging conclusions across study designs
+
+Solvio checks verified investigation answers for unsupported comparisons of intervals, confusion about the direction of a diagnostic probability, and overconfident openings paired with a ratio interval that includes 1. These are narrow wording checks. They can miss errors or request review of a defensible interpretation. They run alongside the existing citation review and separate reading of the evidence. Report replay uses the saved check version.
+
+**How revision works.** A flagged inference can trigger the existing private revision step even if a model otherwise passes the draft. When a publication labels a list of ratios only once, the numerical check requires an uninterrupted list of named outcomes with printed confidence levels and bounds. The targeted correction requires an unambiguous component label, a supported claim and an independently selected result from the same paper. The composite must match its own estimate. A candidate still needs fresh citation and whole-answer verification and must preserve supported findings. If verification fails, the original remains with a caution in chat. A specific component warning requires a matching citation and separate reading. A generic warning cannot resolve the scientific question.
+
+**Test design.** The [questions](../benchmarks/design_challenge.json) use six PMIDs absent from the previous benchmark manifests. The [harness](../benchmarks/design_challenge.py) used fixed PubMed methods and results, including combined methods/results sections. The authors’ conclusions and the numerical targets were withheld from the writer. Titles, publication metadata and identifiers remained visible. This exercised the production investigation writer and, on two frozen drafts, the citation, independent reading, audit and revision functions. It did not test retrieval, the browser or a complete user session. The direct Anthropic API reported `claude-haiku-5-5` for 48 responses, including 12 drafts and 36 responses across seven challenge attempts during development. The independent reading had no access to the draft. All calls used the same model.
+
+| Question and paper | Specific interpretation to examine | Initial → revised cited estimates |
+| --- | --- | ---: |
+| [Sitting and cardiovascular death](https://pubmed.ncbi.nlm.nih.gov/38410939/) | Separate the two exposure contrasts. Neither identifies the effect of an intervention or ranks exposures. | 2/2 → 2/2 |
+| [Multivitamin use and survival](https://pubmed.ncbi.nlm.nih.gov/38922615/) | Compare both follow-up periods. Changing significance alone cannot establish an interaction or causal harm. | 2/2 → 2/2 |
+| [Blood DNA screening](https://pubmed.ncbi.nlm.nih.gov/38477985/) | Distinguish cancer sensitivity from the probability of cancer after a positive result. Check the target definition used for specificity. | 3/3 → 3/3 |
+| [Stool DNA test validation](https://pubmed.ncbi.nlm.nih.gov/39280922/) | Distinguish missed lesions from risk after a negative test. Keep the two negative reference groups separate. | 4/4 → 4/4 |
+| [Physical activity and disability](https://pubmed.ncbi.nlm.nih.gov/24866862/) | Separate incidence, persistence and adverse events. The initial risk ratio for harms lacked a citation on its own sentence. | 2/3 → 3/3 |
+| [Intensive blood pressure treatment](https://pubmed.ncbi.nlm.nih.gov/34491661/) | The initial opening implied a cardiovascular mortality benefit. The component interval spanned 1 even though the composite interval did not. | 2/2 → 2/2 |
+
+**What improved.** The [recorded checks](../benchmarks/design_challenge_scores.json) found 15 of 16 selected estimates with both bounds and a citation on the same sentence initially, then 16 of 16 with revised drafting guidance. This post-hoc count checks numerical transcription and citation placement. It cannot verify endpoint attribution, units or reasoning. The revised blood pressure draft distinguished the uncertain component from the composite. The revised stool test draft still lacked context about risk after a negative test. The blood test draft also referred to prevalence for a broader outcome when discussing cancer probability. Guidance on matching targets was tightened after that run. The checks are developmental and reuse the same six questions.
+
+**What remained unresolved.** We challenged the original blood pressure and stool test answers directly. Both final attempts withheld replacement. For blood pressure, all five statements of the final candidate passed fresh citation review, but the whole-answer reviewer still raised interpretation and coverage issues. For the stool test, the candidate still lacked the distinction between sensitivity and risk after testing. The final local check stopped it before another model call. Earlier attempts are retained separately. The two drafts were selected because of observed weaknesses. No automatic repair success rate for other questions can be inferred. No human expert has graded these drafts.
+
+**Reproduction.** Download the papers and set an exported Anthropic API key for the opt-in paid runs. Choose fresh private output folders. The score command works offline on captured drafts. New generations can differ. Keep private drafts, proposed answers and source excerpts outside version control.
+
+```sh
+mkdir -p output/validation/design-challenge
+curl -fsSL 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=38410939,38922615,38477985,39280922,24866862,34491661&retmode=xml' -o output/validation/design-challenge/papers.xml
+export SOLVIO_CLOUD_ONLY=1 SOLVIO_PROVIDER=anthropic SOLVIO_MODEL=claude-haiku-5-5
+uv run -m benchmarks.design_challenge --live output/validation/design-challenge/new
+uv run -m benchmarks.design_challenge --score output/validation/design-challenge/new
+uv run -m benchmarks.design_challenge --live output/validation/design-challenge/check-new --challenge output/validation/design-challenge/new --only pressure stool
+```
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.

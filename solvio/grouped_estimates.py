@@ -117,12 +117,64 @@ def daily_effect(claim, text):
     return None
 
 
+# A compact component list can name the measure once. Only inherit it across
+# a contiguous, complete list of explicitly named endpoints with printed CIs.
+COMPONENT_HEAD = re.compile(r"\b(hazard ratio|risk ratio|odds ratio) for ")
+COMPONENT_LABEL = re.compile(r"([a-z][a-z-]*(?: [a-z][a-z-]*){0,8}?) (?:was )?(?=\d)")
+OTHER_MEASURE = re.compile(
+    r"\b(?:ratio|hr|rr|or|rate|difference|incidence|percentage|mean|median|adjusted|unadjusted)\b"
+)
+
+
+def component_series(text):
+    head = COMPONENT_HEAD.search(text)
+    if not head:
+        return {}
+    remaining = text[head.end() :]
+    rows = {}
+    while len(rows) < 16:
+        label = COMPONENT_LABEL.match(remaining)
+        if not label or OTHER_MEASURE.search(label[1]) or label[1] in rows:
+            return {}
+        item = ITEM.match(remaining, label.end())
+        if not item or not item["level"]:
+            return {}
+        point, level, low, high = map(Decimal, item.groups())
+        if not (0 < level < 100 and 0 < low < point < high):
+            return {}
+        rows[label[1]] = ((head[1], point), (level, low, high))
+        remaining = remaining[item.end() :]
+        if remaining in ("", "."):
+            return rows if len(rows) > 1 else {}
+        delimiter = re.match(r", (?:and )?| and ", remaining)
+        if not delimiter:
+            return {}
+        remaining = remaining[delimiter.end() :]
+    return {}
+
+
+def component_effect(claim, text):
+    rows = component_series(text)
+    if not rows:
+        return None
+    matches = [
+        value for label, value in rows.items() if re.search(r"\b" + re.escape(label) + r"\b", claim)
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    return None
+
+
 def grouped_effects(claim, parts):
     """Only credit an unambiguous index with its own printed confidence level."""
     candidates = [
         result
         for text in parts
-        for result in (quartile_effect(claim, text), daily_effect(claim, text))
+        for result in (
+            quartile_effect(claim, text),
+            daily_effect(claim, text),
+            component_effect(claim, text),
+        )
         if result
     ]
     return set(candidates) if len(candidates) == 1 and candidates[0][1] else set()

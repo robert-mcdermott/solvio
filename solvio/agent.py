@@ -27,7 +27,7 @@ from . import (
     finding_evidence,
     funding,
     genomic_evidence,
-    interpretation,
+    inference_review,
     interval_review,
     inventory_review,
     orchestrator,
@@ -2153,6 +2153,12 @@ study years or P values in the line. Put the citation before the period.
 Do not infer a difference in cutoffs, case mix or verification methods from
 an unreported value. For separate cohorts, say a direct comparison is missing.
 Omit funding, enrollment and dates unless requested."""
+    if (
+        turn.plan.get("orchestrated")
+        and turn.plan.get("verifyDiscovery")
+        and not turn.plan.get("findingRef")
+    ):
+        system += inference_review.guidance(turn.question, turn.sources)
     messages, usage = fit_history(
         system,
         dialogue(turn, history),
@@ -2524,8 +2530,8 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 if "cohortEvidence" in turn.plan
                 else check_markers(turn.answer, len(turn.sources))
             )
-            if turn.plan.get("verifyDiscovery") and interpretation.overlap_concern(turn.answer):
-                warning = (warning + " " + interpretation.OVERLAP_WARNING).strip()
+            if turn.plan.get("verifyDiscovery"):
+                warning = " ".join(filter(None, [warning, *inference_review.notices(turn)]))
             turn.notice = " ".join(filter(None, [turn.notice, warning]))
     except AccessChanged:
         turn.status = "stopped"

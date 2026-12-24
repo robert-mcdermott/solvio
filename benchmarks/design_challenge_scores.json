@@ -1,0 +1,181 @@
+{
+  "model": "claude-haiku-5-5",
+  "inputs": "4f4f234140f8f60538ae678fd87e733d5b592d2b2dbbe9b4bb8d3585661878fe",
+  "targets": "b8e77db9d0f2de029037235f83b3e4c29bbf16db65258ce37b8e4af2cb1380d4",
+  "initial": {
+    "sitting": {
+      "answer": "a8373442149d18b7441f178edb0dd982cfecde630ec19f359ee8a5393b085b25",
+      "calls": 1,
+      "cited": 2,
+      "expected": 2,
+      "concerns": []
+    },
+    "vitamins": {
+      "answer": "ca454abaf9c4f5518421f88029da5811ac6563b344e35dbbfa0557956d115137",
+      "calls": 1,
+      "cited": 2,
+      "expected": 2,
+      "concerns": []
+    },
+    "blood": {
+      "answer": "fece32a67d4c4c60771167bba32151b6e08c28c3dca21ea3332617397d9523b0",
+      "calls": 1,
+      "cited": 3,
+      "expected": 3,
+      "concerns": []
+    },
+    "stool": {
+      "answer": "f99258c0227c87c963fe0c6c8dbf1e260606a4ddbfaee49853b3e2697d083ce5",
+      "calls": 1,
+      "cited": 4,
+      "expected": 4,
+      "concerns": [
+        "Check the contrast. Separate confidence intervals cannot explain a difference by themselves.",
+        "Check the denominator. Sensitivity and specificity alone do not give the probability of disease after a test."
+      ]
+    },
+    "mobility": {
+      "answer": "4794e9f372a713367174dffb52f804d0f8d8a721d9e515c5eee853fa18381911",
+      "calls": 1,
+      "cited": 2,
+      "expected": 3,
+      "concerns": []
+    },
+    "pressure": {
+      "answer": "43c572ef90f0bbd12505939cc739993b8bb59673f50765c59eaddca74118b528",
+      "calls": 1,
+      "cited": 2,
+      "expected": 2,
+      "concerns": [
+        "Check the opening claim. A ratio interval including 1 leaves the direction of the effect uncertain."
+      ]
+    }
+  },
+  "revised": {
+    "sitting": {
+      "answer": "f44fea07e2886bb9b7538752f22f7980304679cbe7cc5763136a477f03490128",
+      "calls": 1,
+      "cited": 2,
+      "expected": 2,
+      "concerns": []
+    },
+    "vitamins": {
+      "answer": "309e3225c14ebdc4a0d9dc73f62b6cce6599eaf160e35b20d46181dd658e6aea",
+      "calls": 1,
+      "cited": 2,
+      "expected": 2,
+      "concerns": []
+    },
+    "blood": {
+      "answer": "b833d2b94efd48f08425f9ed6f981dd1a86bbd73c88f073dd33ebe38cb12db34",
+      "calls": 1,
+      "cited": 3,
+      "expected": 3,
+      "concerns": []
+    },
+    "stool": {
+      "answer": "8c5ef37074b6f981399e15d71388fb02c80d2f39fc04fd5b21bbfafce6aca14e",
+      "calls": 1,
+      "cited": 4,
+      "expected": 4,
+      "concerns": [
+        "Check the denominator. Sensitivity and specificity alone do not give the probability of disease after a test."
+      ]
+    },
+    "mobility": {
+      "answer": "3b5af94280c54f37ce4328cbfcdbfa96f899cadde34f41ac6091239c8024d7a2",
+      "calls": 1,
+      "cited": 3,
+      "expected": 3,
+      "concerns": []
+    },
+    "pressure": {
+      "answer": "4343f62a843b3c3ac25b46d6b5593f4ddb0a272fae003d43bc918dfa8a5dfb60",
+      "calls": 1,
+      "cited": 2,
+      "expected": 2,
+      "concerns": []
+    }
+  },
+  "challenges": {
+    "rechecked": {
+      "pressure": {
+        "calls": 6,
+        "draft": "43c572ef90f0bbd12505939cc739993b8bb59673f50765c59eaddca74118b528",
+        "status": "withheld",
+        "issues": [
+          "Strength of the conclusion",
+          "Requested studies and outcomes",
+          "Unresolved parts of the question"
+        ],
+        "exact": false
+      },
+      "stool": {
+        "calls": 6,
+        "draft": "f99258c0227c87c963fe0c6c8dbf1e260606a4ddbfaee49853b3e2697d083ce5",
+        "status": "withheld",
+        "issues": [
+          "Comparability and conflicting evidence",
+          "Requested studies and outcomes"
+        ],
+        "exact": false
+      }
+    },
+    "repeat": {
+      "pressure": {
+        "calls": 5,
+        "draft": "43c572ef90f0bbd12505939cc739993b8bb59673f50765c59eaddca74118b528",
+        "status": "withheld",
+        "issues": [
+          "Incomplete citation support"
+        ],
+        "exact": false
+      },
+      "stool": {
+        "calls": 5,
+        "draft": "f99258c0227c87c963fe0c6c8dbf1e260606a4ddbfaee49853b3e2697d083ce5",
+        "status": "withheld",
+        "issues": [
+          "Incomplete citation support"
+        ],
+        "exact": false
+      }
+    },
+    "component": {
+      "pressure": {
+        "calls": 5,
+        "draft": "43c572ef90f0bbd12505939cc739993b8bb59673f50765c59eaddca74118b528",
+        "status": "withheld",
+        "issues": [
+          "Comparability and conflicting evidence",
+          "Strength of the conclusion",
+          "Requested studies and outcomes",
+          "Unresolved parts of the question"
+        ],
+        "exact": true
+      }
+    },
+    "final": {
+      "pressure": {
+        "calls": 5,
+        "draft": "43c572ef90f0bbd12505939cc739993b8bb59673f50765c59eaddca74118b528",
+        "status": "withheld",
+        "issues": [
+          "Requested studies and outcomes",
+          "Strength of the conclusion",
+          "Unresolved parts of the question"
+        ],
+        "exact": true
+      },
+      "stool": {
+        "calls": 4,
+        "draft": "f99258c0227c87c963fe0c6c8dbf1e260606a4ddbfaee49853b3e2697d083ce5",
+        "status": "withheld",
+        "issues": [
+          "Check the denominator. Sensitivity and specificity alone do not give the probability of disease after a test."
+        ],
+        "exact": false
+      }
+    }
+  }
+}
