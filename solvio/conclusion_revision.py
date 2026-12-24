@@ -10,13 +10,13 @@ from . import (
     completeness,
     conclusion_audit,
     conclusion_check,
-    estimate_recovery,
     grouped_estimates,
     inference_review,
     orchestrator,
     ratio_comparison,
     research_questions,
     review,
+    statistical_interpretation,
     study_findings,
     study_map,
     study_updates,
@@ -499,88 +499,6 @@ def narrow_partial(turn, data, reading):
     return turn.answer.replace(original, line)
 
 
-def component_revision(data, reading):
-    """Propose a narrow interval reading for an overstated uncited lead.
-
-    Only reuse a labelled component in a result independently selected by
-    both readers. All support and whole-answer checks still run afterwards.
-    """
-    if (
-        data.get("inferenceChecks") != [inference_review.DIRECTION]
-        or data["missed"]
-        or data["held"]
-        or data.get("contrary")
-        or data.get("reattributed")
-        or data["additionalDetails"]
-        or len(data["papers"]) != 1
-        or any(c["verdict"] == "conflict" for c in data.get("unsupported", []))
-    ):
-        return None
-    anchor = inference_review.ambiguous_lead(
-        [s.strip() for s in claim_audit.prose_lines(data["draft"]) if s.strip()]
-    )
-    if not anchor:
-        return None
-    line, effect = anchor
-    if not effect[1][1] < 1 < effect[1][2]:
-        return None
-    for row in data["supported"]:
-        if row["claim"] != line:
-            continue
-        n = row["source"]
-        for p in reading["passages"]:
-            if (
-                not p["result"]
-                or p["source"] != n
-                or p["text"] != row["evidence"]
-                or p["text"] not in data["papers"][n].values()
-            ):
-                continue
-            label = inference_review.component_label(line, effect, p["text"])
-            if not label:
-                return None
-            statements = []
-            if data["limit"] > 1 and re.search(r"\bcomposite\b", data["question"], re.I):
-                if statement := composite_statement(data, reading, n, effect[0][0]):
-                    statements.append([n, statement])
-            statements.append(
-                [
-                    n,
-                    f"For {label}, the results do not establish a difference because the {effect[0][0]} interval includes the null and permits both a decrease and an increase.",
-                ]
-            )
-            return candidate({"statements": statements}, data)
-    return None
-
-
-def composite_statement(data, reading, source, kind):
-    """Interpret an explicitly requested composite only against its own result."""
-    matches = [
-        r
-        for r in data["supported"]
-        if r["source"] == source
-        and re.search(r"\bcomposite (?:primary )?(?:outcome|endpoint)\b", r["claim"], re.I)
-    ]
-    if len(matches) != 1:
-        return None
-    primary = matches[0]
-    ratio = estimate_recovery.interval(primary["claim"], trial=True)
-    if (
-        not ratio
-        or ratio[0][0] != kind
-        or ratio != estimate_recovery.interval(primary["evidence"], trial=True)
-        or primary["evidence"] not in data["papers"][source].values()
-        or not any(
-            q["result"] and q["source"] == source and q["text"] == primary["evidence"]
-            for q in reading["passages"]
-        )
-        or ratio[1][1] <= 1 <= ratio[1][2]
-    ):
-        return None
-    side, direction = ("below", "lower") if ratio[1][2] < 1 else ("above", "higher")
-    return f"The composite outcome showed a {direction} {kind.split()[0]} with the {kind} interval entirely {side} the null."
-
-
 def exact_repair(data):
     """Prefer literal interval recovery when a supported finding lacks its comparator."""
     if not data["supported"] or not 1 <= len(data["missed"]) <= data["limit"]:
@@ -860,10 +778,19 @@ async def revise(turn, route, reading, authorize, original_note):
             for part in data["openRequests"].values()
         ):
             rebuild = reconstructed = moved = text = None
+        interpretation = None
         if data.get("inferenceChecks"):
             # A citation-only change cannot repair a faulty inference.
             rebuild = reconstructed = moved = None
-            text = component_revision(data, reading)
+            if (
+                turn.plan.get("verifyDiscovery")
+                and turn.plan.get("claimVersion") == 3
+                and (turn.plan.get("queries") or [{}])[0].get("claimChecks")
+                and len(turn.sources) == 1
+                and not any(s.get("publicationAlerts") for s in turn.sources)
+            ):
+                interpretation = statistical_interpretation.propose(data, reading, turn.review)
+            text = "\n\n".join(fixed_lines(data)) if interpretation else None
         if rebuild:
             text = comparison_draft(fixed_lines(data), data, rebuild)
         if text is None:
@@ -945,6 +872,7 @@ async def revise(turn, route, reading, authorize, original_note):
             raise ValueError
         trial = SimpleNamespace(
             answer=text,
+            statistical_interpretation=interpretation,
             question=turn.question,
             sources=turn.sources,
             reviewer=turn.reviewer,
@@ -959,6 +887,12 @@ async def revise(turn, route, reading, authorize, original_note):
         if (
             not note
             and trial.review
+            and (
+                not interpretation
+                or statistical_interpretation.matches(
+                    interpretation, trial.review, data["papers"], reading
+                )
+            )
             and all(c["verdict"] == "support" for c in trial.review)
             and retained(
                 turn.review,
@@ -986,6 +920,12 @@ async def revise(turn, route, reading, authorize, original_note):
                 state["reason"] = "passages"
             elif audit["status"] != "checked":
                 state["status"] = "unavailable"
+            elif interpretation and (
+                audit.get("statisticalInterpretation") != interpretation or not audit.get("claims")
+            ):
+                state["reason"] = "passages"
+            elif interpretation and audit.get("reasoningCheck") != "pass":
+                state["issues"] = audit.get("issues") or ["Statistical interpretation unresolved"]
             elif not verified_attribution(
                 {moved[0]: moved[1]} if moved else data.get("reattributed"), trial.review, audit
             ) or not verified_disputed_evidence(turn.plan, reading, trial.review, audit):

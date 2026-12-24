@@ -218,6 +218,10 @@ def prior_answer(prior, current_sources):
         complete = len(statements) == len(summary["items"])
         if summary["partial"] or not complete:
             statements.insert(0, "Partial findings only. Other statements withheld for review.")
+            if plan.get("conclusionAudit", {}).get("inferenceVersion") == inference_review.VERSION:
+                statements[1:1] = inference_review.concerns(answer)
+        if complete and (deduction := summary.get("interpretation")):
+            statements.append("Statistical interpretation by Solvio. " + deduction["text"])
         if summary["limitation"] and complete:
             statements.append(summary["limitation"])
         return claim_audit.CITATION.sub("", "\n".join(statements))[:5000]

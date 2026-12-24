@@ -8,6 +8,7 @@ from benchmarks import design_challenge as bench
 from solvio import conclusion_audit, grouped_estimates
 from solvio import conclusion_revision as cr
 from solvio import inference_review as ir
+from solvio import statistical_interpretation as si
 from solvio.statistical_support import statistical_checks
 
 TEXT = (
@@ -89,6 +90,7 @@ def setup_turn():
     )
     plan = dict(
         conclusionAudit=audit,
+        queries=[dict(claimChecks=True)],
         claimVersion=3,
         verifyDiscovery=True,
         secondReading={"status": "inspect"},
@@ -117,17 +119,31 @@ def test_local_challenge_survives_positive_reader_and_preserves_old_replays():
     )
     data = cr.packet(turn, reading)
     assert data["inferenceChecks"] == [ir.DIRECTION]
-    assert "includes the null" in cr.component_revision(data, reading)
-    assert cr.component_revision(data, dict(passages=[])) is None
+    assert "includes 1" in si.propose(data, reading, turn.review)["text"]
+    assert si.propose(data, dict(passages=[]), turn.review) is None
     assert (
-        cr.component_revision(data, dict(passages=[dict(text=TEXT, result=True, source=2)])) is None
+        si.propose(data, dict(passages=[dict(text=TEXT, result=True, source=2)]), turn.review)
+        is None
     )
     for field in ("held", "missed", "contrary", "additionalDetails", "reattributed"):
-        assert cr.component_revision(dict(data, **{field: [1]}), reading) is None
+        assert si.propose(dict(data, **{field: [1]}), reading, turn.review) is None
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("refuse", [None, "citation", "answer"])
+@pytest.mark.parametrize(
+    "refuse",
+    [
+        None,
+        "citation",
+        "answer",
+        "reasoning",
+        "missing",
+        "changed",
+        "opposing",
+        "omission",
+        "malformed",
+    ],
+)
 async def test_correction_keeps_supported_claims_and_requires_two_reviews(monkeypatch, refuse):
     turn, reading = setup_turn()
     calls = []
@@ -135,33 +151,57 @@ async def test_correction_keeps_supported_claims_and_requires_two_reviews(monkey
     async def assess(trial, route, revision):
         calls.append("citation")
         assert revision and RESULT in trial.answer and OPENING not in trial.answer
-        return [
-            *turn.review,
-            dict(
-                claim=trial.answer.splitlines()[-1],
-                quote=TEXT,
-                source=1,
-                verdict="unclear" if refuse == "citation" else "support",
-            ),
-        ], ""
+        assert trial.answer == RESULT
+        checked = dict(turn.review[0])
+        if refuse == "citation":
+            checked["verdict"] = "unclear"
+        if refuse == "changed":
+            checked["quote"] = TEXT.replace("1.10", "1.11")
+        return [checked], ""
 
-    async def audit(trial, route, revision, comparison):
+    async def ask(prompt, data, route, purpose, generate, **kwargs):
         calls.append("answer")
-        assert revision and comparison is None
+        assert purpose == "revisionCheck"
+        assert "includes 1" in data["statisticalInterpretation"]
+        assert data["answer"] == RESULT
+        assert data["claimCitations"] == {"1": [1]}
+        assert "reasoningCheck" in prompt
+        raw = dict.fromkeys(conclusion_audit.FIELDS, "pass")
+        raw["challenge"] = "The interval permits either direction."
+        if refuse == "answer":
+            raw["interpretation"] = "issue"
+        if refuse != "missing":
+            raw["reasoningCheck"] = "uncertain" if refuse == "reasoning" else "pass"
         return dict(
-            status="checked",
-            missed=[],
-            checks={"coverage": "pass"},
-            issues=["unresolved"] if refuse else [],
+            raw,
+            missed=(
+                [[1, 1, "Missing outcome"]]
+                if refuse == "omission"
+                else [[1, 1]]
+                if refuse == "malformed"
+                else []
+            ),
+            evidence={"1": [[], [[1, 1]]] if refuse == "opposing" else [[[1, 1]], []]},
+            **({"responses": {"1": ["answered", [1]]}} if "requests" in data else {}),
         )
 
     monkeypatch.setattr(cr.review, "assess", assess)
-    monkeypatch.setattr(cr.conclusion_audit, "audit", audit)
+    monkeypatch.setattr("solvio.catalog.reviewer_route", lambda _: object())
+    monkeypatch.setattr(cr.orchestrator, "ask", ask)
     async for step in cr.revise(turn, None, reading, lambda _: None, ""):
         assert step.answer == DRAFT
-    assert calls == (["citation"] if refuse == "citation" else ["citation", "answer"])
-    assert turn.plan["revision"]["status"] == ("withheld" if refuse else "applied")
-    assert (turn.answer == DRAFT) == bool(refuse)
+    assert calls == (["citation"] if refuse in ("citation", "changed") else ["citation", "answer"])
+    if refuse == "reasoning":
+        assert "Statistical interpretation unresolved" in turn.plan["revision"]["issues"]
+    if refuse:
+        assert turn.plan["revision"]["status"] in ("withheld", "unavailable")
+        assert (
+            turn.answer == DRAFT and "statisticalInterpretation" not in turn.plan["conclusionAudit"]
+        )
+    else:
+        assert turn.plan["revision"]["status"] == "applied"
+        assert turn.answer == RESULT
+        assert turn.plan["conclusionAudit"]["statisticalInterpretation"]["basis"] == [1]
 
 
 def test_hidden_conclusions_and_alerts():
@@ -214,11 +254,20 @@ def test_composite_interpretation_requires_second_reader_and_exact_interval():
             source=1, claim="Composite endpoint HR 0.71 (95% CI 0.55 to 0.93) [1].", evidence=quote
         )
     )
-    assert "entirely below" not in cr.component_revision(data, reading)
+    assert si.propose(data, reading, turn.review) is None
+    turn.review.append(
+        dict(
+            claim=data["supported"][-1]["claim"],
+            source=1,
+            verdict="support",
+            quote="Design. […] " + quote,
+            passages=["Design.", quote],
+        )
+    )
     reading["passages"].append(dict(result=True, source=1, text=quote))
-    assert "entirely below" in cr.component_revision(data, reading)
+    assert "entirely below" in si.propose(data, reading, turn.review)["text"]
     data["supported"][-1]["claim"] = data["supported"][-1]["claim"].replace("0.55", "0.56")
-    assert "entirely below" not in cr.component_revision(data, reading)
+    assert si.propose(data, reading, turn.review) is None
 
 
 def test_notice_names_only_the_independently_matched_component():
@@ -231,3 +280,149 @@ def test_notice_names_only_the_independently_matched_component():
     turn.sources[0]["publicationAlerts"] = []
     turn.review[0]["verdict"] = "unclear"
     assert ir.notices(turn) == [ir.DIRECTION]
+
+
+def screen():
+    printed = "Test sensitivity was 72.1% (95% CI, 70%-81%) for group B and 92.4% (95% CI, 85%-95%) for group A."
+    claims = [
+        "- Sensitivity in group A was 92.4% (95% CI, 85%-95%) [1].",
+        "- Sensitivity in group B was 72.1% (95% CI, 70%-81%) [1].",
+    ]
+    data = dict(
+        question="Can a negative result rule out disease?",
+        papers={1: {1: printed}},
+        supported=[dict(claim=c, source=1, evidence=printed) for c in claims],
+        inferenceChecks=[ir.PREDICTION],
+    )
+    checks = [dict(source=1, claim=c, quote=printed, verdict="support") for c in claims]
+    return data, dict(passages=[dict(source=1, text=printed, result=True)]), checks
+
+
+def test_diagnostic_basis_tracks_the_observed_labels_not_claim_order():
+    data, reading, checks = screen()
+    result = si.propose(data, reading, checks)
+    assert "27.9% for group B and 7.6% for group A among affected cases" in result["text"]
+    assert "20.3 percentage points higher for group A than for group B" in result["text"]
+    assert "wider interval for group B" in result["text"]
+    assert "prevalence" in result["text"]
+    assert result["basis"] == [2, 1]
+    assert si.matches(result, checks, data["papers"], reading)
+    assert not si.matches(result, checks[::-1], data["papers"], reading)
+    for key, val in (("text", "Disease ruled out"), ("basis", [1]), ("source", 2), ("version", 2)):
+        assert not si.matches(dict(result, **{key: val}), checks, data["papers"], reading)
+    for change in (dict(verdict="conflict"), dict(quote="Other."), dict(source=2)):
+        assert not si.propose(data, reading, [checks[0], dict(checks[1], **change)])
+    assert not si.propose(dict(data, inferenceChecks=[]), reading, checks)
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        ("group B", "group A"),
+        ("sensitivity", "specificity"),
+        ("70%", "78%"),
+        ("85%", "84%"),
+        ("92.4%", "92.5%"),
+        ("95%) for", "100%) for"),
+        ("and", "or"),
+    ],
+)
+def test_no_derivation_on_ambiguous_groups_or_changed_estimates(old, new):
+    data, reading, checks = screen()
+    changed = data["papers"][1][1].replace(old, new)
+    data["papers"][1][1] = reading["passages"][0]["text"] = changed
+    for c in checks:
+        c["quote"] = changed
+    assert si.propose(data, reading, checks) is None
+
+
+def test_reject_swapped_labels_even_after_positive_citation_review():
+    data, reading, checks = screen()
+    checks[1]["claim"] = data["supported"][1]["claim"] = checks[1]["claim"].replace(
+        "group B", "group A"
+    )
+    assert not si.propose(data, reading, checks)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "lead",
+    [
+        "The estimate was lower.",
+        "Heart failure was numerically lower.",
+        "The direction remains uncertain.",
+    ],
+)
+async def test_no_rewrite_of_qualified_headlines(lead):
+    turn, reading = setup_turn()
+    turn.answer = lead + "\n\n" + RESULT
+    turn.plan["conclusionAudit"]["issues"] = []
+    assert ir.concerns(turn.answer) == []
+    async for _ in cr.revise(
+        turn, None, reading, lambda _: pytest.fail("Unexpected correction"), ""
+    ):
+        pytest.fail("Changed a qualified answer")
+    assert "revision" not in turn.plan
+
+
+def test_separate_interpretation_replays_in_chat_report_and_follow_up():
+    from solvio import agent, claim_audit, claim_parts, investigation_report
+
+    turn, reading = setup_turn()
+    proposal = si.propose(cr.packet(turn, reading), reading, turn.review)
+    plan = turn.plan
+    plan.update(
+        multiStep=True,
+        conclusionVersion=3,
+        revision=dict(status="applied"),
+        secondReading=dict(reading, status="inspect"),
+    )
+    audit = plan["conclusionAudit"]
+    audit.update(
+        issues=[],
+        passageAgreement=True,
+        statisticalInterpretation=proposal,
+        reasoningCheck="pass",
+        claims=claim_parts.bind(
+            claim_parts.split(RESULT, 3), {"1": [[[1, 1]], []]}, {1: {1: TEXT}}
+        ),
+    )
+    r = dict(answer=RESULT, plan=plan, sources=turn.sources, assessments=[dict(checks=turn.review)])
+
+    def display():
+        chat = dict(**r, status="complete", review=turn.review)
+        claim_audit.attach(chat)
+        return chat.get("checkedConclusion", {}).get("interpretation")
+
+    assert display()["text"] == proposal["text"]
+    report = investigation_report.checked_conclusions([r], [{1: 1}], [dict(flags=[])])
+    assert any("includes 1" in x and "[E1]" in x for x in report)
+    assert not investigation_report.checked_round(r, {1: 1}, [dict(flags=["correction"])])
+    turn.answer = RESULT
+    assert proposal["text"] in agent.prior_answer(turn, turn.sources)
+    old, _ = setup_turn()
+    old.plan.update(
+        multiStep=True,
+        conclusionVersion=3,
+        revision=dict(status="withheld"),
+        secondReading=dict(reading, status="inspect"),
+    )
+    parts = claim_parts.split(DRAFT, 3)
+    old.plan["conclusionAudit"]["claims"] = claim_parts.bind(
+        parts,
+        {
+            str(i): [[[1, 1]], []] if c["statement"] == RESULT else [[], []]
+            for i, c in enumerate(parts, 1)
+        },
+        {1: {1: TEXT}},
+    )
+    context = agent.prior_answer(old, old.sources)
+    assert ir.DIRECTION in context and OPENING not in context and proposal["text"] not in context
+    for key, value in (("issues", ["coverage"]), ("reasoningCheck", "uncertain")):
+        original = audit[key]
+        audit[key] = value
+        assert not display()
+        audit[key] = original
+    proposal["text"] = "Unreviewed change"
+    with pytest.raises(ValueError, match="Changed statistical interpretation"):
+        display()

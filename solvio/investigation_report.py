@@ -694,6 +694,9 @@ def checked_conclusions(rounds, mapping, entries):
             lines.append(f"**Round {i}** · No conclusion passed the direct evidence checks.")
             continue
         heading = "Partial findings" if summary["partial"] else "Findings"
+        if deduction := summary.get("interpretation"):
+            lines.append(f"**Round {i} · Statistical interpretation**")
+            lines.append(md(deduction["text"]) + " " + link(local[deduction["source"]]))
         lines.append(f"**Round {i} · {heading}**")
         for item in summary["items"]:
             n = item["source"]

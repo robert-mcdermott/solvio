@@ -794,6 +794,7 @@ export type PathwayEstimate = {
 }
 export type Turn = {
   checkedConclusion?: {
+    interpretation?: { source: number; text: string }
     limitation: string
     items: { statement: number; source: number; text: string; note: string; claims: number[] }[]
     gaps: string[]
@@ -1352,6 +1353,9 @@ export function checkedAnswer(t: Turn) {
   const lead = t.checkedConclusion
   return [
     'Conclusions from checked findings',
+    ...(lead?.interpretation ? [
+      'Statistical interpretation', `${lead.interpretation.text} [${lead.interpretation.source}]`, 'Reported findings',
+    ] : []),
     ...(lead?.items.map(item => `- ${item.text} [${item.source}] ${item.note}`.trim()) ??
       ['No conclusion passed the direct evidence checks.']),
     ...(lead?.limitation ? [lead.limitation] : []),

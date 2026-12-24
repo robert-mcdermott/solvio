@@ -1,0 +1,110 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "inputs": {
+    "pressure": "53ea7ec81884ec0cf156ba3fa1b4fd9f11d4e909e2c947a2cd9dcc33b613b870",
+    "stool": "995ed3ce4a2d6e2b80313d96230bf96b76d600a63e3185b1fd3f4f571681724c"
+  },
+  "development": [
+    {
+      "run": "separated",
+      "pressure": {
+        "calls": 5,
+        "revision": "withheld"
+      },
+      "stool": {
+        "calls": 5,
+        "revision": "withheld"
+      }
+    },
+    {
+      "run": "bound",
+      "pressure": {
+        "calls": 6,
+        "revision": "withheld"
+      },
+      "stool": {
+        "calls": 5,
+        "revision": "withheld"
+      }
+    },
+    {
+      "run": "contrast",
+      "pressure": {
+        "calls": 2,
+        "revision": "applied"
+      },
+      "stool": {
+        "calls": 2,
+        "revision": "withheld"
+      }
+    },
+    {
+      "run": "precision",
+      "pressure": {
+        "calls": 2,
+        "revision": "withheld"
+      },
+      "stool": {
+        "calls": 2,
+        "revision": "applied"
+      }
+    }
+  ],
+  "evaluations": {
+    "frozenReview": {
+      "pressure": {
+        "answer": "10b344fc352ec34e3d93008b190d9aff97c9949686b3dd298c94c1bc0c4e3b1d",
+        "calls": 2,
+        "cited": 2,
+        "expected": 2,
+        "concerns": [],
+        "revision": "applied",
+        "original": "43c572ef90f0bbd12505939cc739993b8bb59673f50765c59eaddca74118b528",
+        "interpretation": "9b591a6cdb537d0609009f9be721a0be3678322f08171d31c294b229ad89d272",
+        "preserved": 3,
+        "partial": false,
+        "displayed": 3
+      },
+      "stool": {
+        "answer": "a5843dccfedf300ae9622c6413a86f94fec0753cf62732d067fa28ed88336991",
+        "calls": 2,
+        "cited": 4,
+        "expected": 4,
+        "concerns": [],
+        "revision": "applied",
+        "original": "f99258c0227c87c963fe0c6c8dbf1e260606a4ddbfaee49853b3e2697d083ce5",
+        "interpretation": "ecec37216797bd4c17b982d0daf60b001f6cb1c2f90d29e06e88ed5c386a3ba7",
+        "preserved": 6,
+        "partial": true,
+        "displayed": 5
+      }
+    },
+    "freshReview": {
+      "pressure": {
+        "answer": "43c572ef90f0bbd12505939cc739993b8bb59673f50765c59eaddca74118b528",
+        "calls": 5,
+        "cited": 2,
+        "expected": 2,
+        "concerns": [
+          "Check the opening claim. A ratio interval including 1 leaves the direction of the effect uncertain."
+        ],
+        "revision": "withheld",
+        "original": "43c572ef90f0bbd12505939cc739993b8bb59673f50765c59eaddca74118b528"
+      },
+      "stool": {
+        "answer": "a5843dccfedf300ae9622c6413a86f94fec0753cf62732d067fa28ed88336991",
+        "calls": 5,
+        "cited": 4,
+        "expected": 4,
+        "concerns": [],
+        "revision": "applied",
+        "original": "f99258c0227c87c963fe0c6c8dbf1e260606a4ddbfaee49853b3e2697d083ce5",
+        "interpretation": "ecec37216797bd4c17b982d0daf60b001f6cb1c2f90d29e06e88ed5c386a3ba7",
+        "preserved": 6,
+        "partial": true,
+        "displayed": 5
+      }
+    }
+  }
+}

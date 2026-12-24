@@ -89,6 +89,8 @@ test('checked findings lead the transcript and keep unsupported text in the draf
   }
   const text = chatMarkdown('Findings', [turn])
   assert.match(text, /Mobility improved\. \[1\] Check timing\.[\s\S]*Different measures\.[\s\S]*unresolved\.[\s\S]*Full answer for review\nBoth outcomes improved\./)
+  turn.checkedConclusion.interpretation = { source: 1, text: 'Direction uncertain.' }
+  assert.match(chatMarkdown('Findings', [turn]), /Statistical interpretation\nDirection uncertain\. \[1\]\nReported findings\n- Mobility/)
   delete turn.checkedConclusion
   assert.match(chatMarkdown('Findings', [turn]), /No conclusion passed the direct evidence checks/)
 })

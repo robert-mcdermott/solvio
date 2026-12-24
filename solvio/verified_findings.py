@@ -10,6 +10,7 @@ from . import (
     conclusion_check,
     estimate_recovery,
     research_questions,
+    statistical_interpretation,
     statistical_support,
     study_map,
 )
@@ -239,9 +240,28 @@ def derive(plan, answer, sources, rows, assessments, *, blocked=()):
         or len(items) != len(rows)
         or any(not i["claims"] for i in items)
     )
-    return dict(
+    summary = dict(
         items=items,
         gaps=gaps,
         partial=partial,
         limitation=comparison_limit(items) if plan["conclusionVersion"] >= 2 else "",
     )
+    deduction = audit.get("statisticalInterpretation")
+    if (
+        deduction
+        and not gaps
+        and not audit.get("issues")
+        and not audit.get("missed")
+        and audit.get("reasoningCheck") == "pass"
+        and (plan.get("revision") or {}).get("status") == "applied"
+        and reading.get("status") in {"agree", "inspect"}
+        and not excluded
+        and not plan.get("corrections")
+        and not any(s.get("publicationAlerts") for s in sources)
+    ):
+        if not statistical_interpretation.matches(deduction, assessments[0], papers, reading):
+            raise ValueError("Changed statistical interpretation")
+        direct = {i["statement"] for i in items if i["claims"]}
+        if set(deduction["basis"]) <= direct:
+            summary["interpretation"] = dict(source=deduction["source"], text=deduction["text"])
+    return summary

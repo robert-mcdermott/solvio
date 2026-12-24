@@ -1955,6 +1955,32 @@ uv run -m benchmarks.design_challenge --score output/validation/design-challenge
 uv run -m benchmarks.design_challenge --live output/validation/design-challenge/check-new --challenge output/validation/design-challenge/new --only pressure stool
 ```
 
+### Repairing an interpretation while keeping the results fixed
+
+Solvio can now correct two narrow kinds of inference in a single-paper investigation. One is a definitive headline about a component when its ratio interval spans 1. The other is a claim about ruling out disease when a study reports two labelled sensitivities together. The second check computes the observed gap in percentage points and the false-negative fraction in each affected group. It distinguishes the precision of the estimates from the cause of a difference. It does not calculate individual risk from sensitivity alone.
+
+In chat, **Statistical interpretation** links to the supporting study. The reported findings retain their original citations. Each deduction needs an exact result passage that the citation check and a separate reading selected independently. Solvio then rechecks every retained statement and asks a fresh reviewer to challenge the deduction, compare it to the source and check for omitted outcomes. Ambiguous measurements, disagreements, missing checks and outstanding requests block approval. The report and follow-up context rebuild the interpretation from the saved checks. A flagged study or lost supporting result prevents reuse.
+
+We reused the two flawed drafts from the [earlier challenge](#challenging-conclusions-across-study-designs). Both tests used the same question, excerpt and original answer for each paper. Haiku 5.5 handled all calls through the direct Anthropic API. The reviewer was a separate call to the same model. The [run record](../benchmarks/interpretation_repair_scores.json) includes four development iterations and the two evaluations below, totaling 43 calls.
+
+| Study | Initial checks held fixed | Initial checks repeated | Preserved in each accepted repair |
+| --- | --- | --- | --- |
+| [Trial with a composite endpoint](https://pubmed.ncbi.nlm.nih.gov/34491661/) | Applied | Withheld | 3 supported statements and both requested ratios with intervals |
+| [Diagnostic validation](https://pubmed.ncbi.nlm.nih.gov/39280922/) | Applied | Applied | 6 supported statements and all 4 requested percentages with intervals |
+
+**What failed.** In the fresh trial review, the reviewer mapped all three requests to supported results and also marked the passage listing several component outcomes as missing. The answer stayed under review. A later question should retain the warning about direction. In both accepted diagnostic repairs, the lead showed five findings and kept its partial label. The sample description remained in the full answer because the separate reading selected it as study context.
+
+The offline scorer checks the exact text and source number of each previously supported statement, the expected estimates with both bounds, and agreement between chat, follow-up context and the report. It checks that a withheld answer retains the original digest. Regression tests also exercise reversed group labels, changed estimates, missing verdicts, contrary evidence, altered saved interpretations and already qualified answers. These tests found no changes to supported claims in accepted repairs. They do not establish general accuracy. These were selected development cases without blinded human grading, new retrieval or a new writing pass.
+
+To repeat with the private drafts from the previous section, use a new directory for each run. The first command repeats all checks. The optional second command isolates correction by reusing a prior withheld answer's initial assessment, then running both verification calls again. Substitute only cases that were withheld. Scoring runs offline.
+
+```sh
+base=output/validation/design-challenge
+uv run -m benchmarks.design_challenge --live "$base/fresh" --challenge "$base/new" --only pressure stool
+uv run -m benchmarks.design_challenge --live "$base/replay" --challenge "$base/new" --freeze "$base/fresh" --only pressure
+uv run -m benchmarks.design_challenge --score "$base/fresh" --only pressure stool
+```
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.

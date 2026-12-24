@@ -55,13 +55,74 @@ def score(name, item, result):
         raise ValueError(f"Source has changed for {name}")
     answer = result["answer"]
     citations = [s for s, refs in rc.claim_audit.statements(answer) if refs == [1]]
-    return dict(
+    results = dict(
         answer=rc.digest(answer),
         calls=len(result["models"]),
         cited=sum(any(matches(t, s) for s in citations) for t in expected),
         expected=len(expected),
         concerns=inference_review.concerns(answer),
     )
+    if "initialChecks" in result:
+        results.update(repair_score(item, result))
+    return results
+
+
+def repair_score(item, result):
+    """Compare supported source/statement pairs and replay the researcher's view."""
+    from types import SimpleNamespace
+
+    from solvio import agent, claim_audit, investigation_report, verified_findings
+
+    revision = result.get("revision") or {}
+    metrics = dict(revision=revision.get("status", "unchanged"), original=result["original"])
+    if metrics["revision"] != "applied":
+        if rc.digest(result["answer"]) != result["original"]:
+            raise ValueError("Unapproved change")
+        return metrics
+    plan = dict(
+        multiStep=True,
+        claimVersion=3,
+        conclusionVersion=verified_findings.VERSION,
+        verifyDiscovery=True,
+        revision=revision,
+        secondReading=result["reading"],
+        conclusionAudit=result["finalAudit"],
+    )
+    checks = result["citations"]
+    original = [
+        (r["source"], r["claim"]) for r in result["initialChecks"] if r["verdict"] == "support"
+    ]
+    fresh = [(r["source"], r["claim"]) for r in checks]
+    row = dict(
+        plan=plan,
+        answer=result["answer"],
+        sources=item["records"],
+        review=checks,
+        status="complete",
+    )
+    chat = dict(row)
+    claim_audit.attach(chat)
+    lead = chat.get("checkedConclusion", {})
+    if proposal := plan["conclusionAudit"].get("statisticalInterpretation"):
+        report = investigation_report.checked_round(
+            dict(row, assessments=[dict(checks=checks)]), {1: 1}, [dict(flags=[])]
+        )
+        if (
+            original != fresh
+            or result["answer"] != "\n\n".join(claim for _, claim in original)
+            or any(c["verdict"] != "support" for c in checks)
+            or report != lead
+            or lead.get("interpretation", {}).get("text") != proposal["text"]
+            or proposal["text"] not in agent.prior_answer(SimpleNamespace(**row), item["records"])
+        ):
+            raise ValueError("Changed facts or inconsistent interpretation")
+        metrics.update(
+            interpretation=rc.digest(proposal["text"]),
+            preserved=len(original),
+            partial=lead["partial"],
+            displayed=len(lead["items"]),
+        )
+    return metrics
 
 
 def corpus(xml, manifest):
@@ -105,18 +166,37 @@ async def exercise(turn, route):
     return dict(answer=turn.answer)
 
 
-async def challenge(turn, route, saved):
+async def challenge(turn, route, saved, frozen=None):
     """Exercise actual verification and revision on a frozen answer, without a new search."""
     from solvio import conclusion_audit, conclusion_check, conclusion_revision, review
 
     turn.answer = saved["answer"]
     turn.plan.update(claimVersion=3, queries=[dict(claimChecks=True, reviseConclusion=True)])
-    turn.review, note = await review.assess(turn, route)
+    if frozen is not None:
+        if (
+            frozen["inputs"] != saved["inputs"]
+            or frozen["original"] != rc.digest(turn.answer)
+            or frozen["answer"] != turn.answer
+            or frozen["revision"]["status"] != "withheld"
+            or set(frozen["models"]) != {rc.WRITER}
+        ):
+            raise ValueError("Changed draft or reviewer")
+        turn.review, note = frozen["citations"], ""
+        reading = frozen["reading"]
+        turn.plan["secondReading"] = reading
+        audit = frozen["initialAudit"]
+        if audit["issues"] != conclusion_audit.summary(
+            audit, turn.plan, turn.answer, turn.sources, turn.review
+        ):
+            raise ValueError("Changed initial assessment")
+    else:
+        turn.review, note = await review.assess(turn, route)
+        reading = await conclusion_check.read(turn.question, turn.sources, route)
+        if reading:
+            turn.plan["secondReading"] = conclusion_check.compare(turn.answer, reading, turn.review)
+        audit = await conclusion_audit.audit(turn, route)
     turn.notice = note
-    reading = await conclusion_check.read(turn.question, turn.sources, route)
-    if reading:
-        turn.plan["secondReading"] = conclusion_check.compare(turn.answer, reading, turn.review)
-    audit = await conclusion_audit.audit(turn, route)
+    initial_checks = turn.review
     turn.plan["conclusionAudit"] = audit
 
     expected = rc.digest([turn.sources, turn.reviewer])
@@ -126,6 +206,14 @@ async def challenge(turn, route, saved):
             raise ValueError("Changed fixed evidence or reviewer")
 
     proposal = {}
+    ask = conclusion_audit.orchestrator.ask
+
+    async def observe_check(*args, **kwargs):
+        raw = await ask(*args, **kwargs)
+        if isinstance(raw, dict) and "challenge" in raw:
+            proposal["challenge"] = raw["challenge"]
+        return raw
+
     assess = review.assess
 
     async def observe(candidate, *args, **kwargs):
@@ -134,7 +222,17 @@ async def challenge(turn, route, saved):
         proposal["checks"] = checks
         return checks, message
 
-    with patch.object(review, "assess", observe):
+    inspect_answer = conclusion_audit.audit
+
+    async def observe_audit(candidate, *args, **kwargs):
+        proposal["audit"] = await inspect_answer(candidate, *args, **kwargs)
+        return proposal["audit"]
+
+    with (
+        patch.object(conclusion_audit.orchestrator, "ask", observe_check),
+        patch.object(review, "assess", observe),
+        patch.object(conclusion_audit, "audit", observe_audit),
+    ):
         async for _ in conclusion_revision.revise(turn, route, reading, authorize, note):
             pass
     return dict(
@@ -142,6 +240,8 @@ async def challenge(turn, route, saved):
         answer=turn.answer,
         original=rc.digest(saved["answer"]),
         initialAudit=audit,
+        initialChecks=initial_checks,
+        frozen=rc.digest(frozen) if frozen else None,
         revision=turn.plan.get("revision"),
         finalAudit=turn.plan["conclusionAudit"],
         citations=turn.review,
@@ -149,7 +249,7 @@ async def challenge(turn, route, saved):
     )
 
 
-async def live(inputs, out, drafts):
+async def live(inputs, out, drafts, freeze):
     from django.conf import settings
 
     settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
@@ -183,7 +283,8 @@ async def live(inputs, out, drafts):
                     draft = rc.read(drafts / f"{name}.json")
                     if draft["inputs"] != rc.digest(item) or draft["models"] != [rc.WRITER]:
                         raise ValueError("Changed comparison input")
-                    result = await challenge(turn, route, draft)
+                    frozen = rc.read(freeze / f"{name}.json") if freeze else None
+                    result = await challenge(turn, route, draft, frozen)
                 else:
                     result = await exercise(turn, route)
             if not models or set(models) != {rc.WRITER}:
@@ -202,7 +303,14 @@ def main():
     mode.add_argument("--score", type=Path, help="Check private drafts offline")
     parser.add_argument("--challenge", type=Path, help="Review drafts from an earlier live run")
     parser.add_argument("--only", nargs="+", help="Limit paid requests to named cases")
+    parser.add_argument(
+        "--freeze",
+        type=Path,
+        help="Reuse an earlier withheld draft’s initial checks, then rerun correction and both reviews",
+    )
     args = parser.parse_args()
+    if args.freeze and not args.challenge:
+        parser.error("--freeze requires --challenge")
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")
     django.setup()
     manifest = rc.read(rc.HERE / "design_challenge.json")
@@ -220,7 +328,7 @@ def main():
         )
         return
     args.live.mkdir(mode=0o700, exist_ok=False)
-    asyncio.run(live(inputs, args.live, args.challenge))
+    asyncio.run(live(inputs, args.live, args.challenge, args.freeze))
 
 
 if __name__ == "__main__":

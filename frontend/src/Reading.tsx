@@ -310,6 +310,7 @@ export function Exchange({
   )
   const broaderResults = !turn.plan.reviewOf && expanded && fullPubMedSearch([expanded])
   const [reportOpen, setReportOpen] = useState<boolean | 'combined'>(false)
+  const interpretation = turn.checkedConclusion?.interpretation
   const draft = cohortDraft(turn)
   const linkedAnalysis = turn.plan.findingRef && reportOptions.choices.find(
     ({turn: source}) => source.id === turn.plan.findingRef?.turn && (source.plan.evidencePlan || turn.plan.findingRef?.clinical || turn.plan.findingRef?.kind === 'pathway'),
@@ -1831,6 +1832,14 @@ export function Exchange({
             </section>
           ) : !turn.plan.reviewOf && (turn.status === 'complete' && turn.plan.conclusionVersion ? (
             <section className="study-findings" aria-label="Conclusions from checked findings">
+              {interpretation && <>
+                <strong>Statistical interpretation</strong>
+                <p>{interpretation.text}{' '}
+                  <button className="link" type="button"
+                    onClick={() => inspect(interpretation.source - 1)}
+                    title="Inspect the supporting study">[{interpretation.source}]</button>
+                </p>
+              </>}
               <strong>{turn.checkedConclusion?.partial ? 'Partial findings' : turn.checkedConclusion
                 ? 'Checked findings' : 'Conclusion pending review'}</strong>
               {turn.checkedConclusion?.items.map(item => (
