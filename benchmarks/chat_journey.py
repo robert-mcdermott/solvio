@@ -7049,6 +7049,91 @@ def library_question(page, filename, data, question):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_lung_composition(chat, tmp_path):
+    """Verify a grouped comparison against marginal predictions from a saturated R model."""
+    import shutil
+    import subprocess
+
+    r = ["Rscript", "--vanilla", "-e"]
+    if (
+        not shutil.which("Rscript")
+        or subprocess.run(
+            [*r, 'quit(status=as.integer(!requireNamespace("survival", quietly=TRUE)))']
+        ).returncode
+    ):
+        pytest.skip("R with survival is needed for the public reference dataset")
+    reference = subprocess.check_output(
+        [
+            *r,
+            """
+            options(digits=16)
+            d <- survival::lung
+            common <- intersect(na.omit(d$ph.ecog[d$sex==1]), na.omit(d$ph.ecog[d$sex==2]))
+            z <- subset(d, ph.ecog %in% common)
+            fit <- lm(age ~ factor(ph.ecog) * factor(sex), data=z)
+            summaries <- function(x) c(x, diff(x))
+            cat(summaries(tapply(z$age, z$sex, mean)),
+                summaries(sapply(1:2, function(i) mean(predict(fit, transform(z, sex=i))))))
+            """,
+        ],
+        text=True,
+    )
+    expected = [float(x) for x in reference.split()]
+    page, posts = chat
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    paths = []
+    for i, name in enumerate(("a.csv", "b.csv"), 1):
+        code = f"""
+        d <- subset(survival::lung, sex=={i})
+        x <- data.frame(age=d$age, ecog=ifelse(is.na(d$ph.ecog), NA, paste("ECOG", d$ph.ecog)))
+        write.csv(if ({i}==1) x else x[2:1], row.names=FALSE)
+        """
+        path = tmp_path / name
+        path.write_bytes(subprocess.check_output([*r, code]))
+        paths.append(str(path))
+        page.get_by_label("Upload library file").set_input_files(str(path))
+        page.get_by_text(name, exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Compare age by ECOG between @project2/a.csv and @project2/b.csv. Verify with Python.")
+    box.press("Enter")
+    card = page.get_by_role("region", name="Compared workflow findings")
+    card.get_by_text("Same group mix", exact=False).first.wait_for(timeout=35000)
+    assert len(posts) == 1 and posts[0]["project"]
+    result = posts[0]["attachment"]
+    assert (
+        result["run"]["pythonCheck"]["secondInput"] == result["run"]["settings"]["plan"]["external"]
+    )
+    assert "A 136, B 90 measured" in result["text"] and "excluded 2 and 0" in result["text"]
+    for delta in expected[2::3]:
+        assert f"Δ {delta:.5g}" in result["text"]
+    assert "Same group mix" in download(page, "Study report HTML")
+    page.get_by_text("R and Python scripts", exact=True).click()
+    py = tmp_path / "comparison.py"
+    py.write_text(download(page, "Download Python comparison"))
+    output = subprocess.check_output(["uv", "run", "--offline", "--no-project", str(py), *paths])
+    mix = json.loads(output)["composition"][1]
+    assert {w["label"]: w["nA"] + w["nB"] for w in mix["weights"]} == {
+        "ECOG 0": 63,
+        "ECOG 1": 113,
+        "ECOG 2": 50,
+    }
+    values = [
+        mix[k][v] for k in ("observed", "pooled") for v in ("leftMean", "rightMean", "b_minus_a")
+    ]
+    assert values == pytest.approx(expected, rel=1e-11)
+    script = tmp_path / "study.R"
+    script.write_text(download(page, "Reproduce in R"))
+    lines = subprocess.check_output(["Rscript", "--vanilla", str(script), *paths], text=True)
+    values = [
+        float(x) for line in lines.splitlines() if "A B B-A" in line for x in line.split()[-3:]
+    ]
+    assert values == pytest.approx(expected, rel=1e-11)
+
+
+@pytest.mark.django_db(transaction=True)
 def test_library_penguin_comparison(chat, tmp_path):
     """Exercise the whole comparison with a change in species mix and reordered columns."""
     import hashlib

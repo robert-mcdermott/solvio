@@ -2125,8 +2125,23 @@ The same chat request asked Python to verify both files before saving. Pyodide c
 
 A shared-project check compared the same files through a single request and through two consecutive workflows followed by “Compare these two workflows.” Both paths produced the same saved settings, pins and result fingerprint. The test also checked reload, replay, exports and access denial before saving. A simulated failure to load the Python comparison script left the verification request in the composer without saving another result. Retrying linked the check to the unchanged comparison. After a reload, a fresh in-tab verification reproduced the Python result fingerprint. Comparing two previously checked workflows triggered the same check automatically.
 
-With the frontend built and Chromium available, run the following command. The public-table cases require an R installation that includes `penguins`.
+### Checking a shared group mix against R predictions
+
+A shared-project Chromium test used the 228 observations in `survival::lung` from R package survival 3.8-6. The test split the table by recorded sex code (A = 1, B = 2), retained age and physician ECOG score, converted observed scores to text labels and reversed the second file’s column order. It asked “Compare age by ECOG between @project2/a.csv and @project2/b.csv. Verify with Python.”
+
+One observation in A lacked the grouping label and another had a label absent in B. The three remaining levels had 63, 113 and 50 measurements across both files. The analysis compared the 136 and 90 eligible observations first at their observed proportions, then at the same pooled proportions.
+
+| Mean age in years | A | B | B minus A |
+| --- | ---: | ---: | ---: |
+| Shared levels, observed proportions | 63.3162 | 61.0778 | −2.2384 |
+| Shared levels, pooled proportions | 63.3368 | 60.9827 | −2.3541 |
+
+For a separate numerical reference the test fitted an R model with categorical ECOG, sex and their interaction on the shared levels. It predicted each retained row at each sex code and averaged the predictions over the same rows. The exported Python and R scripts agreed with all six reference values to relative tolerance 1e-11. The test checked both displayed differences, browser Python verification and the HTML report. These are descriptive checks on two subsets of one public table. They provide no causal or external validation claim.
+
+A separate constructed case checked a reversal from +4 to −1 under common weights. Tests also covered unequal weights, missing measurements, disjoint groups, a single shared group, changed counts and replay of earlier comparisons.
+
+With the frontend built and Chromium available, run the following command. The public-table cases require R with `penguins` and the survival package.
 
 ```sh
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_penguin or library_verified_chat_request or library_lab_workflow or library_workflow_edits or library_workflow_comparison'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_lung_composition or library_penguin or library_verified_chat_request or library_lab_workflow or library_workflow_edits or library_workflow_comparison'
 ```

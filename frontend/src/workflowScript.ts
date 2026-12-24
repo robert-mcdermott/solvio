@@ -50,18 +50,64 @@ export function comparisonInputs(run: AnalysisRecord) {
   }))
 }
 
+// Use individual observations in R, independently of the browser summaries.
+// Only numeric positions from the validated recipes are interpolated below.
+const pooledMix = String.raw`compare_mix <- function(x, g, y, h) {
+  x <- as.numeric(x)
+  y <- as.numeric(y)
+  common <- intersect(g[complete.cases(x, g)], h[complete.cases(y, h)])
+  if (!length(common)) {
+    message("No measured groups in common.")
+    return(invisible(NULL))
+  }
+  left <- split(x, factor(g, levels=common))
+  right <- split(y, factor(h, levels=common))
+  n <- function(z) sum(!is.na(z))
+  a <- vapply(left, n, numeric(1))
+  b <- vapply(right, n, numeric(1))
+  print(data.frame(group=common, nA=a, nB=b, pooled=a+b, row.names=NULL))
+  cat("Excluded measurements", n(x)-sum(a), n(y)-sum(b), "\n")
+  report <- function(label, u, v) {
+    cat(label, sprintf("%.16g %.16g %.16g", u, v, v-u), "\n")
+  }
+  report("Shared groups A B B-A", mean(x[g %in% common], na.rm=TRUE), mean(y[h %in% common], na.rm=TRUE))
+  if (length(common) < 2) {
+    message("Only one shared group. No reweighting.")
+    return(invisible(NULL))
+  }
+  estimate <- function(z) weighted.mean(vapply(z, mean, numeric(1), na.rm=TRUE), a+b)
+  report("Pooled mix A B B-A", estimate(left), estimate(right))
+}`
+
 export function workflowScript(run?: AnalysisRecord): string | undefined {
   if (run?.settings.kind === 'workflowComparison') {
-    const parts = comparisonInputs(run)?.map((input, i) => singleScript(input, i ? 2 : 1))
-    if (!parts?.[0] || !parts[1]) return
+    const inputs = comparisonInputs(run)
+    const parts = inputs?.map((input, i) => singleScript(input, i ? 2 : 1))
+    if (!inputs || !parts?.[0] || !parts[1]) return
+    const mix: string[] = []
+    if (run.settings.plan.standardize === 'pooled') {
+      const [a, b] = inputs.map(workflowRecipe)
+      if (!a || !b || a.steps.length !== b.steps.length) return
+      for (const [i, [op, x, g]] of a.steps.entries()) {
+        if (op !== 'groups') continue
+        const [other, y, h] = b.steps[i]
+        if (other !== 'groups') return
+        mix.push(
+          'cat("Group composition, step ' + (i + 1) + '\\n")',
+          'compare_mix(file_a[[' + x + ']], file_a[[' + g + ']], d[[' + y + ']], d[[' + h + ']])',
+        )
+      }
+    }
     return [
       '# Rscript --vanilla study.R first.csv second.csv',
       '# Recompute each file separately. For matching labels subtract A from B.',
       'stopifnot(length(commandArgs(trailingOnly=TRUE)) == 2)',
       'cat("File A\\n")',
       parts[0],
+      ...(mix.length ? ['file_a <- d'] : []),
       'cat("File B\\n")',
       parts[1],
+      ...(mix.length ? [pooledMix, ...mix] : []),
     ].join('\n')
   }
   return singleScript(run)

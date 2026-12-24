@@ -686,6 +686,9 @@ def test_two_workflow_inputs_require_matching_plans_access_and_digests(
     )
     prior = done(client, attachment=record)
     assert prior.attachment["run"] == run
+    for method in ("pooled", "other"):
+        invalid = dict(run, settings=dict(run["settings"], plan=dict(plan, standardize=method)))
+        assert post(client, attachment=dict(record, run=invalid)).status_code == 400
     ref = dict(thread=str(prior.thread_id), replayOf=str(prior.pk))
     check = dict(
         input=run["input"],

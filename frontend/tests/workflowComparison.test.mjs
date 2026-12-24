@@ -4,16 +4,26 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { reproduce } from '../src/chatReplay.ts'
+import { makeRecord, reproduce } from '../src/chatReplay.ts'
 import { readDataset } from '../src/dataset.ts'
 import {
   compareFollowup,
   comparisonGoal,
+  compareLibraryInputs,
   compareLibraryResults,
   runLibrarySteps,
 } from '../src/libraryWorkflow.ts'
-import { asksToCompareWorkflows, workflowDifferences } from '../src/workflowComparison.ts'
-import { comparisonPython, verifyComparison, workflowEstimates } from '../src/workflowPython.ts'
+import {
+  asksToCompareWorkflows,
+  compareWorkflows,
+  workflowDifferences,
+} from '../src/workflowComparison.ts'
+import {
+  comparisonPython,
+  matchesWorkflow,
+  verifyComparison,
+  workflowEstimates,
+} from '../src/workflowPython.ts'
 import { workflowScript } from '../src/workflowScript.ts'
 
 const first = 'arm,score,age\nA,1,20\nA,2,NA\nB,3,40\nB,4,50\nC,5,60\nNA,6,70'
@@ -89,11 +99,83 @@ test('workflow comparisons align categories by value, retain absent groups and d
   other.run.files = right.run.files
   await assert.rejects(compareLibraryResults(a, left, b, other), /same steps/)
 })
+test('one grouped question separates common support from a reversal under pooled weights', async () => {
+  const q = comparisonGoal(
+    'Can you compare score by arm between this table and this table? Verify with Python.',
+  )
+  assert.deepEqual(q, { goal: 'Summarize score, compare score by arm', python: true })
+  assert.equal(
+    comparisonGoal('Compare score by arm across this table and this table without saving'),
+    undefined,
+  )
+  assert.equal(
+    comparisonGoal('Compare score by arm across this table and this table. Use Docker.'),
+    undefined,
+  )
+  const a = await readDataset(
+    new File(['arm,score\nX,0\nX,0\nX,0\nY,10\nX,NA\nNA,99\nZ,40'], 'a.csv'),
+  )
+  const pins = [
+    { id: 'first', number: 1, format: 'csv' },
+    { id: 'second', number: 2, format: 'csv' },
+  ]
+  async function compare(text) {
+    const b = await readDataset(new File(['arm,score\n' + text], 'b.csv'))
+    const saved = await compareLibraryInputs(a, b, q.goal, pins)
+    const { report } = await reproduce(a, saved, b)
+    return [saved.text, report.composition[1]]
+  }
+  // Group order is reversed. X and Y are lower in B despite a higher raw mean on shared rows.
+  const small = { leftMean: 2e-16, rightMean: 1e-16, b_minus_a: -1e-16 }
+  assert.equal(matchesWorkflow(small, { ...small, b_minus_a: 1e-16 }), false)
+  const same = { leftMean: 1e4, rightMean: 1e4, b_minus_a: 0 }
+  assert.equal(matchesWorkflow(same, { ...same, b_minus_a: 1e-12 }), true)
+  const [text, check] = await compare('Y,9\nY,9\nY,9\nX,-1\nZ,NA\nNA,200')
+  assert.deepEqual(check.weights, [
+    { label: 'X', nA: 3, nB: 1 },
+    { label: 'Y', nA: 1, nB: 3 },
+  ])
+  assert.equal(check.excludedA, 2)
+  assert.equal(check.excludedB, 1)
+  assert.deepEqual(check.observed, { leftMean: 2.5, rightMean: 6.5, b_minus_a: 4 })
+  assert.deepEqual(check.pooled, { leftMean: 5, rightMean: 4, b_minus_a: -1 })
+  assert.match(text, /reverses direction/)
+  assert.match(text, /fewer than five/)
+  const [one, single] = await compare('Y,2\nX,NA\nV,3\nNA,9')
+  assert.match(one, /Only one named group/)
+  assert.equal(single.pooled, null)
+  const [none, disjoint] = await compare('U,2\nV,3\nNA,2')
+  assert.match(none, /No named group/)
+  assert.equal(disjoint.observed, null)
+  assert.equal(disjoint.pooled, null)
+  const [, unequal] = await compare('Y,9\nX,-1\nX,-1')
+  assert.deepEqual(unequal.pooled, {
+    leftMean: 20 / 7,
+    rightMean: 13 / 7,
+    b_minus_a: 13 / 7 - 20 / 7,
+  })
+})
+
+test('older comparisons reproduce without adding new findings or changing their result fingerprint', async () => {
+  const { a, b, saved } = await fixture()
+  const settings = structuredClone(saved.run.settings)
+  delete settings.plan.standardize
+  const { snapshot, report } = compareWorkflows(a, settings.plan, b)
+  assert.equal(Object.hasOwn(report, 'composition'), false)
+  assert.doesNotMatch(snapshot.text, /pooled observed/)
+  const run = await makeRecord({ input: a.sha256, settings, report })
+  run.files = saved.run.files
+  assert.notEqual(run.output, saved.run.output)
+  await reproduce(a, { ...snapshot, run }, b)
+  assert.doesNotMatch(workflowScript(run), /compare_mix/)
+})
+
 test('verification requires an exact replay, both worker sources, both row sets and matched differences', async () => {
   const { saved, a, b } = await fixture()
   const files = [new File([first], 'a.csv'), new File([second], 'b.tsv')]
-  const { first: left, second: right } = await reproduce(a, saved, b)
+  const { first: left, second: right, report } = await reproduce(a, saved, b)
   const actual = {
+    composition: report.composition,
     a: await workflowEstimates(a, left),
     b: await workflowEstimates(b, right),
     changes: workflowDifferences(left, right),
@@ -148,6 +230,12 @@ test('verification requires an exact replay, both worker sources, both row sets 
   assert.equal(new TextDecoder().decode(sent[0].second), second)
   const errors = [
     (data) => {
+      data.composition[2].weights[0].nA++
+    },
+    (data) => {
+      data.composition[2].pooled.rightMean += 0.1
+    },
+    (data) => {
       data.a.steps[0].mask = 'x'
     },
     (data) => {
@@ -196,7 +284,10 @@ test('downloaded scripts recompute both ordered files and reject changed inputs'
   const baseR = () => run('Rscript', '--vanilla', join(dir, 'study.R'))
   const x = python()
   assert.equal(x.status, 0, x.stderr)
-  const { a, b, changes } = JSON.parse(x.stdout)
+  const { a, b, changes, composition } = JSON.parse(x.stdout)
+  assert.deepEqual(composition[2].pooled, { leftMean: 2.5, rightMean: 6.25, b_minus_a: 3.75 })
+  assert.equal(composition[2].excludedA, 2)
+  assert.equal(composition[2].excludedB, 2)
   assert.equal(a.shared, 4)
   assert.equal(b.shared, 6)
   assert.equal(changes[2].find((c) => c.metric_or_label === 'B').b_minus_a, 3.5)
@@ -206,6 +297,7 @@ test('downloaded scripts recompute both ordered files and reject changed inputs'
   if (y.error?.code === 'ENOENT' || /Use R with tools::sha256sum/.test(y.stderr))
     return t.skip('R with SHA-256 support unavailable')
   assert.equal(y.status, 0, y.stderr)
+  assert.match(y.stdout, /Pooled mix A B B-A 2\.5 6\.25 3\.75/)
   assert.match(
     y.stdout,
     /File A[\s\S]*4 shared across all steps[\s\S]*File B[\s\S]*6 shared across all steps/,

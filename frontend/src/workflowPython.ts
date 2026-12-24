@@ -8,12 +8,20 @@ import type { WorkflowResults } from './tableWorkflow.ts'
 import { hash } from './visits.ts'
 import { comparisonInputs, workflowRecipe } from './workflowScript.ts'
 
+function recipes(run: NonNullable<Snapshot['run']>) {
+  const plans = comparisonInputs(run)?.map(workflowRecipe)
+  if (!plans?.[0] || !plans[1] || run.settings.kind !== 'workflowComparison') return
+  if (run.settings.plan.standardize === 'pooled')
+    return [{ ...plans[0], standardize: 'pooled' }, plans[1]]
+  return plans
+}
+
 export function comparisonPython(
   run: NonNullable<Snapshot['run']>,
   source: string,
   driver: string,
 ) {
-  const plans = comparisonInputs(run)?.map(workflowRecipe)
+  const plans = recipes(run)
   const end = source.indexOf('if __name__ == "__main__":')
   if (!plans?.[0] || !plans[1] || end < 0 || !source.includes('PLAN = None')) return
   return (
@@ -93,8 +101,15 @@ const estimates = new Set([
   'pearson',
   'spearman',
   'b_minus_a',
+  'leftMean',
+  'rightMean',
 ])
-export function matchesWorkflow(expected: unknown, received: unknown, field = ''): boolean {
+export function matchesWorkflow(
+  expected: unknown,
+  received: unknown,
+  field = '',
+  scale = 1,
+): boolean {
   if (typeof expected === 'number' && estimates.has(field))
     return (
       typeof received === 'number' &&
@@ -102,7 +117,7 @@ export function matchesWorkflow(expected: unknown, received: unknown, field = ''
       Number.isFinite(expected) &&
       Math.abs(expected - received) <=
         1e-9 * Math.max(Math.abs(expected), Math.abs(received)) +
-          (field === 'pearson' || field === 'spearman' || field === 'b_minus_a' ? 1e-12 : 0)
+          (field === 'pearson' || field === 'spearman' || field === 'b_minus_a' ? 1e-12 * scale : 0)
     )
   if (!expected || typeof expected !== 'object') return expected === received
   if (
@@ -112,10 +127,19 @@ export function matchesWorkflow(expected: unknown, received: unknown, field = ''
     Object.keys(expected).length !== Object.keys(received).length
   )
     return false
+  // Differences between nearly equal means can lose precision on subtraction.
+  // A fixed tolerance in the measurement units could mask a reversal at small scales.
+  const differenceScale =
+    'leftMean' in expected &&
+    typeof expected.leftMean === 'number' &&
+    'rightMean' in expected &&
+    typeof expected.rightMean === 'number'
+      ? Math.max(Math.abs(expected.leftMean), Math.abs(expected.rightMean))
+      : 1
   return Object.entries(expected).every(
     ([key, value]) =>
       Object.hasOwn(received, key) &&
-      matchesWorkflow(value, (received as Record<string, unknown>)[key], key),
+      matchesWorkflow(value, (received as Record<string, unknown>)[key], key, differenceScale),
   )
 }
 
@@ -149,7 +173,7 @@ export async function verifyComparison(
 ) {
   const run = snapshot.run
   const inputs = run && comparisonInputs(run)
-  const plans = inputs?.map(workflowRecipe)
+  const plans = run && recipes(run)
   if (!inputs || !plans?.[0] || !plans[1] || !driver || !/^[0-9a-f]{64}$/.test(runtime.digest))
     throw Error('This comparison is unavailable for Python verification.')
   const [a, b] = await Promise.all(inputs.map((part, i) => matchInput(files[i], part)))
@@ -160,6 +184,7 @@ export async function verifyComparison(
     a: await workflowEstimates(a, calculation.first),
     b: await workflowEstimates(b, calculation.second),
     changes: workflowDifferences(calculation.first, calculation.second),
+    ...(calculation.report.composition ? { composition: calculation.report.composition } : {}),
   }
   return verifyInWorker(expected, files, plans, source, runtime, signal, start, driver)
 }

@@ -440,10 +440,13 @@ class ComparisonPlan(Settings):
     first: WorkflowPlan
     second: WorkflowPlan
     external: Digest
+    standardize: Literal["pooled"] | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def matching_steps(self):
         a, b = self.first.steps, self.second.steps
+        if self.standardize and not any(s.operation == "groups" for s in a):
+            raise ValueError("A pooled group mix requires a grouped measurement.")
         if len(a) != len(b) or any(
             s.missing != "common" or s.operation == "followup" or s.unit or s.yUnit for s in a + b
         ):
@@ -472,9 +475,7 @@ class WorkflowCheck(Settings):
     output: Digest
     fileVersion: int = Field(ge=1, le=50)
     secondInput: Digest | None = Field(default=None, exclude_if=lambda v: v is None)
-    secondFileVersion: int | None = Field(
-        default=None, ge=1, le=50, exclude_if=lambda v: v is None
-    )
+    secondFileVersion: int | None = Field(default=None, ge=1, le=50, exclude_if=lambda v: v is None)
     python: str = Field(pattern=r"^3\.[0-9]{1,2}\.[0-9]{1,3}$")
     runtime: Digest
     scriptSha256: Digest

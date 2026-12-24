@@ -71,7 +71,16 @@ export function comparisonGoal(raw: string) {
   if (/\b(?:plot|graph)\b/i.test(text)) return
   const goal = end.test(text) ? text.replace(end, ' in this table') : text.replace(start, '')
   if (goal === text) return
-  const request = librarySteps(goal)
+  // One grouped comparison is enough to specify an overall and stratified workflow.
+  const grouped =
+    /^(?:(?:can|could|would) you )?(?:please )?compare ([\p{L}\d _.-]+?) by ([\p{L}\d _.-]+?)(?: in this table)?[.!?]?$/iu.exec(
+      goal,
+    )
+  const request = librarySteps(
+    grouped && !suggestsWorkflow(goal)
+      ? 'Summarize ' + grouped[1] + ', compare ' + grouped[1] + ' by ' + grouped[2]
+      : goal,
+  )
   if (request?.action === 'compose') return { goal: request.goal, python: python || request.python }
 }
 
@@ -123,7 +132,14 @@ async function saveComparison(
     throw Error('Use two different library files with verifiable fingerprints.')
   const settings = {
     kind: 'workflowComparison' as const,
-    plan: { first, second, external: b.sha256 },
+    plan: {
+      first,
+      second,
+      external: b.sha256,
+      ...(first.steps.some((s) => s.operation === 'groups')
+        ? { standardize: 'pooled' as const }
+        : {}),
+    },
   }
   const { snapshot, report } = recalculate(a, settings, false, undefined, b)
   const run = await makeRecord({ input: a.sha256, settings, report })

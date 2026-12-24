@@ -67,7 +67,8 @@ export async function checkWorkflow(
       ('changes' in result
         ? 'Python matched both files, the contributing rows and the differences across ' +
           result.changes.length +
-          ' steps.'
+          ' steps.' +
+          ('composition' in result ? ' The group composition check also matched.' : '')
         : 'Python matched the estimates and contributing rows for all ' +
           result.steps.length +
           ' steps. ' +

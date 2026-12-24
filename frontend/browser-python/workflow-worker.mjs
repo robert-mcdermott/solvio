@@ -34,7 +34,7 @@ async function start() {
       }
       const output = py.runPython(
         paired
-          ? 'json.dumps(compare(analyze("/original", json.loads(recipe)[0]), analyze("/second", json.loads(recipe)[1])), allow_nan=False)'
+          ? 'json.dumps(evaluate(analyze, json.loads(recipe), ["/original", "/second"]), allow_nan=False)'
           : 'json.dumps(analyze("/original", json.loads(recipe)), allow_nan=False)',
         { globals },
       )

@@ -1,10 +1,16 @@
 import { index, schema } from './dataPlans.ts'
+import { sum } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
 import { isSample, snapshot } from './resultSummary.ts'
 import { runWorkflow, type WorkflowPlan, type WorkflowResults } from './tableWorkflow.ts'
 import { sharedObservations } from './workflowSensitivity.ts'
 
-export type ComparisonPlan = { first: WorkflowPlan; second: WorkflowPlan; external: string }
+export type ComparisonPlan = {
+  first: WorkflowPlan
+  second: WorkflowPlan
+  external: string
+  standardize?: 'pooled'
+}
 
 export function asksToCompareWorkflows(text: string) {
   return /^(?:(?:can|could|would) you )?(?:please )?(?:now )?(?:compare (?:these|those|the|both|my)(?: (?:last |previous )?two)? (?:workflows|results|runs|cohorts|datasets|analyses)(?: side by side)?|how (?:do|did) (?:these|the|both)(?: two)? (?:workflows|results|runs|cohorts) (?:compare|differ))[?.!]?$/i.test(
@@ -110,6 +116,90 @@ export function workflowDifferences(a: WorkflowResults, b: WorkflowResults) {
   })
 }
 
+// Separate restriction to measured, shared groups from the effect of
+// reweighting. A label with no observed outcomes cannot contribute a mean.
+function standardize(a: Report, b: Report) {
+  if (!('groups' in a) || !('groups' in b)) return null
+  const cells = a.groups.flatMap((g) => {
+    const other = b.groups.find((h) => h.value === g.value)
+    if (g.value === null || !g.statistics || !other?.statistics) return []
+    return [
+      {
+        label: g.value,
+        nA: g.observed,
+        nB: other.observed,
+        left: g.statistics.mean,
+        right: other.statistics.mean,
+      },
+    ]
+  })
+  const nA = cells.reduce((n, c) => n + c.nA, 0)
+  const nB = cells.reduce((n, c) => n + c.nB, 0)
+  function contrast(pooled: boolean) {
+    const left =
+      sum(cells.map((c) => c.left * (pooled ? c.nA + c.nB : c.nA))) / (pooled ? nA + nB : nA)
+    const right =
+      sum(cells.map((c) => c.right * (pooled ? c.nA + c.nB : c.nB))) / (pooled ? nA + nB : nB)
+    return { leftMean: left, rightMean: right, b_minus_a: right - left }
+  }
+  return {
+    nA,
+    nB,
+    excludedA: a.observed - nA,
+    excludedB: b.observed - nB,
+    weights: cells.map(({ label, nA, nB }) => ({ label, nA, nB })),
+    observed: cells.length ? contrast(false) : null,
+    pooled: cells.length >= 2 ? contrast(true) : null,
+  }
+}
+
+function mixNotes(mix: ReturnType<typeof standardize>) {
+  if (!mix) return []
+  const { observed, pooled, nA, nB, excludedA, excludedB, weights } = mix
+  if (!observed)
+    return ['No named group has measured values in both files. A common mix cannot be estimated.']
+  const lines = [
+    'Shared groups · A ' +
+      nA +
+      ', B ' +
+      nB +
+      ' measured' +
+      (excludedA || excludedB
+        ? ' · excluded ' +
+          excludedA +
+          ' and ' +
+          excludedB +
+          ' without a measured group in both files'
+        : '') +
+      ' · means ' +
+      pair(observed.leftMean, observed.rightMean),
+  ]
+  if (!pooled)
+    lines.push(
+      'Only one named group has values in both files. A change in group mix cannot be assessed.',
+    )
+  else {
+    lines.push(
+      'Same group mix (pooled observed counts) · ' + pair(pooled.leftMean, pooled.rightMean),
+    )
+    const scale = Math.max(
+      ...[pooled, observed].flatMap((x) => [Math.abs(x.leftMean), Math.abs(x.rightMean)]),
+    )
+    if (
+      observed.b_minus_a * pooled.b_minus_a < 0 &&
+      Math.min(Math.abs(observed.b_minus_a), Math.abs(pooled.b_minus_a)) > scale * 1e-12
+    )
+      lines.push(
+        'Among the shared groups, the difference between files reverses direction after reweighting. Interpret the overall comparison with care.',
+      )
+    if (weights.some((w) => Math.min(w.nA, w.nB) < 5))
+      lines.push(
+        'At least one shared group has fewer than five measurements in a file. Its mean can be unstable.',
+      )
+  }
+  return lines
+}
+
 function findings(a: Report, b: Report) {
   const name = a.column.name
   if ('pearson' in a && 'pearson' in b)
@@ -171,6 +261,11 @@ export function compareWorkflows(a: Dataset, plan: ComparisonPlan, b?: Dataset) 
     second = runWorkflow(b, plan.second)
   const shared = [sharedObservations(a, first).length, sharedObservations(b, second).length]
   const sizes = [a.rows.length, b.rows.length]
+  // Older comparisons retain their original report and fingerprint.
+  const composition =
+    plan.standardize === 'pooled'
+      ? first.map(({ report }, i) => standardize(report, second[i].report))
+      : undefined
   const rows = first.flatMap(({ report }, i) =>
     [report, second[i].report].map((r, j) => ({
       label: 'Step ' + (i + 1) + ' · ' + (j ? 'B' : 'A'),
@@ -197,6 +292,7 @@ export function compareWorkflows(a: Dataset, plan: ComparisonPlan, b?: Dataset) 
       '',
       'Step ' + (i + 1) + ' · ' + name + ' · observed ' + report.observed + ' → ' + other.observed,
       ...details,
+      ...mixNotes(composition?.[i] ?? null),
     )
   })
   return {
@@ -205,6 +301,7 @@ export function compareWorkflows(a: Dataset, plan: ComparisonPlan, b?: Dataset) 
     report: {
       sizes,
       shared,
+      ...(composition ? { composition } : {}),
       first: first.map((r) => r.report),
       second: second.map((r) => r.report),
     },

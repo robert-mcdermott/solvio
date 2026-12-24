@@ -76,13 +76,17 @@ For a single workflow, use one CSV or TSV up to 1 MiB and two to four explicit s
 
 ### Compare two workflows
 
+> Compare age by stage between @project2/first.csv and @project2/second.csv. Verify with Python.
+
+This short request gives the overall mean and median, then the mean within each stage. Use text labels such as “Stage I” for groups. To include other measurements in the same comparison, ask for several steps.
+
 > Count arm, summarize score, compare score by arm, then correlate score with age across @project2/first.csv and @project2/second.csv.
 
 Or run a workflow and repeat it on another file. Immediately after the repeat, ask “Compare these two workflows.” Solvio reopens the pinned versions and checks both saved results before calculating the comparison. Both workflows must use the same steps in the same order. Changing which figure was selected is fine.
 
 File A comes first and file B second. The chart shows the percentage of rows used by each step. Read the findings below it for the number of observations, estimates and differences (B minus A). Category shares use observed labels as their denominator and changes are in percentage points. An absent group has no estimated mean or difference. Solvio flags opposite correlation signs and groups that appear in only one table.
 
-Use two distinct CSV or TSV files up to 1 MiB each in the same personal library or project. Ask for two to four steps. Use “correlate” for the coefficients. The comparison draws one coverage chart. Selected headers and data types must match exactly, though column order can differ. Confirm that units, measurement methods and category definitions agree. Two files may contain overlapping samples. The comparison is descriptive and makes no test of independence or replication.
+Use two distinct CSV or TSV files up to 1 MiB each in the same personal library or project. Ask for one grouped comparison or two to four steps. Use “correlate” for the coefficients. The comparison draws one coverage chart. Selected headers and data types must match exactly, though column order can differ. Confirm that units, measurement methods and category definitions agree. Two files may contain overlapping samples. The comparison is descriptive and makes no test of independence or replication.
 
 Add “Verify with Python.” to the request, or ask “Compare these two workflows and verify with Python.” If either saved workflow already includes a Python check, Solvio repeats that check on both files automatically. To check an existing comparison and save the verification in chat, ask “Verify this comparison with Python.”
 
@@ -98,6 +102,16 @@ Rscript --vanilla study.R first.csv second.csv
 ```
 
 Python 3.12 or later prints both sets of estimates and differences for matched labels. R prints each file’s estimates separately and needs the same SHA-256 support as the single-file workflow. Both scripts include input fingerprints and column positions. Their outputs can include category labels.
+
+#### How group composition affects a comparison
+
+Two cohorts can have different average ages because they include different proportions of people at each stage. Solvio automatically checks this when you compare a measurement by group across two files.
+
+1. **Shared groups** shows the observed means after restricting both files to labels with measurements in each. Check the exclusions. Missing labels and stages observed in only one file cannot contribute to this comparison.
+2. **Same group mix** recalculates both means with matching proportions. Each shared stage gets a weight equal to its combined number of observed measurements divided by the total across shared stages in both files. A larger file contributes more to this target population.
+3. Compare the two differences. A reversal after weighting means the direction depends on the mix of groups. Comparing the original overall difference with the shared-group difference separately shows how the restriction changed the comparison.
+
+At least two shared groups are required for reweighting. A warning flags groups with fewer than five measurements in either file. This is a descriptive sensitivity check. It cannot resolve unmeasured confounding, incompatible definitions or selection due to missingness. Each grouping is checked separately. Both exported scripts reproduce the check and show the counts used for weighting.
 
 ## What Solvio can do with each format
 

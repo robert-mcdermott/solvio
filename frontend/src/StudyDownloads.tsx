@@ -226,7 +226,7 @@ export function StudyDownloads({
                   start at {(settings?.kind==='mixed'||settings?.kind==='survivalValidation'||settings?.kind==='factors')?'zero':'one'}.
                 </p>
                 {settings?.kind === 'workflow' && <p>Run the R script on the original library download. It checks the file fingerprint before computing each step. Use R with tools::sha256sum or the openssl package.</p>}
-                {settings?.kind === 'workflowComparison' && <p>Supply file A then file B. R prints each set of estimates in order. Python also calculates differences for matched labels. Both scripts check the original fingerprints.</p>}
+                {settings?.kind === 'workflowComparison' && <p>Supply file A then file B. R prints each set of estimates in order. Python also calculates differences for matched labels. {settings.plan.standardize === 'pooled' && 'Both scripts compare shared groups using their observed proportions and a common mix weighted by the combined numbers of measurements. '}Both scripts check the original fingerprints.</p>}
                 <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
                 <pre>{script}</pre>
                 {(settings?.kind === 'workflow' || settings?.kind === 'workflowComparison') && (

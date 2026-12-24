@@ -1,6 +1,7 @@
 """Compare two workflows with the same steps. File B minus file A."""
 
 import json
+import math
 import sys
 
 
@@ -16,7 +17,40 @@ def metrics(step):
             return {k: 100 * n / step["observed"] for k, n in step["counts"]}
 
 
-def compare(a, b):
+def standardize(x, y):
+    if x["operation"] != "groups":
+        return None
+
+    def measured(step):
+        return {g: (n, s["mean"]) for g, _, n, s in step["groups"] if g is not None and n}
+
+    a, b = measured(x), measured(y)
+    labels = [g for g in a if g in b]
+    weights = [{"label": g, "nA": a[g][0], "nB": b[g][0]} for g in labels]
+    na, nb = (sum(side[g][0] for g in labels) for side in (a, b))
+
+    def contrast(pooled):
+        def average(side):
+            counts = [a[g][0] + b[g][0] if pooled else side[g][0] for g in labels]
+            return math.fsum(side[g][1] * n for g, n in zip(labels, counts, strict=True)) / sum(
+                counts
+            )
+
+        left, right = average(a), average(b)
+        return {"leftMean": left, "rightMean": right, "b_minus_a": right - left}
+
+    return {
+        "nA": na,
+        "nB": nb,
+        "excludedA": x["observed"] - na,
+        "excludedB": y["observed"] - nb,
+        "weights": weights,
+        "observed": contrast(False) if labels else None,
+        "pooled": contrast(True) if len(labels) > 1 else None,
+    }
+
+
+def compare(a, b, method=None):
     changes = []
     for x, y in zip(a["steps"], b["steps"], strict=True):
         if x["fields"] != y["fields"] or x["operation"] != y["operation"]:
@@ -33,11 +67,20 @@ def compare(a, b):
                 for label in dict.fromkeys([*left, *right])
             ]
         )
-    return {"a": a, "b": b, "changes": changes}
+    result = {"a": a, "b": b, "changes": changes}
+    if method == "pooled":
+        result["composition"] = [
+            standardize(x, y) for x, y in zip(a["steps"], b["steps"], strict=True)
+        ]
+    return result
+
+
+def evaluate(analyze, plans, paths):
+    a, b = [analyze(path, plan) for path, plan in zip(paths, plans, strict=True)]
+    return compare(a, b, plans[0].get("standardize"))
 
 
 def main(analyze, plans):
     if len(sys.argv) != 3:
         raise SystemExit("Provide the original two files in order, A then B.")
-    results = [analyze(path, plan) for path, plan in zip(sys.argv[1:], plans, strict=True)]
-    print(json.dumps(compare(*results), indent=2, allow_nan=False))
+    print(json.dumps(evaluate(analyze, plans, sys.argv[1:]), indent=2, allow_nan=False))
