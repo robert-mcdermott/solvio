@@ -1,3 +1,4 @@
+import { bindTemplate, type WorkflowTemplate } from './workflowTemplate.ts'
 import { asksToCompareWorkflows } from './workflowComparison.ts'
 import { fitsChat } from './chatFigures.ts'
 import { makeRecord, recalculate, reproduce, type FilePin } from './chatReplay.ts'
@@ -119,6 +120,24 @@ export function compareLibraryInputs(a: Dataset, b: Dataset, question: string, f
     if (risk) throw Error(risk)
   }
   return saveComparison(a, b, compose(a, question), compose(b, question), files)
+}
+
+export async function applyTemplate(
+  template: WorkflowTemplate,
+  tables: Dataset[],
+  files: FilePin[],
+): Promise<Snapshot> {
+  if (!tables.length || tables.length > 2 || tables.length !== files.length)
+    throw Error('Choose one or two library tables for the workflow.')
+  const plans = tables.map((table) => {
+    const risk = independentRisk(table, profile(table, 'common'))
+    if (risk) throw Error(risk)
+    return bindTemplate(template, table)
+  })
+  if (tables.length === 2) return saveComparison(tables[0], tables[1], plans[0], plans[1], files)
+  const result = await calculateWorkflow(tables[0], plans[0])
+  result.run.files = files
+  return result
 }
 
 async function saveComparison(

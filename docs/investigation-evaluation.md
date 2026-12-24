@@ -2140,8 +2140,12 @@ For a separate numerical reference the test fitted an R model with categorical E
 
 A separate constructed case checked a reversal from +4 to −1 under common weights. Tests also covered unequal weights, missing measurements, disjoint groups, a single shared group, changed counts and replay of earlier comparisons.
 
+### Shared project templates
+
+A Chromium test saves a Python-checked workflow to a shared project and inspects the uploaded template for unintended source data. In a new conversation, it checks that an invalid template stops before the data request. A valid template reruns on reordered columns and again on two files selected in the library. Assertions cover the versioned draft, Python checks, report fingerprint and absence of requests for the original table. Separate backend tests exercise a second member’s read access and project restrictions against local storage and an S3 test double.
+
 With the frontend built and Chromium available, run the following command. The public-table cases require R with `penguins` and the survival package.
 
 ```sh
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_lung_composition or library_penguin or library_verified_chat_request or library_lab_workflow or library_workflow_edits or library_workflow_comparison'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_lung_composition or library_penguin or library_verified_chat_request or library_lab_workflow or library_workflow_edits or library_workflow_comparison or library_shared_template'
 ```

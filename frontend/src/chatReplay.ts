@@ -56,6 +56,7 @@ export type Settings =
 export type FilePin = { id: string; number: number; format: 'csv' | 'tsv' }
 export type AnalysisRecord = {
   files?: FilePin[]
+  template?: { id: string; number: number; sha256: string }
   pythonCheck?: {
     input: string
     output: string

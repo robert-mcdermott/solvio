@@ -6749,6 +6749,96 @@ def test_library_lab_batch(chat):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_shared_template(chat):
+    """Publish only the steps, then apply them to new tables in a fresh project chat."""
+    import hashlib
+
+    page, posts = chat
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    files = [
+        ("original.csv", b"arm,CRP,origin_only\nAlpha,1,800\nBeta,3,700\nAlpha,5,600\nBeta,7,500"),
+        ("second.csv", b"CRP,arm\n4,A\n2,A\n6,B\n12,B"),
+        ("third.csv", b"arm,CRP\nA,4\nB,8\nB,14\nA,2"),
+        ("bad.workflow.json", b'{"code":"not a workflow"}'),
+    ]
+    page.get_by_label("Upload library file").set_input_files(
+        [dict(name=name, mimeType="text/plain", buffer=data) for name, data in files]
+    )
+    page.get_by_text("4 of 4 uploads confirmed.", exact=False).wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    done = page.get_by_text("Saved in chat · No model call", exact=True)
+    box.fill("Count arm, compare CRP by arm in @project2/original.csv. Verify with Python.")
+    box.press("Enter")
+    done.wait_for(timeout=35000)
+    assert len(posts) == 1
+    original = posts[0]["attachment"]["run"]
+    page.get_by_role("button", name="Save workflow template").click()
+    editor = page.get_by_role("region", name="Save workflow template")
+    editor.get_by_text("Everyone with access", exact=False).wait_for()
+    assert "Includes Python verification" in editor.inner_text()
+    assert "origin_only" not in editor.inner_text()
+    editor.get_by_label("Template name").fill("markers")
+    with page.expect_response(
+        lambda r: r.url.endswith("/api/files") and r.request.method == "POST"
+    ) as response:
+        editor.get_by_role("button", name="Save to project files").click()
+    inventory = response.value.json()["files"]
+    template = next(f for f in inventory if f["name"] == "markers.workflow.json")
+    pin = template["versions"][0]
+    assert template["project"] == posts[0]["project"]
+    ref = "@project2/markers.workflow.json#v1"
+    page.get_by_text("Run " + ref, exact=False).first.wait_for()
+    submitted = response.value.request.post_data_buffer
+    assert b"CRP" in submitted and b"arm" in submitted
+    for private in ("Alpha", "origin_only", "original.csv", original["input"], original["output"]):
+        assert private.encode() not in submitted
+    page.get_by_role("button", name="New chat").first.click()
+    done.wait_for(state="hidden")
+    opened = []
+    page.on(
+        "request",
+        lambda req: (
+            opened.append(req.url.rsplit("/", 1)[-1]) if "/api/files/versions/" in req.url else None
+        ),
+    )
+    box.fill("Run @project2/bad.workflow.json on @project2/second.csv")
+    box.press("Enter")
+    page.get_by_text("Use an unmodified Solvio workflow template", exact=False).first.wait_for()
+    assert len(posts) == 1 and len(opened) == 1
+    box.fill("Run " + ref + " on @project2/second.csv")
+    box.press("Enter")
+    done.first.wait_for(timeout=35000)
+    applied = posts[-1]["attachment"]["run"]
+    assert len(posts) == 2 and posts[-1]["project"] == template["project"]
+    assert applied["template"] == {k: pin[k] for k in ("id", "number", "sha256")}
+    assert applied["pythonCheck"]["input"] == hashlib.sha256(files[1][1]).hexdigest()
+    assert applied["settings"]["plan"]["steps"][1]["x"] == "c1"
+    assert pin["sha256"] in download(page, "Study report HTML")
+    page.reload()
+    page.get_by_text("Workflow template · v1", exact=True).wait_for()
+    page.get_by_role("button", name="Data library").click()
+    library = page.get_by_role("region", name="Data library")
+    for name in ["second.csv", "third.csv", "markers.workflow.json"]:
+        library.get_by_role("checkbox", name="Select " + name).check()
+    library.get_by_role("button", name="Draft workflow request").click()
+    assert box.input_value().strip() == (
+        "Run " + ref + " on @project2/second.csv#v1 and @project2/third.csv#v1"
+    )
+    assert len(posts) == 2
+    box.press("Enter")
+    done.nth(1).wait_for(timeout=35000)
+    pair = posts[-1]["attachment"]["run"]
+    assert len(posts) == 3 and pair["settings"]["kind"] == "workflowComparison"
+    assert pair["template"] == applied["template"]
+    assert pair["pythonCheck"]["secondInput"] == hashlib.sha256(files[2][1]).hexdigest()
+    assert original["files"][0]["id"] not in opened
+    assert opened.count(pin["id"]) == 2
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 def test_library_lab_workflow(chat):
     page, posts = chat
     page.get_by_role("button", name="Data library").click()

@@ -1,3 +1,4 @@
+import { templateRequest, templateLimit, templateName } from './workflowTemplate'
 import { comparisonGoal, librarySteps } from './libraryWorkflow'
 import { reference } from './fileReferences'
 import { lockIntent } from './mappingTest'
@@ -88,6 +89,26 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (
+    inputs.some((f) => templateName(f.name)) &&
+    (inputs.length > 1 || /\b(?:run|use|apply|execute)\b/i.test(goal))
+  ) {
+    const spec = templateRequest(goal)
+    const [template, ...tables] = inputs
+    if (
+      !spec ||
+      !templateName(template.name) ||
+      spec.tables !== tables.length ||
+      template.versions[0].size > templateLimit ||
+      !tables.every((t) => tableFile(t) && t.project === template.project) ||
+      new Set(tables.map((t) => t.id)).size !== tables.length ||
+      (!fresh && template.project !== (project ?? null))
+    )
+      throw Error(
+        'Run a workflow template on one or two different CSV or TSV files up to 1 MiB each in the same folder. Mention the template first.',
+      )
+    return { goal, inputs }
+  }
   if (requestsR(goal)) {
     if (
       inputs.length === 1 &&

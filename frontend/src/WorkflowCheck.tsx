@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SaveWorkflowTemplate } from './SaveWorkflowTemplate'
 import { download } from './api'
 import { libraryFile } from './libraryInput'
 import type { Snapshot } from './resultSummary'
@@ -70,6 +71,7 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
           Verify with Python
         </button>
       )}
+      {!paired && <SaveWorkflowTemplate snapshot={snapshot} />}
       <details>
         <summary>R and Python scripts</summary>
         <p>

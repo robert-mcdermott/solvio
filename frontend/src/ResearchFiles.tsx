@@ -11,6 +11,7 @@ import {
   type Version,
 } from './libraryInput'
 import { changedReference, reference, referenceChoices, versionEntry } from './fileReferences'
+import { templateName } from './workflowTemplate'
 import { uploadLibraryFiles } from './libraryUpload'
 import './research-files.css'
 
@@ -35,6 +36,7 @@ function capability(file: Entry, available: boolean) {
       : available
         ? 'Excel · inspect sheets or analyze columns'
         : 'Excel · analysis requires the personal Podman runner'
+  if (templateName(file.name)) return 'Workflow template · checked before use'
   if (tableFile(file)) return 'Table analysis'
   const name = file.name.replace(/\.gz$/i, '')
   if (/\.(fa|faa|fna|fasta)$/i.test(name)) return 'Sequence lengths and N50'
@@ -266,6 +268,15 @@ export function useResearchFiles(
     .filter((token) => token.startsWith('@'))
     .map((token) => reference(files, token.replace(/\.+$/, '')))
     .filter((f): f is Entry => !!f)
+  const selectedTemplate = selection.find((f) => templateName(f.name))
+  const selectedTables = selection.filter(tableFile)
+  const draftTemplate =
+    !text.trim() &&
+    selectedTemplate &&
+    selectedTables.length >= 1 &&
+    selectedTables.length <= 2 &&
+    selection.length === selectedTables.length + 1
+  const pinned = (f: Entry) => versionEntry(f, f.versions[0]).mention
   const panel =
     scope && open ? (
       <section className="research-files" aria-label="Data library">
@@ -374,10 +385,22 @@ export function useResearchFiles(
                     type="button"
                     className="subtle"
                     onClick={() =>
-                      choose(selection.map((f) => versionEntry(f, f.versions[0]).mention).join(' '))
+                      choose(
+                        draftTemplate && selectedTemplate
+                          ? 'Run ' +
+                              pinned(selectedTemplate) +
+                              ' on ' +
+                              selectedTables.map(pinned).join(' and ')
+                          : selection.map(pinned).join(' '),
+                      )
                     }
                   >
-                    Insert {selection.length} {selection.length === 1 ? 'file' : 'files'} in chat
+                    {draftTemplate
+                      ? 'Draft workflow request'
+                      : 'Insert ' +
+                        selection.length +
+                        (selection.length === 1 ? ' file' : ' files') +
+                        ' in chat'}
                   </button>
                   <button type="button" className="link" onClick={() => selectFiles([])}>
                     Clear selection
@@ -415,9 +438,19 @@ export function useResearchFiles(
                       type="button"
                       className="link"
                       disabled={disabled || working || !!selection.length}
-                      onClick={() => choose(f.mention)}
+                      onClick={() =>
+                        choose(
+                          !text.trim() && templateName(f.name)
+                            ? 'Run ' + pinned(f) + ' on'
+                            : f.mention,
+                        )
+                      }
                     >
-                      {tableFile(f) ? 'Use in chat' : 'Reference in chat'}
+                      {!text.trim() && templateName(f.name)
+                        ? 'Use workflow in chat'
+                        : tableFile(f)
+                          ? 'Use in chat'
+                          : 'Reference in chat'}
                     </button>
                     <button
                       type="button"

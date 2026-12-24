@@ -613,7 +613,8 @@ def test_library_workflow_revision_keeps_exact_version_and_python_check(
         data = {"file": SimpleUploadedFile("study.csv", b"age,score\n20,1\n30,2\n40,3\n")}
         if previous:
             data["previous"] = previous
-        return client.post("/api/files", data).json()["files"][0]["versions"][0]
+        items = client.post("/api/files", data).json()["files"]
+        return next(f for f in items if f["name"] == "study.csv")["versions"][0]
 
     first = upload()
     record = recorded_table()
@@ -634,6 +635,30 @@ def test_library_workflow_revision_keeps_exact_version_and_python_check(
     )
     original = done(client, attachment=record)
     ref = dict(thread=str(original.thread_id), replayOf=str(original.pk))
+    current = client.post(
+        "/api/files", {"file": SimpleUploadedFile("steps.workflow.json", b"{}")}
+    ).json()["files"]
+    template = next(f for f in current if f["name"] == "steps.workflow.json")["versions"][0]
+    provenance = {k: template[k] for k in ("id", "sha256", "number")}
+    linked = record | {"run": run | {"template": provenance}}
+    assert post(client, attachment=linked, **ref).status_code == 409
+    derived = done(client, attachment=linked)
+    assert derived.attachment["run"]["template"] == provenance
+    rerun = dict(thread=str(derived.thread_id), replayOf=str(derived.pk))
+    assert done(client, attachment=linked, **rerun).attachment["run"]["template"] == provenance
+    revised = run | {"settings": run["settings"] | {"plan": plan | {"focus": 0}}}
+    assert (
+        post(
+            client, attachment=record | {"run": revised | {"template": provenance}}, **rerun
+        ).status_code
+        == 409
+    )
+    assert (
+        done(client, attachment=record | {"run": revised}, **rerun)
+        .attachment["run"]
+        .get("template")
+        is None
+    )
     second = upload(first["id"])
     assert first["sha256"] == second["sha256"]
     other = run | dict(

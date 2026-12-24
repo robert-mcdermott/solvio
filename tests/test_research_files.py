@@ -73,6 +73,42 @@ def path(v):
     return "/api/files/versions/" + v["id"]
 
 
+def test_template_and_tables_must_still_belong_to_same_folder(store, owner, client):
+    project = Project.objects.create(owner=owner, title="Study")
+
+    def pin(name, folder=None, data=DATA):
+        response = upload(client, name=name, project=folder, data=data)
+        item = next(f for f in response.json()["files"] if f["name"] == name)
+        v = item["versions"][0]
+        return SimpleNamespace(id=v["id"], number=1, sha256=v["sha256"])
+
+    table = pin("measurements.csv", project)
+    table.format = "csv"
+    recipe = pin("study.workflow.json", project, b"{}")
+    private = pin("private.workflow.json", None, b"{}")
+    large = pin("large.workflow.json", project, b" " * 16385)
+    request = client.get("/api/files").wsgi_request
+    run = SimpleNamespace(
+        input=table.sha256,
+        files=[table],
+        settings=SimpleNamespace(kind="workflow"),
+        template=recipe,
+    )
+    assert check_pins(request, None, project, run)
+    for template in (private, large, table):
+        run.template = template
+        assert not check_pins(request, None, project, run)
+    run.template = recipe
+    recipe.number = 2
+    assert not check_pins(request, None, project, run)
+    recipe.number = 1
+    recipe.sha256 = "0" * 64
+    assert not check_pins(request, None, project, run)
+    recipe.sha256 = private.sha256
+    LibraryFile.objects.get(versions__pk=recipe.id).delete()
+    assert not check_pins(request, None, project, run)
+
+
 def test_private_versions_and_integrity(store, owner, client, settings):
     item = upload(client).json()["files"][0]
     assert item["mention"] == "@me/measurements.csv"
@@ -149,17 +185,34 @@ def test_scope_and_revocation(store, owner, client):
     updated = upload(client, project=project, previous=v["id"], data=b"updated", **headers)
     current, previous = updated.json()["files"][0]["versions"]
     assert previous == v and current["number"] == 2
+    client.force_login(owner)
+    named = upload(client, project=project, name="steps.workflow.json", data=b"{}", **headers)
+    spec = next(f for f in named.json()["files"] if f["name"] == "steps.workflow.json")
+    template = spec["versions"][0]
+    client.force_login(member)
     membership.role = "reader"
     membership.save()
     assert upload(client, project=project, **headers).status_code == 403
     resp = client.get("/api/files", **headers)
     assert not resp.json()["write"]
     pin = SimpleNamespace(id=v["id"], number=1, format="csv")
-    run = SimpleNamespace(input=v["sha256"], files=[pin], settings=SimpleNamespace(kind="table"))
+    run = SimpleNamespace(
+        input=v["sha256"], files=[pin], settings=SimpleNamespace(kind="table"), template=None
+    )
     assert check_pins(resp.wsgi_request, lab, project, run)
     assert client.get(path(v), **headers).content == DATA
+    shared = SimpleNamespace(
+        input=v["sha256"],
+        files=[pin],
+        settings=SimpleNamespace(kind="workflow"),
+        template=SimpleNamespace(**{k: template[k] for k in ("id", "number", "sha256")}),
+    )
+    assert client.get(path(template), **headers).content == b"{}"
+    assert check_pins(resp.wsgi_request, lab, project, shared)
+    assert not check_pins(resp.wsgi_request, lab, other, shared)
     validation = SimpleNamespace(
         input=v["sha256"],
+        template=None,
         files=[pin, SimpleNamespace(id=current["id"], number=2, format="csv")],
         settings=SimpleNamespace(
             kind="factors", plan=SimpleNamespace(external=current["sha256"], transport=None)
@@ -170,7 +223,10 @@ def test_scope_and_revocation(store, owner, client):
     run.input = "0" * 64
     assert not check_pins(resp.wsgi_request, lab, project, run)
     ProjectRestriction.objects.create(project_id=project.pk, lab=lab)
-    assert not client.get("/api/files", **headers).json()["files"]
+    restricted = client.get("/api/files", **headers)
+    assert not restricted.json()["files"]
+    assert not check_pins(restricted.wsgi_request, lab, project, shared)
+    assert client.get(path(template), **headers).status_code == 404
     assert client.get(path(v), **headers).status_code == 404
     membership.delete()
     assert client.get(path(v), **headers).status_code == 404

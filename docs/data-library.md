@@ -74,6 +74,22 @@ A check run with the button stays in this tab. If the original workflow included
 
 For a single workflow, use one CSV or TSV up to 1 MiB and two to four explicit steps. Supported steps summarize a numeric field, count categories, compare a measurement by group, correlate two measurements or plot one against another. Name at most one plot. Use independent observations. The browser reads the files and saves results and settings in chat without a model call. Scatter plots include the plotted values.
 
+### Save and reuse a workflow template
+
+To reuse the steps in another conversation, choose **Save workflow template** below a single-file workflow. Review the selected columns, steps, figure and destination. Give it a name such as `markers` and save it to the original folder. This requires access to the original version and permission to write files there. Solvio checks that the result reproduces before it offers to save.
+
+The new file contains step settings, the selected headers and their types, the missing-value rule and whether Python verification is required. Anyone with access to the project can read those headers. Avoid sensitive names. Source filenames, rows, group values, results and chat messages stay out of the template.
+
+In a new chat, open **Data library**, select the template and one or two public, non-sensitive tables in the same folder, then choose **Draft workflow request**. Review the versions and send the message. You can also type a request directly.
+
+> Run @project2/markers.workflow.json#v1 on @project2/second.csv.
+
+> Apply @project2/markers.workflow.json#v1 to @project2/second.csv and @project2/third.csv.
+
+Each CSV or TSV can be up to 1 MiB. The second request compares the files in the order given. A template accepts only two to four supported descriptive steps and has a 16 KiB limit. Solvio checks the specification before opening any table and never runs code from the JSON. The browser matches columns by exact header and type, even if their order changed. Check that measurements, units and group definitions still agree.
+
+Each use runs on the new data without reopening the original table or chat. If the source result included a saved Python check, the template requires a fresh check before saving. Otherwise, add “Verify with Python.” to request one. The saved run records the template version and SHA-256 along with the input versions, fingerprints and applied steps. Editing the steps in chat creates a separate revision.
+
 ### Compare two workflows
 
 > Compare age by stage between @project2/first.csv and @project2/second.csv. Verify with Python.

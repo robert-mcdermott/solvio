@@ -1512,12 +1512,22 @@ def chat(request):
                     return error(
                         "Use the original chat, input and analysis type for revisions.", 409
                     )
+                elif (
+                    run_record.template
+                    and (
+                        prior.get("template") != attachment["run"].get("template")
+                        or prior["settings"] != attachment["run"]["settings"]
+                        or prior["output"] != run_record.output
+                    )
+                ):
+                    return error("Only the original calculation can retain a workflow template.", 409)
                 elif prior["settings"]["kind"] == "workflowComparison":
                     # A verification follow-up is a check of both existing workflows,
                     # never an edit to the inputs, calculation or displayed findings.
                     previous = parent.attachment
                     if (
                         not run_record.pythonCheck
+                        or prior.get("template") != attachment["run"].get("template")
                         or prior["files"] != attachment["run"].get("files")
                         or prior["settings"] != attachment["run"]["settings"]
                         or prior["output"] != run_record.output

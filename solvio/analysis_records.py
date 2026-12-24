@@ -430,10 +430,17 @@ class Exploratory(Settings):
     plan: InquiryPlan
 
 
-class FilePin(Settings):
-    format: Literal["csv", "tsv"]
+class VersionPin(Settings):
     id: str = Field(pattern=r"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$")
     number: int = Field(ge=1, le=50)
+
+
+class FilePin(VersionPin):
+    format: Literal["csv", "tsv"]
+
+
+class TemplatePin(VersionPin):
+    sha256: Digest
 
 
 class ComparisonPlan(Settings):
@@ -483,6 +490,7 @@ class WorkflowCheck(Settings):
 
 
 class AnalysisRecord(Settings):
+    template: TemplatePin | None = Field(default=None, exclude_if=lambda v: v is None)
     pythonCheck: WorkflowCheck | None = None
     files: list[FilePin] | None = Field(default=None, min_length=1, max_length=3)
     version: Literal["solvio.chat-run.v1"]
@@ -510,6 +518,11 @@ class AnalysisRecord(Settings):
             not self.files or len(self.files) != 2 or self.input == self.settings.plan.external
         ):
             raise ValueError("Use two different pinned tables for a workflow comparison.")
+        if self.template and not (
+            isinstance(self.settings, WorkflowComparison)
+            or (isinstance(self.settings, Workflow) and self.settings.sharedRows)
+        ):
+            raise ValueError("Templates require a pinned descriptive workflow.")
         check = self.pythonCheck
         comparison = isinstance(self.settings, WorkflowComparison)
         if check and (

@@ -24,6 +24,20 @@
   margin: 10px 0;
   line-height: 1.55;
 }
+.workflow-template {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+}
+.workflow-template input {
+  max-width: 100%;
+  margin: 6px 8px 6px 0;
+}
+.workflow-template button + button {
+  margin-inline-start: 8px;
+}
 .analysis-start .analysis-picker {
   margin-top: 18px;
 }

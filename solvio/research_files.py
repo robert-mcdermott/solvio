@@ -147,8 +147,22 @@ def check_pins(request, lab, project, run):
     if len(run.files) != len(expected) or is_guest(request.user):
         return False
     allowed_files = accessible(request, lab).filter(Q(project=project) | Q(owner=request.user))
-    if run.settings.kind == "workflowComparison":
+    template = run.template
+    if run.settings.kind == "workflowComparison" or template:
         allowed_files = allowed_files.filter(project=project)
+    if (
+        template
+        and not LibraryVersion.objects.filter(
+            file__in=allowed_files,
+            pk=template.id,
+            number=template.number,
+            sha256=template.sha256,
+            store=storage.store_id(),
+            suffix=".json",
+            size__lte=16 * 1024,
+        ).exists()
+    ):
+        return False
     seen_files = set()
     for pin, digest in zip(run.files, expected, strict=True):
         version = LibraryVersion.objects.filter(

@@ -1,5 +1,6 @@
 import { checkWorkflow } from './workflowVerification'
-import { compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
+import { readTemplate, templateName, templateRequest } from './workflowTemplate'
+import { applyTemplate, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
@@ -2495,6 +2496,35 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
+    const template = templateName(entry.name) ? templateRequest(goal) : undefined
+    if (template) {
+      const { id, number, sha256 } = entry.versions[0]
+      const spec = await readTemplate(await libraryFile(entry.versions[0], entry.name), sha256)
+      if (serial !== generation.current) return
+      return saveWorkflow(
+        template.python || spec.python,
+        question,
+        async signal => {
+          const sources = inputs.slice(1)
+          const files = await Promise.all(sources.map(f => libraryFile(f.versions[0], f.name, signal)))
+          if (serial !== generation.current) return
+          const tables = await Promise.all(files.map(f => readDataset(f)))
+          if (tables.some((t, i) => t.sha256 !== sources[i].versions[0].sha256))
+            throw Error('A file fingerprint changed. No workflow was saved.')
+          const result = await applyTemplate(
+            spec,
+            tables,
+            sources.map(({ name, versions: [v] }) => ({
+              id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' : 'csv',
+            })),
+          )
+          if (!result.run) throw Error('The workflow could not be reproduced.')
+          result.run.template = { id, number, sha256 }
+          return { source: files[0], second: files[1], result }
+        },
+        destination,
+      )
+    }
     if (lockIntent(goal)) {
       if (locked?.evaluation?.exploration && !registerExplanations(goal))
         throw Error('Ask “Register these explanations for @me/fresh.csv” to fix the complete set of predictions for an independent cohort.')
