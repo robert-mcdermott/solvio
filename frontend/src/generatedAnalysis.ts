@@ -25,8 +25,17 @@ const transformations = {
 }
 type Transform = keyof typeof transformations
 type Term = { name: string; transform: Transform }
-export type GeneratedGoal = { explore?: ExploreGoal; terms: Term[]; engine?: 'docker' | 'podman' }
+export type GeneratedGoal = {
+  verifyR?: true
+  explore?: ExploreGoal
+  terms: Term[]
+  engine?: 'docker' | 'podman'
+}
 const normalize = (s: string) => s.trim().toLowerCase().replace(/[ _]+/g, ' ')
+
+// Match requests for a language, without treating fields such as Solar.R as code.
+export const requestsR = (text: string) =>
+  /\b(?:in|using|use|with|via|run) (?:base )?r\b|\bpython and r\b/i.test(text)
 
 // Parse the complete model, including every adjustment. Never interpolate these
 // names into Python or silently reduce a complex request to a smaller model.
@@ -48,6 +57,17 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
       /^(?:using|from|in) (?:my|this|the|our) (?:attached |uploaded )?(?:csv|tsv|table|dataset|data),? /,
       '',
     )
+  const verifyR = requestsR(q)
+  if (verifyR) {
+    q = q
+      .replace(/\b(?:python and r|r and python|base r)\b/g, 'r')
+      .replace(
+        /(?:[.,] |,? and )(?:verify|check|confirm|replicate)(?: (?:it|the results?|the estimates?))? (?:in|using|with) r$/,
+        '',
+      )
+      .replace(/^(?:run )?r (?:to |: )/, '')
+      .replace(/^(?:use|using|in|with) r(?: to |, |: )/, '')
+  }
   const podman = /\bpodman\b/.test(q),
     docker = /\bdocker\b/.test(q)
   if (podman && docker) return
@@ -60,7 +80,7 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
   for (let i = 0; i < 3; i++) {
     q = q
       .replace(
-        / (?:in|using|via|on) (?:a |the )?(?:podman|docker|container|python|background)(?: container)?$/,
+        / (?:in|using|via|on) (?:a |the )?(?:podman|docker|container|python|background|r)(?: container)?$/,
         '',
       )
       .replace(
@@ -70,15 +90,22 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
       .replace(/ (?:in|using|from) (?:my|our|the|this) (?:csv|tsv|table|dataset|data)$/, '')
   }
   if (/\b(?:python|podman|docker|container|background)\b/.test(q)) return
-  const explicit = /\b(?:python|docker|container|podman|background)\b/i.test(text)
+  if (requestsR(q)) return
+  const explicit = verifyR || /\b(?:python|docker|container|podman|background)\b/i.test(text)
   // A request for a report has no predictor named “prepare a report”.
-  if (/^analy[sz]e (?:my |our |this |the )?(?:dataset|data|table|csv|tsv) and (?:prepare|write|make|create) a report$/.test(q)) return
+  if (
+    /^analy[sz]e (?:my |our |this |the )?(?:dataset|data|table|csv|tsv) and (?:prepare|write|make|create) a report$/.test(
+      q,
+    )
+  )
+    return
   const explore = exploreGoal(
     q,
     explicit || /\b(?:diagnostic|diagnostics|pairwise|welch)\b/i.test(text),
   )
   if (
     explore &&
+    !verifyR &&
     (explicit ||
       attached ||
       explore.method === 'profile' ||
@@ -106,16 +133,37 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
     const transform = (match?.[1] === 'log' ? 'ln' : (match?.[1] ?? 'raw')) as Transform
     terms.push({ name, transform })
   }
-  return { terms, engine: podman ? 'podman' : docker ? 'docker' : undefined }
+  return {
+    terms,
+    ...(verifyR ? { verifyR: true as const } : {}),
+    engine: podman ? 'podman' : docker ? 'docker' : undefined,
+  }
 }
 
 type Bounds = [number, number, number]
 export type GeneratedOutput = {
   n: number
+  r_values?: number[] | null
   slopes: number[]
   intervals: Bounds[]
   attempts?: number
 }
+export function rAgreement(output: GeneratedOutput, expected: GeneratedOutput) {
+  const values = output.r_values
+  const target = [expected.n, ...expected.slopes, ...expected.intervals.flat()]
+  return (
+    Array.isArray(values) &&
+    values[0] === expected.n &&
+    values.length === target.length &&
+    target.every(
+      (v, i) =>
+        Number.isFinite(values[i]) &&
+        Math.abs(values[i] - v) <=
+          Math.max(1e-12, 1e-8 * Math.max(Math.abs(values[i]), Math.abs(v))),
+    )
+  )
+}
+
 export function prepareAnalysis(goal: GeneratedGoal, fields: Field[], table: Dataset) {
   if (goal.explore) return prepareExplore(goal.explore, fields, table)
   if (!table.sha256) throw Error('Reattach the original table to verify its fingerprint.')
@@ -200,7 +248,14 @@ export function prepareAnalysis(goal: GeneratedGoal, fields: Field[], table: Dat
     data,
     expected,
     synthetic: isSample(table),
-    selection: { table: table.sha256, columns, transforms, included, excluded },
+    selection: {
+      table: table.sha256,
+      columns,
+      transforms,
+      included,
+      excluded,
+      ...(goal.verifyR ? { verify_r: true } : {}),
+    },
   }
 }
 export type Prepared = ReturnType<typeof prepareAnalysis>
@@ -232,6 +287,12 @@ export function verifiedAnalysis(
     throw Error(
       'The independent fit disagreed with the container. Results withheld. Check the data scale and predictor overlap.',
     )
+  if (selection.verify_r) {
+    if (!rAgreement(output, expected))
+      throw Error('The independent R check is missing or disagrees. Results withheld.')
+  } else if (output.r_values != null) {
+    throw Error('Unexpected R result. Results withheld.')
+  }
   const intervals = output.intervals.map(([estimate, lower, upper], i) => ({
     estimate,
     lower,

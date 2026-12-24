@@ -6,7 +6,7 @@ import { bootstrapDraft, bootstrapRequest } from './bootstrapRequest.ts'
 import { directWorkflow, suggestsWorkflow } from './tableWorkflow.ts'
 import { privateColumn } from './tableGuide.ts'
 import { measurementIntent, requestedSchedule } from './measurementPlan.ts'
-import { generatedGoal } from './generatedAnalysis.ts'
+import { generatedGoal, requestsR } from './generatedAnalysis.ts'
 
 export type PythonTarget = 'browser' | 'container' | 'podman' | 'docker'
 export type PythonRoute = { target: PythonTarget; histogram: boolean }
@@ -106,6 +106,11 @@ export function routeLabel(route: PythonRoute) {
 // Once the columns are available, prefer a complete, checked workflow over
 // a single study that could answer only one clause of the question.
 export function tableExecution(text: string, fields: Field[]) {
+  if (requestsR(text)) {
+    const goal = generatedGoal(text,true)
+    if (goal?.verifyR) return {kind:'generated' as const, goal}
+    return {kind:'blocked' as const, message:'R verification currently supports linear regression with numeric predictors. No calculation or transfer occurred.'}
+  }
   if (mixedGoal(text,true)) return {kind:'mixed' as const}
   if (multivariableGoal(text,true)) return { kind: 'multivariable' as const }
   if (exploratoryGoal(text, true)) return { kind: 'exploratory' as const }

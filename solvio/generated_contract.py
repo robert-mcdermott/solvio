@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, model_validator
 
-from deploy.analysis import generated
+from deploy.analysis import generated, r_check
 
 from .visit_contract import Column, Contract, Hex, digest
 
@@ -22,7 +22,17 @@ Inputs = TypeAdapter(
 Number = Annotated[float, Field(allow_inf_nan=False, ge=-1e100, le=1e100)]
 
 
+def supports_r(profile):
+    return (
+        "environment" not in profile
+        and profile.get("generator") == digest(GENERATOR.read_text())
+        and profile.get("r_check") == digest(Path(r_check.__file__).read_text())
+        and bool(profile.get("r_version"))
+    )
+
+
 class AnalysisPlan(Contract):
+    verify_r: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     table: Hex
     columns: list[Column] = Field(min_length=2, max_length=6)
     transforms: list[Transform] = Field(min_length=2, max_length=6)
@@ -41,7 +51,8 @@ class AnalysisPlan(Contract):
         return self
 
     def program(self):
-        return generated.generate(self.transforms)
+        base = generated.generate(self.transforms)
+        return r_check.program(base, self.transforms) if self.verify_r else base
 
 
 class GeneratedSettings(AnalysisPlan):
@@ -49,7 +60,7 @@ class GeneratedSettings(AnalysisPlan):
 
     @model_validator(mode="after")
     def verify_script(self):
-        if self.script != digest(generated.generate(self.transforms)):
+        if self.script != digest(self.program()):
             raise ValueError("The program changed")
         return self
 
@@ -73,6 +84,9 @@ def project(plan, rows):
 
 
 class GeneratedResult(Contract):
+    r_values: list[Number] | None = Field(
+        default=None, min_length=8, max_length=27, exclude_if=lambda value: value is None
+    )
     n: int
     attempts: Literal[1, 2] = 1
     slopes: list[Number] = Field(min_length=1, max_length=5)
@@ -94,6 +108,19 @@ class GeneratedResult(Contract):
             or any(not low < value < high for value, low, high in self.intervals)
         ):
             raise ValueError("Invalid coefficient intervals")
+        if bool(plan.verify_r) != (self.r_values is not None):
+            raise ValueError("Missing or unexpected R check")
+        if self.r_values is not None:
+            expected = [self.n, *self.slopes, *(x for interval in self.intervals for x in interval)]
+            if (
+                self.r_values[0] != self.n
+                or len(expected) != len(self.r_values)
+                or any(
+                    not math.isclose(x, y, rel_tol=1e-8, abs_tol=1e-12)
+                    for x, y in zip(expected, self.r_values, strict=True)
+                )
+            ):
+                raise ValueError("Independent R estimates disagree")
         y, *xs = project(plan, rows)
         center = [math.fsum(col) / self.n for col in xs]
         mean = math.fsum(y) / self.n

@@ -60,7 +60,7 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
     }
   }
   if (generated) return {
-    kind: 'table', id: 'plan_browser', name: 'Generate Python for linear regression',
+    kind: 'table', id: 'plan_browser', name: generated.verifyR ? 'Verify a linear regression with Python and R' : 'Generate Python for linear regression',
     requires: 'Independent rows, a continuous outcome and one to five numeric predictors',
   }
   if (

@@ -26,6 +26,7 @@ from .generated_contract import (
     ExploreSettings,
     GeneratedResult,
     GeneratedSettings,
+    supports_r,
 )
 from .podman_limits import COMMON_LIMITS, LIMITS
 from .scatter_contract import SCATTER_SOCKET, ScatterJob, ScatterResult
@@ -193,11 +194,15 @@ class BootstrapRunner(Runner):
             if (
                 self.profile.get("generator") != digest(GENERATOR.read_text())
                 or "environment" in self.profile
+                or (
+                    isinstance(s, GeneratedSettings) and s.verify_r and not supports_r(self.profile)
+                )
             ):
                 raise HTTPException(409)
             data = json.dumps(
                 {
                     "stage": "regression",
+                    "verify_r": bool(getattr(s, "verify_r", False)),
                     "method": getattr(s, "method", None),
                     "template": self.profile["bootstrap"],
                     "script": s.script,

@@ -42,6 +42,8 @@ function matches(selection: Settings, local: Prepared['selection']) {
   return (
     ('method' in selection ? selection.method : undefined) ===
       ('method' in local ? local.method : undefined) &&
+    ('verify_r' in selection && !!selection.verify_r) ===
+      ('verify_r' in local && !!local.verify_r) &&
     selection.table === local.table &&
     selection.included === local.included &&
     selection.excluded === local.excluded &&
@@ -99,6 +101,7 @@ export function GeneratedAnalysis({
           const found = data.options.find(
             (item) =>
               item.generated &&
+              (!goal.verifyR || !!item.r_version) &&
               item.figure === 'none' &&
               (!goal.engine || goal.engine === item.engine),
           )
@@ -107,7 +110,9 @@ export function GeneratedAnalysis({
             explain(
               'No compatible ' +
                 (goal.engine ? engineName({ engine: goal.engine }) + ' ' : '') +
-                'image. Start the local runner with a current standard analysis image.',
+                (goal.verifyR
+                  ? 'image with R verification. The local runner needs the optional R installation.'
+                  : 'image. Start the local runner with a current standard analysis image.'),
             )
         },
         (e) => {
@@ -226,6 +231,7 @@ export function GeneratedAnalysis({
           job.profile.profile !== ticket.profile ||
           job.profile.image !== runner.image ||
           job.profile.engine !== runner.engine ||
+          (goal.verifyR && job.profile.r_version !== runner.r_version) ||
           job.selection.script !== ticket.selection.script ||
           !matches(job.selection, selection)
         )
@@ -233,7 +239,9 @@ export function GeneratedAnalysis({
         const verified = verifiedAnalysis(
           plan,
           job.output,
-          'Generated Python · ' +
+          (goal.verifyR
+            ? 'Python SVD and R ' + runner.r_version + ' QR agreed on slopes and intervals · '
+            : 'Generated Python · ') +
             engineName(runner) +
             ' · ' +
             job.output.attempts +
@@ -283,6 +291,12 @@ export function GeneratedAnalysis({
           </>
         )}
       </p>
+      {goal.verifyR && (
+        <p>
+          Fit the same model independently in Python and R. Compare slopes and all sensitivity
+          intervals with the browser calculation before showing the figure.
+        </p>
+      )}
       {!result && (
         <>
           <p>
@@ -305,25 +319,29 @@ export function GeneratedAnalysis({
               <p role="status">
                 {plan.method && !goal.engine && !/\b(?:python|container|background)\b/i.test(text)
                   ? 'Ready to calculate locally. Your rows stay in this browser. Independent container verification is unavailable.'
-                  : unavailable +
-                    ' The same analysis can run in this browser without an independent Python check.'}
+                  : goal.verifyR
+                    ? unavailable + ' No R check was run.'
+                    : unavailable +
+                      ' The same analysis can run in this browser without an independent Python check.'}
               </p>
-              <button
-                className="subtle"
-                onClick={() =>
-                  show(
-                    verifiedAnalysis(
-                      plan,
-                      plan.expected,
-                      plan.method
-                        ? 'Browser calculation only. No container run or independent verification.'
-                        : 'Browser QR only. No container run or independent verification.',
-                    ),
-                  )
-                }
-              >
-                Calculate in browser only
-              </button>
+              {!goal.verifyR && (
+                <button
+                  className="subtle"
+                  onClick={() =>
+                    show(
+                      verifiedAnalysis(
+                        plan,
+                        plan.expected,
+                        plan.method
+                          ? 'Browser calculation only. No container run or independent verification.'
+                          : 'Browser QR only. No container run or independent verification.',
+                      ),
+                    )
+                  }
+                >
+                  Calculate in browser only
+                </button>
+              )}
               {enabled && (
                 <button
                   className="link"
@@ -345,17 +363,21 @@ export function GeneratedAnalysis({
                 <>
                   <p>
                     Review sends column positions, transformations, counts and fingerprints to the
-                    local server. {source && 'Review also checks the file name and version. '}Measurements
-                    are sent to the runner only after approval.
+                    local server. {source && 'Review also checks the file name and version. '}
+                    Measurements are sent to the runner only after approval.
                   </p>
                   <button className="primary" disabled={!!progress} onClick={preview}>
-                    Review generated Python
+                    {goal.verifyR ? 'Review Python and R' : 'Review generated Python'}
                   </button>
                 </>
               ) : (
                 <>
                   <details>
-                    <summary>Inspect analysis.py</summary>
+                    <summary>
+                      {goal.verifyR
+                        ? 'Inspect analysis.py and embedded R code'
+                        : 'Inspect analysis.py'}
+                    </summary>
                     <pre>{ticket.code}</pre>
                   </details>
                   <p>
@@ -368,7 +390,10 @@ export function GeneratedAnalysis({
                   </p>
                   {save && (
                     <p>
-                      Saving keeps the figure, labels and methods in this chat. {source ? 'The source stays in the library.' : 'The original table stays in this tab.'}{' '}
+                      Saving keeps the figure, labels and methods in this chat.{' '}
+                      {source
+                        ? 'The source stays in the library.'
+                        : 'The original table stays in this tab.'}{' '}
                       {plan.method && 'Small groups, ranges or bins can reveal individual values.'}
                     </p>
                   )}

@@ -106,7 +106,10 @@ elif sys.argv[1:] == ["bootstrap"]:
         raise RuntimeError("Bootstrap source changed")
     stage = job.get("stage", "estimate")
     if stage == "regression":
-        from generated import execute
+        if job.get("verify_r"):
+            from r_check import execute
+        else:
+            from generated import execute
 
         result = execute(job)
     elif stage == "estimate":
@@ -132,6 +135,13 @@ elif sys.argv[1:] == ["probe"]:
     }
     if Path("generated.py").is_file():
         result["generator"] = hashlib.sha256(Path("generated.py").read_bytes()).hexdigest()
+    if Path("r_check.py").is_file() and Path("/usr/bin/Rscript").is_file():
+        import subprocess
+
+        result["r_version"] = subprocess.check_output(
+            ["Rscript", "--vanilla", "-e", "cat(as.character(getRversion()))"], text=True
+        ).strip()
+        result["r_check"] = hashlib.sha256(Path("r_check.py").read_bytes()).hexdigest()
     if Path("environment.json").is_file():
         from histogram import render
 

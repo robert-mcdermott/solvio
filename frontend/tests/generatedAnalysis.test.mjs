@@ -77,3 +77,31 @@ test('reject changed sample, adjustment slope or any sensitivity interval before
   assert.match(summary.text, /Omit Solar.R/)
   assert.doesNotMatch(summary.text, /unused/)
 })
+
+test('requests to check regression in R require agreement on every result', () => {
+  for (const q of [
+    'Use R to regress Ozone on Temp adjusting for Solar.R and Wind',
+    'Regress Ozone on Temp adjusting for Solar.R and Wind and verify in R.',
+    'Use Python and R to regress Ozone on Temp and Solar.R and Wind in Docker',
+  ]) {
+    const route = tableExecution(q, fields)
+    assert.equal(route.kind, 'generated')
+    assert.equal(route.goal.verifyR, true)
+    const plan = prepareAnalysis(route.goal, fields, table)
+    assert.equal(plan.selection.verify_r, true)
+    const { n, slopes, intervals } = plan.expected
+    assert.throws(() => verifiedAnalysis(plan, plan.expected, 'test'), /R check/)
+    const r_values = [n, ...slopes, ...intervals.flat()]
+    verifiedAnalysis(plan, { ...plan.expected, r_values }, 'test')
+    for (let i = 0; i < r_values.length; i++) {
+      const altered = r_values.slice()
+      altered[i] += 0.01
+      assert.throws(
+        () => verifiedAnalysis(plan, { ...plan.expected, r_values: altered }, 'test'),
+        /R check/,
+      )
+    }
+  }
+  assert.equal(tableExecution('Run logistic regression in R', fields).kind, 'blocked')
+  assert.equal(generatedGoal(ask).verifyR, undefined)
+})

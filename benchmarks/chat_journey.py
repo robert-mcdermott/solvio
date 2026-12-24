@@ -6725,6 +6725,44 @@ def test_library_generated(isolated_bootstrap, chat):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
+def test_library_regression_verified_in_r(isolated_bootstrap, chat):
+    page, posts = chat
+    data = "age,cholesterol,bmi\n" + "".join(
+        f"{i},{3 * i + i % 7},{18 + i % 11}\n" for i in range(25, 75)
+    )
+    source = dict(name="measure.csv", mimeType="text/csv", buffer=data.encode())
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(source)
+    page.get_by_text("@me/measure.csv · Versions", exact=False).click()
+    page.get_by_label("New version of measure.csv").set_input_files(
+        {**source, "buffer": b"age,cholesterol,bmi\n70,100,21\n"}
+    )
+    page.get_by_role("button", name="Download v2").wait_for()
+    page.get_by_role("button", name="Use v1 in chat").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    assert box.input_value().strip() == "@me/measure.csv#v1"
+    box.fill("Use R to regress cholesterol on age adjusting for bmi in " + box.input_value().strip())
+    box.press("Enter")
+    page.get_by_role("button", name="Review Python and R").click()
+    page.get_by_role("button", name="Approve, run and save figure to chat").click()
+    page.get_by_text("Saved in chat", exact=False).first.wait_for(timeout=45000)
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    assert saved["figure"]["kind"] == "regression" and saved["figure"]["n"] == 50
+    assert saved["librarySource"]["number"] == 1
+    assert "QR agreed on slopes and intervals" in saved["text"]
+    page.reload()
+    page.get_by_role("img", name="Primary coefficient and 95% confidence intervals").first.wait_for()
+    page.get_by_text("QR agreed on slopes and intervals", exact=False).first.wait_for()
+    record = json.loads(download(page, "Python, R and run JSON"))
+    job = record["job"]
+    assert "Rscript" in job["code"] and job["profile"]["r_version"]
+    assert job["output"]["r_values"][0] == 50 and job["selection"]["verify_r"]
+    assert "data" not in job
+
+
+@pytest.mark.django_db(transaction=True)
 def test_library_large_summary(chat):
     page, posts = chat
     data = b"score\tcomment\n" + ((b"1\t" + b"a" * 90 + b"\n3\t" + b"b" * 90 + b"\n") * 100000)

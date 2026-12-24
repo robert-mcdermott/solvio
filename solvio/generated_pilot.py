@@ -16,6 +16,7 @@ from .generated_contract import (
     ExplorePlan,
     ExploreSettings,
     GeneratedSettings,
+    supports_r,
 )
 from .pilot_http import runner_request, runner_response
 from .research_files import runner_source
@@ -60,6 +61,14 @@ async def dispatch(request, owner, review=False, key=None):
             or "environment" in profile
         ):
             return error("This program needs a current standard analysis image.", 409)
+        if (
+            isinstance(spec.selection, AnalysisPlan)
+            and spec.selection.verify_r
+            and not supports_r(profile)
+        ):
+            return error(
+                "This regression requires a current analysis image with R verification.", 409
+            )
         code = spec.selection.program()
         if spec.source:
             if spec.selection.table != spec.source.sha256:

@@ -12,6 +12,12 @@ The same standard image and `--bootstrap` runner support [exploratory profiles, 
 
 Each program is assembled from a fixed set of operations and validated column roles. The container regenerates the approved program and checks its hash before execution. Neither edited scripts nor arbitrary model output are accepted. The same isolation and queue retention apply. Regression has its own projection limits and independent browser check. The bootstrap instructions below for Pyodide replay, histogram recovery and the Python runs list apply to bootstrap jobs only.
 
+### Add base R
+
+To [verify a linear regression with R](chat-analysis.md#verify-a-regression-with-r), add `--build-arg WITH_R=1` to the standard image build below. This installs Debian's base R during the build. Use the new immutable image ID to start the isolated runner. The web service checks the generator fingerprints and the runner probes the R version. Keep the image for exact replay because Debian package updates can change future builds. The default build stays Python-only. The local R installation on the host is never used by the service.
+
+For a disposable Chromium check, build the frontend, set `SOLVIO_TEST_BOOTSTRAP_IMAGE` to the resulting image ID, `SOLVIO_TEST_PODMAN_CONNECTION` to the rootless connection and `SOLVIO_TEST_R_CHECK=1`. Run `uv run --group website pytest benchmarks/chat_journey.py -k library_regression_verified_in_r`. This uploads two versions in a temporary library, runs the first version and checks the saved figure and program export.
+
 ## Try the sample
 
 1. Choose **Tools → Data → Example datasets → Try sample data**. For a manual run select **Bootstrap**. To try model planning, ask “Estimate the mean Week 8 fatigue and a 95% bootstrap interval. Treat NA as missing.” Review the question and selected column metadata, then choose **Send for planning**. Planning sends no rows or filename. The model selects a method and columns from the supported choices.

@@ -128,6 +128,20 @@ def test_review_binds_code_image_owner_and_projection(settings, monkeypatch):
     assert not sent
     assert post(body).json() == {"key": ticket["key"]}
     assert sent[0]["selection"] == SETTINGS and "code" not in sent[0]
+    from pathlib import Path
+
+    from solvio.generated_contract import r_check
+
+    checked = spec | {"selection": {**PLAN, "verify_r": True}}
+    assert post(checked, "/review").status_code == 409
+    installed.update(r_version="4.2.2", r_check=digest(Path(r_check.__file__).read_text()))
+    ticket = post(checked, "/review").json()
+    assert "Rscript" in ticket["code"] and digest(ticket["code"]) == ticket["selection"]["script"]
+    assert ticket["selection"]["script"] != SETTINGS["script"]
+    assert post({"approval": ticket["approval"], "data": DATA}).json() == {"key": ticket["key"]}
+    assert sent[-1]["selection"]["verify_r"] and "code" not in sent[-1]
+    installed["r_check"] = "0" * 64
+    assert post(checked, "/review").status_code == 409
     installed.pop("generator")
     assert post(spec, "/review").status_code == 409
 
@@ -225,3 +239,25 @@ def test_library_access_revoked_after_code_review(settings, monkeypatch, tmp_pat
         "/api/files/" + entry["id"], {"previous": source["id"]}, content_type="application/json"
     )
     assert post({"approval": ticket["approval"], "data": DATA}).status_code == 404
+
+
+def test_signed_r_check_requires_all_slopes_and_bounds():
+    from solvio.generated_contract import AnalysisPlan, GeneratedResult
+
+    plan = AnalysisPlan(**PLAN, verify_r=True)
+    with pytest.raises(ValueError):
+        GeneratedSettings(**SETTINGS, verify_r=True)
+    result = GeneratedResult(n=6, slopes=[2], intervals=[(2, 1, 4), (2, 0.5, 4.5)])
+    rows = json.loads(DATA)
+    reference = [6, 2, 2, 1, 4, 2, 0.5, 4.5]
+    with pytest.raises(ValueError, match="Missing"):
+        result.verify(plan, rows)
+    result.r_values = reference
+    result.verify(plan, rows)
+    with pytest.raises(ValueError, match="unexpected"):
+        result.verify(AnalysisPlan(**PLAN), rows)
+    for i in range(len(reference)):
+        result.r_values = reference.copy()
+        result.r_values[i] += 0.001
+        with pytest.raises(ValueError, match="disagree"):
+            result.verify(plan, rows)

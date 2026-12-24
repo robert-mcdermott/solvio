@@ -1,5 +1,5 @@
 import { storagePlan, type StoragePlan } from './storageSummary'
-import { generatedGoal } from './generatedAnalysis'
+import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
@@ -2452,7 +2452,7 @@ function App() {
       setFileTask({ entry, question, goal, anndata: ann && !!ws.anndataPilot })
       return
     }
-    if (/\b(?:python|docker|podman|container)\b/i.test(goal)) {
+    if (requestsR(goal) || /\b(?:python|docker|podman|container)\b/i.test(goal)) {
       const analysis = generatedGoal(goal, true)
       if (!analysis) throw Error('Name the outcome and predictors for a supported Python analysis.')
       const v = entry.versions[0]

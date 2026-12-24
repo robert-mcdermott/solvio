@@ -224,6 +224,16 @@ In a personal chat, attach a public CSV or TSV and ask “Is log(Ozone) associat
 
 The offline container fits least squares with an intercept using singular value decomposition. The runner checks the fitted slopes against the submitted measurements. The browser independently fits the model by QR decomposition and compares the row count, all full-model slopes and every plotted interval before displaying a container result. A discrepancy withholds the result. An operating-system error or timeout permits one retry with identical input. A lost status response triggers another check of the same job. Keep the tab open and use **Reconnect to run** if needed. A rejected or expired review requires fresh approval.
 
+### Verify a regression with R
+
+> Use R to regress cholesterol on age adjusting for BMI in @me/measure.csv#v1.
+
+Use **Review Python and R** to inspect the two programs. The [optional personal runner](bootstrap-pilot.md#add-base-r) executes Python and base R in the same isolated container after approval. A request for this check stops if R is unavailable. You can select a file from **Files** or attach a CSV or TSV. The limits above apply. Library files must fit the 1 MiB browser limit.
+
+Python uses singular value decomposition and R fits the model with `lm`. R recomputes the transformations, slopes, conventional and HC3 intervals, and sensitivity fits. The runner compares their values and the browser checks both against its own fit. Missing checks and discrepancies block the plot. All three use the same projected rows. Agreement tests the computations. It cannot detect a misidentified variable, a mistaken study design or bias from dropping incomplete observations.
+
+Choose **Python, R and run JSON** in the saved result for the program with embedded R, image ID, R version, and both sets of estimates. The `r_values` sequence contains the complete count, full-model slopes and then each plotted estimate with its lower and upper limits in figure order. Save the numeric input separately. Replay requires `Rscript` on the Python environment's path.
+
 ## Compare adjusted models in chat
 
 Ask “Does CRP differ by treatment arm in my CSV? Check for confounding and compare adjusted models.” Attach the [synthetic CRP table](examples/synthetic-crp.csv) or use your own public, non-sensitive CSV or TSV and substitute its headers. You can attach the table first. To specify the adjustments, ask “Investigate whether CRP differs by treatment arm, adjusting for Age and BMI.”

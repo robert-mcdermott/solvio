@@ -8,7 +8,7 @@ import type { ExploreOutput } from './exploration'
 import { useState } from 'react'
 import { api, download } from './api'
 import { hash } from './visits'
-import type { GeneratedOutput } from './generatedAnalysis'
+import { rAgreement, type GeneratedOutput } from './generatedAnalysis'
 import { makeRecord, type RunSource } from './chatReplay'
 import type { Snapshot } from './resultSummary'
 import { ReportFigure } from './ReportFigure'
@@ -106,7 +106,7 @@ export function StudyDownloads({
         code: string
         key: string
         state: string
-        selection: { script: string }
+        selection: { script: string; verify_r?: boolean }
         output: GeneratedOutput | ExploreOutput
       }>('analysis/generated/' + figure.pythonJob)
       if (
@@ -133,6 +133,8 @@ export function StudyDownloads({
       } else {
         if (
           !('intervals' in output) ||
+          !!job.selection.verify_r !== snapshot.text.includes('Python SVD and R ') ||
+          (job.selection.verify_r && !rAgreement(output,output)) ||
           output.intervals.length !== figure.intervals.length ||
           figure.intervals.some(({ estimate, lower, upper }, i) => {
             const bounds = output.intervals[i]
@@ -234,7 +236,7 @@ export function StudyDownloads({
         (figure?.kind === 'regression' || figure?.kind === 'exploration') &&
         figure.pythonJob && (
           <button type="button" className="subtle" onClick={exportRun}>
-            Python and run JSON
+            {snapshot.text.includes('Python SVD and R ') ? 'Python, R and run JSON' : 'Python and run JSON'}
           </button>
         )}
       <button type="button" className="subtle" onClick={() => save()}>

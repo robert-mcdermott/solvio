@@ -7,7 +7,7 @@ import { checkCohortOrder, survivalValidationGoal } from './survivalValidation'
 import { linkedObjective, objectiveRequest } from './researchObjective'
 import { siteRequest, wantsInvestigation } from './investigationQuestion'
 import { formatOf, modelPlan } from './storedQuestions'
-import { generatedGoal } from './generatedAnalysis'
+import { generatedGoal, requestsR } from './generatedAnalysis'
 import { summaryField } from './fileScan'
 import { request } from './api'
 import type { FilePin } from './chatReplay'
@@ -87,6 +87,19 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  if (requestsR(goal)) {
+    if (
+      inputs.length === 1 &&
+      !hasMention(goal) &&
+      tableFile(inputs[0]) &&
+      !/\b(?:from storage|on the server|without downloading|no download)\b/i.test(goal) &&
+      generatedGoal(goal, true)?.verifyR
+    )
+      return { goal, inputs }
+    throw Error(
+      'For an R check, ask for a linear regression on one CSV or TSV up to 1 MiB. No file was opened.',
+    )
+  }
   if (lockIntent(goal)) {
     if (
       inputs.length !== 1 ||
