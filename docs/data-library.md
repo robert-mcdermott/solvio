@@ -22,19 +22,25 @@ In personal or shared project chat, ask a question such as
 
 > Summarize CRP, compare CRP by arm, then plot CRP versus age in @project2/markers.csv.
 
+To check every step before saving, include the check in the same message.
+
+> Count arm, compare score by arm and plot score versus age in @project2/study.tsv#v1. Verify with Python.
+
+Solvio runs a second calculation in browser Python and saves the chart only if the estimates and contributing rows agree. Stop the check to keep the draft without saving any result. A missing runtime or a disagreement also stops the workflow. The chat and HTML report record the browser’s check, including the Python version and fingerprints of the runtime, script and output. The server validates the record’s format and links to the file and calculation. It does not independently attest to browser execution.
+
 Solvio matches the columns, checks every step, then computes the summaries and displays a chart in the conversation. It reports how many observations contributed to each result and how many were used throughout. Equal counts can still represent different rows. The comparison describes groups and the scatter plot includes correlation coefficients. This workflow does not test treatment effects.
 
 To apply the same steps to another public, non-sensitive file, follow immediately with
 
 > Repeat this workflow on @project2/second.csv.
 
-Solvio reopens the original version and checks that its results reproduce before using the next file. It matches exact column names and types even when the columns have moved. Changed names, missing fields, inaccessible versions or a failed step stop the run. Both results remain separate, each with its own file version and fingerprints. Use **Reproduce analysis** to check either one. Confirm that units, populations and definitions support any comparison.
+Solvio reopens the original version and checks that its results reproduce before using the next file. If the first workflow included a Python check before saving, the repeat runs that step too. It matches exact column names and types even when the columns have moved. Changed names, missing fields, inaccessible versions or a failed step stop the run. Both results remain separate, each with its own file version and fingerprints. Use **Reproduce analysis** to check either one. Confirm that units, populations and definitions support any comparison.
 
 Download **Study report HTML** for all step summaries, the selected figure when available, and a copy of the analysis settings and code. Under **R and Python scripts**, **Reproduce in R** downloads the calculation separately. Run `Rscript --vanilla study.R original.csv` with the exact library download. R checks the file's SHA-256 before recomputing each estimate and the shared row count. This requires R with `tools::sha256sum` or the `openssl` package. The script contains column positions and a fingerprint. The report can contain measurements and group labels.
 
 **Verify with Python** reopens the pinned file with your current permissions, reproduces the saved chart and findings, then independently parses the original bytes and recalculates each step with Python in this tab. The first check loads Pyodide from your Solvio installation. No model call or container is required. Solvio compares the contributing row identities by position, step and shared counts, category labels, numeric summaries and correlation coefficients. It stops on a mismatch. Agreement checks arithmetic and selection of rows. Review the study design and interpretation separately.
 
-The check lasts for this tab. Select **Download verification JSON** for the Python estimates, fingerprints, runtime versions and check time. This record can include group names and measurements. To rerun outside Solvio, choose **R and Python scripts → Download Python** and use `uv run --no-project workflow.py original.csv` with Python 3.12 or later. The script uses only the standard library.
+A check run with the button stays in this tab. If the original workflow included a check, Solvio also compares the Python result fingerprint when the script and runtime are unchanged. Select **Download verification JSON** for the Python estimates, fingerprints, runtime versions and check time. This record can include group names and measurements. To rerun outside Solvio, choose **R and Python scripts → Download Python** and use `uv run --no-project workflow.py original.csv` with Python 3.12 or later. The script uses only the standard library.
 
 Use one CSV or TSV up to 1 MiB per request and two to four explicit steps. Supported steps summarize a numeric field, count categories, compare a measurement by group, correlate two measurements or plot one against another. Name at most one plot. Use independent observations. The browser reads the files and saves results and settings in chat without a model call. Scatter plots include the plotted values.
 

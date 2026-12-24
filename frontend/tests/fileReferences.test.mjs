@@ -59,6 +59,14 @@ test('chat resolves old versions before method selection and keeps project restr
     assert.equal(tableFile(inputs[0]), true)
     assert.equal(tableFile(file), false)
     assert.ok(!inspect)
+    const workflow = 'Count arm and summarize CRP in ' + path + '#v1. Verify with Python.'
+    assert.equal(
+      resolve(workflow).goal,
+      'Count arm and summarize CRP in this table Verify with Python.',
+    )
+    assert.throws(() => resolve(workflow.replace('#v1', '')), /1 MiB/)
+    assert.throws(() => resolve(workflow, 'unrelated'), /project/)
+    assert.throws(() => resolve(workflow.replace('Verify', 'Do not save. Verify')), /No file/)
     assert.throws(() => resolve(query, 'unrelated'), /project/)
     for (const tag of ['#', '#v0', '#v01', '#v3', '#v1#v2', '#v1/other']) {
       assert.throws(() => resolve('Inspect ' + path + tag), /version is unavailable/)

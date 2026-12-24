@@ -6741,20 +6741,83 @@ def test_library_lab_workflow(chat):
     assert not page.get_by_text("Python matched the estimates", exact=False).count()
     page.reload()
     page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
-    box.fill("Repeat this workflow on @project2/second.csv")
+    box.fill("Repeat this workflow on @project2/second.csv and verify the results with Python.")
     page.get_by_title("Calculate with library files", exact=True).wait_for()
     box.press("Enter")
-    page.get_by_text("6 shared across all steps", exact=False).first.wait_for()
+    page.get_by_text("6 shared across all steps", exact=False).first.wait_for(timeout=35000)
     assert len(posts) == 2 and posts[1]["project"] == posts[0]["project"]
     a, b = [post["attachment"] for post in posts]
     assert a["run"]["files"][0]["id"] != b["run"]["files"][0]["id"]
     assert a["run"]["settings"]["kind"] == b["run"]["settings"]["kind"] == "workflow"
-    assert [len(item["figure"]["pairs"]) for item in (a,b)] == [5,6]
-    assert [s["x"] for s in b["run"]["settings"]["plan"]["steps"]] == ["c3","c3","c1"]
+    assert "pythonCheck" not in a["run"]
+    assert b["run"]["pythonCheck"]["output"] == b["run"]["output"]
+    assert [len(item["figure"]["pairs"]) for item in (a, b)] == [5, 6]
+    assert [s["x"] for s in b["run"]["settings"]["plan"]["steps"]] == ["c3", "c3", "c1"]
     page.reload()
     page.get_by_role("button", name="Reproduce analysis").last.click()
     page.get_by_role("button", name="Recalculate in browser").click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).first.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_verified_chat_request(chat):
+    page, posts = chat
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    page.get_by_label("Upload library file").set_input_files(
+        dict(
+            name="study.tsv",
+            mimeType="text/tab-separated-values",
+            buffer=b"arm\tscore\tage\nA\t2\t32\nB\t3\tNA\nA\t6\t59\nB\t1\t25\nA\tNA\t23",
+        )
+    )
+    page.get_by_text("study.tsv", exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    question = (
+        "Count arm, compare score by arm and plot score versus age in @project2/study.tsv#v1. "
+        "Verify with Python."
+    )
+    box.fill(question)
+    # An inaccessible runtime must never silently fall back to saving the first fit.
+    page.route("**/workflow.py", lambda route: route.fulfill(status=503), times=1)
+    box.press("Enter")
+    page.get_by_text("Browser Python could not verify", exact=False).wait_for(timeout=35000)
+    assert not posts and box.input_value() == question
+
+    box.press("Enter")
+    page.get_by_role("button", name="Stop Python check").click()
+    page.get_by_text("Python check stopped.", exact=False).wait_for()
+    assert not posts and box.input_value() == question
+
+    box.press("Enter")
+    notice = page.get_by_text("At save time, the browser reported", exact=False)
+    notice.wait_for(timeout=35000)
+    assert len(posts) == 1 and posts[0]["project"] and posts[0]["question"] == question
+    run = posts[0]["attachment"]["run"]
+    proof = run["pythonCheck"]
+    assert proof["input"] == run["input"] and proof["output"] == run["output"]
+    assert proof["fileVersion"] == 1 and proof["python"].startswith("3.")
+    assert "result" not in proof and "script" not in proof
+    page.reload()
+    notice.wait_for()
+    report = download(page, "Study report HTML")
+    assert proof["resultSha256"] in report and "Independent Python calculation" in report
+    page.get_by_role("button", name="Verify with Python").click()
+    page.get_by_text("Python matched the estimates", exact=False).wait_for(timeout=35000)
+    replay = json.loads(download(page, "Download verification JSON"))
+    assert replay["resultSha256"] == proof["resultSha256"]
+    assert replay["result"]["shared"] == 3 and replay["result"]["rows"] == 5
+    assert len(posts) == 1
+
+    # Repeating the checked workflow inherits the check without another instruction.
+    box.fill("Repeat this workflow on @project2/study.tsv#v1")
+    page.get_by_title("Calculate with library files", exact=True).wait_for()
+    box.press("Enter")
+    notice.nth(1).wait_for(timeout=35000)
+    assert len(posts) == 2
+    assert posts[1]["attachment"]["run"]["pythonCheck"] == proof
 
 
 def library_question(page, filename, data, question):
@@ -6766,6 +6829,68 @@ def library_question(page, filename, data, question):
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(question)
     box.press("Enter")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_penguin_workflow(chat, tmp_path):
+    """Check a four-step chat request against the public penguins table included in R."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R is needed for the independent reference estimates")
+    r = ["Rscript", "--vanilla", "-e"]
+    if subprocess.run(
+        [*r, 'quit(status=as.integer(!exists("penguins", asNamespace("datasets"))))']
+    ).returncode:
+        pytest.skip("The installed R datasets package predates penguins")
+    data = subprocess.check_output([*r, "write.csv(datasets::penguins, row.names=FALSE)"])
+    reference = subprocess.check_output(
+        [
+            *r,
+            """
+        options(digits=16)
+        with(datasets::penguins, cat(c(
+            mean(body_mass, na.rm=TRUE),
+            tapply(body_mass, species, mean, na.rm=TRUE),
+            cor(body_mass, flipper_len, use="complete.obs"),
+            cor(body_mass, flipper_len, use="complete.obs", method="spearman")
+        )))
+        """,
+        ],
+        text=True,
+    )
+    page, posts = chat
+    library_question(
+        page,
+        "birds.csv",
+        data,
+        "Using Python, count sex, summarize body mass, compare body mass by species, "
+        "then plot body mass versus flipper len in @me/birds.csv.",
+    )
+    page.get_by_text("At save time, the browser reported", exact=False).wait_for(timeout=35000)
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    assert len(saved["figure"]["pairs"]) == 342 and "333 shared across all steps" in saved["text"]
+    page.get_by_text("R and Python scripts", exact=True).click()
+    probe = tmp_path / "original.csv"
+    probe.write_bytes(data)
+    script = tmp_path / "workflow.py"
+    script.write_text(download(page, "Download Python"))
+    result = json.loads(
+        subprocess.check_output(["uv", "run", "--offline", "--no-project", str(script), str(probe)])
+    )
+    counts, summary, grouped, scatter = result["steps"]
+    assert counts["counts"] == [["male", 168], ["female", 165]]
+    assert result["shared"] == 333 and result["rows"] == 344
+    by_species = {row[0]: row[3]["mean"] for row in grouped["groups"]}
+    actual = [
+        summary["statistics"]["mean"],
+        *(by_species[k] for k in ("Adelie", "Chinstrap", "Gentoo")),
+        scatter["pearson"],
+        scatter["spearman"],
+    ]
+    assert actual == pytest.approx([float(v) for v in reference.split()], rel=1e-11)
 
 
 @pytest.mark.django_db(transaction=True)

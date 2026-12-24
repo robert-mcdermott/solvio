@@ -435,7 +435,20 @@ class FilePin(Settings):
     number: int = Field(ge=1, le=50)
 
 
+class WorkflowCheck(Settings):
+    """Browser-reported provenance only. No server attestation or executable code."""
+
+    input: Digest
+    output: Digest
+    fileVersion: int = Field(ge=1, le=50)
+    python: str = Field(pattern=r"^3\.[0-9]{1,2}\.[0-9]{1,3}$")
+    runtime: Digest
+    scriptSha256: Digest
+    resultSha256: Digest
+
+
 class AnalysisRecord(Settings):
+    pythonCheck: WorkflowCheck | None = None
     files: list[FilePin] | None = Field(default=None, min_length=1, max_length=3)
     version: Literal["solvio.chat-run.v1"]
     input: Digest
@@ -457,6 +470,22 @@ class AnalysisRecord(Settings):
 
     @model_validator(mode="after")
     def distinct_inputs(self):
+        if check := self.pythonCheck:
+            if (
+                not isinstance(self.settings, Workflow)
+                or self.settings.checks
+                or not self.settings.rowCoverage
+                or not self.files
+                or len(self.files) != 1
+                or self.files[0].number != check.fileVersion
+                or check.input != self.input
+                or check.output != self.output
+                or any(
+                    step.operation == "followup" or step.missing != "common"
+                    for step in self.settings.plan.steps
+                )
+            ):
+                raise ValueError("The Python check must describe this exact library workflow.")
         correction = isinstance(self.settings, Factors) and self.settings.plan.transport
         if correction and self.input == correction:
             raise ValueError("A test cohort must be independent.")

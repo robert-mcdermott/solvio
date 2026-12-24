@@ -8,7 +8,7 @@ import { workflowScript } from '../src/workflowScript.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseTable } from '../src/dataset.ts'
-import { runLibrarySteps } from '../src/libraryWorkflow.ts'
+import { librarySteps, runLibrarySteps } from '../src/libraryWorkflow.ts'
 import { replayCalculation } from '../src/chatReplay.ts'
 
 const csv = 'arm,CRP,age\nA,1,21\nA,3,34\nA,2,35\nB,4,NA\nB,5,31\nB,3,44'
@@ -111,4 +111,34 @@ test('R export refuses altered workflow operations, positions and fingerprints',
     Object.assign(modified.settings.plan.steps[1], bad)
     assert.equal(workflowScript(modified), undefined)
   }
+})
+
+test('natural Python checks apply to every step while preserving tool and privacy restrictions', async () => {
+  const base = 'Count arm and summarize CRP in this table'
+  for (const prompt of [
+    base + '. Check the estimates with Python.',
+    base + ', then verify with browser Python',
+    base + ' and double-check the numbers in Python.',
+    'Using Python, ' + base,
+    'Could you use Python to ' + base,
+    base + ' in Python.',
+  ])
+    assert.deepEqual(librarySteps(prompt), { goal: base, action: 'compose', python: true }, prompt)
+  assert.equal(librarySteps(base).python, false)
+  assert.equal(
+    librarySteps('Repeat this workflow on this table and verify with Python').action,
+    'repeat',
+  )
+  for (const prompt of [
+    'Run a regression in Python on this table',
+    base + ' in Python on the server',
+    base + ' in a Docker container. Verify with Python.',
+    base + ' without saving, verify with Python',
+    base + ' and do not verify in Python',
+    base + '. Verify in Python only for women',
+    base + ' on Slurm using Python',
+  ])
+    assert.equal(librarySteps(prompt), undefined, prompt)
+  // A caller cannot silently save the browser-only result when Python was requested.
+  await assert.rejects(runLibrarySteps(table, base + '. Verify with Python.'))
 })

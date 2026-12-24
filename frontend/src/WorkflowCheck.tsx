@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import source from '../browser-python/workflow.py?raw'
 import { download } from './api'
-import type { Runtime } from './browserBootstrap'
 import { libraryFile } from './libraryInput'
 import type { Snapshot } from './resultSummary'
-import { hash } from './visits'
-import { pythonExport, verifyWorkflow } from './workflowPython'
-
-declare const __BROWSER_PYTHON__: Runtime
+import { checkWorkflow, workflowCode } from './workflowVerification'
 
 export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScript: string }) {
   const task = useRef<AbortController | null>(null)
@@ -15,14 +10,14 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
     progress?: string
     error?: string
     checked?: string
+    python?: string
     record?: string
   }>({})
   useEffect(() => () => task.current?.abort(), [])
-  const script = pythonExport(snapshot, source)
+  const script = workflowCode(snapshot)
   const run = snapshot.run
   const pin = run?.files?.[0]
   if (!script || !pin || !run) return null
-  const runtime = __BROWSER_PYTHON__
   async function check() {
     if (!pin || !script || !run || task.current) return
     const controller = new AbortController()
@@ -35,33 +30,9 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
       setState({
         progress: 'Replaying the saved workflow and checking estimates in browser Python…',
       })
-      const result = await verifyWorkflow(snapshot, file, source, runtime, signal)
-      const record = JSON.stringify(
-        {
-          version: 'solvio.workflow-check.v1',
-          input: run.input,
-          output: run.output,
-          fileVersion: pin.number,
-          runtime,
-          scriptSha256: await hash(script),
-          checkedAt: new Date().toISOString(),
-          result,
-        },
-        null,
-        2,
-      )
+      const { receipt, checked, record } = await checkWorkflow(snapshot, file, signal)
       signal.throwIfAborted()
-      setState({
-        checked:
-          'Python matched the estimates and contributing rows for all ' +
-          result.steps.length +
-          ' steps. ' +
-          result.shared +
-          ' of ' +
-          result.rows +
-          ' rows contributed to every step.',
-        record,
-      })
+      setState({ checked, record, python: receipt.python })
     } catch (e) {
       if (!signal.aborted) setState({ error: (e as Error).message })
     } finally {
@@ -109,7 +80,7 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
       {state.progress && <p role="status">{state.progress}</p>}
       {state.checked && (
         <p role="status">
-          {state.checked} Python {runtime.python} · this tab only.{' '}
+          {state.checked} Python {state.python} · this tab only.{' '}
           <button
             type="button"
             className="link"

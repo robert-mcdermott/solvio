@@ -1,3 +1,4 @@
+import { checkWorkflow } from './workflowVerification'
 import { librarySteps, runLibrarySteps } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
@@ -311,6 +312,8 @@ function App() {
   const [fileTask, setFileTask] = useState<FileTask>()
   const [tableDraft, setTableDraft] = useState<TableDraft>()
   const [calculating, setCalculating] = useState(false)
+  const [workflowCheck, setWorkflowCheck] = useState<AbortController>()
+  useEffect(() => () => workflowCheck?.abort(), [workflowCheck])
   const [planning, setPlanning] = useState<
     false | { initial?: SuggestedPlan; source?: File; submitGoal?: boolean }
   >(false)
@@ -1226,6 +1229,8 @@ function App() {
   }
 
   function navigate(id: string, projectId = '') {
+    workflowCheck?.abort()
+    setWorkflowCheck(undefined)
     setReportDraft(undefined)
     localInput.current = undefined
     setFileTask(undefined)
@@ -2453,7 +2458,8 @@ function App() {
       setFileTask({ entry, question, goal, anndata: ann && !!ws.anndataPilot })
       return
     }
-    if (requestsR(goal) || /\b(?:python|docker|podman|container)\b/i.test(goal)) {
+    const steps = inputs.length === 1 ? librarySteps(goal) : undefined
+    if (!steps && (requestsR(goal) || /\b(?:python|docker|podman|container)\b/i.test(goal))) {
       const analysis = generatedGoal(goal, true)
       if (!analysis) throw Error('Name the outcome and predictors for a supported Python analysis.')
       const v = entry.versions[0]
@@ -2466,31 +2472,51 @@ function App() {
     const pins = inputs.map(({ name, versions: [v] }) => ({
       id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
     }))
-    const steps = inputs.length === 1 && librarySteps(goal)
     if (steps) {
+      const repeatCheck = steps.action === 'repeat' && !!turns.at(-1)?.attachment?.run?.pythonCheck
+      const controller = steps.python || repeatCheck ? new AbortController() : undefined
+      const signal = controller?.signal
+      let saving = false
       setCalculating(true)
+      setWorkflowCheck(controller)
       try {
         let previous
-        if (steps === 'repeat') {
+        if (steps.action === 'repeat') {
           const prior = turns.at(-1)
           const saved = prior?.attachment
           const run = saved?.run
           if (!saved?.chart || !run?.files || run.settings.kind !== 'workflow' || run.files.length !== 1 ||
               prior?.status !== 'complete' || (prior.project_origin ?? undefined) !== destination)
             throw Error('First run a descriptive workflow on a library table in this chat and project.')
-          const original = await matchInput(await libraryFile(run.files[0]),run)
+          const original = await matchInput(await libraryFile(run.files[0], undefined, signal),run)
           if (serial !== generation.current) return
           previous = {table:original, saved:{...saved,chart:saved.chart}}
         }
-        const table = await readDataset(await libraryFile(pins[0], entry.name))
+        const source = await libraryFile(pins[0], entry.name, signal)
+        const table = await readDataset(source)
         if (serial !== generation.current) return
         if (table.sha256 !== entry.versions[0].sha256) throw Error('File fingerprint changed. No workflow was saved.')
-        const result = await runLibrarySteps(table, goal, previous)
+        const result = await runLibrarySteps(table, steps.goal, previous)
         if (serial !== generation.current || !result.run) return
         result.run.files = pins
+        if (signal) {
+          signal.throwIfAborted()
+          result.run.pythonCheck = (await checkWorkflow(result, source, signal)).receipt
+          signal.throwIfAborted()
+          if (serial !== generation.current) return
+          setWorkflowCheck(undefined)
+        }
+        saving = true
         await persistResult(result, question, '', undefined, undefined, undefined, destination)
+      } catch (e) {
+        if (serial !== generation.current) return
+        if (!saving && signal?.aborted) return report('Python check stopped. No workflow was saved.')
+        throw e
       } finally {
-        if (serial === generation.current) setCalculating(false)
+        if (serial === generation.current) {
+          setCalculating(false)
+          setWorkflowCheck(undefined)
+        }
       }
       return
     }
@@ -2726,6 +2752,11 @@ function App() {
     <p role="alert">
       Couldn’t open this workspace.{' '}
       <button className="link" onClick={() => location.reload()}>Retry</button>
+    </p>
+  ) : calculating && workflowCheck ? (
+    <p role="status">
+      Checking the workflow with Python in this tab before saving…{' '}
+      <button type="button" className="link" onClick={() => workflowCheck.abort()}>Stop Python check</button>
     </p>
   ) : calculating && !tableDraft ? (
     <p role="status">Verifying the original result and calculating…</p>

@@ -53,6 +53,15 @@ export type Settings =
 export type FilePin = { id: string; number: number; format: 'csv' | 'tsv' }
 export type AnalysisRecord = {
   files?: FilePin[]
+  pythonCheck?: {
+    input: string
+    output: string
+    fileVersion: number
+    python: string
+    runtime: string
+    scriptSha256: string
+    resultSha256: string
+  }
   version: 'solvio.chat-run.v1'
   input: string
   output: string

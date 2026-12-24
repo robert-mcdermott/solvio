@@ -1,3 +1,4 @@
+import { workflowCode } from './workflowVerification'
 import { WorkflowCheck } from './WorkflowCheck'
 import { workflowScript } from './workflowScript'
 import { FactorPlot } from './FactorPlot'
@@ -223,6 +224,13 @@ export function StudyDownloads({
                 {settings?.kind === 'workflow' && <p>Run the R script on the original library download. It checks the file fingerprint before computing each step. Use R with tools::sha256sum or the openssl package.</p>}
                 <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
                 <pre>{script}</pre>
+                {settings?.kind === 'workflow' && (
+                  <>
+                    <h2>Independent Python calculation</h2>
+                    {run?.pythonCheck && <p>At save time, the browser reported matching estimates and contributing rows in Python {run.pythonCheck.python}. This checks the arithmetic and row selection. It does not assess the study design.</p>}
+                    <pre>{workflowCode(snapshot)}</pre>
+                  </>
+                )}
               </>
             )}
           </body>

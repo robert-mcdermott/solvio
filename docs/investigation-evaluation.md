@@ -2096,3 +2096,17 @@ The browser regression test described above now includes a simulated linked pape
 A separate live software check used six pairs from the earlier PubMed exercise. Two linked archive IDs per pair yielded ten matching table row extracts across two of the twelve requested papers. Nine passed the numerical checks. The first reader, which accepted only flat headers, found none. Support for explicit grouped headings made the difference.
 
 For the hypertension and stroke sample and the diabetes and mortality sample, the final direct Anthropic Haiku 5.5 calls considered five and sixteen candidates respectively. Nine selections survived source checks, including four table entries. An earlier run selected an awareness measure among cases, which prompted an attribution check. An unstructured response also failed JSON decoding on two attempts. Both final calls completed using structured output. The checks used saved public candidate pools and article XML, independently of the simulated browser test. They do not estimate clinical relevance, accuracy or recall. The samples informed development and have no independent reference annotations.
+
+## Browser Python checks on library workflows
+
+The [multi-step chat check](data-library.md#run-several-steps-in-one-message) was exercised in Chromium on the public `datasets::penguins` table bundled with R 4.6.1. The test saved the original CSV to a personal library. One message requested counts by sex, a body mass summary, a comparison by species and a scatter plot of body mass against flipper length using Python. Solvio computed the workflow in the browser and reran each calculation with Pyodide before saving the chart.
+
+Of 344 rows, 342 contributed complete measurement pairs and 333 contributed to all four steps. The pooled Pearson and Spearman correlations were 0.871202 and 0.839974. Running the downloaded Python script on the original bytes reproduced the overall mean, three species means and both correlations from separate R calculations within a relative tolerance of 1e-11. The check covers descriptive arithmetic and row selection. A pooled correlation can reflect differences between species and does not establish the relationship within a species.
+
+Two shared-project tests also exercised a pinned TSV, column reordering, a failed Python download, cancellation, a denied file request, reloading and repeating a verified workflow. They checked that incomplete runs kept the draft without saving a fallback result. These tests require no model provider.
+
+With the frontend built and Chromium available, run the following command. The public-table case requires an R installation that includes `penguins`.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_penguin_workflow or library_verified_chat_request or library_lab_workflow'
+```
