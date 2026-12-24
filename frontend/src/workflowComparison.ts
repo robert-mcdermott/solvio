@@ -2,7 +2,12 @@ import { index, schema } from './dataPlans.ts'
 import { sum } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
 import { isSample, snapshot } from './resultSummary.ts'
-import { runWorkflow, type WorkflowPlan, type WorkflowResults } from './tableWorkflow.ts'
+import {
+  groupCodeNote,
+  runWorkflow,
+  type WorkflowPlan,
+  type WorkflowResults,
+} from './tableWorkflow.ts'
 import { sharedObservations } from './workflowSensitivity.ts'
 
 export type ComparisonPlan = {
@@ -283,6 +288,7 @@ export function compareWorkflows(a: Dataset, plan: ComparisonPlan, b?: Dataset) 
       '/' +
       sizes[1] +
       '.',
+    ...(composition ? groupCodeNote([...first, ...second]) : []),
     'Check units, coding, population and participant overlap. These descriptive differences do not establish replication or a treatment effect.',
   ]
   first.forEach(({ report }, i) => {

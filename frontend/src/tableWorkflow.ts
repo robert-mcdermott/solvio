@@ -31,21 +31,24 @@ export function suggestsWorkflow(text: string) {
   )
 }
 
-export function directStep(clause: string, fields: Field[]) {
+export function directStep(clause: string, fields: Field[], allowGroupCodes = false) {
   const key = (s: string) => s.toLowerCase().trim().replace(/[_\s]+/g, ' ')
   const resolve = (name: string) => {
     const matches = fields.filter((f) => key(f.label) === key(name))
     if (matches.length === 1 && !privateColumn(matches[0].label)) return matches[0]
   }
   const single = /^(summari[sz]e|count) (.+)$/i.exec(clause)
-  const group = /^compare (.+?) by (.+)$/i.exec(clause)
+  const group = allowGroupCodes
+    ? /^(?:compare|plot|box ?plot of) (.+?) by (.+)$/i.exec(clause)
+    : /^compare (.+?) by (.+)$/i.exec(clause)
   const plot = /^plot (.+?) (?:versus|vs|against) (.+)$/i.exec(clause)
   const pair = /^correlate (.+?) (?:with|and) (.+)$/i.exec(clause)
   const match = single || group || plot || pair
   if (!match) return
   const x = resolve(single || plot ? match[2] : match[1])
   const y = single ? null : resolve(plot ? match[1] : match[2])
-  if (!x || y === undefined || (group && y?.kind !== 'label')) return
+  if (!x || y === undefined) return
+  if (group && y?.kind !== 'label' && !(allowGroupCodes && y?.kind === 'number')) return
   const operation = single
     ? /^count$/i.test(single[1]) ? 'counts' : 'summary'
     : group ? 'groups' : 'scatter'
@@ -53,7 +56,11 @@ export function directStep(clause: string, fields: Field[]) {
 }
 
 // All clauses must match. Never drop an unrecognized restriction or step.
-export function directWorkflow(question: string, fields: Field[]): WorkflowDraft | undefined {
+export function directWorkflow(
+  question: string,
+  fields: Field[],
+  allowGroupCodes = false,
+): WorkflowDraft | undefined {
   if (question.length > 2000 || /[<>=]/.test(question)) return
   const clauses = question
     .trim()
@@ -67,9 +74,9 @@ export function directWorkflow(question: string, fields: Field[]): WorkflowDraft
   let explicitPlot = -1
   for (const part of clauses) {
     const clause = part.replace(/^(?:and then|then|and)\s+/i, '')
-    const step = directStep(clause, fields)
+    const step = directStep(clause, fields, allowGroupCodes)
     if (!step) return
-    if (/^plot /i.test(clause) && explicitPlot === -1) explicitPlot = steps.length
+    if (/^(?:plot |box ?plot of )/i.test(clause) && explicitPlot === -1) explicitPlot = steps.length
     steps.push(step)
   }
   try {
@@ -184,12 +191,27 @@ export function workflowCoverage(table: Dataset, results: WorkflowResults) {
   ].join(' · ')
 }
 
+// Only new descriptive library workflows can explicitly select a numeric group.
+// Keep the original strings in plots, tables, exports and comparisons.
+export function groupCodeNote(results: WorkflowResults) {
+  return results.some(
+    ({ report }) =>
+      'groups' in report &&
+      report.groups.every((g) => g.value === null || /^(?:0|[1-9]\d*)$/.test(g.value)),
+  )
+    ? [
+        'Numeric group codes are labels. Check their definitions and any missing-value codes against the data dictionary.',
+      ]
+    : []
+}
+
 export function workflowSummary(
   table: Dataset,
   results: WorkflowResults,
   focus: number,
   checks: Diagnostic[] = [],
   rowCoverage = false,
+  library = false,
 ): Snapshot {
   const sample = isSample(table)
   const selected = tableSummary(results[focus], sample)
@@ -209,6 +231,7 @@ export function workflowSummary(
     rowCoverage
       ? workflowCoverage(table, results)
       : 'Steps use the original table independently. Denominators can differ.',
+    ...(library ? groupCodeNote(results) : []),
     ...summaries.map((s, i) => 'Step ' + (i + 1) + ' · ' + s),
     ...checkNotes(results, checks),
   ].join('\n\n')

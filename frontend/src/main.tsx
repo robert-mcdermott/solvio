@@ -1,6 +1,6 @@
 import { checkWorkflow } from './workflowVerification'
 import { readTemplate, templateName, templateRequest } from './workflowTemplate'
-import { applyTemplate, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
+import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
@@ -2705,10 +2705,13 @@ function App() {
       const table = await readDataset(source)
       const second = validation ? await readDataset(validation) : undefined
       if (serial !== generation.current) return
-      const result = await calculateForChat(
-        table, goal, second, library?.test ? await readDataset(library.test) : undefined,
-        turns.map(t => t.attachment?.dictionaryReview),
-      )
+      const grouped = library?.pins.length === 1 && codedGroupGoal(table, goal)
+      const result = grouped
+        ? await runLibrarySteps(table, grouped)
+        : await calculateForChat(
+            table, goal, second, library?.test ? await readDataset(library.test) : undefined,
+            turns.map(t => t.attachment?.dictionaryReview),
+          )
       if (serial !== generation.current) return
       if (!result) {
         const labels = table.columns.slice(0, 12).join(', ')

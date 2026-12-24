@@ -187,7 +187,9 @@ export function recalculate(
       const plan = settings.plan
       const results = runWorkflow(table, plan)
       const shared = settings.sharedRows ? sensitivity(table, results) : null
-      const snapshot = workflowSummary(table, results, plan.focus, settings.checks, settings.rowCoverage)
+      const snapshot = workflowSummary(
+        table, results, plan.focus, settings.checks, settings.rowCoverage, settings.sharedRows,
+      )
       const note = sensitivityNote(results, shared, 4000 - snapshot.text.length - 2)
       if (note) snapshot.text += '\n\n' + note
       return {

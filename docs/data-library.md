@@ -74,6 +74,18 @@ A check run with the button stays in this tab. If the original workflow included
 
 For a single workflow, use one CSV or TSV up to 1 MiB and two to four explicit steps. Supported steps summarize a numeric field, count categories, compare a measurement by group, correlate two measurements or plot one against another. Name at most one plot. Use independent observations. The browser reads the files and saves results and settings in chat without a model call. Scatter plots include the plotted values.
 
+### Group measurements by numeric codes
+
+> Plot age by stage in @me/cohort.csv.
+
+> Count stage, compare age by stage, then plot age versus score in @project2/cohort.csv. Verify with Python.
+
+When stage contains integer codes, “by stage” uses a separate group for each observed code. “Versus stage” uses the codes as measurements instead. Check that numeric comparisons make scientific sense before asking for a correlation.
+
+In a descriptive workflow, use 2 to 12 distinct nonnegative integer codes, with at least one repeated value. Solvio keeps zero as a group. Blank, NA, N/A and NULL labels are shown separately when measurements are available. Check the data dictionary first. A code like 99 is an observed group even if it means unknown in your study. Recode special missing values before analysis. Solvio stops for ambiguous spellings such as `1` and `1.0` together.
+
+A single “Compare age by stage” request on three or more numeric groups gives an overall summary and a grouped chart. A two-group comparison can still use the usual statistical test when appropriate. To request a descriptive workflow explicitly, ask for a summary and a group comparison in the same message. Add “Verify with Python.” to check the descriptive results before saving.
+
 ### Save and reuse a workflow template
 
 To reuse the steps in another conversation, choose **Save workflow template** below a single-file workflow. Review the selected columns, steps, figure and destination. Give it a name such as `markers` and save it to the original folder. This requires access to the original version and permission to write files there. Solvio checks that the result reproduces before it offers to save.
@@ -94,7 +106,7 @@ Each use runs on the new data without reopening the original table or chat. If t
 
 > Compare age by stage between @project2/first.csv and @project2/second.csv. Verify with Python.
 
-This short request gives the overall mean and median, then the mean within each stage. Use text labels such as “Stage I” for groups. To include other measurements in the same comparison, ask for several steps.
+This short request gives the overall mean and median, then the mean within each stage. Use text labels such as “Stage I” or [numeric group codes](#group-measurements-by-numeric-codes). Check that both files use the same definitions and coding. To include other measurements in the same comparison, ask for several steps.
 
 > Count arm, summarize score, compare score by arm, then correlate score with age across @project2/first.csv and @project2/second.csv.
 

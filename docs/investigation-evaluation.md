@@ -2127,7 +2127,7 @@ A shared-project check compared the same files through a single request and thro
 
 ### Checking a shared group mix against R predictions
 
-A shared-project Chromium test used the 228 observations in `survival::lung` from R package survival 3.8-6. The test split the table by recorded sex code (A = 1, B = 2), retained age and physician ECOG score, converted observed scores to text labels and reversed the second file’s column order. It asked “Compare age by ECOG between @project2/a.csv and @project2/b.csv. Verify with Python.”
+A shared-project Chromium test used the 228 observations in `survival::lung` from R package survival 3.8-6. The test split the table by recorded sex code (A = 1, B = 2), retained age and physician ECOG score and reversed the second file’s column order. One run used text labels (“ECOG 0”, etc.). Another used the original integer codes in `ph.ecog` and asked “Compare age by ph.ecog between @project2/a.csv and @project2/b.csv. Verify with Python.”
 
 One observation in A lacked the grouping label and another had a label absent in B. The three remaining levels had 63, 113 and 50 measurements across both files. The analysis compared the 136 and 90 eligible observations first at their observed proportions, then at the same pooled proportions.
 
@@ -2137,6 +2137,8 @@ One observation in A lacked the grouping label and another had a label absent in
 | Shared levels, pooled proportions | 63.3368 | 60.9827 | −2.3541 |
 
 For a separate numerical reference the test fitted an R model with categorical ECOG, sex and their interaction on the shared levels. It predicted each retained row at each sex code and averaged the predictions over the same rows. The exported Python and R scripts agreed with all six reference values to relative tolerance 1e-11. The test checked both displayed differences, browser Python verification and the HTML report. These are descriptive checks on two subsets of one public table. They provide no causal or external validation claim.
+
+For the original integer codes, three single-file requests also produced the same calculation fingerprint and grouped figure. The test asked for a plot, a comparison and a comparison with Python verification. Only the last step required a browser Python check. This exercises explicit category selection without assuming that code meanings agree across independent studies.
 
 A separate constructed case checked a reversal from +4 to −1 under common weights. Tests also covered unequal weights, missing measurements, disjoint groups, a single shared group, changed counts and replay of earlier comparisons.
 

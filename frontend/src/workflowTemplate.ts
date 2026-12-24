@@ -75,11 +75,7 @@ function step(value: unknown): TemplateStep {
     y = row.y === null ? null : column(row.y)
   if (
     (operation !== 'counts' && x.kind !== 'number') ||
-    (operation === 'groups'
-      ? y?.kind !== 'label'
-      : operation === 'scatter'
-        ? y?.kind !== 'number'
-        : !!y) ||
+    (operation === 'groups' ? !y : operation === 'scatter' ? y?.kind !== 'number' : !!y) ||
     x.label === y?.label
   )
     invalid()

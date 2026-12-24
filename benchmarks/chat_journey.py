@@ -7141,7 +7141,8 @@ def library_question(page, filename, data, question):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
-def test_library_lung_composition(chat, tmp_path):
+@pytest.mark.parametrize("coded", [False, True], ids=["labels", "original-codes"])
+def test_library_lung_composition(chat, tmp_path, coded):
     """Verify a grouped comparison against marginal predictions from a saturated R model."""
     import shutil
     import subprocess
@@ -7175,10 +7176,15 @@ def test_library_lung_composition(chat, tmp_path):
     page.get_by_role("button", name="Data library").click()
     page.get_by_label("Save files to").select_option(label="Shared project · Project2")
     paths = []
+    columns = (
+        'd[c("age", "ph.ecog")]'
+        if coded
+        else 'data.frame(age=d$age, ecog=ifelse(is.na(d$ph.ecog), NA, paste("ECOG", d$ph.ecog)))'
+    )
     for i, name in enumerate(("a.csv", "b.csv"), 1):
         code = f"""
         d <- subset(survival::lung, sex=={i})
-        x <- data.frame(age=d$age, ecog=ifelse(is.na(d$ph.ecog), NA, paste("ECOG", d$ph.ecog)))
+        x <- {columns}
         write.csv(if ({i}==1) x else x[2:1], row.names=FALSE)
         """
         path = tmp_path / name
@@ -7188,7 +7194,10 @@ def test_library_lung_composition(chat, tmp_path):
         page.get_by_text(name, exact=True).first.wait_for()
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
-    box.fill("Compare age by ECOG between @project2/a.csv and @project2/b.csv. Verify with Python.")
+    group = "ph.ecog" if coded else "ECOG"
+    box.fill(
+        f"Compare age by {group} between @project2/a.csv and @project2/b.csv. Verify with Python."
+    )
     box.press("Enter")
     card = page.get_by_role("region", name="Compared workflow findings")
     card.get_by_text("Same group mix", exact=False).first.wait_for(timeout=35000)
@@ -7200,16 +7209,19 @@ def test_library_lung_composition(chat, tmp_path):
     assert "A 136, B 90 measured" in result["text"] and "excluded 2 and 0" in result["text"]
     for delta in expected[2::3]:
         assert f"Δ {delta:.5g}" in result["text"]
-    assert "Same group mix" in download(page, "Study report HTML")
+    report = download(page, "Study report HTML")
+    assert "Same group mix" in report
+    assert ("Numeric group codes are labels" in report) == coded
     page.get_by_text("R and Python scripts", exact=True).click()
     py = tmp_path / "comparison.py"
     py.write_text(download(page, "Download Python comparison"))
     output = subprocess.check_output(["uv", "run", "--offline", "--no-project", str(py), *paths])
     mix = json.loads(output)["composition"][1]
+    prefix = "" if coded else "ECOG "
     assert {w["label"]: w["nA"] + w["nB"] for w in mix["weights"]} == {
-        "ECOG 0": 63,
-        "ECOG 1": 113,
-        "ECOG 2": 50,
+        prefix + "0": 63,
+        prefix + "1": 113,
+        prefix + "2": 50,
     }
     values = [
         mix[k][v] for k in ("observed", "pooled") for v in ("leftMean", "rightMean", "b_minus_a")
@@ -7222,6 +7234,23 @@ def test_library_lung_composition(chat, tmp_path):
         float(x) for line in lines.splitlines() if "A B B-A" in line for x in line.split()[-3:]
     ]
     assert values == pytest.approx(expected, rel=1e-11)
+
+    if coded:
+        done = page.get_by_text("Saved in chat · No model call", exact=True)
+        done.first.wait_for()
+        prompt = "age by ph.ecog in @project2/a.csv."
+        for i, request in enumerate(
+            ("Plot " + prompt, "Compare " + prompt, "Compare " + prompt + " Verify with Python."), 1
+        ):
+            box.fill(request)
+            box.press("Enter")
+            done.nth(i).wait_for(timeout=35000)
+            assert len(posts) == i + 1
+            saved = posts[-1]["attachment"]
+            assert saved["figure"]["kind"] == "grouped"
+            assert "Numeric group codes are labels" in saved["text"]
+            assert bool(saved["run"].get("pythonCheck")) == ("Python" in request)
+        assert len({p["attachment"]["run"]["output"] for p in posts[1:]}) == 1
 
 
 @pytest.mark.django_db(transaction=True)

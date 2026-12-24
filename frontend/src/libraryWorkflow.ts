@@ -2,9 +2,9 @@ import { bindTemplate, type WorkflowTemplate } from './workflowTemplate.ts'
 import { asksToCompareWorkflows } from './workflowComparison.ts'
 import { fitsChat } from './chatFigures.ts'
 import { makeRecord, recalculate, reproduce, type FilePin } from './chatReplay.ts'
-import { modelPlan, schema } from './dataPlans.ts'
+import { index, modelPlan, schema } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
-import { profile } from './descriptive.ts'
+import { isMissing, measurement, profile } from './descriptive.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { independentRisk } from './studyAnalysis.ts'
 import { directStep, directWorkflow, suggestsWorkflow, type WorkflowPlan } from './tableWorkflow.ts'
@@ -42,9 +42,33 @@ export function compareFollowup(text: string, savedComparison: boolean) {
   } else if (asksToCompareWorkflows(goal)) return { action: 'compare' as const, python }
 }
 
+// "Compare X by Y" asks for the overall and grouped summaries in a descriptive
+// workflow. Keep ordinary two-group requests on the existing study-analysis path.
+function groupedGoal(goal: string) {
+  const match =
+    /^(?:(?:can|could|would) you )?(?:please )?(?:compare|plot|box ?plot of) ([\p{L}\d _.-]+?) by ([\p{L}\d _.-]+?)(?: in this table)?[.!?]?$/iu.exec(
+      goal,
+    )
+  if (match && !suggestsWorkflow(goal))
+    return 'Summarize ' + match[1] + ', compare ' + match[1] + ' by ' + match[2]
+}
+
+export function codedGroupGoal(table: Dataset, question: string) {
+  if (question.length > 2000 || !question.includes('this table')) return
+  const goal = groupedGoal(question)
+  if (!goal) return
+  const fields = schema(table)
+  const plan = directWorkflow(goal, fields, true)?.plan
+  const y = plan?.steps[1]?.y
+  if (!y || fields[index(y)].kind !== 'number') return
+  const values = table.rows.map((row) => row[index(y)]).filter((v) => !isMissing(v, 'common'))
+  if (new Set(values).size > 2 || /\b(?:box ?)?plot\b/i.test(question)) return goal
+}
+
 export function librarySteps(request: string) {
   if (request.length > 2000) return
-  const { goal, python } = workflowRequest(request)
+  const { goal: raw, python } = workflowRequest(request)
+  const goal = check.test(request.trim()) ? (groupedGoal(raw) ?? raw) : raw
   if (repeat.test(goal)) return { action: 'repeat', goal, python } as const
   if (!suggestsWorkflow(goal)) return
   if (
@@ -69,19 +93,11 @@ export function comparisonGoal(raw: string) {
   const end =
     / (?:(?:across|between|in|for) )?this table(?: and | vs\.? | versus |, | )this table[.!?]?$/i
   const start = /^(?:(?:across|in|using|for) )?this table(?: and |, | )this table,? /i
-  if (/\b(?:plot|graph)\b/i.test(text)) return
+  if (/\b(?:boxplot|plot|graph)\b/i.test(text)) return
   const goal = end.test(text) ? text.replace(end, ' in this table') : text.replace(start, '')
   if (goal === text) return
   // One grouped comparison is enough to specify an overall and stratified workflow.
-  const grouped =
-    /^(?:(?:can|could|would) you )?(?:please )?compare ([\p{L}\d _.-]+?) by ([\p{L}\d _.-]+?)(?: in this table)?[.!?]?$/iu.exec(
-      goal,
-    )
-  const request = librarySteps(
-    grouped && !suggestsWorkflow(goal)
-      ? 'Summarize ' + grouped[1] + ', compare ' + grouped[1] + ' by ' + grouped[2]
-      : goal,
-  )
+  const request = librarySteps(groupedGoal(goal) ?? goal)
   if (request?.action === 'compose') return { goal: request.goal, python: python || request.python }
 }
 
@@ -140,6 +156,30 @@ export async function applyTemplate(
   return result
 }
 
+// Apply the same checks to newly composed, edited, repeated and templated
+// analyses. Do not convert codes to numbers or assign ordinal meaning.
+function checkGroupCodes(table: Dataset, plan: WorkflowPlan) {
+  for (const step of plan.steps) {
+    if (step.operation !== 'groups' || !step.y) continue
+    const i = index(step.y)
+    const values = table.rows.map((row) => row[i]).filter((v) => !isMissing(v, step.missing))
+    const labels = new Set(values)
+    const numeric = [...labels].filter((v) => measurement(v) !== null)
+    if (new Set(numeric.map(Number)).size !== numeric.length)
+      throw Error('Check ' + table.columns[i] + '. The same numeric code has multiple spellings.')
+    if (numeric.length !== labels.size || numeric.some((v) => /^0\d/.test(v))) continue
+    if (
+      numeric.some((v) => !/^(?:0|[1-9]\d*)$/.test(v) || !Number.isSafeInteger(Number(v))) ||
+      labels.size === values.length
+    )
+      throw Error(
+        'Check ' +
+          table.columns[i] +
+          '. Use repeated nonnegative integer codes or text labels for groups. To compare continuous measurements, ask for a correlation.',
+      )
+  }
+}
+
 async function saveComparison(
   a: Dataset,
   b: Dataset,
@@ -149,6 +189,8 @@ async function saveComparison(
 ): Promise<Snapshot> {
   if (!b.sha256 || files.length !== 2 || files[0].id === files[1].id)
     throw Error('Use two different library files with verifiable fingerprints.')
+  checkGroupCodes(a, first)
+  checkGroupCodes(b, second)
   const settings = {
     kind: 'workflowComparison' as const,
     plan: {
@@ -167,13 +209,14 @@ async function saveComparison(
 }
 
 function compose(table: Dataset, question: string) {
-  const draft = directWorkflow(question, schema(table))
-  if (!draft || (question.match(/\bplot\b/gi) ?? []).length > 1)
+  const draft = directWorkflow(question, schema(table), true)
+  const plots = question.match(/\b(?:box ?)?plot\b/gi) ?? []
+  if (!draft || plots.length > 1)
     throw Error(
       'I couldn’t match every step. Name two to four summaries, counts, comparisons by group or correlations with at most one plot. No partial result was saved.',
     )
   const plan = draft.plan
-  if (!plan.steps.some((s) => s.operation === 'scatter')) {
+  if (!plots.length && !plan.steps.some((s) => s.operation === 'scatter')) {
     const grouped = plan.steps.findIndex((s) => s.operation === 'groups')
     if (grouped >= 0) plan.focus = grouped
   }
@@ -217,6 +260,7 @@ export async function runLibrarySteps(
 }
 
 async function calculateWorkflow(table: Dataset, plan: WorkflowPlan) {
+  checkGroupCodes(table, plan)
   const settings = { kind: 'workflow' as const, plan, rowCoverage: true, sharedRows: true }
   const { snapshot, figure, report } = recalculate(table, settings, true)
   if (figure && !fitsChat(figure))
@@ -332,7 +376,7 @@ export async function reviseWorkflow(
     if (focus >= steps.length) focus = steps.length - 1
   } else if ('clause' in change) {
     const fields = schema(table)
-    const raw = directStep(change.clause, fields)
+    const raw = directStep(change.clause, fields, true)
     if (!raw)
       throw Error(
         'I couldn’t match that step to the original table. Use exact column names and one unfiltered step.',
