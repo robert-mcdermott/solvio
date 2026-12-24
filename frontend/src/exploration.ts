@@ -11,6 +11,7 @@ import { privateColumn } from './tableGuide.ts'
 type Method = 'profile' | 'groups' | 'curve'
 export type ExploreGoal = { method: Method | 'auto'; names: string[] }
 export type ExploreOutput = {
+  r_values?: number[] | null
   n: number
   series: number[][]
   metrics: number[][]
@@ -315,14 +316,25 @@ export function localExploration(goal: ExploreGoal, fields: Field[], table: Data
 }
 
 // Only the reviewed runner needs a serialized projection. Keep influence scores local.
-export function prepareExplore(goal: ExploreGoal, fields: Field[], table: Dataset) {
+export function prepareExplore(
+  goal: ExploreGoal,
+  fields: Field[],
+  table: Dataset,
+  verifyR = false,
+) {
   const { matrix, cooks: _cooks, slope: _slope, ...plan } = localExploration(goal, fields, table)
   const data = JSON.stringify(matrix)
   if (data.length > 240000)
     throw Error(
       'Use up to 10,000 rows and 240,000 characters of numeric input. No rows were sampled.',
     )
-  return { ...plan, data }
+  if (verifyR && (plan.method !== 'groups' || goal.method !== 'groups'))
+    throw Error('Specify a group comparison for independent R verification.')
+  return {
+    ...plan,
+    data,
+    selection: { ...plan.selection, ...(verifyR ? { verify_r: true as const } : {}) },
+  }
 }
 
 export const exploreTitles = {
@@ -403,7 +415,7 @@ function seriesDetail(f: ExploreSeries, i: number) {
     fmt(d)
   )
 }
-export function contrasts(f: ExploreFigure) {
+function holm(f: ExploreOutput) {
   const adjusted = f.metrics.map(() => 0)
   let previous = 0
   f.metrics
@@ -415,6 +427,32 @@ export function contrasts(f: ExploreFigure) {
         Math.max(previous, (f.metrics.length - i) * f.metrics[k][3]),
       )
     })
+  return adjusted
+}
+
+// R returns group summaries, all pairwise contrasts and the Holm-adjusted
+// probabilities in code order. Tiny probabilities need a relative check.
+export function groupAgreement(output: ExploreOutput, expected: ExploreOutput) {
+  const values = output.r_values
+  const { n, series, metrics } = expected
+  const start = 1 + 5 * series.length
+  const target = [n, ...series.flat(), ...metrics.flat(), ...holm(expected)]
+  return (
+    Array.isArray(values) &&
+    values.length === target.length &&
+    target.every((v, i) => {
+      const probability = i >= start && (i >= start + 4 * metrics.length || (i - start) % 4 === 3)
+      return (
+        Number.isFinite(values[i]) &&
+        Math.abs(values[i] - v) <=
+          Math.max(probability ? 1e-298 : 1e-12, 1e-8 * Math.max(Math.abs(v), Math.abs(values[i])))
+      )
+    })
+  )
+}
+
+export function contrasts(f: ExploreFigure) {
+  const adjusted = holm(f)
   let k = 0
   return f.levels.flatMap((left, i) =>
     f.levels.slice(i + 1).map((right) => {
@@ -456,6 +494,12 @@ export function exploreSummary(
     throw Error(
       'Independent calculations disagree. Results withheld. Check the data scale and coding.',
     )
+  if (selection.verify_r) {
+    if (method !== 'groups' || !groupAgreement(output, expected))
+      throw Error('The independent R check is missing or disagrees. Results withheld.')
+  } else if (output.r_values != null) {
+    throw Error('Unexpected R result. Results withheld.')
+  }
   const { n, series, metrics } = output
   const figure: ExploreFigure = { kind: 'exploration', method, n, series, metrics, labels, levels }
   const names = exploreLabels(figure).slice(0, series.length)
@@ -514,6 +558,10 @@ export function exploreSummary(
             fmt(c.p),
         ),
     )
+    if (selection.verify_r && pairs.some(({ lo, hi, p }) => (lo > 0 || hi < 0) && p >= 0.05))
+      notes.push(
+        'At least one individual interval excludes zero while the Holm-adjusted p-value is 0.05 or higher. The intervals cover one comparison at a time. Use the adjusted p-values when assessing the full set of comparisons.',
+      )
     if (pairs.length > 4)
       notes.push(
         'Showing 4 of ' +

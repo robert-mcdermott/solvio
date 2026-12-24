@@ -86,6 +86,8 @@ In a descriptive workflow, use 2 to 12 distinct nonnegative integer codes, with 
 
 A single “Compare age by stage” request on three or more numeric groups gives an overall summary and a grouped chart. A two-group comparison can still use the usual statistical test when appropriate. To request a descriptive workflow explicitly, ask for a summary and a group comparison in the same message. Add “Verify with Python.” to check the descriptive results before saving.
 
+For inference on a single personal library file, ask “Use R to compare mean weight by group in @me/plants.csv.” This [optional container calculation](chat-analysis.md#check-group-comparisons-in-python-and-r) checks Welch intervals and multiple comparisons in Python, R and the browser. Shared project files remain on the browser workflow described above.
+
 ### Save and reuse a workflow template
 
 To reuse the steps in another conversation, choose **Save workflow template** below a single-file workflow. Review the selected columns, steps, figure and destination. Give it a name such as `markers` and save it to the original folder. This requires access to the original version and permission to write files there. Solvio checks that the result reproduces before it offers to save.

@@ -109,7 +109,7 @@ export function tableExecution(text: string, fields: Field[]) {
   if (requestsR(text)) {
     const goal = generatedGoal(text,true)
     if (goal?.verifyR) return {kind:'generated' as const, goal}
-    return {kind:'blocked' as const, message:'R verification currently supports linear regression with numeric predictors. No calculation or transfer occurred.'}
+    return {kind:'blocked' as const, message:'R verification supports independent group comparisons and linear regression with numeric predictors. No calculation or transfer occurred.'}
   }
   if (mixedGoal(text,true)) return {kind:'mixed' as const}
   if (multivariableGoal(text,true)) return { kind: 'multivariable' as const }

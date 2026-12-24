@@ -105,3 +105,42 @@ test('requests to check regression in R require agreement on every result', () =
   assert.equal(tableExecution('Run logistic regression in R', fields).kind, 'blocked')
   assert.equal(generatedGoal(ask).verifyR, undefined)
 })
+
+test('an explicit R group check covers every pair and Holm-adjusted probability', () => {
+  const csv = 'level,weight\nA,5\nA,6\nA,7\nB,3\nB,7\nB,9\nC,12\nC,14\nC,15\nC,NA'
+  const data = { ...parseTable(csv, ','), sha256: 'b'.repeat(64) }
+  const question = 'Use R to compare mean weight by level in this table.'
+  assert.match(suggestTool(question, []).name, /group differences with Python and R/)
+  const route = tableExecution(question, schema(data))
+  assert.equal(route.kind, 'generated')
+  const plan = prepareAnalysis(route.goal, schema(data), data)
+  assert.equal(plan.method, 'groups')
+  assert.equal(plan.selection.verify_r, true)
+  assert.equal(plan.selection.excluded, 1)
+  const { n, series, metrics } = plan.expected
+  const raw = metrics.map((m) => m[3])
+  const order = [0, 1, 2].sort((a, b) => raw[a] - raw[b])
+  const [x, y, z] = order.map((i) => raw[i])
+  const adjusted = [3 * x, Math.max(3 * x, 2 * y), Math.max(3 * x, 2 * y, z)]
+  const holm = raw.map((_, i) => Math.min(1, adjusted[order.indexOf(i)]))
+  const r_values = [n, ...series.flat(), ...metrics.flat(), ...holm]
+  const checked = verifiedAnalysis(plan, { ...plan.expected, r_values }, 'test')
+  assert.equal(checked.figure.metrics.length, 3)
+  assert.equal(checked.figure.r_values, undefined)
+  assert.throws(() => verifiedAnalysis(plan, plan.expected, 'test'), /R check/)
+  const plain = prepareAnalysis({ ...route.goal, verifyR: undefined }, schema(data), data)
+  assert.throws(
+    () => verifiedAnalysis(plain, { ...plan.expected, r_values }, 'test'),
+    /Unexpected R/,
+  )
+  for (let i = 0; i < r_values.length; i++) {
+    const altered = r_values.slice()
+    altered[i] += 0.01
+    assert.throws(
+      () => verifiedAnalysis(plan, { ...plan.expected, r_values: altered }, 'test'),
+      /R check/,
+    )
+  }
+  assert.equal(generatedGoal('Use R to profile this table.'), undefined)
+  assert.equal(generatedGoal('Use R to compare weight by level for women only.'), undefined)
+})

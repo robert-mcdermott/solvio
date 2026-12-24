@@ -240,7 +240,11 @@ export function GeneratedAnalysis({
           plan,
           job.output,
           (goal.verifyR
-            ? 'Python SVD and R ' + runner.r_version + ' QR agreed on slopes and intervals · '
+            ? plan.method === 'groups'
+              ? 'Python and R ' +
+                runner.r_version +
+                ' agreed on group estimates, Welch intervals and Holm p-values · '
+              : 'Python SVD and R ' + runner.r_version + ' QR agreed on slopes and intervals · '
             : 'Generated Python · ') +
             engineName(runner) +
             ' · ' +
@@ -293,8 +297,9 @@ export function GeneratedAnalysis({
       </p>
       {goal.verifyR && (
         <p>
-          Fit the same model independently in Python and R. Compare slopes and all sensitivity
-          intervals with the browser calculation before showing the figure.
+          {plan.method === 'groups'
+            ? 'Check group estimates, all pairwise Welch intervals and raw and Holm-adjusted p-values in Python, R and this browser before showing the figure.'
+            : 'Fit the same model independently in Python and R. Compare slopes and all sensitivity intervals with the browser calculation before showing the figure.'}
         </p>
       )}
       {!result && (
@@ -317,7 +322,10 @@ export function GeneratedAnalysis({
           {unavailable ? (
             <>
               <p role="status">
-                {plan.method && !goal.engine && !/\b(?:python|container|background)\b/i.test(text)
+                {plan.method &&
+                !goal.verifyR &&
+                !goal.engine &&
+                !/\b(?:python|container|background)\b/i.test(text)
                   ? 'Ready to calculate locally. Your rows stay in this browser. Independent container verification is unavailable.'
                   : goal.verifyR
                     ? unavailable + ' No R check was run.'

@@ -61,13 +61,9 @@ async def dispatch(request, owner, review=False, key=None):
             or "environment" in profile
         ):
             return error("This program needs a current standard analysis image.", 409)
-        if (
-            isinstance(spec.selection, AnalysisPlan)
-            and spec.selection.verify_r
-            and not supports_r(profile)
-        ):
+        if spec.selection.verify_r and not supports_r(profile):
             return error(
-                "This regression requires a current analysis image with R verification.", 409
+                "This analysis requires a current analysis image with R verification.", 409
             )
         code = spec.selection.program()
         if spec.source:

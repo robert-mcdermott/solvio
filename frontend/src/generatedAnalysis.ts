@@ -105,7 +105,7 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
   )
   if (
     explore &&
-    !verifyR &&
+    (!verifyR || explore.method === 'groups') &&
     (explicit ||
       attached ||
       explore.method === 'profile' ||
@@ -113,7 +113,12 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
         text,
       ))
   ) {
-    return { explore, terms: [], engine: podman ? 'podman' : docker ? 'docker' : undefined }
+    return {
+      explore,
+      terms: [],
+      ...(verifyR ? { verifyR: true as const } : {}),
+      engine: podman ? 'podman' : docker ? 'docker' : undefined,
+    }
   }
   if (!explicit && !/\b(?:log2|log10|log|ln|sqrt)\(/i.test(text)) return
   const parts =
@@ -165,7 +170,7 @@ export function rAgreement(output: GeneratedOutput, expected: GeneratedOutput) {
 }
 
 export function prepareAnalysis(goal: GeneratedGoal, fields: Field[], table: Dataset) {
-  if (goal.explore) return prepareExplore(goal.explore, fields, table)
+  if (goal.explore) return prepareExplore(goal.explore, fields, table, goal.verifyR)
   if (!table.sha256) throw Error('Reattach the original table to verify its fingerprint.')
   const risk = independentRisk(table, profile(table, 'common'))
   if (risk) throw Error(risk)

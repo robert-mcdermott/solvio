@@ -141,6 +141,7 @@ class GeneratedResult(Contract):
 
 
 class ExplorePlan(Contract):
+    verify_r: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     method: Literal["profile", "groups", "curve"]
     table: Hex
     columns: list[Column] = Field(min_length=1, max_length=30)
@@ -154,6 +155,7 @@ class ExplorePlan(Contract):
             len(set(self.columns)) != len(self.columns)
             or len(self.transforms) != len(self.columns)
             or self.included + self.excluded > 10000
+            or (self.verify_r and self.method != "groups")
             or (self.method == "profile" and self.excluded)
             or (self.method == "groups" and self.included < 4)
             or (self.method == "curve" and self.included < 12)
@@ -163,7 +165,8 @@ class ExplorePlan(Contract):
         return self
 
     def program(self):
-        return generated.exploration(self.method, self.transforms)
+        base = generated.exploration(self.method, self.transforms)
+        return r_check.group_program(base) if self.verify_r else base
 
 
 Projection = TypeAdapter(
@@ -207,6 +210,9 @@ class ExploreSettings(ExplorePlan):
 
 
 class ExploreResult(Contract):
+    r_values: list[Number] | None = Field(
+        default=None, min_length=16, max_length=181, exclude_if=lambda value: value is None
+    )
     n: int = Field(ge=1, le=10000)
     attempts: Literal[1, 2] = 1
     series: list[Annotated[list[Number], Field(min_length=2, max_length=8)]] = Field(
@@ -219,6 +225,8 @@ class ExploreResult(Contract):
     def verify(self, plan, rows):
         if self.n != len(rows):
             raise ValueError("Wrong row count")
+        if plan.verify_r != (self.r_values is not None):
+            raise ValueError("Missing or unexpected R check")
         if plan.method == "profile":
             if self.metrics or len(self.series) != len(plan.columns):
                 raise ValueError("Unexpected profile")
@@ -244,6 +252,8 @@ class ExploreResult(Contract):
                     or not math.isclose(stats[1], math.fsum(v) / len(v), abs_tol=1e-10)
                 ):
                     raise ValueError("Group estimate changed")
+            if self.r_values is not None:
+                self._verify_groups()
         else:
             if (
                 len(self.metrics) != 1
@@ -259,3 +269,27 @@ class ExploreResult(Contract):
                 ):
                     raise ValueError("Invalid center")
         return self
+
+    def _verify_groups(self):
+        """Check R's group summaries, ordered contrasts and Holm family."""
+        count = len(self.metrics)
+        if any(len(row) != 4 or not 0 <= row[3] <= 1 for row in self.metrics):
+            raise ValueError("Invalid Welch contrast")
+        adjusted = [0.0] * count
+        last = 0.0
+        for rank, i in enumerate(sorted(range(count), key=lambda i: self.metrics[i][3])):
+            last = min(1.0, max(last, (count - rank) * self.metrics[i][3]))
+            adjusted[i] = last
+
+        expected = [self.n, *(v for row in self.series for v in row)]
+        tolerances = [1e-12] * len(expected)
+        for row in self.metrics:
+            expected.extend(row)
+            tolerances.extend([1e-12, 1e-12, 1e-12, 1e-298])
+        expected.extend(adjusted)
+        tolerances.extend([1e-298] * count)
+        if len(self.r_values) != len(expected) or any(
+            not math.isclose(a, b, rel_tol=1e-8, abs_tol=tol)
+            for a, b, tol in zip(self.r_values, expected, tolerances, strict=True)
+        ):
+            raise ValueError("Independent R group checks disagree")

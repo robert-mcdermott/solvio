@@ -194,15 +194,13 @@ class BootstrapRunner(Runner):
             if (
                 self.profile.get("generator") != digest(GENERATOR.read_text())
                 or "environment" in self.profile
-                or (
-                    isinstance(s, GeneratedSettings) and s.verify_r and not supports_r(self.profile)
-                )
+                or (s.verify_r and not supports_r(self.profile))
             ):
                 raise HTTPException(409)
             data = json.dumps(
                 {
                     "stage": "regression",
-                    "verify_r": bool(getattr(s, "verify_r", False)),
+                    "verify_r": s.verify_r,
                     "method": getattr(s, "method", None),
                     "template": self.profile["bootstrap"],
                     "script": s.script,

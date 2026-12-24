@@ -1,4 +1,4 @@
-"""Generate a paired base R and Python fit from approved numeric transforms."""
+"""Generate paired base R and Python analyses from approved projections."""
 
 import hashlib
 
@@ -75,12 +75,80 @@ def program(base, transforms):
     )
 
 
-def execute(job):
-    from generated import generate
+R_GROUPS = r"""
+options(warn = 2)
+a <- as.matrix(read.table(file("stdin"), header = FALSE, colClasses = "numeric"))
+stopifnot(ncol(a) == 2, all(is.finite(a)))
+groups <- split(a[,1], a[,2])
+stopifnot(length(groups) >= 2, length(groups) <= 8)
+summaries <- lapply(groups, function(y) {
+    c(length(y), mean(y), t.test(y)$conf.int, sd(y))
+})
+pairs <- combn(seq_along(groups), 2, simplify=FALSE)
+contrasts <- lapply(pairs, function(pair) {
+    fit <- t.test(groups[[pair[1]]], groups[[pair[2]]], var.equal=FALSE)
+    c(fit$estimate[1] - fit$estimate[2], fit$conf.int, fit$p.value)
+})
+adjusted <- p.adjust(vapply(contrasts, function(row) row[4], numeric(1)), "holm")
+values <- c(nrow(a), unlist(summaries), unlist(contrasts), adjusted)
+stopifnot(all(is.finite(values)))
+cat(sprintf("%.17g", values), sep = "\n")
+"""
 
-    if job.get("method"):
-        raise ValueError("R verification requires a regression")
-    source = program(generate(job["transforms"]), job["transforms"])
+GROUP_CHECK = '''
+import subprocess
+
+R_PROGRAM = r"""@PROGRAM@"""
+
+def analyze(rows):
+    result = fit_python(rows)
+    data = "".join(f"{float(x)} {int(code)}\\n" for x, code in rows)
+    run = subprocess.run(["Rscript", "--vanilla", "-e", R_PROGRAM], input=data,
+                         text=True, capture_output=True, timeout=8, check=True)
+    independent = [float(x) for x in run.stdout.splitlines()]
+    pairs = result["metrics"]
+    adjusted = [0.] * len(pairs)
+    previous = 0.
+    for j, k in enumerate(sorted(range(len(pairs)), key=lambda i: pairs[i][3])):
+        previous = min(1., max(previous, (len(pairs)-j) * pairs[k][3]))
+        adjusted[k] = previous
+    expected = [result["n"], *(x for row in result["series"] for x in row)]
+    tolerance = [1e-12] * len(expected)
+    for row in pairs:
+        expected.extend(row)
+        tolerance.extend([1e-12, 1e-12, 1e-12, 1e-298])
+    expected.extend(adjusted)
+    tolerance.extend([1e-298] * len(pairs))
+    if len(independent) != len(expected) or not np.isfinite(independent).all() or not np.allclose(
+        independent, expected, rtol=1e-8, atol=tolerance
+    ):
+        raise ValueError("Independent R group checks disagree")
+    result["r_values"] = independent
+    return result
+
+if __name__ == "__main__":
+    print(json.dumps(analyze(json.load(sys.stdin)), allow_nan=False))
+'''
+
+
+def group_program(base):
+    body, marker, _ = base.partition('if __name__ == "__main__":')
+    if not marker or "def analyze(rows):" not in body:
+        raise ValueError("Unexpected group template")
+    return body.replace("def analyze(rows):", "def fit_python(rows):") + GROUP_CHECK.replace(
+        "@PROGRAM@", R_GROUPS
+    )
+
+
+def execute(job):
+    from generated import exploration, generate
+
+    if job.get("method") == "groups":
+        source = group_program(exploration("groups", job["transforms"]))
+    elif job.get("method"):
+        raise ValueError("Unsupported R analysis")
+    else:
+        source = program(generate(job["transforms"]), job["transforms"])
     if hashlib.sha256(source.encode()).hexdigest() != job["script"]:
         raise ValueError("Script changed")
     scope = {"__name__": "analysis"}

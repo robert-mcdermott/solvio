@@ -140,7 +140,15 @@ def test_review_binds_code_image_owner_and_projection(settings, monkeypatch):
     assert ticket["selection"]["script"] != SETTINGS["script"]
     assert post({"approval": ticket["approval"], "data": DATA}).json() == {"key": ticket["key"]}
     assert sent[-1]["selection"]["verify_r"] and "code" not in sent[-1]
+    groups = {"method": "groups", "transforms": ["raw", "category"], "verify_r": True}
+    matrix = "[[1,0],[2,0],[3,0],[4,1],[5,1],[6,1]]"
+    request = spec | {"selection": PLAN | groups, "sha256": digest(matrix)}
+    review = post(request, "/review").json()
+    assert "p.adjust" in review["code"] and "data" not in review
+    assert post({"approval": review["approval"], "data": matrix}).status_code == 200
+    assert sent[-1]["selection"]["verify_r"] and "code" not in sent[-1]
     installed["r_check"] = "0" * 64
+    assert post(request, "/review").status_code == 409
     assert post(checked, "/review").status_code == 409
     installed.pop("generator")
     assert post(spec, "/review").status_code == 409
@@ -261,3 +269,34 @@ def test_signed_r_check_requires_all_slopes_and_bounds():
         result.r_values[i] += 0.001
         with pytest.raises(ValueError, match="disagree"):
             result.verify(plan, rows)
+
+
+def test_group_check_binds_the_program_and_every_reported_value():
+    from solvio.generated_contract import ExplorePlan, ExploreResult, ExploreSettings
+
+    settings = PLAN | {"method": "groups", "transforms": ["raw", "category"]}
+    unchecked = ExplorePlan(**settings)
+    checked = ExplorePlan(**settings, verify_r=True)
+    with pytest.raises(ValueError):
+        ExploreSettings(**checked.model_dump(), script=digest(unchecked.program()))
+    for method in ("curve", "profile"):
+        with pytest.raises(ValueError):
+            ExplorePlan(**PLAN, verify_r=True, method=method)
+    rows = [[i + 1, i // 2] for i in range(6)]
+    series = [[2, 1.5, -2, 5, 0.7], [2, 3.5, -1, 8, 0.7], [2, 5.5, 1, 10, 0.7]]
+    pairs = [[-2, -5, 1, 0.1], [-4, -7, -1, 1e-20], [-2, -5, 1, 0.1]]
+    result = dict(n=6, series=series, metrics=pairs)
+    values = [6, *sum(series, []), *sum(pairs, []), 0.2, 3e-20, 0.2]
+    output = ExploreResult(**result, r_values=values)
+    assert output.verify(checked, rows) == output
+    with pytest.raises(ValueError, match="unexpected R"):
+        output.verify(unchecked, rows)
+    with pytest.raises(ValueError, match="Missing"):
+        ExploreResult(**result).verify(checked, rows)
+    for i in range(len(values)):
+        altered = values.copy()
+        altered[i] = 0 if values[i] else 1
+        with pytest.raises(ValueError, match="Independent R"):
+            ExploreResult(**result, r_values=altered).verify(checked, rows)
+    with pytest.raises(ValueError, match="Independent R"):
+        ExploreResult(**result, r_values=values[:-1]).verify(checked, rows)

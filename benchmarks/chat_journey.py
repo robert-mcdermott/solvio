@@ -7465,7 +7465,9 @@ def test_library_regression_verified_in_r(isolated_bootstrap, chat):
     page.get_by_role("button", name="Use v1 in chat").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     assert box.input_value().strip() == "@me/measure.csv#v1"
-    box.fill("Use R to regress cholesterol on age adjusting for bmi in " + box.input_value().strip())
+    box.fill(
+        "Use R to regress cholesterol on age adjusting for bmi in " + box.input_value().strip()
+    )
     box.press("Enter")
     page.get_by_role("button", name="Review Python and R").click()
     page.get_by_role("button", name="Approve, run and save figure to chat").click()
@@ -7476,13 +7478,88 @@ def test_library_regression_verified_in_r(isolated_bootstrap, chat):
     assert saved["librarySource"]["number"] == 1
     assert "QR agreed on slopes and intervals" in saved["text"]
     page.reload()
-    page.get_by_role("img", name="Primary coefficient and 95% confidence intervals").first.wait_for()
+    page.get_by_role(
+        "img", name="Primary coefficient and 95% confidence intervals"
+    ).first.wait_for()
     page.get_by_text("QR agreed on slopes and intervals", exact=False).first.wait_for()
     record = json.loads(download(page, "Python, R and run JSON"))
     job = record["job"]
     assert "Rscript" in job["code"] and job["profile"]["r_version"]
     assert job["output"]["r_values"][0] == 50 and job["selection"]["verify_r"]
     assert "data" not in job
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
+def test_library_welch_verified_in_r(isolated_bootstrap, chat):
+    """Verify all group estimates and case-sensitive labels on a public R table."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R for the public PlantGrowth dataset")
+    r = ["Rscript", "--vanilla", "-e"]
+    table = subprocess.check_output([*r, "write.csv(PlantGrowth, row.names=FALSE)"])
+    reference = subprocess.check_output(
+        [
+            *r,
+            """
+            options(digits=16)
+            p <- with(PlantGrowth, pairwise.t.test(weight, group, pool.sd=FALSE, p.adjust.method="holm"))
+            cat(na.omit(as.vector(p$p.value)))
+            """,
+        ],
+        text=True,
+    )
+    adjusted = [float(p) for p in reference.split()]
+    page, posts = chat
+    library_question(
+        page, "plants.csv", table, "Use R to compare mean weight by group in @me/plants.csv."
+    )
+    page.get_by_role("button", name="Review Python and R").click()
+    page.get_by_text("Inspect analysis.py and embedded R code", exact=True).wait_for()
+    assert not posts
+    page.get_by_role("button", name="Approve, run and save figure to chat").click()
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    figure = saved["figure"]
+    assert figure["kind"] == "exploration" and figure["method"] == "groups"
+    assert figure["levels"] == ["ctrl", "trt1", "trt2"] and figure["n"] == 30
+    assert [s[1] for s in figure["series"]] == pytest.approx([5.032, 4.661, 5.526])
+    assert "r_values" not in figure
+    assert "agreed on group estimates" in saved["text"]
+    assert "Holm p = 0.095799" in saved["text"]
+    assert "individual interval excludes zero" in saved["text"]
+    assert saved["librarySource"]["number"] == 1
+    page.reload()
+    record = json.loads(download(page, "Python, R and run JSON"))
+    job = record["job"]
+    assert job["selection"]["verify_r"] and "data" not in job
+    assert "p.adjust" in job["code"] and "trt1" not in job["code"]
+    assert job["output"]["r_values"][-3:] == pytest.approx(adjusted, rel=1e-11)
+    assert "Holm p" in download(page, "Study report HTML")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_welch_requires_r(chat, settings):
+    settings.BOOTSTRAP_PILOT = False
+    page, posts = chat
+    submitted = []
+    page.on(
+        "request",
+        lambda r: submitted.append(r.url) if "/analysis/generated" in r.url else None,
+    )
+    library_question(
+        page,
+        "levels.csv",
+        b"group,value\nA,1\nB,2\nA,3\nB,4\n",
+        "Use R to compare value by group in @me/levels.csv",
+    )
+    page.get_by_text("No R check was run.", exact=False).wait_for()
+    assert not page.get_by_role("button", name="Calculate in browser only").count()
+    assert not page.get_by_role("button", name="Review Python and R").count()
+    assert not submitted and not posts
 
 
 @pytest.mark.django_db(transaction=True)

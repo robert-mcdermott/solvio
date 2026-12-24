@@ -8,7 +8,7 @@ import { ValidationScores } from './ValidationScores'
 import { survivalValidationScript } from './survivalValidationScript'
 import { mixedScript } from './mixedScript'
 import { PatternPlot } from './PatternResults'
-import type { ExploreOutput } from './exploration'
+import { groupAgreement, type ExploreOutput } from './exploration'
 import { useState } from 'react'
 import { api, download } from './api'
 import { hash } from './visits'
@@ -96,6 +96,8 @@ export function StudyDownloads({
         : settings?.kind === 'table' && settings.method
           ? studyScript(settings.plan, settings.method)
           : undefined
+  const groupCheck = figure?.kind === 'exploration' &&
+    /^Python and R [\d.]+ agreed on group estimates, Welch intervals and Holm p-values · /m.test(snapshot.text)
   if (!script && figure?.kind !== 'regression' && figure?.kind !== 'exploration') return null
   async function exportRun() {
     if (
@@ -125,6 +127,8 @@ export function StudyDownloads({
       if (figure.kind === 'exploration') {
         if (
           !('series' in output) ||
+          !!job.selection.verify_r !== groupCheck ||
+          (job.selection.verify_r && (figure.method !== 'groups' || !groupAgreement(output, figure))) ||
           JSON.stringify(output.series) !== JSON.stringify(figure.series) ||
           JSON.stringify(output.metrics) !== JSON.stringify(figure.metrics)
         )
@@ -252,7 +256,7 @@ export function StudyDownloads({
         (figure?.kind === 'regression' || figure?.kind === 'exploration') &&
         figure.pythonJob && (
           <button type="button" className="subtle" onClick={exportRun}>
-            {snapshot.text.includes('Python SVD and R ') ? 'Python, R and run JSON' : 'Python and run JSON'}
+            {snapshot.text.includes('Python SVD and R ') || groupCheck ? 'Python, R and run JSON' : 'Python and run JSON'}
           </button>
         )}
       <button type="button" className="subtle" onClick={() => save()}>

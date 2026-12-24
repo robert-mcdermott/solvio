@@ -49,6 +49,10 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
   }
   const generated = generatedGoal(q)
   if (generated?.explore) {
+    if (generated.verifyR) return {
+      kind: 'table', id: 'plan_browser', name: 'Check group differences with Python and R',
+      requires: 'A continuous measurement, 2–8 independent groups and a personal runner with R',
+    }
     const profile = generated.explore.method === 'profile'
     return {
       kind: 'table',

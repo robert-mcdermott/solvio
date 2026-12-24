@@ -234,6 +234,18 @@ Python uses singular value decomposition and R fits the model with `lm`. R recom
 
 Choose **Python, R and run JSON** in the saved result for the program with embedded R, image ID, R version, and both sets of estimates. The `r_values` sequence contains the complete count, full-model slopes and then each plotted estimate with its lower and upper limits in figure order. Save the numeric input separately. Replay requires `Rscript` on the Python environment's path.
 
+### Check group comparisons in Python and R
+
+> Use R to compare mean weight by group in @me/plants.csv.
+
+In a personal chat, use an attached CSV or TSV or a version from your personal [data library](data-library.md). Choose a continuous measurement and a column defining 2–8 independent groups. Each group needs at least two complete observations with variation. Check independence and the meaning of group labels. Solvio uses rows with both columns recorded and stops if a group would disappear. Missingness can still bias the comparison.
+
+Review the group order, exclusions and numeric codes, then select **Review Python and R**. **Approve, run and save figure to chat** sends the two-column numeric projection to the [optional local runner](bootstrap-pilot.md#add-base-r). Headers and the original group labels stay out of the program. Approval is required for execution. Solvio withholds the result if the R check is unavailable or disagrees.
+
+The browser, Python and base R each compute group counts, means, standard deviations, individual 95% intervals and every two-sided Welch comparison. The checks include raw p-values and Holm adjustment across the full set of pairs. An individual interval can exclude zero even when the adjusted p-value is above 0.05. Review the displayed direction of subtraction and all pairs in the figure table before interpreting a difference.
+
+Save **Numeric input** separately and protect it as study data. **Python, R and run JSON** retrieves the original program, labels, runtime and numerical results for up to 24 hours under the same conditions as regression. In `r_values`, the complete row count comes first. Each group contributes its count, mean, lower and upper interval limits and sample standard deviation. Each pair contributes its mean difference, lower and upper limits and raw p-value. The adjusted p-values follow in that same pair order. [See the public dataset check](investigation-evaluation.md#welch-tests-and-multiple-comparisons).
+
 ## Compare adjusted models in chat
 
 Ask “Does CRP differ by treatment arm in my CSV? Check for confounding and compare adjusted models.” Attach the [synthetic CRP table](examples/synthetic-crp.csv) or use your own public, non-sensitive CSV or TSV and substitute its headers. You can attach the table first. To specify the adjustments, ask “Investigate whether CRP differs by treatment arm, adjusting for Age and BMI.”

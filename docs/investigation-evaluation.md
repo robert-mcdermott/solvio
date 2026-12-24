@@ -2151,3 +2151,16 @@ With the frontend built and Chromium available, run the following command. The p
 ```sh
 SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_lung_composition or library_penguin or library_verified_chat_request or library_lab_workflow or library_workflow_edits or library_workflow_comparison or library_shared_template'
 ```
+
+
+### Welch tests and multiple comparisons
+
+A disposable Chromium session uploaded R’s public `datasets::PlantGrowth` to the personal library and asked “Use R to compare mean weight by group in @me/plants.csv.” The signed job ran in a rootless Podman container with Python and base R 4.2.2. Solvio checked the output against its browser calculations. Each group contributed ten rows. Mean weights in file units were 5.032 (ctrl), 4.661 (trt1) and 5.526 (trt2).
+
+| Difference | Estimate | Individual 95% interval | Raw p | Holm p |
+| --- | ---: | --- | ---: | ---: |
+| ctrl − trt1 | 0.371 | −0.288 to 1.030 | 0.25038 | 0.25038 |
+| ctrl − trt2 | −0.494 | −0.983 to −0.005 | 0.04790 | 0.09580 |
+| trt1 − trt2 | −0.865 | −1.481 to −0.249 | 0.00930 | 0.02790 |
+
+The second pair tests whether the report explains why an individual interval excluding zero can coexist with a Holm-adjusted p-value above 0.05. The test reloaded the chat, downloaded the run record and compared all adjusted p-values with a separate R `pairwise.t.test` call using `pool.sd=FALSE` and Holm adjustment. This checks arithmetic and reporting on the same inputs. It does not independently validate sampling assumptions. [Run the browser checks](bootstrap-pilot.md#add-base-r).
