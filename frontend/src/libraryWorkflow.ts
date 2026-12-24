@@ -1,11 +1,11 @@
 import { fitsChat } from './chatFigures.ts'
 import { makeRecord, recalculate, reproduce } from './chatReplay.ts'
-import { schema } from './dataPlans.ts'
+import { modelPlan, schema } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
 import { profile } from './descriptive.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { independentRisk } from './studyAnalysis.ts'
-import { directWorkflow, suggestsWorkflow, type WorkflowPlan } from './tableWorkflow.ts'
+import { directStep, directWorkflow, suggestsWorkflow, type WorkflowPlan } from './tableWorkflow.ts'
 import { matchHeaders, remapWorkflow, workflowRecord } from './workflowHistory.ts'
 
 const repeat =
@@ -14,7 +14,7 @@ const repeat =
 // An explicit Python cross-check is a final step, never permission to ignore
 // a requested engine, privacy constraint, filter, or other analysis.
 const check =
-  /(?:[,;.] *| +)(?:and then |then |and )?(?:verify|check|cross-check|double-check|reproduce)(?: (?:it|them|everything|(?:the |these |all |my )?(?:steps|workflow|estimates|calculations|results|findings|numbers)))? (?:in|with|using) (?:browser )?python(?: in (?:this|the) browser)?[.!?]?$/i
+  /(?:^|[,;.] *| +)(?:and then |then |and )?(?:verify|check|cross-check|double-check|reproduce)(?: (?:it|them|this|that|everything|(?:the |this |that |these |all |my )?(?:steps|workflow|estimates|calculations|results|findings|numbers)))? (?:in|with|using) (?:browser )?python(?: in (?:this|the) browser)?[.!?]?$/i
 const inPython =
   /^(?:(?:can|could|would) you )?(?:please )?(?:(?:use|run) (?:browser )?python to |(?:in|using) (?:browser )?python,? )/i
 
@@ -91,10 +91,144 @@ export async function runLibrarySteps(
   const plan: WorkflowPlan = previous
     ? await reuse(table, previous.table, previous.saved)
     : compose(table, question)
+  return calculateWorkflow(table, plan)
+}
+
+async function calculateWorkflow(table: Dataset, plan: WorkflowPlan) {
   const settings = { kind: 'workflow' as const, plan, rowCoverage: true, sharedRows: true }
   const { snapshot, figure, report } = recalculate(table, settings, true)
   if (figure && !fitsChat(figure))
     throw Error('This figure exceeds the chat limit. No partial workflow was saved.')
   const run = await makeRecord({ input: table.sha256, settings, report })
   return { ...snapshot, figure, run }
+}
+
+type Change =
+  | { action: 'show' | 'remove'; index: number }
+  | { action: 'append'; clause: string }
+  | { action: 'replace'; index: number; clause: string }
+  | { action: 'verify' }
+
+export type WorkflowEdit = { python: boolean; change: Change } | { error: string }
+
+// Recognize an edit only in the context of a pinned descriptive workflow.
+// An unsupported qualifier must not become a more permissive calculation.
+export function workflowEdit(text: string): WorkflowEdit | undefined {
+  if (text.includes('@') || text.length > 2000) return
+  const raw = text
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^(?:(?:can|could|would) you )?(?:please )?(?:now,? )?/i, '')
+  if (raw && !raw.replace(check, '')) return { change: { action: 'verify' }, python: true }
+  const goal = raw.replace(check, '').replace(inPython, '')
+  const python = goal !== raw
+  const q = goal.replace(/[.!?]$/, '')
+  const numbered = q.match(
+    /^(show|select|display|remove|drop|delete) (?:the (?:chart|plot|figure) (?:from|for) )?step (\d+)$/i,
+  )
+  if (numbered) {
+    const remove = /^(?:remove|drop|delete)$/i.test(numbered[1])
+    if (remove && !/^(?:remove|drop|delete) step /i.test(q)) return
+    return {
+      python,
+      change: { action: remove ? 'remove' : 'show', index: Number(numbered[2]) - 1 },
+    }
+  }
+  const replace = q.match(/^(?:replace|change) step (\d+) (?:with|to) (.+)$/i)
+  const append = q.match(
+    /^(?:(?:also |and )?(?:add|append)(?: (?:a |another )?step(?: to (?:this|the) workflow)?[,:]?)? |also |and then )(.+)$/i,
+  )
+  const plot = /^(?:plot|graph) .+ (?:versus|vs|against|by) .+$/i.test(q)
+  if (
+    !replace &&
+    !append &&
+    !plot &&
+    !/^(?:replace|change|remove|drop|show|display|select|delete) step \d+\b/i.test(q)
+  )
+    return
+  const clause = (replace?.[2] ?? append?.[1] ?? (plot ? q : ''))
+    .replace(/^(?:a )?(?:scatter ?)?plot of /i, 'plot ')
+    .replace(/^graph /i, 'plot ')
+    .replace(/^plot (.+?) by (.+)$/i, 'compare $1 by $2')
+    .replace(/^(?:a )?summary of /i, 'summarize ')
+    .replace(/^(?:a )?comparison of /i, 'compare ')
+    .replace(/^(?:a )?count of /i, 'count ')
+    .replace(/^(?:a )?correlation between /i, 'correlate ')
+  if (append && !/^(?:summari[sz]e|count|compare|plot|correlate) /i.test(clause)) return
+  if (
+    (append || plot) &&
+    /\b(?:pubmed|papers?|publications?|published|literature|studies|articles?)\b/i.test(clause)
+  )
+    return
+  if (
+    !clause ||
+    /[<>=;]|\b(?:do not|don['’]t|never|avoid|without|no|only|where|excluding|filter|(?:in|using|with) (?:base )?r|private|sensitive|confidential|podman|docker|container|slurm|nextflow|python|server|storage|offline)\b/i.test(
+      q,
+    )
+  )
+    return {
+      error:
+        'I couldn’t apply that request as a single browser workflow change. No file was opened. Try “Show step 2” or “Add a summary of [column]”.',
+    }
+  return {
+    python,
+    change: replace
+      ? { action: 'replace', index: Number(replace[1]) - 1, clause }
+      : { action: 'append', clause },
+  }
+}
+
+export async function reviseWorkflow(
+  table: Dataset,
+  saved: Snapshot,
+  change: Change,
+): Promise<Snapshot> {
+  const run = saved.run
+  if (
+    run?.settings.kind !== 'workflow' ||
+    !run.settings.rowCoverage ||
+    run.settings.checks?.length ||
+    run.files?.length !== 1 ||
+    run.settings.plan.steps.some((s) => s.missing !== 'common' || s.operation === 'followup')
+  )
+    throw Error('Select a descriptive workflow saved from one library file.')
+  await reproduce(table, saved)
+  if (change.action === 'verify') return { ...saved, run: { ...run } }
+  const steps = [...run.settings.plan.steps]
+  let focus = run.settings.plan.focus
+  if ('index' in change && (change.index < 0 || change.index >= steps.length))
+    throw Error('Choose a step from 1 to ' + steps.length + '.')
+  if (change.action === 'show') {
+    focus = change.index
+  } else if (change.action === 'remove') {
+    if (steps.length === 2)
+      throw Error(
+        'Keep at least two workflow steps. Replace one or ask a new question about the file.',
+      )
+    steps.splice(change.index, 1)
+    if (focus > change.index) focus--
+    if (focus >= steps.length) focus = steps.length - 1
+  } else if ('clause' in change) {
+    const fields = schema(table)
+    const raw = directStep(change.clause, fields)
+    if (!raw)
+      throw Error(
+        'I couldn’t match that step to the original table. Use exact column names and one unfiltered step.',
+      )
+    const step = modelPlan(raw, fields)
+    const prior = steps.findIndex(
+      (s) => s.x === step.x && s.y === step.y && s.operation === step.operation,
+    )
+    if (prior >= 0 && change.action === 'replace' && prior !== change.index)
+      throw Error(
+        'This calculation is already step ' + (prior + 1) + '. Choose a different replacement.',
+      )
+    if (prior < 0 && change.action === 'append' && steps.length >= 4)
+      throw Error('This workflow has four steps. Replace or remove a step first.')
+    focus = prior >= 0 ? prior : change.action === 'append' ? steps.length : change.index
+    steps[focus] = step
+  }
+  const result = await calculateWorkflow(table, { steps, focus })
+  result.run.files = run.files
+  return result
 }

@@ -6823,6 +6823,73 @@ def test_library_lab_workflow(chat):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_workflow_edits(chat):
+    page, posts = chat
+    source = dict(
+        name="assays.csv",
+        mimeType="text/csv",
+        buffer=b"arm,score,age\nA,1,31\nA,3,34\nB,4,NA\nB,5,43\nB,3,44",
+    )
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    page.get_by_label("Upload library file").set_input_files(source)
+    page.get_by_role("button", name="Use in chat").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Count arm and compare score by arm in @project2/assays.csv")
+    box.press("Enter")
+    done = page.get_by_text("Saved in chat · No model call", exact=True)
+    done.first.wait_for()
+    original = posts[0]["attachment"]["run"]
+
+    # A colleague's later upload must not change the file behind the conversation.
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_text("@project2/assays.csv · Versions", exact=False).click()
+    page.get_by_label("New version of assays.csv").set_input_files(
+        {**source, "buffer": source["buffer"].replace(b",31", b",99")}
+    )
+    page.get_by_role("button", name="Download v2").wait_for()
+    page.reload()
+    done.first.wait_for()
+
+    def edit(question, count):
+        box.fill(question)
+        page.get_by_text("Original library file v1", exact=False).first.wait_for(timeout=5000)
+        box.press("Enter")
+        done.nth(count - 1).wait_for(timeout=35000)
+        assert len(posts) == count and posts[-1]["replayOf"]
+        assert posts[-1]["project"] == posts[0]["project"]
+        item = posts[-1]["attachment"]
+        assert item["run"]["files"] == original["files"]
+        assert item["run"]["input"] == original["input"]
+        return item
+
+    added = edit("Add a scatter plot of score versus age and verify with Python.", 2)
+    assert len(added["figure"]["pairs"]) == 4
+    assert "4 shared across all steps" in added["text"]
+    assert added["run"]["pythonCheck"]["fileVersion"] == 1
+    changed = edit("Replace step 1 with a summary of age.", 3)
+    assert changed["run"]["settings"]["plan"]["focus"] == 0
+    assert changed["run"]["pythonCheck"]["output"] == changed["run"]["output"]
+    assert "mean = 38" in changed["text"]
+    removed = edit("Remove step 2", 4)
+    assert len(removed["run"]["settings"]["plan"]["steps"]) == 2
+    assert removed["run"]["pythonCheck"]["output"] != changed["run"]["pythonCheck"]["output"]
+    chart = edit("Show step 2", 5)
+    assert chart["figure"] == added["figure"]
+    assert chart["run"]["settings"]["plan"]["focus"] == 1
+    verified = edit("Verify this workflow with Python", 6)
+    assert verified["run"] == chart["run"]
+    page.get_by_role("button", name="↖ Previous result").last.wait_for()
+    page.route("**/api/files/versions/**", lambda route: route.fulfill(status=403), times=1)
+    draft = "Also count arm"
+    box.fill(draft)
+    box.press("Enter")
+    page.get_by_text("This file version was removed or access ended.", exact=False).wait_for()
+    assert len(posts) == 6 and box.input_value() == draft
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 def test_library_verified_chat_request(chat):
     page, posts = chat
     page.get_by_role("button", name="Data library").click()

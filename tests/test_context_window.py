@@ -599,6 +599,56 @@ def test_replay_contract_rejects_extra_inputs(client):
     assert not Turn.objects.exists()
 
 
+def test_library_workflow_revision_keeps_exact_version_and_python_check(
+    client, messages, settings, tmp_path
+):
+    from django.contrib.auth.models import User
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    settings.LIBRARY_ROOT = tmp_path
+    settings.LIBRARY_BUCKET = ""
+    client.force_login(User.objects.create_user("researcher"))
+
+    def upload(previous=None):
+        data = {"file": SimpleUploadedFile("study.csv", b"age,score\n20,1\n30,2\n40,3\n")}
+        if previous:
+            data["previous"] = previous
+        return client.post("/api/files", data).json()["files"][0]["versions"][0]
+
+    first = upload()
+    record = recorded_table()
+    run = record["run"]
+    run["input"] = first["sha256"]
+    run["files"] = [dict(id=first["id"], number=1, format="csv")]
+    step = run["settings"]["plan"]
+    plan = dict(steps=[step | dict(operation="summary", y=None, yUnit=""), step], focus=1)
+    run["settings"] = dict(kind="workflow", plan=plan, rowCoverage=True, sharedRows=True)
+    run["pythonCheck"] = dict(
+        input=run["input"],
+        output=run["output"],
+        fileVersion=1,
+        python="3.14.0",
+        runtime="c" * 64,
+        scriptSha256="d" * 64,
+        resultSha256="e" * 64,
+    )
+    original = done(client, attachment=record)
+    ref = dict(thread=str(original.thread_id), replayOf=str(original.pk))
+    second = upload(first["id"])
+    assert first["sha256"] == second["sha256"]
+    other = run | dict(
+        files=[dict(id=second["id"], number=2, format="csv")],
+        pythonCheck=run["pythonCheck"] | dict(fileVersion=2),
+    )
+    assert post(client, **ref, attachment=record | dict(run=other)).status_code == 409
+    unchecked = {k: v for k, v in run.items() if k != "pythonCheck"}
+    assert post(client, **ref, attachment=record | dict(run=unchecked)).status_code == 409
+    plan["focus"] = 0
+    run["output"] = run["pythonCheck"]["output"] = "f" * 64
+    assert done(client, **ref, attachment=record).plan["replayOf"] == str(original.pk)
+    assert not messages
+
+
 def test_workflow_replay_is_scoped_to_summary(client, messages):
     record = recorded_table()
     step = record["run"]["settings"]["plan"]

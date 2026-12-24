@@ -1,5 +1,5 @@
 import { checkWorkflow } from './workflowVerification'
-import { librarySteps, runLibrarySteps } from './libraryWorkflow'
+import { librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
@@ -434,6 +434,15 @@ function App() {
   const [skipDataset, setSkipDataset] = useState('')
   const allowInvestigation = !!(pubmed && ws.searchPolicy && planReady && !file)
   const automatic = mode === 'research' && !sources.length
+  const editSource = planReady && thread && skipDataset !== text && !file?.selection
+    ? revisionSource(turns, project?.id, resultId)
+    : undefined
+  const editRun = editSource?.attachment?.run
+  const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
+  const workflowChange = editPin && editRun?.settings.kind === 'workflow' && editRun.settings.rowCoverage &&
+    !editRun.settings.checks?.length ? workflowEdit(text) : undefined
+  const verifyChange = !!workflowChange && !('error' in workflowChange) &&
+    (workflowChange.python || !!editRun?.pythonCheck)
   const latest = turns.at(-1)
   // Keep consecutive questions scoped to one saved comparison, even after a reload.
   const linkedResult = latest?.plan.analysisRef
@@ -711,7 +720,7 @@ function App() {
   const sameTable = pinned ?? (localInput.current?.direct && localInput.current.hash === savedRun?.input
     ? localInput.current.file : undefined)
   const proposal =
-    wantsReport || statisticResult || bypass === revisionKey
+    workflowChange || wantsReport || statisticResult || bypass === revisionKey
       ? undefined
       : savedRun
         ? proposeRevision(text, savedRun.settings) ??
@@ -1879,6 +1888,21 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if (!batch && workflowChange) {
+      if ('error' in workflowChange) return report(workflowChange.error)
+      const saved = editSource?.attachment
+      const pin = editPin
+      if (!editSource || !saved?.chart || !pin || !editRun || blockTable || !target || !editable)
+        return report('Open an editable chat with the saved library workflow and clear other context.')
+      const prior = { ...saved, chart: saved.chart }
+      await saveWorkflow(verifyChange, text.trim(), async (signal) => {
+        const source = await libraryFile(pin, undefined, signal)
+        const table = await matchInput(source, editRun)
+        const result = await reviseWorkflow(table, prior, workflowChange.change)
+        return { source, result }
+      }, project?.id, editSource.id)
+      return
+    }
     if (!batch && (investigateChecks || compareEstimate)) {
       if (compareEstimate?.error) return report(compareEstimate.error)
       const source = compareEstimate ? turns.find(t => t.id === compareEstimate.id) : mappingParent
@@ -2388,6 +2412,46 @@ function App() {
     })
   }
 
+  async function saveWorkflow(
+    python: boolean,
+    question: string,
+    prepare: (signal?: AbortSignal) => Promise<{ source: File; result: ChartSnapshot } | undefined>,
+    destination?: string,
+    replayOf?: string,
+  ) {
+    const serial = generation.current
+    const controller = python ? new AbortController() : undefined
+    const signal = controller?.signal
+    let saving = false
+    setError('')
+    setCalculating(true)
+    setWorkflowCheck(controller)
+    try {
+      const prepared = await prepare(signal)
+      if (!prepared || serial !== generation.current) return
+      const { source, result } = prepared
+      if (!result.run) throw Error('The workflow could not be verified.')
+      if (signal) {
+        signal.throwIfAborted()
+        result.run.pythonCheck = (await checkWorkflow(result, source, signal)).receipt
+        signal.throwIfAborted()
+        if (serial !== generation.current) return
+        setWorkflowCheck(undefined)
+      }
+      saving = true
+      await persistResult(result, question, '', replayOf, undefined, undefined, destination)
+    } catch (e) {
+      if (serial !== generation.current) return
+      if (!saving && signal?.aborted) return report('Python check stopped. No workflow was saved.')
+      report(e)
+    } finally {
+      if (serial === generation.current) {
+        setCalculating(false)
+        setWorkflowCheck(undefined)
+      }
+    }
+  }
+
   async function runLibrary(goal: string, inputs: LibraryEntry[], inspect?: boolean, model?: StoragePlan) {
     if (!target) throw Error('Saving results in chat requires an enabled model route, even for a browser calculation. Check workspace model access. No model call was made.')
     if (blockTable) throw Error('Finish the active task or clear attached context first.')
@@ -2474,12 +2538,7 @@ function App() {
     }))
     if (steps) {
       const repeatCheck = steps.action === 'repeat' && !!turns.at(-1)?.attachment?.run?.pythonCheck
-      const controller = steps.python || repeatCheck ? new AbortController() : undefined
-      const signal = controller?.signal
-      let saving = false
-      setCalculating(true)
-      setWorkflowCheck(controller)
-      try {
+      return saveWorkflow(steps.python || repeatCheck, question, async (signal) => {
         let previous
         if (steps.action === 'repeat') {
           const prior = turns.at(-1)
@@ -2499,26 +2558,8 @@ function App() {
         const result = await runLibrarySteps(table, steps.goal, previous)
         if (serial !== generation.current || !result.run) return
         result.run.files = pins
-        if (signal) {
-          signal.throwIfAborted()
-          result.run.pythonCheck = (await checkWorkflow(result, source, signal)).receipt
-          signal.throwIfAborted()
-          if (serial !== generation.current) return
-          setWorkflowCheck(undefined)
-        }
-        saving = true
-        await persistResult(result, question, '', undefined, undefined, undefined, destination)
-      } catch (e) {
-        if (serial !== generation.current) return
-        if (!saving && signal?.aborted) return report('Python check stopped. No workflow was saved.')
-        throw e
-      } finally {
-        if (serial === generation.current) {
-          setCalculating(false)
-          setWorkflowCheck(undefined)
-        }
-      }
-      return
+        return { source, result }
+      }, destination)
     }
     const correction = correctionFollowup(goal)
     if (correction || correctionFactors(goal)) {
@@ -2815,7 +2856,7 @@ function App() {
       )}
       <Composer
         library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, run: runLibrary } : undefined}
-        suggestion={storedEdit ? undefined : suggestion}
+        suggestion={storedEdit || workflowChange ? undefined : suggestion}
         plan={
           canPlan
             ? () => {
@@ -2834,6 +2875,9 @@ function App() {
             : undefined
         }
         localAction={
+          (workflowChange ? 'error' in workflowChange ? 'Check workflow instructions' :
+            (verifyChange ? 'Recalculate and verify with Python' : 'Recalculate workflow') +
+            ' · Original library file v' + editPin?.number : undefined) ??
           compareEstimate?.label ??
           (investigateChecks ? 'Compare explanations with PubMed' : undefined) ??
           (changingLock ? 'Check locked settings' : undefined) ??
@@ -2895,10 +2939,10 @@ function App() {
             : undefined
         }
         openSkills={() => show('skills')}
-        skill={matchedSkill}
+        skill={workflowChange ? undefined : matchedSkill}
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
-        autoQuestion={!!autoQuestion}
+        autoQuestion={!workflowChange && !!autoQuestion}
         inventoryPreview={linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
@@ -2913,7 +2957,7 @@ function App() {
         trySkill={(skill) => startData(skillExample(skill), true, undefined, undefined, skill)}
         anndataPilot={ws.anndataPilot}
         startData={startData}
-        dismissDataset={intent ? () => setSkipDataset(text) : undefined}
+        dismissDataset={!workflowChange && intent ? () => setSkipDataset(text) : undefined}
         plotHint={
           followup
             ? !base
@@ -2925,7 +2969,7 @@ function App() {
                 (followup.change ? ' · Include “' + followup.change.question + '”' : '')
             : undefined
         }
-        dismissScatter={scatter ? () => setSkipScatter(true) : undefined}
+        dismissScatter={!workflowChange && scatter ? () => setSkipScatter(true) : undefined}
         privateMode={
           hasResult || memory || (file && automatic) || (info.active && automatic)
             ? 'No public search'

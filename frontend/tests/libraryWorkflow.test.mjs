@@ -8,7 +8,12 @@ import { workflowScript } from '../src/workflowScript.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseTable } from '../src/dataset.ts'
-import { librarySteps, runLibrarySteps } from '../src/libraryWorkflow.ts'
+import {
+  librarySteps,
+  runLibrarySteps,
+  workflowEdit,
+  reviseWorkflow,
+} from '../src/libraryWorkflow.ts'
 import { makeRecord, recalculate, replayCalculation } from '../src/chatReplay.ts'
 
 const csv = 'arm,CRP,age\nA,1,21\nA,3,34\nA,2,35\nB,4,NA\nB,5,31\nB,3,44'
@@ -185,4 +190,75 @@ test('earlier saved workflows reproduce without silently adding a new sensitivit
   await replayCalculation(table, { ...snapshot, figure, run: previous })
   assert.notEqual(run.output, previous.output)
   await assert.rejects(replayCalculation(table, { ...snapshot, figure, run }), /differs/)
+})
+
+test('chat edits keep the original rows, preserve the saved result and recalculate coverage', async () => {
+  const original = await runLibrarySteps(table, 'Count arm and compare CRP by arm in this table')
+  original.run.files = [pin]
+  original.run.pythonCheck = { output: original.run.output }
+  const before = structuredClone(original)
+  const edit = async (saved, request) => {
+    const action = workflowEdit(request)
+    assert.ok(action?.change, request)
+    const revised = await reviseWorkflow(table, saved, action.change)
+    assert.deepEqual(revised.run.files, [pin])
+    await replayCalculation(table, revised)
+    return revised
+  }
+  const added = await edit(original, 'Can you add a plot of CRP versus age?')
+  assert.equal(added.run.settings.plan.focus, 2)
+  assert.equal(added.figure.pairs.length, 5)
+  assert.match(added.text, /5 shared across all steps/)
+  assert.ok(!added.run.pythonCheck)
+  const replaced = await edit(added, 'Change step 3 to a summary of CRP')
+  assert.equal(replaced.run.settings.plan.steps[2].operation, 'summary')
+  assert.match(replaced.text, /6 shared across all steps/)
+  const removed = await edit(replaced, 'Drop step 1')
+  assert.equal(removed.run.settings.plan.focus, 1)
+  const focused = await edit(removed, 'Show the chart for step 1')
+  assert.equal(focused.figure.kind, 'grouped')
+  const verified = await edit(original, 'Verify this workflow with Python')
+  assert.equal(verified.run.output, original.run.output)
+  assert.notEqual(verified.run, original.run)
+  assert.deepEqual(before, original)
+})
+
+test('workflow edits never silently apply subsets, use a newer input or save stale verification', async () => {
+  for (const request of [
+    'Show step 3 without saving',
+    'Add a plot of CRP vs age in Docker',
+    'Replace step 2 with a summary of CRP in R',
+    'Remove step 3 and apply a filter',
+    'Add a summary of CRP only for age > 30',
+  ])
+    assert.ok(workflowEdit(request)?.error, request)
+  for (const request of [
+    'Repeat on @me/file.csv',
+    'Explain step 2',
+    'Also compare with published studies',
+    'Count arm and summarize CRP',
+  ])
+    assert.equal(workflowEdit(request), undefined)
+  const saved = await runLibrarySteps(table, query)
+  saved.run.files = [pin]
+  const edit = (q) => workflowEdit(q).change
+  assert.equal(workflowEdit('Add a summary of age. Check it with Python.').python, true)
+  await assert.rejects(reviseWorkflow(next, saved, edit('Show step 1')), /original file/)
+  await assert.rejects(
+    reviseWorkflow(table, { ...saved, text: 'changed' }, edit('Show step 1')),
+    /differs/,
+  )
+  await assert.rejects(reviseWorkflow(table, saved, edit('Show step 4')), /1 to 3/)
+  await assert.rejects(
+    reviseWorkflow(table, saved, edit('Replace step 2 with a summary of CRP')),
+    /already step/,
+  )
+  const grouped = await reviseWorkflow(table, saved, edit('Now plot CRP by arm'))
+  assert.equal(grouped.run.settings.plan.focus, 1)
+  assert.equal(grouped.run.settings.plan.steps.length, 3)
+  await assert.rejects(reviseWorkflow(table, saved, edit('Add a summary of Height')), /match/)
+  const four = await reviseWorkflow(table, saved, edit('Also count arm'))
+  await assert.rejects(reviseWorkflow(table, four, edit('Add a summary of age')), /four steps/)
+  const two = await reviseWorkflow(table, saved, edit('Remove step 3'))
+  await assert.rejects(reviseWorkflow(table, two, edit('Remove step 2')), /two workflow steps/)
 })

@@ -2115,8 +2115,10 @@ The comparison checks both sets of estimates, including all three species means.
 
 Two shared-project tests also exercised a pinned TSV, column reordering, a failed Python download, cancellation, a denied file request, reloading and repeating a verified workflow. They checked that incomplete runs kept the draft without saving a fallback result. These tests require no model provider.
 
+A further shared-project test uploads a replacement CSV and reloads the chat before adding a scatter plot with Python verification. It checks that replacing and removing steps, selecting a figure and requesting a fresh check all use version 1 and retain the Python check. When the original version becomes inaccessible, the draft stays in the composer and no new result is saved.
+
 With the frontend built and Chromium available, run the following command. The public-table case requires an R installation that includes `penguins`.
 
 ```sh
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_penguin_workflow or library_verified_chat_request or library_lab_workflow'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_penguin_workflow or library_verified_chat_request or library_lab_workflow or library_workflow_edits'
 ```

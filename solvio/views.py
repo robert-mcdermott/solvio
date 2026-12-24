@@ -1512,6 +1512,13 @@ def chat(request):
                     return error(
                         "Use the original chat, input and analysis type for revisions.", 409
                     )
+                elif prior["settings"]["kind"] == "workflow" and prior.get("files"):
+                    # Equal bytes can belong to distinct uploads or projects. A linked
+                    # revision keeps the original version. Repeats are separate runs.
+                    if prior["files"] != attachment["run"].get("files"):
+                        return error("Revise the workflow on its original file version.", 409)
+                    if prior.get("pythonCheck") and not run_record.pythonCheck:
+                        return error("Repeat the Python check for the revised workflow.", 409)
             link_result = (
                 data.recovered_ref.model_dump(mode="json", exclude_none=True)
                 if data.recovered_ref

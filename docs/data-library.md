@@ -46,6 +46,20 @@ When steps use different rows, new workflows automatically compare the available
 
 Look for lost groups, a change in the sign of a correlation or very few remaining pairs. No shared observations means there is no comparison. A lost group has no estimable mean. The chat and report summarize changes as space permits. For the full results, run the exported scripts. Python verification checks the shared estimates as well. In verification JSON, an unchanged row set needs no second estimate, so its entry is null. Restricting the analysis can change the population. Similar estimates cannot establish that missingness is harmless.
 
+**Revise the workflow in chat.** Follow the result with one change per message. For example, after counting arm and comparing score by arm, ask
+
+> Add a scatter plot of score versus age and verify with Python.
+
+> Replace step 1 with a summary of age.
+
+> Remove step 2.
+
+> Show step 2.
+
+Use exact column names and keep two to four steps. Step numbers follow the current order. Asking for an existing calculation selects its figure. To check an unchanged workflow and save the check in the conversation, ask “Verify this workflow with Python.”
+
+Each revision reopens the original file version, checks that the earlier result reproduces and saves a linked result with its own report and scripts. A newer upload never replaces that input. Solvio recalculates shared rows when the steps change. If the previous result included a saved Python check, each revision must pass a fresh check. Use **Previous result** to return to the earlier analysis.
+
 To apply the same steps to another public, non-sensitive file, follow immediately with
 
 > Repeat this workflow on @project2/second.csv.

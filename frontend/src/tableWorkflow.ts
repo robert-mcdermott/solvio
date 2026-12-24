@@ -31,6 +31,27 @@ export function suggestsWorkflow(text: string) {
   )
 }
 
+export function directStep(clause: string, fields: Field[]) {
+  const key = (s: string) => s.toLowerCase().trim().replace(/[_\s]+/g, ' ')
+  const resolve = (name: string) => {
+    const matches = fields.filter((f) => key(f.label) === key(name))
+    if (matches.length === 1 && !privateColumn(matches[0].label)) return matches[0]
+  }
+  const single = /^(summari[sz]e|count) (.+)$/i.exec(clause)
+  const group = /^compare (.+?) by (.+)$/i.exec(clause)
+  const plot = /^plot (.+?) (?:versus|vs|against) (.+)$/i.exec(clause)
+  const pair = /^correlate (.+?) (?:with|and) (.+)$/i.exec(clause)
+  const match = single || group || plot || pair
+  if (!match) return
+  const x = resolve(single || plot ? match[2] : match[1])
+  const y = single ? null : resolve(plot ? match[1] : match[2])
+  if (!x || y === undefined || (group && y?.kind !== 'label')) return
+  const operation = single
+    ? /^count$/i.test(single[1]) ? 'counts' : 'summary'
+    : group ? 'groups' : 'scatter'
+  return { operation, x: x.id, y: y?.id ?? null, missing: 'common' }
+}
+
 // All clauses must match. Never drop an unrecognized restriction or step.
 export function directWorkflow(question: string, fields: Field[]): WorkflowDraft | undefined {
   if (question.length > 2000 || /[<>=]/.test(question)) return
@@ -42,29 +63,14 @@ export function directWorkflow(question: string, fields: Field[]): WorkflowDraft
     .replace(/ (?:in|from|using) (?:my|our|this|the) (?:csv|tsv|table|dataset|spreadsheet|data)$/i, '')
     .split(/\s*[,;]\s*|\s+(?:and then|then|and)\s+(?=summari[sz]e |count |compare |plot |correlate )/i)
   if (clauses.length < 2 || clauses.length > 4) return
-  const key = (s: string) => s.toLowerCase().trim().replace(/[_\s]+/g, ' ')
-  const resolve = (name: string) => {
-    const matches = fields.filter((f) => key(f.label) === key(name))
-    if (matches.length === 1 && !privateColumn(matches[0].label)) return matches[0]
-  }
   const steps = []
   let explicitPlot = -1
   for (const part of clauses) {
     const clause = part.replace(/^(?:and then|then|and)\s+/i, '')
-    const single = /^(summari[sz]e|count) (.+)$/i.exec(clause)
-    const group = /^compare (.+?) by (.+)$/i.exec(clause)
-    const plot = /^plot (.+?) (?:versus|vs|against) (.+)$/i.exec(clause)
-    if (plot && explicitPlot === -1) explicitPlot = steps.length
-    const pair = /^correlate (.+?) (?:with|and) (.+)$/i.exec(clause)
-    const match = single || group || plot || pair
-    if (!match) return
-    const x = resolve(single || plot ? match[2] : match[1])
-    const y = single ? null : resolve(plot ? match[1] : match[2])
-    if (!x || y === undefined || (group && y?.kind !== 'label')) return
-    const operation = single
-      ? /^count$/i.test(single[1]) ? 'counts' : 'summary'
-      : group ? 'groups' : 'scatter'
-    steps.push({ operation, x: x.id, y: y?.id ?? null, missing: 'common' })
+    const step = directStep(clause, fields)
+    if (!step) return
+    if (/^plot /i.test(clause) && explicitPlot === -1) explicitPlot = steps.length
+    steps.push(step)
   }
   try {
     const plan = modelWorkflow({ steps }, fields)
