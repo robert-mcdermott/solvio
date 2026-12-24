@@ -18,6 +18,8 @@ function browserPython(): Plugin {
     files.set(name, read('./node_modules/pyodide/' + name))
   for (const name of ['worker.mjs', 'contract.mjs', 'fit-worker.mjs', 'fit-program.mjs'])
     files.set(name, read('./browser-python/' + name))
+  files.set('workflow-worker.mjs', read('./browser-python/workflow-worker.mjs'))
+  files.set('workflow.py', read('./browser-python/workflow.py'))
   files.set('bootstrap.py', read('../deploy/analysis/bootstrap.py'))
   const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
   const manifest = Buffer.from(

@@ -6721,10 +6721,24 @@ def test_library_lab_workflow(chat):
     page.get_by_text("Ready to send your draft.", exact=False).wait_for()
     assert box.input_value() == draft and len(posts) == 1
     box.fill("")
+    page.get_by_text("R and Python scripts", exact=True).click()
     script = download(page, "Reproduce in R")
     assert posts[0]["attachment"]["run"]["input"] in script
     report = download(page, "Study report HTML")
     assert "5 shared across all steps" in report and "<svg" in report and "sha256sum" in report
+    py = download(page, "Download Python")
+    assert posts[0]["attachment"]["run"]["input"] in py and "CRP" not in py
+    page.get_by_role("button", name="Verify with Python").click()
+    page.get_by_text("Python matched the estimates", exact=False).wait_for(timeout=35000)
+    check = json.loads(download(page, "Download verification JSON"))
+    assert check["input"] == posts[0]["attachment"]["run"]["input"]
+    assert check["result"]["shared"] == 5 and len(check["result"]["steps"]) == 3
+    assert check["result"]["steps"][2]["pearson"] == pytest.approx(0.3665691)
+    assert len(posts) == 1
+    page.route("**/api/files/versions/**", lambda route: route.fulfill(status=403), times=1)
+    page.get_by_role("button", name="Verify with Python").click()
+    page.get_by_text("This file version was removed or access ended.", exact=False).wait_for()
+    assert not page.get_by_text("Python matched the estimates", exact=False).count()
     page.reload()
     page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
     box.fill("Repeat this workflow on @project2/second.csv")

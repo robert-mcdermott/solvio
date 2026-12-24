@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 23, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 24, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -21,6 +21,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [x] **Chat references.** Complete authorized filenames with `@`, calculate supported CSV and TSV results in chat, inspect JSON, FASTA and VCF, and check HDF5 and R file headers. A fresh chat can start in the referenced project.
 - [x] **[Choose a file version in chat](data-library.md#use-a-particular-version).** Start a new analysis on a previous upload from the library or type a versioned reference. The composer shows the selected version.
 - [x] **[Compose and repeat descriptive workflows](data-library.md#run-several-steps-in-one-message).** Run two to four steps on a personal or shared table, compare the contributing rows and reuse the steps on another file with matching fields.
+- [x] **[Verify multi-step calculations in chat](data-library.md#run-several-steps-in-one-message).** Independently recalculate a pinned workflow in browser Python, check row selection and estimates, and export verification JSON, Python, R and HTML.
 - [x] **Versioned replay.** Check the pinned version and digest for saved table calculations, including after replacement. Test browser replay, denied access, cross-project isolation, checksums and cleanup.
 - [x] **Large file summaries.** Store up to 256 MiB per file, verify downloads in chunks and scan CSV, TSV, JSON Lines, FASTA and VCF in a browser worker, including gzip. Summarize nested numeric fields and export histograms and counts from chat.
 - [x] **[Verify regression in Python and R](chat-analysis.md#verify-a-regression-with-r).** An optional personal runner image executes both fits on the approved numeric rows. Compare all slopes and sensitivity intervals with the browser before saving a figure.

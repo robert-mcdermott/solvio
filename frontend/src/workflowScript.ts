@@ -1,7 +1,7 @@
 import type { AnalysisRecord } from './chatReplay.ts'
 
-// Saved plans are untrusted. Only canonical column indices and a digest enter R.
-export function workflowScript(run?: AnalysisRecord) {
+// Saved plans are untrusted. Keep code generation to fixed operations, positions, format and digest.
+export function workflowRecipe(run?: AnalysisRecord) {
   if (
     !run ||
     run.files?.length !== 1 ||
@@ -12,7 +12,7 @@ export function workflowScript(run?: AnalysisRecord) {
     !/^[a-f0-9]{64}$/.test(run.input)
   )
     return
-  const { format } = run.files[0]
+  const format = run.files[0]?.format
   const steps = run.settings.plan?.steps
   if (
     (format !== 'csv' && format !== 'tsv') ||
@@ -23,14 +23,27 @@ export function workflowScript(run?: AnalysisRecord) {
     return
   const column = (id: unknown) =>
     typeof id === 'string' && /^c([1-9]\d?|100)$/.test(id) ? Number(id.slice(1)) : 0
-  const commands: string[] = []
-  for (const [i, step] of steps.entries()) {
+  const recipe: [string, number, number][] = []
+  for (const step of steps) {
     if (step?.missing !== 'common') return
     const x = column(step.x),
       y = column(step.y)
     const op = step.operation
     const paired = op === 'scatter' || op === 'groups'
     if (!x || (paired ? !y || y === x : step.y !== null)) return
+    if (!paired && op !== 'counts' && op !== 'summary') return
+    recipe.push([op, x, y])
+  }
+  return { format, sha256: run.input, steps: recipe }
+}
+
+export function workflowScript(run?: AnalysisRecord) {
+  const recipe = workflowRecipe(run)
+  if (!recipe) return
+  const { format, steps, sha256 } = recipe
+  const commands: string[] = []
+  for (const [i, [op, x, y]] of steps.entries()) {
+    const paired = y !== 0
     commands.push(
       'cat("\\nStep ' + (i + 1) + '\\n")',
       'print(names(d)[c(' + (paired ? [x, y] : [x]).join(',') + ')])',
@@ -64,7 +77,7 @@ export function workflowScript(run?: AnalysisRecord) {
     '# Recompute the descriptive estimates using the exact file downloaded from the library.',
     'path <- commandArgs(trailingOnly=TRUE)[1]',
     'stopifnot(file.exists(path), !dir.exists(path))',
-    'expected <- "' + run.input + '"',
+    'expected <- "' + sha256 + '"',
     'if ("sha256sum" %in% getNamespaceExports("tools")) {',
     '  actual <- unname(tools::sha256sum(path))',
     '} else if (requireNamespace("openssl", quietly=TRUE)) {',

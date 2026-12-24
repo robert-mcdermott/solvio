@@ -12,6 +12,8 @@ def sha256(data):
 @pytest.mark.parametrize(
     "filename,mime",
     [
+        ("workflow-worker.mjs", "text/javascript"),
+        ("workflow.py", "text/plain"),
         ("fit-worker.mjs", "text/javascript"),
         ("fit-program.mjs", "text/javascript"),
         ("worker.mjs", "text/javascript"),

@@ -1,3 +1,4 @@
+import { WorkflowCheck } from './WorkflowCheck'
 import { workflowScript } from './workflowScript'
 import { FactorPlot } from './FactorPlot'
 import { factorScript } from './factorScript'
@@ -272,11 +273,13 @@ export function StudyDownloads({
       )}
       {settings?.kind==='factors' && <button type="button" className="subtle" onClick={()=>save(true)}>Predictor SVG</button>}
       {settings?.kind==='survivalValidation' && <button type="button" className="subtle" onClick={()=>save(true)}>Concordance SVG</button>}
-      {script && (
+      {script && (settings?.kind === 'workflow' && run && !preview ? (
+        <WorkflowCheck snapshot={snapshot} rScript={script} key={run.files?.[0]?.id + ':' + run.output} />
+      ) : (
         <button type="button" className="subtle" onClick={() => download('study.R', script)}>
           Reproduce in R
         </button>
-      )}
+      ))}
       {error && <p role="alert">{error}</p>}
     </div>
   )
