@@ -256,6 +256,11 @@ def snapshot(chain, repeats):
         "rounds": rounds,
         "comparisonVersion": 3,
         "estimateRecoveryVersion": 2,
+        **(
+            {"methodsContextVersion": 1}
+            if any(r.get("analysisOrigin", {}).get("estimateRef") for r in rounds)
+            else {}
+        ),
         "checkedRatioVersion": 2,
         **(
             {"measurementVersion": 2}
@@ -1753,6 +1758,7 @@ def render(data):
         or data.get("comparisonVersion", 1) not in (1, 2, 3)
         or data.get("studyMapVersion", 1) not in (1, 2)
         or data.get("pathwayReviewVersion", 1) not in (1, 2, 3)
+        or data.get("methodsContextVersion", 0) not in (0, 1)
         or data.get("estimateRecoveryVersion", 0) not in (0, 1, 2)
         or data.get("checkedRatioVersion", 0) not in (0, 1, 2)
         or data.get("measurementVersion", 0) not in (0, 1, 2)
@@ -1787,6 +1793,11 @@ def render(data):
                     lambda n, local=local: link(local[n]),
                     md,
                     excluded=excluded,
+                    **(
+                        {"methods_context": bool(data.get("methodsContextVersion"))}
+                        if "estimateRef" in origin
+                        else {}
+                    ),
                 )
             )
     if len(rounds) == 1 and not combined and cohort_context:

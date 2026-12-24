@@ -1,7 +1,7 @@
 import type { Dataset } from './dataset.ts'
 import type { Recalculated } from './chatReplay.ts'
 import type { Check, Fit, Proposal, interpret } from './reconciliation.ts'
-import { isMissing, profile } from './descriptive.ts'
+import { isMissing, measurement, profile } from './descriptive.ts'
 import { regressionFields } from './regressionPlan.ts'
 import { runMixed, type MixedFigure } from './mixed.ts'
 import { survivalReport, type SurvivalReport } from './survival.ts'
@@ -74,7 +74,13 @@ export function timeAnalysis(table: Dataset, result: TimeResult, compare: typeof
       return hazard(
         survivalReport(
           { ...table, rows },
-          { ...p, comparison: { ...p.comparison!, covariates: [exposure!, ...factors] } },
+          {
+            ...p,
+            comparison: {
+              ...p.comparison!,
+              covariates: [exposure!, ...factors],
+            },
+          },
         ),
       )
     }
@@ -99,6 +105,53 @@ export function timeAnalysis(table: Dataset, result: TimeResult, compare: typeof
     if (keep.size === values.size) throw Error('All participants already meet the restriction.')
     return table.rows.filter((r) => keep.has(r[subject]))
   }
+  function baselineCheck(): Check {
+    if (!cox || adjustment.length) throw Error('A crude Cox model is required for this check.')
+    const age = cols.filter((c) => /^(?:baseline )?age(?: \(?years\)?)?$/.test(normalize(c.name)))
+    const sex = cols.filter((c) => normalize(c.name) === 'sex')
+    if (
+      age.length !== 1 ||
+      sex.length !== 1 ||
+      protectedFields.includes(age[0].index) ||
+      protectedFields.includes(sex[0].index)
+    )
+      throw Error('The local check requires distinct baseline age and sex fields.')
+    const a = age[0].index,
+      s = sex[0].index
+    const rows = table.rows.filter((r) => !isMissing(r[a], 'common') && !isMissing(r[s], 'common'))
+    const ages = new Set<number>(),
+      codes = new Set<string>()
+    for (const row of rows) {
+      const years = measurement(row[a])
+      if (years === null || years < 0 || years > 120 || !/^[01]$/.test(row[s]))
+        throw Error('Check baseline age in years and binary 0/1 coding for sex.')
+      ages.add(years)
+      codes.add(row[s])
+    }
+    if (ages.size < 3 || codes.size !== 2)
+      throw Error('Insufficient variation in age or sex on common rows.')
+    const control = rows.length === table.rows.length ? original : refit(rows)
+    const fit = refit(rows, [a, s])
+    if (control.n !== fit.n || fit.n !== rows.length)
+      throw Error('Could not verify common risk sets.')
+    return {
+      label: 'Exploratory adjustment for age and sex',
+      fit,
+      control,
+      interpretation: [
+        'Both models use participants with recorded age and sex. Verify baseline timing, age in years and 0/1 sex coding.',
+        fit.lower <= 1 && fit.upper >= 1
+          ? 'The adjusted interval includes 1.'
+          : 'The adjusted interval excludes 1.',
+        original.caution || control.caution || fit.caution
+          ? 'The proportional hazards diagnostics require review. A constant hazard ratio may be misleading.'
+          : '',
+        'A change in the hazard ratio alone cannot establish confounding or explain a disagreement.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    }
+  }
   function run(proposal: Proposal) {
     const checks: Check[] = []
     const { age, sex, adjust, completeVisits } = proposal.changes
@@ -120,7 +173,10 @@ export function timeAnalysis(table: Dataset, result: TimeResult, compare: typeof
             note,
         })
       } catch (e) {
-        checks.push({ label, interpretation: e instanceof Error ? e.message : 'Refit failed.' })
+        checks.push({
+          label,
+          interpretation: e instanceof Error ? e.message : 'Refit failed.',
+        })
       }
     }
     if (age)
@@ -196,5 +252,5 @@ export function timeAnalysis(table: Dataset, result: TimeResult, compare: typeof
     if (!checks.length) throw Error('No supported time-model check for this passage.')
     return { proposal, checks }
   }
-  return { description, zero, original, run }
+  return { description, zero, original, run, baselineCheck }
 }

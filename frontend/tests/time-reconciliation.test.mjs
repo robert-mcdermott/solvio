@@ -18,7 +18,11 @@ const proposal = (changes, ratio = false) => ({
 })
 async function save(table, settings, validation) {
   const { snapshot, report, figure } = recalculate(table, settings, true, undefined, validation)
-  return { ...snapshot, figure, run: await makeRecord({ input: table.sha256, settings, report }) }
+  return {
+    ...snapshot,
+    figure,
+    run: await makeRecord({ input: table.sha256, settings, report }),
+  }
 }
 
 const dataset = (columns, rows, key = 'a') => ({
@@ -28,7 +32,10 @@ const dataset = (columns, rows, key = 'a') => ({
   delimiter: ',',
   sha256: key.repeat(64),
 })
-const mixed = { kind: 'mixed', plan: { subject: 0, time: 1, outcome: 2, group: -1, delta: null } }
+const mixed = {
+  kind: 'mixed',
+  plan: { subject: 0, time: 1, outcome: 2, group: -1, delta: null },
+}
 
 test('whole participants, missing visits and incompatible baseline measurements', async () => {
   const rows = []
@@ -40,7 +47,11 @@ test('whole participants, missing visits and incompatible baseline measurements'
   const table = dataset(['id', 'day', 'score', 'sex', 'age'], rows)
   const saved = await save(table, mixed)
   const report = await reconcile(table, saved, [
-    proposal({ age: { low: 20, high: 40 }, sex: 'female', completeVisits: true }),
+    proposal({
+      age: { low: 20, high: 40 },
+      sex: 'female',
+      completeVisits: true,
+    }),
   ])
   const [age, sex, complete] = report.results[0].checks
   assert.match(age.interpretation, /varies within/)
@@ -114,11 +125,16 @@ const available =
     'quit(status=if(requireNamespace("survival",quietly=TRUE)&&requireNamespace("nlme",quietly=TRUE))0 else 1)',
   ]).status === 0
 function reference(source) {
-  const [csv, expected] = execFileSync('Rscript', ['--vanilla', '-e', source], { encoding: 'utf8' })
+  const [csv, expected] = execFileSync('Rscript', ['--vanilla', '-e', source], {
+    encoding: 'utf8',
+  })
     .trim()
     .split('EXPECTED ')
   const { columns, rows } = parseTable(csv.trim(), ',')
-  return { table: dataset(columns, rows), values: expected.trim().split(/\s+/).map(Number) }
+  return {
+    table: dataset(columns, rows),
+    values: expected.trim().split(/\s+/).map(Number),
+  }
 }
 function close(fit, values) {
   assert.ok(fit)
@@ -149,7 +165,12 @@ test(
         unit: 'days',
         origin: 'entry',
         endpoint: 'death',
-        comparison: { cox: true, logRank: false, reference: '', covariates: [3, 4] },
+        comparison: {
+          cox: true,
+          logRank: false,
+          reference: '',
+          covariates: [3, 4],
+        },
       },
     }
     const saved = await save(table, settings)
@@ -187,5 +208,66 @@ test(
     const check = result.results[0].checks[0]
     assert.equal(check.fit.n, 11)
     close(check.fit, values.slice(3))
+  },
+)
+test(
+  'NAFLD · local adjustment from a methods clue with no numerical target vs R',
+  { skip: !available },
+  async () => {
+    const { table, values } = reference(String.raw`
+ library(survival)
+ d<-subset(nafld1,id==case.id & !is.na(bmi))
+ x<-data.frame(id=seq_len(nrow(d)),weeks=ceiling(d$futime/7),status=d$status,
+ obesity=as.integer(d$bmi>=30),age=d$age,sex=d$male)
+ write.csv(x,row.names=FALSE)
+ estimate<-function(f) c(exp(coef(f)[1]),exp(confint(f)[1,]))
+ crude<-coxph(Surv(weeks,status)~obesity,x)
+ stopifnot(cox.zph(crude)$table[1,"p"]<0.05)
+ options(digits=15)
+ cat("EXPECTED ",estimate(crude),estimate(coxph(Surv(weeks,status)~obesity+age+sex,x)))
+ `)
+    const settings = {
+      kind: 'survival',
+      time: 100,
+      plan: {
+        columns: { id: 0, time: 1, status: 2, group: -1 },
+        event: '1',
+        censored: '0',
+        unit: 'weeks',
+        origin: 'entry',
+        endpoint: 'mortality',
+        comparison: {
+          cox: true,
+          logRank: false,
+          reference: '',
+          covariates: [3],
+        },
+      },
+    }
+    const saved = await save(table, settings)
+    const probe = {
+      probe: 'baseline',
+      source: 1,
+      pmid: '1',
+      passage: 'Methods',
+      context: [],
+      changes: { adjust: ['age', 'sex'] },
+    }
+    const result = await reconcile(table, saved, [probe])
+    const check = result.results[0].checks[0]
+    close(check.control, values)
+    close(check.fit, values.slice(3))
+    assert.equal(check.fit.n, 2989)
+    assert.match(check.interpretation, /interval includes 1/)
+    assert.match(check.interpretation, /proportional hazards diagnostics require review/)
+    await assert.rejects(
+      reconcile(table, saved, [{ ...probe, changes: { adjust: ['age', 'id'] } }]),
+      /Unexpected/,
+    )
+    const bad = dataset(
+      table.columns,
+      table.rows.map((r, i) => (i ? r : [...r.slice(0, 5), '9'])),
+    )
+    await assert.rejects(reconcile(bad, await save(bad, settings), [probe]), /binary/)
   },
 )

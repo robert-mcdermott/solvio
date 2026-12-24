@@ -1838,6 +1838,41 @@ The following reference values are software regression targets. Each row uses a 
 | UCI Cleveland | Pulse odds ratio adjusted for age | 303 | 0.960107 |
 | UCI Hungarian | Pulse odds ratio adjusted for age | 293 | 0.969074 |
 
+### Live investigations from uploaded files
+
+[Live browser check](../benchmarks/live_disagreements.py) · [Coverage for all six runs](../benchmarks/live_disagreements.coverage.json) · [Chat workflow](chat-analysis.md#rerun-analyses-to-investigate-a-disagreement)
+
+The test used public data through the upload controls. Each case started in a fresh chat with a research question and a follow-up asking for a comparison with publications. No PMID, author, publication year or simulated abstract was supplied. For survival analysis the test explicitly reviewed time origin, event and censoring codes and saved the fit. The comparison then ran without manual search approval. The two-cohort case supplied the second file through the validation prompt.
+
+Solvio fit the models locally and searched live NCBI PubMed. Anthropic returned `claude-haiku-5-5` on the recorded screening calls. Numerical comparisons and report reconstruction use deterministic code. The test checks the uploaded file fingerprint, the absence of a new file attachment on the evidence request and the exported replay against the reconstructed report. R independently fits the exported CSV bytes and checks estimates and interval bounds to 0.000001. For the validation cohort it also checks observed and predicted means.
+
+| Uploaded public data | Local analysis | First live search and assessment |
+| --- | --- | --- |
+| [Community fatty liver cohort](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/nafld.html), 2,989 index cases with BMI, 297 deaths | Crude Cox HR 0.641 for BMI ≥30 vs <30. Follow-up rounded up to weeks, Efron ties. | 18 PubMed records retained. The initial comparison held a trauma odds ratio apart from the HR. It missed a feasible local sensitivity analysis. |
+| [MASS birthwt](https://stat.ethz.ch/R-manual/R-devel/library/MASS/html/birthwt.html), 189 births | Smoking and low birth weight, age-adjusted OR 1.997 | 12 retained. A [published summary OR](https://pubmed.ncbi.nlm.nih.gov/28403455/) was numerically close. Exposure timing, the reference and adjustment still needed review. |
+| [UCI Heart Disease](https://archive.ics.uci.edu/dataset/45/heart+disease), 303 Cleveland and 293 complete Hungarian records | Training OR 0.960 per unit of maximum heart rate, adjusted for age and sex. In the second cohort the mean prediction was 0.518 and the observed fraction was 0.362. | Six retained. Two follow-ups returned zero matches. A prediction check in a second cohort cannot confirm an exposure effect. |
+
+**Apparent disagreement.** The [post-stroke study](https://pubmed.ncbi.nlm.nih.gov/33566870/) reported an HR of 0.56 for the obese category relative to non-overweight participants. A [meta-analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC4855514/) reported 1.18 for all grades of obesity relative to normal weight. Both were retrieved without supplying the citations. Eligibility, follow-up and BMI reference categories differ. Solvio now shows grouped estimates with their category wording and keeps them outside the direct numerical comparison.
+
+**Repeatability.** The second run retained the conflicting reports but lost a [heart failure study](https://pubmed.ncbi.nlm.nih.gov/41632717/) that described adjustment for age, sex and additional covariates. Solvio now reserves room after direct estimates for one eligible methods passage. On the third run the article triggered an exploratory check on the same 2,989 records. Adding age and sex gave HR 0.948 (95% CI 0.747 to 1.204). The browser and R agreed. Proportional hazards diagnostics flagged time dependence. The exposure in the paper was BMI per point and the paper included more adjustments. This check cannot resolve the published disagreement. The report contains the rationale and the local supplement contains the actual refit.
+
+**Empty search recovery.** The repeat heart study investigation widened the final search from titles to titles and abstracts after a zero-hit method search. It kept the two public concepts and required interval wording. PubMed returned 11 matches. Four new records brought the retained set to ten. No unambiguous numerical comparison was available. The report left the question open. A researcher should check maximum heart rate against the definition of `pulse` before using a published estimate.
+
+The three initial runs, two mortality repeats and one heart study repeat recorded 48 model responses. All six saved reports replayed with matching analysis fingerprints. The coverage file records PubMed hits, screening counts per search, retained identifiers and snapshot digests. Counts can overlap across searches. A screening count of zero means no batch screening was recorded for that search.
+
+These are development cases. Repeated searches can return different articles. A clean report replay measures reproducibility of the saved evidence. It cannot measure retrieval recall, demonstrate that the interpretation is correct or replace independent review.
+
+**Reproduction.** Requires R with MASS and survival, Playwright Chromium, the [UCI archive](../benchmarks/first-use.md), network access and an exported Anthropic API key. This opt-in run incurs API charges. Keep output private. It includes saved analyses, source excerpts and report replays. Each case allows up to three PubMed searches plus a linked full-text request. Use a new output directory each time.
+
+```sh
+npm run build --prefix frontend
+mkdir -p output/validation
+export SOLVIO_CHAT_OUTPUT="$(mktemp -d "$PWD/output/validation/contrast.XXXXXXXX")"
+export SOLVIO_TEST_HEART_ARCHIVE="$PWD/output/validation/institutions/heart.zip"
+SOLVIO_CLOUD_ONLY=1 SOLVIO_LIVE_DISAGREEMENTS=1 SOLVIO_PROVIDER=anthropic \
+  SOLVIO_MODEL=claude-haiku-5-5 uv run --group website pytest -q benchmarks/live_disagreements.py
+```
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.

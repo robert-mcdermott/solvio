@@ -172,6 +172,20 @@ def test_reordered_ratio_requires_exact_direction():
     )
 
 
+def test_widen_empty_method_search_only():
+    read = dict(kind=PUBMED, focus="Study methods · logistic regression", count=0)
+
+    def next_term(row):
+        return e.choose(analysis(), PAIR, [], [row], {"logistic regression"})[0]
+
+    assert next_term(read) == "reported intervals"
+    assert next_term(dict(read, failure="timeout")) == "reported association"
+    assert next_term(dict(read, count=20)) == "reported association"
+    query = evidence.interval_query([*PAIR, next_term(read)], "NCBI")
+    assert '"smoking"[Title/Abstract] AND "stroke"[Title/Abstract]' in query
+    assert "confidence interval" in query and "hasabstract" in query
+
+
 def test_interval_search_and_context():
     assert '"stroke"[Title]' in evidence.interval_query([*PAIR, "logistic regression"], "NCBI")
     assert '"smoking was not associated with stroke"' in evidence.interval_query(
@@ -244,6 +258,44 @@ def test_cox_estimate_and_replay_of_followup():
     assert not propose(ref, [article(1, cohort + TEXT)], [])
     for label in ["time-dependent", "cause-specific", "post-morbid and pre-morbid"]:
         assert not propose(ref, [article(1, cohort + "In the " + label + " model, " + hr)], [])
+    clue = "After adjustment for age, sex, and weight, HR was 1.4 (95% CI 1.1-1.8)."
+    paper = article(7, "Smoking and stroke. " + clue)
+    (probe,) = propose(ref, [paper], [])
+    assert probe["probe"] == "baseline" and "published" not in probe
+    low = article(9, "Background.")
+    trace = {"abstractScreen": {}}
+    assert e.retain(ref, [low, paper], [low], trace, [low]) == [paper]
+    trace["topicScreen"] = [dict(pmid="7", flagged=False, screen=dict(fit="unrelated"))]
+    assert e.retain(ref, [low, paper], [low], trace, [low]) == [low]
+    assert probe["passage"] == clue and probe["changes"] == {"adjust": ["age", "sex"]}
+    for modified in [
+        "No association. " + clue,
+        "Smoking and stroke. " + clue.replace("sex,", "sex interaction,"),
+        "Smoking and stroke. " + clue.replace("After", "Without"),
+        "Smoking and stroke. " + clue.replace("HR", "OR"),
+    ]:
+        assert not propose(ref, [article(7, modified)], [])
+    assert not propose(ref, [dict(paper, publicationAlerts=["correction"])], [])
+    assert not propose(ref, [paper], [{"excludedPmids": ["7"]}])
+    assert not propose(dict(ref, publicTerms=["tobacco", "stroke"]), [paper], [])
+    (direct,) = propose(ref, [paper, article(2, cohort + hr)], [])
+    assert direct["source"] == 2 and "published" in direct
+    methods = e.render(ref, [paper], {}, [], str, str)
+    assert "An adjustment to investigate" in methods
+    assert "An adjustment to investigate" not in e.render(
+        ref, [paper], {}, [], str, str, methods_context=False
+    )
     term["hr"] = 3
     with pytest.raises(ValueError):
         e.resolve(dict(figure=fig), 0)
+
+
+def test_grouped_context_keeps_categories_and_withholds_alerts():
+    result = "HRs were 1.3 (95% CI 1.1-1.5) and 0.8 (95% CI 0.7-0.9) across quartiles."
+    rows = [article(i, f"Smoking and stroke in cohort {i}. {result}") for i in (1, 2)]
+    context = e.grouped_hazards(rows, PAIR, [], str, str)
+    assert len(context) == 4 and result in context[-1]
+    assert not e.grouped_hazards(rows, PAIR, ["1"], str, str)
+    assert not e.grouped_hazards(rows, ["other", "stroke"], [], str, str)
+    rows[1]["publicationAlerts"] = ["correction"]
+    assert not e.grouped_hazards(rows, PAIR, [], str, str)

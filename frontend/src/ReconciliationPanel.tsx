@@ -6,7 +6,12 @@ import { matchInput } from './chatReplay'
 import { intervalText } from './regression'
 import { eligibleAnalysis, reconcile, type Reconciliation } from './reconciliation'
 
-export type AnalysisInput = { saved: Snapshot; file?: File; validation?: File; latest: boolean }
+export type AnalysisInput = {
+  saved: Snapshot
+  file?: File
+  validation?: File
+  latest: boolean
+}
 
 function describe(fit: Reconciliation['original']) {
   return intervalText(fit) + ' · n = ' + fit.n + (fit.diagnostic ? ' · ' + fit.diagnostic : '')
@@ -100,6 +105,7 @@ export function ReconciliationPanel({
   const [report, setReport] = useState<Reconciliation>()
   const [error, setError] = useState('')
   const proposals = turn.plan.reconciliation!
+  const exploratory = proposals.some((p) => 'probe' in p)
   const active =
     !!chosen ||
     !!second ||
@@ -122,7 +128,13 @@ export function ReconciliationPanel({
   const loading =
     ready && active && !!(chosen || file || pin) && (!external || !!(validation || secondPin))
   // Key this operation to the investigation and verified run, not every chat render.
-  const [job] = useState(() => ({ saved, proposals, pin, secondPin, external }))
+  const [job] = useState(() => ({
+    saved,
+    proposals,
+    pin,
+    secondPin,
+    external,
+  }))
   useEffect(() => {
     if (!loading || report) return
     const controller = new AbortController()
@@ -150,7 +162,11 @@ export function ReconciliationPanel({
   if (!ready) return null
   return (
     <section className="study-findings" aria-label="Sensitivity checks against published findings">
-      <h3>What could explain the disagreement?</h3>
+      <h3>
+        {exploratory
+          ? 'How sensitive is this result to adjustment?'
+          : 'What could explain the disagreement?'}
+      </h3>
       {report ? (
         <>
           <p>{summary(report)}</p>
@@ -175,7 +191,9 @@ export function ReconciliationPanel({
               <button className="link" type="button" onClick={() => inspect(p.source - 1)}>
                 [{p.source}] PMID {p.pmid}
               </button>{' '}
-              · Published {intervalText(p.published)}
+              {'published' in p
+                ? '· Published ' + intervalText(p.published)
+                : '· Methods clue only'}
               {checks.map((c) => (
                 <div key={c.label}>
                   <p>
@@ -206,9 +224,9 @@ export function ReconciliationPanel({
             <p role="status">Verifying the original fit and testing study differences…</p>
           ) : (
             <p>
-              Solvio found testable differences in {proposals.length} published{' '}
-              {proposals.length === 1 ? 'estimate' : 'estimates'}. Refit locally with the unchanged
-              original {external ? 'tables' : 'table'}. Rows stay in this browser.
+              Justification for a local check appears in the retrieved literature. Refit locally
+              with the unchanged original {external ? 'tables' : 'table'}. Rows stay in this
+              browser.
             </p>
           )}
           {(!loading || error) && (

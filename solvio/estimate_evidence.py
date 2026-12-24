@@ -34,6 +34,7 @@ TOPICS = (
     *METHODS.values(),
     *DESIGNS,
     "reported association",
+    "reported intervals",
     "meta analysis",
     "sensitivity analysis",
     "confounding",
@@ -515,12 +516,59 @@ def compare(ref, terms, sources, excluded, *, check_scope=True):
     return sorted(matches, key=lambda x: (OPPOSITE, SAME, UNCLEAR, DIFFERENT).index(x["relation"]))
 
 
+def baseline_probe(ref, sources, excluded):
+    """A methods clue can motivate a local check without supplying a numerical target."""
+    fit = ref["quantitative"]
+    terms = ref["publicTerms"]
+    if (
+        fit["measure"] != "hazard ratio"
+        or fit.get("studyProfile", {}).get("factors") != []
+        or fit.get("coding")
+        or fit.get("groups")
+        or fit.get("checkContrast")
+        or [normalize(t) for t in terms] != [normalize(t) for t in fit["terms"]]
+    ):
+        return
+    for n, row in eligible(sources, excluded):
+        # A passage can describe another contrast or a larger model.
+        # Never treat its HR as a target.
+        text = row.get("excerpt", "")
+        if not explicit(row.get("title", "") + " " + text, terms):
+            continue
+        for sentence in split_passages(text, comparisons=True):
+            if (
+                len(sentence) <= 420
+                and sentence in text
+                and re.match(
+                    r"^(?:results?: )?(?:after (?:adjustment|adjusting) for|adjusted for) (?:age(?:, (?:and )?| and )sex|sex(?:, (?:and )?| and )age)(?=,| and )",
+                    sentence,
+                    re.I,
+                )
+                and re.search(r"\b(?:HR|hazard ratio)\b.*\b95\s*%", sentence, re.I)
+                and not re.search(
+                    r"\b(?:not|except|without|excluding|unadjusted|cause-specific|subdistribution|time-dependent|time-varying)\b|\[\d+\]|\{\{|\]\(|https?://",
+                    sentence,
+                    re.I,
+                )
+            ):
+                return dict(
+                    source=n,
+                    pmid=pmid(row),
+                    passage=sentence,
+                    context=[],
+                    probe="baseline",
+                    changes=dict(adjust=["age", "sex"]),
+                )
+
+
 def retain(ref, pool, chosen, trace, original):
     """Reserve space for interval evidence when general topic screening overlooks it."""
     if not chosen:
         return chosen
-    hits = compare(ref, ref["publicTerms"], pool, withheld([trace]))
-    if not hits:
+    excluded = withheld([trace])
+    hits = compare(ref, ref["publicTerms"], pool, excluded)
+    probe = baseline_probe(ref, pool, excluded)
+    if not hits and not probe:
         return chosen
     # Keep the highest ranked candidate per pattern, preserving other screened
     # papers and avoiding duplicate papers from the larger pool.
@@ -530,6 +578,10 @@ def retain(ref, pool, chosen, trace, original):
         if hit["relation"] not in seen:
             seen.add(hit["relation"])
             prioritized.append(pool[hit["source"] - 1])
+    # Keep a single source for a testable adjustment after the direct estimates.
+    # This uses the existing reading budget and never overrides exclusions.
+    if probe:
+        prioritized.append(pool[probe["source"] - 1])
     result = []
     keys = set()
     for paper in [*prioritized, *chosen]:
@@ -566,7 +618,20 @@ def choose(ref, terms, sources, searches, used):
         basis = None
         gap = "conflicting"
     else:
-        options = [method, "reported association", "prospective cohort"]
+        # After a zero-hit title search, widen fields within the same
+        # approved concepts and reading budget. Do not widen on an outage.
+        empty = method in used and any(
+            s.get("kind") == PUBMED
+            and s.get("count") == 0
+            and s.get("focus", "").partition(" · ")[2] == method
+            and not s.get("failure")
+            for s in searches
+        )
+        options = [
+            method,
+            "reported intervals" if empty else "reported association",
+            "prospective cohort",
+        ]
         basis = None
         gap = "methods"
     term = next(
@@ -584,7 +649,42 @@ def screening(terms):
     )
 
 
-def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
+def grouped_hazards(sources, terms, excluded, cite, escape):
+    """Keep the surrounding category labels with compound results. No pooling or assignment."""
+    from .estimate_extraction import mentions
+
+    passages = []
+    for n, paper in eligible(sources, excluded):
+        text = paper.get("excerpt", "")
+        if not mentions(paper.get("title", "") + " " + text, terms):
+            continue
+        for sentence in split_passages(text, comparisons=True):
+            if (
+                len(sentence) <= 450
+                and sentence in text
+                and not re.search(r"\[\d+\]|\{\{|\]\(|https?://", sentence, re.I)
+                and re.search(r"\b(?:HRs?|hazard ratios?)\b", sentence, re.I)
+                and len(re.findall(r"\d+[.·]\d+\s*[-–]\s*\d+[.·]\d+", sentence)) >= 2
+                and re.search(
+                    r"\b(?:overweight|obes\w+|quartiles?|tertiles?|quintiles?|categories|grades?)\b",
+                    sentence,
+                    re.I,
+                )
+            ):
+                passages.append(f"{cite(n)} · “{escape(sentence)}”")
+                break
+        if len(passages) == 3:
+            break
+    if len(passages) < 2:
+        return []
+    return [
+        "### Why results can appear to disagree",
+        "These papers report several hazard ratios. Check which category each interval describes, the reference group, eligibility and follow-up. Comparing selected extremes could create a misleading conflict. These passages supply context only.",
+        *passages,
+    ]
+
+
+def render(ref, sources, selected, searches, cite, escape, *, excluded=(), methods_context=True):
     from . import estimate_extraction
 
     fit = ref["quantitative"]
@@ -701,6 +801,15 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
             ):
                 context.append(f"{cite(n)} · “{escape(quote)}”")
                 break
+    if methods_context and profile and fit["measure"] == "hazard ratio":
+        lines.extend(grouped_hazards(sources, terms, excluded, cite, escape))
+        if probe := baseline_probe(ref, sources, excluded):
+            lines.extend(
+                [
+                    "### An adjustment to investigate",
+                    f"{cite(probe['source'])} reports adjustment for age and sex. If available at baseline, compare the crude Cox model with one adding these two variables on identical participants. This exploratory check cannot reproduce the full published specification or establish the cause of a difference. Local refits stay in the separate sensitivity supplement.",
+                ]
+            )
     if held:
         lines += ["### Why some contrasts need review", *held[:4]]
     if context:

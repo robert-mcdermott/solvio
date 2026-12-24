@@ -133,7 +133,9 @@ def propose(ref, sources, searches):
     null = 1 if fit["measure"] in estimates.RATIOS else 0
     direction = estimates.side(fit["bounds"], null)
     if not direction:
-        return []
+        # An exploratory comparison need not start with a significant coefficient.
+        probe = estimates.baseline_probe(ref, sources, withheld(searches))
+        return [probe] if probe else []
     proposals = []
     for item in estimates.compare(ref, terms, sources, withheld(searches)):
         text = item["passage"]
@@ -183,4 +185,6 @@ def propose(ref, sources, searches):
         )
         if len(proposals) == 3:
             break
+    if not proposals and (probe := estimates.baseline_probe(ref, sources, withheld(searches))):
+        return [probe]
     return proposals

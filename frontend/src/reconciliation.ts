@@ -27,8 +27,22 @@ export type Proposal = {
     threshold?: { value: number; inclusive: boolean; unit: string }
   }
 }
-export type Fit = Interval & { n: number; diagnostic?: string; caution?: boolean }
-export type Check = { label: string; fit?: Fit; control?: Fit; interpretation: string }
+export type BaselineProbe = Pick<Proposal, 'source' | 'pmid' | 'passage' | 'context'> & {
+  probe: 'baseline'
+  changes: { adjust: ['age', 'sex'] }
+}
+export type SensitivityRequest = Proposal | BaselineProbe
+export type Fit = Interval & {
+  n: number
+  diagnostic?: string
+  caution?: boolean
+}
+export type Check = {
+  label: string
+  fit?: Fit
+  control?: Fit
+  interpretation: string
+}
 export type Rerun = { proposal: Proposal; checks: Check[] }
 const normalized = (name: string) =>
   name.replaceAll('_', ' ').trim().toLowerCase().replace(/\s+/g, ' ')
@@ -99,13 +113,36 @@ export function eligibleAnalysis(saved: Snapshot) {
 export async function reconcile(
   table: Dataset,
   saved: Snapshot,
-  proposals: Proposal[],
+  requests: SensitivityRequest[],
   validation?: Dataset,
 ) {
-  if (!eligibleAnalysis(saved) || !table.sha256 || !proposals.length || proposals.length > 3)
+  const proposals = requests.filter((p): p is Proposal => !('probe' in p))
+  if (!eligibleAnalysis(saved) || !table.sha256 || !requests.length || requests.length > 3)
     throw Error('Select a supported original fit and up to three published estimates.')
   const { rebuilt } = await replayCalculation(table, saved, validation)
   const fingerprints = { input: table.sha256, output: saved.run!.output }
+  if (proposals.length !== requests.length) {
+    const probe = requests[0]
+    if (
+      requests.length !== 1 ||
+      rebuilt.kind !== 'survival' ||
+      !('probe' in probe) ||
+      probe.probe !== 'baseline' ||
+      probe.changes.adjust.join() !== 'age,sex'
+    )
+      throw Error('Unexpected exploratory adjustment request.')
+    const spec = timeAnalysis(table, rebuilt, interpret)
+    const check = spec.baselineCheck()
+    return {
+      ...fingerprints,
+      ...spec.description,
+      original: spec.original,
+      cohorts: undefined,
+      results: [{ proposal: probe, checks: [check] }],
+      conclusion:
+        'This paper mentions adjustment for age and sex. The local check tests those two factors alone. Other covariates, populations and contrasts may differ. No published estimate is used as a target.',
+    }
+  }
   if (rebuilt.kind === 'survival' || rebuilt.kind === 'mixed') {
     const spec = timeAnalysis(table, rebuilt, interpret)
     checkDirection(proposals, spec.original, spec.zero)
@@ -134,7 +171,10 @@ export async function reconcile(
   if (validation && plan.external) {
     // This explores the association anew. Never update the frozen prediction or its scores.
     const other = validationInput(table, validation, input, 'Validation')
-    const fields = selected.map((c) => ({ ...c, index: validation.columns.indexOf(c.name) }))
+    const fields = selected.map((c) => ({
+      ...c,
+      index: validation.columns.indexOf(c.name),
+    }))
     const baseline = fit(other.values[0], other.values.slice(1), binary)
     const repeats = regressions(
       validation,
@@ -160,7 +200,10 @@ export async function reconcile(
       }
       result.checks = [
         ...result.checks.map((c) => ({ ...c, label: 'Training · ' + c.label })),
-        ...second.checks.map((c) => ({ ...c, label: 'Validation · ' + c.label })),
+        ...second.checks.map((c) => ({
+          ...c,
+          label: 'Validation · ' + c.label,
+        })),
       ]
     }
     conclusion =

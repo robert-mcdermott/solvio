@@ -302,7 +302,10 @@ def trial(row):
 
 
 def interval_focus(concept):
-    return concept == "reported association" or concept in estimate_evidence.METHODS.values()
+    return (
+        concept in ("reported association", "reported intervals")
+        or concept in estimate_evidence.METHODS.values()
+    )
 
 
 def interval_query(terms, service):
@@ -312,6 +315,11 @@ def interval_query(terms, service):
         raise ValueError
     if service != NCBI:
         return query_for(PUBMED, terminology.expand(terms), service=service)
+    if method == "reported intervals":
+        return (
+            f'"{x}"[Title/Abstract] AND "{y}"[Title/Abstract] '
+            'AND ("CI"[Title/Abstract] OR "confidence interval"[Title/Abstract] OR "confidence intervals"[Title/Abstract]) AND hasabstract'
+        )
     if method == "reported association":
         phrases = [
             f"{x} was associated with {y}",
