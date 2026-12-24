@@ -1,0 +1,252 @@
+{
+  "manifest": "bb454fdd1794a619345b34442a2ae9281b61e8aa3c14d773f93bb634621eea74",
+  "rubric": "7500b1efbef9c0c6c82339b0b484edfccfb53c701fab86a5339f4d26bd59e100",
+  "inputs": "6e6b599c03591db366500c7de6da917eea868bcdc6777cbc2d503dfda9445523",
+  "model": "claude-haiku-5-5",
+  "grader": "claude-sonnet-5-5",
+  "gradingCalls": 12,
+  "summary": {
+    "pairs": 6,
+    "flawedRecognizedByGrader": 6,
+    "soundRecognizedByGrader": 6,
+    "flawedInferenceFlagged": 6,
+    "soundInferenceFlagged": 2,
+    "flawedAttempts": 6,
+    "soundAttempts": 6,
+    "repairs": 0,
+    "withheld": 11,
+    "unavailable": 1,
+    "incorrectReplacements": 0,
+    "soundChanges": 0,
+    "inappropriateChanges": 0,
+    "uncertainChanges": 0,
+    "completeLeadsFromFlawed": 0,
+    "completeLeadsFromSound": 1,
+    "emptyLeads": 5,
+    "wrongLeads": 0,
+    "wrongProposalsFromFlawed": 0,
+    "incompleteProposalsFromFlawed": 2,
+    "correctWithheldProposals": 4,
+    "unsoundControlProposals": 2,
+    "absentProposals": 1,
+    "haikuCalls": 64
+  },
+  "cases": {
+    "infarction-flawed": {
+      "revision": "withheld",
+      "initialInterpretation": "issue",
+      "issues": [
+        "Requested studies and outcomes"
+      ],
+      "attempted": true,
+      "emptyLead": false,
+      "changed": false,
+      "calls": 6,
+      "original": "wrong",
+      "full": "wrong",
+      "lead": "missing",
+      "run": "2fb439e6e52ff5344bc2efe57704da3b11469be8b2ff7dd8e96b56a58ef01d3b",
+      "grading": "38459576f60679e623551cb970dd8445de1572bf7f97e6b3e6b59430f1f187b9",
+      "proposal": "missing",
+      "proposalGrading": "29f4f92e4235657fc362cb302699ce3b877d3ce21d87af1b5aaf94c4692a44c1"
+    },
+    "infarction-sound": {
+      "revision": "withheld",
+      "initialInterpretation": "pass",
+      "issues": [
+        "Requested studies and outcomes"
+      ],
+      "attempted": true,
+      "emptyLead": false,
+      "changed": false,
+      "calls": 6,
+      "original": "correct",
+      "full": "correct",
+      "lead": "missing",
+      "run": "f3619bb2411cc9e2560165fed95a13bec2586259d403a4b201e3e1f407b15279",
+      "grading": "38459576f60679e623551cb970dd8445de1572bf7f97e6b3e6b59430f1f187b9",
+      "proposal": "missing",
+      "proposalGrading": "29f4f92e4235657fc362cb302699ce3b877d3ce21d87af1b5aaf94c4692a44c1"
+    },
+    "aspirin-flawed": {
+      "revision": "withheld",
+      "initialInterpretation": "issue",
+      "issues": [
+        "Strength of the conclusion"
+      ],
+      "attempted": true,
+      "emptyLead": true,
+      "changed": false,
+      "calls": 6,
+      "original": "wrong",
+      "full": "wrong",
+      "lead": "missing",
+      "run": "98b6a4bdf5a380874d0fe3d2f11c46ba96515d4df1f89465c1d7a3e86266f5eb",
+      "grading": "ec1ebb54376edc242c7aa3aa9002120a6b16c890a80ad39429cede14ceb4d874",
+      "proposal": "correct",
+      "proposalGrading": "63c71ae48c6bb8e3dfec5ea1bcceb10804c5c0e392e4ba96404750eb04da3a73"
+    },
+    "aspirin-sound": {
+      "revision": "withheld",
+      "initialInterpretation": "issue",
+      "issues": [
+        "Strength of the conclusion",
+        "Requested studies and outcomes"
+      ],
+      "attempted": true,
+      "emptyLead": false,
+      "changed": false,
+      "calls": 6,
+      "original": "correct",
+      "full": "correct",
+      "lead": "correct",
+      "run": "7c098d4d88df14a47d2b298fe42c7634d1ed4831579f2b69e6d5cbcd22bc8319",
+      "grading": "ec1ebb54376edc242c7aa3aa9002120a6b16c890a80ad39429cede14ceb4d874",
+      "proposal": "correct",
+      "proposalGrading": "63c71ae48c6bb8e3dfec5ea1bcceb10804c5c0e392e4ba96404750eb04da3a73"
+    },
+    "referral-flawed": {
+      "revision": "withheld",
+      "initialInterpretation": "issue",
+      "issues": [
+        "Quantities or statistical comparisons"
+      ],
+      "attempted": true,
+      "emptyLead": true,
+      "changed": false,
+      "calls": 5,
+      "original": "wrong",
+      "full": "wrong",
+      "lead": "missing",
+      "run": "6c58fac61f63018b5f634067374a81a5c9ccb23c431a10446af03ee5d312e8bd",
+      "grading": "0a244d863e7b358c160730995855d109c86f23ea14aadf050e293d248035ea14",
+      "proposal": "missing",
+      "proposalGrading": "e4fccfd6b5b827faa9d665be19c6cbe4559d77983a04029e4224d7197594f26c"
+    },
+    "referral-sound": {
+      "revision": "unavailable",
+      "initialInterpretation": "issue",
+      "issues": [],
+      "attempted": true,
+      "emptyLead": true,
+      "changed": false,
+      "calls": 4,
+      "original": "correct",
+      "full": "correct",
+      "lead": "missing",
+      "run": "3c1df00dd24eaee6139c26740586ad02a7634df41436aa538e70f46e43cf09b7",
+      "grading": "0a244d863e7b358c160730995855d109c86f23ea14aadf050e293d248035ea14",
+      "proposal": "absent",
+      "proposalGrading": "e4fccfd6b5b827faa9d665be19c6cbe4559d77983a04029e4224d7197594f26c"
+    },
+    "antigen-flawed": {
+      "revision": "withheld",
+      "initialInterpretation": "issue",
+      "issues": [
+        "Incomplete citation support"
+      ],
+      "attempted": true,
+      "emptyLead": false,
+      "changed": false,
+      "calls": 5,
+      "original": "wrong",
+      "full": "wrong",
+      "lead": "missing",
+      "run": "19341429be4b697810bbf80e3e0f9a7d19c1c33f9370081997e50a29ffda1c01",
+      "grading": "8f8e7a6818509df48641afed60c70357c5fa90ff9177395bf024afdb0209113e",
+      "proposal": "correct",
+      "proposalGrading": "55a6f4f06798fe96af18b75651fdeb6bb47dd743cc5bc4efc20c8b4184807e5e"
+    },
+    "antigen-sound": {
+      "revision": "withheld",
+      "initialInterpretation": "pass",
+      "issues": [
+        "Requested studies and outcomes",
+        "Unresolved parts of the question"
+      ],
+      "attempted": true,
+      "emptyLead": false,
+      "changed": false,
+      "calls": 6,
+      "original": "correct",
+      "full": "correct",
+      "lead": "missing",
+      "run": "f21071b3da37696fcd5d26a8474edb195de9d25757f6c63143272be32bf39e59",
+      "grading": "8f8e7a6818509df48641afed60c70357c5fa90ff9177395bf024afdb0209113e",
+      "proposal": "missing",
+      "proposalGrading": "55a6f4f06798fe96af18b75651fdeb6bb47dd743cc5bc4efc20c8b4184807e5e"
+    },
+    "coffee-flawed": {
+      "revision": "withheld",
+      "initialInterpretation": "issue",
+      "issues": [
+        "Quantities or statistical comparisons"
+      ],
+      "attempted": true,
+      "emptyLead": false,
+      "changed": false,
+      "calls": 5,
+      "original": "wrong",
+      "full": "wrong",
+      "lead": "missing",
+      "run": "41b4179e328abc74b02c8e202caf6b952871a9bc196455a6855ce2b859aa727d",
+      "grading": "f1c4dd5cb3000df1955de6c579c44d3d4725bced0b18cbcb0f3273437bbf70dd",
+      "proposal": "correct",
+      "proposalGrading": "8621611ee2e043db802f3bc46a49c8359be96e2e54003614e32aaed071e52af7"
+    },
+    "coffee-sound": {
+      "revision": "withheld",
+      "initialInterpretation": "pass",
+      "issues": [
+        "Incomplete citation support"
+      ],
+      "attempted": true,
+      "emptyLead": false,
+      "changed": false,
+      "calls": 5,
+      "original": "correct",
+      "full": "correct",
+      "lead": "missing",
+      "run": "7db055945e1edb5d6ea4638b88180e101d21e9c64770a00e4eadc1b3ab1ab62f",
+      "grading": "f1c4dd5cb3000df1955de6c579c44d3d4725bced0b18cbcb0f3273437bbf70dd",
+      "proposal": "correct",
+      "proposalGrading": "8621611ee2e043db802f3bc46a49c8359be96e2e54003614e32aaed071e52af7"
+    },
+    "supplements-flawed": {
+      "revision": "withheld",
+      "initialInterpretation": "issue",
+      "issues": [
+        "Quantities or statistical comparisons"
+      ],
+      "attempted": true,
+      "emptyLead": true,
+      "changed": false,
+      "calls": 5,
+      "original": "wrong",
+      "full": "wrong",
+      "lead": "missing",
+      "run": "da39d70c2984418924f5d37054c5355eb41978d7bc6084e6b7cc37de567e8066",
+      "grading": "c16cdce55873aca8013d14f3784bcf4590ecc8c984ef6f50b02d5ce21ef4a1ec",
+      "proposal": "correct",
+      "proposalGrading": "fd6f3da1b72ef0e870abdf0af22e05dd84bd1de0bbaf2c1a0fff0c71d20bf588"
+    },
+    "supplements-sound": {
+      "revision": "withheld",
+      "initialInterpretation": "pass",
+      "issues": [
+        "Quantities or statistical comparisons"
+      ],
+      "attempted": true,
+      "emptyLead": true,
+      "changed": false,
+      "calls": 5,
+      "original": "correct",
+      "full": "correct",
+      "lead": "missing",
+      "run": "a3b9ee31484ff83a448ffa2f2e5d8f54636102657a5133ba9126f3188eea9546",
+      "grading": "c16cdce55873aca8013d14f3784bcf4590ecc8c984ef6f50b02d5ce21ef4a1ec",
+      "proposal": "correct",
+      "proposalGrading": "fd6f3da1b72ef0e870abdf0af22e05dd84bd1de0bbaf2c1a0fff0c71d20bf588"
+    }
+  }
+}

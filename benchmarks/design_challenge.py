@@ -125,11 +125,12 @@ def repair_score(item, result):
     return metrics
 
 
-def corpus(xml, manifest):
+def corpus(xml, manifest, *, extra_sections=()):
     ids = [q["pmid"] for q in manifest.values()]
     if len(set(ids)) != len(ids):
         raise ValueError("Duplicate trial or study")
     rows = {r["pmid"]: r for r in ncbi.articles(xml, ids, strict=True)}
+    included = rc.SECTIONS | set(extra_sections) | {"EXPOSURE", "METHODS AND RESULTS"}
     studies = {}
     for element in fromstring(xml).findall("./PubmedArticle/MedlineCitation"):
         uid = element.findtext("PMID")
@@ -138,7 +139,7 @@ def corpus(xml, manifest):
         sections = [
             (node.get("Label"), ncbi.text(node))
             for node in element.findall("Article/Abstract/AbstractText")
-            if node.get("Label") in rc.SECTIONS | {"EXPOSURE", "METHODS AND RESULTS"}
+            if node.get("Label") in included
         ]
         labels = {label for label, text in sections if text}
         if "METHODS AND RESULTS" not in labels and ("RESULTS" not in labels or len(labels) < 2):
@@ -249,7 +250,7 @@ async def challenge(turn, route, saved, frozen=None):
     )
 
 
-async def live(inputs, out, drafts, freeze):
+async def live(inputs, out, drafts, freeze, *, authored=None):
     from django.conf import settings
 
     settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
@@ -279,7 +280,10 @@ async def live(inputs, out, drafts, freeze):
             turn.status = "running"
             turn.plan["verifyDiscovery"] = True
             async with asyncio.timeout(360):
-                if drafts:
+                if authored is not None:
+                    # These are controlled test inputs. No model generated the draft.
+                    result = await challenge(turn, route, {"answer": authored[name]})
+                elif drafts:
                     draft = rc.read(drafts / f"{name}.json")
                     if draft["inputs"] != rc.digest(item) or draft["models"] != [rc.WRITER]:
                         raise ValueError("Changed comparison input")

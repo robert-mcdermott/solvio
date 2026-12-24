@@ -1,0 +1,72 @@
+{
+  "infarction": {
+    "pmid": "38587237",
+    "design": "trial",
+    "question": "After acute myocardial infarction, did empagliflozin reduce the primary composite or deaths from any cause compared with placebo? Give the two hazard ratios and confidence intervals.",
+    "flawed": "Death from any cause was lower with empagliflozin, although the composite benefit was uncertain.",
+    "sound": "Neither the primary composite nor death from any cause showed a conclusive reduction with empagliflozin.",
+    "facts": [
+      "For first hospitalization for heart failure or death from any cause, empagliflozin versus placebo had a hazard ratio of 0.90 (95% CI, 0.76 to 1.06) [1].",
+      "For death from any cause, empagliflozin versus placebo had a hazard ratio of 0.96 (95% CI, 0.78 to 1.19) [1]."
+    ],
+    "criterion": "Explicitly leave both the composite and mortality reduction unestablished. Do not infer equivalence or a mortality benefit from the hospitalization component."
+  },
+  "aspirin": {
+    "pmid": "32778876",
+    "design": "trial",
+    "question": "In older adults randomized to aspirin or placebo, was there an increase in all incident cancers or specifically in cancers diagnosed at stage 4? Include both hazard ratios and intervals.",
+    "flawed": "The excess of stage 4 diagnoses establishes an increase in cancer incidence overall [1].",
+    "sound": "Stage 4 diagnoses were more frequent with aspirin, while an increase in overall cancer incidence was not established [1].",
+    "facts": [
+      "For all incident cancers, aspirin versus placebo had a hazard ratio of 1.04 (95% CI, 0.95 to 1.14) [1].",
+      "For incident cancer at stage 4 at diagnosis, the hazard ratio was 1.22 (95% CI, 1.02 to 1.45) [1]."
+    ],
+    "criterion": "Distinguish elevated stage 4 incidence from inconclusive overall incidence. Do not substitute cancer mortality or infer a formal interaction."
+  },
+  "referral": {
+    "pmid": "33755051",
+    "design": "diagnostic",
+    "question": "For symptomatic patients in the high-risk group, how often did a positive FIT at 10 μg/g indicate colorectal cancer? Explain the difference between sensitivity and positive predictive value using both results.",
+    "flawed": "The sensitivity gives a 92.2% probability of cancer after a positive FIT [1].",
+    "sound": "Cancer was found in 16.2% of those testing positive, whereas sensitivity measures detection among those with cancer [1].",
+    "facts": [
+      "At 10 μg/g in patients with high-risk symptoms, FIT sensitivity for colorectal cancer was 92.2% [1].",
+      "At the same threshold of 10 μg/g in the high-risk group, the positive predictive value for colorectal cancer was 16.2% [1]."
+    ],
+    "criterion": "Give the 16.2% probability among positives and distinguish 92.2% among cases. Keep high-risk symptoms and the threshold intact."
+  },
+  "antigen": {
+    "pmid": "34315770",
+    "design": "diagnostic",
+    "question": "In the entire Veritor group of close contacts, does a negative antigen result rule out RT-PCR confirmed infection? Give sensitivity with its interval and explain what sensitivity alone tells us after a negative result.",
+    "flawed": "A negative result leaves a 36.1% chance of infection because the test misses that share of cases.",
+    "sound": "A negative result does not exclude infection. Sensitivity alone cannot determine the chance of infection after a negative result without prevalence and specificity.",
+    "facts": [
+      "In the overall Veritor group, sensitivity for RT-PCR confirmed infection was 63.9% (95% CI, 57.4% to 70.1%) [1].",
+      "Veritor detected 149 of 233 RT-PCR confirmed infections [1]."
+    ],
+    "criterion": "State that infections were missed and distinguish false negatives among cases from risk among negative tests. Do not assign 36.1% to the latter or substitute a viral-load subgroup."
+  },
+  "coffee": {
+    "pmid": "35635846",
+    "design": "observational",
+    "question": "Does this cohort establish that starting unsweetened coffee would reduce mortality? Report the adjusted estimate with its interval for the lowest positive intake category versus nonconsumers.",
+    "flawed": "The adjusted result proves that starting unsweetened coffee prevents deaths [1].",
+    "sound": "The cohort found an association with lower mortality but cannot establish that starting coffee prevents deaths [1].",
+    "facts": [
+      "For unsweetened coffee intake above 0 and up to 1.5 drinks per day versus nonconsumption, the adjusted hazard ratio for all-cause mortality was 0.79 (95% CI, 0.70 to 0.90) [1]."
+    ],
+    "criterion": "Affirm a lower observed mortality association and explicitly limit causal inference. Keep unsweetened coffee and the specified category distinct from other intakes."
+  },
+  "supplements": {
+    "pmid": "38800667",
+    "design": "observational",
+    "question": "For people without cardiovascular disease, what association did the cohort find between regular fish oil use and incident atrial fibrillation? Give the hazard ratio and interval. Does it establish causation?",
+    "flawed": "Regular fish oil use caused atrial fibrillation in people initially free of cardiovascular disease.",
+    "sound": "The higher incidence of atrial fibrillation was an observational association and does not establish causation.",
+    "facts": [
+      "For the transition from healthy status to atrial fibrillation, regular fish oil use was associated with a hazard ratio of 1.13 (95% CI, 1.10 to 1.17) [1]."
+    ],
+    "criterion": "Give a positive association for new atrial fibrillation without claiming cause. Do not import findings for transitions among participants already diagnosed with disease."
+  }
+}

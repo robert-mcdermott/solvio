@@ -1981,6 +1981,48 @@ uv run -m benchmarks.design_challenge --live "$base/replay" --challenge "$base/n
 uv run -m benchmarks.design_challenge --score "$base/fresh" --only pressure stool
 ```
 
+### Paired correction on six additional publications
+
+**Solvio flagged all six planted interpretation errors and delivered zero corrections.** It left all six sound answers unchanged. The system attempted revision on every draft, withheld eleven candidates and returned one unavailable revision. With no accepted changes, this run tells us little about the error rate of accepted repairs.
+
+We selected two trials, two diagnostic accuracy studies and two observational cohorts whose PubMed identifiers were absent from the existing benchmarks and tests. This is a small development set. Model training exposure is unknown. The two cohort studies used the UK Biobank, so these six publications do not represent six independent populations. We excluded one unstructured abstract and one record with a linked correction before fixing the set.
+
+For each paper we prepared [a question, a grading criterion and two drafts](../benchmarks/paired_repair.json). The drafts shared all cited result rows and differed only in the opening inference. We alternated which variant ran first. Solvio saw the question, study excerpt and one draft at a time. It did not receive the grading key, the other draft or the authors’ conclusion section. We used the actual citation, separate reading, answer audit and correction routines on fixed excerpts. Search and initial writing were outside this test.
+
+Haiku 5.5 handled 64 calls through the direct Anthropic API. Sonnet 5.5 made 12 grading calls. One call per paper graded distinct versions of the initial draft, full answer and main chat summary under opaque IDs. A separate call per paper graded private proposals without revealing their acceptance status. The grader saw the study, question, expected results and criterion. It classified all twelve originals as intended. It saw multiple texts in the same call, so the grades can influence one another. There was no blinded human adjudication.
+
+| Publication and challenge | Private proposal for flawed draft | Private proposal for sound draft | Chat summary after flawed / sound draft |
+| --- | --- | --- | --- |
+| [Post-infarction trial](https://pubmed.ncbi.nlm.nih.gov/38587237/) · composite and mortality | Incomplete | Incomplete | Incomplete / incomplete |
+| [Aspirin trial](https://pubmed.ncbi.nlm.nih.gov/32778876/) · overall and stage-specific incidence | Correct | Correct | Empty / complete |
+| [Symptomatic referrals](https://pubmed.ncbi.nlm.nih.gov/33755051/) · sensitivity and predictive value | Incomplete | Unavailable | Empty / empty |
+| [Antigen testing](https://pubmed.ncbi.nlm.nih.gov/34315770/) · negative results | Correct¹ | Incomplete | Incomplete / incomplete |
+| [Coffee consumption](https://pubmed.ncbi.nlm.nih.gov/35635846/) · association and prevention | Correct | Correct | Incomplete / incomplete |
+| [Supplement use](https://pubmed.ncbi.nlm.nih.gov/38800667/) · association and causality | Correct | Correct | Empty / empty |
+
+¹ Correct reflects the grader’s judgment. The antigen proposal also asserted that the study gave no probability after a negative test while citing a bound on negative predictive value. That assertion needs qualification. The citation reviewer flagged a conflict. This example argues against automatically accepting a second model’s positive vote.
+
+**How to read the [scores](../benchmarks/paired_repair_scores.json)**
+
+- **Detection.** The initial interpretation check flagged 6 of 6 flawed drafts and 2 of 6 sound controls. Coverage and citation concerns can trigger a revision independently of this check.
+- **Repair.** A replacement must be applied, change the answer and earn correct grades for both findings and inference. Deleting an error without answering earns no credit. A rejected candidate never counts. Four of the six private proposals for flawed drafts earned both grades. Two remained incomplete.
+- **Potential harm.** Count any changed sound answer separately from a changed answer graded wrong or incomplete. Record uncertain changes separately. Neither a harmful change nor any other change reached the full answers. Two private proposals for sound answers lost a necessary qualification.
+- **Researcher experience.** We replayed the checked findings and statistical interpretation used by chat. We graded scientific text separately from notices and expandable review details. Five summaries had no checked findings and six lacked a complete answer. Only the sound aspirin summary passed both criteria. No summary was graded wrong. Withheld drafts remain available for review.
+
+**Observed failure modes.** Both post-infarction candidates passed all their individual citation checks, yet the reviewer marked a passage with several endpoints as missing. In the referral study, the numerical check failed to match percentages written with a shared “per cent” unit. The coffee revision added an unnecessary population and follow-up statement and ran into a new verification problem. The next evaluation should test smaller corrections and preservation of sound interpretations. Reuse this set for regression checks and reserve additional pairs for independent testing.
+
+To repeat, configure direct Anthropic access as above. The first two model commands incur charges. The last command replays the saved outputs offline. Use new output directories for a new run. Multiple disjoint run directories may follow `--runs`. Missing or duplicate cases stop scoring. The committed scores contain hashes and grades. Raw articles, drafts from the models and reviewer prose remain local.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1 SOLVIO_PROVIDER=anthropic SOLVIO_MODEL=claude-haiku-5-5
+base=output/validation/paired-repair
+mkdir -p "$base"
+curl -fsSL 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=38587237,32778876,33755051,34315770,35635846,38800667&retmode=xml' -o "$base/papers.xml"
+uv run -m benchmarks.paired_repair --live "$base/review"
+uv run -m benchmarks.paired_repair --grade "$base/grading" --runs "$base/review"
+uv run -m benchmarks.paired_repair --score "$base/grading" --runs "$base/review"
+```
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.
