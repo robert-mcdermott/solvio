@@ -8,6 +8,7 @@ from pydantic import Field, TypeAdapter, field_validator
 
 from . import (
     adaptive,
+    estimate_evidence,
     ratio_signals,
     replication_evidence,
     research_questions,
@@ -531,6 +532,22 @@ def pathway_decision(n):
     return {"action": "search", "gap": "pathway", "option": n, "basisKey": None}
 
 
+def quantitative_read(terms, n, concept, gap, basis):
+    if concept not in estimate_evidence.TOPICS or gap not in ("conflicting", "methods"):
+        raise ValueError
+    query = step([*terms, concept], n, gap, design=True)
+    # Dropping the design qualifier would repeat the initial read.
+    query["designCheck"] = True
+    return query, {
+        "action": "search",
+        "gap": gap,
+        "option": n,
+        "concept": concept,
+        "basisKey": basis,
+        "quantitative": True,
+    }
+
+
 def replication_step(n, kind):
     return step([replication_evidence.SEED, replication_evidence.TOPICS[kind]], n, "methods")
 
@@ -555,6 +572,8 @@ def seed(raw, parent, *, finding=None):
         and finding.get("replication")
         and terms != [replication_evidence.SEED, replication_evidence.DEFAULT]
     ):
+        raise ValueError
+    if finding and finding.get("quantitative") and terms != finding["publicTerms"]:
         raise ValueError
     pathway_queries(finding, terms)
     return {"sources": [PUBMED], "steps": [step(terms, 1, finding=finding)]}
@@ -1107,6 +1126,36 @@ def matches(turn):
         or (count > 1 and not limits.review and p["checkpoint"] != "approved")
     ):
         return False
+    if p.get("findingRef", {}).get("quantitative"):
+        terms = p["findingRef"]["publicTerms"]
+        if (
+            limits.limit != 3
+            or limits.databases
+            or limits.priority != "conflicts"
+            or p["sources"] != [PUBMED] * count
+            or steps[0]["terms"] != terms
+        ):
+            return False
+        used = set()
+        for n, field in enumerate(("decision", "nextDecision"), 2):
+            if n > count:
+                if field in p:
+                    return False
+                continue
+            choice = p.get(field, {})
+            concept = choice.get("concept")
+            basis = choice.get("basisKey")
+            if (
+                concept not in estimate_evidence.TOPICS
+                or concept in used
+                or choice.get("gap") not in ("methods", "conflicting")
+                or (basis is not None and not re.fullmatch(r"PMID [1-9][0-9]{0,10}", basis))
+                or (steps[n - 1], choice)
+                != quantitative_read(terms, n, concept, choice["gap"], basis)
+            ):
+                return False
+            used.add(concept)
+        return True
     if p.get("findingRef", {}).get("replication"):
         if (
             limits.limit != 3

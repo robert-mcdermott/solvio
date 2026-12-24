@@ -19,6 +19,7 @@ from . import (
     conclusion_revision,
     corrections,
     discovery,
+    estimate_evidence,
     finding_checks,
     genomic_evidence,
     orchestrator,
@@ -168,10 +169,15 @@ def snapshot(chain, repeats):
                         )
                         | (
                             {
-                                "replicationRef": plan["findingRef"],
+                                (
+                                    "estimateRef"
+                                    if plan["findingRef"].get("quantitative")
+                                    else "replicationRef"
+                                ): plan["findingRef"],
                                 "withheldPmids": replication_evidence.withheld(turn.searches),
                             }
                             if plan["findingRef"].get("replication")
+                            or plan["findingRef"].get("quantitative")
                             else {}
                         )
                         | ({"clinical": True} if plan["findingRef"].get("clinical") else {})
@@ -829,6 +835,10 @@ def history(rounds, mapping, entries):
                 "Browser comparison · "
                 + ", ".join(f"C{i} · {md(digest)}" for i, digest in enumerate(brief["inputs"], 1))
                 + ". The server checks saved settings and retained overlaps. Reproduce the full comparison with the original files."
+            )
+        elif ref := r.get("analysisOrigin", {}).get("estimateRef"):
+            lines.append(
+                f"Saved analysis · {md(ref['turn'])} · SHA-256 · {md(ref['quantitative']['digest'])}"
             )
         elif ref := r.get("analysisOrigin", {}).get("replicationRef"):
             lines.append(
@@ -1757,14 +1767,18 @@ def render(data):
     entries, mapping = index_sources(rounds)
     cohort_context = []
     for r, local in zip(rounds, mapping, strict=True):
-        if ref := r.get("analysisOrigin", {}).get("replicationRef"):
+        origin = r.get("analysisOrigin", {})
+        if ref := origin.get("estimateRef") or origin.get("replicationRef"):
+            renderer = (
+                estimate_evidence.render if "estimateRef" in origin else replication_evidence.render
+            )
             excluded = set(r["analysisOrigin"]["withheldPmids"])
             # Later rounds may introduce an alert or identifier conflict.
             excluded.update(
                 pmid(s) for n, s in enumerate(r["sources"], 1) if entries[local[n] - 1]["flags"]
             )
             cohort_context.append(
-                replication_evidence.render(
+                renderer(
                     ref,
                     r["sources"],
                     r.get("screeningPassages", {}),

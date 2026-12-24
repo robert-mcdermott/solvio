@@ -16,6 +16,7 @@ from . import (
     adaptive,
     combined_review,
     discovery,
+    estimate_evidence,
     funding,
     inventory_review,
     named_studies,
@@ -300,6 +301,43 @@ def trial(row):
     }
 
 
+def interval_focus(concept):
+    return concept == "reported association" or concept in estimate_evidence.METHODS.values()
+
+
+def interval_query(terms, service):
+    """Use the same bounded, public-terms-only method query for preview and retrieval."""
+    x, y, method = SearchArguments(terms=terms).terms
+    if not interval_focus(method):
+        raise ValueError
+    if service != NCBI:
+        return query_for(PUBMED, terminology.expand(terms), service=service)
+    if method == "reported association":
+        phrases = [
+            f"{x} was associated with {y}",
+            f"{x} was not associated with {y}",
+            f"{x} was associated with the risk of {y}",
+            f"association between {x} and {y}",
+            f"correlation between {x} and {y}",
+            f"{x} correlated with {y}",
+        ]
+        links = " OR ".join(f'"{t}"[Title/Abstract:~0]' for t in phrases)
+        return f'({links}) AND ("CI"[Title/Abstract] OR "confidence interval"[Title/Abstract]) AND hasabstract'
+    aliases = {
+        "linear regression": ("linear regression", "regression coefficient", "beta"),
+        "logistic regression": ("logistic regression", "odds ratio", "adjusted odds ratio"),
+        "proportional hazards": ("proportional hazards", "hazard ratio"),
+        "Pearson correlation": ("Pearson",),
+        "Spearman correlation": ("Spearman",),
+        "mean difference": ("mean difference", "difference in means"),
+    }
+    labels = " OR ".join(f'"{t}"[Title/Abstract]' for t in aliases[method])
+    return (
+        f'"{x}"[Title] AND "{y}"[Title] AND ({labels}) '
+        'AND ("CI"[Title/Abstract] OR "confidence interval"[Title/Abstract]) AND hasabstract'
+    )
+
+
 async def search(
     client,
     kind,
@@ -312,6 +350,7 @@ async def search(
     created=None,
     screen=False,
     screen_pool=False,
+    intervals=False,
     contrast=(),
     skip_screen=(),
     prior=(),
@@ -334,6 +373,10 @@ async def search(
             if linked
             else query_for(kind, terminology.expand(terms) if screen else terms, service=service)
         )
+    if intervals:
+        if not screen or kind != PUBMED or named_study:
+            raise ValueError
+        query = interval_query(terms, service)
     if named_study is not None:
         query = named_studies.query(kind, service, terms, named_study)
     if affiliation and service:
@@ -955,6 +998,8 @@ def preview_search(plan, available):
                 preview["allowDesignCheck"] = True
         if preview.get("candidateLimit"):
             preview["query"] = query_for(kind, terminology.expand(terms), service=service)
+        if plan.get("findingRef", {}).get("quantitative") and index and interval_focus(terms[-1]):
+            preview["query"] = interval_query(terms, service)
         if not index and "namedStudy" in plan:
             preview["query"] = named_studies.query(kind, service, terms, plan["namedStudy"])
         if "steps" in plan:
@@ -1056,6 +1101,7 @@ async def retrieve(
     optional=None,
     screen=False,
     screen_pool=False,
+    intervals=False,
     contrast=(),
     skip_screen=(),
     prior=(),
@@ -1063,6 +1109,9 @@ async def retrieve(
     options = {"published": published} if published else {}
     if screen:
         options.update(screen=True, prior=prior, screen_pool=screen_pool)
+    if intervals:
+        options["intervals"] = True
+        optional = ""
     if contrast:
         options["contrast"] = contrast
     if skip_screen:
@@ -1365,6 +1414,8 @@ async def collect(plan, completed, *, fetch=None, save_batch=None, contrast=()):
                 options = {"screen": True, "prior": prior}
                 if plan["steps"][index].get("designCheck"):
                     options["optional"] = ""
+                    if plan.get("findingRef", {}).get("quantitative") and interval_focus(terms[-1]):
+                        options["intervals"] = True
                 if plan.get("checkpoint") == "approved":
                     options["screen_pool"] = True
                     if contrast and plan["queries"][0].get("correctionLimit"):

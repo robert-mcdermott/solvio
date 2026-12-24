@@ -68,6 +68,7 @@ export type EvidenceDecision =
       action: 'search'
       option: number
       gap: string
+      quantitative?: boolean
       basisKey: string | null
       concept?: string
       contrastKey?: string
@@ -90,6 +91,8 @@ export function decisionLabel(d?: EvidenceDecision) {
     case 'clarify':
       return d.question
     case 'search':
+      if (d.option !== undefined && d.quantitative)
+        return (d.basisKey ? 'Check the opposing interval in ' + d.basisKey : d.gap === 'conflicting' ? 'Look for contrary findings' : 'Look for comparable estimates') + ' · ' + d.concept
       if (d.option !== undefined && d.gap === 'pathway') return 'Continue with the next selected pathway.'
       if (d.option !== undefined && d.emptyRetry)
         return 'The first search had no matches. Retry with the shorter phrase in the plan.'

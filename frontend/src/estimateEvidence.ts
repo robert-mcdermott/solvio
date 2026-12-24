@@ -1,0 +1,90 @@
+import type { Turn } from './api'
+import { conceptError } from './followup.ts'
+
+function term(label: string) {
+  return label
+    .replace(/ \([^()]* vs [^()]*\)$/, '')
+    .replace(/_/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+}
+
+export function estimateRequest(
+  source: Turn | undefined,
+  project: string | undefined,
+  question: string,
+) {
+  const data = source?.attachment
+  if (
+    !source?.plan.savedAnalysis ||
+    source.status !== 'complete' ||
+    (source.project_origin ?? undefined) !== project ||
+    !data?.chart ||
+    data.chart.synthetic !== false ||
+    data.pipelineResult ||
+    /@|\b(?:avoid|offline|local only|browser only|without (?:an? )?(?:(?:external|public|online|literature) )?(?:search\w*|lookup)|never|do not|don['’]t|no search)\b/i.test(
+      question,
+    )
+  )
+    return
+  const q = question.trim().replace(/[.? !]+$/, '')
+  const literature =
+    /\b(?:literature|published|publications?|papers?|pubmed|other studies|(?:conflicting|contradictory|external|prior|existing) (?:evidence|studies|research))\b/i
+  const compare =
+    /\b(?:compare|consistent|support|agree|disagree|conflict\w*|contradict\w*|challenge|replicate|investigate|check|disagreements?|reconcile|validate|corroborate|align|contrast|match|hold up|stack up|explain|similar|differ|evidence for)\b/i
+  const local =
+    /\b(?:these|this|our|my|it|that|the (?:results?|findings?|model|estimate|association)|conflicting (?:studies|evidence))\b/i
+  if (
+    !literature.test(q) ||
+    !compare.test(q) ||
+    (!local.test(q) && !/^(?:please )?(?:compare|contrast|check) (?:with|against|to)\b/i.test(q))
+  )
+    return
+  let labels: string[]
+  const fig = data.figure
+  let index = 0
+  if (data.storedPlan?.method === 'investigation' && data.storedFit?.investigation) {
+    // Keep the existing manuscript workflow for ordinary storage requests.
+    if (
+      !/\b(?:quantitative\w*|conflict\w*|contradict\w*|disagree\w*|published estimates?|effect sizes?|intervals?)\b/i.test(
+        q,
+      )
+    )
+      return
+    labels = [
+      data.storedPlan.predictors?.[0] ?? '',
+      data.storedPlan.event || data.storedPlan.field || '',
+    ]
+  } else if (
+    fig?.kind === 'scatter' &&
+    data.chart.rows.map((r) => r.label).join('|') === 'Pearson r|Spearman ρ'
+  ) {
+    labels = [fig.x, fig.y]
+    index = /\bspearman\b/i.test(q) ? 1 : 0
+  } else if (fig?.kind === 'regression') {
+    labels = [fig.exposure, fig.outcome]
+  } else if (fig?.kind === 'grouped' && fig.welch) {
+    labels = [fig.groupBy, fig.measure]
+  } else if (fig?.kind === 'survival' && !fig.competing && fig.hazards?.[0]?.model === 'cox') {
+    labels = [fig.hazards[0].terms[0].name, fig.endpoint]
+  } else return
+  const named = q.match(
+    /\b(?:research|evidence|studies|papers?|publications?|literature|pubmed|estimates?) (?:on|about|for) ([\p{L}\p{N}+_ -]+?) and ([\p{L}\p{N}+_ -]+?)(?:[.,;]| and (?:write|prepare|investigate|include|look|explain|check|search)\b|$)/iu,
+  )
+  const terms = (named ? named.slice(1) : labels).map(term)
+  const error =
+    q.length > 600 ||
+    conceptError(terms, []) ||
+    terms.some((t) => !/[a-z]/i.test(t) || /\b(?:doi|https?|www|pmid|nct\d*)\b|\d{6}/i.test(t))
+  return {
+    id: source.id,
+    index,
+    terms,
+    error: error
+      ? 'Give two short public terms in chat, for example “Compare this with published studies on smoking and birth weight”.'
+      : '',
+    label: error
+      ? 'Specify two public search terms'
+      : 'Compare with PubMed · ' + terms.join(' and '),
+  }
+}

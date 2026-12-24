@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import (
+    estimate_evidence,
     expression_evidence,
     genomic_evidence,
     replication_evidence,
@@ -54,6 +55,7 @@ class Selection(BaseModel):
         default_factory=list, max_length=2
     )
     pathway: bool = Field(default=False, strict=True)
+    quantitative: bool = Field(default=False, strict=True)
     replication: bool = Field(default=False, strict=True)
     stored: bool = Field(default=False, strict=True)
     statistic: bool = Field(default=False, strict=True)
@@ -73,6 +75,7 @@ def resolve(
     index,
     *,
     clinical=False,
+    quantitative=None,
     replication=False,
     stored=False,
     statistic=False,
@@ -96,6 +99,24 @@ def resolve(
         or {"recoveredRef", "pipelineReview", "analysisRef"} & saved.plan.keys()
     ):
         raise ValueError
+    if quantitative is not None:
+        if (
+            replication
+            or stored
+            or statistic
+            or pathway
+            or additional
+            or genomic
+            or reference
+            or curated
+            or trait
+        ):
+            raise ValueError
+        return {
+            "turn": str(saved.pk),
+            "publicTerms": quantitative,
+            **estimate_evidence.resolve(saved.attachment, index),
+        }
     if replication:
         if (
             index
@@ -228,6 +249,7 @@ def current(thread, turn):
                 pathway=ref["kind"] == "pathway",
                 additional=[x["index"] for x in ref.get("pathwaySet", [])[1:]],
                 clinical=ref.get("clinical", False),
+                quantitative=ref["publicTerms"] if ref["kind"] == "quantitative" else None,
                 replication=ref["kind"] == "replication",
                 stored=ref["kind"] == "stored",
                 statistic=ref["kind"] == "statistic",

@@ -732,9 +732,15 @@ def chat(request):
                 )
             )
             or (
-                finding.replication
+                (finding.replication or finding.quantitative)
                 and (
-                    finding.model_fields_set - {"turn", "index", "version", "replication"}
+                    finding.model_fields_set
+                    - {
+                        "turn",
+                        "index",
+                        "version",
+                        "replication" if finding.replication else "quantitative",
+                    }
                     or data.discovery.limit != 3
                     or data.discovery.priority != "conflicts"
                 )
@@ -1263,6 +1269,7 @@ def chat(request):
                             finding.turn,
                             finding.index,
                             clinical=True,
+                            quantitative=data.initial_terms if finding.quantitative else None,
                             replication=finding.replication,
                             stored=finding.stored,
                             statistic=finding.statistic,

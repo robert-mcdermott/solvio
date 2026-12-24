@@ -3188,6 +3188,11 @@ def test_stored_model_investigates_disagreement(
             rows=[dict(label=x["label"], value=x["value"]) for x in (t, other)],
         ),
     )
+    from solvio import estimate_evidence
+
+    quantitative = estimate_evidence.resolve(saved.attachment, 0)["quantitative"]
+    assert quantitative["measure"] == "beta" and quantitative["estimate"] == 0.4
+    assert quantitative["terms"] == ["PrivateExposure", "PrivateOutcome"]
     if sites:
         from math import erfc
 
@@ -3449,4 +3454,60 @@ def test_replication_report_policy_and_recovery(saved_finding, client, monkeypat
     assert "3 search attempts failed" in turn.answer and "remains open" in turn.answer
     assert not turn.sources and discovery.matches(turn)
     turn.plan["steps"][1]["terms"][1] = "unreviewed private term"
+    assert not discovery.matches(turn)
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_quantitative_comparison(saved_finding, client, monkeypatch, explicit):
+    from solvio import finding_evidence
+
+    saved, params = saved_finding
+    saved.attachment["figure"] = dict(
+        kind="regression",
+        exposure="smoking",
+        outcome="stroke",
+        n=60,
+        odds=dict(events=20, eventIndex=1),
+        intervals=[dict(label="smoking", estimate=2.0, lower=1.2, upper=3.0)],
+    )
+    saved.save(update_fields=["attachment"])
+    params.update(
+        question="Compare this result with published evidence"
+        + (" on smoking and stroke" if explicit else "")
+        + ".",
+        initialTerms=["smoking", "stroke"],
+    )
+    params["findingRef"]["quantitative"] = True
+    calls = []
+
+    async def fetch(kind, terms, **options):
+        calls.append((terms, options))
+        text = (
+            "Smoking was associated with stroke (OR 0.6, 95% CI 0.4 to 0.8)."
+            if len(calls) == 2
+            else "Smoking and stroke study."
+        )
+        return [dict(kind=kind, count=1, query=" AND ".join(terms))], [article(len(calls), text)]
+
+    monkeypatch.setattr(evidence, "retrieve", fetch)
+    response = post(client, "chat", **params)
+    assert response.status_code == 202, response.content
+    turn = Turn.objects.get(pk=response.json()["id"])
+    if not explicit:
+        advance(turn)
+        assert turn.status == "awaiting" and not calls
+        assert approve(client, turn).status_code == 200
+    finish(turn)
+    assert [r[0] for r in calls] == [
+        ["smoking", "stroke"],
+        ["smoking", "stroke", "logistic regression"],
+        ["smoking", "stroke", "sensitivity analysis"],
+    ]
+    assert calls[1][1]["intervals"] and "hiddenRow" not in str(calls)
+    assert "Opposite interval directions" in turn.answer and discovery.matches(turn)
+    assert finding_evidence.current(saved.thread, turn)
+    saved.attachment["figure"]["intervals"][0]["estimate"] = 1.9
+    saved.save(update_fields=["attachment"])
+    assert not finding_evidence.current(saved.thread, turn)
+    turn.plan["steps"][1]["terms"][0] = "changed"
     assert not discovery.matches(turn)

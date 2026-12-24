@@ -612,7 +612,7 @@ export function Exchange({
           <div>
             <button
               className="link"
-              onClick={() => jump(turn.plan.findingRef!.turn, ['statistic', 'pathway', 'stored', 'replication'].includes(turn.plan.findingRef!.kind) ? undefined : turn.plan.findingRef!.index)}
+              onClick={() => jump(turn.plan.findingRef!.turn, ['statistic', 'pathway', 'stored', 'replication', 'quantitative'].includes(turn.plan.findingRef!.kind) ? undefined : turn.plan.findingRef!.index)}
             >
               ↗ {turn.plan.findingRef.observation.analysis} ·{' '}
               {turn.plan.findingRef.observation.label}
@@ -622,7 +622,9 @@ export function Exchange({
               <p key={r.index}><strong>{r.label}</strong> · {r.detail}</p>
             ))}
             <small>
-              {turn.plan.findingRef.kind === 'replication'
+              {turn.plan.findingRef.kind === 'quantitative'
+                ? 'PubMed receives the two search concepts and follow-up terms. Screening uses public abstracts. The comparison uses your saved primary estimate.'
+                : turn.plan.findingRef.kind === 'replication'
                 ? 'PubMed receives general methods terms. The comparison uses the saved cohort checks and retained abstracts.'
                 : turn.plan.findingRef.kind === 'stored'
                 ? 'Review the public search terms. The model receives your question and this aggregate result at synthesis. File contents stay out of the search.'
@@ -945,7 +947,9 @@ export function Exchange({
               <p>
                 <strong>{discoveryLabel(discovery)}</strong>
               </p>
-              {turn.plan.findingRef?.kind === 'replication' ? (
+              {turn.plan.findingRef?.kind === 'quantitative' ? (
+                <p>Check the public terms for the exposure and outcome before sending them to PubMed. Both stay in each search. Solvio can add a method or study design to investigate missing or conflicting results. {discovery.review ? 'Review each search separately.' : 'Approval covers the follow-up searches.'}</p>
+              ) : turn.plan.findingRef?.kind === 'replication' ? (
                 <p>Search external validation studies and explore gaps in the evidence on population mix, missing measurements, calibration and sites.</p>
               ) : turn.plan.findingRef?.pathwaySet ? (
                 <div>
@@ -1006,7 +1010,9 @@ export function Exchange({
                 {turn.plan.continuation && (
                   <>Round {turn.plan.continuation.round} · New approval required. </>
                 )}
-                The model reads retrieved excerpts and checks citations. Up to{' '}
+                {['quantitative', 'replication'].includes(turn.plan.findingRef?.kind ?? '')
+                  ? 'The model screens public abstracts. Solvio checks quotations against the retained text.'
+                  : 'The model reads retrieved excerpts and checks citations.'} Up to{' '}
                 {investigationCalls} model
                 calls, including planning. {!turn.plan.queries?.[0]?.pathwayFollowup &&
                   <>Search {turn.plan.queries?.length} of {discovery.limit}.</>}
@@ -2097,7 +2103,7 @@ export function Exchange({
             <>
               <button className="subtle" onClick={() => setReportOpen(true)}>
                 <FileText />
-                {turn.plan.findingRef?.kind === 'replication' ? 'Integrated research report' : turn.plan.findingRef?.genomic ? 'Genomic evidence report' : 'Investigation report'}
+                {['replication', 'quantitative'].includes(turn.plan.findingRef?.kind ?? '') ? 'Integrated research report' : turn.plan.findingRef?.genomic ? 'Genomic evidence report' : 'Investigation report'}
                 {turn.plan.continuation && ' · ' + turn.plan.continuation.round + ' rounds'}
               </button>
               {linkedAnalysis && (

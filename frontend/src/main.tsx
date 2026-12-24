@@ -4,6 +4,7 @@ import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
 import { loadDictionaries, readSources } from './DictionaryCard'
+import { estimateRequest } from './estimateEvidence'
 import { replicationRequest } from './replication'
 import { evaluateExplanations, register, registerExplanations, runExplanations } from './explanationTest'
 import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from './mappingTest'
@@ -1857,6 +1858,10 @@ function App() {
   }
 
   const mappingParent = resultId ? turns.find(t => t.id === resultId) : turns.at(-1)
+  const compareEstimate = !memory && !selection && (!file || (file.chart && resultId)) &&
+    (automatic || mode === 'chat') && skipDataset !== text && !noLookup(text)
+    ? estimateRequest(resultId ? mappingParent : linkedResult, project?.id, text)
+    : undefined
   const applyReview = skipDataset !== text && mappingParent?.attachment?.dictionaryReview && applyIntent(text)
   const locked = mappingParent?.attachment?.mappingTest
   const explanationPlan = locked?.followup
@@ -1868,18 +1873,21 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
-    if (!batch && investigateChecks) {
-      if (!mappingParent || mappingParent.status !== 'complete' ||
-          (mappingParent.project_origin ?? undefined) !== project?.id || blockTable)
-        return report('Select a completed cohort investigation from this chat first.')
+    if (!batch && (investigateChecks || compareEstimate)) {
+      if (compareEstimate?.error) return report(compareEstimate.error)
+      const source = compareEstimate ? turns.find(t => t.id === compareEstimate.id) : mappingParent
+      if (!source || source.status !== 'complete' ||
+          (source.project_origin ?? undefined) !== project?.id || blockTable)
+        return report('Select a completed analysis from this chat first.')
       if (!target || !pubmed || !ws.searchPolicy || !thread)
         return report('Comparing explanations requires PubMed access and a configured model.')
       const sent = await queueRelated('chat', {
         question: text.trim(), thread, project: project?.id, route, reasoning,
         mode: 'investigation', orchestrated: true, searchPolicy: ws.searchPolicy,
         discovery: { priority: 'conflicts', limit: 3, review: reviewSearch },
-        initialTerms: ['prediction model', 'external validation'],
-        findingRef: { turn: mappingParent.id, index: 0, version: target.version, replication: true },
+        initialTerms: compareEstimate?.terms ?? ['prediction model', 'external validation'],
+        findingRef: { turn: source.id, index: compareEstimate?.index ?? 0, version: target.version,
+          ...(compareEstimate ? { quantitative: true } : { replication: true }) },
       })
       if (sent) {
         clearSelection()
@@ -2761,6 +2769,7 @@ function App() {
             : undefined
         }
         localAction={
+          compareEstimate?.label ??
           (investigateChecks ? 'Compare explanations with PubMed' : undefined) ??
           (changingLock ? 'Check locked settings' : undefined) ??
           (runFollowup ? 'Test registered explanations' : undefined) ??

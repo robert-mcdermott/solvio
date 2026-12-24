@@ -3364,7 +3364,7 @@ def test_data_first_group_review(chat):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_public_regression_in_chat(chat, tmp_path):
+def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
     """Use the public MASS birthwt example for software verification only."""
     import shutil
     import subprocess
@@ -3463,6 +3463,86 @@ def test_public_regression_in_chat(chat, tmp_path):
     page.get_by_role("button", name="Reproduce analysis").nth(1).wait_for()
     assert len(posts) == 2 and not calls
     assert posts[1]["attachment"]["run"]["settings"]["plan"]["adjust"] == ["c4"]
+
+    # Controlled reversal for testing only. These are simulated papers.
+    from solvio import topic_screen
+    from solvio.management.commands.replay_investigation import verified_replay
+
+    searches, screens = [], []
+
+    async def retrieve(kind, terms, **kwargs):
+        searches.append(terms)
+        i = len(searches)
+        paper = dict(
+            kind=kind,
+            key=f"PMID {i}",
+            title="Prospective cohort study",
+            excerpt=[
+                "Smoking was associated with birth weight (beta 40, 95% CI 15 to 65).",
+                "Smoking was associated with birth weight (beta -125, 95% CI -150 to -100).",
+                "Smoking was associated with birth weight (beta 1, 95% CI -100 to 102).",
+            ][i - 1],
+        )
+        rows, ranking = topic_screen.rank([paper], terms, kwargs["prior"], synonyms=True)
+        return [
+            dict(
+                kind=kind,
+                count=1,
+                query=" AND ".join(terms),
+                topicScreen=ranking,
+                _pool=rows,
+                _batches=[],
+            )
+        ], rows
+
+    async def screen(prompt, payload, *args, **kwargs):
+        screens.append(payload)
+        return {"1": ["direct", "difference", None, 1, None]}
+
+    def guard(route):
+        body = route.request.post_data_json
+        posts.append(body)
+        if (body.get("findingRef") or {}).get("quantitative"):
+            return route.continue_()
+        return route.abort()
+
+    page.route("**/api/chat", guard)
+    monkeypatch.setattr("solvio.evidence.retrieve", retrieve)
+    monkeypatch.setattr("solvio.orchestrator.ask", screen)
+    ask(
+        "Compare this estimate with published studies on smoking and birth weight. Investigate conflicting findings."
+    )
+    title = page.get_by_text("How does the estimate compare with published studies?", exact=True)
+    try:
+        title.wait_for(timeout=18000)
+    except Exception:
+        print(page.locator("body").inner_text()[-1300:], len(posts), searches)
+        raise
+    assert (
+        len(posts) == 3
+        and posts[-1]["findingRef"]["quantitative"]
+        and "attachment" not in posts[-1]
+    )
+    assert searches == [
+        ["smoking", "birth weight"],
+        ["smoking", "birth weight", "prospective cohort"],
+        ["smoking", "birth weight", "sensitivity analysis"],
+    ]
+    assert len(screens) == 3 and "input.csv" not in str(screens) and "yes vs" not in str(screens)
+    page.reload()
+    title.wait_for()
+    click("Integrated research report")
+    with page.expect_download() as event:
+        click("Replay JSON")
+    path = tmp_path / "estimate-replay.json"
+    event.value.save_as(path)
+    report = verified_replay(path)["markdown"]
+    assert "What the follow-up searches added" in report
+    assert "Prospective cohort" in report and "Sensitivity analysis" in report
+    assert "Opposite interval directions" in report and "Same interval direction" in report
+    assert "Direction unresolved" in report and "[E1](#e1)" in report
+    assert "input.csv" not in report and "Published intervals point both ways" in report
+    assert format(posts[1]["attachment"]["figure"]["intervals"][0]["estimate"], ".5g") in report
 
 
 @pytest.mark.django_db(transaction=True)

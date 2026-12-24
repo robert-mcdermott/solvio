@@ -128,6 +128,24 @@ After saving, ask “Change the predictor to Wind” or “Change the outcome to
 
 This workflow considers one continuous outcome and one predictor at a time. Confirm independent observations and inspect missing data. Robust intervals do not correct for repeated measurements. A flagged point may be a genuine observation. An exploratory refit can reveal dependence on a few rows, but cannot justify deleting them or establish causality. See the [public data checks](../benchmarks/first-use.md#investigating-a-table-in-chat).
 
+## Compare estimates with published studies
+
+After saving an analysis of your data, ask in the same chat
+
+> Compare this estimate with published studies on smoking and birth weight. Investigate conflicting findings.
+
+Use the public exposure and outcome for your study in that order. You can also ask “Does this estimate agree with the published literature?” and review the proposed labels before the search. When you supply both public terms, the search can start immediately if workspace policy and your review settings permit it. The workspace needs PubMed access and a configured screening model. The search uses public terms and the model screens abstracts. This comparison keeps your dataset rows out of both requests. The saved result and replay file can include variable names and group labels. Review them before sharing.
+
+Solvio compares the primary estimate from a saved linear or logistic regression, a Cox model without competing events, a two-group Welch comparison or a paired scatter plot. Pearson is the default for correlations. Ask for Spearman by name to compare rank correlations. For a data library investigation, ask explicitly about conflicting evidence or effect sizes to compare the first predictor in linear, participant-clustered, logistic or Cox regression. Synthetic examples and pipeline results are excluded.
+
+The investigation runs up to three searches. If evidence is sparse, Solvio looks for the method and then for passages linking the two concepts. If the intervals point in opposite directions, it can look for the study design mentioned in the abstract or check sensitivity analyses and confounding. The report identifies new estimates from each follow-up. Repeated records do not count as independent confirmation.
+
+Each numerical candidate needs a labelled estimate and an adjacent 95% confidence interval in a passage linking the two concepts. Check the quotation, especially the units, reference categories, endpoint, adjustment and study population. A different effect measure, an unconfirmed group order or a change from the saved labels to public aliases can prevent a directional comparison. Pearson intervals use a Fisher approximation when available. Spearman estimates stay descriptive without a saved interval.
+
+**Opposite interval directions** means the two intervals lie on opposite sides of one for odds or hazard ratios, or zero for slopes, correlations or differences. This is a prompt for review. It does not establish a contradiction, test heterogeneity or pool effects. Abstracts frequently lack enough detail for comparison. [See the retrieval checks and limitations](investigation-evaluation.md#statistical-evidence-comparisons).
+
+Open **Integrated research report** in chat to inspect the search history and citations. **Replay JSON** preserves the retained evidence and saved estimate for offline report verification. Reproducing the underlying analysis still requires the original data and analysis settings.
+
 ## Check a regression in a container
 
 In a personal chat, attach a public CSV or TSV and ask “Is log(Ozone) associated with Temp after adjusting for Wind and Solar.R?” You can also ask first, for example “Use Podman to regress log(Ozone) on Temp, adjusting for Wind and Solar.R. Show a sensitivity plot.” Substitute your column names. A request for Python, a container or a supported transformation selects this workflow. No model call is required.

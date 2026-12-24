@@ -324,11 +324,11 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
     return "\n\n".join(lines)
 
 
-def answer(turn, selected):
+def answer(turn, selected, *, render_report=render):
     def escape(text):
         return re.sub(r"([\\`*_{}\[\]<>()#!|~&])", r"\\\1", text)
 
-    return render(
+    return render_report(
         turn.plan["findingRef"],
         turn.sources,
         selected,
