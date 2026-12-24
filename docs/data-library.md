@@ -40,6 +40,12 @@ Solvio runs a second calculation in browser Python and saves the chart only if t
 
 Solvio matches the columns, checks every step, then computes the summaries and displays a chart in the conversation. It reports how many observations contributed to each result and how many were used throughout. Equal counts can still represent different rows. The comparison describes groups and the scatter plot includes correlation coefficients. This workflow does not test treatment effects.
 
+**Check what changes when the rows differ.** Suppose a measurement is available for 120 participants, but only 98 have the second measurement needed for a correlation. Solvio shows the mean for all 120 alongside the mean for the 98 who contributed to both steps. The main figure still uses the original observations for its step.
+
+When steps use different rows, new workflows automatically compare the available observations with the intersection of the rows used by every step. The comparison covers numeric means, group means, category proportions among observed labels, and Pearson and Spearman correlations. A group comparison treats a missing label as a separate group. A count of that label column requires an observed label. Blank cells, NA, N/A and NULL count as missing. No values are imputed.
+
+Look for lost groups, a change in the sign of a correlation or very few remaining pairs. No shared observations means there is no comparison. A lost group has no estimable mean. The chat and report summarize changes as space permits. For the full results, run the exported scripts. Python verification checks the shared estimates as well. In verification JSON, an unchanged row set needs no second estimate, so its entry is null. Restricting the analysis can change the population. Similar estimates cannot establish that missingness is harmless.
+
 To apply the same steps to another public, non-sensitive file, follow immediately with
 
 > Repeat this workflow on @project2/second.csv.

@@ -2103,6 +2103,16 @@ The [multi-step chat check](data-library.md#run-several-steps-in-one-message) wa
 
 Of 344 rows, 342 contributed complete measurement pairs and 333 contributed to all four steps. The pooled Pearson and Spearman correlations were 0.871202 and 0.839974. Running the downloaded Python script on the original bytes reproduced the overall mean, three species means and both correlations from separate R calculations within a relative tolerance of 1e-11. The check covers descriptive arithmetic and row selection. A pooled correlation can reflect differences between species and does not establish the relationship within a species.
 
+The shared-row check restricted the same workflow to observations with recorded sex, body mass, species and flipper length. The comparison used a separate R calculation with missing rows removed only for those four variables.
+
+| Estimate | Available measurements (342) | Shared rows (333) |
+| --- | ---: | ---: |
+| Mean body mass (g) | 4201.75 | 4207.06 |
+| Pearson correlation | 0.871202 | 0.872979 |
+| Spearman correlation | 0.839974 | 0.840390 |
+
+The comparison checks both sets of estimates, including all three species means. The two row sets overlap, so this is a sensitivity calculation on one dataset. Similar results here do not establish the absence of selection bias. Separate controlled tests cover an empty intersection, groups without remaining observations, loss of variation and reversal of correlation signs.
+
 Two shared-project tests also exercised a pinned TSV, column reordering, a failed Python download, cancellation, a denied file request, reloading and repeating a verified workflow. They checked that incomplete runs kept the draft without saving a fallback result. These tests require no model provider.
 
 With the frontend built and Chromium available, run the following command. The public-table case requires an R installation that includes `penguins`.

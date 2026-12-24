@@ -91,7 +91,7 @@ export async function runLibrarySteps(
   const plan: WorkflowPlan = previous
     ? await reuse(table, previous.table, previous.saved)
     : compose(table, question)
-  const settings = { kind: 'workflow' as const, plan, rowCoverage: true }
+  const settings = { kind: 'workflow' as const, plan, rowCoverage: true, sharedRows: true }
   const { snapshot, figure, report } = recalculate(table, settings, true)
   if (figure && !fitsChat(figure))
     throw Error('This figure exceeds the chat limit. No partial workflow was saved.')

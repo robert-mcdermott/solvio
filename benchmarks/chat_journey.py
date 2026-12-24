@@ -6782,6 +6782,9 @@ def test_library_lab_workflow(chat):
     assert posts[0]["attachment"]["run"]["input"] in script
     report = download(page, "Study report HTML")
     assert "5 shared across all steps" in report and "<svg" in report and "sha256sum" in report
+    assert "Missing-data sensitivity" in report
+    page.get_by_text("Missing-data sensitivity · 5 shared rows", exact=True).wait_for()
+    page.get_by_text("Mean 3 → 2.8", exact=False).first.wait_for()
     py = download(page, "Download Python")
     assert posts[0]["attachment"]["run"]["input"] in py and "CRP" not in py
     page.get_by_role("button", name="Verify with Python").click()
@@ -6790,6 +6793,9 @@ def test_library_lab_workflow(chat):
     assert check["input"] == posts[0]["attachment"]["run"]["input"]
     assert check["result"]["shared"] == 5 and len(check["result"]["steps"]) == 3
     assert check["result"]["steps"][2]["pearson"] == pytest.approx(0.3665691)
+    estimates = check["result"]["sensitivity"]["estimates"]
+    assert estimates[0]["mean"] == 2.8 and estimates[2] is None
+    assert estimates[1]["groups"][1] == {"value": "B", "mean": 4, "observed": 2}
     assert len(posts) == 1
     page.route("**/api/files/versions/**", lambda route: route.fulfill(status=403), times=1)
     page.get_by_role("button", name="Verify with Python").click()
@@ -6912,6 +6918,12 @@ def test_library_penguin_workflow(chat, tmp_path):
             cor(body_mass, flipper_len, use="complete.obs"),
             cor(body_mass, flipper_len, use="complete.obs", method="spearman")
         )))
+        cat(" ")
+        fields <- c("body_mass","sex","species","flipper_len")
+        with(na.omit(datasets::penguins[fields]), cat(c(
+            mean(body_mass), tapply(body_mass, species, mean),
+            cor(body_mass, flipper_len), cor(body_mass, flipper_len, method="spearman")
+        )))
         """,
         ],
         text=True,
@@ -6946,6 +6958,19 @@ def test_library_penguin_workflow(chat, tmp_path):
         scatter["pearson"],
         scatter["spearman"],
     ]
+    common = result["sensitivity"]
+    assert common["rows"] == 333
+    assert common["estimates"][0] is None
+    _, summary, grouped, scatter = common["estimates"]
+    by_species = {g["value"]: g["mean"] for g in grouped["groups"]}
+    actual.extend(
+        [
+            summary["mean"],
+            *(by_species[k] for k in ("Adelie", "Chinstrap", "Gentoo")),
+            scatter["pearson"],
+            scatter["spearman"],
+        ]
+    )
     assert actual == pytest.approx([float(v) for v in reference.split()], rel=1e-11)
 
 

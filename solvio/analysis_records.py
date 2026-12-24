@@ -257,6 +257,7 @@ class Workflow(Settings):
     kind: Literal["workflow"]
     plan: WorkflowPlan
     rowCoverage: bool = False
+    sharedRows: bool = False
     # Adaptively chosen steps always form a suffix after at least one original step.
     checks: list[Diagnostic] = Field(default_factory=list, max_length=3)
 
@@ -470,20 +471,24 @@ class AnalysisRecord(Settings):
 
     @model_validator(mode="after")
     def distinct_inputs(self):
-        if check := self.pythonCheck:
+        check = self.pythonCheck
+        if check or (isinstance(self.settings, Workflow) and self.settings.sharedRows):
             if (
                 not isinstance(self.settings, Workflow)
                 or self.settings.checks
                 or not self.settings.rowCoverage
                 or not self.files
                 or len(self.files) != 1
-                or self.files[0].number != check.fileVersion
-                or check.input != self.input
-                or check.output != self.output
                 or any(
                     step.operation == "followup" or step.missing != "common"
                     for step in self.settings.plan.steps
                 )
+            ):
+                raise ValueError("These checks require a descriptive library workflow.")
+            if check and (
+                self.files[0].number != check.fileVersion
+                or check.input != self.input
+                or check.output != self.output
             ):
                 raise ValueError("The Python check must describe this exact library workflow.")
         correction = isinstance(self.settings, Factors) and self.settings.plan.transport

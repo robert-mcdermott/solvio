@@ -9,7 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseTable } from '../src/dataset.ts'
 import { librarySteps, runLibrarySteps } from '../src/libraryWorkflow.ts'
-import { replayCalculation } from '../src/chatReplay.ts'
+import { makeRecord, recalculate, replayCalculation } from '../src/chatReplay.ts'
 
 const csv = 'arm,CRP,age\nA,1,21\nA,3,34\nA,2,35\nB,4,NA\nB,5,31\nB,3,44'
 const table = { ...parseTable(csv, ','), sha256: 'a'.repeat(64) }
@@ -91,6 +91,13 @@ test('R export reproduces four steps, including missing labels and pairwise dele
   assert.match(result.stdout, /0\.366569\d*\s+0\.205195/)
   assert.match(text, /4 shared across all steps/)
   assert.match(result.stdout, /4 shared across all steps/)
+  assert.match(
+    result.stdout,
+    /Missing-data sensitivity on shared rows[\s\S]*percent\s+50\s+50[\s\S]*0\.4311306\s+0\.3162278/,
+  )
+  assert.match(text, /Missing-data sensitivity · 4 shared rows/)
+  assert.match(text, /Pearson 0.36657 → 0.43113, Spearman 0.2052 → 0.31623/)
+  assert.match(text, /\(missing label\) \(n = 1 → 0\) 2 → unavailable/)
   const changed = execute(data + '\n')
   assert.notEqual(changed.status, 0)
   assert.match(changed.stderr, /fingerprint differs/)
@@ -141,4 +148,41 @@ test('natural Python checks apply to every step while preserving tool and privac
     assert.equal(librarySteps(prompt), undefined, prompt)
   // A caller cannot silently save the browser-only result when Python was requested.
   await assert.rejects(runLibrarySteps(table, base + '. Verify with Python.'))
+})
+
+test('reports sign changes on common observations without replacing the original figure', async () => {
+  const data = {
+    ...parseTable('site,score,age\nA,3,10\nB,2,20\nA,1,30\nNA,50,70\nNA,60,80', ','),
+    sha256: table.sha256,
+  }
+  const result = await runLibrarySteps(data, 'Count site and plot score versus age in this table')
+  assert.equal(result.figure.pairs.length, 5)
+  assert.match(result.text, /Missing-data sensitivity · 3 shared rows/)
+  assert.match(result.text, /Sign reversal for Pearson and Spearman/)
+  await replayCalculation(data, result)
+})
+
+test('common observations can be empty or have insufficient variation', async () => {
+  for (const [csv, note] of [
+    ['A,NA,NA\nB,NA,NA\nNA,5,30\nNA,3,11', /No row contributed/],
+    ['A,2,20\nB,NA,NA\nNA,5,30\nNA,3,11', /1 shared row\n.*\n.*\n.*too few pairs/],
+    ['A,2,20\nB,3,20\nNA,5,30\nNA,3,11', /Pearson .* → unavailable/],
+  ]) {
+    const data = { ...parseTable('site,score,age\n' + csv, ','), sha256: table.sha256 }
+    const result = await runLibrarySteps(data, 'Count site and plot score versus age in this table')
+    assert.match(result.text, note)
+    await replayCalculation(data, result)
+  }
+})
+
+test('earlier saved workflows reproduce without silently adding a new sensitivity result', async () => {
+  const { run } = await runLibrarySteps(table, query)
+  const settings = structuredClone(run.settings)
+  delete settings.sharedRows
+  const { snapshot, figure, report } = recalculate(table, settings, true)
+  const previous = await makeRecord({ input: table.sha256, settings, report })
+  assert.doesNotMatch(snapshot.text, /Missing-data sensitivity/)
+  await replayCalculation(table, { ...snapshot, figure, run: previous })
+  assert.notEqual(run.output, previous.output)
+  await assert.rejects(replayCalculation(table, { ...snapshot, figure, run }), /differs/)
 })

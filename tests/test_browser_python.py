@@ -79,6 +79,17 @@ def test_workflow_check_bound_to_one_version_and_exact_result():
         pythonCheck=check,
     )
     assert AnalysisRecord.model_validate(record).model_dump(exclude_unset=True) == record
+    shared = dict(record, settings=dict(settings, sharedRows=True))
+    assert AnalysisRecord.model_validate(shared).model_dump(exclude_unset=True) == shared
+    del shared["pythonCheck"]
+    assert AnalysisRecord.model_validate(shared).model_dump(exclude_unset=True) == shared
+    for invalid in (
+        dict(files=None),
+        dict(settings=dict(settings, sharedRows="yes")),
+        dict(settings=dict(settings, sharedRows=True, rowCoverage=False)),
+    ):
+        with pytest.raises(ValidationError):
+            AnalysisRecord.model_validate(shared | invalid)
     for update in (
         dict(input="f" * 64),
         dict(output="f" * 64),

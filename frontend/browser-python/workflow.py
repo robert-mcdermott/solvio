@@ -81,6 +81,42 @@ def calculate(rows, op, x, y):
     return mask, step
 
 
+def sensitivity(rows, steps, plan):
+    """Use original category order and mark absent group means as unavailable."""
+    if all(step["observed"] == len(rows) for step in steps):
+        return None
+    estimates = []
+    for original, spec in zip(steps, plan["steps"], strict=True):
+        if not rows or original["observed"] == len(rows):
+            estimates.append(None)
+            continue
+        _, restricted = calculate(rows, *spec)
+        match original["operation"]:
+            case "summary":
+                estimate = {"mean": restricted["statistics"]["mean"]}
+            case "counts":
+                counts = dict(restricted["counts"])
+                estimate = {
+                    "counts": [
+                        {"value": value, "count": counts.get(value, 0)}
+                        for value, _ in original["counts"]
+                    ]
+                }
+            case "groups":
+                means = {
+                    value: (n, summary["mean"]) for value, _, n, summary in restricted["groups"]
+                }
+                groups = []
+                for value, *_ in original["groups"]:
+                    count, mean = means.get(value, (0, None))
+                    groups.append({"value": value, "observed": count, "mean": mean})
+                estimate = {"groups": groups}
+            case "scatter":
+                estimate = {key: restricted[key] for key in ("pearson", "spearman")}
+        estimates.append(estimate)
+    return {"rows": len(rows), "estimates": estimates}
+
+
 def analyze(path, plan):
     with Path(path).open("rb") as handle:
         raw = handle.read(1048577)
@@ -111,7 +147,13 @@ def analyze(path, plan):
         step["fields"] = [header[i - 1] for i in (x, y) if i]
         steps.append(step)
         shared = [s and keep for s, keep in zip(shared, mask, strict=True)]
-    return {"rows": len(rows), "shared": sum(shared), "steps": steps}
+    common = [row for row, keep in zip(rows, shared, strict=True) if keep]
+    return {
+        "rows": len(rows),
+        "shared": len(common),
+        "steps": steps,
+        "sensitivity": sensitivity(common, steps, plan),
+    }
 
 
 if __name__ == "__main__":

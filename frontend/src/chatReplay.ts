@@ -9,6 +9,7 @@ import { runStudy, type StudyMethod } from './studyAnalysis.ts'
 import { expressionPathways, installedPathways } from './expressionPathways.ts'
 import { cohortReview, cohortSummary, isCohortExample, type CohortPlan } from './cohort.ts'
 import type { Diagnostic } from './adaptiveAnalysis.ts'
+import { sensitivity, sensitivityNote } from './workflowSensitivity.ts'
 import { runWorkflow, workflowSummary, workflowFigure, type WorkflowPlan } from './tableWorkflow.ts'
 import { readDataset, type Dataset } from './dataset.ts'
 import { calculate, checkPlan, type Plan as TablePlan } from './dataPlans.ts'
@@ -44,7 +45,7 @@ export type Settings =
   | { kind: 'exploratory'; plan: InquiryPlan }
   | { kind: 'regression'; plan: RegressionPlan }
   | { kind: 'cohort'; plan: CohortPlan }
-  | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[]; rowCoverage?: boolean }
+  | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[]; rowCoverage?: boolean; sharedRows?: boolean }
   | { kind: 'table'; plan: TablePlan; method?: StudyMethod }
   | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
   | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
@@ -178,19 +179,19 @@ export function recalculate(
     case 'workflow': {
       const plan = settings.plan
       const results = runWorkflow(table, plan)
+      const shared = settings.sharedRows ? sensitivity(table, results) : null
+      const snapshot = workflowSummary(table, results, plan.focus, settings.checks, settings.rowCoverage)
+      const note = sensitivityNote(results, shared, 4000 - snapshot.text.length - 2)
+      if (note) snapshot.text += '\n\n' + note
       return {
         kind,
         plan,
         results,
-        report: results.map((r) => r.report),
+        report: results.map((r, i) => shared
+          ? { ...r.report, shared: { rows: shared.rows, estimate: shared.estimates[i] } }
+          : r.report),
         checks: settings.checks,
-        snapshot: workflowSummary(
-          table,
-          results,
-          plan.focus,
-          settings.checks,
-          settings.rowCoverage,
-        ),
+        snapshot,
         figure: interactive ? workflowFigure(results, plan.focus) : undefined,
       }
     }

@@ -51,14 +51,21 @@ export function workflowScript(run?: AnalysisRecord) {
       ...(paired ? ['y <- d[[' + y + ']]'] : []),
       op === 'scatter' ? 'ok <- complete.cases(x,y)' : 'ok <- !is.na(x)',
       'shared <- shared & ok',
+      'observed <- c(observed, sum(ok))',
       'cat("Observed",sum(ok),"of",nrow(d),"\\n")',
     )
     if (op === 'summary') commands.push('print(describe(x))')
-    else if (op === 'counts') commands.push('print(table(x, useNA="ifany"))')
+    else if (op === 'counts')
+      commands.push(
+        'labels <- unique(original[[' + x + ']])',
+        'counts <- table(factor(x, levels=labels[!is.na(labels)]))',
+        'print(rbind(count=counts, percent=100*prop.table(counts)))',
+        'cat("Missing <NA>", sum(is.na(x)), "\\n")',
+      )
     else if (op === 'groups')
       commands.push(
         '# Keep missing group labels separate. Coverage counts observed measurements.',
-        'for (g in unique(y)) {',
+        'for (g in unique(original[[' + y + ']])) {',
         '  print(g)',
         '  print(describe(x[y %in% g]))',
         '}',
@@ -97,9 +104,21 @@ export function workflowScript(run?: AnalysisRecord) {
     '  z <- as.numeric(v[!is.na(v)])',
     '  c(n=length(z), missing=sum(is.na(v)), if(length(z)) c(mean=mean(z), sd=sd(z), quantile(z)))',
     '}',
-    'shared <- rep(TRUE,nrow(d))',
-    ...commands,
-    'cat(sum(shared),"shared across all steps\\n")',
+    'run_steps <- function(d, original) {',
+    '  shared <- rep(TRUE,nrow(d))',
+    '  observed <- integer()',
+    ...commands.map((line) => '  ' + line),
+    '  list(shared=shared, observed=observed)',
+    '}',
+    'full <- run_steps(d, d)',
+    'n <- sum(full$shared)',
+    'cat(n,"shared across all steps\\n")',
+    'if (n == 0) {',
+    '  message("No rows available for a shared-row comparison.")',
+    '} else if (any(full$observed != n)) {',
+    '  cat("\\nMissing-data sensitivity on shared rows\\n")',
+    '  invisible(run_steps(d[full$shared,,drop=FALSE], d))',
+    '}',
     '',
   ].join('\n')
 }

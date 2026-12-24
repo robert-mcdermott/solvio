@@ -209,7 +209,7 @@ export function ResultCard({
   const index = picked ?? (figure ? initialIndex(figure) : 0)
   const selected = selectedValue(chart, figure, index)
   const workflow = result.run?.settings.kind === 'workflow' && result.run.files?.length
-    ? text.split(/\n\n(?=Step \d+ · )/)
+    ? text.split(/\n\n(?=Step \d+ · |Missing-data sensitivity · )/)
     : undefined
   const detail = factors && text.split('\n').slice(4,4+chart.rows.length)[index]
   const point = detail ? {...selected, detail: selected.detail + ' · ' + detail} : selected

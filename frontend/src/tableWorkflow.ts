@@ -2,7 +2,8 @@ import { privateColumn } from './tableGuide.ts'
 import type { TableManifest } from './tableManifest.ts'
 import { checkNotes, type CheckScope, type Diagnostic } from './adaptiveAnalysis.ts'
 import { calculate, checkPlan, modelPlan, paired, type Field, type Plan } from './dataPlans.ts'
-import { isMissing, profile } from './descriptive.ts'
+import { profile } from './descriptive.ts'
+import { sharedObservations } from './workflowSensitivity.ts'
 import type { Dataset } from './dataset.ts'
 import { tableSummary, isSample, type Snapshot } from './resultSummary.ts'
 import { tableFigure } from './chatFigures.ts'
@@ -163,17 +164,7 @@ export type WorkflowResults = ReturnType<typeof runWorkflow>
 // own category. For availability comparisons only the baseline must be observed.
 export function workflowCoverage(table: Dataset, results: WorkflowResults) {
   const counts = results.map(({ report }) => report.observed)
-  let shared = 0
-  for (const row of table.rows) {
-    if (
-      results.every(
-        ({ report: r }) =>
-          !isMissing(row[r.column.position - 1], r.missingRule) &&
-          (!('pearson' in r) || !isMissing(row[r.yColumn.position - 1], r.missingRule)),
-      )
-    )
-      shared++
-  }
+  const shared = sharedObservations(table, results).length
   const same = counts.every((n) => n === shared)
   const note = same
     ? 'All steps use the same observed rows.'

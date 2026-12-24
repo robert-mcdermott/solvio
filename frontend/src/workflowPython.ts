@@ -1,7 +1,7 @@
 import type { Runtime } from './browserBootstrap.ts'
 import { matchInput, reproduce } from './chatReplay.ts'
 import type { Dataset } from './dataset.ts'
-import { isMissing } from './descriptive.ts'
+import { contributes, sensitivity } from './workflowSensitivity.ts'
 import type { Snapshot } from './resultSummary.ts'
 import type { WorkflowResults } from './tableWorkflow.ts'
 import { hash } from './visits.ts'
@@ -23,9 +23,7 @@ export async function workflowEstimates(table: Dataset, results: WorkflowResults
     if (pair) fields.push(r.yColumn.name)
     else if ('groups' in r) fields.push(r.groupBy.name)
     const used = Uint8Array.from(table.rows, (row, i) => {
-      const valid =
-        !isMissing(row[r.column.position - 1], r.missingRule) &&
-        (!pair || !isMissing(row[r.yColumn.position - 1], r.missingRule))
+      const valid = contributes(row, r)
       if (!valid) shared[i] = 0
       return Number(valid)
     })
@@ -57,7 +55,12 @@ export async function workflowEstimates(table: Dataset, results: WorkflowResults
       })
     }
   }
-  return { rows: table.rows.length, shared: shared.reduce((n, b) => n + b, 0), steps }
+  return {
+    rows: table.rows.length,
+    shared: shared.reduce((n, b) => n + b, 0),
+    steps,
+    sensitivity: sensitivity(table, results),
+  }
 }
 
 const estimates = new Set([

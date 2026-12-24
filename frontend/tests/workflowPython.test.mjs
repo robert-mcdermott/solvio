@@ -54,6 +54,18 @@ for (const format of ['csv', 'tsv'])
       assert.equal(run.status, 0, run.stderr)
       const actual = JSON.parse(run.stdout)
       assert.equal(actual.shared, 3)
+      assert.equal(actual.sensitivity.rows, 3)
+      const [counts, summary, grouped, scatter] = actual.sensitivity.estimates
+      assert.deepEqual(
+        counts.counts.map(({ count }) => count),
+        [2, 1, 0],
+      )
+      assert.equal(summary.mean, 17 / 3)
+      assert.deepEqual(
+        grouped.groups.map(({ mean }) => mean),
+        [7, 5, null, null],
+      )
+      assert.equal(scatter.spearman, -0.5)
       assert.deepEqual(actual.steps[2].groups[2], ['C', 1, 0, null])
       assert.equal(actual.steps[3].missingBoth, 1)
       assert.ok(matchesWorkflow(expected, actual))
@@ -76,6 +88,8 @@ test('equal counts with different contributing rows are detected, including alte
     (x) => (x.steps[3].spearman = NaN),
     (x) => (x.steps[3].pearson *= -1),
     (x) => (x.shared += 1e-12),
+    (x) => (x.sensitivity.estimates[1].mean += 0.1),
+    (x) => (x.sensitivity.estimates[2].groups[2].mean = 0),
     (x) => delete x.steps[3].missingXOnly,
   ]) {
     const wrong = structuredClone(expected)
@@ -117,4 +131,31 @@ test('browser verifies the saved values and runtime before sharing any input wit
   await assert.rejects(verify(snapshot, source, null), { name: 'AbortError' })
   assert.deepEqual(await verify(snapshot), expected)
   assert.equal(terminated, 4)
+})
+
+test('independent Python rechecks common rows with no overlap, one row, ties or no exclusions', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'solvio-shared-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'workflow.py')
+  const file = join(dir, 'input.csv')
+  for (const [rows, shared] of [
+    ['A,4,NA\nB,5,NA\n,3,20\n,1,35\n,6,44', 0],
+    ['A,2,20\nB,5,NA\n,3,20\n,1,35\n,6,44', 1],
+    ['A,2,20\nB,5,20\n,1,35\n,6,44', 2],
+    ['A,2,20\nB,5,20\nB,1,35\nA,6,44', 4],
+  ]) {
+    const input = 'site,score,age\n' + rows
+    const { snapshot, expected } = await fixture(input)
+    writeFileSync(path, pythonExport(snapshot, source))
+    writeFileSync(file, input)
+    const run = spawnSync('uv', ['run', '--offline', '--no-project', path, file], {
+      encoding: 'utf8',
+    })
+    if (run.error?.code === 'ENOENT') return t.skip('uv unavailable')
+    assert.equal(run.status, 0, run.stderr)
+    const result = JSON.parse(run.stdout)
+    assert.equal(result.shared, shared)
+    assert.equal(result.sensitivity === null, shared === 4)
+    assert.ok(matchesWorkflow(expected, result))
+  }
 })
