@@ -160,6 +160,30 @@ The first section groups cited findings by provisional support, challenge, unres
 
 This is a rule-based reading of retained passages. It can miss synonyms, complex recruitment criteria, units in footnotes and changes in coding. It neither converts coefficients between scales nor estimates a causal effect. The saved report includes the local comparison details. Review it before sharing. [See how these checks were tested](investigation-evaluation.md#study-comparability-checks).
 
+### Rerun analyses to investigate a disagreement
+
+After saving a single-table linear or logistic regression, ask in the same chat
+
+> Compare our result with published studies on glucose and score. We measured glucose in mg/dL. Investigate disagreements and rerun the analysis to test possible explanations.
+
+When the saved and published 95% intervals lie on opposite sides of the null, Solvio looks for differences it can test. It uses up to three eligible abstract estimates, each linked to a PMID and source passages. Estimates held for conflicting wording, ambiguous models or uncertain reference coding cannot trigger these checks. Supplemental full-text selections stay separate. The model cannot supply executable code.
+
+**What could explain the disagreement?** appears below the comparison when a supported check is available. Solvio verifies the original input fingerprint, saved settings, numerical output and chart before refitting in the browser. A file still available in the current chat or a pinned library version can run automatically on the latest comparison. If you reopen a chat with a local upload, choose the unchanged file inline. Solvio leaves the original analysis intact.
+
+Each check changes one feature. Other study differences can remain.
+
+| Reported difference | What Solvio tests |
+| --- | --- |
+| Explicit age band in years | Restricts complete observations to an inclusive range using one integer age column. A column named `age` is assumed to be in completed years. |
+| Result explicitly for female or male participants | Uses a separate `sex` column with explicit female and male values. No codes or gender labels are inferred. A sex adjustment constant in the subset is omitted. |
+| Different named adjustment set or crude model | Matches up to four eligible covariates by name. Refits both specifications on the same rows when new variables have missing values. Check timing and potential mediators before interpreting a shift. |
+| Explicit exposure threshold | Tests a reported greater-than or greater-than-or-equal cutoff with matching units against the remaining observations. This changes the contrast from a slope to a group difference. |
+| Measurement scale | Refits supported positive unit conversions and increments, checking the new coefficient or odds ratio and its bounds against the mathematical conversion. A positive scale change cannot reverse direction. No mass-to-molar conversion is inferred. |
+
+The panel shows sample sizes, intervals, changes in direction and failed checks. A reversal suggests a possible explanation. It does not establish a cause, demonstrate a subgroup interaction or resolve unmeasured confounding. The intervals are exploratory and have no multiplicity correction. The checks exclude pooled imputation fits, multi-table validation runs, survival models and analyses executed directly in storage.
+
+Use **Download sensitivity checks** to save the text supplement with the integrated report. It includes settings, fingerprints, source passages and refits. Local refits stay in the browser and are excluded from the server's replay JSON and model context. Review the supplement for sensitive labels before sharing. [Verification and limitations](investigation-evaluation.md#disagreement-refits).
+
 ### Check adjusted estimates and subgroups
 
 > Compare this estimate with published studies on diabetes and mortality. Investigate conflicting evidence and check the adjusted results by subgroup.

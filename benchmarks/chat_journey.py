@@ -3484,11 +3484,21 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
                 "Smoking was associated with birth weight (beta 1, 95% CI -100 to 102).",
             ][i - 1],
         )
-        rows, ranking = topic_screen.rank([paper], terms, kwargs["prior"], synonyms=True)
+        pool = [paper]
+        if i == 3:
+            pool.append(
+                dict(
+                    kind=kind,
+                    key="PMID 4",
+                    title="Smoking and birth weight",
+                    excerpt="We enrolled participants aged 20 to 30 years. Birth weight was measured in kilograms. After adjusting for age and weight, smoking was associated with birth weight (beta 0.15, 95% CI 0.1 to 0.2).",
+                )
+            )
+        rows, ranking = topic_screen.rank(pool, terms, kwargs["prior"], synonyms=True)
         return [
             dict(
                 kind=kind,
-                count=1,
+                count=len(pool),
                 query=" AND ".join(terms),
                 topicScreen=ranking,
                 _pool=rows,
@@ -3514,7 +3524,7 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
             return dict(
                 selections=[dict(id="1", group="Term births"), dict(id="2", group="invented group")]
             )
-        return {"1": ["direct", "difference", None, 1, None]}
+        return {key: ["direct", "difference", None, 1, None] for key in payload["papers"]}
 
     def guard(route):
         body = route.request.post_data_json
@@ -3548,9 +3558,27 @@ def test_public_regression_in_chat(chat, tmp_path, monkeypatch):
     ]
     assert "Our cohort" not in str(screens) and "We measured birth weight" not in str(screens)
     page.get_by_text("Challenges the direction provisionally", exact=True).wait_for()
+    panel = page.get_by_role("region", name="Sensitivity checks against published findings")
+    try:
+        panel.get_by_text("3 of 3 sensitivity checks completed.", exact=False).wait_for(
+            timeout=7000
+        )
+    except Exception:
+        print(page.locator("body").inner_text()[-2500:])
+        raise
+    supplement = download(page, "Download sensitivity checks")
+    # R lm and confint on the 20–30 subset, with age added and with outcome in kg.
+    assert "Refit · -335.9 (95% CI -611.14 to -60.658) · n = 118" in supplement
+    assert "Refit · -269.26 (95% CI -477.99 to -60.526) · n = 189" in supplement
+    assert "Refit · -0.27208 (95% CI -0.48039 to -0.06377) · n = 189" in supplement
+    assert "No completed check demonstrated a reversal" in supplement
+    assert "Ages 20–30" in supplement and "input.csv" not in supplement
+    assert len(posts) == 3
     assert len(screens) == 4 and "input.csv" not in str(screens) and "yes vs" not in str(screens)
     page.reload()
     title.wait_for()
+    page.get_by_label("Original table for sensitivity checks").set_input_files(data)
+    assert download(page, "Download sensitivity checks") == supplement
     click("Integrated research report")
     with page.expect_download() as event:
         click("Replay JSON")

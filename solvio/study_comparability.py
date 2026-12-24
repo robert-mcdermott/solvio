@@ -280,10 +280,12 @@ def assess(profile, terms, item, excerpt="", *, group=None):
         holds.append("population scope")
     if definition and not profile["definition"]:
         holds.append("exposure definition")
+    units = []
     for label, t, local in zip(
         ("Exposure units", "Outcome units"), (x, y), profile["units"], strict=True
     ):
         paper = collect(lambda s, term=t: scales(s, term))
+        units.append(paper)
         if local or paper:
             check(label, local, paper, unit_key)
         elif not (
@@ -342,6 +344,9 @@ def assess(profile, terms, item, excerpt="", *, group=None):
     if names and (not local or set(names) != set(values(local))):
         facts.append("Reported adjustment · " + ", ".join(names))
     return dict(
+        adjusters=names,
+        definitions=definition,
+        units=units,
         facts=facts,
         gaps=gaps,
         holds=list(dict.fromkeys(holds)),

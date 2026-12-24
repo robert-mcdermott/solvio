@@ -16,6 +16,10 @@ const ask = (q, data = {}) =>
   estimateRequest({ ...source, attachment: { ...source.attachment, ...data } }, undefined, q)
 
 test('propose local concepts for review or use explicit public search words', () => {
+  assert.deepEqual(
+    ask('Refit my regression to reconcile the disagreement with published studies.').terms,
+    ['smoking', 'birth weight'],
+  )
   const answer = ask(question)
   assert.deepEqual(answer.terms, ['smoking', 'birth weight'])
   assert.equal(answer.error, '')

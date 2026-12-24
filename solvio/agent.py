@@ -23,6 +23,7 @@ from . import (
     discovery,
     estimate_evidence,
     estimate_extraction,
+    estimate_reconciliation,
     finding_evidence,
     funding,
     genomic_evidence,
@@ -1453,6 +1454,10 @@ async def search(
             selected = abstract_batches.extracts(turn.searches, turn.sources).get(
                 "screeningPassages", {}
             )
+            if finding.get("quantitative") and (
+                checks := estimate_reconciliation.propose(finding, turn.sources, turn.searches)
+            ):
+                turn.plan["reconciliation"] = checks
             turn.answer = replication_evidence.answer(
                 turn,
                 selected,

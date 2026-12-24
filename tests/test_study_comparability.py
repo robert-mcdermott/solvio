@@ -181,3 +181,62 @@ def test_qualified_exposure_is_assessed_against_local_definition():
     assert matched["relation"] == evidence.OPPOSITE
     assert "fasting glucose" in str(matched["checks"]["facts"])
     assert classify("Random " + RESULT.lower(), ref)["relation"] == evidence.DIFFERENT
+
+
+def test_refit_specifications_come_from_opposing_estimates_only():
+    from solvio.estimate_reconciliation import propose
+
+    cohort = "We enrolled participants aged 22 to 55 years."
+    result = "After adjusting for age and sex, " + RESULT.lower()
+    row = paper(cohort + " " + result)
+    [test] = propose(model(), [row], [])
+    assert test["changes"] == {"adjust": ["age", "sex"], "age": {"low": 22, "high": 55}}
+    assert test["context"] == [cohort] and test["passage"] == result
+    assert test["source"] == 1 and test["pmid"] == "1"
+    assert not propose(model(), [row], [{"excludedPmids": ["1"]}])
+    assert not propose(model(), [dict(row, publicationAlerts=["correction"])], [])
+    assert not propose(dict(model(), publicTerms=["different", "score"]), [row], [])
+    for changed in [
+        result.replace("-1", "1"),
+        result.replace("-3", "3").replace("-5 to -1", "1 to 5"),
+        result.replace("associated", "positively associated"),
+        result.replace("score", "baseline score"),
+        result.replace("glucose", "former glucose"),
+        result.replace("glucose", "glucose versus placebo"),
+    ]:
+        assert not propose(model(), [paper(cohort + " " + changed)], [])
+
+
+def test_no_unit_guess_or_threshold_from_other_study():
+    from solvio.estimate_reconciliation import propose, scale
+
+    assert scale(["mg/dl"], ["g/l"])["factor"] == 0.01
+    assert scale(["mg/dl"], ["per 10 mg/dl"])["factor"] == 0.1
+    assert scale(["grams"], ["kg"])["factor"] == 0.001
+    for units in [[], ["mmol/l"], ["cm"], ["10 mg/dl"], ["mg/l", "mg/dl"]]:
+        assert scale(["mg/dl"], units) is None
+    definition = "Glucose was defined as glucose ≥ 99.5 mg/dL."
+    [test] = propose(model(), [paper(definition + " " + RESULT)], [])
+    assert test["changes"] == {"threshold": {"value": 99.5, "inclusive": True, "unit": "mg/dl"}}
+    assert not propose(model(), [paper(definition), paper(RESULT, 2)], [])
+    assert not propose(model(), [paper(definition.replace("mg/dL", "mmol/L") + " " + RESULT)], [])
+    assert not propose(
+        model(), [paper(definition.replace("Glucose", "Insulin") + " " + RESULT)], []
+    )
+
+
+def test_population_and_adjustment_refits_need_explicit_definitions():
+    from solvio.estimate_reconciliation import propose
+
+    [test] = propose(model(), [paper("Among female participants, " + RESULT.lower())], [])
+    assert test["changes"] == {"sex": "female"}
+    [test] = propose(model(), [paper("In the unadjusted model, " + RESULT.lower())], [])
+    assert test["changes"] == {"adjust": []}
+    for context in [
+        "We enrolled participants (60% female).",
+        "We excluded patients aged 10–40 years.",
+        "We enrolled children.",
+        "Models were adjusted for age and sex.",
+        "We enrolled participants aged 10–40 years and aged 60–70 years.",
+    ]:
+        assert not propose(model(), [paper(context + " " + RESULT)], [])

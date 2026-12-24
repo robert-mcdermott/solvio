@@ -3095,7 +3095,13 @@ function App() {
   function reportOptions(turn: Turn) {
     const origin = reportOrigins.get(turn.id)
     const ready = origin && !blockTable && !choosingData
+    const regression = turn.plan.reconciliation?.length && turn.plan.findingRef?.kind === 'quantitative'
+      ? reportChoices.find(r => r.turn.id === turn.plan.findingRef?.turn)?.source : undefined
     return {
+      rerun: regression?.run ? {
+        saved: regression, latest: latest?.id === turn.id,
+        file: localInput.current?.hash === regression.run.input ? localInput.current.file : undefined,
+      } : undefined,
       choices: origin ? reportChoices : [],
       investigate: cohortInvestigation,
       preview:

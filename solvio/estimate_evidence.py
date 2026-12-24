@@ -418,6 +418,7 @@ def compare(ref, terms, sources, excluded, *, check_scope=True):
             or other < 0
             and re.search(r"\b(?:positively|increased|higher risk)\b", text)
         ):
+            v["inconsistent"] = True
             mismatch = (
                 "The wording and interval may describe different findings. Check the full study."
             )

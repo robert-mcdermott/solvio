@@ -12,6 +12,7 @@ import { assessmentLines } from './cohortReviews.ts'
 import { screeningScope, screeningHistory } from './screeningDecisions'
 import { SharedOrigin } from './SharedChats'
 import { PathwayFigures } from './PathwayFigures'
+import { ReconciliationPanel, type AnalysisInput } from './ReconciliationPanel'
 import { EstimatePlot } from './EstimatePlot'
 import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
@@ -251,6 +252,7 @@ export function Exchange({
 }: {
   reportOptions: {
     preview?: () => void
+    rerun?: AnalysisInput
     choices: import('./chartRecall').SavedResult[]
     investigate?: import('./expressionDiscussion').DiscussionAction
     analyze?: () => void
@@ -1860,6 +1862,10 @@ export function Exchange({
             </>
           )}
         </>
+      )}
+      {turn.status === 'complete' && !!turn.plan.reconciliation?.length && reportOptions.rerun && (
+        <ReconciliationPanel key={turn.id + reportOptions.rerun.saved.run?.output} turn={turn}
+          input={reportOptions.rerun} inspect={inspect} />
       )}
       {revisedComparison && (
         <EstimatePlot group={revisedComparison} sources={turn.sources} inspect={inspect} />

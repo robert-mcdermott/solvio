@@ -839,6 +839,7 @@ export type Turn = {
       entry: number
       source: number | null
     }
+    reconciliation?: import("./reconciliation").Proposal[]
     siteFindings?: { influence: string; missing: string; model: string; population: string }
     siteReview?: boolean
     savedAnalysis?: boolean

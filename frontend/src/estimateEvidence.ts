@@ -31,7 +31,7 @@ export function estimateRequest(
   const literature =
     /\b(?:literature|published|publications?|papers?|pubmed|other studies|these studies|those studies|which studies|(?:conflicting|contradictory|external|prior|existing) (?:evidence|studies|research))\b/i
   const compare =
-    /\b(?:compare|comparab\w*|consistent|support\w*|agree|disagree|conflict\w*|contradict\w*|challeng\w*|replicate|investigate|check|disagreements?|reconcile|validate|corroborate|align|contrast|match|hold up|stack up|explain|similar|differ|evidence for)\b/i
+    /\b(?:reconcil\w*|rerun|refit|compare|comparab\w*|consistent|support\w*|agree|disagree|conflict\w*|contradict\w*|challeng\w*|replicate|investigate|check|disagreements?|validate|corroborate|align|contrast|match|hold up|stack up|explain|similar|differ|evidence for)\b/i
   const local =
     /\b(?:these|this|our|my|it|that|the (?:results?|findings?|model|estimate|association)|conflicting (?:studies|evidence))\b/i
   if (

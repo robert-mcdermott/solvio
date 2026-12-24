@@ -1798,6 +1798,12 @@ Run `SOLVIO_CLOUD_ONLY=1 uv run pytest tests/test_study_comparability.py tests/t
 
 Replaying the saved PubMed samples above exposed an ambiguity in population extraction. A percentage describing the composition of a cohort could be mistaken for a subgroup restriction. A regression check now covers that case. These samples informed development. Measuring missed discrepancies and false agreement requires independent review on new study pairs.
 
+### Disagreement refits
+
+The browser regression journey now includes a fourth simulated PubMed record with an opposing interval. It exercises three [sensitivity checks](chat-analysis.md#rerun-analyses-to-investigate-a-disagreement) against the same public MASS data. After removing age from the saved adjustment set, the test checks an age restriction, reintroduces age and changes the outcome from grams to kilograms. Reference coefficients and confidence limits come from separate R `lm` and `confint` fits. Reloading and supplying the same local input must reproduce the download.
+
+The controlled cases in `frontend/tests/reconciliation.test.mjs` include a subgroup reversal, a changed complete-case sample, binary event coding, multiplicative odds transformations, sparse groups and edited inputs. R linear and logistic fits provide additional numerical checks on the threshold and odds-ratio refits. The backend checks in `tests/test_study_comparability.py` cover ambiguous or excluded evidence and incompatible units. These are software tests. The simulated publications provide no independent evidence about the dataset. Prospective testing against independently reviewed disagreements remains open.
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.
