@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createServer } from 'vite'
+import { reference, changedReference, referenceChoices } from '../src/fileReferences.ts'
+
+const version = (n) => ({
+  number: n,
+  id: 'v' + n,
+  sha256: 'sha' + n,
+  size: n === 1 ? 100 : 2 ** 21,
+})
+const path = '@lab/Trial%20data.csv'
+const file = {
+  id: 'trial',
+  name: 'Trial data.csv',
+  mention: path,
+  project: 'lab',
+  versions: [version(2), version(1)],
+}
+const files = [file]
+
+test('revision suggestions and refresh checks track the exact version and file', () => {
+  const key = path + '#v1'
+  assert.deepEqual(
+    referenceChoices(files, path + '#').map((f) => f.mention),
+    [path + '#v2', key],
+  )
+  assert.deepEqual(referenceChoices(files, key), [])
+  const selected = reference(files, key)
+  assert.equal(selected.versions[0].number, 1)
+  assert.equal(reference(files, path).versions[0].number, 2)
+  assert.equal(changedReference(files, selected), false)
+  const updated = [{ ...file, versions: [version(3), ...file.versions] }]
+  assert.equal(changedReference(files, reference(updated, key)), false)
+  assert.equal(changedReference(files, reference(updated, path)), true)
+  assert.equal(changedReference(files, { ...selected, id: 'replacement' }), true)
+  assert.equal(
+    changedReference(files, { ...selected, versions: [{ ...version(1), sha256: 'other' }] }),
+    true,
+  )
+  assert.equal(reference([], key), undefined)
+})
+
+test('chat resolves old versions before method selection and keeps project restrictions', async () => {
+  const vite = await createServer({
+    configFile: false,
+    define: { 'window.location.search': JSON.stringify('') },
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
+    optimizeDeps: { noDiscovery: true },
+  })
+  try {
+    const { resolveFiles, tableFile } = await vite.ssrLoadModule('/src/libraryInput.ts')
+    const resolve = (text, project = 'lab') => resolveFiles(text, { files }, project)
+    const query = 'Plot CRP by arm in ' + path + '#v1.'
+    const { goal, inputs, inspect } = resolve(query)
+    assert.equal(inputs[0].versions[0].id, 'v1')
+    assert.equal(inputs[0].id, file.id)
+    assert.equal(goal, 'Plot CRP by arm in this table')
+    assert.equal(tableFile(inputs[0]), true)
+    assert.equal(tableFile(file), false)
+    assert.ok(!inspect)
+    assert.throws(() => resolve(query, 'unrelated'), /project/)
+    for (const tag of ['#', '#v0', '#v01', '#v3', '#v1#v2', '#v1/other']) {
+      assert.throws(() => resolve('Inspect ' + path + tag), /version is unavailable/)
+    }
+    assert.throws(() => resolve('Explore ' + path + '#v1 and ' + path + '#v2 together'))
+  } finally {
+    await vite.close()
+  }
+})

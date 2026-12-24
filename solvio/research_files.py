@@ -146,6 +146,7 @@ def check_pins(request, lab, project, run):
     if len(run.files) != len(expected) or is_guest(request.user):
         return False
     allowed_files = accessible(request, lab).filter(Q(project=project) | Q(owner=request.user))
+    seen_files = set()
     for pin, digest in zip(run.files, expected, strict=True):
         version = LibraryVersion.objects.filter(
             file__in=allowed_files,
@@ -155,8 +156,9 @@ def check_pins(request, lab, project, run):
             store=storage.store_id(),
             suffix="." + pin.format,
         ).first()
-        if not version:
+        if not version or version.file_id in seen_files:
             return False
+        seen_files.add(version.file_id)
     return True
 
 

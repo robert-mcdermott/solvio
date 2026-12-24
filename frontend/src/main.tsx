@@ -2495,7 +2495,7 @@ function App() {
           original.settings.plan.transport || !!original.settings.plan.external!==correction || project?.id !== destination)
         throw Error(correction?'First validate predictors on a second library cohort in this workspace. Save an untouched third cohort for the test.':'Start with a predictor analysis in this workspace or name the outcome and both files, training first.')
       const priorPins = original.files!
-      if (priorPins.some(p=>p.id===pins[0].id)) throw Error('Use an independent cohort for validation.')
+      if (priorPins.some(p => entry.versions.some(v => v.id === p.id))) throw Error('Use an independent cohort for validation. Another version of the same file cannot serve as an independent cohort.')
       setCalculating(true)
       try {
         const table = await matchInput(await libraryFile(pin), original)

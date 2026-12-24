@@ -1,3 +1,4 @@
+import { reference } from './fileReferences'
 import { lockIntent } from './mappingTest'
 import { reviewRequest } from './dictionaryReview'
 import { validationFollowup, correctionFollowup } from './factorValidation'
@@ -69,7 +70,11 @@ export function resolveFiles(
   const goal = text
     .replace(/(?:^|(?<=[\s(]))@[^\s@/]*\/[^\s,;?!)]*/g, (token) => {
       const key = token.replace(/[.:]+$/, '')
-      const file = inventory.files.find((f) => f.mention === key)
+      const file = reference(inventory.files, key)
+      if (!file && key.includes('#'))
+        throw Error(
+          'This file version is unavailable here. Choose a version in Files. No other version was used.',
+        )
       if (!file)
         throw Error(
           'File not found here. Type @ to choose an available file, or check the workspace and spelling.',
@@ -83,7 +88,12 @@ export function resolveFiles(
     .replace(/\s+/g, ' ')
     .trim()
   if (lockIntent(goal)) {
-    if (inputs.length !== 1 || inputs[0].project !== (project ?? null) || !tableFile(inputs[0]) || hasMention(goal))
+    if (
+      inputs.length !== 1 ||
+      inputs[0].project !== (project ?? null) ||
+      !tableFile(inputs[0]) ||
+      hasMention(goal)
+    )
       throw Error('Name one untouched CSV or TSV up to 1 MiB in the same workspace.')
     return { goal, inputs }
   }

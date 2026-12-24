@@ -19,6 +19,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [x] **Personal and shared project libraries.** Upload, list, rename, version, download and delete files. Apply membership and project restrictions, capacity limits and lab activity logging.
 - [x] **Storage adapters.** Use private filesystem storage or S3-compatible storage with opaque keys and database metadata. Retry deferred object deletions.
 - [x] **Chat references.** Complete authorized filenames with `@`, calculate supported CSV and TSV results in chat, inspect JSON, FASTA and VCF, and check HDF5 and R file headers. A fresh chat can start in the referenced project.
+- [x] **[Choose a file version in chat](data-library.md#use-a-particular-version).** Start a new analysis on a previous upload from the library or type a versioned reference. The composer shows the selected version.
 - [x] **Versioned replay.** Check the pinned version and digest for saved table calculations, including after replacement. Test browser replay, denied access, cross-project isolation, checksums and cleanup.
 - [x] **Large file summaries.** Store up to 256 MiB per file, verify downloads in chunks and scan CSV, TSV, JSON Lines, FASTA and VCF in a browser worker, including gzip. Summarize nested numeric fields and export histograms and counts from chat.
 - [x] **Local runner integration.** Review and run generated Python against small library tables or inspect AnnData in Podman. Record the input version with the result. Tested in Chromium with an isolated Podman runner.

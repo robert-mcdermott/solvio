@@ -8,6 +8,12 @@
 2. Choose **Use in chat** or **Reference in chat**, or type `@` and select a file. Use the suggested spelling. Names with spaces use `%20`. Projects with conflicting names have a unique suffix. A new chat starts in the referenced project. An existing chat can use its own project's files and, in a personal workspace, your personal files.
 3. Send the question. Try “Plot CRP by arm in @project2/markers.csv”, “Inspect @me/matrix.h5”, or “How many records are in @me/panel.vcf?” The answer appears in the conversation. The public file itself goes to the storage service at upload. For browser calculations Solvio delivers the file to the browser. For storage analyses, the server sends a verified copy to the runner. Only the result comes back to the browser. The initial inspection or calculation makes no model call. The workspace still needs an enabled chat model route to save results.
 
+### Use a particular version
+
+Open **Files → Versions and details → Use v2 in chat**, or type “Plot CRP by arm in `@project2/markers.csv#v2`”. Type `#` after a filename to see recent versions. The label beneath your question shows the selected version. A bare filename selects the latest version. If that changes while you compose the question, check it before resending.
+
+The version number belongs to the file currently at that name. Solvio checks your access on each request. An unavailable version stops the analysis. To reproduce an earlier result after renaming or replacing a file, use the saved result with its original version ID and checksum. Two versions of the same file cannot serve as independent validation cohorts.
+
 An unmatched file reference stops the request. A reference is a library lookup, never a disk path, public URL or bucket key. Type `@` again after renaming a project or file. Use the active workspace to switch between labs and personal files.
 
 ## What Solvio can do with each format

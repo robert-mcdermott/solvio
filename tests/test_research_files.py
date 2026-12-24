@@ -146,6 +146,9 @@ def test_scope_and_revocation(store, owner, client):
         ).status_code
         == 403
     )
+    updated = upload(client, project=project, previous=v["id"], data=b"updated", **headers)
+    current, previous = updated.json()["files"][0]["versions"]
+    assert previous == v and current["number"] == 2
     membership.role = "reader"
     membership.save()
     assert upload(client, project=project, **headers).status_code == 403
@@ -154,6 +157,15 @@ def test_scope_and_revocation(store, owner, client):
     pin = SimpleNamespace(id=v["id"], number=1, format="csv")
     run = SimpleNamespace(input=v["sha256"], files=[pin], settings=SimpleNamespace(kind="table"))
     assert check_pins(resp.wsgi_request, lab, project, run)
+    assert client.get(path(v), **headers).content == DATA
+    validation = SimpleNamespace(
+        input=v["sha256"],
+        files=[pin, SimpleNamespace(id=current["id"], number=2, format="csv")],
+        settings=SimpleNamespace(
+            kind="factors", plan=SimpleNamespace(external=current["sha256"], transport=None)
+        ),
+    )
+    assert not check_pins(resp.wsgi_request, lab, project, validation)
     assert not check_pins(resp.wsgi_request, lab, other, run)
     run.input = "0" * 64
     assert not check_pins(resp.wsgi_request, lab, project, run)

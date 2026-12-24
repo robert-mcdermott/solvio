@@ -10,6 +10,7 @@ import {
   type Inventory,
   type Version,
 } from './libraryInput'
+import { changedReference, reference, referenceChoices, versionEntry } from './fileReferences'
 import './research-files.css'
 
 export type LibraryContext = {
@@ -82,14 +83,7 @@ export function useResearchFiles(
   const here = (file: Entry) => !file.project || scope?.fresh || file.project === project?.id
   const files = data?.files.filter(here) ?? []
   const current = files.filter((f) => f.project === folder)
-  const matches =
-    token && !disabled && !open && !files.some((f) => f.mention === token)
-      ? files
-          .filter(
-            (f) => f.mention.toLowerCase().startsWith(token.toLowerCase()) && token !== f.mention,
-          )
-          .slice(0, 6)
-      : []
+  const matches = token && !disabled && !open ? referenceChoices(files, token) : []
   const choices = matches.map((f) => [
     f.mention,
     capability(f, !!scope?.storageRunner) +
@@ -155,10 +149,9 @@ export function useResearchFiles(
       scope.storageRunner,
     )
     for (const f of inputs) {
-      const previous = data?.files.find((old) => old.mention === f.mention)
-      if (previous && previous.versions[0].id !== f.versions[0].id) {
+      if (data && changedReference(data.files, f)) {
         set(next)
-        throw Error('A file changed. Check its latest version in Files before sending again.')
+        throw Error('A file changed. Check the selected version in Files before sending again.')
       }
     }
     show(false)
@@ -224,9 +217,11 @@ export function useResearchFiles(
       <FolderOpen size={17} /> Files
     </button>
   )
-  const refs = files.filter((f) =>
-    text.split(/[\s,;?!():]/).some((token) => token.replace(/\.$/, '') === f.mention),
-  )
+  const refs = text
+    .split(/[\s,;?!():]/)
+    .filter((token) => token.startsWith('@'))
+    .map((token) => reference(files, token.replace(/\.+$/, '')))
+    .filter((f): f is Entry => !!f)
   const panel =
     scope && open ? (
       <section className="research-files" aria-label="Data library">
@@ -336,6 +331,14 @@ export function useResearchFiles(
                     <summary>{f.mention} · Versions and details</summary>
                     {f.versions.map((v) => (
                       <div key={v.id}>
+                        <button
+                          type="button"
+                          className="link"
+                          disabled={disabled || working}
+                          onClick={() => choose(versionEntry(f, v).mention)}
+                        >
+                          Use v{v.number} in chat
+                        </button>
                         <button type="button" className="link" onClick={() => save(f, v)}>
                           Download v{v.number}
                         </button>
