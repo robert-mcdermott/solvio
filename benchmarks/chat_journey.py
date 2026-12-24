@@ -6769,6 +6769,7 @@ def test_library_lab_workflow(chat):
     box.press("Enter")
     page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
     assert len(posts) == 1 and posts[0]["project"]
+    assert "Draft a follow-up" in box.get_attribute("placeholder")
     draft = "Repeat this workflow on @project2/second.csv"
     box.fill(draft)
     box.press("Enter")
@@ -8120,6 +8121,11 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
         box.press("Enter")
     figure = page.get_by_role("img", name="Site estimates with 95% confidence intervals")
     figure.wait_for(timeout=35000)
+    # A preview can be visible while the worker is still saving. Wait for the
+    # final turn before reloading and sending a question about its estimates.
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(int(followup)).wait_for(
+        timeout=35000
+    )
     assert len(posts) == 1 + int(followup)
     if followup:
         assert posts[-1]["replayOf"]
@@ -8186,6 +8192,9 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
     assert "Crude, complete" in html and "Missing age" in html
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill("Why do the hospitals disagree?")
+    hint = page.get_by_role("status").filter(has_text="Explain site differences")
+    hint.wait_for()
+    assert hint.inner_text().count("No model call") == 1
     box.press("Enter")
     page.get_by_text("Saved site estimates · No model call", exact=True).wait_for()
     assert posts[-1]["siteReview"] and posts[-1]["analysisRef"]

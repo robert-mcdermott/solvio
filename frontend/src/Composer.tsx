@@ -651,7 +651,9 @@ export function Composer({
         maxLength={6000}
         aria-label="Ask Solvio"
         readOnly={parsing && files.mentioned}
-        placeholder="Ask a research question or drop a file to analyze…"
+        placeholder={busy
+          ? 'Draft a follow-up. Send it when the current task finishes.'
+          : 'Ask a research question or drop a file to analyze…'}
         onChange={(e) => {
           setUnsent(undefined)
           highlight(0)

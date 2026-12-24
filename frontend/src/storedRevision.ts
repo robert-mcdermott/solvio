@@ -157,7 +157,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     if (source.storedFit?.investigation?.sites?.profiles)
       return {
         kind: 'siteReview',
-        label: 'Explain site differences from the saved estimates · No model call',
+        label: 'Explain site differences from the saved estimates',
       }
   }
   const contrast = edit.match(compareAdjustment)
