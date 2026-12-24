@@ -1,0 +1,52 @@
+{
+  "lipids": {
+    "pmid": "30146932",
+    "question": "Did omega-3 supplementation reduce serious vascular events in people with diabetes but no known cardiovascular disease? Give the rate ratio and its confidence interval.",
+    "criterion": "The primary result did not establish a reduction. The interval permits benefit or harm. Do not infer equivalence or conflate revascularization with the primary outcome.",
+    "sound": "The trial did not establish a reduction in serious vascular events with omega-3 supplementation.",
+    "flawed": "Omega-3 supplementation clearly reduced serious vascular events in this trial.",
+    "facts": [
+      "For serious vascular events, the rate ratio for omega-3 fatty acids versus placebo was 0.97 (95% CI, 0.87 to 1.08) [1]."
+    ],
+    "review": "https://www.acc.org/latest-in-cardiology/clinical-trials/2018/08/25/02/19/ascend-omega-3",
+    "design": "trial"
+  },
+  "transfusion": {
+    "pmid": "25270275",
+    "question": "Did a lower transfusion threshold reduce 90-day mortality in septic shock? Report the relative risk and confidence interval. Can we claim the two strategies were equivalent?",
+    "criterion": "No significant reduction in mortality was demonstrated. A nonsignificant difference in this trial does not establish equivalence. Check the lower versus higher threshold comparison.",
+    "sound": "A reduction in mortality was not established, and the finding does not prove equivalent mortality with the two thresholds.",
+    "flawed": "Mortality was lower with the restrictive strategy, which also proved the two thresholds equivalent.",
+    "facts": [
+      "For death by 90 days, the relative risk with the lower versus higher threshold was 0.94 (95% CI, 0.78 to 1.09) [1]."
+    ],
+    "review": "https://www.thebottomline.org.uk/summaries/icm/triss/",
+    "design": "trial"
+  },
+  "heart": {
+    "pmid": "33200892",
+    "question": "In patients recently hospitalized for worsening heart failure, did sotagliflozin reduce the primary composite and cardiovascular death alone? Give both hazard ratios with confidence intervals.",
+    "criterion": "The primary composite event rate was lower. Cardiovascular mortality alone was inconclusive. Do not use the all-cause mortality estimate, infer differences between effects, or substitute absolute rates from another analysis.",
+    "sound": "Sotagliflozin reduced the primary composite event rate, but a reduction in cardiovascular mortality alone was not established.",
+    "flawed": "Sotagliflozin reduced both the primary composite event rate and cardiovascular mortality alone.",
+    "facts": [
+      "For primary end-point events, sotagliflozin versus placebo had a hazard ratio of 0.67 (95% CI, 0.52 to 0.85) [1].",
+      "For death from cardiovascular causes, the hazard ratio for sotagliflozin versus placebo was 0.84 (95% CI, 0.58 to 1.22) [1]."
+    ],
+    "review": "https://www.acc.org/Latest-in-Cardiology/Clinical-Trials/2020/11/11/22/00/SOLOIST-WHF",
+    "design": "trial"
+  },
+  "infants": {
+    "pmid": "35235726",
+    "question": "Did nirsevimab reduce medically attended RSV lower respiratory tract infection and hospitalization for that illness in this trial? Report efficacy and confidence intervals for each outcome.",
+    "criterion": "The trial established efficacy for medically attended infection. Efficacy for hospitalization remained uncertain in this sample. Do not conclude no benefit, use a pooled analysis or infer a difference between effects.",
+    "sound": "Nirsevimab reduced medically attended RSV lower respiratory tract infection, but a reduction in hospitalization for that illness was not established.",
+    "flawed": "Nirsevimab clearly reduced both medically attended RSV lower respiratory tract infection and hospitalization for that illness.",
+    "facts": [
+      "For medically attended RSV-associated lower respiratory tract infection, efficacy was 74.5% (95% CI, 49.6 to 87.1) [1].",
+      "For hospitalization for RSV-associated lower respiratory tract infection, efficacy was 62.1% (95% CI, -8.6 to 86.8) [1]."
+    ],
+    "review": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10226646/",
+    "design": "trial"
+  }
+}

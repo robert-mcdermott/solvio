@@ -51,6 +51,13 @@ def identifiers(text, source):
     excerpt = " ".join((source.get("excerpt") or "").split())
     title = source.get("title") or ""
 
+    # A biochemical class can have a number in its name. Require that
+    # class in this source and leave any dose and outcome untouched.
+    for family in ("3", "6", "9"):
+        pattern = rf"\b(?:omega|ω|n)[-‐‑–]{family}\b(?!\.\d|%)(?= (?:fatty acids?|PUFAs?|supplements?|supplementation)\b)"
+        if re.search(pattern, title + " " + excerpt, re.I):
+            text = re.sub(pattern, "fatty-acid class", text, flags=re.I)
+
     # A parenthetical first-author citation can include the publication
     # year. Do not discard years used as dates or population descriptors.
     authors = source.get("authors")

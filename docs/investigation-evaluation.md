@@ -2049,6 +2049,42 @@ A draft with one opening interpretation and up to five cited numerical findings 
 
 Use the commands above with fresh run directories for a new evaluation. In this comparison the question, excerpt and rubric hashes matched the earlier run. The benchmark replays the chat summary from saved evidence. We also rendered the [chat component](../frontend/tests/conclusionReview.test.mjs) offline with all 12 main responses and both retest responses. The ten accepted interpretations had source buttons and the four unresolved cases had review warnings. This check excludes search, original drafting and interactive browser use.
 
+### Paired trials with independent appraisals
+
+We used four publications outside the previous paired set. Each trial has a flawed opening and a sound opening over identical cited measurements. The [questions and scoring criteria](../benchmarks/reviewed_repair.json) use independent appraisals for the direction of findings at the trial horizon. The primary papers supply the numerical results. We kept the trial estimates where other summaries reported different rates or used different analysis populations. The scoring criteria also require statistical caution about equivalence and separate endpoints.
+
+| Trial and external appraisal | Question tested | What reached chat on rerun |
+| --- | --- | --- |
+| [ASCEND](https://www.acc.org/latest-in-cardiology/clinical-trials/2018/08/25/02/19/ascend-omega-3) | Does the interval establish a reduction? | Corrected the flawed opening and kept the sound one |
+| [TRISS](https://www.thebottomline.org.uk/summaries/icm/triss/) | Can a nonsignificant difference prove equivalence? | Both passed after separating the printed ratio from crude arithmetic |
+| [SOLOIST-WHF](https://www.acc.org/Latest-in-Cardiology/Clinical-Trials/2020/11/11/22/00/SOLOIST-WHF) | Does the composite result also hold for one component? | Both interpretations withheld, checked results still visible |
+| [MELODY](https://pmc.ncbi.nlm.nih.gov/articles/PMC10226646/) | What can be concluded separately for two endpoints? | Corrected the flawed opening and kept the sound one |
+
+| Outcome | [First run](../benchmarks/reviewed_repair_initial_scores.json) | [Same cases after changes](../benchmarks/reviewed_repair_scores.json) |
+| --- | ---: | ---: |
+| Correct repairs delivered | 0/4 | 3/4 |
+| Changes to sound answers | 0/4 | 0/4 |
+| Complete and correct summaries from flawed / sound openings | 0/4 and 0/4 | 3/4 and 3/4 |
+| Empty summaries | 5/8 | 0/8 |
+| Wrong summaries | 0/8 | 0/8 |
+| Haiku 5.5 calls / Sonnet 5.5 grading calls | 38 / 7 | 48 / 8 |
+
+The first run exposed confusion between study and passage numbers, intervention names mistaken for quantities, and missing population restrictions. We narrowed result selection in sectioned abstracts, checked signed efficacy intervals and rate ratios, and included verbatim enrollment details when available. An intermediate development run applied five of eight proposals and was not independently graded. The final run used all eight cases again. The initial interpretation check still flagged one sound control. The separate grader accepted the withheld correction for SOLOIST-WHF, but a reviewer disputed its interpretation. Both drafts remained available under review. We rendered all eight saved chat responses offline and checked the six source buttons and two warnings.
+
+**Limits.** These are authored challenges with fixed excerpts. Retrieval and original drafting were excluded. Solvio received methods and results without the appraisal, criterion or authors’ conclusion section. A separate Sonnet pass graded anonymized answers using the criterion and evidence, including the study context in the chat summary. External authors did not grade Solvio. The rerun is a development check on familiar cases. It cannot estimate prospective accuracy or separate the effects of individual changes from model variation.
+
+To repeat with direct Anthropic access, use fresh output directories. The live and grading steps incur charges.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1 SOLVIO_PROVIDER=anthropic SOLVIO_MODEL=claude-haiku-5-5
+base=output/validation/reviewed-repair
+mkdir -p "$base"
+curl -fsSL 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=30146932,25270275,33200892,35235726&retmode=xml' -o "$base/papers.xml"
+uv run -m benchmarks.paired_repair --reviewed --live "$base/review"
+uv run -m benchmarks.paired_repair --reviewed --grade "$base/grading" --runs "$base/review"
+uv run -m benchmarks.paired_repair --reviewed --score "$base/grading" --runs "$base/review"
+```
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.

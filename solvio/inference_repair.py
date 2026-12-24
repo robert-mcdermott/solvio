@@ -2,7 +2,7 @@
 
 import re
 
-from . import claim_audit, inference_review
+from . import claim_audit, inference_review, trial_inference
 from .quantities import quantities
 
 PROMPT = """Check one opening interpretation against the original study and the exact question.
@@ -20,7 +20,12 @@ or disputed, use action "abstain" and replacement "".
 The question is already answered quantitatively in findings. You are editing the
 headline ONLY. The replacement must be qualitative, without ANY digits, percentages,
 parentheses, confidence intervals, citations or numerical restatements. Use words
-for endpoint names if needed. Describe each outcome separately, never infer a
+for endpoint names if needed. The exact name of an intervention such as omega-3
+may retain its digit. Limit the inference to the trial participants and respect
+whether the endpoint counts recurring events or only first events. When present,
+trialContext will appear directly below the opening. Keep a correct inference if
+trialContext already supplies the relevant eligibility or endpoint restrictions.
+Describe each outcome separately, never infer a
 difference between effects from their individual intervals. An inconclusive
 direction must be qualified even when the point estimate is lower. Avoid causal
 language for observational associations. No stylistic edits.
@@ -131,7 +136,13 @@ def select(turn, data, reading):
         quotes = c.get("passages") or [c.get("quote") or c.get("candidateQuote")]
         if not results.intersection(quotes):
             return
-    review = results | {p["text"] for p in audit["missed"] + data["missed"]}
+    # An omitted eligibility qualification can be restored verbatim from methods.
+    # Never exempt a selected result or a required contrary finding.
+    design = trial_inference.context(data["papers"], [])
+    review = results | {p["text"] for p in data["missed"]}
+    review.update(
+        p["text"] for p in audit["missed"] if p["text"].removeprefix("METHODS: ") not in design
+    )
     if any(
         item["source"] != 1 or data["papers"][1].get(item["passage"]) not in results
         for item in data.get("contrary", [])
@@ -146,6 +157,8 @@ def select(turn, data, reading):
         findings=lines,
         reviewPassages=sorted(index[t] for t in review),
     )
+    if design:
+        request["trialContext"] = design
     protected = dict.fromkeys(
         item["clause"]
         for item in data.get("supportedParts", [])
@@ -195,6 +208,11 @@ def decision(raw, request, turn):
         return
     if not keep:
         remainder = text
+        # Keep a numbered intervention label when the original result names it.
+        for label in re.findall(r"\bomega-[369]\b", " ".join(request["findings"]), re.I):
+            remainder = re.sub(
+                r"\b" + re.escape(label) + r"\b(?!\.\d|%)", "", remainder, flags=re.I
+            )
         for clause in request.get("protectedClauses", []):
             if remainder.count(clause) != 1:
                 return
@@ -227,6 +245,8 @@ def bind(text, request, scope, checks, reading):
         scope=scope,
         kept=text == request["opening"],
     )
+    if context := trial_inference.context(request["papers"], facts):
+        proposal["context"] = context
     proposal["fingerprint"] = claim_audit.digest([facts, proposal])
     if matches(proposal, facts, request["papers"], reading):
         return proposal
@@ -254,6 +274,8 @@ def matches(proposal, facts, papers, reading):
     if {index[t] for t in used} != {k for k, v in scope.items() if v == "covered"} or not {
         index[t] for t in results
     } <= scope.keys():
+        return False
+    if "context" in proposal and proposal["context"] != trial_inference.context(papers, facts):
         return False
     saved = dict(proposal)
     fingerprint = saved.pop("fingerprint", None)

@@ -1839,6 +1839,10 @@ export function Exchange({
                     onClick={() => inspect(interpretation.source - 1)}
                     title="Inspect the supporting study">[{interpretation.source}]</button>
                 </p>
+                {!!interpretation.context?.length && <blockquote className="fine">
+                  <strong>Study context</strong>
+                  {interpretation.context.map((item, i) => <p key={i}>{item}</p>)}
+                </blockquote>}
               </>}
               <strong>{turn.checkedConclusion?.partial ? 'Partial findings' : turn.checkedConclusion
                 ? 'Checked findings' : 'Conclusion pending review'}</strong>

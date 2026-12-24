@@ -25,12 +25,14 @@ test('chat shows the checked interpretation and distinguishes preservation from 
         },
         checkedConclusion: {
           partial: false, gaps: [],
-          interpretation: { text: 'Benefit remains uncertain [1].', source: 1 },
+          interpretation: { text: 'Benefit remains uncertain [1].', source: 1,
+            context: ['The trial enrolled adults with diabetes.'] },
           items: [{ statement: 1, source: 1, text: 'The estimate was lower.', note: '' }],
         },
       }
       const html = renderToStaticMarkup(createElement(Exchange, {turn, reportOptions: {choices: []}}))
       assert.ok(html.includes('Benefit remains uncertain.'))
+      assert.match(html, /Study context.*The trial enrolled adults with diabetes\./)
       assert.ok(html.indexOf('Benefit remains uncertain.') < html.indexOf('Checked findings'))
       assert.equal(html.includes('Interpretation confirmed'), preserved)
       assert.equal(html.includes('Solvio corrected the interpretation'), !preserved)
@@ -48,10 +50,11 @@ test('copy preserves the confirmed interpretation with a single source marker', 
   const text = checkedAnswer({
     status: 'complete', plan: {conclusionVersion: 2},
     checkedConclusion: {
-      interpretation: {text: 'The association does not establish causation [1].', source: 1},
+      interpretation: {text: 'The association does not establish causation [1].', source: 1,
+        context: ['The study followed adults.']},
       items: [{text: 'The estimate was higher.', source: 1, note: ''}],
     },
     answer: 'The estimate was higher [1].',
   })
-  assert.match(text, /causation\. \[1\]\nReported findings/)
+  assert.match(text, /causation\. \[1\]\nStudy context\nThe study followed adults\.\nReported findings/)
 })

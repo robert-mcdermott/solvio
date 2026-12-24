@@ -264,4 +264,6 @@ def derive(plan, answer, sources, rows, assessments, *, blocked=()):
         direct = {i["statement"] for i in items if i["claims"]}
         if set(deduction["basis"]) <= direct:
             summary["interpretation"] = dict(source=deduction["source"], text=deduction["text"])
+            if deduction.get("context"):
+                summary["interpretation"]["context"] = deduction["context"]
     return summary

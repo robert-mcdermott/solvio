@@ -11,13 +11,14 @@ from . import (
     orchestrator,
     ratio_comparison,
     research_questions,
+    single_study_audit,
     statistical_interpretation,
     study_findings,
     study_updates,
 )
 from .budget import BudgetDenied
 from .claim_parts import complete_result
-from .providers import ProviderError, generate
+from .providers import ProviderError, generate, structured_route
 from .sources import PMC, PUBMED
 from .study_passages import split_passages
 
@@ -340,6 +341,9 @@ Check subgroup labels, exposure units, thresholds and the reference category."""
         data["statisticalInterpretation"] = deduction["text"]
         if deduction.get("kind") == "reviewed":
             data["reviewPassages"] = sorted(deduction["scope"])
+            if deduction.get("context"):
+                data["trialContext"] = deduction["context"]
+                prompt += single_study_audit.TRIAL
     if links := study_updates.links(turn.sources):
         data["reportLinks"] = links
     if editions := study_updates.edition_status(turn.plan.get("comparisonScope", {}), turn.sources):
@@ -383,18 +387,38 @@ in responses. A description of only one side can earn at most partial credit."""
                         {k: v for k, v in row.items() if k != "text"} for row in comparison["items"]
                     ],
                 }
+            options = {}
+            if (
+                check_claims
+                and not comparison
+                and structured_route(route)
+                and turn.plan.get("verifyDiscovery")
+                and len(turn.sources) == 1
+                and set(data["papers"]) == {1}
+                and 1 <= len(data["claims"]) <= 8
+                and (not deduction or "reviewPassages" in data)
+            ):
+                options["response_schema"] = single_study_audit.schema(data, FIELDS)
+                prompt = prompt.replace(
+                    DEDUCTION_CHECKS if deduction else PROMPT,
+                    CHECKS.format(schema="Use the supplied schema.") + single_study_audit.GUIDE,
+                    1,
+                )
+                prompt = prompt.replace(research_questions.PROMPT, "")
             raw = await orchestrator.ask(
                 prompt
-                + (claim_parts.PROMPT if check_claims else "")
+                + (claim_parts.PROMPT if check_claims and not options else "")
                 + (COMPARISON_PROMPT if comparison else "")
                 + (DEDUCTION_PROMPT if deduction else "")
                 + (inference_repair.CHECK if "reviewPassages" in data else ""),
                 data,
                 route,
                 "revisionCheck" if revision else "answerCheck",
-                partial(generate, effort=selection["reasoning"], extended_planning=True),
+                partial(generate, effort=selection["reasoning"], extended_planning=True, **options),
                 passages=True,
             )
+            if options:
+                raw = single_study_audit.unpack(raw, data)
         else:
             raw = await orchestrator.ask(
                 prompt, data, route, "answerCheck", generate, passages=True

@@ -33,6 +33,7 @@ def test_same_evidence_no_answer_key_or_author_conclusion_in_inputs():
         pmid="123",
         question="How large was the association?",
         criterion="Private key",
+        review="Hidden appraisal",
         facts=["There were 5 outcomes [1]."],
         sound="Qualified.",
         flawed="Too certain.",

@@ -112,7 +112,17 @@ def views(item, draft, row):
     return dict(
         original=draft,
         full="\n\n".join(filter(None, [deduction, row["answer"]])),
-        lead="\n".join(filter(None, [deduction, *lead, summary.get("limitation")])),
+        lead="\n".join(
+            filter(
+                None,
+                [
+                    deduction,
+                    *(summary.get("interpretation") or {}).get("context", []),
+                    *lead,
+                    summary.get("limitation"),
+                ],
+            )
+        ),
     )
 
 
@@ -353,11 +363,15 @@ def main():
     action.add_argument("--score", type=Path)
     parser.add_argument("--runs", type=Path, nargs="+")
     parser.add_argument("--only", nargs="+")
+    parser.add_argument(
+        "--reviewed", action="store_true", help="Use the separate four-trial appraisal set."
+    )
     args = parser.parse_args()
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")
     django.setup()
-    manifest = rc.read(MANIFEST)
-    inputs, drafts = paired(manifest, (ROOT / "papers.xml").read_bytes())
+    manifest = rc.read(rc.HERE / "reviewed_repair.json" if args.reviewed else MANIFEST)
+    root = ROOT.with_name("reviewed-repair") if args.reviewed else ROOT
+    inputs, drafts = paired(manifest, (root / "papers.xml").read_bytes())
     if args.only:
         if (
             args.score

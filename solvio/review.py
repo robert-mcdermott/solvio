@@ -11,6 +11,7 @@ from . import (
     statistical_support,
     study_map,
     trial_context,
+    trial_inference,
 )
 from .budget import BudgetDenied
 from .catalog import reviewer_route
@@ -348,6 +349,10 @@ def validate_review(pairs, sources, raw, *, selections=None):
         measurements = parts
         if source.get("kind") == PUBMED:
             measurements = [trial_context.identifiers(p, source)[0] for p in parts]
+            if trial_inference.mismatched(statement, measurements):
+                issues.append(
+                    "Check the effect measure, point estimate and interval against a single result."
+                )
         if (
             numbers := issues
             + check_quantities(statement, measurements)

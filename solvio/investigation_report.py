@@ -699,6 +699,9 @@ def checked_conclusions(rounds, mapping, entries):
             lines.append(
                 md(clean_claim(deduction["text"])) + " " + link(local[deduction["source"]])
             )
+            if deduction.get("context"):
+                lines.append("**Study context** " + link(local[deduction["source"]]))
+                lines.extend(md(item) for item in deduction["context"])
         lines.append(f"**Round {i} · {heading}**")
         for item in summary["items"]:
             n = item["source"]

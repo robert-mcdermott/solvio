@@ -174,20 +174,58 @@ def interval_index(papers):
     return entries if len(entries) <= 24 else []
 
 
+def trial_results(papers):
+    """Return original result IDs for a single explicitly sectioned abstract."""
+    if len(papers) != 1:
+        return []
+    parts = next(iter(papers.values()))
+    starts = [i for i, text in parts.items() if text.startswith("RESULTS: ")]
+    if len(starts) != 1 or not any(
+        i < starts[0] and text.startswith("METHODS: ") for i, text in parts.items()
+    ):
+        return []
+    ids = []
+    for i, text in parts.items():
+        if i < starts[0]:
+            continue
+        if i != starts[0] and re.match(r"^[A-Z][A-Z ]{2,}: ", text):
+            break
+        if study_findings.result_candidate(text):
+            ids.append(i)
+    return ids if len(ids) <= 48 else []
+
+
 async def request(payload, route):
     from .budget import BudgetDenied
 
     try:
-        model = (
-            partial(generate, response_schema=READING_SCHEMA)
-            if structured_route(route)
-            else generate
-        )
+        candidates = trial_results(payload["papers"])
+        schema = READING_SCHEMA
+        if candidates:
+            schema = dict(
+                schema,
+                properties=dict(
+                    schema["properties"],
+                    results=dict(type="array", items=dict(type="integer", enum=candidates)),
+                ),
+            )
+        model = partial(generate, response_schema=schema) if structured_route(route) else generate
         prompt = PROMPT
+        if len(payload["papers"]) == 1:
+            prompt += """
+For a single trial, select the actual result sentences for each requested endpoint
+even when their directions differ. Do not use enrollment or endpoint definitions
+as results. Use at most three distinct IDs. For mixed efficacy findings choose
+direction open. If caution is none, basis must be null. For any other caution
+basis must be a single integer passage ID, even if already selected as a result."""
+        if candidates:
+            prompt += f"\nThe eligible results IDs are {candidates}. Use these passage IDs only in results. The paper ID is not a passage ID. A methods passage can explain a caution in basis."
         if payload.get("intervalPassages"):
             prompt += INDEX_HINT + "\nIn results return only passage IDs, not pairs."
         raw = await orchestrator.ask(prompt, payload, route, "conclusion", model, passages=True)
         reading = validate(raw, payload["papers"])
+        if candidates and not set(raw["results"]) <= set(candidates):
+            raise ValueError("The reader selected text outside the results section.")
         if any(
             p["result"]
             and re.match(r"^(?:background|aims?|objectives?|methods?):", p["text"], re.I)
