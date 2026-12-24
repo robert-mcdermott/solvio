@@ -47,11 +47,13 @@ export function directWorkflow(question: string, fields: Field[]): WorkflowDraft
     if (matches.length === 1 && !privateColumn(matches[0].label)) return matches[0]
   }
   const steps = []
+  let explicitPlot = -1
   for (const part of clauses) {
     const clause = part.replace(/^(?:and then|then|and)\s+/i, '')
     const single = /^(summari[sz]e|count) (.+)$/i.exec(clause)
     const group = /^compare (.+?) by (.+)$/i.exec(clause)
     const plot = /^plot (.+?) (?:versus|vs|against) (.+)$/i.exec(clause)
+    if (plot && explicitPlot === -1) explicitPlot = steps.length
     const pair = /^correlate (.+?) (?:with|and) (.+)$/i.exec(clause)
     const match = single || group || plot || pair
     if (!match) return
@@ -64,7 +66,9 @@ export function directWorkflow(question: string, fields: Field[]): WorkflowDraft
     steps.push({ operation, x: x.id, y: y?.id ?? null, missing: 'common' })
   }
   try {
-    return { question, source: 'Matched columns in this browser', plan: modelWorkflow({ steps }, fields) }
+    const plan = modelWorkflow({ steps }, fields)
+    if (explicitPlot >= 0) plan.focus = explicitPlot
+    return { question, source: 'Matched columns in this browser', plan }
   } catch {
     return
   }

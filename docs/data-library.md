@@ -16,6 +16,22 @@ The version number belongs to the file currently at that name. Solvio checks you
 
 An unmatched file reference stops the request. A reference is a library lookup, never a disk path, public URL or bucket key. Type `@` again after renaming a project or file. Use the active workspace to switch between labs and personal files.
 
+### Run several steps in one message
+
+In personal or shared project chat, ask a question such as
+
+> Summarize CRP, compare CRP by arm, then plot CRP versus age in @project2/markers.csv.
+
+Solvio matches the columns, checks every step, then computes the summaries and displays a chart in the conversation. It reports how many observations contributed to each result and how many were used throughout. Equal counts can still represent different rows. The comparison describes groups and the scatter plot includes correlation coefficients. This workflow does not test treatment effects.
+
+To apply the same steps to another public, non-sensitive file, follow immediately with
+
+> Repeat this workflow on @project2/second.csv.
+
+Solvio reopens the original version and checks that its results reproduce before using the next file. It matches exact column names and types even when the columns have moved. Changed names, missing fields, inaccessible versions or a failed step stop the run. Both results remain separate, each with its own file version and fingerprints. Use **Reproduce analysis** to check either one. Confirm that units, populations and definitions support any comparison.
+
+Use one CSV or TSV up to 1 MiB per request and two to four explicit steps. Supported steps summarize a numeric field, count categories, compare a measurement by group, correlate two measurements or plot one against another. Name at most one plot. Use independent observations. The browser reads the files and saves results and settings in chat without a model call. Scatter plots include the plotted values.
+
 ## What Solvio can do with each format
 
 Solvio keeps each file in its original format. **Upload up to 256 MiB per file** with a name up to 120 characters including the extension. The analysis limits depend on the task.

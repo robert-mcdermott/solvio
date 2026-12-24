@@ -208,6 +208,9 @@ export function ResultCard({
   )
   const index = picked ?? (figure ? initialIndex(figure) : 0)
   const selected = selectedValue(chart, figure, index)
+  const workflow = result.run?.settings.kind === 'workflow' && result.run.files?.length
+    ? text.split(/\n\n(?=Step \d+ · )/)
+    : undefined
   const detail = factors && text.split('\n').slice(4,4+chart.rows.length)[index]
   const point = detail ? {...selected, detail: selected.detail + ' · ' + detail} : selected
   const coefficients =
@@ -232,6 +235,7 @@ export function ResultCard({
         </small>
         <h3>{chart.title}</h3>
         {result.librarySource && <details><summary>Library input · {result.librarySource.name} v{result.librarySource.number}</summary>SHA-256 <code>{result.librarySource.sha256}</code></details>}
+        {workflow && <p>{workflow[0]}</p>}
         {factors && <><p>{text.split('\n')[1]}</p><p>{text.split('\n')[2]}</p></>}
         {validationRun && <p>{text.split('\n')[1]}</p>}
         {comparison && <StudyText snapshot={result} lead />}
@@ -351,14 +355,21 @@ export function ResultCard({
           Analyze another cohort
         </button>
       )}
-      <details open={expanded}>
+      {workflow ? (
+        <section aria-label="Workflow findings">
+          {workflow.slice(1).map((step, i) => {
+            const [title, ...lines] = step.split('\n')
+            return <div key={i}><strong>{title}</strong><p>{lines.join('\n')}</p></div>
+          })}
+        </section>
+      ) : <details open={expanded}>
         <summary>
           {comparison
             ? 'Competing explanations, sensitivity and methods'
             : factors ? (result.run?.settings.kind==='factors' && result.run.settings.plan.transport ? 'Strategy selection, uncertainty and test results' : 'Competing explanations, model checks and methods') : validationRun ? 'Calibration, case mix and model checks' : study ? 'Model results and methods' : 'Summary and values'}
         </summary>
         {validationRun || factors ? text.split('\n').slice(factors ? 3 : 2, -chart.rows.length - 1).map((line,i) => <p key={i}>{line}</p>) : study ? <StudyText snapshot={result} /> : <p>{text}</p>}
-      </details>
+      </details>}
       {ask && (
         <button type="button" className="subtle" onClick={() => ask()}>
           Ask about this result <ArrowUpRight size={15} />

@@ -1,3 +1,4 @@
+import { librarySteps, runLibrarySteps } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
@@ -2465,6 +2466,34 @@ function App() {
     const pins = inputs.map(({ name, versions: [v] }) => ({
       id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
     }))
+    const steps = inputs.length === 1 && librarySteps(goal)
+    if (steps) {
+      setCalculating(true)
+      try {
+        let previous
+        if (steps === 'repeat') {
+          const prior = turns.at(-1)
+          const saved = prior?.attachment
+          const run = saved?.run
+          if (!saved?.chart || !run?.files || run.settings.kind !== 'workflow' || run.files.length !== 1 ||
+              prior?.status !== 'complete' || (prior.project_origin ?? undefined) !== destination)
+            throw Error('First run a descriptive workflow on a library table in this chat and project.')
+          const original = await matchInput(await libraryFile(run.files[0]),run)
+          if (serial !== generation.current) return
+          previous = {table:original, saved:{...saved,chart:saved.chart}}
+        }
+        const table = await readDataset(await libraryFile(pins[0], entry.name))
+        if (serial !== generation.current) return
+        if (table.sha256 !== entry.versions[0].sha256) throw Error('File fingerprint changed. No workflow was saved.')
+        const result = await runLibrarySteps(table, goal, previous)
+        if (serial !== generation.current || !result.run) return
+        result.run.files = pins
+        await persistResult(result, question, '', undefined, undefined, undefined, destination)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     const correction = correctionFollowup(goal)
     if (correction || correctionFactors(goal)) {
       // Prevent a previous score in the loaded conversation from being presented

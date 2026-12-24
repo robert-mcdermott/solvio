@@ -6691,6 +6691,43 @@ def test_library_lab_file(chat):
     assert len(posts) == 1
 
 
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_lab_workflow(chat):
+    page, posts = chat
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    for name, data in [
+        ("markers.csv", b"arm,CRP,age\nA,1,21\nA,3,34\nA,2,35\nB,4,NA\nB,5,31\nB,3,44"),
+        ("second.csv", b"age,arm,CRP\n12,A,1\n13,A,2\n18,A,3\n25,B,1\n27,B,3\n31,B,7"),
+    ]:
+        page.get_by_label("Upload library file").set_input_files(
+            dict(name=name, mimeType="text/csv", buffer=data)
+        )
+        page.get_by_text(name, exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Summarize CRP, compare CRP by arm, then plot CRP versus age in @project2/markers.csv")
+    box.press("Enter")
+    page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
+    assert len(posts) == 1 and posts[0]["project"]
+    page.reload()
+    page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
+    box.fill("Repeat this workflow on @project2/second.csv")
+    box.press("Enter")
+    page.get_by_text("6 shared across all steps", exact=False).first.wait_for()
+    assert len(posts) == 2 and posts[1]["project"] == posts[0]["project"]
+    a, b = [post["attachment"] for post in posts]
+    assert a["run"]["files"][0]["id"] != b["run"]["files"][0]["id"]
+    assert a["run"]["settings"]["kind"] == b["run"]["settings"]["kind"] == "workflow"
+    assert [len(item["figure"]["pairs"]) for item in (a,b)] == [5,6]
+    assert [s["x"] for s in b["run"]["settings"]["plan"]["steps"]] == ["c3","c3","c1"]
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").last.click()
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).first.wait_for()
+
+
 def library_question(page, filename, data, question):
     page.get_by_role("button", name="Data library").click()
     page.get_by_label("Upload library file").set_input_files(

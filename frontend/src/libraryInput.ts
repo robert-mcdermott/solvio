@@ -1,3 +1,4 @@
+import { librarySteps } from './libraryWorkflow'
 import { reference } from './fileReferences'
 import { lockIntent } from './mappingTest'
 import { reviewRequest } from './dictionaryReview'
@@ -99,6 +100,11 @@ export function resolveFiles(
     throw Error(
       'For an R check, ask for a linear regression on one CSV or TSV up to 1 MiB. No file was opened.',
     )
+  }
+  if (inputs.length === 1 && !hasMention(goal) && librarySteps(goal)) {
+    if (!tableFile(inputs[0]))
+      throw Error('For a multi-step browser workflow, use one CSV or TSV up to 1 MiB.')
+    return { goal, inputs }
   }
   if (lockIntent(goal)) {
     if (
