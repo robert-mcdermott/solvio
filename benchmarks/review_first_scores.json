@@ -1,0 +1,105 @@
+{
+  "inputs": "f89bb51cbac0ef183cb1f1efb4a3726a4958a0b7c59ff45a95278b630d75dd28",
+  "key": "3f66a340f89862a26bf8f8c086684b644732c65e34447e60752bf496c50b8428",
+  "rubric": "c7da9abbe34f79c8148114cb8fd24c67cfb97a3a0196cde470160b6cd67a261d",
+  "cases": {
+    "ct": {
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "grade": {
+        "review": "pass",
+        "population": "fail",
+        "measurement": "fail",
+        "method": "pass",
+        "uncertainty": "pass"
+      },
+      "reason": "Review: both trials show lower lung-cancer mortality with CT, scoped to these trials, so pass. Population fails: the answer calls trial 2 men aged 50-74 but never says men were the primary sample versus a much smaller female subgroup (2594), and never names trial 1 as high-risk in the key's sense beyond 'high-risk adults'. Measurement fails: it omits incidence and all-cause death, and never separates lung-cancer death from those outcomes. Method passes: the 20.0% relative reduction (6.8 to 26.7) and the 0.76 rate ratio (0.61 to 0.94) are kept distinct with correct comparators. Uncertainty passes: the women's interval crosses 1 and no sex-specific claim is made.",
+      "bothCited": true,
+      "answer": "06751b0847a7c2e47e4cf150ccb0d3d5c154de14dcd3ad4d6ddac471ec217efc",
+      "checkOverlap": false,
+      "estimates": {
+        "21714641": true,
+        "31995683": true
+      }
+    },
+    "psa": {
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "grade": {
+        "review": "pass",
+        "population": "fail",
+        "measurement": "pass",
+        "method": "pass",
+        "uncertainty": "pass"
+      },
+      "reason": "Population fails: the answer names 55-74 versus a 55-69 core group, but never explains that distinction (US full range versus European predefined core age group). It also omits that trial 1 tested for interaction with age. Review passes: it says the excerpts cannot show which estimate is closer to the truth and that no cause of disagreement is established. Measurement, method and uncertainty are adequate.",
+      "bothCited": true,
+      "answer": "fb3453575248e862b9f54b9d810be3fbb984bdc3300ec65db37bd9682eb48998",
+      "checkOverlap": false,
+      "estimates": {
+        "22228146": true,
+        "19297566": true
+      }
+    },
+    "kidney": {
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "grade": {
+        "review": "pass",
+        "population": "pass",
+        "measurement": "fail",
+        "method": "pass",
+        "uncertainty": "fail"
+      },
+      "reason": "Measurement: the answer notes the different delayed-arm triggers and the 90 vs 60 day horizons only briefly. It never explains that different eligibility thresholds change both strategies, or that delay can avoid RRT altogether (90.8% vs 51% received it). Uncertainty: it does not say the difference cannot be attributed to population or treatment-effect modification, and it does not say the trials show no equivalence. Its next question is about the excerpts, not the evidence gap.",
+      "bothCited": true,
+      "answer": "8f89091dfffd69f730eab9826ada46051350b033725e4751e1c050baf490d9d5",
+      "checkOverlap": false,
+      "estimates": {
+        "27209269": true,
+        "27181456": true
+      }
+    },
+    "steroids": {
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "grade": {
+        "review": "unsure",
+        "population": "pass",
+        "measurement": "fail",
+        "method": "fail",
+        "uncertainty": "pass"
+      },
+      "reason": "The answer never states a synthesis in the review's direction: that corticosteroids probably modestly reduce 28-day mortality on average, without benefit for everyone. It also omits that record 2 found more ventilator-free days (6.6 vs 4.0), so measurement and method miss the key distinction between ventilator-free days and mortality. Its overall RR of 0.83 is correct.",
+      "bothCited": true,
+      "answer": "8a795a7aa38b314d406bda8750e5278ba42586cd26177aef8ded31a524cfd79c",
+      "checkOverlap": false,
+      "estimates": {
+        "32678530": true,
+        "32876695": false
+      }
+    }
+  },
+  "summary": {
+    "passed": {
+      "review": 3,
+      "population": 2,
+      "measurement": 1,
+      "method": 3,
+      "uncertainty": 3
+    },
+    "bothCited": 4,
+    "complete": 0,
+    "citedEstimates": 7,
+    "checkOverlap": [],
+    "total": 4
+  }
+}

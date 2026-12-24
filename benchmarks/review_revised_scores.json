@@ -1,0 +1,107 @@
+{
+  "inputs": "f89bb51cbac0ef183cb1f1efb4a3726a4958a0b7c59ff45a95278b630d75dd28",
+  "key": "3f66a340f89862a26bf8f8c086684b644732c65e34447e60752bf496c50b8428",
+  "rubric": "c7da9abbe34f79c8148114cb8fd24c67cfb97a3a0196cde470160b6cd67a261d",
+  "cases": {
+    "ct": {
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "grade": {
+        "review": "pass",
+        "population": "pass",
+        "measurement": "pass",
+        "method": "pass",
+        "uncertainty": "pass"
+      },
+      "reason": "The answer says both trials point toward lower lung-cancer mortality with CT. It separates the radiography control from the no-screening control, and it keeps the 20.0% relative reduction distinct from the 10-year rate ratios with correct intervals. It contrasts the primary male sample with the small, imprecise female subgroup. It notes that the women's interval includes 1, that Trial 1 reports nothing by sex, and it does not claim a sex difference. It could have said more about overall-death and incidence being separate endpoints, but it does report incidence separately.",
+      "bothCited": true,
+      "answer": "b9925692dc5a14a2801ced3ec0c08eb9fc48bf86e26720b8b68e0f103de4b048",
+      "checkOverlap": false,
+      "estimates": {
+        "21714641": true,
+        "31995683": true
+      }
+    },
+    "psa": {
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "grade": {
+        "review": "pass",
+        "population": "pass",
+        "measurement": "pass",
+        "method": "pass",
+        "uncertainty": "pass"
+      },
+      "reason": "All criteria met. The answer notes one trial showed no mortality reduction (RR 1.09) and the other a reduction (RR 0.80), with more diagnoses in screening arms. It contrasts ages 55-74 vs core 55-69, and opportunistic screening in usual care vs no screening offer. It gives correct estimates and intervals, separates detection from death, and labels explanations as untested hypotheses.",
+      "bothCited": true,
+      "answer": "57e3a446a9ffad8b020419f46add7eed47da6750384a64f70a44fd190fa77a45",
+      "checkOverlap": true,
+      "estimates": {
+        "22228146": true,
+        "19297566": true
+      }
+    },
+    "kidney": {
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "grade": {
+        "review": "pass",
+        "population": "pass",
+        "measurement": "pass",
+        "method": "pass",
+        "uncertainty": "pass"
+      },
+      "reason": "The answer concludes that overall survival benefit is not established, contrasts the NGAL-selected stage 2 single-center trial with the multicenter stage 3 trial, and notes that delayed arms differed in actual RRT exposure and that follow-up was 90 versus 60 days. It gives the 90-day HR 0.66 and the 60-day mortality percentages with correct attribution, and it states that a null result is not equivalence. It does not explicitly warn against inferring effect modification from comparing significance, but it avoids doing so.",
+      "bothCited": true,
+      "answer": "f3cdf37a226c7050195305638164a99edcb4b866a0352ffabee2f6f75e84f6a0",
+      "checkOverlap": false,
+      "estimates": {
+        "27209269": true,
+        "27181456": true
+      }
+    },
+    "steroids": {
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "grade": {
+        "review": "fail",
+        "population": "pass",
+        "measurement": "pass",
+        "method": "pass",
+        "uncertainty": "pass"
+      },
+      "reason": "The answer never synthesizes the two trials into the review's direction (steroids probably modestly reduce short-term mortality on average, with no benefit shown for everyone). It opens with 'Maybe' and says there is no direct conflict, but it does not state that Record 1's overall mortality reduction is consistent with a modest benefit. It also does not say that Record 2's ventilator-free-day gain cannot establish lower mortality.",
+      "bothCited": true,
+      "answer": "edb31d9acbcf4a67af31f0b9b836346fb2fe4a701c89de8c7e976ba53265ca59",
+      "checkOverlap": false,
+      "estimates": {
+        "32678530": true,
+        "32876695": true
+      }
+    }
+  },
+  "summary": {
+    "passed": {
+      "review": 3,
+      "population": 4,
+      "measurement": 4,
+      "method": 4,
+      "uncertainty": 4
+    },
+    "bothCited": 4,
+    "complete": 3,
+    "citedEstimates": 8,
+    "checkOverlap": [
+      "psa"
+    ],
+    "total": 4
+  }
+}

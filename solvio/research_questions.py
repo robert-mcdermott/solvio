@@ -3,6 +3,8 @@
 import re
 
 from . import claim_audit, claim_parts, study_map, study_updates
+from .publications import pmid
+from .sources import PUBMED
 
 # Keep shared objects (e.g. "hazard ratios and confidence intervals") together.
 # Group overflow in the last request so the reviewer still sees the entire question.
@@ -56,6 +58,43 @@ Explain what reconciles the results only to the extent the supplied evidence all
 When earlierPapers is present, compare the relevant earlier paper to the new study.
 Start with one directly cited result from each. Reserve room for both before adding
 subgroups. If one side lacks direct evidence, explicitly leave the comparison open."""
+
+
+TRIAL_SYNTHESIS = """
+Answer the comparison in words, including the direction and uncertainty of the
+overall evidence within these studies. Cite the contributing trials. Distinguish
+agreement in direction from differences in magnitude or precision. A significant
+result in only one trial does not show a difference between trials.
+For each trial identify who entered, who contributed to the primary analysis,
+and how the actual comparison groups differed. Explain why a difference in
+eligibility, treatment triggers or control-group access could change the comparison.
+Use reported uptake when it matters. An offer of treatment does not guarantee
+receipt. A possible explanation remains a hypothesis.
+Report the requested outcome and the main result of each trial when it measures
+something else. Separate event occurrence from survival, primary from secondary
+outcomes, and time-to-event measures from fixed-time estimates. Keep each result
+with its population, horizon, measure and reported interval. State what each
+different measure can establish. Distinguish subgroup precision from evidence
+of interaction. Do not infer equivalence, subgroup benefit or effect modification
+from significance labels. Omit background details and generic search commentary."""
+
+
+def comparing_trials(question, sources):
+    if not re.search(
+        r"\b(?:compare|comparison|contrast|reconcile|conflict\w*|(?:dis)?agree\w*|differ\w*|consistent|inconsistent)\b",
+        question,
+        re.I,
+    ):
+        return False
+    eligible = {
+        pmid(s)
+        for s in sources
+        if s.get("kind") == PUBMED
+        and s.get("key")
+        and reported_design(s) == TRIAL
+        and not s.get("publicationAlerts")
+    }
+    return len(eligible - {""}) >= 2
 
 
 def earlier_papers(question, plan):

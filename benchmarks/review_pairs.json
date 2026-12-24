@@ -1,0 +1,30 @@
+{
+  "ct": {
+    "ids": [
+      "21714641",
+      "31995683"
+    ],
+    "question": "Do these trials agree about whether CT screening reduces deaths from lung cancer? Compare the controls, the reported mortality effects with confidence intervals and what we can infer for women."
+  },
+  "psa": {
+    "ids": [
+      "22228146",
+      "19297566"
+    ],
+    "question": "What could explain the apparent disagreement about prostate cancer deaths after PSA screening? Compare the mortality estimates and their intervals, the age groups, control conditions and what the diagnosis counts tell us."
+  },
+  "kidney": {
+    "ids": [
+      "27209269",
+      "27181456"
+    ],
+    "question": "Can we conclude that starting kidney replacement earlier improves survival in critically ill patients with acute kidney injury? Compare eligibility, the early and delayed strategies, and the mortality results. Explain how the methods and time horizons affect that conclusion."
+  },
+  "steroids": {
+    "ids": [
+      "32678530",
+      "32876695"
+    ],
+    "question": "Do these dexamethasone trials give conflicting evidence on survival in hospitalized COVID-19 patients? Compare the study populations, 28-day outcomes, and how much the results tell us about patients without respiratory support."
+  }
+}

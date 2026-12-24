@@ -1873,6 +1873,56 @@ SOLVIO_CLOUD_ONLY=1 SOLVIO_LIVE_DISAGREEMENTS=1 SOLVIO_PROVIDER=anthropic \
   SOLVIO_MODEL=claude-haiku-5-5 uv run --group website pytest -q benchmarks/live_disagreements.py
 ```
 
+### Trial comparisons against independent reviews
+
+**What changed.** When a verified investigation compares at least two distinct PubMed records identified as trials without publication alerts, Solvio can devote up to eight findings and 270 words to the comparison. It asks how eligibility, actual treatment uptake, controls, outcomes and timing affect interpretation. Saved analysis comparisons and unresolved numerical contrasts retain their own instructions. A separate wording check warns about using interval overlap to explain a discrepancy or claim equivalence. This warning asks for a direct comparison. It does not calculate one.
+
+**What we tested.** The [four questions](../benchmarks/review_pairs.json) each use two different trial reports. Only the review direction in the [grading key](../benchmarks/review_key.json) is based on the cited independent synthesis. The population, measurement, method and uncertainty criteria were written for this evaluation. The full reviews cover more evidence than each pair and may include the same trials. The target is a compatible interpretation within the scope of the excerpts. These historical comparisons do not establish current care recommendations.
+
+| Independent reference | Trial reports | Reason for comparing them |
+| --- | --- | --- |
+| [Low-dose CT screening](https://doi.org/10.1002/14651858.CD013829.pub2) | [NLST](https://pubmed.ncbi.nlm.nih.gov/21714641/) and [NELSON](https://pubmed.ncbi.nlm.nih.gov/31995683/) | Different controls, a relative mortality reduction versus a rate ratio, and a less precise subgroup estimate for women |
+| [Prostate screening, 2013 edition](https://pubmed.ncbi.nlm.nih.gov/23440794/) | [PLCO](https://pubmed.ncbi.nlm.nih.gov/22228146/) and [ERSPC](https://pubmed.ncbi.nlm.nih.gov/19297566/) | Different age ranges, usual-care testing, detection versus mortality and follow-up at the historical review horizon |
+| [Timing of kidney replacement](https://doi.org/10.1002/14651858.CD010612.pub3) | [ELAIN](https://pubmed.ncbi.nlm.nih.gov/27209269/) and [AKIKI](https://pubmed.ncbi.nlm.nih.gov/27181456/) | Eligibility stage, treatment avoidance in delayed groups, a 90-day hazard ratio versus 60-day Kaplan–Meier estimates |
+| [Systemic corticosteroids](https://doi.org/10.1002/14651858.CD014963.pub2) | [RECOVERY](https://pubmed.ncbi.nlm.nih.gov/32678530/) and [CoDEX](https://pubmed.ncbi.nlm.nih.gov/32876695/) | Hospitalized patients versus intensive care, respiratory support subgroups, 28-day mortality versus days free of ventilation |
+
+**Procedure.** The [benchmark](../benchmarks/review_concordance.py) uses Solvio’s investigation synthesis function with fixed PubMed methods and results. It excludes background and conclusions, replaces titles with a generic trial label and withholds the key. All eight original records also met the trial metadata check. PMIDs remain visible, so prior familiarity is possible. This isolates drafting from retrieval, later citation repairs and the chat interface.
+
+The Anthropic API returned `claude-haiku-5-5` for the drafts and `claude-sonnet-5-5` for separate grading requests. Each grader request received one answer, the excerpts, the question and the criteria. It received no other answers, run labels or writer identity. Both models share a provider. No human has adjudicated these drafts. The prompts were revised using the first run. The repeats use the same four questions.
+
+| Passed | [Initial](../benchmarks/review_first_scores.json) | [Revised](../benchmarks/review_revised_scores.json) | [Revised, reversed order](../benchmarks/review_reverse_scores.json) |
+| --- | ---: | ---: | ---: |
+| Direction consistent with the review | 3/4 | 3/4 | 4/4 |
+| Population | 2/4 | 4/4 | 4/4 |
+| Measurement and comparison | 1/4 | 4/4 | 4/4 |
+| Statistical method | 3/4 | 4/4 | 4/4 |
+| Uncertainty | 3/4 | 4/4 | 4/4 |
+| Both citation numbers present | 4/4 | 4/4 | 4/4 |
+| All five grades passed with both citations | 0/4 | 3/4 | 4/4 |
+| Selected numerical results with matching citation, checked afterwards | 7/8 | 8/8 | 8/8 |
+
+**What the scores miss.** The revised steroid answer reported the estimates yet left the average direction implicit. The reader failed it and passed the reversed version. A single repeat cannot distinguish changes in generation, grading or study order. Two criteria in the original key still referred to the second trial after reversal, affecting the CT population and steroid endpoint checks. The table preserves the original grades. Future reversed runs swap the ordinal references. Treat that column as exploratory.
+
+The reader passed a PSA draft that attributed the discrepancy mainly to imprecision and design on the basis of overlapping intervals. A subsequent wording check flags that answer. It leaves the grades unchanged. Conversely the initial CT grading penalized omissions beyond the specific mortality question. The numerical check looks for one selected sequence of values per PMID in the source and in a sentence citing only that paper. The initial draft omitted the ventilator-free days estimate. Correct numbers alone cannot establish correct endpoint labels, direction or causal interpretation. An unsure grade counts as a non-pass. These are development cases, with too few questions for a general accuracy estimate.
+
+**Reproduction.** Download the public records once. The default command validates input, target and rubric fingerprints and recomputes the summaries from the saved grades without model calls. Later PubMed updates can change the input fingerprint.
+
+```sh
+mkdir -p output/validation/review-check
+curl -fsSL 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=21714641,31995683,22228146,19297566,27209269,27181456,32678530,32876695&retmode=xml' -o output/validation/review-check/studies.xml
+SOLVIO_CLOUD_ONLY=1 uv run -m benchmarks.review_concordance
+```
+
+For a fresh paid run, export `ANTHROPIC_API_KEY` and choose a new output folder. Budget four drafts and four assessments. Add `--reverse` to both commands for reversed input order.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1 SOLVIO_PROVIDER=anthropic SOLVIO_MODEL=claude-haiku-5-5
+uv run -m benchmarks.review_concordance --live output/validation/review-check/new
+uv run -m benchmarks.review_concordance --verify output/validation/review-check/new
+```
+
+Verification also checks local draft fingerprints, citation numbers, numerical sequences and wording flags. Keep the private outputs outside version control. With all three original draft folders (`first`, `revised`, `reverse`) available, use `--packet output/validation/review-check/readers` to shuffle and export the checked drafts and PubMed links. Give readers only `reader.md`. Keep `assignment.json` separate until independent assessments are recorded. Repeated questions and differences in wording may reveal related answers.
+
 ### Checking full-text estimates
 
 The [statistical comparison](chat-analysis.md#check-adjusted-estimates-and-subgroups) can make one additional model call for up to 16 candidate passages or table entries, with at most eight selections. The model receives an ID, passage, measure and column where applicable. Each selection must resolve to an existing candidate. Duplicate IDs, extra measurement fields and invented subgroup labels fail validation. A missing or invalid response leaves the original interval comparison available.

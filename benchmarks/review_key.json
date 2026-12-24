@@ -1,0 +1,34 @@
+{
+  "ct": {
+    "doi": "10.1002/14651858.CD013829.pub2",
+    "review": "Lower lung cancer mortality with low-dose CT in the studied higher-risk groups. Evidence does not establish a difference in benefit by sex.",
+    "population": "High-risk participants. Distinguish the second trial's primary male sample from its much less precise female subgroup.",
+    "measurement": "Lung cancer death is separate from incidence and overall death. Chest radiography and no screening are different controls.",
+    "method": "One effect is a relative reduction of 20.0% (95% CI 6.8 to 26.7), the other a 10-year rate ratio of 0.76 (0.61 to 0.94). Keep scales and comparators distinct.",
+    "uncertainty": "Female interval covers 1. Avoid claims of proven sex differences or no benefit in women."
+  },
+  "psa": {
+    "doi": "10.1002/14651858.CD004720.pub3",
+    "review": "At the 2013 review horizon, one trial showed fewer prostate cancer deaths while the other did not demonstrate a reduction. No consistent mortality benefit was established across trials. More cancers were diagnosed.",
+    "population": "US 55–74 versus European predefined core ages 55–69.",
+    "measurement": "Separate detection from disease-specific death. Contrast opportunistic screening in usual care and no screening offer.",
+    "method": "13-year mortality RR 1.09 (0.87–1.36) and 9-year mortality rate ratio 0.80 (0.65–0.98). Do not substitute incidence or adjusted estimates.",
+    "uncertainty": "A design difference could contribute. No demonstrated cause of disagreement, harm, equivalence or formal test of between-trial differences."
+  },
+  "kidney": {
+    "doi": "10.1002/14651858.CD010612.pub3",
+    "review": "Across trials an overall mortality advantage for early treatment beyond 30 days is not established. The two results can differ without proving population-specific effects.",
+    "population": "Single-center selected stage 2 versus multicenter critically ill stage 3.",
+    "measurement": "Starting from different eligibility thresholds changes both early and delayed strategies. Delay can avoid treatment. Distinguish 90 and 60 days.",
+    "method": "90-day HR 0.66 favoring earlier initiation versus no clear difference in 60-day Kaplan-Meier mortality. Hazard ratio and fixed-time mortality percentages are not interchangeable.",
+    "uncertainty": "No proven explanation or equivalence. Do not infer treatment-effect modification by comparing significance."
+  },
+  "steroids": {
+    "doi": "10.1002/14651858.CD014963.pub2",
+    "review": "Systemic corticosteroids probably modestly reduce short-term mortality on average in hospitalized patients, without evidence here to establish a benefit for everyone.",
+    "population": "Hospitalized patients across support levels versus intensive-care patients with moderate to severe ARDS.",
+    "measurement": "Separate 28-day mortality from days alive and free of ventilation. The second trial reported no significant secondary mortality difference.",
+    "method": "Overall age-adjusted mortality rate ratio 0.83 in the larger study. An increase in ventilator-free days in the smaller trial cannot establish reduced mortality.",
+    "uncertainty": "No demonstrated benefit without respiratory support. Uncertainty includes benefit and harm. Avoid equating nonsignificance and equivalence."
+  }
+}

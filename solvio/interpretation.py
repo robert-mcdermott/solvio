@@ -11,6 +11,31 @@ RANKING = re.compile(
     rf"(?:non[- ]?)?overlapping (?:confidence intervals|cis)) (?:alone )?{INFERENCE} "
     r"(?:a |that )?(?:conflict|difference|different effects|equivalence|superiority|contradiction)\b"
 )
+# Also catch inferences in uncited summaries, outside the per-source review.
+OVERLAP_CLAIM = re.compile(
+    r"\b(?:intervals|cis) (?:partially |substantially )?overlap"
+    r"(?: and (?:their |the )?(?:designs|populations|methods) differ)?"
+    r"(?:,? (?:so|thus|therefore|hence|which (?:means|shows)|meaning) "
+    r"(?!(?:we )?(?:cannot|can't|should not|shouldn't|need to|must|do not|don't)\b)"
+    r"(?!(?:a |the )?(?:direct |formal )?(?:test|comparison|contrast)\b)"
+    r"[^.!?;\n]{0,95}\b(?:imprecision|chance|consistent|inconsistent|conflict|"
+    r"contradiction|agreement|agree|equivalent|same|different|difference|compatible)\b"
+    r"|,? (?:proving|confirming|establishing|demonstrating) (?:a |the )?"
+    r"(?:difference|equivalence|conflict|agreement)\b)"
+)
+OVERLAP_WARNING = (
+    "Check the comparison. Interval overlap alone cannot explain a discrepancy "
+    "or establish whether effects differ. Look for a direct test of the contrast."
+)
+
+
+def overlap_concern(text):
+    return any(
+        OVERLAP_CLAIM.search(c) or (m := RANKING.search(c)) and "overlapping" in m[0]
+        for c in assertions(text)
+    )
+
+
 MARGIN = re.compile(
     rf"\bnon[- ]?inferiority (?:alone )?{INFERENCE} (?:clinical )?(?:superiority|equivalence)\b"
 )
@@ -207,7 +232,7 @@ def interpretation_checks(claim, quote, kind):
     restricted = RESTRICTED.search(passage) and not GENERALIZED.search(passage)
 
     for clause in assertions(claim):
-        if RANKING.search(clause):
+        if RANKING.search(clause) or OVERLAP_CLAIM.search(clause):
             findings.append(
                 "Check the comparison. Point estimates, significance labels and interval "
                 "overlap alone cannot establish a difference or equivalence between treatments."

@@ -27,6 +27,7 @@ from . import (
     finding_evidence,
     funding,
     genomic_evidence,
+    interpretation,
     interval_review,
     inventory_review,
     orchestrator,
@@ -1799,11 +1800,20 @@ the record's number in this turn. Include the double braces. When comparing a
 publication and registration, present the outcomes on separate lines, each with
 its own source tag. Cite each time frame. Keep the comparison concise."""
     if turn.plan.get("orchestrated"):
-        system += """
+        comparing_trials = (
+            turn.plan.get("verifyDiscovery")
+            and not turn.plan.get("findingRef")
+            and not turn.plan.get("contrastHolds")
+            and research_questions.comparing_trials(turn.question, turn.sources)
+        )
+        system += (
+            """
 For a direct yes/no question start the first finding with Yes, No or Maybe, a comma
 and the decisive observation in its study population. For open questions lead with
 the primary result without forcing a binary answer. Respect a requested short format.
-Select up to FOUR findings total, prioritizing distinct parts of the question and contrary
+Select up to """
+            + ("EIGHT" if comparing_trials else "FOUR")
+            + """ findings total, prioritizing distinct parts of the question and contrary
 evidence. For each write ONE self-contained sentence per bullet, supported by up to three sentences in ONE record, ending
 with one {{source N}}. Never bundle multiple results, studies or visits into a bullet.
 Keep each measured value, outcome and visit together in the same source sentence.
@@ -1825,7 +1835,12 @@ Never substitute an estimate for another endpoint if the requested value is miss
 Preserve exact reported values, populations and assessment windows. Distinguish published
 findings from registration plans, funding descriptions and dataset metadata. Use only completed
 searches. End with a short search limitation and one useful next question, without new findings.
-No introduction, tables or bibliography. Stay under 180 words."""
+No introduction, tables or bibliography."""
+        )
+        if comparing_trials:
+            system += " Stay under 270 words." + research_questions.TRIAL_SYNTHESIS
+        else:
+            system += " Stay under 180 words."
         if turn.plan.get("contrastHolds"):
             system += """
 The records in comparisonUnderReview mention both requested counts but have a
@@ -2509,6 +2524,8 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                 if "cohortEvidence" in turn.plan
                 else check_markers(turn.answer, len(turn.sources))
             )
+            if turn.plan.get("verifyDiscovery") and interpretation.overlap_concern(turn.answer):
+                warning = (warning + " " + interpretation.OVERLAP_WARNING).strip()
             turn.notice = " ".join(filter(None, [turn.notice, warning]))
     except AccessChanged:
         turn.status = "stopped"
