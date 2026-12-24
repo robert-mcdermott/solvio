@@ -17,6 +17,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 [Use the data library in chat](data-library.md). A saved file keeps its native bytes. Chat capabilities depend on format and size.
 
 - [x] **Personal and shared project libraries.** Upload, list, rename, version, download and delete files. Apply membership and project restrictions, capacity limits and lab activity logging.
+- [x] **[Multi-file questions](data-library.md#bring-several-files-into-one-question).** Upload a batch to a personal or shared folder, see individual failures and insert up to four pinned files in analysis order.
 - [x] **Storage adapters.** Use private filesystem storage or S3-compatible storage with opaque keys and database metadata. Retry deferred object deletions.
 - [x] **Chat references.** Complete authorized filenames with `@`, calculate supported CSV and TSV results in chat, inspect JSON, FASTA and VCF, and check HDF5 and R file headers. A fresh chat can start in the referenced project.
 - [x] **[Choose a file version in chat](data-library.md#use-a-particular-version).** Start a new analysis on a previous upload from the library or type a versioned reference. The composer shows the selected version.

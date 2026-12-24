@@ -35,7 +35,18 @@
   max-width: 100%;
   min-width: 0;
 }
+.research-files .library-selection {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  max-height: min(18dvh, 10rem);
+  overflow: auto;
+  padding: .4rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
 .research-files [role='alert'] {
+  white-space: pre-line;
   color: var(--ink);
   margin: 0;
 }

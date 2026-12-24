@@ -11,6 +11,7 @@ import {
   type Version,
 } from './libraryInput'
 import { changedReference, reference, referenceChoices, versionEntry } from './fileReferences'
+import { uploadLibraryFiles } from './libraryUpload'
 import './research-files.css'
 
 export type LibraryContext = {
@@ -72,7 +73,18 @@ export function useResearchFiles(
   const [renaming, rename] = useState('')
   const [newName, change] = useState('')
   const [deleting, remove] = useState('')
+  const [selection, selectFiles] = useState<Entry[]>([])
+  const [progress, reportProgress] = useState<{ message: string; canStop: boolean }>()
+  const [receipt, reportUpload] = useState('')
+  const stop = useRef(false)
   const serial = useRef(0)
+  function resetFolder() {
+    selectFiles([])
+    reportUpload('')
+    reportProgress(undefined)
+    filter('')
+    fail('')
+  }
   const project = scope?.project
   const folders = project ? [project] : scope?.fresh ? scope.projects : []
   const folder = destination || (scope?.lab ? project?.id : null)
@@ -98,12 +110,15 @@ export function useResearchFiles(
         path +
         ' ',
     )
+    selectFiles([])
     show(false)
     focus()
   }
   async function load(run: () => Promise<Inventory>) {
     const id = ++serial.current
     wait(true)
+    reportUpload('')
+    selectFiles([])
     fail('')
     try {
       const next = await run()
@@ -125,8 +140,7 @@ export function useResearchFiles(
     select('')
     set(undefined)
     show(false)
-    fail('')
-    filter('')
+    resetFolder()
     wait(false)
     return () => {
       serial.current++
@@ -136,6 +150,7 @@ export function useResearchFiles(
     if (enabled && active) void refresh()
   }, [enabled, active, project?.id, scope?.lab])
   async function submit() {
+    if (progress) throw Error('Wait for the upload to finish before using a library file.')
     if (!scope) throw Error('Sign in and open the workspace containing this file.')
     if (disabled) throw Error('Clear the attached context before asking about a library file.')
     const id = serial.current
@@ -151,26 +166,53 @@ export function useResearchFiles(
     for (const f of inputs) {
       if (data && changedReference(data.files, f)) {
         set(next)
+        selectFiles([])
         throw Error('A file changed. Check the selected version in Files before sending again.')
       }
     }
     show(false)
     await scope.run(goal, inputs, inspect, model)
   }
-  function upload(file: File, previous?: Entry) {
-    if (data && file.size > data.maxSize) {
-      fail('Choose a file up to ' + size(data.maxSize) + '.')
-      return
+  async function upload(files: File[], previous?: Entry) {
+    if (working || !data?.write || folder === undefined || !files.length) return
+    const id = ++serial.current
+    resetFolder()
+    stop.current = false
+    wait(true)
+    rename('')
+    remove('')
+    try {
+      const result = await uploadLibraryFiles({
+        files,
+        data,
+        folder,
+        previous,
+        stopped: () => stop.current || id !== serial.current,
+        progress: (message, canStop) => reportProgress({ message, canStop }),
+        send: (form) => api<Inventory>('files', 'POST', form),
+        saved: (next) => {
+          if (id === serial.current) set(next)
+        },
+      })
+      if (id !== serial.current) return
+      const { saved, failures, remaining } = result
+      if (files.length > 1)
+        reportUpload(
+          saved +
+            ' of ' +
+            files.length +
+            ' uploads confirmed.' +
+            (remaining ? ' ' + remaining + ' not attempted.' : ''),
+        )
+      fail(failures.join('\n'))
+    } catch (e) {
+      if (id === serial.current) fail((e as Error).message)
+    } finally {
+      if (id === serial.current) {
+        reportProgress(undefined)
+        wait(false)
+      }
     }
-    const form = new FormData()
-    form.append('file', file)
-    if (previous && previous.name !== file.name) {
-      fail('Choose a file named ' + previous.name + ' to add a version.')
-      return
-    }
-    if (folder) form.append('project', folder)
-    if (previous) form.append('previous', previous.versions[0].id)
-    return load(() => api<Inventory>('files', 'POST', form))
   }
   function manage(f: Entry, method: 'PATCH' | 'DELETE') {
     return load(() =>
@@ -188,15 +230,16 @@ export function useResearchFiles(
   function picker(f?: Entry) {
     return (
       <label className="subtle library-picker">
-        {f ? 'New version' : 'Upload file'}
+        {f ? 'New version' : 'Upload files'}
         <input
-          aria-label={f ? 'New version of ' + f.name : 'Upload library file'}
+          aria-label={f ? 'New version of ' + f.name : 'Upload library files'}
           type="file"
+          multiple={!f}
           disabled={working}
           onChange={(e) => {
-            const file = e.target.files?.[0]
+            const files = Array.from(e.target.files ?? [])
             e.target.value = ''
-            if (file) void upload(file, f)
+            void upload(files, f)
           }}
         />
       </label>
@@ -208,6 +251,7 @@ export function useResearchFiles(
       type="button"
       aria-expanded={open}
       aria-label="Data library"
+      disabled={!!progress}
       title="Manage files and insert @ references"
       onClick={() => {
         show(!open)
@@ -234,6 +278,7 @@ export function useResearchFiles(
             type="button"
             className="link"
             aria-label="Close library"
+            disabled={!!progress}
             onClick={() => show(false)}
           >
             <X size={18} />
@@ -247,8 +292,7 @@ export function useResearchFiles(
             disabled={working}
             onChange={(e) => {
               select(e.target.value)
-              filter('')
-              fail('')
+              resetFolder()
             }}
           >
             {scope.lab ? (
@@ -272,8 +316,25 @@ export function useResearchFiles(
             {scope.lab ? 'Open a lab project to access its files.' : 'Personal files'}
           </strong>
         )}
+        {working && (
+          <div>
+            <small role="status">{progress?.message || 'Updating library…'}</small>
+            {progress?.canStop && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  stop.current = true
+                  reportProgress({ message: 'Stopping after this file…', canStop: false })
+                }}
+              >
+                Stop after this file
+              </button>
+            )}
+          </div>
+        )}
+        {receipt && <small role="status">{receipt}</small>}
         {error && <p role="alert">{error}</p>}
-        {working && <small role="status">Updating library…</small>}
         {data && folder !== undefined && (
           <>
             <small>
@@ -300,11 +361,51 @@ export function useResearchFiles(
               />
             </div>
             {current.length === 0 && <small>No saved files here.</small>}
+            {current.length > 1 &&
+              !disabled &&
+              !working &&
+              (selection.length ? (
+                <div className="library-selection">
+                  <small aria-live="polite">
+                    In analysis order ·{' '}
+                    {selection.map((f) => f.name + ' v' + f.versions[0].number).join(' → ')}
+                  </small>
+                  <button
+                    type="button"
+                    className="subtle"
+                    onClick={() =>
+                      choose(selection.map((f) => versionEntry(f, f.versions[0]).mention).join(' '))
+                    }
+                  >
+                    Insert {selection.length} {selection.length === 1 ? 'file' : 'files'} in chat
+                  </button>
+                  <button type="button" className="link" onClick={() => selectFiles([])}>
+                    Clear selection
+                  </button>
+                </div>
+              ) : (
+                <small>For a multi-file question, check up to four files in analysis order.</small>
+              ))}
             {current
               .filter((f) => f.name.toLowerCase().includes(search.toLowerCase()))
               .map((f) => (
                 <article key={f.id}>
                   <div>
+                    {current.length > 1 && !disabled && !working && (
+                      <input
+                        type="checkbox"
+                        aria-label={'Select ' + f.name}
+                        checked={selection.includes(f)}
+                        disabled={selection.length >= 4 && !selection.includes(f)}
+                        onChange={(e) =>
+                          selectFiles(
+                            e.target.checked
+                              ? [...selection, f]
+                              : selection.filter((item) => item !== f),
+                          )
+                        }
+                      />
+                    )}
                     <strong>{f.name}</strong>
                     <small>
                       {capability(f, !!scope?.storageRunner)} · v{f.versions[0].number} ·{' '}
@@ -313,7 +414,7 @@ export function useResearchFiles(
                     <button
                       type="button"
                       className="link"
-                      disabled={disabled || working}
+                      disabled={disabled || working || !!selection.length}
                       onClick={() => choose(f.mention)}
                     >
                       {tableFile(f) ? 'Use in chat' : 'Reference in chat'}
@@ -334,7 +435,7 @@ export function useResearchFiles(
                         <button
                           type="button"
                           className="link"
-                          disabled={disabled || working}
+                          disabled={disabled || working || !!selection.length}
                           onClick={() => choose(versionEntry(f, v).mention)}
                         >
                           Use v{v.number} in chat

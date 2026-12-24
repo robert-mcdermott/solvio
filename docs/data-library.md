@@ -1,12 +1,22 @@
 # Research files in chat
 
-**Research preview for public, non-sensitive files.** Sign in and choose **Files** beside the message box. A regular attachment stays separate from the library. Use **Upload file** when you want a reusable copy on the server.
+**Research preview for public, non-sensitive files.** Sign in and choose **Files** beside the message box. A regular attachment stays separate from the library. Use **Upload files** to save one or more reusable copies on the server.
 
 ## Ask about a file
 
 1. In a personal workspace, save to **Personal files** or choose a private project. In a lab, check the shared project name before uploading. Everyone authorized to read that project can download its files, including prior versions.
 2. Choose **Use in chat** or **Reference in chat**, or type `@` and select a file. Use the suggested spelling. Names with spaces use `%20`. Projects with conflicting names have a unique suffix. A new chat starts in the referenced project. An existing chat can use its own project's files and, in a personal workspace, your personal files.
 3. Send the question. Try “Plot CRP by arm in @project2/markers.csv”, “Inspect @me/matrix.h5”, or “How many records are in @me/panel.vcf?” The answer appears in the conversation. The public file itself goes to the storage service at upload. For browser calculations Solvio delivers the file to the browser. For storage analyses, the server sends a verified copy to the runner. Only the result comes back to the browser. The initial inspection or calculation makes no model call. The workspace still needs an enabled chat model route to save results.
+
+### Bring several files into one question
+
+Choose a destination once, then select multiple files in **Upload files**. Solvio uploads them one at a time and reports how many were saved. If two selected files share a name, rename them before retrying. A file already in the library stays intact. Use **New version** to replace it explicitly while keeping its history.
+
+**Stop after this file** leaves successful uploads in place. If a connection drops, refresh to see which files reached the server. Retry only the outstanding files. The server checks permissions and storage limits for each file.
+
+To compare two data dictionaries, type “Compare the data dictionaries” in the composer. Open **Files** and check the reference dictionary first, then the other dictionary. Check the displayed order and choose **Insert 2 files in chat**. Review the draft before sending. The references pin the displayed versions, including when another researcher uploads a new version later.
+
+You can select up to four files in a folder. The question determines how many inputs Solvio can analyze together. For example, a dictionary comparison can include two dictionaries followed by their two cohort tables in the same order. A descriptive workflow uses one table at a time.
 
 ### Use a particular version
 

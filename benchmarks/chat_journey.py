@@ -6693,6 +6693,62 @@ def test_library_lab_file(chat):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_lab_batch(chat):
+    page, posts = chat
+    page.set_viewport_size({"width": 390, "height": 844})
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Compare the data dictionaries")
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    picker = page.get_by_label("Upload library file")
+    header = b"variable,concept_id,type,unit,visit,method,specimen,scale\n"
+    ref = dict(
+        name="reference data.csv",
+        mimeType="text/csv",
+        buffer=header + b"age,age,numeric,years,baseline,interview,none,raw\n",
+    )
+    other = dict(
+        name="additional.csv",
+        mimeType="text/csv",
+        buffer=header + b"age2,age,numeric,years,baseline,interview,none,raw\n",
+    )
+    pending = []
+    page.route("**/api/files", lambda route: pending.append(route), times=1)
+    picker.set_input_files([ref, other])
+    page.get_by_role("button", name="Stop after this file").click(timeout=5000)
+    assert page.get_by_label("Save files to").is_disabled()
+    pending[0].continue_()
+    page.get_by_text("1 of 2 uploads confirmed. 1 not attempted.").wait_for()
+    page.get_by_text("reference data.csv", exact=True).wait_for()
+    assert not page.get_by_text("additional.csv", exact=True).count()
+    picker.set_input_files(
+        [
+            {**ref, "buffer": b"do not overwrite"},
+            dict(name="bad!.csv", mimeType="text/csv", buffer=b"invalid name"),
+            other,
+        ]
+    )
+    library = page.get_by_role("region", name="Data library")
+    library.get_by_text("1 of 3 uploads confirmed.").wait_for()
+    alert = library.get_by_role("alert").inner_text()
+    assert "reference data.csv" in alert and "New version" in alert and "bad!.csv" in alert
+    for name in ["reference data.csv", "additional.csv"]:
+        library.get_by_role("checkbox", name="Select " + name).check(timeout=5000)
+    library.get_by_role("button", name="Insert 2 files in chat").click()
+    assert box.input_value().strip() == (
+        "Compare the data dictionaries @project2/reference%20data.csv#v1 @project2/additional.csv#v1"
+    )
+    assert not posts
+    box.press("Enter")
+    page.get_by_role("button", name="Reproduce review").wait_for(timeout=8000)
+    assert len(posts) == 1 and posts[0]["project"]
+    review = posts[0]["attachment"]["dictionaryReview"]
+    assert [f["name"] for f in review["sources"]] == [ref["name"], other["name"]]
+    assert review["rows"][0]["a"] == "age" and review["rows"][0]["b"] == "age2"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 def test_library_lab_workflow(chat):
     page, posts = chat
     page.get_by_role("button", name="Data library").click()
