@@ -16,7 +16,7 @@ Choose a destination once, then select multiple files in **Upload files**. Solvi
 
 To compare two data dictionaries, type “Compare the data dictionaries” in the composer. Open **Files** and check the reference dictionary first, then the other dictionary. Check the displayed order and choose **Insert 2 files in chat**. Review the draft before sending. The references pin the displayed versions, including when another researcher uploads a new version later.
 
-You can select up to four files in a folder. The question determines how many inputs Solvio can analyze together. For example, a dictionary comparison can include two dictionaries followed by their two cohort tables in the same order. A descriptive workflow uses one table at a time.
+You can select up to four files in a folder. The question determines how many inputs Solvio can analyze together. For example, a dictionary comparison can include two dictionaries followed by their two cohort tables in the same order. A descriptive workflow uses one table or [compares two](#compare-two-workflows) without joining their rows.
 
 ### Use a particular version
 
@@ -72,7 +72,26 @@ Download **Study report HTML** for all step summaries, the selected figure when 
 
 A check run with the button stays in this tab. If the original workflow included a check, Solvio also compares the Python result fingerprint when the script and runtime are unchanged. Select **Download verification JSON** for the Python estimates, fingerprints, runtime versions and check time. This record can include group names and measurements. To rerun outside Solvio, choose **R and Python scripts → Download Python** and use `uv run --no-project workflow.py original.csv` with Python 3.12 or later. The script uses only the standard library.
 
-Use one CSV or TSV up to 1 MiB per request and two to four explicit steps. Supported steps summarize a numeric field, count categories, compare a measurement by group, correlate two measurements or plot one against another. Name at most one plot. Use independent observations. The browser reads the files and saves results and settings in chat without a model call. Scatter plots include the plotted values.
+For a single workflow, use one CSV or TSV up to 1 MiB and two to four explicit steps. Supported steps summarize a numeric field, count categories, compare a measurement by group, correlate two measurements or plot one against another. Name at most one plot. Use independent observations. The browser reads the files and saves results and settings in chat without a model call. Scatter plots include the plotted values.
+
+### Compare two workflows
+
+> Count arm, summarize score, compare score by arm, then correlate score with age across @project2/first.csv and @project2/second.csv.
+
+Or run a workflow and repeat it on another file. Immediately after the repeat, ask “Compare these two workflows.” Solvio reopens the pinned versions and checks both saved results before calculating the comparison. Both workflows must use the same steps in the same order. Changing which figure was selected is fine.
+
+File A comes first and file B second. The chart shows the percentage of rows used by each step. Read the findings below it for the number of observations, estimates and differences (B minus A). Category shares use observed labels as their denominator and changes are in percentage points. An absent group has no estimated mean or difference. Solvio flags opposite correlation signs and groups that appear in only one table.
+
+Use two distinct CSV or TSV files up to 1 MiB each in the same personal library or project. Ask for two to four steps. Use “correlate” for the coefficients. The comparison draws one coverage chart. Selected headers and data types must match exactly, though column order can differ. Confirm that units, measurement methods and category definitions agree. Two files may contain overlapping samples. The comparison is descriptive and makes no test of independence or replication.
+
+**Reproduce analysis** checks both input fingerprints and recalculates the saved estimates in the browser. Download **Coverage SVG** or **Study report HTML** for the figure and findings. The comparison itself runs in the browser without a model call. It does not run the exported scripts automatically. To check the results independently, supply the two original downloads in order.
+
+```sh
+uv run --no-project comparison.py first.csv second.csv
+Rscript --vanilla study.R first.csv second.csv
+```
+
+Python 3.12 or later prints both sets of estimates and differences for matched labels. R prints each file’s estimates separately and needs the same SHA-256 support as the single-file workflow. Both scripts include input fingerprints and column positions. Their outputs can include category labels.
 
 ## What Solvio can do with each format
 

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { readDataset, type Dataset } from './dataset'
 
 function useTable(
-  role: 'Validation' | 'Calibration' | 'Test',
+  role: 'Validation' | 'Calibration' | 'Test' | 'Comparison',
   expected?: string,
   onChange?: () => void,
   testSites = false,
@@ -41,7 +41,7 @@ function useTable(
   }
   const fields = (
     <div className="run-replay">
-      <h3>{role} cohort</h3>
+      <h3>{role === 'Comparison' ? 'Second file (B)' : role + ' cohort'}</h3>
       {!expected && role === 'Validation' && (
         <p>
           The first file trains the model. Choose a separate CSV or TSV with the same column names
@@ -100,6 +100,7 @@ export function useValidationTable(
   expectedTest?: string,
   sites = false,
   longitudinal = false,
+  comparison = false,
 ) {
   const [choice, select] = useState('')
   const third = useTable(
@@ -111,11 +112,15 @@ export function useValidationTable(
     },
     sites,
   )
-  const second = useTable(transport ? 'Calibration' : 'Validation', expected, () => {
-    third.clear()
-    select('')
-    onChange?.()
-  })
+  const second = useTable(
+    comparison ? 'Comparison' : transport ? 'Calibration' : 'Validation',
+    expected,
+    () => {
+      third.clear()
+      select('')
+      onChange?.()
+    },
+  )
   if (sites) {
     const table = transport ? third.table : second.table
     const candidates = table ? siteCandidates(table) : []

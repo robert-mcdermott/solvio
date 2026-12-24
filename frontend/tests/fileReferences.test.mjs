@@ -68,6 +68,28 @@ test('chat resolves old versions before method selection and keeps project restr
     assert.throws(() => resolve(workflow, 'unrelated'), /project/)
     assert.throws(() => resolve(workflow.replace('Verify', 'Do not save. Verify')), /No file/)
     assert.throws(() => resolve(query, 'unrelated'), /project/)
+    const follow = {
+      ...file,
+      id: 'again',
+      name: 'other.csv',
+      mention: '@lab/other.csv',
+      versions: [version(1)],
+    }
+    const pair = 'Count arm and summarize CRP across ' + path + '#v1 and ' + follow.mention
+    const both = (b) => resolveFiles(pair, { files: [file, b] }, 'lab')
+    assert.deepEqual(
+      both(follow).inputs.map((f) => f.id),
+      ['trial', 'again'],
+    )
+    for (const text of [
+      'Count arm and summarize CRP ' + path + '#v1 @lab/other.csv#v1',
+      path + '#v1 @lab/other.csv#v1 Count arm and summarize CRP',
+    ]) {
+      assert.equal(resolveFiles(text, { files: [file, follow] }, 'lab').inputs.length, 2)
+    }
+    assert.throws(() => both({ ...follow, id: file.id }), /distinct/)
+    assert.throws(() => both({ ...follow, project: null }), /workspace/)
+    assert.throws(() => both({ ...follow, versions: [version(2)] }), /1 MiB/)
     for (const tag of ['#', '#v0', '#v01', '#v3', '#v1#v2', '#v1/other']) {
       assert.throws(() => resolve('Inspect ' + path + tag), /version is unavailable/)
     }

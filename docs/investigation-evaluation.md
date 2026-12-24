@@ -2117,8 +2117,16 @@ Two shared-project tests also exercised a pinned TSV, column reordering, a faile
 
 A further shared-project test uploads a replacement CSV and reloads the chat before adding a scatter plot with Python verification. It checks that replacing and removing steps, selecting a figure and requesting a fresh check all use version 1 and retain the Python check. When the original version becomes inaccessible, the draft stays in the composer and no new result is saved.
 
-With the frontend built and Chromium available, run the following command. The public-table case requires an R installation that includes `penguins`.
+### Two files and a change in group composition
+
+A second Chromium check split the public table by island and reversed the column order in the second CSV. It compared Biscoe (168 rows, 163 shared across steps) with Dream (124 rows, 123 shared). Only Adelie appeared on both islands in these data. The difference in average body mass (Dream minus Biscoe) was −1,003.1 g overall and −21.3 g within Adelie. This example shows why the overall contrast should be read alongside the group composition. It cannot identify an island effect.
+
+Six displayed differences were checked at the precision shown in chat. The downloaded Python calculation agreed with independent base R calculations to a relative tolerance of 1e-11 for the female percentage among recorded labels, mean and median body mass, mean Adelie mass and both body mass versus flipper length correlations. The downloaded R script also reproduced both shared-row counts. These are two subsets of a single dataset. This test checks software behaviour and arithmetic.
+
+A shared-project check compared the same files through a single request and through two consecutive workflows followed by “Compare these two workflows.” Both paths produced the same saved settings, pins and result fingerprint. The test also checked reload, replay, exports and access denial before saving.
+
+With the frontend built and Chromium available, run the following command. The public-table cases require an R installation that includes `penguins`.
 
 ```sh
-SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_penguin_workflow or library_verified_chat_request or library_lab_workflow or library_workflow_edits'
+SOLVIO_CLOUD_ONLY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'library_penguin or library_verified_chat_request or library_lab_workflow or library_workflow_edits or library_workflow_comparison'
 ```

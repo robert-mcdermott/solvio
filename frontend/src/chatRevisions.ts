@@ -70,6 +70,7 @@ export function missingExpressionSettings(text: string) {
 export function exampleRevision(s: Settings) {
   switch (s.kind) {
     case 'factors': return s.plan.transport ? 'Did the correction help on the third cohort?' : s.plan.external ? 'Test corrections on @me/test.csv' : 'Remove [column name] and compare'
+    case 'workflowComparison': return 'How might missing observations affect these differences?'
     case 'survivalValidation': return 'Which findings held up in validation?'
     case 'mixed': return s.plan.compare ? 'Which model fit best?' : 'Set the dropout shift to 2'
     case 'exploratory':

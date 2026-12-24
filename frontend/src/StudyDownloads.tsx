@@ -1,3 +1,4 @@
+import { PairedCoverage } from './PairedCoverage'
 import { workflowCode } from './workflowVerification'
 import { WorkflowCheck } from './WorkflowCheck'
 import { workflowScript } from './workflowScript'
@@ -87,7 +88,7 @@ export function StudyDownloads({
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
-  const script = settings?.kind === 'workflow' ? workflowScript(run) : settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
+  const script = settings?.kind === 'workflow' || settings?.kind === 'workflowComparison' ? workflowScript(run) : settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
     settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
       ? inquiryScript(settings.plan, figure)
       : settings?.kind === 'regression'
@@ -161,6 +162,8 @@ export function StudyDownloads({
   async function save(svg = false, patterns = false, validation = false, dropout = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
+      if (svg && settings?.kind==='workflowComparison')
+        return download('workflow-coverage.svg',renderToStaticMarkup(<PairedCoverage chart={chart}/>),'image/svg+xml')
       if (svg && settings?.kind==='factors')
         return download('predictors.svg',renderToStaticMarkup(<FactorPlot chart={chart}/>),'image/svg+xml')
       if (svg && settings?.kind==='survivalValidation')
@@ -206,6 +209,7 @@ export function StudyDownloads({
                   : 'REGRESSION REPORT'}
             </small>
             <h1>{chart.title}</h1>
+            {settings?.kind==='workflowComparison' && <PairedCoverage chart={chart}/>}
             {settings?.kind==='factors' && <FactorPlot chart={chart}/>}
             {settings?.kind==='survivalValidation' && <ValidationScores chart={chart}/>}
             <StudyText snapshot={snapshot} article />
@@ -222,9 +226,10 @@ export function StudyDownloads({
                   start at {(settings?.kind==='mixed'||settings?.kind==='survivalValidation'||settings?.kind==='factors')?'zero':'one'}.
                 </p>
                 {settings?.kind === 'workflow' && <p>Run the R script on the original library download. It checks the file fingerprint before computing each step. Use R with tools::sha256sum or the openssl package.</p>}
+                {settings?.kind === 'workflowComparison' && <p>Supply file A then file B. R prints each set of estimates in order. Python also calculates differences for matched labels. Both scripts check the original fingerprints.</p>}
                 <pre>{JSON.stringify(record || { settings }, null, 2)}</pre>
                 <pre>{script}</pre>
-                {settings?.kind === 'workflow' && (
+                {(settings?.kind === 'workflow' || settings?.kind === 'workflowComparison') && (
                   <>
                     <h2>Independent Python calculation</h2>
                     {run?.pythonCheck && <p>At save time, the browser reported matching estimates and contributing rows in Python {run.pythonCheck.python}. This checks the arithmetic and row selection. It does not assess the study design.</p>}
@@ -279,6 +284,14 @@ export function StudyDownloads({
           Conditional effects SVG
         </button>
       )}
+      {settings?.kind==='workflowComparison' && script && <>
+        <button type="button" className="subtle" onClick={()=>save(true)}>Coverage SVG</button>
+        <button type="button" className="subtle" onClick={()=>{
+          const py = workflowCode(snapshot)
+          if (py) download('comparison.py', py)
+          else fail('The script is unavailable for these settings.')
+        }}>Download Python comparison</button>
+      </>}
       {settings?.kind==='factors' && <button type="button" className="subtle" onClick={()=>save(true)}>Predictor SVG</button>}
       {settings?.kind==='survivalValidation' && <button type="button" className="subtle" onClick={()=>save(true)}>Concordance SVG</button>}
       {script && (settings?.kind === 'workflow' && run && !preview ? (

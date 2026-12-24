@@ -1,5 +1,6 @@
 import { checkWorkflow } from './workflowVerification'
-import { librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
+import { asksToCompareWorkflows } from './workflowComparison'
+import { comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
@@ -439,6 +440,7 @@ function App() {
     : undefined
   const editRun = editSource?.attachment?.run
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
+  const compareRuns = !!editPin && editRun?.settings.kind === 'workflow' && asksToCompareWorkflows(text)
   const workflowChange = editPin && editRun?.settings.kind === 'workflow' && editRun.settings.rowCoverage &&
     !editRun.settings.checks?.length ? workflowEdit(text) : undefined
   const verifyChange = !!workflowChange && !('error' in workflowChange) &&
@@ -720,7 +722,7 @@ function App() {
   const sameTable = pinned ?? (localInput.current?.direct && localInput.current.hash === savedRun?.input
     ? localInput.current.file : undefined)
   const proposal =
-    workflowChange || wantsReport || statisticResult || bypass === revisionKey
+    compareRuns || workflowChange || wantsReport || statisticResult || bypass === revisionKey
       ? undefined
       : savedRun
         ? proposeRevision(text, savedRun.settings) ??
@@ -1492,6 +1494,7 @@ function App() {
       survival: 'kaplan_meier',
       mixed: undefined,
       survivalValidation: undefined,
+      workflowComparison: undefined,
       factors: undefined,
       exploratory: undefined,
       regression: undefined,
@@ -1888,6 +1891,34 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if (!batch && compareRuns) {
+      const previous = turns.at(-2)
+      const before = previous?.attachment
+      const current = editSource?.attachment
+      const a = before?.run, b = current?.run
+      if (blockTable || !target || !editable || !editSource || turns.at(-1)?.id !== editSource.id ||
+          previous?.status !== 'complete' || !previous.plan.savedAnalysis ||
+          (previous.project_origin ?? undefined) !== project?.id || !before?.chart || !current?.chart ||
+          a?.settings.kind !== 'workflow' || b?.settings.kind !== 'workflow' ||
+          a.files?.length !== 1 || b.files?.length !== 1)
+        return report('Compare two consecutive library workflows in this chat, or name both files in a new workflow.')
+      const first = {...before, chart: before.chart}, second = {...current, chart: current.chart}
+      const pins = [a.files[0], b.files[0]]
+      const serial = generation.current
+      setCalculating(true)
+      setError('')
+      try {
+        const [left,right] = await Promise.all(pins.map(pin => libraryFile(pin)))
+        if (serial !== generation.current) return
+        const result = await compareLibraryResults(await matchInput(left,a),first,await matchInput(right,b),second)
+        if (serial === generation.current) await persistResult(result,text.trim(),'')
+      } catch (e) {
+        if (serial === generation.current) report(e)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     if (!batch && workflowChange) {
       if ('error' in workflowChange) return report(workflowChange.error)
       const saved = editSource?.attachment
@@ -2536,6 +2567,23 @@ function App() {
     const pins = inputs.map(({ name, versions: [v] }) => ({
       id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
     }))
+    const both = inputs.length === 2 ? comparisonGoal(goal) : undefined
+    if (both) {
+      setCalculating(true)
+      try {
+        const [a,b] = await Promise.all(pins.map(async (pin,i) => {
+          const table = await readDataset(await libraryFile(pin,inputs[i].name))
+          if (table.sha256 !== inputs[i].versions[0].sha256) throw Error('File fingerprint changed. No comparison was saved.')
+          return table
+        }))
+        if (serial !== generation.current) return
+        const result = await compareLibraryInputs(a,b,both,pins)
+        if (serial === generation.current) await persistResult(result,question,'',undefined,undefined,undefined,destination)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     if (steps) {
       const repeatCheck = steps.action === 'repeat' && !!turns.at(-1)?.attachment?.run?.pythonCheck
       return saveWorkflow(steps.python || repeatCheck, question, async (signal) => {
@@ -2856,7 +2904,7 @@ function App() {
       )}
       <Composer
         library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, run: runLibrary } : undefined}
-        suggestion={storedEdit || workflowChange ? undefined : suggestion}
+        suggestion={storedEdit || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan
             ? () => {
@@ -2875,6 +2923,7 @@ function App() {
             : undefined
         }
         localAction={
+          (compareRuns ? 'Replay and compare the last two workflows' : undefined) ??
           (workflowChange ? 'error' in workflowChange ? 'Check workflow instructions' :
             (verifyChange ? 'Recalculate and verify with Python' : 'Recalculate workflow') +
             ' · Original library file v' + editPin?.number : undefined) ??
@@ -2939,10 +2988,10 @@ function App() {
             : undefined
         }
         openSkills={() => show('skills')}
-        skill={workflowChange ? undefined : matchedSkill}
+        skill={compareRuns || workflowChange ? undefined : matchedSkill}
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
-        autoQuestion={!workflowChange && !!autoQuestion}
+        autoQuestion={!compareRuns && !workflowChange && !!autoQuestion}
         inventoryPreview={linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}

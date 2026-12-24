@@ -6823,6 +6823,63 @@ def test_library_lab_workflow(chat):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_workflow_comparison(chat):
+    page, posts = chat
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    for name, data in [
+        ("a.csv", b"arm,score,age\nA,1,20\nA,2,NA\nB,3,40\nB,4,50\nC,5,60\nNA,6,70"),
+        ("b.csv", b"age,score,arm\n20,8,B\n30,7,A\n40,6,B\n50,5,D\n60,4,A\n70,3,D"),
+    ]:
+        page.get_by_label("Upload library file").set_input_files(
+            dict(name=name, mimeType="text/csv", buffer=data)
+        )
+        page.get_by_text(name, exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    steps = "Count arm, summarize score, compare score by arm, then correlate score with age"
+    done = page.get_by_text("Saved in chat · No model call", exact=True)
+
+    def send(question, count):
+        box.fill(question)
+        box.press("Enter")
+        done.nth(count - 1).wait_for(timeout=8000)
+        assert len(posts) == count and posts[-1]["project"]
+        return posts[-1]["attachment"]["run"]
+
+    pair = send(steps + " @project2/a.csv#v1 @project2/b.csv#v1", 1)
+    assert pair["settings"]["kind"] == "workflowComparison" and len(pair["files"]) == 2
+    card = page.get_by_role("region", name="Compared workflow findings")
+    card.get_by_text("Mean 3.5 → 5.5 (Δ 2)", exact=False).wait_for()
+    card.get_by_text("opposite signs", exact=False).first.wait_for()
+    assert "Observed rows per step" in download(page, "Coverage SVG")
+    assert "File B" in download(page, "Reproduce in R")
+    assert "def compare(" in download(page, "Download Python comparison")
+    report = download(page, "Study report HTML")
+    assert "<svg" in report and "PLANS =" in report and "opposite signs" in report
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_role("button", name="Recalculate in browser").click()
+    page.get_by_text("Both files reproduce", exact=False).wait_for()
+    page.reload()
+    done.first.wait_for()
+    a = send(steps + " in @project2/a.csv", 2)
+    b = send("Repeat this workflow on @project2/b.csv", 3)
+    assert a["files"] + b["files"] == pair["files"]
+    page.reload()
+    done.nth(2).wait_for()
+    page.route("**/api/files/versions/**", lambda route: route.fulfill(status=403), times=1)
+    question = "Compare these two workflows."
+    box.fill(question)
+    page.get_by_text("Replay and compare the last two workflows", exact=False).wait_for()
+    box.press("Enter")
+    page.get_by_text("This file version was removed or access ended.", exact=False).wait_for()
+    assert len(posts) == 3 and box.input_value() == question
+    assert send(question, 4) == pair
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 def test_library_workflow_edits(chat):
     page, posts = chat
     source = dict(
@@ -6958,6 +7015,90 @@ def library_question(page, filename, data, question):
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(question)
     box.press("Enter")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_penguin_comparison(chat, tmp_path):
+    """Exercise the whole comparison with a change in species mix and reordered columns."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("R is needed for the independent reference estimates")
+    r = ["Rscript", "--vanilla", "-e"]
+    if subprocess.run(
+        [*r, 'quit(status=as.integer(!exists("penguins", asNamespace("datasets"))))']
+    ).returncode:
+        pytest.skip("The installed R datasets package predates penguins")
+    reference = subprocess.check_output(
+        [
+            *r,
+            """
+            options(digits=16)
+            d <- datasets::penguins
+            stats <- function(site) with(d[d$island == site,], c(
+                100 * mean(sex == 'female', na.rm=TRUE),
+                mean(body_mass, na.rm=TRUE), median(body_mass, na.rm=TRUE),
+                mean(body_mass[species == 'Adelie'], na.rm=TRUE),
+                cor(body_mass, flipper_len, use='complete.obs'),
+                cor(body_mass, flipper_len, use='complete.obs', method='spearman')
+            ))
+            cat(stats("Dream") - stats("Biscoe"))
+            """,
+        ],
+        text=True,
+    )
+    page, posts = chat
+    page.get_by_role("button", name="Data library").click()
+    files = []
+    for name, select in [
+        ("biscoe.csv", 'd[d$island=="Biscoe",]'),
+        ("dream.csv", 'd[d$island=="Dream",rev(names(d))]'),
+    ]:
+        code = f"d <- datasets::penguins; write.csv({select}, row.names=FALSE)"
+        data = subprocess.check_output([*r, code])
+        files.append(str(tmp_path / name))
+        (tmp_path / name).write_bytes(data)
+        page.get_by_label("Upload library file").set_input_files(
+            dict(name=name, mimeType="text/csv", buffer=data)
+        )
+        page.get_by_text(name, exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Count sex, summarize body mass, compare body mass by species, then correlate body "
+        "mass with flipper len across @me/biscoe.csv and @me/dream.csv"
+    )
+    box.press("Enter")
+    page.get_by_text("The group mix differs", exact=False).first.wait_for(timeout=8000)
+    assert len(posts) == 1
+    text = posts[0]["attachment"]["text"]
+    assert "A 163/168 · B 123/124" in text and "absent" in text
+    py = tmp_path / "comparison.py"
+    py.write_text(download(page, "Download Python comparison"))
+    result = json.loads(
+        subprocess.check_output(["uv", "run", "--offline", "--no-project", str(py), *files])
+    )
+    changes = [
+        {row["metric_or_label"]: row["b_minus_a"] for row in step} for step in result["changes"]
+    ]
+    sex, overall, groups, pairs = changes
+    assert groups["Gentoo"] is None and groups["Chinstrap"] is None
+    actual = [
+        sex["female"],
+        overall["mean"],
+        overall["median"],
+        groups["Adelie"],
+        pairs["pearson"],
+        pairs["spearman"],
+    ]
+    assert actual == pytest.approx([float(v) for v in reference.split()], rel=1e-11)
+    for delta in actual:
+        assert f"Δ {delta:.5g}" in text
+    script = tmp_path / "study.R"
+    script.write_text(download(page, "Reproduce in R"))
+    output = subprocess.check_output(["Rscript", "--vanilla", str(script), *files], text=True)
+    assert "163 shared across all steps" in output and "123 shared across all steps" in output
 
 
 @pytest.mark.django_db(transaction=True)

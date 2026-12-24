@@ -1,3 +1,4 @@
+import { compareWorkflows, type ComparisonPlan } from './workflowComparison.ts'
 import { factorStudy, type FactorPlan } from './factorStudy.ts'
 import { validateSurvival, type SurvivalValidationPlan } from './survivalValidation.ts'
 import { runMixed, type MixedPlan } from './mixed.ts'
@@ -39,6 +40,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
+  | { kind: 'workflowComparison'; plan: ComparisonPlan }
   | { kind: 'factors'; plan: FactorPlan }
   | { kind: 'survivalValidation'; plan: SurvivalValidationPlan }
   | { kind: 'mixed'; plan: MixedPlan }
@@ -111,6 +113,8 @@ export function recalculate(
 ) {
   const kind = settings.kind
   switch (kind) {
+    case 'workflowComparison':
+      return { kind, plan: settings.plan, ...compareWorkflows(table, settings.plan, validation) }
     case 'factors':
       return { kind, plan:settings.plan, ...factorStudy(table, settings.plan, validation, test) }
     case 'survivalValidation':

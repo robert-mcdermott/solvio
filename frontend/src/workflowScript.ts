@@ -37,7 +37,37 @@ export function workflowRecipe(run?: AnalysisRecord) {
   return { format, sha256: run.input, steps: recipe }
 }
 
-export function workflowScript(run?: AnalysisRecord) {
+export function comparisonInputs(run: AnalysisRecord) {
+  if (run.settings.kind !== 'workflowComparison' || run.files?.length !== 2) return
+  const { first, second, external } = run.settings.plan
+  const files = run.files
+  return [first, second].map((plan, i): AnalysisRecord => ({
+    version: run.version,
+    input: i ? external : run.input,
+    output: run.output,
+    files: [files[i]],
+    settings: { kind: 'workflow', plan, rowCoverage: true, sharedRows: true },
+  }))
+}
+
+export function workflowScript(run?: AnalysisRecord): string | undefined {
+  if (run?.settings.kind === 'workflowComparison') {
+    const parts = comparisonInputs(run)?.map((input, i) => singleScript(input, i ? 2 : 1))
+    if (!parts?.[0] || !parts[1]) return
+    return [
+      '# Rscript --vanilla study.R first.csv second.csv',
+      '# Recompute each file separately. For matching labels subtract A from B.',
+      'stopifnot(length(commandArgs(trailingOnly=TRUE)) == 2)',
+      'cat("File A\\n")',
+      parts[0],
+      'cat("File B\\n")',
+      parts[1],
+    ].join('\n')
+  }
+  return singleScript(run)
+}
+
+function singleScript(run?: AnalysisRecord, position?: 1 | 2) {
   const recipe = workflowRecipe(run)
   if (!recipe) return
   const { format, steps, sha256 } = recipe
@@ -80,9 +110,11 @@ export function workflowScript(run?: AnalysisRecord) {
     else return
   }
   return [
-    '# Rscript --vanilla study.R original.' + format,
+    position
+      ? '# Input ' + position + ' (' + format + ')'
+      : '# Rscript --vanilla study.R original.' + format,
     '# Recompute the descriptive estimates using the exact file downloaded from the library.',
-    'path <- commandArgs(trailingOnly=TRUE)[1]',
+    'path <- commandArgs(trailingOnly=TRUE)[' + (position ?? 1) + ']',
     'stopifnot(file.exists(path), !dir.exists(path))',
     'expected <- "' + sha256 + '"',
     'if ("sha256sum" %in% getNamespaceExports("tools")) {',

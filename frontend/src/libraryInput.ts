@@ -1,4 +1,4 @@
-import { librarySteps } from './libraryWorkflow'
+import { comparisonGoal, librarySteps } from './libraryWorkflow'
 import { reference } from './fileReferences'
 import { lockIntent } from './mappingTest'
 import { reviewRequest } from './dictionaryReview'
@@ -100,6 +100,13 @@ export function resolveFiles(
     throw Error(
       'For an R check, ask for a linear regression on one CSV or TSV up to 1 MiB. No file was opened.',
     )
+  }
+  if (comparisonGoal(goal)) {
+    if (inputs.length !== 2 || inputs[0].id === inputs[1].id ||
+        inputs[0].project !== inputs[1].project || !inputs.every(tableFile) || hasMention(goal) ||
+        (!fresh && inputs[0].project !== (project ?? null)))
+      throw Error('Compare two distinct CSV or TSV files up to 1 MiB each in one workspace.')
+    return { goal, inputs }
   }
   if (inputs.length === 1 && !hasMention(goal) && librarySteps(goal)) {
     if (!tableFile(inputs[0]))

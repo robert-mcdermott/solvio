@@ -676,6 +676,21 @@ class Attachment(BaseModel):
                 )
             ):
                 raise ValueError("Expected a held-out comparison for each predictor.")
+        if self.run and self.run.settings.kind == "workflowComparison":
+            labels = [
+                f"Step {i + 1} · {side}"
+                for i in range(len(self.run.settings.plan.first.steps))
+                for side in ("A", "B")
+            ]
+            if (
+                f
+                or not self.chart
+                or self.chart.title != "Workflow comparison"
+                or self.chart.axis != "Observed rows per step (%)"
+                or [r.label for r in self.chart.rows] != labels
+                or any(not 0 <= r.value <= 100 for r in self.chart.rows)
+            ):
+                raise ValueError("Expected paired percentages for each workflow step.")
         if self.run and self.run.settings.kind == "survivalValidation":
             if (
                 f

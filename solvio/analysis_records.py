@@ -436,6 +436,35 @@ class FilePin(Settings):
     number: int = Field(ge=1, le=50)
 
 
+class ComparisonPlan(Settings):
+    first: WorkflowPlan
+    second: WorkflowPlan
+    external: Digest
+
+    @model_validator(mode="after")
+    def matching_steps(self):
+        a, b = self.first.steps, self.second.steps
+        if len(a) != len(b) or any(
+            s.missing != "common" or s.operation == "followup" or s.unit or s.yUnit for s in a + b
+        ):
+            raise ValueError("Expected matching descriptive steps.")
+        mapping = {}
+        for left, right in zip(a, b, strict=True):
+            if left.operation != right.operation:
+                raise ValueError("Match the workflow step order.")
+            for x, y in ((left.x, right.x), (left.y, right.y)):
+                if mapping.setdefault(x, y) != y:
+                    raise ValueError("Use one mapping per field.")
+        if len(set(mapping.values())) != len(mapping):
+            raise ValueError("Map different fields to distinct columns.")
+        return self
+
+
+class WorkflowComparison(Settings):
+    kind: Literal["workflowComparison"]
+    plan: ComparisonPlan
+
+
 class WorkflowCheck(Settings):
     """Browser-reported provenance only. No server attestation or executable code."""
 
@@ -462,6 +491,7 @@ class AnalysisRecord(Settings):
         | Forest
         | Table
         | Workflow
+        | WorkflowComparison
         | Cohort
         | Regression
         | Exploratory
@@ -471,6 +501,10 @@ class AnalysisRecord(Settings):
 
     @model_validator(mode="after")
     def distinct_inputs(self):
+        if isinstance(self.settings, WorkflowComparison) and (
+            not self.files or len(self.files) != 2 or self.input == self.settings.plan.external
+        ):
+            raise ValueError("Use two different pinned tables for a workflow comparison.")
         check = self.pythonCheck
         if check or (isinstance(self.settings, Workflow) and self.settings.sharedRows):
             if (

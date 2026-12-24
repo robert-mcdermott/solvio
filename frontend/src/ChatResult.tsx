@@ -1,3 +1,4 @@
+import { PairedCoverage } from './PairedCoverage'
 import { ExplanationCard } from './ExplanationCard'
 import { MappingValidation, LockedValidation } from './MappingValidation'
 import { DictionaryCard } from './DictionaryCard'
@@ -208,6 +209,7 @@ export function ResultCard({
   )
   const index = picked ?? (figure ? initialIndex(figure) : 0)
   const selected = selectedValue(chart, figure, index)
+  const contrast = result.run?.settings.kind === 'workflowComparison'
   const workflow = result.run?.settings.kind === 'workflow' && result.run.files?.length
     ? text.split(/\n\n(?=Step \d+ · |Missing-data sensitivity · )/)
     : undefined
@@ -250,7 +252,7 @@ export function ResultCard({
             authorize={authorize}
           />
         )}
-        {factors ? <FactorPlot chart={chart} select={preview ? undefined : select} picked={picked} /> : validationRun ? <ValidationScores chart={chart} select={preview ? undefined : select} picked={picked} /> : figure ? (
+        {contrast ? <PairedCoverage chart={chart}/> : factors ? <FactorPlot chart={chart} select={preview ? undefined : select} picked={picked} /> : validationRun ? <ValidationScores chart={chart} select={preview ? undefined : select} picked={picked} /> : figure ? (
           <div className="chat-figure">
             <ChatFigureView
               figure={figure}
@@ -358,7 +360,12 @@ export function ResultCard({
           Analyze another cohort
         </button>
       )}
-      {workflow ? (
+      {contrast ? <section aria-label="Compared workflow findings">
+        {text.split('\n'+chart.axis+'\n')[0].split('\n\n').map((block,i)=>{
+          const [label,...lines] = block.split('\n')
+          return <div key={i}>{i>0 && <strong>{label}</strong>}<p style={{whiteSpace:'pre-line'}}>{lines.join('\n')}</p></div>
+        })}
+      </section> : workflow ? (
         <section aria-label="Workflow findings">
           {workflow.slice(1).map((step, i) => {
             const [title, ...lines] = step.split('\n')

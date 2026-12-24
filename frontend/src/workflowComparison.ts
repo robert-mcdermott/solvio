@@ -1,0 +1,187 @@
+import { index, schema } from './dataPlans.ts'
+import type { Dataset } from './dataset.ts'
+import { isSample, snapshot } from './resultSummary.ts'
+import { runWorkflow, type WorkflowPlan, type WorkflowResults } from './tableWorkflow.ts'
+import { sharedObservations } from './workflowSensitivity.ts'
+
+export type ComparisonPlan = { first: WorkflowPlan; second: WorkflowPlan; external: string }
+
+export function asksToCompareWorkflows(text: string) {
+  return /^(?:(?:can|could|would) you )?(?:please )?(?:now )?(?:compare (?:these|those|the|both|my)(?: (?:last |previous )?two)? (?:workflows|results|runs|cohorts|datasets|analyses)(?: side by side)?|how (?:do|did) (?:these|the|both)(?: two)? (?:workflows|results|runs|cohorts) (?:compare|differ))[?.!]?$/i.test(
+    text.trim().replace(/\s+/g, ' '),
+  )
+}
+
+function checkFields(a: Dataset, b: Dataset, plan: ComparisonPlan) {
+  const left = schema(a),
+    right = schema(b)
+  const { first, second } = plan
+  const mismatch = () =>
+    Error(
+      'Compare workflows with the same steps, column names, types and units in the same step order.',
+    )
+  if (first.steps.length !== second.steps.length) throw mismatch()
+  first.steps.forEach((s, i) => {
+    const t = second.steps[i]
+    if (
+      s.operation !== t.operation ||
+      s.operation === 'followup' ||
+      s.missing !== 'common' ||
+      t.missing !== 'common' ||
+      s.unit ||
+      t.unit ||
+      s.yUnit ||
+      t.yUnit
+    )
+      throw mismatch()
+    for (const key of ['x', 'y'] as const) {
+      const x = s[key],
+        y = t[key]
+      if (!x && !y) continue
+      if (!x || !y) throw mismatch()
+      const f = left[index(x)],
+        g = right[index(y)]
+      if (!f || !g || f.label !== g.label || f.kind !== g.kind) throw mismatch()
+    }
+  })
+}
+
+type Report = WorkflowResults[number]['report']
+const fmt = (v: number | null) => (v === null ? 'unavailable' : String(+v.toPrecision(5)))
+function pair(a: number | null, b: number | null, correlation = false) {
+  const change = a === null || b === null ? null : b - a
+  const sign =
+    correlation &&
+    a !== null &&
+    b !== null &&
+    Math.min(Math.abs(a), Math.abs(b)) > 1e-12 &&
+    a * b < 0
+  return (
+    fmt(a) +
+    ' → ' +
+    fmt(b) +
+    (change === null ? '' : ' (Δ ' + fmt(change) + ')') +
+    (sign ? ' · opposite signs' : '')
+  )
+}
+function categories(r: Report) {
+  const values = new Map<string | null, { n: number; value: number | null }>()
+  if ('groups' in r) {
+    for (const g of r.groups)
+      values.set(g.value, { n: g.observed, value: g.statistics?.mean ?? null })
+  } else if ('distribution' in r) {
+    for (const d of r.distribution) {
+      if (d.kind !== 'category') continue
+      values.set(d.value, { n: d.count, value: (100 * d.count) / r.observed })
+    }
+    if ([...values.values()].reduce((n, c) => n + c.n, 0) !== r.observed)
+      throw Error('Some categories are combined. Use a column with fewer distinct labels.')
+  }
+  return values
+}
+function findings(a: Report, b: Report) {
+  const name = a.column.name
+  if ('pearson' in a && 'pearson' in b)
+    return [
+      name + ' versus ' + a.yColumn.name,
+      'Pearson r ' + pair(a.pearson, b.pearson, true),
+      'Spearman ρ ' + pair(a.spearman, b.spearman, true),
+      ...(Math.min(a.observed, b.observed) <= 2
+        ? ['Too few pairs to interpret a correlation.']
+        : []),
+    ]
+  if ('statistics' in a && a.statistics && 'statistics' in b && b.statistics)
+    return [
+      name,
+      'Mean ' + pair(a.statistics.mean, b.statistics.mean),
+      'Median ' + pair(a.statistics.median, b.statistics.median),
+    ]
+  const left = categories(a),
+    right = categories(b)
+  const grouped = 'groups' in a
+  const title = grouped
+    ? name + ' by ' + a.groupBy.name + ' · means'
+    : name + ' · observed shares (%) · Δ in percentage points'
+  const lines = [title]
+  if (
+    grouped &&
+    [...left.keys(), ...right.keys()].some((label) => !left.has(label) || !right.has(label))
+  )
+    lines.push(
+      'The group mix differs. Overall means can differ even if the means within shared groups are similar.',
+    )
+  for (const label of new Set([...left.keys(), ...right.keys()])) {
+    const l = left.get(label),
+      r = right.get(label)
+    const value =
+      !l || !r
+        ? !l
+          ? 'absent → ' + fmt(r!.value)
+          : fmt(l.value) + ' → absent'
+        : pair(l.value, r.value)
+    lines.push(
+      (label === null ? 'Missing label' : JSON.stringify(label)) +
+        ' (n = ' +
+        (l?.n ?? '–') +
+        ' → ' +
+        (r?.n ?? '–') +
+        ') · ' +
+        value,
+    )
+  }
+  return lines
+}
+
+export function compareWorkflows(a: Dataset, plan: ComparisonPlan, b?: Dataset) {
+  if (!b || !a.sha256 || b.sha256 !== plan.external || a.sha256 === b.sha256)
+    throw Error('Use two different library datasets with the original file fingerprints.')
+  checkFields(a, b, plan)
+  const first = runWorkflow(a, plan.first),
+    second = runWorkflow(b, plan.second)
+  const shared = [sharedObservations(a, first).length, sharedObservations(b, second).length]
+  const sizes = [a.rows.length, b.rows.length]
+  const rows = first.flatMap(({ report }, i) =>
+    [report, second[i].report].map((r, j) => ({
+      label: 'Step ' + (i + 1) + ' · ' + (j ? 'B' : 'A'),
+      value: (100 * r.observed) / sizes[j],
+    })),
+  )
+  const notes = [
+    'A → B in file or workflow order. Δ = B minus A. Each estimate uses its available observations.',
+    'Rows used in every step · A ' +
+      shared[0] +
+      '/' +
+      sizes[0] +
+      ' · B ' +
+      shared[1] +
+      '/' +
+      sizes[1] +
+      '.',
+    'Check units, coding, population and participant overlap. These descriptive differences do not establish replication or a treatment effect.',
+  ]
+  first.forEach(({ report }, i) => {
+    const other = second[i].report
+    const [name, ...details] = findings(report, other)
+    notes.push(
+      '',
+      'Step ' + (i + 1) + ' · ' + name + ' · observed ' + report.observed + ' → ' + other.observed,
+      ...details,
+    )
+  })
+  return {
+    report: {
+      sizes,
+      shared,
+      first: first.map((r) => r.report),
+      second: second.map((r) => r.report),
+    },
+    snapshot: snapshot(
+      'Workflow comparison',
+      'Observed rows per step (%)',
+      rows,
+      notes,
+      isSample(a) || isSample(b),
+    ),
+    figure: undefined,
+  }
+}

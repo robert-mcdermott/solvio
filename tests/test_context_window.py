@@ -649,6 +649,64 @@ def test_library_workflow_revision_keeps_exact_version_and_python_check(
     assert not messages
 
 
+def test_two_workflow_inputs_require_matching_plans_access_and_digests(
+    client, messages, settings, tmp_path
+):
+    from django.contrib.auth.models import User
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from solvio.models import Project
+
+    settings.LIBRARY_ROOT = tmp_path
+    settings.LIBRARY_BUCKET = ""
+    user = User.objects.create_user("owner")
+    client.force_login(user)
+
+    def upload(name, data):
+        files = client.post("/api/files", {"file": SimpleUploadedFile(name, data)}).json()
+        return next(f for f in files["files"] if f["name"] == name)["versions"][0]
+
+    a = upload("first.csv", b"age,score\n20,1\n30,2\n40,3\n")
+    b = upload("second.csv", b"score,age\n1,40\n2,30\n3,20\n")
+    record = recorded_table()
+    run = record["run"]
+    step = run["settings"]["plan"] | dict(yUnit="")
+    mean = step | dict(operation="summary", y=None)
+    first = dict(steps=[mean, step], focus=1)
+    second = dict(steps=[mean | dict(x="c2"), step | dict(x="c2", y="c1")], focus=1)
+    plan = dict(first=first, second=second, external=b["sha256"])
+    pins = [dict(id=v["id"], number=1, format="csv") for v in (a, b)]
+    run.update(input=a["sha256"], files=pins, settings=dict(kind="workflowComparison", plan=plan))
+    chart = record["chart"]
+    chart.update(
+        title="Workflow comparison",
+        axis="Observed rows per step (%)",
+        synthetic=False,
+        rows=[dict(label=f"Step {i} · {side}", value=100) for i in (1, 2) for side in "AB"],
+    )
+    assert done(client, attachment=record).attachment["run"] == run
+    other_project = Project.objects.create(owner=user, title="Separate scope")
+    assert post(client, attachment=record, project=str(other_project.pk)).status_code == 409
+    for invalid in [pins[:1], [pins[0], pins[0]]]:
+        assert (
+            post(client, attachment=record | dict(run=run | dict(files=invalid))).status_code == 400
+        )
+    plan["external"] = run["input"]
+    assert post(client, attachment=record).status_code == 400
+    plan["external"] = "d" * 64
+    assert post(client, attachment=record).status_code == 409
+    plan["external"] = b["sha256"]
+    second["steps"][0]["x"] = "c1"
+    assert post(client, attachment=record).status_code == 400
+    second["steps"][0]["x"] = "c2"
+    chart["rows"][0]["value"] = 101
+    assert post(client, attachment=record).status_code == 400
+    chart["rows"][0]["value"] = 100
+    client.force_login(User.objects.create_user("other"))
+    assert post(client, attachment=record).status_code == 409
+    assert not messages
+
+
 def test_workflow_replay_is_scoped_to_summary(client, messages):
     record = recorded_table()
     step = record["run"]["settings"]["plan"]

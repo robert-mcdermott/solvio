@@ -5,7 +5,25 @@ import { contributes, sensitivity } from './workflowSensitivity.ts'
 import type { Snapshot } from './resultSummary.ts'
 import type { WorkflowResults } from './tableWorkflow.ts'
 import { hash } from './visits.ts'
-import { workflowRecipe } from './workflowScript.ts'
+import { comparisonInputs, workflowRecipe } from './workflowScript.ts'
+
+export function comparisonPython(
+  run: NonNullable<Snapshot['run']>,
+  source: string,
+  driver: string,
+) {
+  const plans = comparisonInputs(run)?.map(workflowRecipe)
+  const end = source.indexOf('if __name__ == "__main__":')
+  if (!plans?.[0] || !plans[1] || end < 0 || !source.includes('PLAN = None')) return
+  return (
+    source
+      .slice(0, end)
+      .replace('workflow.py original.csv', 'comparison.py first.csv second.csv')
+      .replace('PLAN = None', 'PLANS = ' + JSON.stringify(plans)) +
+    driver +
+    '\n\nif __name__ == "__main__":\n    main(analyze, PLANS)\n'
+  )
+}
 
 export function pythonExport(snapshot: Snapshot, source: string) {
   const plan = workflowRecipe(snapshot.run)

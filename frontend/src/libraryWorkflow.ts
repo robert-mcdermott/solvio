@@ -1,5 +1,5 @@
 import { fitsChat } from './chatFigures.ts'
-import { makeRecord, recalculate, reproduce } from './chatReplay.ts'
+import { makeRecord, recalculate, reproduce, type FilePin } from './chatReplay.ts'
 import { modelPlan, schema } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
 import { profile } from './descriptive.ts'
@@ -42,6 +42,74 @@ export function librarySteps(request: string) {
   )
     return
   return { action: 'compose', goal, python } as const
+}
+
+export function comparisonGoal(text: string) {
+  // Multiple references inserted by the file picker are space-separated.
+  const end =
+    / (?:(?:across|between|in|for) )?this table(?: and | vs\.? | versus |, | )this table[.!?]?$/i
+  const start = /^(?:(?:across|in|using|for) )?this table(?: and |, | )this table,? /i
+  if (text.length > 2000 || /\b(?:plot|graph)\b/i.test(text)) return
+  const goal = end.test(text) ? text.replace(end, ' in this table') : text.replace(start, '')
+  if (goal === text) return
+  const request = librarySteps(goal)
+  if (request?.action === 'compose' && !request.python) return request.goal
+}
+
+export async function compareLibraryResults(
+  a: Dataset,
+  first: Snapshot,
+  b: Dataset,
+  second: Snapshot,
+): Promise<Snapshot> {
+  const left = first.run,
+    right = second.run
+  if (
+    !b.sha256 ||
+    left?.settings.kind !== 'workflow' ||
+    right?.settings.kind !== 'workflow' ||
+    !left.settings.rowCoverage ||
+    !right.settings.rowCoverage ||
+    left.settings.checks?.length ||
+    right.settings.checks?.length ||
+    left.files?.length !== 1 ||
+    right.files?.length !== 1 ||
+    left.files[0].id === right.files[0].id
+  )
+    throw Error('Compare two consecutive descriptive workflows on different library files.')
+  await reproduce(a, first)
+  await reproduce(b, second)
+  return saveComparison(a, b, left.settings.plan, right.settings.plan, [
+    left.files[0],
+    right.files[0],
+  ])
+}
+
+export function compareLibraryInputs(a: Dataset, b: Dataset, question: string, files: FilePin[]) {
+  for (const table of [a, b]) {
+    const risk = independentRisk(table, profile(table, 'common'))
+    if (risk) throw Error(risk)
+  }
+  return saveComparison(a, b, compose(a, question), compose(b, question), files)
+}
+
+async function saveComparison(
+  a: Dataset,
+  b: Dataset,
+  first: WorkflowPlan,
+  second: WorkflowPlan,
+  files: FilePin[],
+): Promise<Snapshot> {
+  if (!b.sha256 || files.length !== 2 || files[0].id === files[1].id)
+    throw Error('Use two different library files with verifiable fingerprints.')
+  const settings = {
+    kind: 'workflowComparison' as const,
+    plan: { first, second, external: b.sha256 },
+  }
+  const { snapshot, report } = recalculate(a, settings, false, undefined, b)
+  const run = await makeRecord({ input: a.sha256, settings, report })
+  run.files = files
+  return { ...snapshot, run }
 }
 
 function compose(table: Dataset, question: string) {

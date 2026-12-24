@@ -137,7 +137,8 @@ def runner_source(request, pin):
 def check_pins(request, lab, project, run):
     expected = [run.input]
     if (
-        run.settings.kind in ("mixed", "regression", "survivalValidation", "factors")
+        run.settings.kind
+        in ("mixed", "regression", "survivalValidation", "factors", "workflowComparison")
         and run.settings.plan.external
     ):
         expected.append(run.settings.plan.external)
@@ -146,6 +147,8 @@ def check_pins(request, lab, project, run):
     if len(run.files) != len(expected) or is_guest(request.user):
         return False
     allowed_files = accessible(request, lab).filter(Q(project=project) | Q(owner=request.user))
+    if run.settings.kind == "workflowComparison":
+        allowed_files = allowed_files.filter(project=project)
     seen_files = set()
     for pin, digest in zip(run.files, expected, strict=True):
         version = LibraryVersion.objects.filter(

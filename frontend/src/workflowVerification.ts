@@ -1,13 +1,17 @@
+import driver from '../browser-python/workflow_compare.py?raw'
 import source from '../browser-python/workflow.py?raw'
 import type { Runtime } from './browserBootstrap'
 import { jsonFingerprint, type AnalysisRecord } from './chatReplay'
 import type { Snapshot } from './resultSummary'
 import { hash } from './visits'
-import { pythonExport, verifyWorkflow } from './workflowPython'
+import { comparisonPython, pythonExport, verifyWorkflow } from './workflowPython'
 
 declare const __BROWSER_PYTHON__: Runtime
 
-export const workflowCode = (snapshot: Snapshot) => pythonExport(snapshot, source)
+export const workflowCode = (snapshot: Snapshot) =>
+  snapshot.run?.settings.kind === 'workflowComparison'
+    ? comparisonPython(snapshot.run, source, driver)
+    : pythonExport(snapshot, source)
 
 export async function checkWorkflow(snapshot: Snapshot, file: File, signal: AbortSignal) {
   const script = workflowCode(snapshot)
