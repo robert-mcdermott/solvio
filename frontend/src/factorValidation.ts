@@ -12,7 +12,7 @@ export function correctionFollowup(q: string) {
     /^(?:(?:please|can you|could you|now) )?(?:(?:propose|try|compare|evaluate|investigate) (?:a |the |possible )?(?:corrective strategies|corrections?|improvements?|fixes)|(?:improve|correct|recalibrate|fix) (?:it|this|the|this model|the model))[, ]+(?:and |then )?(?:test|check|evaluate|validate)(?: (?:it|them|the change|the correction|the best one|the result|the best strategy))? (?:on|in|against|using) this table(?: and (?:update|revise) (?:the )?(?:conclusion|conclusions|report))?[.?!]*$/i.test(
       q.trim(),
     ) ||
-    /^(?:test|evaluate|try|validate) (?:a |the |possible )?(?:corrections?|corrective strategies|improvements?|best correction) (?:on|in|against|using) this table[.?!]*$/i.test(
+    /^(?:(?:please|can you|could you|now) )?(?:independently )?(?:test|evaluate|try|validate|check) (?:a |the |this |that |your |possible )?(?:(?:saved|best|proposed|spline|recommended) )?(?:corrections?|corrective strategies|improvements?|recalibration|alternative model) (?:on|in|against|using|with) this table(?: and (?:update|revise) (?:the )?(?:report|conclusions?))?[.?!]*$/i.test(
       q.trim(),
     )
   )

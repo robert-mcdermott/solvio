@@ -129,6 +129,9 @@ export function SplineResults({
   )
   if (start < 0) return null
   if (curve === 'unavailable') return <p>{lines[start + 1]}</p>
+  const proposal = lines.indexOf('Proposed correction')
+  const evaluation = lines.indexOf('Test in cohort C')
+  const why = lines.indexOf('Why performance changed')
   const [x, line, value, low, high] = curve.points[index]
   const detail =
     curve.x +
@@ -144,6 +147,17 @@ export function SplineResults({
     fmt(line)
   return (
     <div>
+      {evaluation >= 0 && (
+        <>
+          <h4>Test in cohort C</h4>
+          <p>
+            <strong>{lines[evaluation + 1]}</strong>
+          </p>
+          <p>{lines[evaluation + 2]}</p>
+          <p>{lines[evaluation + 3]}</p>
+          <small>{lines[evaluation + 4]}</small>
+        </>
+      )}
       <h4>
         {lines[start].includes('reused')
           ? 'Exploratory comparison with cohort B'
@@ -174,10 +188,39 @@ export function SplineResults({
         </>
       )}
       <small>
-        Predicted {curve.y} averaged over A’s adjustment profiles. B is used for scoring. Lower
-        error is better.
+        Original fits in A, averaged over A’s adjustment profiles. Lower error is better.
       </small>
       <p>{lines[start + 3]}</p>
+      {why >= 0 && (
+        <>
+          {proposal >= 0 && (
+            <p>
+              <strong>{evaluation >= 0 ? 'Selected in B' : 'Proposed correction'} · </strong>
+              {lines[proposal + 1]}
+            </p>
+          )}
+          <details>
+            <summary>Population, measurement and model checks</summary>
+            {lines
+              .slice(why + 1, start)
+              .filter(
+                (line) =>
+                  line !== 'Proposed correction' &&
+                  !line.startsWith('To test the saved choice') &&
+                  line !== lines[proposal + 1],
+              )
+              .map((line, i) => (
+                <p key={i}>{line}</p>
+              ))}
+          </details>
+          {proposal >= 0 && evaluation < 0 && (
+            <p>
+              To test this choice, type <strong>Test the correction on</strong> and select a fresh
+              file with <strong>@</strong>.
+            </p>
+          )}
+        </>
+      )}
     </div>
   )
 }

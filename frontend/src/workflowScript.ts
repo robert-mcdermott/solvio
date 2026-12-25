@@ -180,7 +180,7 @@ function singleScript(run?: AnalysisRecord, position?: 1 | 2) {
   ].join('\n')
 }
 
-export function rTable(sha256: string, format: string, position?: 1 | 2) {
+export function rTable(sha256: string, format: string, position?: 1 | 2 | 3) {
   return [
     position
       ? '# Input ' + position + ' (' + format + ')'

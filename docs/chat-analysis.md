@@ -139,6 +139,22 @@ Put the development population first (A) and an independent, previously unused p
 
 **Reproduce the check.** Use **Prediction SVG**, **Study report HTML** or **Reproduce in R**. The R export uses `splines::ns`, fits the two models independently, and prints the predictions, intervals, cross-validation change and external errors. The optional shared worker verifies the separate cohort estimates described above. The spline check uses the downloaded R script.
 
+### Test a proposed correction in a third population
+
+After the two-file spline comparison, expand **Population, measurement and model checks**. Solvio compares missing measurements and prediction bias. It separates the loss gap into the difference in squared mean errors and the difference in residual variation. If removing the average errors reverses the ranking, check for a systematic offset. This diagnostic leaves the original predictions unchanged. Within the exposure range observed in A, it checks whether the models change rank when the exposure quartiles in B get the same weights as in A. This requires at least five B rows in each band and four populated bands in A. Other differences can persist within bands.
+
+A doubling or halving of a standard deviation or a change of at least 25 percentage points in the share of whole numbers prompts a measurement check. Confirm units, assays and timing in the study dictionaries. These shifts can also arise from population differences. Solvio does not infer a conversion. An unresolved mapping in a matching dictionary review in the conversation pauses scoring.
+
+**What Solvio proposes.** Keep the original A spline as the benchmark. In B, compare the simpler additive fit, an equal average of both predictions, an intercept correction and a positive-slope recalibration with an intercept. Binary recalibration uses log odds. Solvio estimates calibration parameters without each held-out fold and skips unstable fits. It favors the lowest average loss among alternatives that beat the original overall and in at least four of five folds. If none qualify, the leading alternative is exploratory. Solvio saves the method and any calibration coefficients fitted on all of B. This selection uses B outcomes, so it needs a fresh test.
+
+> Test the correction on @me/third.csv
+
+Use a separate library file in the same workspace with matching field names, units and category coding. Keep one independent observation per participant. Both B and C need 30 complete rows and at least ten of each binary outcome for this step. Check for prior use and participant overlap even if Solvio finds no matching identifiers. The software cannot verify sampling independence.
+
+**Read the test.** Solvio reproduces the saved comparison before reading C. It scores the selected method once against the original spline and the constant mean from A. A negative paired change favors the correction. Check the 95% interval and the sensitivity check restricted to the predictor ranges seen in A. These intervals condition on the fitted models and assume independent rows. Treat any further tuning on C as exploratory and reserve another population for confirmation. The graph continues to show the original A fits.
+
+**Reproduce the result.** The new chat entry retains all three library versions. Download the study report or choose **Reproduce in R** and run `Rscript --vanilla study.R first.csv second.csv third.csv` with your original files in that order. R repeats selection independently and stops before opening C if the choice or calibration disagrees. The third-file test runs in the browser and the exported script.
+
 ## How Solvio chooses where to calculate
 
 Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.

@@ -720,6 +720,33 @@ def test_adjusted_cohort_records_require_paired_models_pins_and_valid_intervals(
     points = [[i, 0.3, 0.4, 0.2, 0.6] for i in range(41)]
     plan["spline"] = dict(x="dose", y="event", points=points)
     Attachment.model_validate(record)
+    proposal = dict(method="offset", intercept=0.1, slope=1, stable=True)
+    plan["repair"] = proposal
+    Attachment.model_validate(record)
+    three = [*pins, dict(id=str(uuid4()), number=1, format="csv")]
+    plan["transport"] = "c" * 64
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(record)
+    run["files"] = three
+    Attachment.model_validate(record)
+    for change in (
+        dict(transport=run["input"]),
+        dict(transport=plan["external"]),
+        dict(repair="withheld"),
+        dict(repair=dict(proposal, slope=2)),
+        dict(repair=dict(proposal, method="line")),
+        dict(spline="unavailable"),
+    ):
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(
+                dict(
+                    record, run=dict(run, settings=dict(run["settings"], plan=dict(plan, **change)))
+                )
+            )
+    del plan["transport"]
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(record)
+    run["files"] = pins
     for change in (
         dict(spline=dict(plan["spline"], points=points[:-1])),
         dict(spline=dict(plan["spline"], points=points[::-1])),

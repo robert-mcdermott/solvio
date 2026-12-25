@@ -37,7 +37,7 @@ const methods = {
 function describe(s: Settings) {
   switch (s.kind) {
     case 'factors': return s.plan.transport ? ['Training, calibration and independent test', 'Paired correction checks'] : s.plan.external ? ['Frozen predictors','Independent cohort','Paired validation checks'] : ['Competing predictors', 'Five-fold comparison', 'Complete rows', 'Influence check']
-    case 'adjustedCohorts': return [s.plan.binary?'Logistic regression':'Linear regression', 'A then B', 'Complete rows and sensitivity checks']
+    case 'adjustedCohorts': return s.plan.transport ? ['Frozen spline correction','Train A · select B · test C'] : [s.plan.binary?'Logistic regression':'Linear regression', 'A then B', 'Complete rows and sensitivity checks']
     case 'workflowComparison': return [s.plan.first.steps.length + ' steps on each file', 'A then B', 'Descriptive differences']
     case 'survivalValidation': return ['External Cox validation', s.plan.horizon+' '+s.plan.unit, 'Training and validation cohorts', 'Breslow ties']
     case 'mixed': return s.plan.compare ? ['Trajectory model comparison', 'Recorded visit times', 'Maximum likelihood and AIC', ...(s.plan.pool ? ['20 imputations for eligible gaps'] : []), ...(s.plan.external ? ['Separate validation cohort'] : [])] : ['Linear mixed model', 'Participant random intercept', 'Final outcome sensitivity']
@@ -124,7 +124,7 @@ export function SettingsPreview({
         {(settings.kind === 'regression'||settings.kind==='factors') && settings.plan.external && (
           <p>{settings.plan.transport?'Calibration':'Validation'} SHA-256 <code>{settings.plan.external}</code></p>
         )}
-        {(settings.kind === 'regression'||settings.kind==='factors') && settings.plan.transport && (
+        {(settings.kind === 'regression'||settings.kind==='factors'||settings.kind==='adjustedCohorts') && settings.plan.transport && (
           <p>Test SHA-256 <code>{settings.plan.transport}</code></p>
         )}
         {output && (
@@ -281,7 +281,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
   const [verified, setVerified] = useState<ReopenedRun['calculation']>()
   const run = snapshot.run
   const external = (run?.settings.kind === 'adjustedCohorts'||run?.settings.kind === 'workflowComparison'||run?.settings.kind === 'regression'||run?.settings.kind==='mixed'||run?.settings.kind==='factors'||run?.settings.kind==='survivalValidation') && run.settings.plan.external
-  const transport = run?.settings.kind === 'regression'||run?.settings.kind==='factors' ? run.settings.plan.transport : undefined
+  const transport = run?.settings.kind === 'regression'||run?.settings.kind==='factors'||run?.settings.kind==='adjustedCohorts' ? run.settings.plan.transport : undefined
   const validation = useValidationTable(
     external || undefined, undefined, !!transport, transport, false, false,
     run?.settings.kind === 'adjustedCohorts'||run?.settings.kind === 'workflowComparison',
@@ -340,7 +340,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   method and assumptions before interpretation.
                 </p>
                 {run.settings.kind==='regression' && <LocalSiteKey table={validation.test ?? validation.table} site={run.settings.plan.site} />}
-                {verified.kind==='adjustedCohorts' ? <p>Both files reproduce the adjusted estimates and sensitivity checks.</p> : verified.kind==='workflowComparison' ? <p>Both files reproduce the saved estimates and row coverage.</p> : verified.kind==='factors' ? <p>The factor comparisons and prediction errors match the saved result.</p> : verified.kind==='survivalValidation' ? <p>The training model and external validation match the saved analysis.</p> : external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
+                {verified.kind==='adjustedCohorts' ? <p>{verified.plan.transport?'All three files reproduce the selection and independent test.':'Both files reproduce the adjusted estimates and sensitivity checks.'}</p> : verified.kind==='workflowComparison' ? <p>Both files reproduce the saved estimates and row coverage.</p> : verified.kind==='factors' ? <p>The factor comparisons and prediction errors match the saved result.</p> : verified.kind==='survivalValidation' ? <p>The training model and external validation match the saved analysis.</p> : external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
                   <RegressionPlot figure={verified.report.figure} /> :
                 <button
                   type="button"

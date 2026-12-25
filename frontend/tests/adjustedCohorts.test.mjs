@@ -164,6 +164,7 @@ test('pooled additive fits retain observed pairs, withhold binary gaps and prese
   assert.ok(blocked.result.run.settings.plan.checks[0].every((r) => r[0] !== 6))
   const { adjustedCohorts } = await import('../src/adjustedCohorts.ts')
   const plan = { ...result.run.settings.plan }
+  delete plan.repair
   delete plan.spline
   delete plan.checks
   const legacy = adjustedCohorts(a, plan, b)
@@ -252,4 +253,83 @@ test('spline requests preserve two-file roles, distinguish reuse and guard saved
   assert.deepEqual(again.result.run.settings.plan.spline, result.run.settings.plan.spline)
   result.run.settings.plan.spline.points[10][2] += 1
   await assert.rejects(reproduce(a, result, b), /prediction curve does not reproduce/)
+})
+
+test('a locked correction can help or harm in C without changing the spline or challenger', async () => {
+  const { adjustedCohorts } = await import('../src/adjustedCohorts.ts')
+  const data = (key, bias) => {
+    const [scores, doses, ages] = curveData(1)
+    const rows = scores.map((score, i) =>
+      [(score + bias).toFixed(1), doses[i], ages[i], key + i].join(','),
+    )
+    return {
+      ...parseTable(['score,dose,age,participant_id', ...rows].join('\n'), ','),
+      delimiter: ',',
+      sha256: key.repeat(64),
+    }
+  }
+  const first = data('a', 0),
+    second = data('b', 100)
+  const { result } = await planCohorts(
+    first,
+    second,
+    pins,
+    'In this table, does score vary with dose after adjusting for age? Use a natural cubic spline and validate it on this table.',
+    false,
+    async () => ({ ...(await ask()), adjust: ['c3'] }),
+  )
+  const plan = result.run.settings.plan
+  assert.ok(plan.repair.stable)
+  assert.ok(['scaled', 'offset'].includes(plan.repair.method))
+  assert.match(result.text, /exposure quartile mix/)
+  assert.match(result.text, /squared mean error/)
+  const shifted = data('b', 0)
+  shifted.rows.forEach((row, i) => {
+    row[1] = String(25 * Number(row[1]) + 0.1)
+    if (i % 10 === 0) row[2] = 'NA'
+  })
+  const { repair: _repair, checks: _checks, ...base } = plan
+  const screen = adjustedCohorts(first, { ...base, checks: [] }, shifted, undefined, true)
+  assert.match(screen.snapshot.text, /dose SD ratio B\/A/)
+  assert.match(screen.snapshot.text, /dose whole values/)
+  assert.match(screen.snapshot.text, /Largest missingness gap · age/)
+  assert.match(screen.snapshot.text, /Too few observations in shared exposure bands/)
+  assert.equal(
+    adjustedScript({
+      ...result.run,
+      settings: {
+        kind: 'adjustedCohorts',
+        plan: { ...plan, repair: { ...plan.repair, intercept: 'malformed' } },
+      },
+    }),
+    undefined,
+  )
+  const evaluate = (test, repair = plan.repair) =>
+    adjustedCohorts(first, { ...plan, repair, transport: test.sha256 }, second, test)
+  const gain = evaluate(data('c', 99)),
+    harm = evaluate(data('d', -100))
+  assert.ok(gain.report.transfer.evaluation.paired.high < 0)
+  assert.match(gain.snapshot.text, /beat the training mean/)
+  assert.ok(harm.report.transfer.evaluation.paired.low > 0)
+  assert.match(harm.snapshot.text, /Reject the change/)
+  assert.deepEqual(gain.report.transfer.candidates, harm.report.transfer.candidates)
+  assert.deepEqual(gain.report.prediction, harm.report.prediction)
+  assert.throws(
+    () => evaluate(data('c', 99), { ...plan.repair, intercept: 0 }),
+    /correction changed/,
+  )
+  assert.throws(() => evaluate(data('b', 99)), /independent third/)
+  assert.throws(() => evaluate({ ...second, sha256: 'c'.repeat(64) }), /Overlapping identifiers/)
+  assert.throws(() => evaluate(data('c', 100)), /All complete validation rows/)
+  const sparse = data('c', 99)
+  sparse.rows.length = 25
+  assert.throws(() => evaluate(sparse), /30 complete/)
+  const renamed = data('c', 99)
+  renamed.columns[1] = 'dose_mg'
+  assert.throws(() => evaluate(renamed), /units and definitions/)
+  const prior = { ...plan }
+  delete prior.repair
+  const original = adjustedCohorts(first, prior, second)
+  assert.equal(original.report.transfer, undefined)
+  assert.deepEqual(original.report.prediction.curve, plan.spline)
 })

@@ -1,11 +1,13 @@
+import { repairScript, testScript } from './repairScript.ts'
 import { splineScript } from './splineScript.ts'
 import type { AnalysisRecord } from './chatReplay.ts'
 import { rTable } from './workflowScript.ts'
 
-// Interpolate only validated positions, formats and fingerprints.
+// Never interpolate field names, observations or free text into R.
 export function adjustedScript(run?: AnalysisRecord, independentR = '') {
-  if (run?.settings.kind !== 'adjustedCohorts' || run.files?.length !== 2) return
-  const { first, second, binary, external } = run.settings.plan
+  if (run?.settings.kind !== 'adjustedCohorts') return
+  const { first, second, binary, external, repair, transport } = run.settings.plan
+  if (!run.files || run.files.length !== (transport ? 3 : 2)) return
   if (
     ![first, second].every(
       (keys) =>
@@ -16,10 +18,35 @@ export function adjustedScript(run?: AnalysisRecord, independentR = '') {
         keys.every((k) => typeof k === 'string' && /^c(?:[1-9]\d?|100)$/.test(k)),
     ) ||
     first.length !== second.length ||
-    ![run.input, external].every((d) => typeof d === 'string' && /^[a-f0-9]{64}$/.test(d)) ||
+    ![run.input, external, ...(transport ? [transport] : [])].every(
+      (d) => typeof d === 'string' && /^[a-f0-9]{64}$/.test(d),
+    ) ||
     run.files.some((f) => !['csv', 'tsv'].includes(f.format))
   )
     return
+  const lock: string[] = []
+  if (transport && typeof repair !== 'object') return
+  if (typeof repair === 'object') {
+    const index = ['line', 'blend', 'offset', 'scaled'].indexOf(repair.method)
+    if (
+      index < 0 ||
+      !Number.isFinite(repair.intercept) ||
+      !Number.isFinite(repair.slope) ||
+      !(repair.slope > 0)
+    )
+      return
+    lock.push(
+      repairScript,
+      '# Stop before opening the test file if the independent selection disagrees with chat.',
+      'stopifnot(locked$method == c("line","blend","offset","scaled")[' + (index + 1) + '],',
+      '  locked$stable == ' + (repair.stable ? 'TRUE' : 'FALSE') + ',',
+      '  isTRUE(all.equal(c(locked$intercept,locked$slope),c(' +
+        repair.intercept +
+        ',' +
+        repair.slope +
+        '),tolerance=1e-6)))',
+    )
+  }
   const checks = run.settings.plan.checks
   const verification = checks?.map((set, i) => {
     const terms = set.map((r) => r[0])
@@ -38,7 +65,7 @@ export function adjustedScript(run?: AnalysisRecord, independentR = '') {
   const select = (keys: string[]) =>
     'd[,c(' + keys.map((k) => Number(k.slice(1))).join(',') + '),drop=FALSE]'
   return [
-    '# Rscript --vanilla study.R first-file second-file',
+    '# Rscript --vanilla study.R first-file second-file' + (transport ? ' third-file' : ''),
     ...rTable(run.input, run.files[0].format, 1),
     'a <- ' + select(first),
     ...rTable(external, run.files[1].format, 2),
@@ -46,6 +73,8 @@ export function adjustedScript(run?: AnalysisRecord, independentR = '') {
     'binary <- ' + (binary ? 'TRUE' : 'FALSE'),
     `stopifnot(identical(names(a), names(b)))
 print(names(a)) # outcome, exposure, adjustments
+original_names <- names(a)
+levels_a <- vector("list",ncol(a))
 names(a) <- names(b) <- paste0("v",seq_along(a))
 two <- logical(ncol(a))
 for (j in seq_along(a)) {
@@ -54,6 +83,7 @@ for (j in seq_along(a)) {
   if (two[j]) {
     if (j==1 && binary && tolower(lev[1]) %in% c("1","true","case","yes")) lev <- rev(lev)
     stopifnot(setequal(lev, na.omit(b[[j]])))
+    levels_a[[j]] <- lev
     print(lev) # reference then indicator
     a[[j]] <- match(a[[j]],lev)-1
     b[[j]] <- match(b[[j]],lev)-1
@@ -122,7 +152,9 @@ if (!two[2] && lo<hi) {
   try(compare(x[x$v2>=lo & x$v2<=hi,],y[y$v2>=lo & y$v2<=hi,]))
 }
 `,
-    ...(typeof run.settings.plan.spline==='object' ? [splineScript] : []),
+    ...(typeof run.settings.plan.spline === 'object' ? [splineScript] : []),
+    ...lock,
+    ...(transport ? [...rTable(transport, run.files[2].format, 3), testScript] : []),
     ...(verification && independentR
       ? [
           independentR,

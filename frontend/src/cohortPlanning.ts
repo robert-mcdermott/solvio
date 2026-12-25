@@ -218,7 +218,8 @@ export async function planCohorts(
       throw Error(
         'A spline needs a continuous exposure. Choose a measurement with at least eight distinct values.',
       )
-    const { snapshot, report } = adjustedCohorts(a, plan, b)
+    const { snapshot, report } = adjustedCohorts(a, plan, b, undefined, true)
+    if (report.transfer) plan.repair = report.transfer.repair ?? 'withheld'
     plan.checks = report.checks!
     if (report.prediction) plan.spline = report.prediction.curve
     const run = await makeRecord({

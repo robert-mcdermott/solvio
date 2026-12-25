@@ -19,7 +19,7 @@ const row = (xs: Columns, i: number) => xs.map((c) => c[i])
 
 // The basis, scaling, adjustment distribution and both fits come from A alone.
 // Rebuild all of them from scratch in each training fold.
-function train([y, x, ...z]: Columns, binary: boolean) {
+export function trainSpline([y, x, ...z]: Columns, binary: boolean) {
   const n = y.length
   const p = z.length + 4
   if (
@@ -49,7 +49,7 @@ function train([y, x, ...z]: Columns, binary: boolean) {
 
 // Standardize both predictions to the empirical distribution of the training
 // covariates. Use the full covariance including intercept and cross terms.
-function predictions(m: ReturnType<typeof train>, [y, , ...z]: Columns) {
+function predictions(m: ReturnType<typeof trainSpline>, [y, , ...z]: Columns) {
   const { lo, hi, design, expand, flexible, line, spline } = m
   const n = y.length
   const centers = design.map(mean)
@@ -97,7 +97,7 @@ function predictions(m: ReturnType<typeof train>, [y, , ...z]: Columns) {
   })
 }
 
-function losses(m: ReturnType<typeof train>, [y, x, ...z]: Columns) {
+function losses(m: ReturnType<typeof trainSpline>, [y, x, ...z]: Columns) {
   return y.map((v, i) => {
     const r = row(z, i)
     const a = (m.line([x[i], ...r]) - v) ** 2
@@ -119,7 +119,7 @@ function internal(rows: Columns) {
 }
 
 function discover(a: Columns, binary: boolean) {
-  const model = train(a, binary)
+  const model = trainSpline(a, binary)
   const points = predictions(model, a)
   if (points.some(([v], i) => i && v <= points[i - 1][0])) throw Error('resolution')
   const folds = internal(a)
@@ -128,7 +128,7 @@ function discover(a: Columns, binary: boolean) {
     const paired = []
     for (let j = 0; j < 5; j++) {
       const subset = (test: boolean) => a.map((c) => c.filter((_, i) => (folds[i] === j) === test))
-      paired.push(...losses(train(subset(false), binary), subset(true)).map((r) => r[2]))
+      paired.push(...losses(trainSpline(subset(false), binary), subset(true)).map((r) => r[2]))
     }
     cv = mean(paired)
   } catch {

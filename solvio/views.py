@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -836,6 +836,13 @@ def chat(request):
     context_actions = sum(map(bool, (data.brief, data.brief_ref, data.fresh)))
     chart = data.attachment and data.attachment.chart
     run_record = data.attachment and data.attachment.run
+    spline_test = (
+        run_record
+        and run_record.settings.kind == "adjustedCohorts"
+        and run_record.settings.plan.transport
+    )
+    if spline_test and not data.replay_of:
+        return error("Test a correction from a saved two-cohort comparison.", 409)
     if data.evidence_plan and (
         not chart
         or chart.synthetic
@@ -1525,7 +1532,23 @@ def chat(request):
                         "Only the original calculation can retain a workflow template.", 409
                     )
                 elif prior["settings"]["kind"] == "adjustedCohorts":
-                    if (
+                    if spline_test:
+                        if (
+                            prior["files"] != attachment["run"]["files"][:2]
+                            or prior["settings"]["plan"]
+                            != run_record.settings.plan.model_dump(exclude={"transport"})
+                            or parent.attachment["chart"] != attachment["chart"]
+                        ):
+                            return error(
+                                "Keep the saved comparison and proposed correction fixed.", 409
+                            )
+                        if thread.turns.filter(
+                            Q(attachment__run__input=spline_test)
+                            | Q(attachment__run__settings__plan__external=spline_test)
+                            | Q(attachment__run__settings__plan__transport=spline_test)
+                        ).exists():
+                            return error("Choose an unused test file in this chat.", 409)
+                    elif (
                         prior["files"] != attachment["run"].get("files")
                         or prior["settings"]["plan"]["external"]
                         != run_record.settings.plan.external

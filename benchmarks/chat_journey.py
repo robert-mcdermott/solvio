@@ -11104,11 +11104,20 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     indirect=True,
 )
 @pytest.mark.parametrize(
-    "binary,unseen",
-    [(False, False), (True, False), (False, True), (True, True)],
-    ids=["air", "lung", "spline", "spline-event"],
+    "binary,unseen,correction",
+    [
+        (False, False, False),
+        (True, False, False),
+        (False, True, False),
+        (True, True, False),
+        (False, True, True),
+        (True, True, True),
+    ],
+    ids=["air", "lung", "spline", "spline-event", "correction", "correction-event"],
 )
-def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, binary, unseen):
+def test_adjusted_cohort_chat(
+    chat, request, monkeypatch, settings, tmp_path, binary, unseen, correction
+):
     """Public split observations, two sites and separate training and test studies."""
     import subprocess
 
@@ -11138,7 +11147,10 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
     page.get_by_role("button", name="Data library").click()
     files = []
     expected = []
-    for i, name in enumerate(("first.csv", "second.csv")):
+    names = ["first.csv", "second.csv"]
+    if correction:
+        names.append("third.csv")
+    for i, name in enumerate(names):
         code = (
             "d=data.frame(ozone=airquality$Ozone,temperature=airquality$Temp,sunlight=airquality$Solar.R);"
             + f"d=d[seq({i + 1},153,2),{'3:1' if i else '1:3'}];"
@@ -11152,8 +11164,16 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
             )
 
         if unseen:
+            dataset = "gbsg" if i else "rotterdam"
+            source = "survival::" + dataset
+            if correction:
+                source = [
+                    "subset(survival::rotterdam,year<=1987)",
+                    "subset(survival::rotterdam,year>1987)",
+                    "survival::gbsg",
+                ][i]
             code = (
-                "d=survival::" + ("gbsg" if i else "rotterdam") + ";"
+                "d=" + source + ";"
                 "d=data.frame(response="
                 + ("as.integer(d$er>0)" if binary else "d$er")
                 + ",age=d$age,nodes=d$nodes);"
@@ -11164,19 +11184,20 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
             return subprocess.check_output(["Rscript", "--vanilla", "-e", code + expr])
 
         data = r("write.csv(d,row.names=FALSE)")
-        expected.append(
-            float(
-                r(
-                    "options(digits=16);cat(exp(coef(glm(response~age+nodes,d,family=binomial()))[2]))"
-                    if unseen and binary
-                    else "options(digits=16);cat(coef(lm(response~age+nodes,d))[2])"
-                    if unseen
-                    else "options(digits=16); cat(exp(coef(glm(loss~rating+age+sex,d,family=binomial()))[2]))"
-                    if binary
-                    else "options(digits=16); cat(coef(lm(ozone~temperature+sunlight,d))[2])"
+        if i < 2:
+            expected.append(
+                float(
+                    r(
+                        "options(digits=16);cat(exp(coef(glm(response~age+nodes,d,family=binomial()))[2]))"
+                        if unseen and binary
+                        else "options(digits=16);cat(coef(lm(response~age+nodes,d))[2])"
+                        if unseen
+                        else "options(digits=16); cat(exp(coef(glm(loss~rating+age+sex,d,family=binomial()))[2]))"
+                        if binary
+                        else "options(digits=16); cat(coef(lm(ozone~temperature+sunlight,d))[2])"
+                    )
                 )
             )
-        )
         files.append(tmp_path / name)
         files[-1].write_bytes(data)
         page.get_by_label("Upload library file").set_input_files(
@@ -11208,7 +11229,10 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
     assert [row["value"] for row in saved["chart"]["rows"][:2]] == pytest.approx(expected)
     plan = saved["run"]["settings"]["plan"]
     assert plan["automatic"] == (binary and not unseen)
-    if unseen:
+    if correction:
+        assert "Proposed correction" in saved["text"]
+        assert "repair" in plan
+    elif unseen:
         assert "Neither model has a clear advantage" in saved["text"]
         assert "5 B rows outside" in saved["text"]
         assert "spline" in plan and len(plan["spline"]["points"]) == 41
@@ -11240,7 +11264,7 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
         )
         + '\noptions(digits=16);cat("CHECK",fit(x)[2:4],fit(y)[2:4])'
     )
-    output = subprocess.check_output(["Rscript", "--vanilla", script, *files], text=True)
+    output = subprocess.check_output(["Rscript", "--vanilla", script, *files[:2]], text=True)
     if unseen:
         numbers = [float(v) for v in output.split("SPLINE")[-1].split("CHECK")[0].split()]
         assert numbers[6:] == pytest.approx(
@@ -11259,3 +11283,42 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
     page.get_by_text(
         "Both files reproduce the adjusted estimates and sensitivity checks."
     ).wait_for()
+
+    if not correction:
+        return
+    page.reload()
+    box.fill("Test the correction on @me/third.csv")
+    box.press("Enter")
+    page.get_by_role("button", name="Reproduce analysis").nth(1).wait_for(timeout=15000)
+    assert len(posts) == 2
+    tested = posts[-1]["attachment"]
+    assert tested["run"]["settings"]["plan"]["repair"] == plan["repair"]
+    assert tested["run"]["files"][:2] == saved["run"]["files"]
+    assert "Test in cohort C" in tested["text"]
+    page.get_by_role("heading", name="Test in cohort C", exact=True).first.wait_for(timeout=5000)
+    with page.expect_download() as report:
+        page.get_by_role("button", name="Study report HTML").last.click()
+    assert "Test in cohort C" in report.value.path().read_text(encoding="utf-8-sig")
+    with page.expect_download() as exported:
+        page.get_by_role("button", name="Reproduce in R").last.click()
+    script.write_text(
+        exported.value.path().read_text(encoding="utf-8-sig")
+        + '\noptions(digits=16);cat("CHECK",locked$method,locked$intercept,locked$slope,test_change)'
+    )
+    output = subprocess.check_output(["Rscript", "--vanilla", script, *files], text=True)
+    method, *values = output.split("CHECK")[-1].split()
+    assert method == plan["repair"]["method"]
+    assert [float(v) for v in values[:2]] == pytest.approx(
+        [plan["repair"]["intercept"], plan["repair"]["slope"]], abs=1e-7
+    )
+    for value in values[2:]:
+        rounded = float(f"{float(value):.4g}")
+        assert f"{rounded:.10f}".rstrip("0").rstrip(".") in tested["text"]
+    print("Correction and independent paired interval", method, *values)
+    print(tested["text"].split("Test in cohort C\n")[1].split("Why performance changed")[0])
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").last.click()
+    page.get_by_role("button", name="Recalculate in browser").last.click(timeout=10000)
+    page.get_by_text("All three files reproduce the selection and independent test.").wait_for(
+        timeout=10000
+    )

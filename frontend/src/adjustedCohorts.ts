@@ -1,3 +1,4 @@
+import { investigateTransfer, type Repair } from './splineTransfer.ts'
 import { investigateSpline, type SplineCurve } from './cohortSpline.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, profile, sum, statistics } from './descriptive.ts'
@@ -5,7 +6,7 @@ import { index } from './dataPlans.ts'
 import { eventFor, regressionInput } from './regressionPlan.ts'
 import { linearModel } from './linearModel.ts'
 import { logisticModel } from './logisticModel.ts'
-import { checkOverlap } from './externalValidation.ts'
+import { checkOverlap, checkCopies, validationInput } from './externalValidation.ts'
 import { checkFit } from './checkFit.ts'
 import { critical95 } from './studyAnalysis.ts'
 import { investigatePatterns } from './cohortPatterns.ts'
@@ -20,6 +21,8 @@ export type AdjustedPlan = {
   checks?: number[][][]
   spline?: SplineCurve | 'unavailable'
   reused?: true
+  repair?: Repair | 'withheld'
+  transport?: string
 }
 const fmt = (x: number) => String(+x.toPrecision(4))
 const normal = 1.959963984540054
@@ -139,7 +142,13 @@ function shift(a: number[], b: number[]) {
   return sd ? (v.mean - u.mean) / sd : 0
 }
 
-export function adjustedCohorts(a: Dataset, plan: AdjustedPlan, b?: Dataset) {
+export function adjustedCohorts(
+  a: Dataset,
+  plan: AdjustedPlan,
+  b?: Dataset,
+  test?: Dataset,
+  screen = false,
+) {
   if (!b || !a.sha256 || b.sha256 !== plan.external || a.sha256 === b.sha256)
     throw Error('Choose two distinct, unchanged datasets.')
   const idsChecked = checkOverlap(a, b)
@@ -185,6 +194,34 @@ export function adjustedCohorts(a: Dataset, plan: AdjustedPlan, b?: Dataset) {
       JSON.stringify(prediction.curve.points) !== JSON.stringify(plan.spline.points))
   )
     throw Error('The saved prediction curve does not reproduce.')
+  if (
+    plan.transport &&
+    (!test ||
+      test.sha256 !== plan.transport ||
+      [a.sha256, b.sha256].includes(plan.transport) ||
+      typeof plan.repair !== 'object')
+  )
+    throw Error('Use the unchanged independent third file with the saved correction.')
+  if (test && !plan.transport) throw Error('Unexpected third file.')
+  const transfer = (() => {
+    if (!screen && !plan.repair) return
+    if (typeof prediction?.curve !== 'object' || !('all' in prediction)) return
+    const locked = typeof plan.repair === 'object' ? plan.repair : undefined
+    let third
+    if (test) {
+      const held = validationInput(a, test, left, 'Test')
+      const matches = checkOverlap(b, test)
+      checkCopies(right.values, held.values, matches)
+      third = {
+        values: held.values,
+        total: test.rows.length,
+        ids: idsChecked && matches && held.idsChecked,
+      }
+    }
+    return investigateTransfer(left, right, [a.rows.length, b.rows.length], binary, locked, third)
+  })()
+  if (plan.repair && (!transfer || (plan.repair === 'withheld') !== !transfer.repair))
+    throw Error('The saved correction cannot be reproduced.')
   const A = analyze(left, a, binary, range),
     B = analyze(right, b, binary, range)
   const scale = (x: number) => (binary ? Math.log(x) : x)
@@ -403,6 +440,7 @@ export function adjustedCohorts(a: Dataset, plan: AdjustedPlan, b?: Dataset) {
     }
     notes.splice(2, 0, ...prediction.notes)
   }
+  if (transfer) notes.splice(2, 0, ...transfer.notes)
   const snap = snapshot(
     title,
     axis,
@@ -423,6 +461,7 @@ export function adjustedCohorts(a: Dataset, plan: AdjustedPlan, b?: Dataset) {
       contrast,
       shifts,
       ...(prediction ? { prediction } : {}),
+      ...(transfer ? { transfer } : {}),
       ...(extension ? { checks: extension.checks } : {}),
     },
   }

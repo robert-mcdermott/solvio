@@ -495,7 +495,26 @@ class SplineCurve(Settings):
     )
 
 
+class SplineRepair(Settings):
+    method: Literal["line", "blend", "offset", "scaled"]
+    intercept: float = Field(ge=-1e100, le=1e100)
+    slope: float = Field(gt=0, le=1e100)
+    stable: bool
+
+    @model_validator(mode="after")
+    def check_coefficients(self):
+        if (self.method != "scaled" and self.slope != 1) or (
+            self.method in ("line", "blend") and self.intercept != 0
+        ):
+            raise ValueError("Unexpected recalibration coefficients.")
+        return self
+
+
 class AdjustedPlan(Settings):
+    repair: SplineRepair | Literal["withheld"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    transport: Digest | None = Field(default=None, exclude_if=lambda v: v is None)
     first: list[ColumnId] = Field(min_length=3, max_length=6)
     second: list[ColumnId] = Field(min_length=3, max_length=6)
     external: Digest
@@ -515,6 +534,12 @@ class AdjustedPlan(Settings):
             len(set(role)) != len(role) for role in (self.first, self.second)
         ):
             raise ValueError("Match distinct columns for each model role in both files.")
+        if self.repair and not isinstance(self.spline, SplineCurve):
+            raise ValueError("A correction requires a fitted spline.")
+        if self.transport and (
+            not isinstance(self.repair, SplineRepair) or self.transport == self.external
+        ):
+            raise ValueError("Expected a locked correction and a new cohort.")
         if self.reused and not self.spline:
             raise ValueError("Expected a population prediction check.")
         if self.spline and not self.checks:
@@ -688,10 +713,15 @@ class AnalysisRecord(Settings):
     def distinct_inputs(self):
         if self.planning:
             self.planning.check(self.settings)
+        correction = (
+            isinstance(self.settings, (Factors, AdjustedCohorts)) and self.settings.plan.transport
+        )
         if isinstance(self.settings, (WorkflowComparison, AdjustedCohorts)) and (
-            not self.files or len(self.files) != 2 or self.input == self.settings.plan.external
+            not self.files
+            or len(self.files) != (3 if correction else 2)
+            or self.input == self.settings.plan.external
         ):
-            raise ValueError("Use two different pinned tables for a workflow comparison.")
+            raise ValueError("Use distinct pinned tables for a workflow comparison.")
         if (
             isinstance(self.settings, Workflow)
             and self.settings.screen
@@ -753,7 +783,6 @@ class AnalysisRecord(Settings):
                 )
             ):
                 raise ValueError("These checks require a descriptive library workflow.")
-        correction = isinstance(self.settings, Factors) and self.settings.plan.transport
         if correction and self.input == correction:
             raise ValueError("A test cohort must be independent.")
         if self.files and (

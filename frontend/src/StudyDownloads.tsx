@@ -33,7 +33,7 @@ export function StudyText({
 }) {
   const { text, chart, figure } = snapshot
   if (chart.bounds) return <div>{text.split('\n').slice(1,-chart.rows.length-1).map((line,i)=>
-    ['Results','Population differences','Prediction in cohort B','Prediction on a reused population','Methods','Sensitivity','Potential confounding','Interactions and curvature','Multiple imputation'].includes(line)
+    ['Results','Population differences','Prediction in cohort B','Prediction on a reused population','Methods','Sensitivity','Potential confounding','Why performance changed','Proposed correction','Test in cohort C','Interactions and curvature','Multiple imputation'].includes(line)
       ? <h4 key={i}>{line}</h4> : <p key={i}>{line}</p>)}</div>
   if (figure?.kind !== 'trajectory' && figure?.kind !== 'mixed' && figure?.kind !== 'regression' && figure?.kind !== 'exploration')
     return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>

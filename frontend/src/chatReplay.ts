@@ -122,7 +122,7 @@ export function recalculate(
   const kind = settings.kind
   switch (kind) {
     case 'adjustedCohorts':
-      return {kind,plan:settings.plan,...adjustedCohorts(table,settings.plan,validation)}
+      return {kind,plan:settings.plan,...adjustedCohorts(table,settings.plan,validation,test)}
     case 'workflowComparison':
       return { kind, plan: settings.plan, ...compareWorkflows(table, settings.plan, validation, settings.aliases) }
     case 'factors':

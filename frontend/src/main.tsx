@@ -468,7 +468,7 @@ function App() {
     : undefined
   const editRun = editSource?.attachment?.run
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
-  const cohortFollowup = (editRun?.settings.kind==='adjustedCohorts' && !!editRun.settings.plan.checks) || editRun?.settings.kind === 'workflowComparison' &&
+  const cohortFollowup = (editRun?.settings.kind==='adjustedCohorts' && !!editRun.settings.plan.checks && !editRun.settings.plan.transport) || editRun?.settings.kind === 'workflowComparison' &&
     (editRun.settings.plan.investigation === 'auto' || editRun.settings.plan.investigation === 'verify')
   const pipelineFollowup = (cohortFollowup || (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&
     ((editRun?.settings.kind==='adjustedCohorts' && adjustedVerificationRequest(text)) || pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
@@ -2869,7 +2869,7 @@ function App() {
       // Prevent a previous score in the loaded conversation from being presented
       // as a fresh test. Replaying the saved result is always available.
       const digest = inputs[inputs.length - 1].versions[0].sha256
-      const reused = turns.some(turn => {
+      const reused = previouslyAnalyzed(turns,digest) || turns.some(turn => {
         const test = turn.attachment?.mappingTest
         if (test && (test.sources[4].sha256 === digest || test.evaluation?.copyHash === digest)) return true
         const mapped = turn.attachment?.mappingRun
@@ -2890,8 +2890,11 @@ function App() {
       const saved = parent?.attachment
       const original = saved?.run
       const pin = original?.files?.[0]
-      if (!parent || !saved?.chart || !pin || original?.settings.kind !== 'factors' ||
-          original.settings.plan.transport || !!original.settings.plan.external!==correction || project?.id !== destination)
+      const previous = original?.settings
+      if(previous?.kind==='adjustedCohorts' && (!correction||typeof previous.plan.repair!=='object'||previous.plan.transport))
+        throw Error('Use a saved spline comparison with a proposed correction. Ask to test the correction on a fresh third file.')
+      if (!parent || !saved?.chart || !pin || !original || !previous || (previous.kind !== 'factors' && previous.kind !== 'adjustedCohorts') ||
+          previous.plan.transport || !!previous.plan.external!==correction || project?.id !== destination)
         throw Error(correction?'First validate predictors on a second library cohort in this workspace. Save an untouched third cohort for the test.':'Start with a predictor analysis in this workspace or name the outcome and both files, training first.')
       const priorPins = original.files!
       if (priorPins.some(p => entry.versions.some(v => v.id === p.id))) throw Error('Use an independent cohort for validation. Another version of the same file cannot serve as an independent cohort.')
@@ -2902,9 +2905,12 @@ function App() {
         await reproduce(table, {...saved,chart:saved.chart},second)
         if (serial !== generation.current) return
         const test = await readDataset(await libraryFile(pins[0]))
-        if (!test.sha256) throw Error('Use a secure browser to verify the validation file.')
-        const settings = {kind:'factors' as const,plan:{...original.settings.plan, ...(correction?{transport:test.sha256}:{external:test.sha256})}}
-        checkReviewedFactors(turns.map(t => t.attachment?.dictionaryReview), table, settings.plan)
+        if (!test.sha256 || test.sha256!==entry.versions[0].sha256) throw Error('Check the validation file fingerprint.')
+        const settings = previous.kind==='adjustedCohorts'
+          ? {kind:'adjustedCohorts' as const,plan:{...previous.plan,transport:test.sha256}}
+          : {kind:'factors' as const,plan:{...previous.plan, ...(correction?{transport:test.sha256}:{external:test.sha256})}}
+        if (settings.kind==='adjustedCohorts') checkSplineMappings(table,settings.plan)
+        else checkReviewedFactors(turns.map(t => t.attachment?.dictionaryReview), table, settings.plan)
         const {snapshot,report} = recalculate(table,settings,true,undefined,second??test,correction?test:undefined)
         const run = await makeRecord({input:table.sha256,settings,report})
         if (serial !== generation.current) return
@@ -2917,6 +2923,11 @@ function App() {
     const files = await Promise.all(inputs.map((entry, i) => libraryFile(pins[i], entry.name)))
     if (serial !== generation.current) return
     await runTable(files[0], files[1], { goal, pins, project: destination, test:files[2] })
+  }
+
+  function checkSplineMappings(table:Dataset,plan:import('./adjustedCohorts').AdjustedPlan) {
+    const [outcome,...predictors]=plan.first.map(k=>Number(k.slice(1))-1)
+    checkReviewedFactors(turns.map(t=>t.attachment?.dictionaryReview),table,{outcome,predictors,external:plan.external,transport:plan.transport})
   }
 
   async function runComputation() {
@@ -2946,6 +2957,7 @@ function App() {
         ? await planCohorts(table, second, pins, goal, !!(destination && ws.labCompute && ws.lab && ws.lab.role !== 'reader'), ask, computeOffer.reused)
         : {result:await planComputation(table, goal, ask, status => { if (current()) setComputeStatus(status) }),review:false}
       if (!current() || !result.run) return
+      if (result.run.settings.kind==='adjustedCohorts') checkSplineMappings(table,result.run.settings.plan)
       if (pins) result.run.files = pins
       await persistResult(result, question, '', undefined, undefined, undefined, destination, saved => {
         if (review && second && destination)
