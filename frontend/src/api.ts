@@ -1129,6 +1129,7 @@ export type Workspace = {
   cloudOnly?: boolean
   datasets?: PublicTable[]
   bootstrapPilot?: boolean
+  labCompute?: boolean
   scatterPilot?: boolean
   pipelineReview?: boolean
   measurement?: boolean

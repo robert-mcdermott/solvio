@@ -1,0 +1,280 @@
+import json
+from datetime import timedelta
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
+
+from solvio import compute_service as worker
+from solvio.models import (
+    Conversation,
+    Lab,
+    LabComputation,
+    LibraryVersion,
+    Membership,
+    Project,
+    ProjectRestriction,
+    Turn,
+)
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def shared(client, settings, tmp_path, monkeypatch):
+    settings.LIBRARY_ROOT = tmp_path
+    settings.LIBRARY_BUCKET = ""
+    owner = User.objects.create_user("lead")
+    editor = User.objects.create_user("analyst")
+    lab = Lab.objects.create(name="Methods", owner=owner)
+    member = Membership.objects.create(lab=lab, user=editor, role="editor")
+    project = Project.objects.create(lab=lab, owner=owner, title="Field records")
+    settings.COMPUTE_LABS = {str(lab.id)}
+    client.force_login(editor)
+    headers = {"HTTP_X_SOLVIO_LAB": str(lab.id)}
+    data = b"outcome,arm,age,notes\n" + b"".join(
+        f"{i % 5 + i},{i % 2},{i + 30},private\n".encode() for i in range(16)
+    )
+    source = client.post(
+        "/api/files",
+        {"file": SimpleUploadedFile("study.csv", data), "project": project.pk},
+        **headers,
+    ).json()["files"][0]["versions"][0]
+
+    def step(operation, x, y=None):
+        return dict(operation=operation, x=x, y=y, missing="common", unit="", yUnit="")
+
+    plan = dict(
+        steps=[step("summary", "c1"), step("groups", "c1", "c2"), step("scatter", "c3", "c1")],
+        focus=1,
+    )
+    run = dict(
+        version="solvio.chat-run.v1",
+        input=source["sha256"],
+        output="a" * 64,
+        files=[dict(id=source["id"], number=1, format="csv")],
+        settings=dict(kind="workflow", rowCoverage=True, sharedRows=True, plan=plan),
+    )
+    chat = Conversation.objects.create(owner=editor, project=project, lab=lab, title="Private")
+    turn = Turn.objects.create(
+        thread=chat,
+        project_origin=project.id,
+        status="complete",
+        question="private question",
+        attachment={"run": run},
+        plan={"savedAnalysis": True},
+    )
+    env = dict(image="a" * 64, profile="b" * 64, r_version="4.2.2")
+    monkeypatch.setattr(worker, "environment", lambda: env.copy())
+    path = f"/api/compute/{project.id}"
+
+    def post(approval=None):
+        body = {"origin": str(turn.pk)}
+        if approval is not None:
+            body["approval"] = approval
+        return client.post(path, body, content_type="application/json", **headers)
+
+    return SimpleNamespace(**locals())
+
+
+def submit(s):
+    preview = s.post().json()
+    assert len(preview["codes"]) == 2 and not LabComputation.objects.exists()
+    response = s.post(preview["approval"])
+    assert response.status_code == 202
+    assert s.post(preview["approval"]).json()["run"]["id"] == response.json()["run"]["id"]
+    return LabComputation.objects.get()
+
+
+def test_approval_identity_and_project_boundaries(shared, client, settings):
+    s = shared
+    token = s.post().json()["approval"]
+    assert s.post(token + "x").status_code == 409
+    s.env["profile"] = "c" * 64
+    assert s.post(token).status_code == 409
+    settings.COMPUTE_LABS = set()
+    assert s.post().status_code == 403
+    settings.COMPUTE_LABS = {str(s.lab.id)}
+    client.force_login(s.owner)
+    assert s.post(token).status_code == 404
+    client.force_login(s.editor)
+    run = submit(s)
+    assert not any("private" in item for item in run.inputs)
+    assert "inputs" not in client.get(s.path, **s.headers).json()["runs"][0]
+    path = f"{s.path}/{run.pk}/inputs/0"
+    assert client.get(path).status_code == 404
+    reader = User.objects.create_user("reader")
+    Membership.objects.create(lab=s.lab, user=reader, role="reader")
+    client.force_login(reader)
+    assert s.post().status_code == 403
+    assert client.get(s.path, **s.headers).json()["runs"][0]["origin"] is None
+    assert client.get(path, **s.headers).json() == json.loads(run.inputs[0])
+    ProjectRestriction.objects.create(lab=s.lab, project_id=s.project.id)
+    assert client.get(path, **s.headers).status_code == 404
+    assert client.get(s.path, **s.headers).status_code == 404
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "blocked"
+    client.force_login(s.owner)
+    assert (
+        client.post(
+            f"{s.path}/{run.pk}", {"action": "resume"}, content_type="application/json", **s.headers
+        ).status_code
+        == 409
+    )
+    LibraryVersion.objects.get(pk=s.source["id"]).delete()
+    assert not LabComputation.objects.exists()
+
+
+def missing():
+    httpx.Response(404, request=httpx.Request("GET", "http://runner/")).raise_for_status()
+
+
+def test_reattach_after_lost_reply_and_interruption(shared, monkeypatch):
+    run = submit(shared)
+    jobs = {}
+    sent = []
+
+    def rpc(path, payload=None):
+        if payload:
+            key = payload["key"]
+            sent.append(key)
+            jobs[key] = dict(table=run.plan["source"], state="running", key=key)
+            raise httpx.ReadTimeout("Lost acknowledgement")
+        key = path.split("/")[-1]
+        return jobs[key] if key in jobs else missing()
+
+    monkeypatch.setattr(worker, "rpc", rpc)
+
+    def advance(expected):
+        worker.cycle()
+        run.refresh_from_db()
+        assert run.state == expected
+
+    advance("running")
+    advance("waiting")
+    advance("running")
+    assert len(sent) == 1 and run.acknowledged
+    jobs[sent[0]]["state"] = "interrupted"
+    advance("queued")
+    assert run.attempt == 1
+    advance("running")
+    advance("waiting")
+    advance("running")
+    assert len(set(sent)) == 2 and len(sent) == 2
+    jobs.clear()
+    advance("unknown")
+    worker.cycle()
+    assert len(sent) == 2
+
+
+def test_expired_intent_does_not_submit(shared, monkeypatch):
+    run = submit(shared)
+    run.dispatched = timezone.now() - timedelta(days=1)
+    run.save()
+    monkeypatch.setattr(worker, "rpc", lambda path: missing())
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "unknown"
+
+
+def test_reject_changed_projection_and_image(shared, monkeypatch, client):
+    s = shared
+    run = submit(s)
+    s.env["profile"] = "e" * 64
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "blocked"
+    s.env["profile"] = "b" * 64
+    path = f"{s.path}/{run.pk}"
+    run.inputs[0] = "[]"
+    run.save()
+    assert client.get(path + "/inputs/0", **s.headers).status_code == 409
+    assert (
+        client.post(
+            path, {"action": "resume"}, content_type="application/json", **s.headers
+        ).status_code
+        == 200
+    )
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "failed" and not run.results
+    assert client.delete(path, **s.headers).status_code == 403
+    client.force_login(s.owner)
+    assert client.delete(path, **s.headers).status_code == 200
+
+
+def test_interruptions_are_bounded(shared, monkeypatch):
+    run = submit(shared)
+
+    def rpc(path):
+        return dict(table=run.plan["source"], key=path.split("/")[-1], state="expired")
+
+    monkeypatch.setattr(worker, "rpc", rpc)
+    for _ in range(8):
+        worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "failed" and run.attempt == 2
+
+
+def test_recovery_never_resubmits_a_checkpointed_step(shared, monkeypatch):
+    run = submit(shared)
+    first = worker.job_for(run, 0)
+    # Seed the same checkpoint a previous worker committed before shutdown.
+    run.results = [{"job": first.key, "finished": 1, "output": {"n": 16}}]
+    run.save()
+    seen = []
+
+    def interrupted(path):
+        seen.append(path.split("/")[-1])
+        return dict(table=run.plan["source"], key=seen[-1], state="interrupted")
+
+    monkeypatch.setattr(worker, "rpc", interrupted)
+    for _ in range(4):
+        worker.cycle()
+    run.refresh_from_db()
+    assert len(set(seen)) == 2 and first.key not in seen and run.results[0]["job"] == first.key
+    shared.member.role = "reader"
+    shared.member.save()
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "blocked" and len(run.results) == 1 and len(seen) == 2
+
+
+def test_bad_output_stops_the_sequence(shared, monkeypatch):
+    run = submit(shared)
+    job = worker.job_for(run, 0)
+    monkeypatch.setattr(
+        worker,
+        "rpc",
+        lambda path: dict(
+            table=run.plan["source"],
+            key=job.key,
+            state="completed",
+            profile=shared.env,
+            selection=job.selection.model_dump(),
+            sha256=job.sha256,
+            output={"n": 16, "series": [], "metrics": []},
+        ),
+    )
+    for _ in range(3):
+        worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "failed" and not run.results
+
+
+def test_revoke_while_pinning_the_source(shared, monkeypatch):
+    from solvio import library_storage
+
+    copy = library_storage.verified_copy
+
+    def revoke(source):
+        shared.member.delete()
+        return copy(source)
+
+    monkeypatch.setattr(library_storage, "verified_copy", revoke)
+    assert shared.post().status_code == 404
+    assert not LabComputation.objects.exists()

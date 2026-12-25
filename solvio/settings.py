@@ -18,6 +18,9 @@ DIST = ROOT / "frontend" / "dist"
 LOCAL = ROOT / ".solvio"
 LOCAL.mkdir(mode=0o700, exist_ok=True)
 PRODUCTION = os.getenv("SOLVIO_PRODUCTION") == "1"
+COMPUTE_LABS = frozenset(
+    item.strip() for item in os.getenv("SOLVIO_COMPUTE_LABS", "").split(",") if item.strip()
+)
 ANNDATA_PILOT = os.getenv("SOLVIO_ANNDATA_PILOT") == "1"
 MEASUREMENT_USER_ID = "" if PRODUCTION else os.getenv("SOLVIO_MEASUREMENT_USER_ID", "").strip()
 MEASUREMENT_LAB_ID = os.getenv("SOLVIO_MEASUREMENT_LAB_ID", "").strip()

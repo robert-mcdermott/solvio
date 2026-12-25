@@ -8,6 +8,8 @@ For an additional distribution plot, the [optional Seaborn environment](analysis
 
 ## Managed local startup
 
+[Shared project pipelines](lab-compute.md) use a separate coordinator and an explicit list of labs. They do not enable the personal bootstrap API for lab accounts.
+
 After [local setup](../README.md#run-locally), start a rootless Podman machine and check its name with `podman system connection list`. Replace the final startup command with
 
 ```sh

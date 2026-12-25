@@ -653,3 +653,24 @@ dialog:has(.result-card) {
     content: attr(data-column);
   }
 }
+
+.lab-compute > div {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.lab-compute pre {
+  max-height: 18rem;
+  overflow: auto;
+}
+.lab-compute details {
+  margin-block: 0.75rem;
+}
+.lab-compute summary {
+  cursor: pointer;
+}
+.lab-compute .link {
+  margin-right: 0.75rem;
+}
+.lab-compute code {
+  overflow-wrap: anywhere;
+}

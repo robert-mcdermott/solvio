@@ -660,3 +660,24 @@ def remove_library_version(sender, instance, **kwargs):
     from .library_storage import schedule_removal
 
     schedule_removal(instance)
+
+
+class LabComputation(models.Model):
+    """Project-owned artifacts. The origin UUID is private to the submitting researcher."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    source = models.ForeignKey(LibraryVersion, on_delete=models.CASCADE)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    origin = models.UUIDField(unique=True)
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+    state = models.CharField(max_length=20, default="queued", db_index=True)
+    note = models.CharField(max_length=240, blank=True)
+    plan = models.JSONField()
+    # Exact projected JSON strings, kept out of history responses.
+    inputs = models.JSONField()
+    results = models.JSONField(default=list)
+    events = models.JSONField(default=list)
+    attempt = models.PositiveSmallIntegerField(default=0)
+    dispatched = models.DateTimeField(null=True)
+    acknowledged = models.BooleanField(default=False)

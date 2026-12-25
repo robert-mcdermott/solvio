@@ -15,6 +15,7 @@ def test_default_preview_and_managed_runner(monkeypatch):
     config = {}
     for key in (
         "SOLVIO_LOCAL_RUNNER",
+        "SOLVIO_COMPUTE_LABS",
         "SOLVIO_PODMAN_CONNECTION",
         "SOLVIO_PRODUCTION",
         "SOLVIO_BOOTSTRAP_PILOT",
@@ -25,9 +26,14 @@ def test_default_preview_and_managed_runner(monkeypatch):
     runner = Mock(return_value=[])
     monkeypatch.setattr(local, "start_runners", runner)
     launches = []
+    coordinators = []
 
     @contextmanager
     def web(module, args, env):
+        if module == "manage":
+            coordinators.append(args)
+            yield Mock()
+            return
         assert module == "uvicorn" and args[args.index("--host") + 1] == "127.0.0.1"
         assert "--no-proxy-headers" in args
         launches.append(env)
@@ -41,12 +47,17 @@ def test_default_preview_and_managed_runner(monkeypatch):
     assert local.launch(options()) == 0
     assert runner.call_args.args[1] == "personal"
     assert launches[-1]["SOLVIO_BOOTSTRAP_PILOT"] == launches[-1]["SOLVIO_ANNDATA_PILOT"] == "1"
+    assert not coordinators
+    config["SOLVIO_COMPUTE_LABS"] = "bb8a71ae-a460-4d94-a91f-eab212ba3313"
+    assert local.launch(options()) == 0
+    assert coordinators == [["lab_compute"]]
     local.launch(options(False))
+    assert coordinators == [["lab_compute"]]
     assert launches[-1]["SOLVIO_BOOTSTRAP_PILOT"] == "0"
     config["SOLVIO_PRODUCTION"] = "1"
     with pytest.raises(ValueError, match="preview"):
         local.launch(options(True))
-    runner.assert_called_once()
+    assert runner.call_count == 2
 
 
 def test_runner_minimal_environment_and_engine(monkeypatch):

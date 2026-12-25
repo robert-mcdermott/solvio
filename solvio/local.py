@@ -147,6 +147,8 @@ def launch(args):
                 stack, args.connection or config.get("SOLVIO_PODMAN_CONNECTION")
             )
             env.update(SOLVIO_BOOTSTRAP_PILOT="1", SOLVIO_ANNDATA_PILOT="1")
+            if config.get("SOLVIO_COMPUTE_LABS"):
+                services.append(stack.enter_context(child("manage", ["lab_compute"], env)))
         elif args.runner is False:
             env.update(SOLVIO_BOOTSTRAP_PILOT="0", SOLVIO_ANNDATA_PILOT="0")
         web = stack.enter_context(

@@ -165,6 +165,7 @@ def workspace(request):
             "visitPilot": visit_pilot.available(request),
             "datasets": datasets.catalog(lab) if settings.GUESTS or allowed(request.user) else [],
             "bootstrapPilot": bootstrap_pilot.available(request),
+            "labCompute": bool(lab and str(lab.pk) in settings.COMPUTE_LABS),
             "scatterPilot": scatter_pilot.available(request),
             "entraSession": "entra_binding" in request.session,
             "signInProvider": "entra"

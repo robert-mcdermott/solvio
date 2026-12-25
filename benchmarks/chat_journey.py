@@ -61,6 +61,8 @@ def chat(client, settings, tmp_path, request):
 
         lab = Lab.objects.create(owner=user, name="Methods", policy=policy_for({"default": []}))
         Project.objects.create(lab=lab, owner=user, title="Project2")
+        if request.node.originalname == "test_lab_compute":
+            settings.COMPUTE_LABS = {str(lab.pk)}
     session = client.session.session_key
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -7784,6 +7786,86 @@ def test_library_outcome_shared(chat):
     box.press("Enter")
     page.get_by_text("R and Python follow-ups need the personal", exact=False).wait_for()
     assert not opened and len(posts) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+@pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
+def test_lab_compute(isolated_bootstrap, chat):
+    """Approve in a project chat, leave, and recover both figures from shared history."""
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.core.management import call_command
+    from django.db import connections
+
+    from solvio.models import LabComputation
+
+    page, posts = chat
+    data = subprocess.check_output(
+        ["Rscript", "--vanilla", "-e", "write.csv(iris,row.names=FALSE)"]
+    )
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    page.get_by_label("Upload library file").set_input_files(
+        dict(name="flowers.csv", mimeType="text/csv", buffer=data)
+    )
+    page.get_by_text("flowers.csv", exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("What stands out about sepal length in @project2/flowers.csv?")
+    box.press("Enter")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
+    box.fill("Run follow-up models in R and Python")
+    page.get_by_title("Plan R and Python follow-ups").wait_for()
+    box.press("Enter")
+    panel = page.get_by_role("region", name="Project computations")
+    panel.get_by_role("button", name="Approve and run in project").click()
+    panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+    panel.get_by_role("button", name="Pause pipeline").click()
+    panel.get_by_role("button", name="Resume pipeline").click()
+    panel.get_by_role("button", name="Pause pipeline").wait_for()
+    url = page.url
+    page.goto("about:blank")
+
+    def worker():
+        try:
+            for _ in range(150):
+                call_command("lab_compute", "--once", skip_checks=True)
+                run = LabComputation.objects.get()
+                if run.state not in ("running", "waiting", "queued"):
+                    assert run.state == "complete", (run.state, run.note, run.events)
+                    return
+                time.sleep(0.25)
+            pytest.fail("Run did not finish")
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(worker).result()
+    page.goto(url)
+    panel.get_by_text("All steps verified", exact=False).first.wait_for()
+    panel.get_by_role("img", name="Independent group comparisons").first.wait_for()
+    panel.get_by_role("img", name="Linear and quadratic diagnostics").first.wait_for()
+    assert len(json.loads(download(page, "Download numeric input · Step 1"))) == 150
+    panel.get_by_role("button", name="Save step 1 as project CSV").click()
+    panel.get_by_text("@project2/analysis-", exact=False).first.wait_for()
+    panel.get_by_text("Execution history · journey").click()
+    record = json.loads(download(page, "Download run record"))
+    assert len(record["results"]) == 2 and len(posts) == 1
+    assert "inputs" not in record
+    assert [r[1] for r in record["results"][0]["output"]["series"]] == pytest.approx(
+        [5.006, 5.936, 6.588]
+    )
+    ref = panel.locator("code").filter(has_text="@project2/analysis-").first
+    mention = ref.inner_text()
+    box.fill(f"Count group_code, compare measurement by group_code in {mention}")
+    with page.expect_response("**/api/chat", timeout=20000) as submitted:
+        box.press("Enter")
+    assert submitted.value.ok
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
+    assert len(posts) == 2 and posts[1]["project"] == posts[0]["project"]
+    assert posts[1]["attachment"]["run"]["input"] != record["plan"]["source"]
 
 
 def held_out_errors(r, dataset, outcome, predictor):

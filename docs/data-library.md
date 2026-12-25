@@ -46,6 +46,8 @@ The browser checks the calculations with Python before saving the result. This s
 
 ### Fit follow-up models in chat
 
+In an enabled lab project, use the same question and [approve the shared pipeline](lab-compute.md). The lab worker continues when you leave the page. Members with project access can reuse a step’s numeric inputs as a separate CSV. The per-step controls below apply to personal workspaces.
+
 In a personal workspace with the [R and Python runner](bootstrap-pilot.md#managed-local-startup), follow an exploration with
 
 > Run follow-up models in R and Python.

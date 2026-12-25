@@ -1,3 +1,4 @@
+import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
 import { pipelineRequest, planPipeline } from './workflowPipeline'
@@ -318,6 +319,7 @@ function App() {
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
   const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
+  const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
   const [tableDraft, setTableDraft] = useState<TableDraft>()
   const [calculating, setCalculating] = useState(false)
@@ -1254,6 +1256,7 @@ function App() {
   }
 
   function clearSelection() {
+    setLabReview(undefined)
     setResultList(undefined)
     reviewChange(undefined)
     skipChange(undefined)
@@ -1922,16 +1925,21 @@ function App() {
       const saved = editSource?.attachment
       if (blockTable || !editable || !saved?.chart || !editRun || !editPin)
         return report('Select a completed library workflow in this chat.')
-      if (!ws.bootstrapPilot || ws.lab)
+      const shared = ws.labCompute && ws.lab && project && thread
+      if (shared && ws.lab?.role === 'reader')
+        return report('Project editors can submit these models. You can inspect shared results under Project runs.')
+      if (!shared && (!ws.bootstrapPilot || ws.lab))
         return report('R and Python follow-ups need the personal analysis runner. You can still replay this workflow and download both scripts. No files were opened.')
       const serial = generation.current
       setCalculating(true)
       setError('')
       try {
-        const { options } = await api<RunnerCatalog>('analysis/bootstrap/environments')
-        if (serial !== generation.current) return
-        if (!options.some(item => generatedRunner(item, true)))
-          throw Error('These models need a runner with R and Python. You can still export the descriptive workflow as a ZIP. No file was opened.')
+        if (!shared) {
+          const { options } = await api<RunnerCatalog>('analysis/bootstrap/environments')
+          if (serial !== generation.current) return
+          if (!options.some(item => generatedRunner(item, true)))
+            throw Error('These models need a runner with R and Python. You can still export the descriptive workflow as a ZIP. No file was opened.')
+        }
         const { files } = await api<{ files: LibraryEntry[] }>('files')
         if (serial !== generation.current) return
         const source = files.find(f =>
@@ -1942,6 +1950,13 @@ function App() {
         const table = await matchInput(await libraryFile(editPin, source.name), editRun)
         const pipeline = await planPipeline(table, { ...saved, chart: saved.chart, run: editRun })
         if (serial !== generation.current) return
+        if (shared && project && thread && editSource) {
+          const review = await reviewLab(project.id, thread, editSource.id, editRun.input, pipeline)
+          if (serial !== generation.current) return
+          setLabReview(review)
+          setText(current => current === text ? '' : current)
+          return
+        }
         setFileTask({
           entry: versionEntry(source, version),
           question: text.trim(),
@@ -3136,7 +3151,7 @@ function App() {
             ? {
                 title: attached.attachment.chart.title,
                 example: savedRun?.settings.kind === 'workflow' && savedRun.settings.screen
-                  ? ws.bootstrapPilot ? 'Run follow-up models in R and Python' : 'Export this workflow as a ZIP'
+                  ? (ws.bootstrapPilot || (ws.labCompute && ws.lab?.role !== 'reader')) ? 'Run follow-up models in R and Python' : 'Export this workflow as a ZIP'
                   : savedRun ? exampleRevision(savedRun.settings) : '',
                 restart: missingSettings
                   ? () => {
@@ -3785,7 +3800,11 @@ function App() {
               onWatchChange={() => refreshCounts((n) => n + 1)}
               id={project.id}
               ws={ws}
-              composer={composer}
+              composer={<>
+                {ws.labCompute && ws.lab && <LabCompute project={project.id} lab={ws.lab}
+                  origins={[]} clear={() => setLabReview(undefined)} />}
+                {composer}
+              </>}
               open={loadChat}
               update={updateProject}
               deleted={() => deleteProject(project.id)}
@@ -4208,6 +4227,11 @@ function App() {
                       </Suspense>
                     ),
                   ])}
+                  {project && ws.labCompute && ws.lab && (
+                    <LabCompute key={project.id + thread} project={project.id} lab={ws.lab}
+                      review={labReview?.project === project.id && labReview.thread === thread ? labReview : undefined}
+                      clear={() => setLabReview(undefined)} origins={turns.map(t => t.id)} />
+                  )}
                 </div>
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">
