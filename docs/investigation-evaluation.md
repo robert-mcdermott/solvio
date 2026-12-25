@@ -2195,3 +2195,17 @@ Two Chromium tests begin with an upload and a question in chat. After building t
 - **Shared project.** Asking about “length” returned possible columns without saving an analysis. Specifying “sepal length” produced a checked comparison across species and a correlation on 150 pairs. The test checked the downloaded HTML report and verified that an unavailable personal runner caused no second file read.
 
 These tests check execution, agreement and persistence on two tables. They do not validate an inferred study design or establish that the selected variables answer a particular scientific hypothesis.
+
+## Robustness checks and methods searches in chat
+
+The Chromium journey `test_domain_investigation` starts from a saved result, reloads the chat, asks for a robustness check without a model and then requests published context. It checks the initial search terms, downloads **Replay JSON** and rebuilds the report offline. The mock variant supplies controlled abstract passages. Run it from the repository root after building the frontend and installing the browser test dependencies.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 uv run pytest -q benchmarks/chat_journey.py -k 'domain_investigation and mock'
+```
+
+The survival and longitudinal cases require the R packages survival and nlme. The protein case uses the public proDA fixture described above. The gene case uses a small constructed expression matrix. The separate trajectory comparison checks participant-level validation and pooled estimates on masked longitudinal measurements.
+
+For a live check, select the live variant with `SOLVIO_TEST_LIVE_METHODS=1` and configure the direct Anthropic route for Claude Haiku 5.5. It makes paid screening calls and uses PubMed. Use public inputs only.
+
+During development, the survival::lung, nlme::Orthodont and proDA searches each retained 18 records. Reviewing the quoted passages revealed two ways that methods descriptions could pass a results filter. Solvio now discounts “observed” when it modifies an input such as measurements and “stable” in isotope labeling. Rebuilding reports from the retrieved records after this change still yielded cited context for all three analyses. Unmatched topics stayed open. These are checks of execution, filtering and reproducibility. They do not measure retrieval recall, scientific agreement with a particular study or independent replication of a result.

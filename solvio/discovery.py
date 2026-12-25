@@ -553,17 +553,24 @@ def quantitative_read(terms, n, concept, gap, basis):
     }
 
 
-def replication_step(n, kind):
-    return step([replication_evidence.SEED, replication_evidence.TOPICS[kind]], n, "methods")
+def replication_step(n, kind, info=None):
+    return step(
+        [
+            replication_evidence.seed_terms(info or {})[0],
+            replication_evidence.topics(info or {})[kind],
+        ],
+        n,
+        "methods",
+    )
 
 
-def replication_choice(n, kind):
+def replication_choice(n, kind, info=None):
     return {
         "action": "search",
         "gap": "methods",
         "option": n,
         "basisKey": None,
-        "concept": replication_evidence.TOPICS[kind],
+        "concept": replication_evidence.topics(info or {})[kind],
         "replication": kind,
     }
 
@@ -575,7 +582,7 @@ def seed(raw, parent, *, finding=None):
     if (
         finding
         and finding.get("replication")
-        and terms != [replication_evidence.SEED, replication_evidence.DEFAULT]
+        and terms != replication_evidence.seed_terms(finding["replication"])
     ):
         raise ValueError
     if finding and finding.get("quantitative") and terms != finding["publicTerms"]:
@@ -1162,13 +1169,13 @@ def matches(turn):
                 return False
             used.add(concept)
         return True
-    if p.get("findingRef", {}).get("replication"):
+    if info := p.get("findingRef", {}).get("replication"):
         if (
             limits.limit != 3
             or limits.databases
             or limits.priority != "conflicts"
             or p["sources"] != [PUBMED] * count
-            or steps[0]["terms"] != [replication_evidence.SEED, replication_evidence.DEFAULT]
+            or steps[0]["terms"] != replication_evidence.seed_terms(info)
         ):
             return False
         used = set()
@@ -1180,11 +1187,11 @@ def matches(turn):
             choice = p.get(field, {})
             kind = choice.get("replication")
             if (
-                kind not in replication_evidence.TOPICS
+                kind not in replication_evidence.topics(info)
                 or (kind == "shape" and p["findingRef"]["replication"].get("version") != 2)
                 or kind in used
-                or choice != replication_choice(n, kind)
-                or steps[n - 1] != replication_step(n, kind)
+                or choice != replication_choice(n, kind, info)
+                or steps[n - 1] != replication_step(n, kind, info)
             ):
                 return False
             used.add(kind)

@@ -151,3 +151,13 @@ def test_attachment_checks_column_roles_and_estimated_change():
     payload["chart"]["rows"][0]["value"] = 0
     with pytest.raises(ValidationError):
         Attachment.model_validate(payload)
+
+
+def test_mixed_investigation_uses_fitted_change_and_participant_variance():
+    from solvio.domain_evidence import resolve
+
+    ref = resolve(balanced())
+    rows = {h["kind"]: h for h in ref["replication"]["hypotheses"]}
+    assert "interval · 2 " in ref["observation"]["detail"]
+    assert "0.5227" in rows["random"]["note"]
+    assert "All final measurements were observed" in rows["dropout"]["note"]

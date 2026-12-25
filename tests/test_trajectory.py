@@ -101,3 +101,14 @@ def test_reject_inconsistent_trajectory(field):
         fit["random"]["c"] = 1
     with pytest.raises(ValidationError):
         Trajectory.model_validate(raw)
+
+
+def test_trajectory_investigation_preserves_missing_diagnostics():
+    from solvio.domain_evidence import resolve
+
+    ref = resolve(two_visits())
+    rows = {h["kind"]: h for h in ref["replication"]["hypotheses"]}
+    assert "Overall change" in ref["observation"]["detail"]
+    assert "Selected linear" in rows["random"]["note"]
+    assert rows["validation"]["status"] == "Unresolved"
+    assert "No eligible" in rows["dropout"]["note"]

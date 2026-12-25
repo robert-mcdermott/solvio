@@ -659,7 +659,7 @@ export function Exchange({
         <Mark size={23} />
         Solvio{' '}
         <span>
-          {turn.plan.siteReview ? 'Saved site estimates · No model call' : <>
+          {turn.plan.methodsReview ? 'Robustness checks · No model call' : turn.plan.siteReview ? 'Saved site estimates · No model call' : <>
           {turn.plan.reviewOf
             ? 'Citation recheck'
             : turn.mode === 'collection'

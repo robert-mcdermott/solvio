@@ -3511,3 +3511,63 @@ def test_quantitative_comparison(saved_finding, client, monkeypatch, explicit):
     assert not finding_evidence.current(saved.thread, turn)
     turn.plan["steps"][1]["terms"][0] = "changed"
     assert not discovery.matches(turn)
+
+
+def test_saved_methods_checks_are_scoped_and_survive_pubmed_failure(
+    saved_finding, client, monkeypatch
+):
+    saved, params = saved_finding
+    local = dict(
+        question="How robust are these results?",
+        thread=params["thread"],
+        mode="chat",
+        analysisRef=str(saved.pk),
+        methodsReview=True,
+    )
+    assert post(client, "chat", **local).status_code == 409
+    saved.attachment["figure"] = dict(
+        kind="volcano",
+        contrast="Private contrast",
+        baseline="Private arm",
+        correction="BH",
+        alpha=0.05,
+        minimum=1,
+        initial=0,
+        genes=[dict(name="Private target", effect=1.2, p=0.02, adjusted=0.02)],
+    )
+    saved.attachment["chart"]["synthetic"] = True
+    saved.save(update_fields=["attachment"])
+    assert post(client, "chat", **local).status_code == 409
+    saved.attachment["chart"]["synthetic"] = False
+    saved.save(update_fields=["attachment"])
+    assert post(client, "chat", **local, siteReview=True).status_code == 400
+    assert post(client, "chat", **local, tools=[PUBMED]).status_code == 400
+    assert post(client, "chat", **dict(local, analysisRef=str(saved.thread_id))).status_code == 409
+    result = post(client, "chat", **local)
+    assert result.status_code == 202, result.content
+    check = Turn.objects.get(pk=result.json()["id"])
+    assert check.status == "complete" and "1 of 1 genes" in check.answer
+    assert "Private" not in check.answer and not check.sources
+
+    calls = []
+
+    async def timeout(kind, terms, **kwargs):
+        calls.append(terms)
+        return [dict(kind=kind, count=None, query=" AND ".join(terms), failure="timeout")], []
+
+    monkeypatch.setattr(evidence, "retrieve", timeout)
+    params["findingRef"]["replication"] = True
+    params["question"] = "Check the literature for alternative explanations."
+    params["initialTerms"] = ["differential gene expression", "Private target"]
+    assert post(client, "chat", **params).status_code == 400
+    params["initialTerms"][1] = "reproducibility"
+    queued = post(client, "chat", **params)
+    assert queued.status_code == 202, queued.content
+    turn = Turn.objects.get(pk=queued.json()["id"])
+    finish(turn)
+    assert [t[1] for t in calls] == ["reproducibility", "fold change", "false discovery rate"]
+    assert "Private" not in json.dumps(calls)
+    assert "3 search attempts failed" in turn.answer and "1 of 1 genes" in turn.answer
+    assert discovery.matches(turn)
+    turn.plan["decision"]["replication"] = "censor"
+    assert not discovery.matches(turn)

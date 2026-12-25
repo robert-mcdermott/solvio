@@ -843,6 +843,7 @@ export type Turn = {
     }
     reconciliation?: import("./reconciliation").SensitivityRequest[]
     siteFindings?: { influence: string; missing: string; model: string; population: string }
+    methodsReview?: boolean
     siteReview?: boolean
     savedAnalysis?: boolean
     reuseFrom?: string

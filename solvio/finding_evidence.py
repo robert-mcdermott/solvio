@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import (
+    domain_evidence,
     estimate_evidence,
     expression_evidence,
     genomic_evidence,
@@ -132,6 +133,9 @@ def resolve(
             or trait
         ):
             raise ValueError
+        figure = saved.attachment.get("figure")
+        if figure and figure["kind"] in domain_evidence.SEEDS:
+            return {"turn": str(saved.pk), **domain_evidence.resolve(figure)}
         return {
             "turn": str(saved.pk),
             **(

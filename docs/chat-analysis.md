@@ -175,6 +175,31 @@ Solvio searches PubMed for prediction model validation, then follows up on gaps 
 
 If you investigated the literature before testing C, follow with “Test the correction on @me/third.csv”. Then request the literature comparison again to create an updated report with the independent checks. Solvio keeps the earlier report in the conversation.
 
+## Check how robust a result is
+
+After saving an analysis of your own table in chat, ask a follow-up in the same conversation.
+
+> How robust are these results?
+
+Solvio checks the latest supported figure on the server using its saved summaries. This works after reloading the conversation, without a new upload, model call or public search. The reply explains what changes under alternative assumptions and what would require the original data.
+
+| Saved result | What Solvio checks |
+| --- | --- |
+| Survival | Reconstructs the risk sets and checks the Kaplan–Meier curve. Compares restricted mean survival at two times and flags reversals between two groups. Reports censoring by group and reviews available Cox proportionality checks. |
+| Competing risks | Separates target and competing cumulative incidence at a common time. These are unadjusted first-event probabilities. |
+| Random-intercept model | Estimates within-participant correlation and counts gaps. Shifts missing final measurements in opposite directions by group and estimates the shift needed to erase the fitted change. |
+| Trajectory comparison | Reviews model choice, participant-level prediction error when available, and sensitivity to missing visits. Compares pooled intervals if the saved analysis includes multiple imputation. |
+| Expression volcano plot | Halves the adjusted p threshold and doubles the minimum absolute log₂ fold change (uses 1 if the minimum was zero). Checks each filter and both together. Reports bounds for hits retained only in plot bins and checks pathway background coverage when available. |
+| Protein abundance | Compares missing intensity fractions across groups and counts hits that meet tighter adjusted p and complete sample coverage criteria. The hit check covers up to 500 saved proteins. |
+
+Survival comparisons use the earliest of the groups’ last times with at least ten participants at risk immediately before a recorded step. Solvio withholds the time comparison if no positive time qualifies. The restricted means use that horizon and half that horizon. They are descriptive. Missing-visit shifts are sensitivity scenarios with fixed model parameters. Molecular filters reuse saved adjusted probabilities. None of these checks reruns the underlying experiment.
+
+> Check the literature for alternative explanations.
+
+You can also select **Check robustness with PubMed** on a specific result. Solvio starts with the analysis type and follows up on gaps, prioritizing concerns from the checks. Up to three searches use fixed methods terms, excluding file names, measurements, gene names and study labels. The configured model screens public abstracts. Workspace search policy still applies.
+
+The reply pairs the checks with quoted passages and identifies unresolved questions. A paper on a method cannot establish that the same mechanism explains your result. For a specific effect estimate, ask for a [quantitative comparison](#compare-estimates-with-published-studies) separately. Open **Integrated research report** for the combined evidence and **Replay JSON** to rebuild the report from its saved snapshot.
+
 ## How Solvio chooses where to calculate
 
 Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.

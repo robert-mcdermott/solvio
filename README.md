@@ -14,6 +14,8 @@ Solvio is an open-source, self-hosted AI assistant for biomedical research. Sear
 
 **Compare a finding with the literature.** After a stored investigation, ask “How does this result compare with published studies?” Review the proposed public terms. Solvio can follow up apparent disagreements in PubMed and [combine your model figure, methods and cited evidence in a report in chat](docs/data-library.md#compare-a-stored-model-with-published-studies).
 
+**[Check robustness in chat](docs/chat-analysis.md#check-how-robust-a-result-is).** After a survival, longitudinal, differential expression or protein abundance analysis, ask “How robust are these results?” Solvio checks the saved estimates without calling a model. Follow with “Check the literature for alternative explanations” to search PubMed for relevant methods and export the combined report.
+
 **Explore a new table.** Attach a public CSV or TSV and ask “What stands out in my dataset?” or name two variables. [Inspect missing values, compare independent groups and check nonlinear relationships](docs/chat-analysis.md#explore-a-new-table). Save interactive diagnostics, export an SVG or download a report. An optional local runner supports independent checks of generated Python results.
 
 **Investigate a result.** Ask “Investigate whether CRP differs by arm in my CSV. Check sensitivity and prepare a report.” Solvio [profiles the table, fits the comparison and tests how unusual observations affect it](docs/chat-analysis.md#investigate-a-table-in-chat). Inspect both fits, download an illustrated report and R script, or change the predictor in the same chat.

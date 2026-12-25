@@ -17,6 +17,7 @@ import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
 import { loadDictionaries, readSources } from './DictionaryCard'
+import { methodsTerms, methodsRequest, localMethodsRequest } from './domainInvestigation'
 import { estimateRequest } from './estimateEvidence'
 import { replicationRequest } from './replication'
 import { evaluateExplanations, register, registerExplanations, runExplanations } from './explanationTest'
@@ -1954,7 +1955,40 @@ function App() {
   const compareSpline = cohortResult?.kind==='adjustedCohorts' && !!cohortResult.plan.probes &&
     !memory && !selection && !file && !sources.length && (automatic || mode==='chat') &&
     skipDataset !== text && !noLookup(text) && replicationRequest(text)
-  const compareEstimate = !compareSpline && !memory && !selection && (!file || (file.chart && resultId)) &&
+  const methodSource = resultId ? mappingParent : linkedResult
+  const localMethods = localMethodsRequest(text)
+  const compareMethods = !memory && !selection && !sources.length && (!file || (file.chart && resultId)) &&
+    (automatic || mode === 'chat') && skipDataset !== text && (localMethods || (!noLookup(text) && methodsRequest(text)))
+    ? methodsTerms(methodSource, project?.id) : undefined
+  async function checkMethods(source: Turn | undefined, question: string) {
+    const initialTerms = methodsTerms(source, project?.id)
+    if (!source || !initialTerms || blockTable)
+      return report('Select a completed analysis from this chat first.')
+    if (localMethodsRequest(question)) {
+      const sent = await queueRelated('chat', {
+        question, thread, project: project?.id, route, reasoning,
+        mode: 'chat', analysisRef: source.id, methodsReview: true,
+      })
+      if (sent) {
+        clearSelection()
+        setText('')
+      }
+      return
+    }
+    if (!target || !pubmed || !ws.searchPolicy || !thread)
+      return report('Checking published methods requires PubMed access and a configured model.')
+    const sent = await queueRelated('chat', {
+      question, thread, project: project?.id, route, reasoning, initialTerms,
+      mode: 'investigation', orchestrated: true, searchPolicy: ws.searchPolicy,
+      discovery: { priority: 'conflicts', limit: 3, review: reviewSearch },
+      findingRef: { turn: source.id, index: 0, version: target.version, replication: true },
+    })
+    if (sent) {
+      clearSelection()
+      setText('')
+    }
+  }
+  const compareEstimate = !compareMethods && !compareSpline && !memory && !selection && (!file || (file.chart && resultId)) &&
     (automatic || mode === 'chat') && skipDataset !== text && !noLookup(text)
     ? estimateRequest(resultId ? mappingParent : linkedResult, project?.id, text)
     : undefined
@@ -2119,6 +2153,7 @@ function App() {
       }, project?.id, editSource.id)
       return
     }
+    if (!batch && compareMethods) return checkMethods(methodSource, text.trim())
     if (!batch && (investigateChecks || compareEstimate)) {
       if (compareEstimate?.error) return report(compareEstimate.error)
       const source = compareEstimate ? turns.find(t => t.id === compareEstimate.id) : mappingParent
@@ -3307,6 +3342,7 @@ function App() {
           (workflowChange ? 'error' in workflowChange ? 'Check workflow instructions' :
             (verifyChange ? 'Recalculate and verify with Python' : 'Recalculate workflow') +
             ' · Original library file v' + editPin?.number : undefined) ??
+          (compareMethods ? localMethods ? 'Check robustness · No model call' : 'Check robustness with PubMed' : undefined) ??
           compareEstimate?.label ??
           (investigateChecks ? 'Compare explanations with PubMed' : undefined) ??
           (changingLock ? 'Check locked settings' : undefined) ??
@@ -4167,6 +4203,9 @@ function App() {
                         t.status === 'complete'
                           ? {
                               planned: t.plan.evidencePlan,
+                              methods: !blockTable && !text.trim() && !sources.length && methodsTerms(t, project?.id)
+                                ? () => checkMethods(t, 'How robust are these results? Check the literature for alternative explanations.')
+                                : undefined,
                               anotherCohort: !blockTable && !text.trim() && !scatter
                                 ? () => {
                                     const goal = 'Which pathways are enriched in my gene expression results and how do they compare with the literature?'

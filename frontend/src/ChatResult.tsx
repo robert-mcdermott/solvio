@@ -325,6 +325,11 @@ export function ResultCard({
           </div>
         )}
       </div>
+      {investigate?.methods && !chart.synthetic && (
+        <button type="button" className="subtle" onClick={investigate.methods}>
+          Check robustness with PubMed
+        </button>
+      )}
       {investigate?.planned && !chart.synthetic && (
         <div className="task-progress">
           <strong>Analysis saved</strong>

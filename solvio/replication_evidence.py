@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from . import replication, spline_evidence
+from . import domain_evidence, replication, spline_evidence
 from .publications import conflicting_ids, doi, pmid
 from .sources import PUBMED
 from .study_passages import split_passages
@@ -40,6 +40,15 @@ CAUTION = re.compile(
 )
 EXCLUDE = re.compile(
     r"\b(?:we (?:aimed|sought|planned)|protocol|future studies|will|should|might|may|would|could|was assessed|were assessed|was evaluated|were evaluated|was measured|were measured)\b",
+    re.I,
+)
+# Avoid treating descriptions of inputs or labeling techniques as outcomes.
+DESCRIPTIVE_TERMS = re.compile(
+    r"\bstable (?=isotop\w*)|\bobserved (?=(?:data|measurements?|markers?|outcomes?|values?|visits?|samples?|scores?|variables?)\b)",
+    re.I,
+)
+PROPOSAL = re.compile(
+    r"^(?:methods?|(?:our |the )?proposed (?:model|method)|we (?:present|propose|describe|introduce))\b",
     re.I,
 )
 NEXT = {
@@ -166,7 +175,24 @@ def resolve(raw):
     }
 
 
-def screening(terms):
+def seed_terms(info):
+    return (
+        list(domain_evidence.SEEDS[info["domain"]]) if info.get("version") == 3 else [SEED, DEFAULT]
+    )
+
+
+def topics(info):
+    if info.get("version") == 3:
+        return {h["kind"]: domain_evidence.TOPICS[h["kind"]][0] for h in info["hypotheses"]}
+    return TOPICS
+
+
+def screening(terms, info=None):
+    if info and info.get("version") == 3:
+        return (
+            f"What did studies of {' and '.join(terms)} find about the sensitivity of results to analytic choices? "
+            "Retain null and conflicting findings. Methods alone are context."
+        )
     return (
         f"What did studies of {' and '.join(terms)} observe about prediction performance across cohorts? "
         "Seek case mix, missing measurements, calibration and between-site differences. "
@@ -186,9 +212,14 @@ def withheld(searches):
     return sorted(blocked)
 
 
-def passages(sources, selected, excluded=()):
+def passages(sources, selected, excluded=(), domain=None):
     """A passage is reading context only. Never infer agreement with a local contrast."""
-    by_kind = {k: [] for k in TOPICS}
+    cues = CUES
+    context = CONTEXT
+    if domain:
+        cues = {k: v[1] for k, v in domain_evidence.TOPICS.items()}
+        context = re.compile(r"\b(?:" + domain_evidence.CONTEXT[domain] + r")\b", re.I)
+    by_kind = {k: [] for k in cues}
     bad_doi, bad_pmid = conflicting_ids(sources)
     bad_pmid.update(excluded)
     bad_pmid.update(pmid(s) for s in sources if s.get("publicationAlerts"))
@@ -201,7 +232,7 @@ def passages(sources, selected, excluded=()):
         ):
             continue
         text = record.get("excerpt") or ""
-        if not CONTEXT.search(record["title"] + " " + text):
+        if not context.search(record["title"] + " " + text):
             continue
         preferred = selected.get(record["key"], {}).get("result")
         for quote in split_passages(text, comparisons=True):
@@ -209,11 +240,12 @@ def passages(sources, selected, excluded=()):
                 not 32 <= len(quote) <= 480
                 or not quote.endswith(".")
                 or EXCLUDE.search(quote)
-                or not RESULT.search(quote)
+                or (domain and PROPOSAL.search(quote))
+                or not RESULT.search(DESCRIPTIVE_TERMS.sub("", quote) if domain else quote)
                 or re.search(r"\[\d|\{\{|\]\(|https?://", quote)
             ):
                 continue
-            for kind, pattern in CUES.items():
+            for kind, pattern in cues.items():
                 if re.search(r"\b(?:" + pattern + r")\b", quote, re.I):
                     by_kind[kind].append(
                         (n, quote, quote == preferred, bool(CAUTION.search(quote)))
@@ -224,7 +256,14 @@ def passages(sources, selected, excluded=()):
 def next_kind(ref, sources, used, searches=()):
     # Prioritize unanswered contrasts, including reversals. Keep the remaining
     # topics independent of the direction of a publication's result.
-    found = passages(sources, {}, withheld(searches))
+    info = ref["replication"]
+    domain = info.get("domain")
+    found = passages(sources, {}, withheld(searches), domain)
+    if domain:
+        return min(
+            (h for h in info["hypotheses"] if h["kind"] not in used),
+            key=lambda h: (bool(found[h["kind"]]), h["priority"]),
+        )["kind"]
     priority = {
         "Reversed in C": 0,
         "Recurred in C": 3,
@@ -269,13 +308,23 @@ def discussion(rows):
 def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
     info = ref["replication"]
     rows = info["hypotheses"]
-    found = passages(sources, selected, excluded)
+    domain = info.get("domain")
+    found = passages(sources, selected, excluded, domain)
     spline = info.get("version") == 2
-    lines = [
-        "## Why did performance differ across cohorts?",
-        ref["observation"]["detail"],
-        spline_evidence.discussion(rows, info["tested"]) if spline else discussion(rows),
-    ]
+    if domain:
+        concerns = [domain_evidence.TOPICS[h["kind"]][0] for h in rows if h["priority"] == 0]
+        lines = [
+            "## How robust are these results?",
+            ref["observation"]["detail"],
+            ("Review first · " + ", ".join(concerns) + ". " if concerns else "")
+            + "These exploratory checks use the saved analysis. Published methods cannot independently confirm this result.",
+        ]
+    else:
+        lines = [
+            "## Why did performance differ across cohorts?",
+            ref["observation"]["detail"],
+            spline_evidence.discussion(rows, info["tested"]) if spline else discussion(rows),
+        ]
     seen = {}
     checks = {h["kind"] for h in rows}
     extra = [
@@ -285,11 +334,17 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
             "note": "No directional check was available in this analysis.",
         }
         for k in replication.labels
-        if not spline and k not in checks and found[k]
+        if not domain and not spline and k not in checks and found[k]
     ]
     for h in rows + extra:
         kind = h["kind"]
-        label = "Curve shape" if kind == "shape" else replication.labels[kind]
+        label = (
+            domain_evidence.TOPICS[kind][0].capitalize()
+            if domain
+            else "Curve shape"
+            if kind == "shape"
+            else replication.labels[kind]
+        )
         lines.extend(["### " + label + " · " + h["status"], h["note"]])
         candidates = sorted(found[kind], key=lambda v: (v[1] in seen, not v[2]))
         if candidates:
@@ -312,13 +367,19 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
                     )
                     continue
                 seen[quote] = n
-                label = "Check for a null or similar finding" if null else "Published context"
+                label = (
+                    "Published context"
+                    if domain or not null
+                    else "Check for a null or similar finding"
+                )
                 lines.append(f"{label} {cite(n)} · “{escape(quote)}”")
         else:
             lines.append(
                 "No matching result passage in the retained abstracts. The literature comparison remains open."
             )
-        lines.append(ALTERNATIVES[kind] + " " + NEXT[kind])
+        lines.append(
+            domain_evidence.TOPICS[kind][2] if domain else ALTERNATIVES[kind] + " " + NEXT[kind]
+        )
     lines += ["### Methods and limits", info["methods"]]
     failed = sum(bool(t.get("failure") or t.get("error")) for t in searches)
     gaps = sum(t.get("abstractScreen", {}).get("incomplete", 0) for t in searches)
@@ -326,9 +387,14 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
         f"PubMed · {len(sources)} retained records. "
         + (f"{failed} search attempts failed. " if failed else "")
         + (f"Screening was incomplete in {gaps} batches. " if gaps else "")
-        + "The search focused on methods for external validation. The passages are methodological context. Check populations, measurements, study overlap and design before comparing results. "
+        + ("" if domain else "The search focused on methods for external validation. ")
+        + "The passages are methodological context. Check populations, measurements, study overlap and design before comparing results. "
         "The search is bounded. Missing passages do not establish absence of evidence."
-        + (" The original decision for C stands." if not spline or info["tested"] else "")
+        + (
+            " The original decision for C stands."
+            if not domain and (not spline or info["tested"])
+            else ""
+        )
     )
     return "\n\n".join(lines)
 

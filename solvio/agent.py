@@ -899,9 +899,9 @@ async def select_next_read(turn, route, model, completed):
             plan[field]["replication"] for field in ("decision", "nextDecision") if field in plan
         }
         kind = replication_evidence.next_kind(plan["findingRef"], turn.sources, used, turn.searches)
-        plan["steps"].append(discovery.replication_step(reads + 1, kind))
+        plan["steps"].append(discovery.replication_step(reads + 1, kind, replication))
         plan["sources"].append(PUBMED)
-        choice = discovery.replication_choice(reads + 1, kind)
+        choice = discovery.replication_choice(reads + 1, kind, replication)
     elif batch:
         query = discovery.pathway_queries(plan["findingRef"], plan["steps"][0]["terms"])[reads]
         plan["steps"].append(query)
@@ -952,7 +952,9 @@ async def screen_abstracts(turn, route, order):
         if finding.get("quantitative"):
             question = estimate_evidence.screening(turn.plan["steps"][step - 1]["terms"])
         elif finding.get("replication"):
-            question = replication_evidence.screening(turn.plan["steps"][step - 1]["terms"])
+            question = replication_evidence.screening(
+                turn.plan["steps"][step - 1]["terms"], finding["replication"]
+            )
         elif finding.get("pathwaySet") or finding.get("cohort"):
             topic, context = turn.plan["steps"][step - 1]["terms"][:2]
             question = f"What published evidence directly evaluates {topic} in {context}? Distinguish pathway analysis from gene mentions."

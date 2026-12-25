@@ -94,6 +94,7 @@ def chat(client, settings, tmp_path, request):
                 replication_case = request.node.originalname in (
                     "test_explanation_registration",
                     "test_adjusted_cohort_chat",
+                    "test_domain_investigation",
                 )
 
                 def local_only(route):
@@ -113,7 +114,10 @@ def chat(client, settings, tmp_path, request):
                                 and (data.get("findingRef") or {}).get("replication")
                             )
                             or data.get("expressionResult")
-                            or (data.get("siteReview") and data.get("analysisRef"))
+                            or (
+                                (data.get("siteReview") or data.get("methodsReview"))
+                                and data.get("analysisRef")
+                            )
                         ):
                             return route.abort()
                     route.continue_()
@@ -2292,8 +2296,7 @@ def test_public_paired_change_against_r(chat):
     assert "Reasons for missing visits are unknown" in html
 
 
-@pytest.mark.django_db(transaction=True)
-def test_public_protein_comparison_against_r(chat):
+def save_proteins(chat):
     """Check a numerical fixture through the composer, including filtered rows and exports."""
     import hashlib
     import math
@@ -2385,6 +2388,13 @@ def test_public_protein_comparison_against_r(chat):
     page.reload()
     plot.wait_for()
     assert len(posts) == 1 and "LFQ.intensity" not in json.dumps(posts[0]["attachment"])
+    return results
+
+
+@pytest.mark.django_db(transaction=True)
+def test_public_protein_comparison_against_r(chat):
+    page, posts = chat
+    results = save_proteins(chat)
     box = page.get_by_role("textbox", name="Ask Solvio")
     for question, key, conclusion in [
         ("Was protein 15 significant?", "15", "met the BH"),
@@ -2700,8 +2710,7 @@ def test_expression_pathway_from_imported_results(chat):
     assert not posts
 
 
-@pytest.mark.django_db(transaction=True)
-def test_add_pathways_to_saved_expression_in_chat(chat):
+def save_volcano(chat):
     page, posts = chat
     box = page.get_by_role("textbox", name="Ask Solvio")
 
@@ -2728,6 +2737,13 @@ def test_add_pathways_to_saved_expression_in_chat(chat):
     click("Save chart and settings")
     page.get_by_text("Saved in chat · No model call", exact=True).wait_for()
     assert "pathways" not in posts[0]["attachment"]["figure"]
+    return box, click, table
+
+
+@pytest.mark.django_db(transaction=True)
+def test_add_pathways_to_saved_expression_in_chat(chat):
+    page, posts = chat
+    box, click, table = save_volcano(chat)
     box.fill("Run pathway enrichment on this result.")
     box.press("Enter")
     click("Use table from this tab")
@@ -3949,8 +3965,7 @@ def verify_saved_outcome(page, posts, monkeypatch, question, expected):
     assert posts[-1]["analysisRef"] and not posts[-1].get("attachment")
 
 
-@pytest.mark.django_db(transaction=True)
-def test_public_survival_verification(chat, monkeypatch):
+def save_lung(chat):
     import shutil
     import subprocess
 
@@ -3988,6 +4003,12 @@ def test_public_survival_verification(chat, monkeypatch):
     page.get_by_role("button", name="Reproduce analysis").wait_for()
     f = FIGURE.validate_python(posts[-1]["attachment"]["figure"])
     assert outcome_review.log_rank(f.curves)[0] == pytest.approx(float(expected), abs=1e-8)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_public_survival_verification(chat, monkeypatch):
+    page, posts = chat
+    save_lung(chat)
     page.reload()
     verify_saved_outcome(page, posts, monkeypatch, "What was survival at 180 days?", "Cox model")
     assert "at 180 days from Entry" in page.locator("body").inner_text()
@@ -6180,7 +6201,13 @@ write.csv(d,"data.csv",row.names=FALSE)
     f = item["figure"]
     assert f["kind"] == "trajectory" and f["selected"] == winner
     assert len(f["fits"]) == (6 if ox or growth else 4)
+    from solvio.domain_evidence import local
+
     checked = Trajectory.model_validate(f)
+    robustness = local(item)
+    assert "Held-out RMSE" in robustness
+    if checked.pooled:
+        assert "Pooled estimates" in robustness
     folds = checked.check.folds
     assert len(folds) == 5
     if dataset == "oxmask":
@@ -10513,8 +10540,7 @@ def test_explanation_registration(chat, tmp_path, monkeypatch):
     assert replay["counts"]["records"] == 3
 
 
-@pytest.mark.django_db(transaction=True)
-def test_longitudinal_disagreement_chat(chat, monkeypatch):
+def save_orthodont(chat):
     """Public Orthodont measurements and a simulated contrary result, via the composer."""
     import shutil
     import subprocess
@@ -10544,6 +10570,12 @@ def test_longitudinal_disagreement_chat(chat, monkeypatch):
     goal.press("Enter")
     page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
     assert posts[0]["attachment"]["figure"]["kind"] == "mixed"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_longitudinal_disagreement_chat(chat, monkeypatch):
+    page, posts = chat
+    save_orthodont(chat)
     simulated_disagreement(
         chat,
         monkeypatch,
@@ -11351,7 +11383,7 @@ def test_adjusted_cohort_chat(
     print(tested["text"].split("Competing explanations\n")[1].split("Prediction in cohort B")[0])
 
 
-def mock_prediction_literature(monkeypatch):
+def mock_prediction_literature(monkeypatch, finding=None):
     from solvio import topic_screen
 
     calls, screens = [], []
@@ -11373,6 +11405,8 @@ def mock_prediction_literature(monkeypatch):
                 "Case mix differed between institutions in this validation.",
             ][len(calls) - 1],
         }
+        if finding:
+            record.update(title=" and ".join(terms), excerpt=finding)
         rows, ranking = topic_screen.rank([record], terms, kwargs["prior"], synonyms=True)
         return [
             {
@@ -11388,3 +11422,113 @@ def mock_prediction_literature(monkeypatch):
     monkeypatch.setattr("solvio.orchestrator.ask", screen)
     monkeypatch.setattr("solvio.evidence.retrieve", retrieve)
     return calls, screens
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "chat",
+    [
+        "mock",
+        pytest.param(
+            "live",
+            marks=pytest.mark.skipif(
+                os.getenv("SOLVIO_TEST_LIVE_METHODS") != "1",
+                reason="Opt in to live PubMed and cloud screening",
+            ),
+        ),
+    ],
+    indirect=True,
+)
+@pytest.mark.parametrize(
+    "domain,save,finding,expected",
+    [
+        (
+            "survival",
+            save_lung,
+            "Censoring differed between groups in the survival analysis.",
+            "Restricted mean survival",
+        ),
+        (
+            "mixed",
+            save_orthodont,
+            "Informative dropout reduced precision in the longitudinal model.",
+            "intraclass correlation",
+        ),
+        (
+            "volcano",
+            save_volcano,
+            "Fold changes remained stable in the differential gene expression analysis.",
+            "of 12 genes",
+        ),
+        (
+            "proteomics",
+            save_proteins,
+            "Missing values increased the error in quantitative proteomics.",
+            "of 120 proteins",
+        ),
+    ],
+    ids=["lung", "visits", "genes", "proteins"],
+)
+def test_domain_investigation(
+    chat, request, settings, monkeypatch, tmp_path, domain, save, finding, expected
+):
+    from solvio.catalog import routes
+    from solvio.domain_evidence import SEEDS
+    from solvio.management.commands.replay_investigation import verified_replay
+
+    page, posts = chat
+    live = request.node.callspec.params["chat"] == "live"
+    if live:
+        route = routes()["default"]
+        assert route.cloud and route.provider == "anthropic" and route.model == "claude-haiku-5-5"
+        assert route.base_url == "https://api.anthropic.com/v1"
+        if not settings.API_KEY:
+            settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
+    else:
+        calls, screens = mock_prediction_literature(monkeypatch, finding)
+    save(chat)
+    page.reload()
+    button = page.get_by_role("button", name="Check robustness with PubMed", exact=True)
+    try:
+        button.first.wait_for()
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill("How robust are these results?")
+        box.press("Enter")
+        page.get_by_text("Robustness checks · No model call", exact=False).first.wait_for()
+        assert posts[-1]["methodsReview"] and not posts[-1].get("tools")
+        assert expected in page.locator("body").inner_text()
+        page.reload()
+        if domain in ("mixed", "volcano"):
+            box = page.get_by_role("textbox", name="Ask Solvio")
+            box.fill("Check the literature for alternative explanations.")
+            box.press("Enter")
+        else:
+            button.first.click()
+        page.get_by_text(
+            "These exploratory checks use the saved analysis.", exact=False
+        ).first.wait_for(timeout=240000 if live else 16000)
+    except Exception:
+        print(page.locator("body").inner_text()[-1200:])
+        raise
+    assert posts[-1]["initialTerms"] == list(SEEDS[domain])
+    if not live:
+        assert len(calls) == len(screens) == 3
+        assert len({x[1] for x in calls}) == 3 and all(x[0] == SEEDS[domain][0] for x in calls)
+    page.reload()
+    page.get_by_role("button", name="Integrated research report", exact=True).last.click()
+    page.get_by_text("Snapshot SHA-256", exact=False).first.wait_for()
+    with page.expect_download() as event:
+        page.get_by_role("button", name="Replay JSON", exact=True).last.click()
+    path = tmp_path / "report.json"
+    event.value.save_as(path)
+    replay = verified_replay(path)
+    report = replay["markdown"]
+    assert expected in report
+    assert all(
+        s not in path.read_text()
+        for s in ("visits.csv", "survival.csv", "contrast.tsv", "public.tsv")
+    )
+    assert "Published context [E" in report and replay["counts"]["records"] > 0
+    if not live:
+        assert finding in report
+    print(domain, "retained records", replay["counts"]["records"])
