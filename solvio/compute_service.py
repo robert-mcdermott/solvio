@@ -11,9 +11,9 @@ from django.utils import timezone
 from . import bootstrap_pilot, library_storage
 from .access import is_guest, projects_for, role_for
 from .bootstrap_contract import BootstrapJob
-from .compute_checks import checkpoint, verify_branch
+from .compute_checks import checkpoint, selection, validated_output, verify_branch
 from .db_scope import bind_workspace
-from .generated_contract import ExploreResult, ExploreSettings, supports_r
+from .generated_contract import supports_r
 from .models import Lab, LabComputation
 from .visit_contract import digest
 from .visit_jobs import KEEP
@@ -94,7 +94,7 @@ def job_for(run, index):
         key=uuid.uuid5(run.id, f"{index}/{run.attempt}").hex,
         profile=run.plan["environment"]["profile"],
         sha256=step["sha256"],
-        selection=ExploreSettings.model_validate(step["selection"]),
+        selection=selection(step),
         data=run.inputs[index],
     )
 
@@ -141,7 +141,7 @@ def advance(run):
             or item["sha256"] != job.sha256
         ):
             raise ValueError
-        output = ExploreResult.model_validate(item["output"]).verify(job.selection, rows)
+        output = validated_output(job.selection, item["output"], rows)
         before = len(run.inputs)
         checkpoint(run, dict(job=job.key, finished=item["finished"], output=output.model_dump()))
         if len(run.inputs) != before:
@@ -151,7 +151,13 @@ def advance(run):
         run.acknowledged = False
         run.attempt = 0
         if len(run.results) == len(run.plan["steps"]):
-            return change(run, "complete", "All steps verified in Python and R.")
+            return change(
+                run,
+                "complete",
+                "Independent R fits matched both browser analyses."
+                if run.plan.get("adjusted")
+                else "All steps verified in Python and R.",
+            )
         return change(run, "queued", f"Verified step {index + 1}. Continuing from the checkpoint.")
     if (
         item["state"] in ("interrupted", "expired")

@@ -12,12 +12,21 @@ export type Step = {
   sha256: string
   labels: string[]
   levels: string[]
-  selection: { script: string; method: 'groups' | 'curve'; included: number; excluded: number }
+  coding?: string[][]
+  selection: {
+    script: string
+    reference?: number[][]
+    transforms?: string[]
+    method: 'groups' | 'curve' | 'adjusted'
+    included: number
+    excluded: number
+  }
 }
 type Info = {
   name: string
   version: number
   plan: {
+    adjusted?: boolean
     adaptive?: { rule: string; sha256: string; cutoff: number }
     source: string
     comparison?: { name: string; number: number; source: string; version: string }
@@ -66,6 +75,13 @@ export async function reviewLab(
     primary.length !== pipeline.stages.length ||
     primary.some(({ labels, selection }, i) => {
       const stage = pipeline.stages[i]
+      if (stage.adjusted)
+        return (
+          selection.method !== 'adjusted' ||
+          stage.rows !== selection.included ||
+          JSON.stringify(labels) !== JSON.stringify(stage.adjusted.labels) ||
+          JSON.stringify(selection.reference) !== JSON.stringify(stage.adjusted.reference)
+        )
       return (
         stage.rows !== selection.included ||
         stage.analysis.explore?.method !== selection.method ||
@@ -154,6 +170,40 @@ function StepView({
     levels,
     selection: { method, included, excluded },
   } = step
+  if (method === 'adjusted')
+    return (
+      <div>
+        <strong>
+          {labels[0]} by {labels[1]} · adjusted for {labels.slice(2).join(', ')}
+        </strong>
+        <p>
+          {included} observed pairs · {excluded} excluded · {step.selection.reference?.[0][1]}{' '}
+          complete rows
+        </p>
+        {step.coding?.map(
+          (levels, i) =>
+            levels.length > 0 && (
+              <p key={i}>
+                {labels[i]} · 0 = {levels[0]}, 1 = {levels[1]}
+              </p>
+            ),
+        )}
+        <p>
+          {output ? 'R matched' : 'R will check'} ·{' '}
+          {step.selection.reference
+            ?.map(([term]) =>
+              term === 0
+                ? 'adjusted model'
+                : term === 1
+                  ? 'curvature'
+                  : term === 6
+                    ? 'multiple imputation'
+                    : 'interaction with ' + labels[term],
+            )
+            .join(', ')}
+        </p>
+      </div>
+    )
   const figure = output && { ...output, kind: 'exploration' as const, method, labels, levels }
   return (
     <div>
@@ -286,8 +336,13 @@ export function LabCompute({
               ' and ' + draft.plan.comparison.name + ' · v' + draft.plan.comparison.number}
           </strong>
           <p>
-            Python and R {draft.plan.environment.r_version} will check each step. Project members
-            can see your account name, results and numeric inputs. This shares no chat messages.
+            {draft.plan.adjusted
+              ? 'R ' +
+                draft.plan.environment.r_version +
+                ' will independently refit the models and check their estimates and 95% intervals against the browser.'
+              : 'Python and R ' + draft.plan.environment.r_version + ' will check each step.'}{' '}
+            Project members can see your account name, results and numeric inputs. This shares no
+            chat messages.
           </p>
           {draft.plan.adaptive && (
             <p>
@@ -309,8 +364,10 @@ export function LabCompute({
             </div>
           ))}
           <p>
-            Each step uses its own complete rows. The worker can retry interrupted steps twice. Use
-            public, non-sensitive data only.
+            {draft.plan.adjusted
+              ? 'Inputs contain observed outcome and exposure pairs, including missing adjustment values.'
+              : 'Each step uses its own complete rows.'}{' '}
+            The worker can retry interrupted steps twice. Use public, non-sensitive data only.
           </p>
           <button
             disabled={busy}
@@ -379,7 +436,7 @@ export function LabCompute({
               >
                 Download numeric input · Step {i + 1}
               </button>{' '}
-              {lab.role !== 'reader' && (
+              {!current.plan.adjusted && lab.role !== 'reader' && (
                 <CopyInput project={project} path={path} run={current} index={i} />
               )}
             </div>

@@ -3,7 +3,7 @@ import { asksPlanner, planComputation, planningFields, planningGoal } from './co
 import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
-import { labInvestigationRequest, pipelineRequest, planPipeline } from './workflowPipeline'
+import { adjustedVerificationRequest, labInvestigationRequest, pipelineRequest, planPipeline } from './workflowPipeline'
 import { versionEntry } from './fileReferences'
 import { WorkflowColumns } from './WorkflowColumnReview'
 import { missingColumns, type Alias, type MissingColumn } from './workflowColumns'
@@ -468,10 +468,10 @@ function App() {
     : undefined
   const editRun = editSource?.attachment?.run
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
-  const cohortFollowup = editRun?.settings.kind === 'workflowComparison' &&
+  const cohortFollowup = (editRun?.settings.kind==='adjustedCohorts' && !!editRun.settings.plan.checks) || editRun?.settings.kind === 'workflowComparison' &&
     (editRun.settings.plan.investigation === 'auto' || editRun.settings.plan.investigation === 'verify')
   const pipelineFollowup = (cohortFollowup || (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&
-    (pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
+    ((editRun?.settings.kind==='adjustedCohorts' && adjustedVerificationRequest(text)) || pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
   const workflowExport = editRun?.files && (editRun.settings.kind === 'workflowComparison' ||
     (editRun.settings.kind === 'workflow' && editRun.settings.rowCoverage && !editRun.settings.checks?.length))
     ? workflowDownloadIntent(text) : undefined
@@ -1972,6 +1972,10 @@ function App() {
       const shared = ws.labCompute && ws.lab && project && thread
       if (shared && ws.lab?.role === 'reader')
         return report('Project editors can submit these models. You can inspect shared results under Project runs.')
+      if (cohortFollowup && !shared)
+        return report(editRun.settings.kind==='adjustedCohorts'
+          ? 'Independent R verification requires two shared project files and a project runner. Use Reproduce in R on the saved result to check the original files locally.'
+          : 'Both files must belong to a shared project with its runner enabled.')
       if (!shared && (!ws.bootstrapPilot || ws.lab))
         return report('R and Python follow-ups need the personal analysis runner. You can still replay this workflow and download both scripts. No files were opened.')
       const serial = generation.current
@@ -2792,8 +2796,8 @@ function App() {
     const both = inputs.length === 2 ? comparisonGoal(goal) : undefined
     const pair = !both && inputs.length === 2 && cohortGoal(goal)
     if (pair) {
-      if (pair === 'verify' && !(ws.labCompute && destination && ws.lab && ws.lab.role !== 'reader'))
-        throw Error('R and Python verification across files needs a shared project runner and editor access. Ask to compare in the browser to use local calculations.')
+      if ((pair === 'verify'||pair==='adjustedVerify') && !(ws.labCompute && destination && ws.lab && ws.lab.role !== 'reader'))
+        throw Error('Shared verification across files needs a shared project runner and editor access. Ask to compare in the browser to use local calculations.')
       const pins = inputs.map(({ name, versions: [v] }) => ({
         id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
       }))
@@ -3156,7 +3160,7 @@ function App() {
     <div className="task-plan" role="region" aria-label="Plan statistical analysis">
       <strong>{computeOffer.second ? 'Compare two independent cohorts' : 'Choose and check a statistical analysis'}</strong>
       <p>{computeOffer.second ? computeOffer.question : computeOffer.goal}</p>
-      {computeOffer.second ? <p>Use {target.model} to match the outcome, predictor and any named adjustments across both files. The model receives the question with file references removed and the shared column names and types below. Check that units, coding and populations are comparable. {cohortGoal(computeOffer.goal) === 'adjusted' ? 'Adjusted comparisons run in this browser. For unnamed confounders, check that shared baseline fields precede the exposure.' : 'Any shared R and Python run requires a separate review.'}</p> :
+      {computeOffer.second ? <p>Use {target.model} to match the outcome, predictor and any named adjustments across both files. The model receives the question with file references removed and the shared column names and types below. Check that units, coding and populations are comparable. {cohortGoal(computeOffer.goal)?.startsWith('adjusted') ? 'The browser checks interactions, curvature and missing adjustments. Check that baseline measures precede exposure. Shared R verification requires separate approval.' : 'Any shared R and Python run requires a separate review.'}</p> :
       <p>Use {target.model} to select a comparison or regression for independent observations. The model receives this question and the column names and types below. A second call may receive the question, model family and diagnostic flags to choose a follow-up.</p>}
       <details>
         <summary>{computeOffer.fields.length} eligible columns · Review names and types</summary>

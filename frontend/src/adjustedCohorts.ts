@@ -7,6 +7,7 @@ import { logisticModel } from './logisticModel.ts'
 import { checkOverlap } from './externalValidation.ts'
 import { checkFit } from './checkFit.ts'
 import { critical95 } from './studyAnalysis.ts'
+import { investigatePatterns } from './cohortPatterns.ts'
 import { isSample, snapshot } from './resultSummary.ts'
 
 export type AdjustedPlan = {
@@ -15,6 +16,7 @@ export type AdjustedPlan = {
   external: string
   binary: boolean
   automatic: boolean
+  checks?: number[][][]
 }
 const fmt = (x: number) => String(+x.toPrecision(4))
 const normal = 1.959963984540054
@@ -372,11 +374,32 @@ export function adjustedCohorts(a: Dataset, plan: AdjustedPlan, b?: Dataset) {
         ]
       : [],
   )
-  const snap = snapshot(title, axis, entries, notes, isSample(a) || isSample(b))
+  const extension = plan.checks
+    ? investigatePatterns(a, b, left, right, binary, A.adjusted, B.adjusted)
+    : undefined
+  if (plan.checks?.length && JSON.stringify(plan.checks) !== JSON.stringify(extension?.checks))
+    throw Error('The saved model checks do not reproduce.')
+  if (extension) notes.splice(notes.indexOf('Methods'), 0, ...extension.notes)
+  const snap = snapshot(
+    title,
+    axis,
+    entries,
+    notes,
+    isSample(a) || isSample(b),
+    extension ? 8000 : 4000,
+  )
   snap.chart.bounds = entries.map((e) => e.limits)
   return {
     snapshot: snap,
     figure: undefined,
-    report: { names, A, B, range, contrast, shifts },
+    report: {
+      names,
+      A,
+      B,
+      range,
+      contrast,
+      shifts,
+      ...(extension ? { checks: extension.checks } : {}),
+    },
   }
 }

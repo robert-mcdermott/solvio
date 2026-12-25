@@ -1,14 +1,26 @@
 import type { Snapshot } from './resultSummary.ts'
+import { isMissing } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
 import { index, schema } from './dataPlans.ts'
 import { reproduce } from './chatReplay.ts'
 import { prepareAnalysis, type GeneratedGoal } from './generatedAnalysis.ts'
 
-export type Stage = { label: string; analysis: GeneratedGoal; rows: number }
+export type Stage = {
+  label: string
+  analysis: GeneratedGoal
+  rows: number
+  adjusted?: { labels: string[]; reference: number[][] }
+}
 export type Pipeline = { stages: Stage[]; step: number; previous?: string }
 
 export function labInvestigationRequest(text: string) {
   return /^(?:(?:can|could|would) you )?(?:please )?(?:investigate|check (?:the )?(?:robustness|sensitivity) of|stress[- ]test) (?:these|the|my|our) (?:results|findings|comparisons)(?:,? (?:and |then )(?:write|prepare|create|generate) (?:a )?(?:(?:scientific|research|reproducible) )?report)?[?.!]?$/i.test(
+    text.trim().replace(/\s+/g, ' '),
+  )
+}
+
+export function adjustedVerificationRequest(text: string) {
+  return /^(?:(?:can|could|would) you )?(?:please )?(?:independently )?(?:check|verify|reproduce|refit|rerun)(?: (?:these|the|this|our|my|both))?(?: (?:analysis|results?|estimates?|findings|models?|comparison|cohorts?|fits?))? (?:in|using|with) R(?: (?:on|using) (?:the )?shared runner)?[?.!]?$/i.test(
     text.trim().replace(/\s+/g, ' '),
   )
 }
@@ -27,6 +39,24 @@ export async function planPipeline(
   second?: Dataset,
 ): Promise<Pipeline> {
   const settings = saved.run?.settings
+  if (settings?.kind === 'adjustedCohorts' && settings.plan.checks && second) {
+    await reproduce(table, saved, second)
+    const plan = settings.plan
+    return {
+      step: 0,
+      stages: [table, second].map((data, i) => {
+        const cols = (i ? plan.second : plan.first).map((key) => index(key))
+        return {
+          label: 'Verify adjusted cohort ' + (i ? 'B' : 'A'),
+          analysis: { terms: [], verifyR: true },
+          rows: data.rows.filter((row) =>
+            cols.slice(0, 2).every((j) => !isMissing(row[j], 'common')),
+          ).length,
+          adjusted: { labels: cols.map((j) => data.columns[j]), reference: plan.checks![i] },
+        }
+      }),
+    }
+  }
   if (settings?.kind === 'workflowComparison' && settings.plan.investigation && second) {
     await reproduce(table, saved, second)
     return {

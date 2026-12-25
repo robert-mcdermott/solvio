@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from . import sensitivity_rule
-from .generated_contract import ExploreResult, ExploreSettings
+from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
 from .visit_contract import digest
 
 RULE = Path(sensitivity_rule.__file__).read_text()
@@ -54,16 +54,26 @@ def source_digest(run, index):
     return run.comparison_source.sha256 if primary else run.source.sha256
 
 
+def selection(step):
+    kind = AdjustedSettings if step["selection"]["method"] == "adjusted" else ExploreSettings
+    return kind.model_validate(step["selection"])
+
+
+def validated_output(spec, data, rows):
+    kind = AdjustedResult if isinstance(spec, AdjustedSettings) else ExploreResult
+    return kind.model_validate(data).verify(spec, rows)
+
+
 def verified_program(run, index):
     step, payload = run.plan["steps"][index], run.inputs[index]
-    spec = ExploreSettings.model_validate(step["selection"])
+    spec = selection(step)
     if (
         digest(payload) != step["sha256"]
         or spec.table != source_digest(run, index)
         or not spec.verify_r
     ):
         raise ValueError
-    ExploreResult.model_validate(run.results[index]["output"]).verify(spec, spec.rows(payload))
+    validated_output(spec, run.results[index]["output"], spec.rows(payload))
     return spec.program()
 
 

@@ -31,6 +31,7 @@ export function snapshot(
   rows: Row[],
   notes: string[],
   synthetic: boolean,
+  textLimit = 4000,
 ): Snapshot {
   if (!rows.length) throw Error('No numeric estimates to bring to chat.')
   if (
@@ -57,9 +58,9 @@ export function snapshot(
     ...chart.rows.map((r) => r.label + ' = ' + fmt(r.value)),
     ...(rows.length > 8 ? ['Only the first 8 of ' + rows.length + ' estimates shown.'] : []),
   ].join('\n')
-  if (text.length > 4000)
+  if (text.length > textLimit)
     throw Error(
-      'This summary exceeds 4,000 characters. Shorten labels or choose a smaller comparison.',
+      'This summary exceeds '+textLimit.toLocaleString('en-US')+' characters. Shorten labels or choose a smaller comparison.',
     )
   return { name: 'analysis.txt', text, chart }
 }

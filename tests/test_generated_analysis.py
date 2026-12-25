@@ -349,3 +349,39 @@ def test_curve_checks_cover_centered_fits_prediction_errors_and_stable_ties():
     rows[3], rows[4] = rows[4], rows[3]
     with pytest.raises(ValueError, match="bin"):
         output.verify(checked, rows)
+
+
+def test_independent_cohort_check_rejects_drift_and_hidden_changes():
+    from solvio.compute_checks import validated_output
+    from solvio.generated_contract import AdjustedResult, AdjustedSettings, r_check
+
+    reference = [[0, 6, 1.3, 1.1, 1.5]]
+    script = r_check.adjusted_program(False, [0], 2417)
+    spec = AdjustedSettings(
+        method="adjusted",
+        verify_r=True,
+        seed=2417,
+        reference=reference,
+        script=digest(script),
+        table="a" * 64,
+        columns=[0, 1, 2],
+        transforms=["raw"] * 3,
+        included=6,
+        excluded=0,
+    )
+    rows = spec.rows(json.dumps([[i, i * 2, i % 3] for i in range(6)]))
+    assert spec.program() == script
+    values = dict(n=6, series=reference, metrics=[], r_values=reference[0])
+    assert isinstance(validated_output(spec, values, rows), AdjustedResult)
+    for changed in (
+        [0, 6, 1.31, 1.1, 1.5],
+        [0, 6, 1.3, 1.1, 1.6],
+        [1, 6, 1.3, 1.1, 1.5],
+        [0, 5, 1.3, 1.1, 1.5],
+    ):
+        with pytest.raises(ValueError):
+            validated_output(spec, dict(values, series=[changed], r_values=changed), rows)
+    with pytest.raises(ValueError):
+        AdjustedSettings.model_validate(dict(spec.model_dump(), seed=9767))
+    with pytest.raises(ValueError):
+        spec.rows(json.dumps([[1, None, 2]] * 6))

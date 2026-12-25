@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseTable } from '../src/dataset.ts'
 import { cohortGoal, planCohorts } from '../src/cohortPlanning.ts'
-import { reproduce } from '../src/chatReplay.ts'
+import { makeRecord, reproduce } from '../src/chatReplay.ts'
 import { adjustedScript } from '../src/adjustedScript.ts'
 
 const pins = ['a', 'b'].map((id) => ({ id, number: 1, format: 'csv' }))
@@ -44,7 +44,7 @@ const a = sample(),
 test('same-row estimates isolate adjustment from row selection and replay both pins', async () => {
   assert.equal(cohortGoal(prompt), 'adjusted')
   const { result, review } = await planCohorts(a, b, pins, prompt, true, ask)
-  assert.equal(review, false)
+  assert.equal(review, true)
   assert.deepEqual(result.run.settings.plan.second, ['c6', 'c5', 'c4', 'c3'])
   assert.match(result.text, /age moved the contrast most/)
   assert.match(result.text, /After adjustment it narrowed/)
@@ -65,7 +65,7 @@ test('same-row estimates isolate adjustment from row selection and replay both p
 })
 test('candidate screening uses shared baseline fields without outcome selection', async () => {
   const question =
-    'Across this table and this table does score track dose? Investigate potential confounders.'
+    'Across this table and this table does score track dose? Investigate potential confounders, interactions and nonlinear effects.'
   const { result } = await planCohorts(a, b, pins, question, false, async (request) => {
     assert.ok(!JSON.stringify(request).includes('participant_id'))
     return { method: 'curve', outcome: 'c1', exposure: 'c2', adjust: [] }
@@ -103,4 +103,76 @@ test('overlapping IDs, incompatible levels, ignored adjustments and injected scr
   const { result } = await planCohorts(a, b, pins, prompt, false, ask)
   result.run.settings.plan.first[0] = 'c1);quit()'
   assert.equal(adjustedScript(result.run), undefined)
+})
+test('centered interaction and curvature differences retain the original primary models', async () => {
+  const cohort = (sign) => {
+    const rows = []
+    for (const x of [-3, -2, -1, 0, 1, 2, 3])
+      for (const z of [-1, 0, 1])
+        for (const noise of [-1, 1]) {
+          rows.push([100 + 2 * x + sign * (3 * x * x + 5 * x * z) + z + noise, x, z])
+        }
+    return {
+      ...parseTable(['score,dose,age', ...rows.map((r) => r.join(','))].join('\n'), ','),
+      delimiter: ',',
+      sha256: (sign > 0 ? 'a' : 'b').repeat(64),
+      name: 'input.csv',
+    }
+  }
+  const x = cohort(1),
+    y = cohort(-1)
+  const q =
+    'Across this table and this table, does score track dose after adjusting for age? Check interactions and nonlinear effects. Verify with R.'
+  assert.equal(cohortGoal(q), 'adjustedVerify')
+  const model = async () => ({ ...(await ask()), adjust: ['c3'] })
+  await assert.rejects(planCohorts(x, y, pins, q, false, model), /runner/)
+  const { result, review } = await planCohorts(x, y, pins, q, true, model)
+  assert.equal(review, true)
+  const checks = result.run.settings.plan.checks
+  assert.deepEqual(
+    checks.map((s) => s.map((r) => Math.round(r[2]))),
+    [
+      [2, 3, 5],
+      [2, -3, -5],
+    ],
+  )
+  assert.match(
+    result.text,
+    /Exploratory population differences to follow up · Exposure², Exposure × age/,
+  )
+  assert.match(result.text, /Bonferroni correction for 2/)
+  checks[0][2][2] += 0.1
+  await assert.rejects(reproduce(x, result, y), /do not reproduce/)
+})
+
+test('pooled additive fits retain observed pairs, withhold binary gaps and preserve legacy replay', async () => {
+  const { result } = await planCohorts(a, b, pins, prompt, false, ask)
+  const { checks } = result.run.settings.plan
+  for (const set of checks) {
+    assert.deepEqual(
+      set.map((r) => r[0]),
+      [0, 1, 2, 3, 6],
+    )
+    assert.equal(set.at(-1)[1], 240)
+  }
+  assert.match(result.text, /Rubin pooling/)
+  const bad = sample()
+  bad.rows[1][3] = 'NA'
+  const blocked = await planCohorts(bad, b, pins, prompt, false, ask)
+  assert.match(blocked.result.text, /Missing binary predictors/)
+  assert.match(blocked.result.text, /No pooled cross-cohort/)
+  assert.ok(blocked.result.run.settings.plan.checks[0].every((r) => r[0] !== 6))
+  const { adjustedCohorts } = await import('../src/adjustedCohorts.ts')
+  const plan = { ...result.run.settings.plan }
+  delete plan.checks
+  const legacy = adjustedCohorts(a, plan, b)
+  const run = await makeRecord({
+    input: a.sha256,
+    settings: { kind: 'adjustedCohorts', plan },
+    report: legacy.report,
+  })
+  const saved = JSON.parse(JSON.stringify({ ...legacy.snapshot, run: { ...run, files: pins } }))
+  assert.deepEqual((await reproduce(a, saved, b)).report, legacy.report)
+  assert.equal(legacy.report.checks, undefined)
+  assert.ok(!legacy.snapshot.text.includes('Bonferroni'))
 })

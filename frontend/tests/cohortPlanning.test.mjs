@@ -63,7 +63,7 @@ test('incompatible columns, duplicate files and unsupported designs cannot silen
   )
   for (const suffix of [
     'Use paired samples',
-    'Adjust for sex using R',
+    'Adjust for sex using Python',
     'Pool rows',
     'Join on ID',
     'Filter to group A',

@@ -1,6 +1,7 @@
 """Generate paired base R and Python analyses from approved projections."""
 
 import hashlib
+from pathlib import Path
 
 TRANSFORMS = {"raw": "identity", "ln": "log", "log2": "log2", "log10": "log10", "sqrt": "sqrt"}
 R_FIT = r"""
@@ -202,10 +203,46 @@ def curve_program(base):
     )
 
 
+def adjusted_program(binary, terms, seed):
+    # Only fixed numeric model indices enter the independent R program.
+    if (
+        type(binary) is not bool
+        or type(seed) is not int
+        or seed not in (2417, 9767)
+        or not 1 <= len(terms) <= 7
+        or any(type(t) is not int or t not in range(7) for t in terms)
+    ):
+        raise ValueError("Unknown model")
+    r = Path(__file__).with_name("adjusted.R").read_text()
+    r += '\noptions(warn=2)\nd <- read.table(file("stdin"),header=FALSE,colClasses="numeric")\n'
+    r += (
+        f"values <- adjusted_check(d,{str(binary).upper()},c({','.join(map(str, terms))}),{seed})\n"
+    )
+    r += 'stopifnot(all(is.finite(values)))\ncat(sprintf("%.17g",as.vector(t(values))),sep="\\n")'
+    return f"""import json
+import subprocess
+import sys
+
+R_PROGRAM = {r!r}
+
+def analyze(rows):
+    data = "".join(" ".join("NA" if x is None else str(float(x)) for x in row)+"\\n" for row in rows)
+    run = subprocess.run(["Rscript","--vanilla","-e",R_PROGRAM],input=data,
+                         text=True,capture_output=True,timeout=14,check=True)
+    v = [float(x) for x in run.stdout.splitlines()]
+    return dict(n=len(rows),series=[v[i:i+5] for i in range(0,len(v),5)],metrics=[],r_values=v)
+
+if __name__ == "__main__":
+    print(json.dumps(analyze(json.load(sys.stdin)),allow_nan=False))
+"""
+
+
 def execute(job):
     from generated import exploration, generate
 
-    if job.get("method") == "groups":
+    if job.get("method") == "adjusted":
+        source = adjusted_program(job["transforms"][0] == "category", job["terms"], job["seed"])
+    elif job.get("method") == "groups":
         source = group_program(exploration("groups", job["transforms"]))
     elif job.get("method") == "curve":
         source = curve_program(exploration("curve", job["transforms"]))

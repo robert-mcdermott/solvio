@@ -706,6 +706,10 @@ class Attachment(BaseModel):
                 )
             ):
                 raise ValueError("Expected paired adjusted estimates with confidence limits.")
+            if checks := self.run.settings.plan.checks:
+                for i, fits in enumerate(checks):
+                    if fits[0][2:] != [self.chart.rows[i].value, *self.chart.bounds[i]]:
+                        raise ValueError("The primary estimates do not match the chart.")
         elif self.chart and self.chart.bounds:
             raise ValueError("Unexpected cohort intervals.")
         if self.run and self.run.settings.kind == "workflowComparison":

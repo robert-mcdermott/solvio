@@ -324,3 +324,86 @@ class ExploreResult(Contract):
             for a, b, tol in zip(self.r_values, expected, tolerances, strict=True)
         ):
             raise ValueError("Independent R group checks disagree")
+
+
+class AdjustedSettings(Contract):
+    """Two independent implementations. The container receives no browser estimates."""
+
+    method: Literal["adjusted"]
+    verify_r: Literal[True]
+    table: Hex
+    columns: list[Column] = Field(min_length=3, max_length=6)
+    transforms: list[Literal["category", "raw"]] = Field(min_length=3, max_length=6)
+    included: int = Field(ge=6, le=10000)
+    excluded: int = Field(ge=0, le=9994)
+    reference: list[Annotated[list[Number], Field(min_length=5, max_length=5)]] = Field(
+        min_length=1, max_length=7
+    )
+    seed: Literal[2417, 9767]
+    script: Hex
+
+    @property
+    def terms(self):
+        return [int(row[0]) for row in self.reference]
+
+    def program(self):
+        return r_check.adjusted_program(self.transforms[0] == "category", self.terms, self.seed)
+
+    @model_validator(mode="after")
+    def verified(self):
+        if (
+            len(self.columns) != len(set(self.columns))
+            or len(self.transforms) != len(self.columns)
+            or self.included + self.excluded > 10000
+            or self.terms[0] != 0
+            or self.terms != sorted(set(self.terms))
+            or any(
+                r[0] not in (*range(len(self.columns)), 6) or not r[3] <= r[2] <= r[4]
+                for r in self.reference
+            )
+            or digest(self.program()) != self.script
+        ):
+            raise ValueError("Invalid adjusted verification settings")
+        return self
+
+    def rows(self, data):
+        rows = Projection.validate_json(data, strict=True)
+        if len(rows) != self.included or any(
+            len(r) != len(self.columns) or None in r[:2] for r in rows
+        ):
+            raise ValueError("Expected observed outcome and exposure")
+        complete = sum(None not in r for r in rows)
+        if any(n != (len(rows) if term == 6 else complete) for term, n, *_ in self.reference):
+            raise ValueError("Wrong denominators")
+        for kind, col in zip(self.transforms, zip(*rows, strict=True), strict=True):
+            if kind == "category" and set(col) - {None} != {0, 1}:
+                raise ValueError("Invalid indicator")
+        return rows
+
+
+class AdjustedResult(Contract):
+    n: int
+    attempts: Literal[1, 2] = 1
+    series: list[Annotated[list[Number], Field(min_length=5, max_length=5)]] = Field(
+        min_length=1, max_length=7
+    )
+    metrics: list[Number] = Field(max_length=0)
+    r_values: list[Number] = Field(min_length=5, max_length=35)
+
+    def verify(self, plan, rows):
+        if (
+            self.n != len(rows)
+            or self.r_values != [x for r in self.series for x in r]
+            or len(self.series) != len(plan.reference)
+            or any(
+                r[:2] != ref[:2]
+                or not r[3] <= r[2] <= r[4]
+                or any(
+                    not math.isclose(x, y, rel_tol=1e-6, abs_tol=1e-10)
+                    for x, y in zip(r, ref, strict=True)
+                )
+                for r, ref in zip(self.series, plan.reference, strict=True)
+            )
+        ):
+            raise ValueError("R and browser estimates disagree")
+        return self

@@ -22,6 +22,8 @@ from .bootstrap_contract import (
 from .docker_runtime import ENTRY, EXTRA_LIMITS, Docker
 from .generated_contract import (
     GENERATOR,
+    AdjustedResult,
+    AdjustedSettings,
     ExploreResult,
     ExploreSettings,
     GeneratedResult,
@@ -190,7 +192,7 @@ class BootstrapRunner(Runner):
             raise HTTPException(409)
         rows = job.rows()
         s = job.selection
-        if isinstance(s, GeneratedSettings | ExploreSettings):
+        if isinstance(s, GeneratedSettings | ExploreSettings | AdjustedSettings):
             if (
                 self.profile.get("generator") != digest(GENERATOR.read_text())
                 or "environment" in self.profile
@@ -202,6 +204,7 @@ class BootstrapRunner(Runner):
                     "stage": "regression",
                     "verify_r": s.verify_r,
                     "method": getattr(s, "method", None),
+                    **(dict(terms=s.terms, seed=s.seed) if isinstance(s, AdjustedSettings) else {}),
                     "template": self.profile["bootstrap"],
                     "script": s.script,
                     "transforms": s.transforms,
@@ -219,7 +222,13 @@ class BootstrapRunner(Runner):
                     await asyncio.sleep(0.25)
                     attempts = 2
                     output = await self.container(data)
-            validator = ExploreResult if isinstance(s, ExploreSettings) else GeneratedResult
+            validator = (
+                AdjustedResult
+                if isinstance(s, AdjustedSettings)
+                else ExploreResult
+                if isinstance(s, ExploreSettings)
+                else GeneratedResult
+            )
             result = validator.model_validate_json(output).verify(s, rows)
             return result.model_copy(update={"attempts": attempts})
         payload = {

@@ -18,7 +18,7 @@ export function cohortGoal(goal: string) {
     !/\b(?:associat\w*|relation\w*|correlat\w*|tracks?|differs?|vary|varies|linked|related|comparison|groups?|by|versus|vs|curve|regress\w*|adjust\w*|odds|confound\w*)\b/i.test(
       goal,
     ) ||
-    /\b(?:effect modification|pool\w*|merge\w*|join\w*|align\w*|interactions?|overlap|linked (?:files|tables)|imput\w*|dictionar\w*|overall|combine\w*|test for heterogeneity|validate|predict\w*|browser python|python in (?:the )?browser)\b/i.test(
+    /\b(?:pool\w*|merge\w*|join\w*|align\w*|overlap|linked (?:files|tables)|dictionar\w*|overall|combine\w*|test for heterogeneity|validate|predict\w*|browser python|python in (?:the )?browser)\b/i.test(
       goal,
     )
   )
@@ -26,17 +26,21 @@ export function cohortGoal(goal: string) {
   const worker = /\b(?:R|Python|runner|container|isolated)\b/i.test(goal)
   const browser = /\bbrowser\b/i.test(goal)
   if (worker && browser) return
-  const plain = goal.replace(/\b(?:r|python|correlation)\b/gi, '')
+  const plain = goal
+    .replace(/\bmultiple imputation\b/gi, '')
+    .replace(/\b(?:r|python|correlation)\b/gi, '')
   if (!planningGoal('Investigate association. ' + plain)) return
   if (
     /\b(?:adjust\w* (?:for|by)|control\w* for|account\w* for|with covariates?|confound\w*)\b/i.test(
       goal,
     )
   )
-    return worker ||
-      /\b(?:non[- ]?linear\w*|quadratic|curvature|correlation|correlations)\b/i.test(goal)
+    return /\b(?:correlations?|python)\b/i.test(goal)
       ? undefined
-      : 'adjusted'
+      : worker
+        ? 'adjustedVerify'
+        : 'adjusted'
+  if (/\b(?:interactions?|effect modification|imput\w*)\b/i.test(goal)) return
   if (/\b(?:adjust\w*|logistic|binary|odds|regression)\b/i.test(goal)) return
   return worker ? 'verify' : browser ? 'browser' : 'auto'
 }
@@ -71,7 +75,7 @@ export async function planCohorts(
   ask: (request: Request) => Promise<unknown>,
 ) {
   const policy = cohortGoal(question)
-  if (!policy || (policy === 'verify' && !enabled))
+  if (!policy || ((policy === 'verify' || policy === 'adjustedVerify') && !enabled))
     throw Error(
       'This check needs two tables in one project with a shared R and Python runner and editor access. No job was submitted.',
     )
@@ -83,6 +87,7 @@ export async function planCohorts(
     columns,
   })
   const objective = question
+    .replace(/\b(?:and )?(?:verify|check|validate) (?:with|using|in) R\b/gi, '')
     .replace(
       /\b(?:adjust\w* (?:for|by)|control\w* for|account\w* for) (?:potential |possible |likely |baseline )?confounders?\b/gi,
       'check confounders',
@@ -91,8 +96,18 @@ export async function planCohorts(
       /\b(?:(?:across|between|in|for|using|on) (?:both )?)?this table(?: and | vs\.? | versus |, | )this table\b/gi,
       '',
     )
-  const selected = checkedSelection(proposal, columns, objective, a)
-  if (policy === 'adjusted') {
+  // An unnamed confounding request delegates baseline screening to the
+  // browser. The model supplies only the response and exposure in this case.
+  const mapping =
+    /\bconfound\w*\b/i.test(objective) &&
+    !/\b(?:adjust\w*|control\w* for|account\w* for|with covariates?)\b/i.test(objective)
+      ? objective.replace(
+          /\b(?:interactions?|effect modification|non[- ]?linear\w*|curvature|quadratic)\b/gi,
+          '',
+        )
+      : objective
+  const selected = checkedSelection(proposal, columns, mapping, a)
+  if (policy === 'adjusted' || policy === 'adjustedVerify') {
     const outcome = selected.plan.outcome
     const exposure =
       selected.kind === 'regression' ? selected.plan.exposure : selected.plan.predictor
@@ -124,8 +139,16 @@ export async function planCohorts(
       (key) => fields.find((f) => f.label === columns.find((c) => c.id === key)!.label)!.id,
     )
     const binary = columns.find((c) => c.id === outcome)!.kind === 'binary'
-    const plan = { first, second, external: b.sha256!, binary, automatic }
+    const plan = {
+      first,
+      second,
+      external: b.sha256!,
+      binary,
+      automatic,
+      checks: [] as number[][][],
+    }
     const { snapshot, report } = adjustedCohorts(a, plan, b)
+    plan.checks = report.checks!
     const run = await makeRecord({
       input: a.sha256!,
       settings: { kind: 'adjustedCohorts', plan },
@@ -134,7 +157,7 @@ export async function planCohorts(
     run.files = files
     const result = { ...snapshot, run }
     await reproduce(a, result, b)
-    return { result, review: false }
+    return { result, review: enabled && !/\bbrowser\b/i.test(question) }
   }
   if (selected.kind !== 'exploratory')
     throw Error('Compare one continuous measurement by group or with another measurement.')

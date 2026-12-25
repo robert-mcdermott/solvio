@@ -28,8 +28,8 @@ export type Pool = {
 }
 
 // A repeatable stream for matching the exported base R analysis in input order.
-export function normalStream() {
-  let state = 2417
+export function normalStream(seed = 2417) {
+  let state = seed
   const u = () => (state = (state * 16807) % 2147483647) / 2147483647
   return { u, normal: () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u()) }
 }
@@ -179,7 +179,7 @@ export function chooseMissingMethod(table: Dataset, input: Input, event?: 0 | 1)
   }
 }
 
-export function pooledRegression(table: Dataset, input: Input, event?: 0 | 1) {
+export function poolFits(table: Dataset, input: Input, event?: 0 | 1, seed = 2417) {
   const { values, selected, complete, binary, n, excluded, data, missing, order } = preparePool(
     table,
     input,
@@ -191,7 +191,7 @@ export function pooledRegression(table: Dataset, input: Input, event?: 0 | 1) {
     return model.terms
   }
   const reference = fit(values)
-  const normal = normalStream(),
+  const normal = normalStream(seed),
     outside = missing.map(() => 0)
   const fits = Array.from({ length: draws }, () => {
     const cols = data.map((col) => col.slice())
@@ -230,6 +230,15 @@ export function pooledRegression(table: Dataset, input: Input, event?: 0 | 1) {
     intervals,
     ...(event !== undefined ? { odds: { eventIndex: event, events: sum(data[0]) } } : {}),
   }
+  return { figure, pool, reference, intervals, n, complete, excluded, binary, selected }
+}
+
+export function pooledRegression(table: Dataset, input: Input, event?: 0 | 1) {
+  const { figure, pool, reference, intervals, n, complete, excluded, binary, selected } = poolFits(
+    table,
+    input,
+    event,
+  )
   const primary = intervals[0],
     zero = binary ? 1 : 0
   const metric = binary ? 'odds ratio' : 'coefficient'

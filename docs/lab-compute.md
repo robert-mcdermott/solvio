@@ -1,6 +1,6 @@
 # Shared R and Python pipelines
 
-A lab can opt into background computation for its projects. Use public, non-sensitive tables with one independent observation per row. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
+A lab can opt into background computation for its projects. Use public, non-sensitive tables with one independent observation per row. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. It uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
 
 ## In project chat
 
@@ -36,6 +36,16 @@ Use two files in the same shared project and ask a [cross-cohort question](chat-
 Check both file names and versions, group codes, column roles and complete-pair counts. The project worker uses a common set of group labels, with at least two variable observations per group, or at least twelve complete pairs with five distinct predictor values for a curve. **Approve and run in project** authorizes the two primary fits and at most one sensitivity refit per cohort under the deviation rule above. Project readers can access numeric pairs from both files. Removing either source version removes the dependent computation.
 
 **Cross-cohort findings** compares matched differences or linear slopes side by side, shows B minus A, and flags changes of direction after refitting. Group reports also compare measured means with means standardized to pooled group counts. Curve reports compare leave-one-out errors within each file. These are exploratory descriptions. They cannot demonstrate replication, rule out population differences or test an interaction between cohort and exposure. The illustrated report and replay bundle identify both input fingerprints.
+
+### Verify adjusted models in R
+
+For a [new adjusted comparison](chat-analysis.md#investigate-interactions-curvature-and-missing-adjustments) from two files in the same shared project, review the proposed checks in the conversation. You can cancel and later ask “Verify these results in R.” Older saved comparisons retain their original calculations. Start a new comparison to include the additional checks.
+
+**Approve and run in project** shares the reviewed numeric inputs, field labels, binary coding and results with project members. Each row contains the observed outcome and exposure followed by adjustments in the displayed order. Missing adjustments remain null. Inputs are bounded to 240,000 serialized characters per cohort. The worker checks the original file versions, project permissions, environment and program digests. A new image built with the current R sources and matching runner and worker code is required.
+
+The isolated program receives the numeric projection, term indices, model family and seed. Python invokes a fixed base R implementation. The R calculation has no access to the browser estimates. The runner and coordinator compare term indices, row counts, estimates and pointwise 95% intervals against the recorded browser calculations. Numerical tolerance is 1 part per million relative or 0.0000000001 absolute. Mismatches prevent successful verification. Each cohort has its own checkpoint.
+
+The report covers the additive model and estimable curvature, interaction and multiply imputed fits. Cross-cohort interval calculations, variable selection, missingness assumptions and scientific interpretation remain outside this check. The ZIP includes numeric rows and replay programs for these fits. Protect it as research data.
 
 ### Reuse a step
 

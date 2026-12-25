@@ -17,10 +17,11 @@ from django.views.decorators.http import require_GET, require_http_methods
 from . import compute_service as service
 from . import library_storage
 from .access import body, error, projects, visible_threads
-from .analysis_records import AnalysisRecord, Workflow, WorkflowComparison
+from .analysis_records import AdjustedCohorts, AnalysisRecord, Workflow, WorkflowComparison
 from .audit import record
 from .compute_checks import POLICY, replay_sources
-from .generated_contract import ExplorePlan, ExploreSettings
+from .compute_checks import selection as checked_selection
+from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
 from .models import LabComputation, LibraryVersion, Turn
 from .research_files import PRIVATE, authorize
 from .visit_contract import digest
@@ -41,7 +42,7 @@ def number(text):
     return value
 
 
-def prepare(version, workflow):
+def load_table(version):
     if version.size > 1024**2 or version.suffix not in (".csv", ".tsv"):
         raise ValueError
     with library_storage.verified_copy(version) as data:
@@ -61,6 +62,11 @@ def prepare(version, workflow):
         if len(row) != len(header) or len(rows) >= 10000 or (len(rows) + 1) * len(header) > 100000:
             raise ValueError
         rows.append([x.strip() for x in row])
+    return header, rows
+
+
+def prepare(version, workflow):
+    header, rows = load_table(version)
     steps = workflow.plan.steps
     if (
         steps[0].operation != "summary"
@@ -177,6 +183,8 @@ def proposal(request, project, lab, origin):
         if selection.plan.investigation not in ("verify", "auto") or selection.aliases:
             raise ValueError
         digests.append(selection.plan.external)
+    elif isinstance(selection, AdjustedCohorts) and selection.plan.checks:
+        digests.append(selection.plan.external)
     elif not isinstance(selection, Workflow):
         raise ValueError
     if not analysis.files or len(analysis.files) != len(digests):
@@ -198,9 +206,87 @@ def proposal(request, project, lab, origin):
     return sources, selection
 
 
+def adjusted_steps(sources, plan):
+    stages, inputs = [], []
+    coding = None
+    for i, version in enumerate(sources):
+        columns = [int(key[1:]) - 1 for key in (plan.first, plan.second)[i]]
+        header, rows = load_table(version)
+        labels = [header[j] for j in columns]
+        levels = []
+        for j in columns:
+            values = list(dict.fromkeys(r[j] for r in rows if r[j].lower() not in MISSING))
+            if len(values) < 2:
+                raise ValueError
+            levels.append(values if len(values) == 2 else [])
+        if not i:
+            coding = levels
+            if bool(coding[0]) != plan.binary:
+                raise ValueError
+            if plan.binary:
+                labels_y = [v.lower() for v in coding[0]]
+                if tuple(sorted(labels_y)) not in (
+                    ("0", "1"),
+                    ("no", "yes"),
+                    ("false", "true"),
+                    ("case", "control"),
+                ):
+                    raise ValueError
+                if labels_y[0] in ("1", "true", "yes", "case"):
+                    coding[0].reverse()
+        elif labels != stages[0]["labels"] or any(
+            set(a) != set(b) for a, b in zip(coding, levels, strict=True)
+        ):
+            raise ValueError
+        transforms = ["category" if c else "raw" for c in coding]
+        matrix = []
+        for row in rows:
+            if any(row[j].lower() in MISSING for j in columns[:2]):
+                continue
+            matrix.append(
+                [
+                    None if row[j].lower() in MISSING else c.index(row[j]) if c else number(row[j])
+                    for j, c in zip(columns, coding, strict=True)
+                ]
+            )
+        payload = json.dumps(matrix, separators=(",", ":"), allow_nan=False)
+        if len(payload) > 240000:
+            raise ValueError
+        seed = (2417, 9767)[i]
+        reference = plan.checks[i]
+        code = r_check.adjusted_program(plan.binary, [int(r[0]) for r in reference], seed)
+        spec = AdjustedSettings(
+            method="adjusted",
+            verify_r=True,
+            seed=seed,
+            reference=reference,
+            table=version.sha256,
+            columns=columns,
+            transforms=transforms,
+            included=len(matrix),
+            excluded=len(rows) - len(matrix),
+            script=digest(code),
+        )
+        spec.rows(payload)
+        stages.append(
+            dict(
+                cohort="AB"[i],
+                selection=spec.model_dump(),
+                sha256=digest(payload),
+                labels=labels,
+                levels=[],
+                coding=coding,
+            )
+        )
+        inputs.append(payload)
+    return stages, inputs
+
+
 def assemble(sources, workflow, project, lab):
     source = sources[0]
-    if isinstance(workflow, WorkflowComparison):
+    if isinstance(workflow, AdjustedCohorts):
+        stages, inputs = adjusted_steps(sources, workflow.plan)
+    elif isinstance(workflow, WorkflowComparison):
         stages, inputs = [], []
         for cohort, version, steps in zip(
             ("A", "B"), sources, (workflow.plan.first, workflow.plan.second), strict=True
@@ -224,6 +310,8 @@ def assemble(sources, workflow, project, lab):
         environment=service.environment(),
         steps=stages,
     )
+    if isinstance(workflow, AdjustedCohorts):
+        plan["adjusted"] = True
     if len(sources) == 2:
         other = sources[1]
         plan["comparison"] = dict(
@@ -250,6 +338,7 @@ def collection(request, project):
         return error("Select a saved workflow in your project.")
 
     try:
+        workflow = None
         origin = UUID(data["origin"])
     except ValueError:
         raise Http404 from None
@@ -266,10 +355,15 @@ def collection(request, project):
         plan, inputs = assemble(sources, workflow, project, lab)
         if isinstance(workflow, WorkflowComparison) and not data.get("adaptive"):
             raise ValueError
-        if data.get("adaptive"):
+        if data.get("adaptive") and not isinstance(workflow, AdjustedCohorts):
             plan["adaptive"] = POLICY
         return publish(request, project, origin, sources, workflow, plan, inputs, data)
     except (ValueError, TypeError, csv.Error, IndexError):
+        if isinstance(workflow, AdjustedCohorts):
+            return error(
+                "Cannot verify these adjusted models. Check the current R image, both pinned files, binary labels and the 240,000 character limit per numeric input. No job started.",
+                409,
+            )
         return error(
             "Check the R-enabled image and saved workflow. Start with a numeric outcome, then compare groups or plot a second measurement on complete rows.",
             409,
@@ -310,7 +404,7 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
         digest(json.dumps(plan, sort_keys=True)),
     ]
     if "approval" not in data:
-        codes = [ExploreSettings.model_validate(s["selection"]).program() for s in plan["steps"]]
+        codes = [checked_selection(s).program() for s in plan["steps"]]
         return JsonResponse(
             dict(
                 approval=signing.dumps(ticket, salt=SALT),

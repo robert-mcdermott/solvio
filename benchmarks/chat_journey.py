@@ -10901,7 +10901,7 @@ def test_computation_planner(chat, family, request, monkeypatch, settings):
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 @pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
-@pytest.mark.parametrize("verify", ["browser", "discordant", "curve"])
+@pytest.mark.parametrize("verify", ["browser", "discordant", "curve", "adjusted", "binary"])
 def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch, settings):
     """Use public odd/even subsets with one deliberately perturbed group comparison."""
     import subprocess
@@ -10915,6 +10915,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     from solvio.models import LabComputation
 
     page, posts = chat
+    adjusted = verify in ("binary", "adjusted")
     if os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1":
         route = routes()["default"]
         assert route.cloud and route.provider == "anthropic" and route.model == "claude-haiku-5-5"
@@ -10927,10 +10928,16 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
             assert payload["cohorts"] == 2
             return json.dumps(
                 dict(
-                    method="curve" if verify == "curve" else "groups",
+                    method="logistic"
+                    if verify == "binary"
+                    else "linear"
+                    if adjusted
+                    else "curve"
+                    if verify == "curve"
+                    else "groups",
                     outcome="c1",
                     exposure="c2",
-                    adjust=[],
+                    adjust=["c3"] if adjusted else [],
                 )
             )
 
@@ -10944,10 +10951,23 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
             if verify == "curve"
             else f"d <- iris[seq({i + 1},150,2),c(1,5)];"
         )
+        if adjusted:
+            code = (
+                "d=data.frame(ozone=airquality$Ozone,temperature=airquality$Temp,sunlight=airquality$Solar.R);"
+                + f"d=d[seq({i + 1},153,2),1:3];"
+            )
+        if verify == "binary":
+            # Public train/test split. Mask a fixed subset of the age measurements.
+            code = (
+                "d=MASS::Pima."
+                + ("te" if i else "tr")
+                + ";d=data.frame(diabetes=d$type,bmi=d$bmi,age=d$age);"
+                "d$age[seq(1,nrow(d),by=11)]=NA;"
+            )
         if i:
             if verify == "discordant":
                 code += "d[1,1] <- 85.1;"
-            code += "d <- d[,2:1];"
+            code += "d <- d[,3:1];" if adjusted else "d <- d[,2:1];"
         data = subprocess.check_output(
             ["Rscript", "--vanilla", "-e", code + "write.csv(d,row.names=FALSE)"]
         )
@@ -10958,7 +10978,11 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
-        "Does volume track girth consistently across @project2/first.csv and @project2/second.csv? Verify with R and Python."
+        "Across @project2/first.csv and @project2/second.csv, do the odds of diabetes vary with BMI after adjusting for age? Check for curvature and interactions. Verify with R."
+        if verify == "binary"
+        else "Does ozone track temperature across @project2/first.csv and @project2/second.csv after adjusting for sunlight? Investigate interactions, nonlinear effects and multiple imputation. Verify in R."
+        if adjusted
+        else "Does volume track girth consistently across @project2/first.csv and @project2/second.csv? Verify with R and Python."
         if verify == "curve"
         else "Investigate whether sepal length differs by species across @project2/first.csv and @project2/second.csv. Write one report."
     )
@@ -10987,9 +11011,13 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
         assert "Browser comparison sufficient" in posts[0]["attachment"]["text"]
         assert "A → B" in download(page, "Study report HTML")
         return
-    assert ("Pearson association" if verify == "curve" else "reversed group differences") in posts[
-        0
-    ]["attachment"]["text"]
+    assert (
+        "Interactions and curvature"
+        if adjusted
+        else "Pearson association"
+        if verify == "curve"
+        else "reversed group differences"
+    ) in posts[0]["attachment"]["text"]
     panel = page.get_by_role("region", name="Project computations")
     panel.get_by_text("Cohort B", exact=True).first.wait_for()
     panel.get_by_role("button", name="Cancel").click()
@@ -10997,7 +11025,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     page.get_by_text(
         "Saved in chat · Model-assisted plan · Local calculation", exact=True
     ).wait_for()
-    box.fill("Check the robustness of these results.")
+    box.fill("Verify these results in R." if adjusted else "Check the robustness of these results.")
     box.press("Enter")
     panel.get_by_text("Cohort B", exact=True).first.wait_for()
     panel.get_by_role("button", name="Approve and run in project").click()
@@ -11024,9 +11052,15 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
         assert run.results[1]["decision"]["status"] == "refit"
         assert run.plan["steps"][-1]["cohort"] == "B"
     page.goto(url)
-    panel.get_by_text("Cross-cohort findings").wait_for()
+    panel.get_by_text(
+        "Independent R verification" if adjusted else "Cross-cohort findings"
+    ).wait_for()
     html = download(page, "Download illustrated report")
-    if verify == "curve":
+    if adjusted:
+        assert "Independent R verification" in html
+        for result in run.results:
+            assert [r[0] for r in result["output"]["series"]] == [0, 1, 2, 6]
+    elif verify == "curve":
         assert "Linear slope" in html and "Lower leave-one-out error" in html
     else:
         assert "B changed" in html and "2 of 3 estimates had opposite directions" in html
@@ -11175,4 +11209,6 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
         )
     page.get_by_role("button", name="Reproduce analysis").click()
     page.get_by_role("button", name="Recalculate in browser").click(timeout=10000)
-    page.get_by_text("Both files reproduce the adjusted estimates and sensitivity checks.").wait_for()
+    page.get_by_text(
+        "Both files reproduce the adjusted estimates and sensitivity checks."
+    ).wait_for()

@@ -1,4 +1,5 @@
 import { AdjustedPlot } from './AdjustedPlot'
+import adjustedR from '../../deploy/analysis/adjusted.R?raw'
 import { adjustedScript } from './adjustedScript'
 import { planNotes } from './computationalPlan'
 import { ReviewedColumns } from './WorkflowColumnReview'
@@ -31,7 +32,7 @@ export function StudyText({
 }) {
   const { text, chart, figure } = snapshot
   if (chart.bounds) return <div>{text.split('\n').slice(1,-chart.rows.length-1).map((line,i)=>
-    ['Results','Population differences','Methods','Sensitivity','Potential confounding'].includes(line)
+    ['Results','Population differences','Methods','Sensitivity','Potential confounding','Interactions and curvature','Multiple imputation'].includes(line)
       ? <h4 key={i}>{line}</h4> : <p key={i}>{line}</p>)}</div>
   if (figure?.kind !== 'trajectory' && figure?.kind !== 'mixed' && figure?.kind !== 'regression' && figure?.kind !== 'exploration')
     return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
@@ -93,7 +94,7 @@ export function StudyDownloads({
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
-  const script = settings?.kind === 'adjustedCohorts' ? adjustedScript(run) : settings?.kind === 'workflow' || settings?.kind === 'workflowComparison' ? workflowScript(run) : settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
+  const script = settings?.kind === 'adjustedCohorts' ? adjustedScript(run,adjustedR) : settings?.kind === 'workflow' || settings?.kind === 'workflowComparison' ? workflowScript(run) : settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
     settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
       ? inquiryScript(settings.plan, figure)
       : settings?.kind === 'regression'

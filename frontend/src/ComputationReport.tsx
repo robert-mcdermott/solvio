@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, download, request } from './api'
 import { hash } from './visits'
+import { AdjustedPlot } from './AdjustedPlot'
 import { ExplorePlot } from './ExplorePlot'
 import { contrasts } from './exploration'
 import type { Run } from './LabCompute'
@@ -8,6 +9,7 @@ import type { Run } from './LabCompute'
 const fmt = (n: number) => String(+n.toPrecision(4))
 function figure(run: Run, index: number) {
   const { labels, levels, selection } = run.plan.steps[index]
+  if (selection.method === 'adjusted') throw Error('Use the adjusted comparison report.')
   return {
     ...run.results[index].output,
     kind: 'exploration' as const,
@@ -262,8 +264,89 @@ function Finding({ run, index }: { run: Run; index: number }) {
   )
 }
 
+function VerifiedPlot({ run, index }: { run: Run; index: number }) {
+  const step = run.plan.steps[index]
+  const values = run.results[index].output.series.filter(([term]) => term === 0 || term === 6)
+  return (
+    <AdjustedPlot
+      chart={{
+        title: 'Verified models',
+        axis: step.selection.transforms?.[0] === 'category' ? 'Odds ratio' : 'Linear slope',
+        synthetic: false,
+        rows: values.map(([term, , value]) => ({
+          value,
+          label:
+            step.cohort +
+            ' · ' +
+            (term === 0
+              ? 'Adjusted'
+              : term === 1
+                ? 'Exposure²'
+                : term === 6
+                  ? 'Imputed'
+                  : 'Interaction ' + (term - 1)),
+        })),
+        bounds: values.map((v) => v.slice(3)),
+      }}
+    />
+  )
+}
+
 function Summary({ run }: { run: Run }) {
   const { plan } = run
+  if (plan.adjusted)
+    return (
+      <article>
+        <h3>Independent R verification</h3>
+        <p>
+          R {plan.environment.r_version} reproduced the browser estimates and pointwise 95%
+          intervals for the models listed below. This checks the calculations. It cannot establish
+          independent sampling, model suitability or causal effects.
+        </p>
+        {plan.steps.map((step, i) => (
+          <section key={i}>
+            <h4>
+              Cohort {step.cohort} · {step.labels[0]} by {step.labels[1]}
+            </h4>
+            <p>
+              Adjusted for {step.labels.slice(2).join(', ')}. Each additional term was checked in a
+              separate complete-row model. The imputed estimate, when shown, pools 20 additive fits.
+            </p>
+            <p>
+              Source SHA-256 <code>{i ? plan.comparison?.source : plan.source}</code>
+            </p>
+            <VerifiedPlot run={run} index={i} />
+            {run.results[i].output.series.some(([t]) => t > 0 && t < 6) && (
+              <table>
+                <caption>Additional terms · separate models</caption>
+                <thead>
+                  <tr>
+                    <th>Term</th>
+                    <th>Rows</th>
+                    <th>Estimate</th>
+                    <th>95% interval</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {run.results[i].output.series
+                    .filter(([t]) => t > 0 && t < 6)
+                    .map(([t, n, v, l, u]) => (
+                      <tr key={t}>
+                        <th>{step.labels[1] + (t === 1 ? '²' : ' × ' + step.labels[t])}</th>
+                        <td>{n}</td>
+                        <td>{fmt(v)}</td>
+                        <td>
+                          {fmt(l)} to {fmt(u)}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        ))}
+      </article>
+    )
   const groups = plan.steps.some((s) => s.selection.method === 'groups')
   const curve = plan.steps.some((s) => s.selection.method === 'curve')
   return (
@@ -323,23 +406,25 @@ function Summary({ run }: { run: Run }) {
 async function illustrated(run: Run) {
   const { renderToStaticMarkup: render } = await import('react-dom/server')
   const plots = run.plan.steps.map((s, i) =>
-    render(
-      <section>
-        <h3>
-          Figure {i + 1} · {s.cohort && 'Cohort ' + s.cohort + ' · '}
-          {s.labels.join(' by ')}
-          {s.parent !== undefined && ' · Sensitivity check for step ' + (s.parent + 1)}
-        </h3>
-        <ExplorePlot figure={figure(run, i)} />
-      </section>,
-    ),
+    run.plan.adjusted
+      ? render(<VerifiedPlot run={run} index={i} />)
+      : render(
+          <section>
+            <h3>
+              Figure {i + 1} · {s.cohort && 'Cohort ' + s.cohort + ' · '}
+              {s.labels.join(' by ')}
+              {s.parent !== undefined && ' · Sensitivity check for step ' + (s.parent + 1)}
+            </h3>
+            <ExplorePlot figure={figure(run, i)} />
+          </section>,
+        ),
   )
   const html =
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Solvio investigation</title>
 <style>body{font:16px/1.55 system-ui;color:#173348;margin:3% auto;max-width:850px;padding:1em;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #cddddd;padding:.5em;text-align:left}h3,caption{color:#006859;text-align:left;font-weight:bold}svg,tr{break-inside:avoid}h3,h4{break-after:avoid}</style>
 <body>` +
     render(<Summary run={run} />) +
-    plots.join('') +
+    (run.plan.adjusted ? '' : plots.join('')) +
     '</body></html>'
   return { html, plots }
 }
@@ -354,11 +439,13 @@ async function packageRun(path: string, run: Run, sources: Sources) {
     'manifest.json': sources.manifest,
     'replay.py': sources.replay,
     'README.txt': [
-      'Contains individual numeric pairs and labels. Protect this folder as research data.',
+      'Contains individual numeric measurements and labels. Protect this folder as research data.',
       'Inspect the files and check SHA256SUMS before running any code. Checksums do not authenticate the author.',
       'From this directory with Rscript on PATH, use',
       'uv run --no-project --python 3.12 --with "numpy>=2,<3" --with "scipy>=1.14,<2" replay.py',
-      'Each Python step contains the independent R code. JSON rows are outcome then predictor or zero-based group index into levels.',
+      run.plan.adjusted
+        ? 'Rows contain outcome, exposure and adjustments in manifest order. Coding lists reference then indicator. Null represents missing. Each Python step runs independent R fits.'
+        : 'Each Python step contains the independent R code. JSON rows are outcome then predictor or zero-based group index into levels.',
       'Replay starts at the saved numeric projections. It checks estimates and conditional decisions. It does not recreate column selection or validate scientific assumptions.',
     ].join('\n'),
   }

@@ -493,6 +493,9 @@ class AdjustedPlan(Settings):
     external: Digest
     binary: bool
     automatic: bool
+    checks: list[list[list[float]]] | None = Field(
+        default=None, min_length=2, max_length=2, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def check_roles(self):
@@ -500,6 +503,31 @@ class AdjustedPlan(Settings):
             len(set(role)) != len(role) for role in (self.first, self.second)
         ):
             raise ValueError("Match distinct columns for each model role in both files.")
+        if self.checks:
+            for cohort in self.checks:
+                terms = []
+                if not 1 <= len(cohort) <= 7:
+                    raise ValueError("Expected a primary model and bounded sensitivity checks.")
+                for row in cohort:
+                    if len(row) != 5:
+                        raise ValueError("Invalid model summary.")
+                    term, n, value, lower, upper = row
+                    if (
+                        not term.is_integer()
+                        or term not in (*range(len(self.first)), 6)
+                        or not n.is_integer()
+                        or not 6 <= n <= 10000
+                        or not -1e100 <= lower <= value <= upper <= 1e100
+                        or (self.binary and lower <= 0)
+                    ):
+                        raise ValueError("Check the model term, row count and interval.")
+                    terms.append(term)
+                if terms != sorted(set(terms)) or terms[0] != 0:
+                    raise ValueError("Unexpected model order.")
+            if [r[0] for r in self.checks[0] if r[0] != 6] != [
+                r[0] for r in self.checks[1] if r[0] != 6
+            ]:
+                raise ValueError("Pattern checks must match.")
         return self
 
 

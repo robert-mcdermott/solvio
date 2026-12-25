@@ -217,6 +217,10 @@ to investigate possible confounding without named adjustments, leave adjust empt
 and choose curve or groups for a continuous outcome, logistic for a binary outcome.
 The browser selects shared baseline candidates. Missing-data sensitivity, population
 differences and explaining changes after adjustment are supported diagnostics.
+For adjusted comparisons the browser checks exposure interactions with all adjustments,
+quadratic exposure effects and multiple imputation of eligible missing adjustments.
+Independent verification in R is supported. Return only the additive model roles.
+Never add interaction columns or squared terms to the request.
 Otherwise choose the same unadjusted association in each file (groups or curve). The browser compares group means or Pearson
 and Spearman correlations. A project runner can check group contrasts or linear versus
 quadratic fits in Python and R. Comparing the direction or robustness across cohorts,

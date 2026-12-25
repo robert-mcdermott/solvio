@@ -91,7 +91,7 @@ You can add “Use the browser” or “Verify with R and Python” to the quest
 
 > Across @me/north.csv and @me/south.csv, are the odds of loss associated with rating? Investigate potential confounders.
 
-Use **Plan and analyze in chat** with the same two-file limits and schema review described above. The model maps roles. The browser fits separate models and checks the fitted values and residual scores before saving a single report. This calculation runs without a project worker. The saved summary includes field names, binary level labels and estimates. Check that the question and labels can be shared with the selected model or saved to chat as applicable.
+Use **Plan and analyze in chat** with the same two-file limits and schema review described above. The model maps roles. The browser fits separate models and checks the fitted values and residual scores before saving a single report. Browser calculations run without a project worker. In an enabled shared project, the chat can also prepare an independent R check. The saved summary includes field names, binary level labels and estimates. Check that the question and labels can be shared with the selected model or saved to chat as applicable.
 
 **Check the design.** Use independent observations, the same units and definitions, and a continuous outcome or an event coded 1/0, yes/no, true/false or case/control. The first label in each of those pairs is the event. Predictors must be numeric or binary. The report shows the binary contrasts, aligned to file A. Solvio checks for overlap in recognized matching ID fields. Different fingerprints and disjoint IDs cannot establish independence.
 
@@ -103,6 +103,22 @@ Use **Plan and analyze in chat** with the same two-file limits and schema review
 - Inspect population differences on complete rows. Solvio reports the largest standardized difference among predictors, dividing the difference in means by the root mean sample variance. When continuous exposure ranges differ, it tries refitting inside their intersection. Shared ranges do not guarantee comparable distributions.
 - Check how omitting each covariate changes the comparison on fixed rows. Correlations, influence flags and changes in the contrast are exploratory clues. They cannot identify a causal explanation.
 - For missing adjustments, a sensitivity fit uses the cohort median or binary mode among eligible pairs, breaking ties toward the reference level. Outcomes and exposures stay observed. This single fill ignores imputation uncertainty and cannot rule out selection bias.
+
+#### Investigate interactions, curvature and missing adjustments
+
+> Across @project2/first.csv and @project2/second.csv, do the odds of diabetes vary with BMI after adjusting for age? Check for curvature and interactions. Verify with R.
+
+A new adjusted comparison automatically examines each exposure–adjustment interaction and a quadratic term for a continuous exposure. Each secondary model adds one centered product to the full additive model on exactly the same complete rows. For example, the BMI × age coefficient measures how the BMI slope changes with a one-unit increase in age. In logistic regression the exponentiated coefficient is the multiplier on the BMI odds ratio. The quadratic coefficient describes curvature on the linear predictor scale.
+
+The analysis compares the **added term directly across populations**. It uses B minus A for coefficients and B divided by A for odds ratios, with approximate normal intervals on the coefficient scale. The contrast intervals use a Bonferroni correction over all planned pattern comparisons, including withheld fits. Cohort-specific intervals are pointwise. An interaction can exist in both cohorts even if the contrast is inconclusive. These exploratory checks do not replace the primary fit.
+
+Secondary fits require at least 20 complete rows and five per parameter including the intercept. Logistic checks require five observations in each outcome class per predictor. Quadratic fits require at least five distinct exposure values. Solvio withholds the paired check if either fit is unstable or lacks support.
+
+**Multiple imputation.** Solvio keeps only observed outcome–exposure pairs. For missing continuous adjustments, it checks for a nested pattern of observations, enough complete rows and adequate binary outcome counts. It uses 20 completions per eligible cohort with sequential predictive mean matching and five nearest donors. The seeds are 2417 for A and 9767 for B. The imputation includes the outcome, exposure and preceding adjustments. Missing binary adjustments and non-nested gaps require a different model.
+
+Rubin’s rules combine model-based variances and between-completion variation for the additive association. Cohort intervals use Barnard–Rubin degrees of freedom. Logistic pooling takes place on the log scale. The sensitivity contrast combines independent standard errors with a normal approximation. A cohort without gaps retains its original estimate and standard error. Review donor support and the assumption of missingness at random conditional on observed variables. The imputed and complete-row intervals can also differ because the complete-row linear fit uses HC3. This check does not impute interactions or quadratic effects.
+
+Ask “Verify these results in R” to reopen the [shared project review](lab-compute.md#verify-adjusted-models-in-r). Add “Use the browser” to the original request to skip preparing a project review.
 
 **Export and verify.** Use **Comparison SVG**, **Study report HTML** or **Reproduce in R**. Run `Rscript --vanilla study.R first.csv second.csv` with the exact downloads in reference order. The script checks both file hashes. Review numerical warnings for secondary fits that the browser withheld. Replaying in chat checks both inputs, computed report, figure and text.
 

@@ -2,7 +2,7 @@ import type { AnalysisRecord } from './chatReplay.ts'
 import { rTable } from './workflowScript.ts'
 
 // Interpolate only validated positions, formats and fingerprints.
-export function adjustedScript(run?: AnalysisRecord) {
+export function adjustedScript(run?: AnalysisRecord, independentR = '') {
   if (run?.settings.kind !== 'adjustedCohorts' || run.files?.length !== 2) return
   const { first, second, binary, external } = run.settings.plan
   if (
@@ -19,6 +19,21 @@ export function adjustedScript(run?: AnalysisRecord) {
     run.files.some((f) => !['csv', 'tsv'].includes(f.format))
   )
     return
+  const checks = run.settings.plan.checks
+  const verification = checks?.map((set, i) => {
+    const terms = set.map((r) => r[0])
+    if (!terms.every((t) => Number.isInteger(t) && t >= 0 && t <= 6))
+      throw Error('Unexpected model index.')
+    return (
+      'print(adjusted_check(pairsOnly(' +
+      (i ? 'b' : 'a') +
+      '),binary,c(' +
+      terms.join(',') +
+      '),' +
+      (i ? 9767 : 2417) +
+      '))'
+    )
+  })
   const select = (keys: string[]) =>
     'd[,c(' + keys.map((k) => Number(k.slice(1))).join(',') + '),drop=FALSE]'
   return [
@@ -106,5 +121,12 @@ if (!two[2] && lo<hi) {
   try(compare(x[x$v2>=lo & x$v2<=hi,],y[y$v2>=lo & y$v2<=hi,]))
 }
 `,
+    ...(verification && independentR
+      ? [
+          independentR,
+          '# 0 additive, 1 squared exposure, 2-5 interactions, 6 imputed. Each row gives term, n, estimate, lower and upper.',
+          ...verification,
+        ]
+      : []),
   ].join('\n')
 }
