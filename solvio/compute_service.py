@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import analysis_plans, bootstrap_pilot, experiment_rule, library_storage
+from . import analysis_plans, bootstrap_pilot, experiment_rule, hypothesis_rule, library_storage
 from .access import is_guest, projects_for, role_for
 from .accounting import record_calls
 from .bootstrap_contract import BootstrapJob
@@ -22,7 +22,7 @@ from .generated_contract import supports_alternatives, supports_r
 from .labs import permits, reserve_request
 from .meter import collect_calls
 from .models import Lab, LabComputation
-from .providers import ProviderError
+from .providers import ProviderError, structured_route
 from .tool_registry import PLANNERS, unique_object
 from .visit_contract import digest
 from .visit_jobs import KEEP
@@ -111,6 +111,15 @@ def job_for(run, index):
     )
 
 
+def needs_decision(plan):
+    if "iteration" in plan:
+        rounds = plan["rounds"]
+        return len(rounds) < hypothesis_rule.LIMIT and (
+            not rounds or rounds[-1]["status"] == "selected"
+        )
+    return "experiment" in plan and "trial" not in plan
+
+
 def advance(run):
     index = len(run.results)
     verify_branch(run, index)
@@ -163,11 +172,13 @@ def advance(run):
         run.acknowledged = False
         run.attempt = 0
         if len(run.results) == len(run.plan["steps"]):
-            if "experiment" in run.plan and "trial" not in run.plan:
+            if needs_decision(run.plan):
                 return change(
                     run,
                     "queued",
-                    "Verified the initial investigation. Preparing eligible experiments.",
+                    "Verified the investigation. Preparing eligible experiments."
+                    if not run.plan.get("rounds")
+                    else "Evaluating the verified result against competing explanations.",
                 )
             return change(
                 run,
@@ -206,11 +217,19 @@ def advance(run):
     )
 
 
-def choose(route, effort, options, calls):
+def choose(route, effort, options, calls, prompt=experiment_rule.PROMPT):
+    kwargs = {}
+    if structured_route(route):
+        kwargs["response_schema"] = {
+            "type": "object",
+            "properties": {"choice": {"type": "integer"}},
+            "required": ["choice"],
+            "additionalProperties": False,
+        }
     with collect_calls(calls):
         try:
             raw = async_to_sync(analysis_plans.request_plan)(
-                experiment_rule.PROMPT, {"options": options}, PLANNERS["refinement"], route, effort
+                prompt, {"options": options}, PLANNERS["refinement"], route, effort, **kwargs
             )
         except (ProviderError, httpx.HTTPError, TimeoutError):
             return "unavailable", 0
@@ -233,7 +252,9 @@ def experiment(run, lab, reply):
     if reply is None and run.dispatched and timezone.now() - run.dispatched < timedelta(seconds=60):
         return
     verify_round(run)
-    options, jobs = experiment_rule.menu(run.plan["steps"], run.inputs, run.results)
+    iterative = "iteration" in run.plan
+    rule = hypothesis_rule if iterative else experiment_rule
+    options, jobs = rule.menu(run.plan["steps"], run.inputs, run.results)
     route = routes().get(spec["route"])
     level = spec["reasoning"]
     choice = 0
@@ -252,16 +273,22 @@ def experiment(run, lab, reply):
         if reserve_request(lab, route, holds=holds, stage=analysis_plans.STAGE) is None:
             run.dispatched = timezone.now()
             change(run, "running", "Selecting one additional check from verified diagnostics.")
-            return run.dispatched, route, level, options, holds
+            pending = run.dispatched, route, level, options, holds
+            return (*pending, rule.PROMPT) if iterative else pending
         status = "policy"
-    run.plan["trial"] = dict(options=options, status=status, choice=choice)
+    decision = dict(options=options, status=status, choice=choice)
+    if iterative:
+        rounds = run.plan["rounds"]
+        selected = hypothesis_rule.select(options, jobs, decision, len(rounds) + 1)
+        rounds.append(decision)
+    else:
+        run.plan["trial"] = decision
+        selected = jobs[choice - 1] if choice else []
     run.dispatched = None
     if not choice:
         run.save(update_fields=["plan"])
-        return change(
-            run, "complete", "All steps verified in Python and R. No additional experiment ran."
-        )
-    for step, payload in jobs[choice - 1]:
+        return change(run, "complete", "All steps verified in Python and R. Investigation stopped.")
+    for step, payload in selected:
         selection(step).rows(payload)
         run.plan["steps"].append(step)
         run.inputs.append(payload)
@@ -275,9 +302,9 @@ def tick(pk, lab_id):
     pending = locked_tick(pk, lab_id)
     if not pending:
         return
-    stamp, route, level, options, holds = pending
+    stamp, route, level, options, holds, *prompt = pending
     calls = []
-    status, choice = choose(route, level, options, calls)
+    status, choice = choose(route, level, options, calls, *prompt)
     locked_tick(pk, lab_id, (stamp, options, status, choice), (route, calls, holds))
 
 
@@ -311,11 +338,7 @@ def locked_tick(pk, lab_id, reply=None, usage=None):
     if reply and run.dispatched != reply[0]:
         return
     try:
-        if (
-            "experiment" in run.plan
-            and "trial" not in run.plan
-            and len(run.results) == len(run.plan["steps"])
-        ):
+        if needs_decision(run.plan) and len(run.results) == len(run.plan["steps"]):
             return experiment(run, lab, reply)
         advance(run)
     except httpx.HTTPStatusError as exc:

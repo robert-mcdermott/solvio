@@ -101,14 +101,26 @@ def main():
             for k, decision in decisions.items():
                 reproduced[k]["finding"] = decision
                 reproduced[k]["decision"] = plan["results"][k]["decision"]
-            jobs.extend(
-                experiment_rule.reconstruct(
-                    plan["steps"][:boundary],
-                    inputs[:boundary],
-                    reproduced[:boundary],
-                    plan["trial"],
+            if "iteration" in plan:
+                checked("hypothesis_rule.py", plan["iteration"]["sha256"])
+                import hypothesis_rule
+
+                if plan["iteration"]["limit"] != hypothesis_rule.LIMIT:
+                    raise ValueError("Different investigation limit")
+                jobs.extend(
+                    hypothesis_rule.reconstruct(
+                        plan["steps"], inputs, reproduced, boundary, plan["rounds"], complete=True
+                    )
                 )
-            )
+            else:
+                jobs.extend(
+                    experiment_rule.reconstruct(
+                        plan["steps"][:boundary],
+                        inputs[:boundary],
+                        reproduced[:boundary],
+                        plan["trial"],
+                    )
+                )
         if jobs != list(zip(plan["steps"][end:], inputs[end:], strict=True)):
             raise ValueError("Different investigation steps")
         for k, decision in decisions.items():

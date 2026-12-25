@@ -33,7 +33,7 @@ export function revision(run: Run, index: number) {
     return {
       label,
       reason:
-        'No trigger for further analysis. This does not establish stability outside these data.',
+        'The initial checks did not trigger a rank or split-range analysis. This does not establish stability outside these data.',
     }
   const disagreements = finding.reasons!.filter((k) => k !== 'curvature').map((k) => reasons[k])
   const conflict = disagreements.length

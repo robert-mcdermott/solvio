@@ -3,7 +3,7 @@ import { asksPlanner, planComputation, planningFields, planningGoal } from './co
 import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
-import { experimentGoal, type ModelChoice } from './experiment'
+import { experimentGoal, iterativeRequest, type ModelChoice } from './experiment'
 import { adjustedVerificationRequest, labInvestigationRequest, pipelineRequest, planPipeline, runnerAlternativeRequest } from './workflowPipeline'
 import { versionEntry } from './fileReferences'
 import { WorkflowColumns } from './WorkflowColumnReview'
@@ -477,7 +477,7 @@ function App() {
   function experimentModel(request:string): ModelChoice | undefined {
     if(experimentGoal(request) === undefined) return
     if(!target?.version) throw Error('Choose a lab model for experiment planning.')
-    return {route,version:target.version,reasoning}
+    return {route,version:target.version,reasoning,...(iterativeRequest(request)?{iterate:true as const}:{})}
   }
   const runnerAlternatives = editRun?.settings.kind !== 'adjustedCohorts' && runnerAlternativeRequest(text)
   const pipelineFollowup = (cohortFollowup || (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&

@@ -20,7 +20,7 @@ from .access import body, error, projects, visible_threads
 from .analysis_records import AdjustedCohorts, AnalysisRecord, Workflow, WorkflowComparison
 from .audit import record
 from .catalog import routes
-from .compute_checks import EXPERIMENT_SHA, FOLLOWUP, POLICY, replay_sources
+from .compute_checks import EXPERIMENT_SHA, FOLLOWUP, ITERATION, POLICY, replay_sources
 from .compute_checks import selection as checked_selection
 from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
 from .labs import permits
@@ -412,6 +412,11 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
         choice = data["experiment"]
         if not isinstance(choice, dict) or not isinstance(choice.get("route"), str):
             return error("Select a model for the experiment.")
+        if "iterate" in choice:
+            if choice["iterate"] is not True:
+                return error("Review the investigation scope.")
+            plan.update(iteration=ITERATION, rounds=[])
+            choice = {k: v for k, v in choice.items() if k != "iterate"}
         route = routes().get(choice["route"])
         if (
             "planner" not in plan

@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { api, download, request } from './api'
 import { hash } from './visits'
 import { AdjustedPlot } from './AdjustedPlot'
+import { HypothesisReport } from './HypothesisReport'
 import { ExplorePlot } from './ExplorePlot'
 import { groupChecks, curveChecks } from './robustFindings'
 import { contrasts } from './exploration'
 import type { Run } from './LabCompute'
-import { cohortExperiment, experimentEffects, tests, stops } from './experiment'
+import { type Experiment, cohortExperiment, experimentEffects, tests, stops } from './experiment'
 import { revision, probability as ordering } from './followupFindings'
 
 const fmt = (n: number) => String(+n.toPrecision(4))
@@ -355,7 +356,7 @@ export function FollowupProgress({ run }: { run: Run }) {
   if (!findings.some(Boolean)) return null
   return (
     <section>
-      <ExperimentSummary run={run} />
+      {run.plan.iteration ? <HypothesisReport run={run} /> : <ExperimentSummary run={run} />}
       <h4>
         {run.state === 'complete' ? 'What changed after follow-up?' : 'Follow-up investigation'}
       </h4>
@@ -772,7 +773,9 @@ async function illustrated(run: Run) {
               {s.labels.join(' by ')}
               {s.parent !== undefined &&
                 (s.follow
-                  ? ' · ' + s.follow + ' follow-up for step '
+                  ? ' · ' +
+                    (s.experiment ? tests[s.follow as Experiment] : s.follow) +
+                    ' follow-up for step '
                   : ' · Sensitivity check for step ') +
                   (s.parent + 1)}
             </h3>
@@ -797,6 +800,7 @@ async function illustrated(run: Run) {
 }
 
 type Sources = {
+  hypotheses?: string | null
   experiment?: string | null
   planner?: string | null
   programs: string[]
@@ -823,6 +827,7 @@ async function packageRun(path: string, run: Run, sources: Sources) {
       'Replay starts at the saved numeric projections. It checks estimates and conditional decisions. It does not recreate column selection or validate scientific assumptions.',
     ].join('\n'),
   }
+  if (sources.hypotheses) files['hypothesis_rule.py'] = sources.hypotheses
   if (sources.experiment) files['experiment_rule.py'] = sources.experiment
   if (sources.planner) files['followup_rule.py'] = sources.planner
   if (sources.rule) files['sensitivity_rule.py'] = sources.rule
@@ -872,6 +877,11 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
         (!sources.experiment || (await hash(sources.experiment)) !== run.plan.experiment.sha256)
       )
         throw Error('The experiment rule changed.')
+      if (
+        run.plan.iteration &&
+        (!sources.hypotheses || (await hash(sources.hypotheses)) !== run.plan.iteration.sha256)
+      )
+        throw Error('The investigation rule changed.')
       if (kind === 'code') show(sources)
       else download('investigation.zip', await packageRun(path, run, sources))
     } catch (e) {
@@ -905,6 +915,12 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
               <pre>{p}</pre>
             </details>
           ))}
+          {code.hypotheses && (
+            <details>
+              <summary>Competing explanations and stopping rules</summary>
+              <pre>{code.hypotheses}</pre>
+            </details>
+          )}
           {code.experiment && (
             <details>
               <summary>Experiment selection and transformations</summary>

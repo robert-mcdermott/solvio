@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 
-from . import experiment_rule, followup_rule, sensitivity_rule
+from . import experiment_rule, followup_rule, hypothesis_rule, sensitivity_rule
 from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
 from .visit_contract import digest
 
+HYPOTHESES = Path(hypothesis_rule.__file__).read_text()
+ITERATION = dict(sha256=digest(HYPOTHESES), limit=hypothesis_rule.LIMIT)
 EXPERIMENT = Path(experiment_rule.__file__).read_text()
 EXPERIMENT_SHA = digest(EXPERIMENT)
 PLANNER = Path(followup_rule.__file__).read_text()
@@ -85,7 +87,23 @@ def verify_round(run):
     if "experiment" in run.plan:
         if run.plan["experiment"]["sha256"] != EXPERIMENT_SHA:
             raise ValueError("Experiment rule changed")
-        if "trial" in run.plan:
+        if "iteration" in run.plan:
+            if run.plan["iteration"] != ITERATION or "trial" in run.plan:
+                raise ValueError("Investigation changed")
+            boundary = end + len(jobs)
+            for k in range(end, len(run.results)):
+                verified_program(run, k)
+            jobs.extend(
+                hypothesis_rule.reconstruct(
+                    steps,
+                    run.inputs,
+                    run.results,
+                    boundary,
+                    run.plan["rounds"],
+                    complete=run.state == "complete",
+                )
+            )
+        elif "trial" in run.plan:
             boundary = end + len(jobs)
             for k in range(end, boundary):
                 verified_program(run, k)
@@ -151,6 +169,10 @@ def verify_branch(run, index):
         run.plan["experiment"]["sha256"] != EXPERIMENT_SHA or "planner" not in run.plan
     ):
         raise ValueError("The approved experiment changed")
+    if "iteration" in run.plan and (
+        "experiment" not in run.plan or run.plan["iteration"] != ITERATION
+    ):
+        raise ValueError("Investigation changed")
     if "follow" in steps[index]:
         return verify_round(run)
     if "parent" not in steps[index]:
@@ -219,7 +241,13 @@ def replay_sources(run):
     )
     if "planner" in run.plan:
         manifest["planner"] = run.plan["planner"]
-    if "experiment" in run.plan:
+    if "iteration" in run.plan:
+        manifest.update(
+            experiment=run.plan["experiment"],
+            iteration=run.plan["iteration"],
+            rounds=run.plan["rounds"],
+        )
+    elif "experiment" in run.plan:
         manifest.update(experiment=run.plan["experiment"], trial=run.plan["trial"])
     if "comparison" in run.plan:
         manifest["comparison"] = dict(
@@ -227,6 +255,7 @@ def replay_sources(run):
         )
     return dict(
         programs=scripts,
+        hypotheses=HYPOTHESES if "iteration" in run.plan else None,
         experiment=EXPERIMENT if "experiment" in run.plan else None,
         planner=PLANNER if "planner" in run.plan else None,
         rule=RULE if "adaptive" in run.plan else None,

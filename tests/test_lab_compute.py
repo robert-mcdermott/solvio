@@ -482,3 +482,55 @@ def test_single_experiment_claim(experiment_run, shared, monkeypatch, case):
                 malformed="invalid",
             )[case]
         )
+
+
+def test_iteration_approval_and_budget_between_rounds(shared, monkeypatch):
+    from solvio.labs import policy_for
+
+    s = shared
+    s.lab.policy = policy_for({"default": []})
+    s.lab.daily_limit = 1
+    s.lab.save()
+    s.env["robust"] = "f" * 64
+    spec = dict(
+        route="default", version=worker.routes()["default"].fingerprint, reasoning="default"
+    )
+    args = dict(adaptive=True, investigate=True, experiment=spec)
+    single = s.post(**args).json()["approval"]
+    spec["iterate"] = 1
+    assert s.post(**args).status_code == 400
+    spec["iterate"] = True
+    assert s.post(single, **args).status_code == 409
+    preview = s.post(**args).json()
+    assert preview["plan"]["iteration"]["limit"] == 3
+    assert s.post(preview["approval"], **args).status_code == 202
+    run = LabComputation.objects.get()
+    # Exercise authorization with already checked numerical results.
+    monkeypatch.setattr(worker, "verify_round", lambda run: None)
+    run.results = [
+        dict(
+            finding=dict(reasons=["rank"]),
+            decision=dict(status="below"),
+            output=dict(metrics=[[1] * 4]),
+        )
+        for _ in run.inputs
+    ]
+    run.save()
+    calls = []
+
+    async def propose(prompt, payload, *args, **kwargs):
+        calls.append(payload)
+        assert "competing explanations" in prompt
+        return '{"choice":1}'
+
+    monkeypatch.setattr(worker.analysis_plans, "request_plan", propose)
+    worker.tick(run.pk, s.lab.pk)
+    run.refresh_from_db()
+    assert run.plan["steps"][-1]["round"] == 1
+    run.results.append(dict(output=dict(metrics=[[-1] * 4])))
+    run.save()
+    worker.tick(run.pk, s.lab.pk)
+    run.refresh_from_db()
+    assert len(calls) == 1 and run.state == "complete"
+    assert [r["status"] for r in run.plan["rounds"]] == ["selected", "policy"]
+    assert run.plan["rounds"][1]["options"][0]["prior"] == [dict(test="cap", outcomes=["reversed"])]

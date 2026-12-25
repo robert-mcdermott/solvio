@@ -1,7 +1,11 @@
 import type { Run } from './LabCompute'
 
-export type ModelChoice = { route: string; version: string; reasoning: string }
+export type ModelChoice = { route: string; version: string; reasoning: string; iterate?: true }
 export const tests = {
+  upper_cap: 'Limit high outcomes only',
+  lower_cap: 'Limit low outcomes only',
+  upper_range: 'Exclude high predictor values only',
+  lower_range: 'Exclude low predictor values only',
   cap: 'Limit extreme outcomes',
   interior: 'Check the interior predictor range',
   overlap: 'Compare the shared predictor range',
@@ -13,7 +17,7 @@ export const stops = {
   invalid: 'The response did not select a permitted analysis.',
   policy: 'The selected model or lab allowance was unavailable.',
   interrupted: 'Planning was interrupted. The model request was not repeated.',
-  ineligible: 'No eligible experiment remained after the initial checks.',
+  ineligible: 'No further distinct check met the data and investigation requirements.',
 }
 export type Trial = {
   status: keyof typeof stops | 'selected'
@@ -24,6 +28,13 @@ export type Trial = {
 const action =
   /(?:^|[.!?] |(?<=this table) |,? (?:and |then ))(?:(?:can|could|would) you )?(?:please )?(?:use (?:ai|the model) to )?(?:choose|select|plan|propose|design) and (?:run|execute|test) (?:the |an? |any )?(?:additional|further|next|follow[ -]up|alternative) (?:analys[ie]s|checks?|experiments?)(?: (?:in|using|with) (?:R and Python|Python and R))?(?: (?:on|through|using) (?:the )?shared runner)?(?: and (?:revise|update|write) (?:the |a )?report)?[.!?]?$/i
 
+const competing =
+  /(?:^|[.!?] |(?<=this table) |,? (?:and |then ))(?:(?:can|could|would) you )?(?:please )?(?:(?:use (?:ai|the model) to |autonomously |iteratively ))?(?:(?:formulate|propose|develop|generate) and )?(?:test|investigate|evaluate|check|compare|explore) (?:the |these |possible )?(?:competing|alternative|rival) (?:explanations|hypotheses)(?: for (?:these |the |our )?(?:results|findings|differences|pattern))?(?: (?:in|using|with) (?:R and Python|Python and R))?(?: (?:on|through|using) (?:the )?shared runner)?(?:,? (?:and|then) (?:revise|update|write|explain) (?:(?:the|a|your|our) )?(?:report|conclusions|findings)(?: in chat)?)?[.!?]?$/i
+
+export function iterativeRequest(text: string) {
+  return experimentGoal(text) !== undefined && competing.test(text.trim().replace(/\s+/g, ' '))
+}
+
 export function experimentGoal(text: string) {
   if (
     text.length > 2000 ||
@@ -32,7 +43,8 @@ export function experimentGoal(text: string) {
     )
   )
     return
-  const match = action.exec(text.trim().replace(/\s+/g, ' '))
+  const question = text.trim().replace(/\s+/g, ' ')
+  const match = competing.exec(question) ?? action.exec(question)
   if (match) return match.input.slice(0, match.index).trim()
 }
 
@@ -59,9 +71,11 @@ export function experimentEffects(run: Run, index: number) {
   })
 }
 
-export function cohortExperiment(run: Run) {
+export function cohortExperiment(run: Run, round?: number) {
   if (!run.plan.comparison) return
-  const [a, b] = run.plan.steps.flatMap((s, i) => (s.experiment ? [experimentEffects(run, i)] : []))
+  const [a, b] = run.plan.steps.flatMap((s, i) =>
+    s.experiment && s.round === round ? [experimentEffects(run, i)] : [],
+  )
   if (!a?.length || !b?.length) return
   const removed: string[] = [],
     persistent: string[] = [],
@@ -105,4 +119,100 @@ export function cohortExperiment(run: Run) {
       .filter(Boolean)
       .join(' ') || 'Cohort directions agree in both comparisons. Magnitudes may still differ.'
   )
+}
+
+export const probes: Record<Experiment, string> = {
+  cap: 'Do extreme outcomes account for the observed direction?',
+  upper_cap: 'Is limiting high outcomes alone enough to reverse direction?',
+  lower_cap: 'Is limiting low outcomes alone enough to reverse direction?',
+  interior: 'Does the slope depend on the ends of the predictor range?',
+  upper_range: 'Is excluding high predictor values alone enough to reverse the slope?',
+  lower_range: 'Is excluding low predictor values alone enough to reverse the slope?',
+  overlap: 'Does restricting both cohorts to their shared predictor range change either direction?',
+}
+
+export function competingPredictions(run: Run, parent: number) {
+  const step = run.plan.steps[parent]
+  const primary = run.results[parent]
+  const finding = primary.finding
+  const label = step.labels[0]
+  if (step.selection.method === 'groups') {
+    const pair = finding?.pair?.map((i) => step.levels[i]).join(' and ')
+    const focus = pair ? 'the mean difference between ' + pair : 'a group mean difference'
+    return (
+      'If extreme ' +
+      label +
+      ' values drive ' +
+      focus +
+      ', limiting their influence may reverse its sign. If the difference extends across the distribution, its direction may persist.'
+    )
+  }
+  const predictor = step.labels[1]
+  const signal = finding?.reasons?.includes('curvature')
+    ? 'The quadratic fit reduced leave-one-out prediction error. '
+    : ''
+  return (
+    signal +
+    'If the slope of ' +
+    label +
+    ' against ' +
+    predictor +
+    ' depends on the predictor range, restricting that range may reverse the slope. If extreme outcomes matter instead, limiting ' +
+    label +
+    ' values may reverse it. The slope could also keep its direction under both checks.'
+  )
+}
+
+export function evidence(run: Run, parent: number) {
+  const steps = run.plan.steps
+  const checked = steps.flatMap((s, i) =>
+    s.parent === parent && s.round && run.results[i]
+      ? [{ test: s.follow as Experiment, values: experimentEffects(run, i) }]
+      : [],
+  )
+  const findings =
+    checked[0]?.values.map(({ name, original }, j) => {
+      const estimates = checked.map((row) => row.values[j].revised)
+      const reversed = checked.filter((row) => row.values[j].verdict === 'Direction reverses')
+      const uncertain = checked.some(
+        (row) => row.values[j].verdict === 'At least one estimate is near zero',
+      )
+      const changes = reversed.map((v) => v.test)
+      let conclusion = changes.length
+        ? 'Direction reversed in ' + changes.length + ' of ' + checked.length + ' checks.'
+        : uncertain
+          ? 'Direction is unresolved.'
+          : 'Direction held in all completed checks.'
+      if (changes.length)
+        conclusion +=
+          ' The sign changed under ' + changes.map((t) => '“' + tests[t] + '”').join(' and ') + '.'
+      if (uncertain && changes.length) conclusion += ' A near-zero result remains unresolved.'
+      for (const [joint, high, low, subject] of [
+        ['cap', 'upper_cap', 'lower_cap', 'outcomes'],
+        ['interior', 'upper_range', 'lower_range', 'predictor values'],
+      ] as const) {
+        if (
+          !changes.includes(joint) ||
+          ![high, low].every((t) => checked.some((row) => row.test === t)) ||
+          uncertain
+        )
+          continue
+        const h = changes.includes(high),
+          l = changes.includes(low)
+        conclusion =
+          h && l
+            ? 'Either end alone reversed direction. Both are plausible sources of sensitivity.'
+            : h || l
+              ? 'Changing only the ' +
+                (h ? 'high' : 'low') +
+                ' ' +
+                subject +
+                ' reversed direction. Changing only the ' +
+                (h ? 'low' : 'high') +
+                ' end preserved it.'
+              : 'Direction reversed only when both ends were changed together in these three checks.'
+      }
+      return { name, original, estimates, conclusion }
+    }) ?? []
+  return { checked, findings }
 }

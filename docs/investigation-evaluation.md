@@ -2259,3 +2259,23 @@ In the completed live test, Anthropic Haiku 5.5 received the qualitative checks 
 
 The chat and exported HTML flagged the first two reversals. The downloaded archive reproduced all eight jobs offline and rejected a changed selection. These are sensitivity estimates on a constructed recording error. The test demonstrates one working route from an ordinary chat message through live model selection to a verified report. It provides no estimate of model accuracy on new studies.
 A separate two-file chat test split the data into odd and even rows and perturbed the second subset. It used a fixed model response to select the same check in both subsets, ran both jobs through the shared R and Python runner and verified that the report identified disagreements that disappeared after capping. Replay reproduced both fits. The subsets come from one dataset and cannot establish independent replication.
+
+## Successive experiments in project chat
+
+The [browser tests](../benchmarks/chat_journey.py) upload a versioned CSV, ask to test competing explanations, approve one project run and leave the chat while the coordinator runs. They reopen the conversation and check the report against additional R calculations on the original inputs.
+
+**Constructed reversal.** The first live Haiku 5.5 response failed the choice validator. The worker stopped with the earlier results. After adding a structured integer response on supported Anthropic routes and clarifying the required output, a fresh live investigation of the altered `iris` data selected three checks. It capped both outcome tails, then just the high values, then just the low values. The three calls used 3,097 input and 590 output tokens in total.
+
+| Mean difference | Original altered data | Both tails | High only | Low only |
+|---|---:|---:|---:|---:|
+| Setosa minus versicolor | 0.670 | −0.940 | −0.924 | 0.654 |
+| Setosa minus virginica | 0.018 | −1.578 | −1.574 | 0.014 |
+| Versicolor minus virginica | −0.652 | −0.638 | −0.650 | −0.640 |
+
+Only the high-end change alone reproduced the two reversals. A separate R calculation checked the first contrast under each transformation. The exported package replayed ten verified computations without model access. Changing a prior direction assessment caused replay to fail.
+
+**Unmodified measurements.** The next live chat used all 31 observations of Volume and Girth from R's `trees` data. A curved fit had lower leave-one-out error. Haiku selected the interior predictor range, saw that the sign persisted and stopped on its second call. The slope was 5.066 originally and 5.146 after restriction. A separate scripted planner test also capped extreme outcomes and obtained 4.225. Independent R fits on the original file matched these slopes. The positive sign survived the tested restrictions, while the estimated magnitude depended on which check ran.
+
+**Matched checks across two files.** A scripted planner used odd and even subsets of `iris` with the altered high observation in the second subset. The original first contrast was −0.968 in A and 2.316 in B. Limiting high values alone gave −0.976 and −0.868. Limiting low values alone gave −0.996 and 2.312. The chat report distinguished the two cases and offline replay reproduced all twelve jobs. Subsets of one table are useful for checking program behavior but cannot establish external validity.
+
+These tests cover selected computational paths. They do not establish how often the model chooses a useful experiment on unfamiliar data. The altered data have a known error by construction. A reversal on a new file would call for inspecting the source records.

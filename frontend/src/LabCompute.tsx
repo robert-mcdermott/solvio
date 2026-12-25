@@ -17,6 +17,7 @@ export type Step = {
   parent?: number
   follow?: 'ranks' | 'lower' | 'upper' | Experiment
   experiment?: boolean
+  round?: number
   sha256: string
   labels: string[]
   levels: string[]
@@ -37,6 +38,8 @@ type Info = {
   plan: {
     experiment?: ModelChoice & { model: string; provider: string; sha256: string }
     trial?: Trial
+    iteration?: { limit: number; sha256: string }
+    rounds?: Trial[]
     adjusted?: boolean
     planner?: { rule: string; sha256: string }
     adaptive?: { rule: string; sha256: string; cutoff: number }
@@ -91,6 +94,7 @@ export async function reviewLab(
   if (
     experiment &&
     (!plan.experiment ||
+      !!plan.iteration !== !!experiment.iterate ||
       plan.experiment.version !== experiment.version ||
       plan.experiment.reasoning !== experiment.reasoning)
   )
@@ -431,12 +435,21 @@ export function LabCompute({
               </p>
               {draft.plan.experiment && (
                 <p>
-                  <strong>Choose an additional experiment · {draft.plan.experiment.model}</strong>{' '}
-                  After verification, Solvio may make one model request using diagnostic flags and
-                  eligible checks. No values, file names, column labels or chat text go to the
-                  model. It can stop or choose one check, run once{' '}
-                  {draft.plan.comparison ? 'in each cohort' : ''} in R and Python. Outcomes can be
-                  capped at both tails (10% each, within groups for comparisons).
+                  <strong>
+                    {draft.plan.iteration
+                      ? 'Test competing explanations'
+                      : 'Choose an additional experiment'}{' '}
+                    · {draft.plan.experiment.model}
+                  </strong>{' '}
+                  {draft.plan.iteration
+                    ? 'Up to ' +
+                      draft.plan.iteration.limit +
+                      ' rounds. After each verified result the model can stop or select a different check on the original observations. If a direction reverses, it can test the high and low ends separately.'
+                    : 'After verification the model can stop or select one check.'}{' '}
+                  Each round allows one model request and one R and Python analysis{' '}
+                  {draft.plan.comparison ? 'per cohort' : ''}. Only diagnostic flags and eligible
+                  checks go to the model. Outcomes can be capped at both tails (10% each, within
+                  groups for comparisons).
                   {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
                     ' Trends can be refitted over the central predictor range after trimming 10% at each end, keeping boundary ties.'}
                   {draft.plan.comparison &&
@@ -486,6 +499,7 @@ export function LabCompute({
                     route: draft.plan.experiment.route,
                     version: draft.plan.experiment.version,
                     reasoning: draft.plan.experiment.reasoning,
+                    ...(draft.plan.iteration ? { iterate: true } : {}),
                   },
                 })
                 select(run.id)

@@ -99,7 +99,7 @@ test('ordering is derived from the rank job, never the omitted observation fit',
   assert.match(revision(run, 0).verdict, /remains open/)
 })
 
-import { experimentGoal, experimentEffects } from '../src/experiment.ts'
+import { experimentGoal, experimentEffects, iterativeRequest, evidence, competingPredictions } from '../src/experiment.ts'
 import { librarySteps } from '../src/libraryWorkflow.ts'
 
 test('a model experiment requires an execution request in a supported workflow', () => {
@@ -140,4 +140,40 @@ test('revised directions use primary estimates and withhold unfinished fits', ()
     experimentEffects(run, 2).map((v) => v.verdict),
     ['Direction reverses', 'At least one estimate is near zero', 'Direction retained'],
   )
+})
+
+test('researchers can request successive experiments directly or after exploration', () => {
+  const follow = 'Test competing explanations and revise the report.'
+  const q = 'Investigate volume in this table. ' + follow
+  assert.equal(experimentGoal(q), 'Investigate volume in this table')
+  assert.ok(librarySteps(q).alternatives)
+  assert.ok(iterativeRequest(q))
+  assert.ok(iterativeRequest(follow))
+  assert.ok(runnerAlternativeRequest(follow))
+  assert.ok(iterativeRequest('Formulate and test competing hypotheses for these results.'))
+  for (const text of [
+    'Never test competing explanations',
+    'Do not test competing hypotheses',
+    'Please test competing hypotheses without the cloud',
+    'Explain how to test competing hypotheses',
+    'Choose and run additional analyses',
+  ]) assert.equal(iterativeRequest(text), false)
+})
+
+test('the same runner path can support different conclusions for individual contrasts', () => {
+  const primary = { labels:['Response','Group'], selection: { method: 'groups' }, levels: ['A','B','C'] }
+  const run = {
+    plan: { steps: [primary,...['cap','lower_cap','upper_cap'].map((follow,k)=>({
+      ...primary, parent:0, experiment:true, round:k+1, follow,
+    }))] },
+    results: [[1,2,-1],[-1,-2,-1],[1,2,-1],[-1,2,0]].map(row=>({ output:{ metrics:row.map(x=>[x]) } })),
+  }
+  run.results[0].finding = { pair:[0,1] }
+  assert.match(competingPredictions(run,0), /Response.*A and B/)
+  const [a,b,c] = evidence(run,0).findings
+  assert.match(a.conclusion, /only the high outcomes reversed/)
+  assert.match(b.conclusion, /both ends/)
+  assert.match(c.conclusion, /unresolved/)
+  run.results.pop()
+  assert.match(evidence(run,0).findings[0].conclusion, /1 of 2.*Limit extreme outcomes/)
 })

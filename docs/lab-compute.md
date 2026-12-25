@@ -65,7 +65,7 @@ The coordinator waits for verified primary results and any single-observation ch
 - **Does the higher mean reflect most observations?** A mean difference can disagree with the median difference, trimmed mean difference, single-row omission or other cohort. Solvio checks the first conflicting pair in group order, prioritizing disagreements across cohorts. With at least five observations per group and three distinct values across the pair, it computes pooled ranks in the original sample. The report gives the fraction of cross-group pairs in which the first observation exceeds the second, counting ties as half. Solvio also counts wins directly on the original measurement scale to verify the estimate.
 - **Does the trend change across the predictor range?** A slope can disagree with rank correlation, a single-row omission or the other cohort. A quadratic fit can also lower leave-one-out prediction error by more than 5% as described above. Either finding triggers two local fits, one at or below the predictor median and one above. Each range needs 12 complete pairs, five distinct predictor values and three distinct outcome values. The worker fits linear and quadratic models in each range and checks whether the local slope and rank correlation agree in direction.
 
-Read **What changed after follow-up?** in chat or the illustrated report. It preserves the original result, explains the trigger and reports any remaining disagreement. If either range or the chosen pair lacks enough data, the question remains open. No further jobs follow this round. These analyses reuse the observations that prompted the question. They describe sensitivity and cannot independently confirm a finding.
+Read **What changed after follow-up?** in chat or the illustrated report. It preserves the original result, explains the trigger and reports any remaining disagreement. If either range or the chosen pair lacks enough data, the question remains open. By default this ends the investigation. You can include model-selected checks in the original proposal as described below. These analyses reuse the observations that prompted the question. They describe sensitivity and cannot independently confirm a finding.
 
 The replay ZIP includes `followup_rule.py` and the numeric inputs for each step. Replay reconstructs the choices and checks the follow-up inputs before accepting the results. A rank step uses derived ranks and recoded groups, so it has no **Save step as project CSV** action.
 
@@ -90,6 +90,20 @@ Each restricted fit needs at least 12 pairs, five distinct predictor values and 
 The chat and illustrated report show original and revised estimates side by side. **Reproduce · ZIP with numeric inputs** includes the option list, selected index, `experiment_rule.py` and per-step scripts and data. Offline replay reconstructs the menu and derived inputs from the original measurements, then verifies the chosen analysis. It uses the recorded selection without repeating the model request.
 
 The coordinator needs the selected model configuration and credentials. Keep model credentials out of the execution containers. Lab model policy, daily request limits and budget controls apply. An invalid response, interrupted call or unavailable model leaves the earlier verified results in the report with an explanation. After an interruption, the coordinator waits up to a minute for the pending decision and avoids a second charge. The private runner continues to accept only approved numeric jobs.
+
+### Investigate competing explanations
+
+> Investigate CRP in @project2/markers.csv. Test competing explanations and revise the report.
+
+You can also ask “Test competing hypotheses” after a saved project exploration or a supported two-cohort comparison. Check **Test competing explanations** in the proposal. Approve once to allow up to three model decisions on the shared runner. Start a new exploration if you already approved a different scope.
+
+Solvio uses the initial diagnostics to formulate competing predictions for the observed mean differences or linear slopes. For example, a few high values might change the sign of a group difference even when most observations follow the opposite pattern. Solvio can limit extreme outcomes within each group. If the sign reverses, it can test high values alone and low values alone. A trend can prompt checks of predictor range, extreme outcomes or the overlap of two cohorts. Each fit starts with the original observations and uses the same rules for both cohorts.
+
+Each request sends the eligible tests, qualitative warnings and prior direction assessments to the approved model. The model selects one permitted check or stops. Solvio runs the numeric job in Python and R, verifies it and rebuilds the choices before the next request. The first choice fixes the comparison. Each decision can add one job per cohort. The run stops when the model stops, no distinct eligible check remains, the three rounds finish or planning becomes unavailable. The same lab policy and budget apply at each decision.
+
+Read **Competing explanations** in the conversation or illustrated report. Compare the original estimate with each check, including changes in magnitude. Solvio treats absolute estimates at or below 10⁻¹² as unresolved for direction. This numerical tolerance does not measure scientific importance. Check the original records before interpreting a reversal. Limiting both ends can mask different effects at each end, and changing a predictor range changes the population being described. These exploratory checks reuse the data and cannot identify a cause.
+
+The replay ZIP adds the recorded options, decisions, prior assessments and `hypothesis_rule.py`. It reconstructs each round from preceding results and verifies the derived inputs and calculations offline. It cannot predict how a fresh model request would respond.
 
 ### Verify a two-cohort comparison
 

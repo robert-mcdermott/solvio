@@ -295,7 +295,7 @@ class DatasetRequest(RouteSelection, DatasetInput):
     target: Literal["dataset"]
 
 
-async def request_plan(prompt, payload, planner, route, effort):
+async def request_plan(prompt, payload, planner, route, effort, *, response_schema=None):
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     raw = ""
     async with (
@@ -309,6 +309,7 @@ async def request_plan(prompt, payload, planner, route, effort):
                 effort=effort,
                 stage=STAGE,
                 extended_planning=planner is PLANNERS["measurement"],
+                **({"response_schema": response_schema} if response_schema else {}),
             )
         ) as chunks,
     ):
