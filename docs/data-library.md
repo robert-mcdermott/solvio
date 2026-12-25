@@ -28,6 +28,37 @@ The version number belongs to the file currently at that name. Solvio checks you
 
 An unmatched file reference stops the request. A reference is a library lookup, never a disk path, public URL or bucket key. Type `@` again after renaming a project or file. Use the active workspace to switch between labs and personal files.
 
+### Explore a measurement
+
+Upload a public, non-sensitive CSV or TSV up to 1 MiB to **Files**. Use one row per independent observation. In a personal chat or shared project, name the measurement and file.
+
+> What stands out about body mass in @me/birds.csv?
+
+> In @project2/flowers.csv, what stands out about sepal length?
+
+Spaces in a measurement name can match underscores or dots in the header. If “length” could mean several columns, check the suggested headers and ask again with the full name. The measurement needs at least five distinct numeric values. Solvio checks for signs of repeated observations and specialized study designs, but headers alone cannot establish independence or identify every code. Check the data dictionary and units.
+
+Solvio summarizes the measurement and looks for up to one recognized grouping field (such as arm or species) and one other numeric measurement. Each comparison needs at least six complete pairs. Groups need two to eight levels with at least two observed measurements per level. The largest overlap with the requested measurement wins within each category. Ties follow file order. A field chosen this way can have little scientific relevance. Name your comparison explicitly if you have a prespecified hypothesis.
+
+The chat shows group means when available and compares Pearson and Spearman correlations for numeric pairs. Opposite signs call for inspecting the scatter plot and outliers. If the steps use different rows, check the estimates on shared rows below the results. The main figure favors groups when both comparisons are available. Figures may expose individual points or small groups.
+
+The browser checks the calculations with Python before saving the result. This step needs no server runner or language model. Ask “Export this workflow as a ZIP” for a [reproducible package](#package-a-checked-workflow).
+
+### Fit follow-up models in chat
+
+In a personal workspace with the [R and Python runner](bootstrap-pilot.md#managed-local-startup), follow an exploration with
+
+> Run follow-up models in R and Python.
+
+You can also start with explicit steps such as “Summarize CRP, compare CRP by arm, then plot CRP versus age in @me/markers.csv.” Start with a numeric summary of the outcome and use that measurement in each comparison or scatter plot. Solvio checks the runner before reopening the saved file version, reproduces the workflow and checks every proposed step before submitting any job.
+
+- Group comparisons use pairwise Welch tests with Holm adjustment within that set of contrasts.
+- Numeric comparisons fit linear and quadratic models. Check the residual diagnostics and leave-one-out prediction errors before favoring a curve.
+
+For each step, inspect the columns and complete row count, choose **Review Python and R**, then **Approve, run and save figure to chat**. Solvio sends the approved numeric input to the container. Python and R results must agree within tolerance and pass browser checks. Saving a verified figure opens the next step. If you run without saving, save the result to continue. Saved results persist across reloads. The list of pending steps lives only in the current tab.
+
+Each fit uses its own complete cases. These exploratory comparisons do not control for the other fields, adjust for testing across models or establish causation. The runner supports fixed analysis operations. It does not execute arbitrary scripts or submit cluster jobs.
+
 ### Run several steps in one message
 
 In personal or shared project chat, ask a question such as

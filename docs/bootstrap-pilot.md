@@ -6,6 +6,24 @@ Estimate a mean, median or mean paired change from selected numeric columns. Sol
 
 For an additional distribution plot, the [optional Seaborn environment](analysis-environments.md) adds a 300 dpi PNG, the plotting script and package provenance. It uses the same approved numeric input. [Ask for a histogram](analysis-environments.md#ask-for-a-histogram) or switch environments before reviewing a run.
 
+## Managed local startup
+
+After [local setup](../README.md#run-locally), start a rootless Podman machine and check its name with `podman system connection list`. Replace the final startup command with
+
+```sh
+uv run -m solvio.local --runner --connection podman-machine
+```
+
+On Linux with a rootless default engine, omit the connection option. For repeat launches, set `SOLVIO_LOCAL_RUNNER=1` and, for a named connection, `SOLVIO_PODMAN_CONNECTION=podman-machine` in `.env`. Start with `uv run -m solvio.local`. Use `--no-runner` to disable both managed capabilities for one session. Launching Uvicorn directly skips supervision.
+
+The launcher checks rootless execution, seccomp and cgroups v2 before building. The first build needs network access. Subsequent starts can reuse cached layers. The web process starts after both services open their private sockets and the launcher checks the image ID and R and Python generators. Stop all three processes with Ctrl+C. Startup leaves existing services alone. If a service stops later, refresh the workspace and restart the launcher to restore it.
+
+Use this on loopback on a single-user machine with public, non-sensitive data. Local guests can run approved analyses when guest access is enabled. The library reader can receive whole authorized files for storage analyses. Generated regressions and comparisons send only their approved numeric projection. Lab workspaces and production deployments cannot use these personal services. Nextflow and Slurm have separate execution policies.
+
+To verify startup on a development machine after building the frontend, run `SOLVIO_TEST_PODMAN_CONNECTION=podman-machine uv run pytest benchmarks/local_preview.py`. Omit the connection variable for a rootless default. The test uses a temporary database and web port, checks the private sockets and runner capabilities, then checks that the sockets close. Podman keeps the built image.
+
+For a researcher’s view, see [Explore a measurement](data-library.md#explore-a-measurement) and [Fit follow-up models in chat](data-library.md#fit-follow-up-models-in-chat). Open **Tools** in the composer to check the available runtimes.
+
 ## Generated regressions
 
 The same standard image and `--bootstrap` runner support [exploratory profiles, group comparisons and curve diagnostics](chat-analysis.md#explore-a-new-table) and [generated regression programs](chat-analysis.md#check-a-regression-in-a-container). Rebuild the standard image and restart the runner and web app after updating. A matching generator fingerprint is required. The optional histogram image cannot run these programs. The [Docker setup](execution-portability.md) uses the same approval path.

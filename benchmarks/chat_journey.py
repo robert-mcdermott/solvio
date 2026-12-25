@@ -7743,6 +7743,148 @@ def verified_replay_files(page, saved, job):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_outcome_shared(chat):
+    """A shared project can still explore a new measurement without the personal runner."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires public datasets::iris")
+    page, posts = chat
+    data = subprocess.check_output(
+        ["Rscript", "--vanilla", "-e", "write.csv(iris,row.names=FALSE)"]
+    )
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    page.get_by_label("Upload library file").set_input_files(
+        dict(name="flowers.csv", mimeType="text/csv", buffer=data)
+    )
+    page.get_by_text("flowers.csv", exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("What can we learn about length in @project2/flowers.csv?")
+    box.press("Enter")
+    page.get_by_text("Possible columns include Sepal.Length", exact=False).first.wait_for()
+    assert not posts
+    box.fill("In @project2/flowers.csv, what stands out about sepal length?")
+    box.press("Enter")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
+    assert len(posts) == 1 and posts[0]["project"]
+    saved = posts[0]["attachment"]
+    assert saved["run"]["pythonCheck"] and "150 pairs" in saved["text"]
+    assert "Across Species" in saved["text"]
+    assert "Exploring Sepal.Length" in download(page, "Study report HTML")
+    opened = []
+    page.on(
+        "request", lambda req: opened.append(req.url) if "/api/files/versions/" in req.url else None
+    )
+    box.fill("Run follow-up models in R and Python")
+    page.get_by_title("Plan R and Python follow-ups").wait_for()
+    box.press("Enter")
+    page.get_by_text("R and Python follow-ups need the personal", exact=False).wait_for()
+    assert not opened and len(posts) == 1
+
+
+def held_out_errors(r, dataset, outcome, predictor):
+    import subprocess
+
+    script = (
+        f'd <- na.omit(data.frame(y={dataset}[["{outcome}"]], x={dataset}[["{predictor}"]]))\n'
+        + """
+        options(digits=16)
+        cv <- function(f) sqrt(mean(vapply(seq_len(nrow(d)), function(i) {
+            predicted <- predict(lm(f,d[-i,]), d[i,,drop=FALSE])
+            (predicted - d$y[i])^2
+        }, numeric(1))))
+        cat(cv(y~x), cv(y~x+I(x^2)))
+        """
+    )
+    return list(map(float, subprocess.check_output([*r, script], text=True).split()))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
+def test_library_outcome_pipeline(isolated_bootstrap, chat):
+    """Start with one measurement, without specifying columns for comparison or a model."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R with datasets::penguins")
+    r = ["Rscript", "--vanilla", "-e"]
+    if subprocess.run(
+        [*r, 'quit(status=as.integer(!exists("penguins", asNamespace("datasets"))))']
+    ).returncode:
+        pytest.skip("Requires R with datasets::penguins")
+    data = subprocess.check_output([*r, "write.csv(datasets::penguins,row.names=FALSE)"])
+    page, posts = chat
+    launched = []
+    tools = page.get_by_role("button", name="Tools", exact=True)
+    tools.click()
+    page.get_by_text("Python and R ", exact=False).first.wait_for()
+    tools.click()
+    page.on(
+        "request",
+        lambda req: (
+            launched.append(req.url)
+            if req.url.endswith("/api/analysis/generated") and req.method == "POST"
+            else None
+        ),
+    )
+    library_question(page, "birds.csv", data, "What stands out about body mass in @me/birds.csv?")
+    saved = page.get_by_text("Saved in chat · No model call", exact=True)
+    saved.first.wait_for(timeout=45000)
+    result = posts[0]["attachment"]
+    assert result["run"]["pythonCheck"]
+    assert result["run"]["settings"]["screen"] == "coverage-v1"
+    assert result["figure"]["kind"] == "grouped"
+    assert "Across species" in result["text"] and "bill_len" in result["text"]
+    assert not launched and len(posts) == 1
+    page.reload()
+    page.get_by_text("Exploring body_mass", exact=False).first.wait_for()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    opened = []
+    page.on(
+        "request", lambda req: opened.append(req.url) if "/api/files/versions/" in req.url else None
+    )
+    page.route(
+        "**/api/analysis/bootstrap/environments",
+        lambda route: route.fulfill(json={"options": [{"figure": "none", "generated": True}]}),
+        times=1,
+    )
+    box.fill("Run the follow-up analyses in R and Python.")
+    page.get_by_title("Plan R and Python follow-ups").wait_for()
+    box.press("Enter")
+    page.get_by_text("These models need a runner with R and Python", exact=False).wait_for()
+    assert not opened and not launched and len(posts) == 1
+    box.press("Enter")
+    panel = page.get_by_role("region", name="Follow-up models")
+    panel.get_by_text("Current · Compare body_mass by species", exact=False).wait_for()
+    for i, method in enumerate(["groups", "curve"]):
+        page.get_by_role("button", name="Review Python and R").click()
+        approval = page.get_by_role("button", name="Approve, run and save figure to chat")
+        approval.wait_for()
+        assert len(launched) == i
+        approval.click()
+        saved.nth(i + 1).wait_for(timeout=45000)
+        assert len(posts) == i + 2 and len(launched) == i + 1
+        stage = posts[-1]["attachment"]
+        assert stage["figure"]["method"] == method and stage["figure"]["n"] == 342
+        assert stage["librarySource"]["sha256"] == result["run"]["input"]
+        assert "Python and R" in stage["text"]
+    assert posts[1]["thread"] == posts[2]["thread"]
+    assert [item[1] for item in posts[1]["attachment"]["figure"]["series"]] == pytest.approx(
+        [3700.66225, 3733.08824, 5076.01626]
+    )
+    expected = held_out_errors(r, "datasets::penguins", "body_mass", "bill_len")
+    assert posts[2]["attachment"]["figure"]["metrics"][0][6:8] == pytest.approx(expected, rel=1e-10)
+    page.reload()
+    page.get_by_text("agreed on curve coefficients", exact=False).first.wait_for()
+    assert len(launched) == 2
+
+
+@pytest.mark.django_db(transaction=True)
 def test_library_generated(isolated_bootstrap, chat):
     page, posts = chat
     data = "age,cholesterol\n" + "".join(f"{i},{3 * i + i % 7}\n" for i in range(25, 75))
@@ -7894,18 +8036,7 @@ def test_library_curve_verified_in_r(
         pytest.skip("Requires R for the public datasets and independent refits")
     r = ["Rscript", "--vanilla", "-e"]
     table = subprocess.check_output([*r, f"write.csv({dataset}, row.names=FALSE)"])
-    script = (
-        f'd <- na.omit(data.frame(y={dataset}[["{outcome}"]], x={dataset}[["{predictor}"]]))\n'
-        + """
-        options(digits=16)
-        cv <- function(f) sqrt(mean(vapply(seq_len(nrow(d)), function(i) {
-            predicted <- predict(lm(f,d[-i,]), d[i,,drop=FALSE])
-            (predicted - d$y[i])^2
-        }, numeric(1))))
-        cat(cv(y~x), cv(y~x+I(x^2)))
-        """
-    )
-    expected = list(map(float, subprocess.check_output([*r, script], text=True).split()))
+    expected = held_out_errors(r, dataset, outcome, predictor)
     assert (expected[1] < expected[0]) is gain
     page, posts = chat
     goal = (

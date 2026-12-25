@@ -14,6 +14,7 @@ import type { Snapshot } from './resultSummary'
 import { verifyInspection, type Inspection } from './anndata'
 import { ResultBridge } from './ChatResult'
 import { GeneratedAnalysis } from './GeneratedStudy'
+import type { Pipeline } from './workflowPipeline'
 import type { GeneratedGoal } from './generatedAnalysis'
 import type { Dataset } from './dataset'
 import { schema } from './dataPlans'
@@ -26,7 +27,7 @@ export type FileTask = {
   additional?: Entry[]
   question: string
   goal: string
-  program?: { table: Dataset; analysis: GeneratedGoal }
+  program?: { table: Dataset; analysis: GeneratedGoal; pipeline?: Pipeline }
   anndata?: boolean
   storage?: StoragePlan
 }
@@ -296,19 +297,40 @@ export function LibraryTask({
       wait(false)
     }
   }
+  const pipeline = program?.pipeline
   if (program)
     return (
-      <ResultBridge.Provider value={(result) => save({ ...result, librarySource: pin })}>
-        <GeneratedAnalysis
-          table={program.table}
-          fields={fields}
-          enabled={enabled}
-          source={pin}
-          goal={program.analysis}
-          text={question}
-          back={back}
-        />
-      </ResultBridge.Provider>
+      <>
+        {pipeline && (
+          <section aria-label="Follow-up models" className="task-plan">
+            <strong>R and Python · {entry.name} · v{v.number}</strong>
+            <ol>
+              {pipeline.stages.map(({ label, rows }, i) => (
+                <li key={label}>
+                  {i < pipeline.step ? 'Saved' : i === pipeline.step ? 'Current' : 'Next'} · {label} · {rows} complete rows
+                </li>
+              ))}
+            </ol>
+            <p>
+              Each step uses its own complete observations and needs approval. Saving its verified
+              result opens the next step. These exploratory models do not adjust for one another or
+              correct across steps.
+            </p>
+          </section>
+        )}
+        <ResultBridge.Provider value={(result) => save({ ...result, librarySource: pin })}>
+          <GeneratedAnalysis
+            key={program.pipeline?.step}
+            table={program.table}
+            fields={fields}
+            enabled={enabled}
+            source={pin}
+            goal={program.analysis}
+            text={question}
+            back={back}
+          />
+        </ResultBridge.Provider>
+      </>
     )
   return (
     <section className="task-plan" aria-label="Library analysis">

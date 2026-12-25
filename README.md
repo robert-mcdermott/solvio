@@ -10,6 +10,8 @@ Solvio is an open-source, self-hosted AI assistant for biomedical research. Sear
 
 **Reuse research files.** [Save personal files or share them in a project](docs/data-library.md). Type `@` to reference a file in chat. Store files up to 256 MiB, plot a numeric column or nested JSON field, inspect compressed FASTA or VCF, or check an HDF5 or R file header. With a personal Podman runner, [read Excel worksheets, HDF5 and Parquet from storage](docs/data-library.md#run-from-storage). [Investigate two related files in chat](docs/data-library.md#investigate-two-linked-files). Solvio checks the shared IDs, compares matched and unmatched records and follows up on changes in direction after adjustment. [Link participant, visit, lab and outcome files](docs/data-library.md#link-participants-and-visits) to estimate visit trends or analyze one endpoint per person. [Align irregular labs and fit mixed models](docs/data-library.md#investigate-time-varying-exposure) to separate within-person changes from differences between participants and check sensitivity to missing visits. [Investigate whether adjustment, missing data, subgroup differences or influential records change an association](docs/data-library.md#investigate-an-association). [Check model selection and diagnostics](docs/data-library.md#choose-the-model-in-chat) for binary outcomes, survival and repeated measurements. Solvio [checks whether the finding holds up](docs/data-library.md#check-which-findings-hold-up) against curved relationships, alternative intervals or unequal visit counts. [Refine a model in the same chat](docs/data-library.md#refine-an-investigation-in-chat) and compare both estimates on the same records. Download an illustrated report, estimates and figures from chat. Small tables also support reviewed Python analysis, and AnnData has a dedicated inventory.
 
+**[Explore a measurement in chat](docs/data-library.md#explore-a-measurement).** Ask “What stands out about body mass in @me/birds.csv?” Solvio chooses comparisons by data coverage and checks them in browser Python. The optional personal runner can follow up with group tests and curve diagnostics in R and Python.
+
 **Compare a finding with the literature.** After a stored investigation, ask “How does this result compare with published studies?” Review the proposed public terms. Solvio can follow up apparent disagreements in PubMed and [combine your model figure, methods and cited evidence in a report in chat](docs/data-library.md#compare-a-stored-model-with-published-studies).
 
 **Explore a new table.** Attach a public CSV or TSV and ask “What stands out in my dataset?” or name two variables. [Inspect missing values, compare independent groups and check nonlinear relationships](docs/chat-analysis.md#explore-a-new-table). Save interactive diagnostics, export an SVG or download a report. An optional local runner supports independent checks of generated Python results.
@@ -35,10 +37,12 @@ uv sync --locked
 npm ci --prefix frontend
 npm run build --prefix frontend
 uv run manage.py migrate
-uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
+uv run -m solvio.local
 ```
 
 Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session data live in the ignored `.solvio/` directory. The web process starts an async worker by default. To develop the UI with hot reload, keep the backend running and run `npm run dev --prefix frontend` in another terminal.
+
+For [managed local analysis](docs/bootstrap-pilot.md#managed-local-startup), start rootless Podman and replace the last command with `uv run -m solvio.local --runner --connection podman-machine`. This builds the R and Python image and supervises the private runner, file reader and web preview. The standard preview works without Podman.
 
 Workers [share capacity across workspaces](docs/architecture.md#workspace-scheduling). Set `SOLVIO_WORKSPACE_CONCURRENCY` on every worker to cap active jobs per lab or personal account. The default is uncapped.
 

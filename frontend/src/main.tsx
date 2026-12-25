@@ -1,3 +1,7 @@
+import type { Catalog as RunnerCatalog } from './bootstrap'
+import { generatedRunner } from './runner'
+import { pipelineRequest, planPipeline } from './workflowPipeline'
+import { versionEntry } from './fileReferences'
 import { WorkflowColumns } from './WorkflowColumnReview'
 import { missingColumns, type Alias, type MissingColumn } from './workflowColumns'
 import { recheckWorkflow, workflowProgram } from './workflowDownload'
@@ -454,6 +458,7 @@ function App() {
     : undefined
   const editRun = editSource?.attachment?.run
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
+  const pipelineFollowup = editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows && pipelineRequest(text)
   const workflowExport = editRun?.files && (editRun.settings.kind === 'workflowComparison' ||
     (editRun.settings.kind === 'workflow' && editRun.settings.rowCoverage && !editRun.settings.checks?.length))
     ? workflowDownloadIntent(text) : undefined
@@ -741,7 +746,7 @@ function App() {
   const sameTable = pinned ?? (localInput.current?.direct && localInput.current.hash === savedRun?.input
     ? localInput.current.file : undefined)
   const proposal =
-    workflowExport || compareRuns || workflowChange || wantsReport || statisticResult || bypass === revisionKey
+    pipelineFollowup || workflowExport || compareRuns || workflowChange || wantsReport || statisticResult || bypass === revisionKey
       ? undefined
       : savedRun
         ? proposeRevision(text, savedRun.settings) ??
@@ -1913,6 +1918,43 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if (!batch && pipelineFollowup) {
+      const saved = editSource?.attachment
+      if (blockTable || !editable || !saved?.chart || !editRun || !editPin)
+        return report('Select a completed library workflow in this chat.')
+      if (!ws.bootstrapPilot || ws.lab)
+        return report('R and Python follow-ups need the personal analysis runner. You can still replay this workflow and download both scripts. No files were opened.')
+      const serial = generation.current
+      setCalculating(true)
+      setError('')
+      try {
+        const { options } = await api<RunnerCatalog>('analysis/bootstrap/environments')
+        if (serial !== generation.current) return
+        if (!options.some(item => generatedRunner(item, true)))
+          throw Error('These models need a runner with R and Python. You can still export the descriptive workflow as a ZIP. No file was opened.')
+        const { files } = await api<{ files: LibraryEntry[] }>('files')
+        if (serial !== generation.current) return
+        const source = files.find(f =>
+          f.project === (project?.id ?? null) && f.versions.some(v => v.id === editPin.id))
+        const version = source?.versions.find(v =>
+          v.id === editPin.id && v.number === editPin.number && v.sha256 === editRun.input)
+        if (!source || !version) throw Error('The saved file version is unavailable. No file was substituted.')
+        const table = await matchInput(await libraryFile(editPin, source.name), editRun)
+        const pipeline = await planPipeline(table, { ...saved, chart: saved.chart, run: editRun })
+        if (serial !== generation.current) return
+        setFileTask({
+          entry: versionEntry(source, version),
+          question: text.trim(),
+          goal: text.trim(),
+          program: { table, analysis: pipeline.stages[0].analysis, pipeline },
+        })
+      } catch (e) {
+        if (serial === generation.current) report(e)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     if (!batch && workflowExport) {
       const saved = editSource?.attachment
       if (blockTable || !editable || !saved?.chart || !editRun)
@@ -3037,7 +3079,7 @@ function App() {
       )}
       <Composer
         library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, preview: previewSource(latest, project?.id), run: runLibrary } : undefined}
-        suggestion={storedEdit || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
+        suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan
             ? () => {
@@ -3056,6 +3098,7 @@ function App() {
             : undefined
         }
         localAction={
+          (pipelineFollowup ? 'Plan R and Python follow-ups on the saved file version' : undefined) ??
           (workflowExport === 'zip' ? 'Recheck and download ZIP · Includes labels and group summaries' :
             workflowExport ? 'Download ' + (workflowExport === 'r' ? 'R' : 'Python') + ' script for this workflow' : undefined) ??
           (compareRuns?.action === 'verify' ? 'Verify both files and differences with Python' :
@@ -3092,7 +3135,9 @@ function App() {
           !pipelineHint && !recall && (savedRun || proposal) && attached?.attachment?.chart
             ? {
                 title: attached.attachment.chart.title,
-                example: savedRun ? exampleRevision(savedRun.settings) : '',
+                example: savedRun?.settings.kind === 'workflow' && savedRun.settings.screen
+                  ? ws.bootstrapPilot ? 'Run follow-up models in R and Python' : 'Export this workflow as a ZIP'
+                  : savedRun ? exampleRevision(savedRun.settings) : '',
                 restart: missingSettings
                   ? () => {
                       clearSelection()
@@ -3124,10 +3169,10 @@ function App() {
             : undefined
         }
         openSkills={() => show('skills')}
-        skill={workflowExport || compareRuns || workflowChange ? undefined : matchedSkill}
+        skill={pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : matchedSkill}
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
-        autoQuestion={!workflowExport && !compareRuns && !workflowChange && !!autoQuestion}
+        autoQuestion={!pipelineFollowup && !workflowExport && !compareRuns && !workflowChange && !!autoQuestion}
         inventoryPreview={linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
@@ -3141,6 +3186,7 @@ function App() {
         }}
         trySkill={(skill) => startData(skillExample(skill), true, undefined, undefined, skill)}
         anndataPilot={ws.anndataPilot}
+        bootstrapPilot={ws.bootstrapPilot}
         startData={startData}
         dismissDataset={!workflowChange && intent ? () => setSkipDataset(text) : undefined}
         plotHint={
@@ -4165,12 +4211,29 @@ function App() {
                 </div>
                 {workingInChat && (
                   <div ref={draftStart} className="analysis-draft">
-                    {fileTask && <LibraryTask task={fileTask} enabled={!!ws.bootstrapPilot}
+                    {fileTask?.program?.pipeline?.previous && (busy || pending) ? (
+                      <p role="status">Waiting for the verified result to finish saving…</p>
+                    ) : fileTask?.program?.pipeline?.previous && (latest?.status !== 'complete' ||
+                      !latest.attachment?.figure || !('pythonJob' in latest.attachment.figure) ||
+                      latest.attachment.figure.pythonJob !== fileTask.program.pipeline.previous) ? (
+                      <p role="alert">The previous step could not be confirmed. No next step was run.{' '}
+                        <button type="button" className="link" onClick={()=>setFileTask(undefined)}>Return to chat</button></p>
+                    ) : fileTask && <LibraryTask task={fileTask} enabled={!!ws.bootstrapPilot}
                       destination={target && { route, provider:target.provider, model:target.model, modelVersion:target.version, reasoning }}
                       back={() => { setFileTask(undefined); focus() }}
                       save={async (result, clarification) => {
-                        await persistResult(result, clarification ? fileTask.question+'\n\n'+clarification : fileTask.question, '', undefined, undefined, undefined, fileTask.entry.project ?? fileTask.other?.project ?? undefined)
-                        setFileTask(current => current === fileTask ? undefined : current)
+                        const program = fileTask.program
+                        const pipeline = program?.pipeline
+                        const stage = pipeline && pipeline.stages[pipeline.step]
+                        const previous = result.figure && 'pythonJob' in result.figure ? result.figure.pythonJob : undefined
+                        if (pipeline && !previous) throw Error('A verified container result is required before continuing.')
+                        const title = stage && pipeline ? fileTask.question+'\n\nStep '+(pipeline.step+1)+' of '+pipeline.stages.length+' · '+stage.label :
+                          clarification ? fileTask.question+'\n\n'+clarification : fileTask.question
+                        await persistResult(result, title, '', undefined, undefined, undefined, fileTask.entry.project ?? fileTask.other?.project ?? undefined)
+                        const next = pipeline && pipeline.stages[pipeline.step+1]
+                        const follow = program && pipeline && next ? {...fileTask,program:{...program,analysis:next.analysis,
+                          pipeline:{...pipeline,step:pipeline.step+1,previous}}} : undefined
+                        setFileTask(current => current === fileTask ? follow : current)
                       }} />}
                     {measuring && !('analysis' in measuring) && project && (
                       <ComparisonPicker

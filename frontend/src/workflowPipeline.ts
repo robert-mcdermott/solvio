@@ -1,0 +1,72 @@
+import type { Snapshot } from './resultSummary.ts'
+import type { Dataset } from './dataset.ts'
+import { index, schema } from './dataPlans.ts'
+import { reproduce } from './chatReplay.ts'
+import { prepareAnalysis, type GeneratedGoal } from './generatedAnalysis.ts'
+
+export type Stage = { label: string; analysis: GeneratedGoal; rows: number }
+export type Pipeline = { stages: Stage[]; step: number; previous?: string }
+
+export function pipelineRequest(text: string) {
+  return /^(?:(?:can|could|would) you )?(?:please )?(?:run|perform|do|start|fit) (?:the |these |some )?(?:follow[- ]?up (?:analyses|models|checks|tests)|model checks|statistical follow[- ]?ups) (?:in|using|with) (?:python and r|r and python)[?.!]?$/i.test(
+    text.trim().replace(/\s+/g, ' '),
+  )
+}
+
+// Derive a bounded sequence from the reproduced workflow. Only a declared
+// outcome can orient regression. Never infer direction from the correlation.
+export async function planPipeline(table: Dataset, saved: Snapshot): Promise<Pipeline> {
+  const settings = saved.run?.settings
+  if (
+    settings?.kind !== 'workflow' ||
+    !settings.sharedRows ||
+    settings.checks?.length ||
+    saved.run?.files?.length !== 1
+  )
+    throw Error('Choose one saved workflow with a named outcome.')
+  const verified = await reproduce(table, saved)
+  if (verified.kind !== 'workflow') throw Error('Reproduce a descriptive workflow first.')
+  const steps = verified.plan.steps
+  const target = steps[0]
+  if (target.operation !== 'summary')
+    throw Error(
+      'Start the workflow with a numeric summary of the outcome so the model direction is clear.',
+    )
+  const stages: Stage[] = []
+  const fields = schema(table)
+  const outcome = table.columns[index(target.x)]
+  for (const [i, step] of steps.entries()) {
+    if (step.operation === 'summary' || step.operation === 'counts') continue
+    if (
+      !step.y ||
+      (step.operation === 'groups'
+        ? step.x !== target.x
+        : step.operation !== 'scatter' || ![step.x, step.y].includes(target.x))
+    )
+      throw Error(
+        'All comparison and plot steps must use the first measurement. Separate unrelated outcomes first.',
+      )
+    const other = table.columns[index(step.x === target.x ? step.y : step.x)]
+    const groups = step.operation === 'groups'
+    const label = groups
+      ? 'Compare ' + outcome + ' by ' + other
+      : 'Compare linear and quadratic fits for ' + outcome + ' on ' + other
+    const analysis: GeneratedGoal = {
+      terms: [],
+      verifyR: true,
+      explore: { method: groups ? 'groups' : 'curve', names: [outcome, other] },
+    }
+    if (stages.some((s) => s.label === label))
+      throw Error('Remove duplicate comparisons before fitting models.')
+    try {
+      const fit = prepareAnalysis(analysis, fields, table)
+      if (fit.labels[0] !== outcome || fit.labels[1] !== other)
+        throw Error('The column mapping changed.')
+      stages.push({ label, analysis, rows: fit.selection.included })
+    } catch (e) {
+      throw Error('Step ' + (i + 1) + ' · ' + (e as Error).message + ' No container jobs started.')
+    }
+  }
+  if (!stages.length) throw Error('Add a group comparison or a scatter plot to the workflow first.')
+  return { stages, step: 0 }
+}

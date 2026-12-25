@@ -1,3 +1,4 @@
+import { outcomeNotes } from './outcomeWorkflow.ts'
 import { workflowFields, type Alias } from './workflowColumns.ts'
 import { compareWorkflows, type ComparisonPlan } from './workflowComparison.ts'
 import { factorStudy, type FactorPlan } from './factorStudy.ts'
@@ -48,7 +49,7 @@ export type Settings =
   | { kind: 'exploratory'; plan: InquiryPlan }
   | { kind: 'regression'; plan: RegressionPlan }
   | { kind: 'cohort'; plan: CohortPlan }
-  | { kind: 'workflow'; plan: WorkflowPlan; aliases?: Alias[]; checks?: Diagnostic[]; rowCoverage?: boolean; sharedRows?: boolean }
+  | { kind: 'workflow'; plan: WorkflowPlan; screen?: 'coverage-v1'; aliases?: Alias[]; checks?: Diagnostic[]; rowCoverage?: boolean; sharedRows?: boolean }
   | { kind: 'table'; plan: TablePlan; method?: StudyMethod }
   | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
   | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
@@ -192,6 +193,10 @@ export function recalculate(
       const snapshot = workflowSummary(
         table, results, plan.focus, settings.checks, settings.rowCoverage, settings.sharedRows,
       )
+      if (settings.screen) {
+        snapshot.text = outcomeNotes(table, plan, results) + '\n\n' + snapshot.text
+        if (snapshot.text.length > 4000) throw Error('Use shorter measurement and group labels for this investigation.')
+      }
       const note = sensitivityNote(results, shared, 4000 - snapshot.text.length - 2)
       if (note) snapshot.text += '\n\n' + note
       return {

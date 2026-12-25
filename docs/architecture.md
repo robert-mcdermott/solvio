@@ -17,8 +17,13 @@ flowchart LR
     W[Async research worker] -->|Claim and persist| DB
     W -->|Search terms and record IDs| E[Enabled services including NCBI, Europe PMC and ClinicalTrials.gov]
     W -->|Plan and synthesize| M[Configured model]
+    D -->|Approved numeric projection| R[Private numerical runner]
+    D -->|Authorized file stream| L[Private library reader]
+    R --> C[Offline rootless analysis containers]
+    L --> C
 ```
 
+- **Optional local computation.** The [local supervisor](bootstrap-pilot.md#managed-local-startup) builds a Python and R image and starts two private services alongside the loopback preview. Podman runs the containers. Solvio validates jobs, versions, owner permissions and approvals. The analysis services receive a restricted environment without web or model credentials. Browser workflows and chat remain available independently.
 - **Control.** Django creates a turn in a transaction and returns HTTP 202 with a run ID and thread ID. A partial unique constraint permits one active turn per thread. The [model catalog](models.md) validates each route and its effort level. Guest access begins on the first project or question. A user can view, stop or delete only their own data. Provider names and destinations are server configuration. User-supplied URLs never become tools.
 - **Execution.** The worker claims an unstarted turn with a conditional update. It keeps up to five completed exchanges for synthesis and at most two prior questions for the search planner. It searches at most five selected sources concurrently, records a search plan, removes exact identifier and DOI duplicates, broadens one empty query by dropping extra terms, and stores dated attempts, identifiers and truncated text. A numbered follow-up can reuse a prior set. The query planner skips attachments. Synthesis can see them.
 - **[Lab review rules](search.md#review-first).** The lab source policy stores the service name for allowed routes and `{"review": "service name"}` for routes requiring review. A missing entry in a selected policy disables the source. A null policy inherits the server catalog. The worker checks the effective routes and required reviews against the turn's policy signature. It tests the planned sources as a batch before retrieval, including automatically added sources. Recovery also checks approval before dispatch. Policy edits use the same cancellation path as source revocation. The policy signature includes each route and its record cap. See the [upgrade note](search.md#public-request-limits).

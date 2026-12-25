@@ -5,7 +5,7 @@ import type { Catalog, Installed } from './bootstrap'
 import { ResultBridge, BringToChat, ResultCard } from './ChatResult'
 import type { Dataset } from './dataset'
 import type { Field } from './dataPlans'
-import { engineName } from './runner'
+import { engineName, generatedRunner } from './runner'
 import { hash } from './visits'
 import { StudyDownloads } from './StudyDownloads'
 import {
@@ -87,9 +87,7 @@ export function GeneratedAnalysis({
           if (stale) return
           const found = data.options.find(
             (item) =>
-              item.generated &&
-              (!goal.verifyR || !!item.r_version) &&
-              item.figure === 'none' &&
+              generatedRunner(item, goal.verifyR) &&
               (!goal.engine || goal.engine === item.engine),
           )
           if (found) setRunner(found)

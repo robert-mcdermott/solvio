@@ -264,6 +264,7 @@ class ReviewedColumn(Settings):
 
 
 class Workflow(Settings):
+    screen: Literal["coverage-v1"] | None = Field(default=None, exclude_if=lambda v: v is None)
     aliases: list[ReviewedColumn] | None = Field(
         default=None, min_length=1, max_length=8, exclude_if=lambda v: v is None
     )
@@ -277,6 +278,36 @@ class Workflow(Settings):
     @model_validator(mode="after")
     def check_diagnostics(self):
         steps = self.plan.steps
+        if self.screen and (
+            not self.sharedRows
+            or self.aliases
+            or self.checks
+            or any(s.unit or s.yUnit for s in steps)
+            or [s.operation for s in steps]
+            not in (
+                ["summary", "summary", "scatter"],
+                ["summary", "counts", "groups"],
+                ["summary", "counts", "groups", "scatter"],
+            )
+        ):
+            raise ValueError("Check the outcome exploration steps.")
+        if self.screen:
+            outcome, other, comparison = steps[:3]
+            if comparison.operation == "groups":
+                valid = (
+                    self.plan.focus == 2
+                    and comparison.x == outcome.x
+                    and comparison.y == other.x
+                    and (len(steps) == 3 or (steps[3].y == outcome.x and steps[3].x != other.x))
+                )
+            else:
+                valid = (
+                    self.plan.focus in (0, 2)
+                    and comparison.y == outcome.x
+                    and comparison.x == other.x
+                )
+            if not valid:
+                raise ValueError("Check the outcome and comparison columns.")
         for i, check in enumerate(self.checks, len(steps) - len(self.checks)):
             if check.basis > i:
                 raise ValueError
@@ -534,6 +565,12 @@ class AnalysisRecord(Settings):
             not self.files or len(self.files) != 2 or self.input == self.settings.plan.external
         ):
             raise ValueError("Use two different pinned tables for a workflow comparison.")
+        if (
+            isinstance(self.settings, Workflow)
+            and self.settings.screen
+            and (not self.pythonCheck or self.template)
+        ):
+            raise ValueError("A coverage-based exploration requires a browser check on its input.")
         if self.template and not (
             isinstance(self.settings, WorkflowComparison)
             or (isinstance(self.settings, Workflow) and self.settings.sharedRows)

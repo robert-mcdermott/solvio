@@ -1,3 +1,4 @@
+import { outcomePlan, outcomeRequest } from './outcomeWorkflow.ts'
 import { missingColumns, validateChoices, type Alias } from './workflowColumns.ts'
 import { bindTemplate, type WorkflowTemplate } from './workflowTemplate.ts'
 import { asksToCompareWorkflows } from './workflowComparison.ts'
@@ -80,6 +81,8 @@ export function librarySteps(request: string) {
   if (request.length > 2000) return
   const { goal: raw, python } = workflowRequest(request)
   const goal = check.test(request.trim()) ? (groupedGoal(raw) ?? raw) : raw
+  const outcome = outcomeRequest(goal)
+  if (outcome) return { action: 'explore', goal, outcome, python: true } as const
   if (repeat.test(goal)) return { action: 'repeat', goal, python } as const
   if (!suggestsWorkflow(goal)) return
   if (
@@ -266,24 +269,27 @@ export async function runLibrarySteps(
   previous?: { table: Dataset; saved: Snapshot },
 ): Promise<Snapshot> {
   const request = librarySteps(question)
-  if (!request || request.python || (request.action === 'repeat') !== !!previous)
+  if (!request || (request.python && request.action !== 'explore') || (request.action === 'repeat') !== !!previous)
     throw Error('Start with a descriptive workflow on a library table in this conversation.')
   if (!table.sha256) throw Error('Use a secure browser to verify library files.')
   const risk = independentRisk(table, profile(table, 'common'))
   if (risk) throw Error(risk)
+  if (request.action === 'explore')
+    return calculateWorkflow(table, outcomePlan(table, request.outcome), [], true)
   const plan: WorkflowPlan = previous
     ? await reuse(table, previous.table, previous.saved)
     : compose(table, question)
   return calculateWorkflow(table, plan)
 }
 
-async function calculateWorkflow(table: Dataset, plan: WorkflowPlan, aliases: Alias[] = []) {
+async function calculateWorkflow(table: Dataset, plan: WorkflowPlan, aliases: Alias[] = [], screen=false) {
   checkGroupCodes(table, plan)
   const settings = {
     kind: 'workflow' as const,
     plan,
     rowCoverage: true,
     sharedRows: true,
+    ...(screen ? {screen:'coverage-v1' as const} : {}),
     ...(aliases.length ? { aliases } : {}),
   }
   const { snapshot, figure, report } = recalculate(table, settings, true)

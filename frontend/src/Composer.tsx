@@ -21,11 +21,34 @@ import {
   Square,
   X,
 } from 'lucide-react'
-import { databases } from './api'
+import { api, databases } from './api'
+import type { Catalog } from './bootstrap'
+import { engineName, generatedRunner } from './runner'
 import type { Attachment, Mode, Tool, Investigation, Discovery, PublicationScreen } from './api'
 import { fastaFile, fastaTypes } from './fasta'
 import { readDocument, fileTypes } from './documents'
 import { labReview, modes, searchOptions, WEB } from './prompts'
+
+function ComputeStatus({ enabled, storage }: { enabled?: boolean; storage?: boolean }) {
+  const [runner, setRunner] = useState(enabled ? 'Checking analysis runner…' : '')
+  useEffect(() => {
+    let current = true
+    if (!enabled) setRunner('')
+    else api<Catalog>('analysis/bootstrap/environments').then(
+      ({ options }) => {
+        if (!current) return
+        const available = options.filter(item => generatedRunner(item))
+        const match = available.find(item => item.r_version) ?? available[0]
+        setRunner(match
+          ? engineName(match) + ' · Python' + (match.r_version ? ' and R ' + match.r_version : '')
+          : 'Generated analysis unavailable')
+      },
+      () => { if (current) setRunner('Analysis runner unavailable') },
+    )
+    return () => { current = false }
+  }, [enabled])
+  return <small>Browser analysis{runner ? ' · ' + runner : ''}{storage ? ' · Storage reader' : ''}</small>
+}
 
 function ComposerMenu({
   label,
@@ -138,6 +161,7 @@ export function Composer({
   previewPipeline,
   browsePipelines,
   anndataPilot,
+  bootstrapPilot,
   openSkills,
   plan,
   suggestion,
@@ -208,6 +232,7 @@ export function Composer({
   mode: Mode
   setMode: (m: Mode) => void
   anndataPilot?: boolean
+  bootstrapPilot?: boolean
   browsePipelines?: (query: string) => void
   measurement?: () => void
   previewPipeline?: () => void
@@ -718,7 +743,7 @@ export function Composer({
           >
             <Table2 size={17} />
             <span>
-              Data<small>Analyze a table or try sample data</small>
+              Data<ComputeStatus enabled={bootstrapPilot} storage={anndataPilot} />
             </span>
           </button>
           <button
