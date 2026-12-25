@@ -52,11 +52,28 @@ For supported two-cohort investigations Solvio runs these checks separately in e
 
 A runner built before these checks can still run the earlier workflows. To enable the new checks, finish pending work, rebuild the R-enabled image and restart the private runner and coordinator from the same checkout. A completed run retains its original programs and results. Start another exploration to apply updated checks.
 
+### Follow up unexpected findings
+
+In a lab project with an R-enabled shared runner, ask in chat using a project file you can share.
+
+> Investigate sepal length in @project2/flowers.csv. Follow up on unexpected findings and revise the report.
+
+After a saved project exploration, you can also ask “Investigate unexpected findings and update the report.” Check **Follow up unexpected findings** in the proposal. It lists the selected measurements, triggers and maximum additional work. **Approve and run in project** covers one conditional round on the same numeric inputs. Project members with read access can see the individual measurements. You can leave the conversation and return to the saved run.
+
+The coordinator waits for verified primary results and any single-observation checks. It applies the following rules to each eligible analysis, including matched analyses across two cohorts. Direction changes require opposite signs with both magnitudes above 10⁻¹².
+
+- **Does the higher mean reflect most observations?** A mean difference can disagree with the median difference, trimmed mean difference, single-row omission or other cohort. Solvio checks the first conflicting pair in group order, prioritizing disagreements across cohorts. With at least five observations per group and three distinct values across the pair, it computes pooled ranks in the original sample. The report gives the fraction of cross-group pairs in which the first observation exceeds the second, counting ties as half. Solvio also counts wins directly on the original measurement scale to verify the estimate.
+- **Does the trend change across the predictor range?** A slope can disagree with rank correlation, a single-row omission or the other cohort. A quadratic fit can also lower leave-one-out prediction error by more than 5% as described above. Either finding triggers two local fits, one at or below the predictor median and one above. Each range needs 12 complete pairs, five distinct predictor values and three distinct outcome values. The worker fits linear and quadratic models in each range and checks whether the local slope and rank correlation agree in direction.
+
+Read **What changed after follow-up?** in chat or the illustrated report. It preserves the original result, explains the trigger and reports any remaining disagreement. If either range or the chosen pair lacks enough data, the question remains open. No further jobs follow this round. These analyses reuse the observations that prompted the question. They describe sensitivity and cannot independently confirm a finding.
+
+The replay ZIP includes `followup_rule.py` and the numeric inputs for each step. Replay reconstructs the choices and checks the follow-up inputs before accepting the results. A rank step uses derived ranks and recoded groups, so it has no **Save step as project CSV** action.
+
 ### Verify a two-cohort comparison
 
 Use two files in the same shared project and ask a [cross-cohort question](chat-analysis.md#compare-two-independent-cohorts-in-chat). Solvio can propose a check after the browser comparison. To request one later or reopen a canceled proposal, ask “Check the robustness of these results” in the same chat after an automatically planned comparison.
 
-Check both file names and versions, group codes, column roles and complete-pair counts. The project worker uses a common set of group labels, with at least two variable observations per group, or at least twelve complete pairs with five distinct predictor values for a curve. **Approve and run in project** authorizes the two primary fits and at most one sensitivity refit per cohort under the deviation rule above. Project readers can access numeric pairs from both files. Removing either source version removes the dependent computation.
+Check both file names and versions, group codes, column roles and complete-pair counts. The project worker uses a common set of group labels, with at least two variable observations per group, or at least twelve complete pairs with five distinct predictor values for a curve. **Approve and run in project** covers the two primary fits, at most one omission per cohort and any [conditional follow-ups](#follow-up-unexpected-findings) listed in the proposal. Project readers can access numeric pairs from both files. Removing either source version removes the dependent computation.
 
 **Cross-cohort findings** compares matched differences or linear slopes side by side, shows B minus A, and flags changes of direction after refitting. Group reports also compare measured means with means standardized to pooled group counts. Curve reports compare leave-one-out errors within each file. These are exploratory descriptions. They cannot demonstrate replication, rule out population differences or test an interaction between cohort and exposure. The illustrated report and replay bundle identify both input fingerprints.
 
@@ -132,6 +149,6 @@ The tests exercise these failure cases through project chat.
 
 - Changing the first iris sepal length from 5.1 to 85.1 reverses two mean comparisons. The medians and trimmed means keep their original order. The report flags the reversals without removing the observation from the primary fit.
 - Replacing volume with a simulated U-shaped response on two subsets of the R trees dataset produces opposite rank trends below and above the split. The report warns against summarizing the relationship with one slope.
-- Altering a saved alternative estimate or a numeric input makes offline replay fail.
+- Altering a saved alternative estimate, follow-up decision or numeric input makes offline replay fail.
 
 The two-file tests supply a fixed planner response by default. The generated analyses run in the container. These checks exercise computation and reporting on controlled data. They do not measure how well a live model chooses a method or establish replication across institutions.

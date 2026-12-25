@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, download, request, type Lab } from './api'
-import { ComputationReport } from './ComputationReport'
+import { ComputationReport, FollowupProgress, RankFigure } from './ComputationReport'
 import { ExplorePlot } from './ExplorePlot'
 import { exploreDetail, type ExploreOutput } from './exploration'
 import type { Inventory } from './libraryInput'
@@ -9,6 +9,7 @@ import type { Pipeline } from './workflowPipeline'
 export type Step = {
   cohort?: 'A' | 'B'
   parent?: number
+  follow?: 'ranks' | 'lower' | 'upper'
   sha256: string
   labels: string[]
   levels: string[]
@@ -28,6 +29,7 @@ type Info = {
   version: number
   plan: {
     adjusted?: boolean
+    planner?: { rule: string; sha256: string }
     adaptive?: { rule: string; sha256: string; cutoff: number }
     source: string
     comparison?: { name: string; number: number; source: string; version: string }
@@ -46,6 +48,7 @@ export type Run = Info & {
   note: string
   results: {
     output: ExploreOutput & { checks?: number[]; independent?: number[] }
+    finding?: import('./followupFindings').Finding
     decision?: {
       status: 'below' | 'refit' | 'negligible' | 'insufficient'
       row?: number
@@ -68,10 +71,14 @@ export async function reviewLab(
   second?: string,
   requireAlternatives = false,
 ): Promise<LabReview> {
-  const preview = await api<LabReview>('compute/' + project, 'POST', { origin, adaptive: true })
+  const preview = await api<LabReview>('compute/' + project, 'POST', {
+    origin,
+    adaptive: true,
+    investigate: !pipeline.stages[0].adjusted,
+  })
   const { plan } = 'run' in preview ? preview.run : preview
   const primary = plan.steps.filter((s) => s.parent === undefined)
-  if (requireAlternatives && !primary.every((s) => s.selection.robust))
+  if (requireAlternatives && (!plan.planner || !primary.every((s) => s.selection.robust)))
     throw Error(
       'This project run lacks alternative checks. Use a new workflow with an updated R-enabled runner. No new run started.',
     )
@@ -210,12 +217,29 @@ function StepView({
         </p>
       </div>
     )
+  if (step.follow === 'ranks')
+    return (
+      <div>
+        <strong>
+          Step {number} · Pairwise ordering for step {step.parent! + 1}
+        </strong>
+        <p>
+          {levels[0]} and {levels[1]} · {included} observations ranked together, ties averaged.
+        </p>
+        {output && <RankFigure output={output} levels={levels} />}
+      </div>
+    )
   const figure = output && { ...output, kind: 'exploration' as const, method, labels, levels }
   return (
     <div>
       <strong>
         {number && 'Step ' + number + ' · '}
-        {step.parent !== undefined && 'Sensitivity check for step ' + (step.parent + 1) + ' · '}
+        {step.parent !== undefined &&
+          (step.follow
+            ? (step.follow === 'lower' ? 'Lower' : 'Upper') + ' range of step '
+            : 'Sensitivity check for step ') +
+            (step.parent + 1) +
+            ' · '}
         {method === 'groups' ? 'Welch comparisons' : 'Linear and quadratic fits'} ·{' '}
         {labels.join(' by ')}
       </strong>
@@ -374,6 +398,30 @@ export function LabCompute({
               original analysis remains primary.
             </p>
           )}
+          {draft.plan.planner && (
+            <>
+              <strong>Follow up unexpected findings</strong>
+              <p>
+                After checking the original estimates and any omissions, Solvio can run up to{' '}
+                {draft.plan.steps.reduce(
+                  (count, s) => count + (s.selection.method === 'groups' ? 1 : 2),
+                  0,
+                )}{' '}
+                additional analyses on these same inputs. No new columns or files will be used.
+              </p>
+              <ul>
+                {draft.plan.steps.map((step, i) => (
+                  <li key={i}>
+                    {step.cohort && 'Cohort ' + step.cohort + ' · '}
+                    {step.labels.join(' by ')}.{' '}
+                    {step.selection.method === 'groups'
+                      ? 'If a mean difference reverses against a median, trimmed mean, omission or other cohort, check how often observations in one group exceed the other. Use pooled ranks for the first conflicting pair in group order, prioritizing conflicts across cohorts. Require five observations per group and three distinct outcomes across the pair.'
+                      : 'If the slope reverses against ranks, an omission or another cohort, or the quadratic lowers prediction error by more than 5%, refit both models below and above the median. Ties stay in the lower range. Each range needs 12 observations, five predictor values and three outcome values.'}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {draft.plan.steps.map((step, i) => (
             <div key={i}>
               {step.cohort && <strong>Cohort {step.cohort}</strong>}
@@ -398,6 +446,7 @@ export function LabCompute({
                   origin: draft.origin,
                   approval: draft.approval,
                   adaptive: !!draft.plan.adaptive,
+                  investigate: !!draft.plan.planner,
                 })
                 select(run.id)
                 setRuns((old) => [run, ...old.filter((r) => r.id !== run.id)])
@@ -438,6 +487,9 @@ export function LabCompute({
                 </button>
               )
             ))}
+          {current.plan.planner && current.state !== 'complete' && (
+            <FollowupProgress run={current} />
+          )}
           {current.state === 'complete' && (
             <ComputationReport key={current.id} path={path + '/' + current.id} run={current} />
           )}
@@ -457,7 +509,7 @@ export function LabCompute({
               >
                 Download numeric input · Step {i + 1}
               </button>{' '}
-              {!current.plan.adjusted && lab.role !== 'reader' && (
+              {!current.plan.adjusted && step.follow !== 'ranks' && lab.role !== 'reader' && (
                 <CopyInput project={project} path={path} run={current} index={i} />
               )}
             </div>

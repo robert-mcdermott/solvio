@@ -7860,20 +7860,19 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
-        "Investigate sepal length in @project2/flowers.csv and test alternative analyses on the shared runner."
+        "Investigate sepal length in @project2/flowers.csv. Follow up on unexpected findings and revise the report."
         if direct
         else "What stands out about sepal length in @project2/flowers.csv?"
     )
     box.press("Enter")
     page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
     if not direct:
-        box.fill(
-            "Run alternative analyses through the shared runner and tell me which conclusions hold up."
-        )
+        box.fill("Investigate unexpected findings and update the report.")
         page.get_by_title("Plan R and Python follow-ups").wait_for()
         box.press("Enter")
     panel = page.get_by_role("region", name="Project computations")
     panel.get_by_text("Solvio will check how much", exact=False).wait_for()
+    panel.get_by_text("Follow up unexpected findings", exact=True).wait_for()
     assert panel.get_by_text("Project runs", exact=False).count() == 0
     panel.get_by_role("button", name="Approve and run in project").click()
     panel.get_by_text("Approved and queued", exact=False).first.wait_for()
@@ -7907,7 +7906,25 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     panel.get_by_text("@project2/analysis-", exact=False).first.wait_for()
     panel.get_by_text("Execution history · journey").click()
     record = json.loads(download(page, "Download run record"))
-    assert len(record["results"]) == 4 and len(posts) == 1
+    assert len(record["results"]) >= 4 and len(posts) == 1
+    assert len({r["job"] for r in record["results"]}) == len(record["results"])
+    assert record["plan"]["planner"]["rule"] == "conflicts-v1"
+    if not direct:
+        assert record["results"][0]["finding"]["pair"] == [0, 1]
+        assert [s["follow"] for s in record["plan"]["steps"][4:]] == ["ranks", "lower", "upper"]
+        rank = record["results"][4]["output"]
+        # Independently count ordered pairs on the original scale in R.
+        reference = subprocess.check_output(
+            [
+                "Rscript",
+                "--vanilla",
+                "-e",
+                perturb
+                + "d=outer(iris$Sepal.Length[1:50],iris$Sepal.Length[51:100],'-'); cat(mean((d>0)+0.5*(d==0)))",
+            ]
+        )
+        assert 0.5 + rank["metrics"][0][0] / rank["n"] == pytest.approx(float(reference))
+    print("Second round", [v["output"]["metrics"][0] for v in record["results"][4:]])
     assert record["plan"]["steps"][3]["parent"] == 1
     assert record["results"][3]["output"]["n"] == 149
     assert record["results"][0]["decision"]["status"] == "refit"
@@ -7918,9 +7935,17 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     html = download(page, "Download illustrated report")
     assert html.count("<svg") == len(record["results"])
     assert "Which conclusions hold up?" in html
+    assert "What changed after follow-up?" in html
+    if not direct:
+        assert (
+            "typical ordering point in opposite directions" in html and "Slope at or below" in html
+        )
     assert (
         "No contrast reversed direction" if direct else "Do not generalize the direction"
     ) in html
+    if not direct:
+        assert "Rank correlation points the other way in the upper range" in html
+        assert "8.6% of comparisons" in html
     assert "Which group differences hold up?" in html
     assert "Spearman rank correlation" in html
     assert ("Direction holds across checks" if direct else "Direction reverses") in html
@@ -7950,7 +7975,7 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
         assert archive.read("report.html").decode() == html
         assert record["origin"] not in archive.read("manifest.json").decode()
         archive.extractall(tmp_path / "replay")
-    if direct and os.getenv("SOLVIO_TEST_REPLAY"):
+    if os.getenv("SOLVIO_TEST_REPLAY"):
         replay = [
             "uv",
             "run",
@@ -7973,6 +7998,12 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
         assert wrong.returncode and (
             "Numerical discrepancy" in wrong.stderr or "Mismatch" in wrong.stderr
         )
+        manifest.write_text(saved)
+        altered = json.loads(saved)
+        altered["results"][0]["finding"] = {"status": "unsupported"}
+        manifest.write_text(json.dumps(altered))
+        rejected = subprocess.run(replay, cwd=folder, capture_output=True, text=True)
+        assert rejected.returncode and "Different investigation decision" in rejected.stderr
         manifest.write_text(saved)
         (folder / "step-1.json").write_text("[]")
         bad = subprocess.run(replay, cwd=folder, capture_output=True, text=True)

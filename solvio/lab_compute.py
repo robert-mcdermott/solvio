@@ -19,7 +19,7 @@ from . import library_storage
 from .access import body, error, projects, visible_threads
 from .analysis_records import AdjustedCohorts, AnalysisRecord, Workflow, WorkflowComparison
 from .audit import record
-from .compute_checks import POLICY, replay_sources
+from .compute_checks import FOLLOWUP, POLICY, replay_sources
 from .compute_checks import selection as checked_selection
 from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
 from .models import LabComputation, LibraryVersion, Turn
@@ -336,7 +336,9 @@ def collection(request, project):
             )
     data = body(request)
     if (
-        set(data) - {"origin", "approval", "adaptive"}
+        set(data) - {"origin", "approval", "adaptive", "investigate"}
+        or not isinstance(data.get("investigate", False), bool)
+        or (data.get("investigate") and not data.get("adaptive"))
         or not isinstance(data.get("adaptive", False), bool)
         or not isinstance(data.get("origin"), str)
     ):
@@ -362,6 +364,8 @@ def collection(request, project):
             raise ValueError
         if data.get("adaptive") and not isinstance(workflow, AdjustedCohorts):
             plan["adaptive"] = POLICY
+            if data.get("investigate") and "robust" in plan["environment"]:
+                plan["planner"] = FOLLOWUP
         return publish(request, project, origin, sources, workflow, plan, inputs, data)
     except (ValueError, TypeError, csv.Error, IndexError):
         if isinstance(workflow, AdjustedCohorts):

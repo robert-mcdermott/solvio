@@ -379,3 +379,18 @@ def test_two_cohort_approval_binds_both_sources_and_disposal(shared, client):
     assert not worker.eligible(run, s.lab)
     LibraryVersion.objects.get(pk=second["id"]).delete()
     assert not LabComputation.objects.exists()
+
+
+def test_planner_bound_to_explicit_project_approval(shared):
+    s = shared
+    s.env["robust"] = "f" * 64
+    assert s.post(investigate=True).status_code == 400
+    prior = s.post(adaptive=True).json()
+    assert "planner" not in prior["plan"]
+    assert s.post(prior["approval"], adaptive=True, investigate=True).status_code == 409
+    review = s.post(adaptive=True, investigate=True).json()
+    assert review["plan"]["planner"]["rule"] == "conflicts-v1"
+    assert s.post(review["approval"], adaptive=True).status_code == 409
+    assert s.post(review["approval"], adaptive=True, investigate=True).status_code == 202
+    assert s.post(review["approval"], adaptive=True, investigate=True).status_code == 200
+    assert LabComputation.objects.count() == 1

@@ -32,7 +32,13 @@ def main():
         checked("sensitivity_rule.py", plan["adaptive"]["sha256"])
         from sensitivity_rule import decide
 
+    planner = plan.get("planner")
+    if planner:
+        checked("followup_rule.py", planner["sha256"])
+        import followup_rule
     follow = {}
+    inputs, reproduced = [], []
+    end = next((i for i, s in enumerate(plan["steps"]) if "follow" in s), len(plan["steps"]))
     for i, (step, result) in enumerate(zip(plan["steps"], plan["results"], strict=True)):
         name = f"step-{i + 1}"
         script = name + ".py"
@@ -40,6 +46,7 @@ def main():
         checked(script, spec["script"])
         data = checked(name + ".json", step["sha256"])
         rows = json.loads(data)
+        inputs.append(data.decode())
         source = plan["source"]
         if "comparison" in plan:
             primary = step.get("parent", i)
@@ -49,12 +56,16 @@ def main():
                 source = plan["comparison"]["source"]
         if len(rows) != spec["included"] or spec["table"] != source:
             raise ValueError("Unexpected input")
-        if "parent" in step:
+        if i >= end:
+            if not planner or "follow" not in step:
+                raise ValueError("Unexpected follow-up")
+        elif "parent" in step:
             expected, program = follow.pop(step["parent"])
             if rows != expected or spec["script"] != program:
                 raise ValueError("Unexpected sensitivity input or program")
         raw = subprocess.check_output([sys.executable, "-I", script], input=data)
         output = json.loads(raw)
+        reproduced.append(dict(output=output))
         for key in ("n", "series", "metrics", "r_values"):
             compare(output[key], result["output"][key])
         for key in ("checks", "independent"):
@@ -80,6 +91,20 @@ def main():
         print(name, "verified")
     if follow:
         raise ValueError("Missing follow-up")
+    if planner:
+        decisions, jobs = followup_rule.plan(plan["steps"][:end], inputs[:end], reproduced[:end])
+        if jobs != list(zip(plan["steps"][end:], inputs[end:], strict=True)):
+            raise ValueError("Different investigation steps")
+        for k, decision in decisions.items():
+            if plan["results"][k]["finding"] != decision:
+                raise ValueError("Different investigation decision")
+        for i in range(end, len(inputs)):
+            step = plan["steps"][i]
+            if step["follow"] == "ranks":
+                k = step["parent"]
+                followup_rule.verify_rank(
+                    json.loads(inputs[k]), decisions[k]["pair"], reproduced[i]["output"]
+                )
     print("All steps reproduced")
 
 

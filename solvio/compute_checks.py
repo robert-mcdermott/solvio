@@ -3,16 +3,18 @@
 import json
 from pathlib import Path
 
-from . import sensitivity_rule
+from . import followup_rule, sensitivity_rule
 from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
 from .visit_contract import digest
 
+PLANNER = Path(followup_rule.__file__).read_text()
+FOLLOWUP = {"rule": "conflicts-v1", "sha256": digest(PLANNER)}
 RULE = Path(sensitivity_rule.__file__).read_text()
 POLICY = {"rule": "deviation-v1", "sha256": digest(RULE), "cutoff": sensitivity_rule.CUTOFF}
 
 
 def check_step(step, payload, output):
-    """Build the only allowed derived input. Reuse the exact primary program."""
+    """Build a case-deletion input with the exact primary program."""
     rows = json.loads(payload)
     decision = sensitivity_rule.decide(step["selection"]["method"], rows, output)
     if decision["status"] != "refit":
@@ -39,7 +41,49 @@ def checkpoint(run, result):
             child, data = follow
             run.plan["steps"].append(dict(child, parent=index))
             run.inputs.append(data)
+    if step.get("follow") == "ranks":
+        parent = step["parent"]
+        followup_rule.verify_rank(
+            json.loads(run.inputs[parent]), run.results[parent]["finding"]["pair"], result["output"]
+        )
     run.results.append(result)
+    if "planner" in run.plan and "follow" not in step and len(run.results) == len(run.inputs):
+        decisions, jobs = followup_rule.plan(run.plan["steps"], run.inputs, run.results)
+        for k, decision in decisions.items():
+            run.results[k]["finding"] = decision
+        for child, data in jobs:
+            selection(child).rows(data)
+            run.plan["steps"].append(child)
+            run.inputs.append(data)
+
+
+def verify_round(run):
+    """A restart or export must reconstruct the whole round, including skipped checks."""
+    steps = run.plan["steps"]
+    if run.plan.get("planner") != FOLLOWUP or run.plan.get("adaptive") != POLICY:
+        raise ValueError("Unrecognized planner")
+    end = next((i for i, s in enumerate(steps) if "follow" in s), len(steps))
+    prior = steps[:end]
+    if not prior or len(run.results) < end or len(run.inputs) != len(steps):
+        raise ValueError
+    expected = []
+    for k, step in enumerate(prior):
+        verified_program(run, k)
+        if "parent" in step:
+            if not expected or expected.pop(0) != (step, run.inputs[k]):
+                raise ValueError
+        else:
+            decision, follow = check_step(step, run.inputs[k], run.results[k]["output"])
+            if decision != run.results[k]["decision"]:
+                raise ValueError
+            if follow:
+                child, data = follow
+                expected.append((dict(child, parent=k), data))
+    decisions, jobs = followup_rule.plan(prior, run.inputs[:end], run.results[:end])
+    if expected or jobs != list(zip(steps[end:], run.inputs[end:], strict=True)):
+        raise ValueError("Follow-up jobs changed")
+    if any(run.results[k]["finding"] != v for k, v in decisions.items()):
+        raise ValueError("Investigation decision changed")
 
 
 def source_digest(run, index):
@@ -84,6 +128,10 @@ def verify_branch(run, index):
         raise ValueError
     if run.plan.get("adaptive", POLICY) != POLICY:
         raise ValueError
+    if "planner" in run.plan and (run.plan["planner"] != FOLLOWUP or "adaptive" not in run.plan):
+        raise ValueError("The approved planner changed")
+    if "follow" in steps[index]:
+        return verify_round(run)
     if "parent" not in steps[index]:
         return
     parent = steps[index]["parent"]
@@ -106,13 +154,28 @@ def replay_sources(run):
     steps = run.plan["steps"]
     if not steps or not len(steps) == len(run.inputs) == len(run.results):
         raise ValueError
+    if "planner" in run.plan:
+        verify_round(run)
     expected = []
     scripts = []
     for index, (step, payload, result) in enumerate(
         zip(steps, run.inputs, run.results, strict=True)
     ):
         scripts.append(verified_program(run, index))
-        if "parent" in step:
+        if "follow" in step:
+            if "planner" not in run.plan:
+                raise ValueError
+            if step["follow"] == "ranks":
+                parent = step["parent"]
+                followup_rule.verify_rank(
+                    json.loads(run.inputs[parent]),
+                    run.results[parent]["finding"]["pair"],
+                    result["output"],
+                )
+        elif "planner" in run.plan:
+            # verify_round checked the entire sequence, including omitted pairs.
+            continue
+        elif "parent" in step:
             if not expected or expected.pop(0) != (step, payload):
                 raise ValueError
         elif "adaptive" in run.plan:
@@ -133,12 +196,15 @@ def replay_sources(run):
         steps=steps,
         results=run.results,
     )
+    if "planner" in run.plan:
+        manifest["planner"] = run.plan["planner"]
     if "comparison" in run.plan:
         manifest["comparison"] = dict(
             source=run.comparison_source.sha256, version=run.comparison_source.number
         )
     return dict(
         programs=scripts,
+        planner=PLANNER if "planner" in run.plan else None,
         rule=RULE if "adaptive" in run.plan else None,
         manifest=json.dumps(manifest, allow_nan=False, indent=2),
         replay=Path(__file__).with_name("compute_replay.py").read_text(),

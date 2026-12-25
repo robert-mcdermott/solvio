@@ -2233,3 +2233,15 @@ The [chat tests](../benchmarks/chat_journey.py) upload public data, ask a questi
 | First infection in [survival cgd](../benchmarks/stored_sites.R) | With one initial record per participant and adjustment for age, the early hazard ratio was 0.319 (0.125 to 0.817). Among people still observed and event-free beyond the median event time, the later ratio was 0.316 (0.125 to 0.802). | No reversal appeared at this split. The risk sets differ and similar estimates do not establish proportional hazards. |
 
 [Controlled reader tests](../deploy/analysis/test_explanations.py) compare all four model families with R and exercise reversals, sparse follow-up and numerical disagreement. The shared-project journeys also ask for a revised conclusion on the original file versions and inspect the exported report. These checks assess implementation and delivery. They cannot establish replication in a new cohort.
+## Conditional follow-up through project chat
+
+The [shared runner journeys](../benchmarks/chat_journey.py) exercise the [follow-up rules](lab-compute.md#follow-up-unexpected-findings) with R's 150-row `iris` dataset. Each single-file journey approves once, leaves the conversation during execution, reopens the saved result and checks the illustrated report and offline replay.
+
+| Input | Verified work | Revised interpretation |
+|---|---|---|
+| Original measurements | Two primary analyses and two single-row omissions. No further jobs. | Neither the group differences nor the overall trend met a follow-up trigger. |
+| First sepal length deliberately changed from 5.1 to 85.1 | Four initial jobs plus one pooled-rank comparison and two range-specific fits. | Two mean contrasts reversed after omission. The full setosa mean was 6.606 versus 5.936 for versicolor, yet setosa exceeded versicolor in only 8.6% of observed pairs counting ties as half. The larger mean poorly describes the pairwise ordering. |
+
+An independent R calculation enumerated all 2,500 cross-group pairs for that contrast. On the altered data, fitted sepal-length slopes were 0.666 at sepal widths up to 3.0 (83 observations) and 0.469 above (67 observations). The upper-range Spearman correlation was −0.086. The report flags the conflicting directions without claiming evidence for a negative trend.
+
+Replay rejected a changed estimate, an altered planning decision and a replaced numeric input in separate checks. Other chat tests use two subsets of `iris` and a constructed curved response in `trees` with fixed model planning responses. These are controlled checks of the shared worker, decision logic and report, with no independent population or live model evaluation.

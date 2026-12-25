@@ -26,10 +26,10 @@ export function runnerAlternativeRequest(text: string) {
     !/@|\b(?:without|never|don['’]t|avoid|do not|no sharing|explain|how to|only|instead|literature|new (?:data|file)|different (?:data|file)|new cohort|another (?:cohort|dataset)|no (?:runner|execution)|not yet)\b/i.test(
       q,
     ) &&
-    /^(?:(?:can|could|would) you )?(?:please )?(?:(?:generate|propose|plan) and )?(?:check|try|test|execute|run|perform|compare|investigate|verify|tell me|show me)\b/i.test(
+    /^(?:(?:can|could|would) you )?(?:please )?(?:(?:generate|propose|plan) and )?(?:check|try|test|execute|run|perform|compare|investigate|verify|tell me|show me|follow[ -]up(?: on)?|explore)\b/i.test(
       q,
     ) &&
-    /\b(?:(?:robust|alternative|other|sensitivity) (?:analys[ie]s|models?|methods?|checks?|tests?|approach(?:es)?)|which (?:findings|conclusions|results) (?:hold up|are robust))\b/i.test(
+    /\b(?:(?:unexpected|surprising|conflicting|contradictory) (?:findings|patterns|results)|(?:robust|alternative|other|sensitivity) (?:analys[ie]s|models?|methods?|checks?|tests?|approach(?:es)?)|which (?:findings|conclusions|results) (?:hold up|are robust))\b/i.test(
       q,
     )
   )

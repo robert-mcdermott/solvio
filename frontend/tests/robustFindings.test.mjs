@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { curveChecks, groupChecks } from '../src/robustFindings.ts'
+import { revision } from '../src/followupFindings.ts'
 import { runnerAlternativeRequest } from '../src/workflowPipeline.ts'
 
 test('shared runner follow-ups separate original data from new data and discussion', () => {
@@ -8,6 +9,8 @@ test('shared runner follow-ups separate original data from new data and discussi
     'Run alternative analyses through the shared runner.',
     'Generate and execute alternative R or Python analyses.',
     'Check which conclusions hold up',
+    'Follow up on surprising results and revise the report.',
+    'Investigate unexpected findings and update the report.',
     'Can you try other methods and revise the report?',
   ])
     assert.ok(runnerAlternativeRequest(question), question)
@@ -17,6 +20,7 @@ test('shared runner follow-ups separate original data from new data and discussi
     'Run alternative models in @me/second.csv',
     'Try other methods without sharing',
     'Do not run sensitivity checks.',
+    'Explain unexpected findings without running more analyses.',
     'Run alternative analyses using a new cohort',
   ])
     assert.ok(!runnerAlternativeRequest(question), question)
@@ -44,4 +48,53 @@ test('rank results challenge a single trend and flag unsupported local checks', 
   assert.match(curveChecks(row).verdict, /unresolved/)
   row.checks = [13, 1, -0.3]
   assert.match(curveChecks(row).verdict, /depends/)
+})
+
+test('the report waits for both ranges, flags local contradictions and preserves the global slope', () => {
+  const result = (slope, rho) => ({
+    output: { n: 20, metrics: [[0, 0, 0, slope]], checks: [20, 1, rho] },
+  })
+  const finding = { status: 'planned', pivot: 10, reasons: ['omission'] }
+  const run = {
+    plan: {
+      steps: [
+        { labels: ['size', 'age'] },
+        { parent: 0 },
+        { parent: 0, follow: 'lower' },
+        { parent: 0, follow: 'upper' },
+      ],
+    },
+    results: [{ ...result(3, 0.2), finding }, result(-1, -0.3), result(2, 0.8)],
+  }
+  assert.ok(revision(run, 0).pending)
+  assert.equal(revision(run, 0).verdict, undefined)
+  run.results.push(result(1, -0.4))
+  assert.match(revision(run, 0).reason, /Overall slope 3/)
+  assert.match(revision(run, 0).verdict, /other way in the upper range/)
+  run.results[3] = result(-2, -0.4)
+  assert.match(revision(run, 0).verdict, /local slopes reverse/)
+  assert.equal(revision(run, 2), undefined)
+})
+
+test('ordering is derived from the rank job, never the omitted observation fit', () => {
+  const run = {
+    plan: {
+      steps: [
+        { labels: ['score', 'arm'], levels: ['A', 'B'] },
+        { parent: 0 },
+        { parent: 0, follow: 'ranks' },
+      ],
+    },
+    results: [
+      {
+        finding: { status: 'planned', reasons: ['median'], pair: [0, 1], contrast: 0 },
+        output: { metrics: [[1]] },
+      },
+      { output: { n: 19, metrics: [[-2]] } },
+      { output: { n: 20, metrics: [[-6]] } },
+    ],
+  }
+  assert.match(revision(run, 0).verdict, /20%.*opposite directions/)
+  run.results[0].finding.status = 'sparse'
+  assert.match(revision(run, 0).verdict, /remains open/)
 })

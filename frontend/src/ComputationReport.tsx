@@ -6,6 +6,7 @@ import { ExplorePlot } from './ExplorePlot'
 import { groupChecks, curveChecks } from './robustFindings'
 import { contrasts } from './exploration'
 import type { Run } from './LabCompute'
+import { revision, probability as ordering } from './followupFindings'
 
 const fmt = (n: number) => String(+n.toPrecision(4))
 function figure(run: Run, index: number) {
@@ -34,7 +35,7 @@ function CohortFindings({ run }: { run: Run }) {
   const first = effects(a),
     second = effects(b)
   const sensitivity = [0, 1].map((k) => {
-    const i = run.plan.steps.findIndex((s) => s.parent === k)
+    const i = run.plan.steps.findIndex((s) => s.parent === k && !s.follow)
     return i < 0 ? undefined : effects(figure(run, i))
   })
   // Both programs use the same ordered group levels, checked at approval.
@@ -156,11 +157,77 @@ function Overview({ run }: { run: Run }) {
   )
 }
 
+export function RankFigure({
+  output,
+  levels,
+}: {
+  output: Run['results'][number]['output']
+  levels: string[]
+}) {
+  const p = ordering(output)
+  const label =
+    levels[0] + ' above ' + levels[1] + ' · ' + fmt(100 * p) + '% with half credit for ties'
+  return (
+    <figure>
+      <figcaption>{label}</figcaption>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        role="img"
+        aria-label={label}
+        viewBox="0 0 560 75"
+        style={{ width: '100%', maxWidth: 560 }}
+      >
+        <rect width="560" height="75" fill="#fff" />
+        <rect x="25" y="15" width="510" height="18" rx="3" fill="#dee8ed" />
+        <rect x="25" y="15" width={510 * p} height="18" rx="3" fill="#087784" />
+        <path d="M280 7V40" stroke="#17233d" strokeWidth="2" />
+        <g fontSize="14" fill="#17233d" textAnchor="middle">
+          <text x="25" y="59">
+            0%
+          </text>
+          <text x="280" y="59">
+            50% · Even ordering
+          </text>
+          <text x="535" y="59">
+            100%
+          </text>
+        </g>
+      </svg>
+    </figure>
+  )
+}
+
+export function FollowupProgress({ run }: { run: Run }) {
+  const findings = run.results.map((_, i) => revision(run, i))
+  if (!findings.some(Boolean)) return null
+  return (
+    <section>
+      <h4>
+        {run.state === 'complete' ? 'What changed after follow-up?' : 'Follow-up investigation'}
+      </h4>
+      {findings.map(
+        (v, i) =>
+          v && (
+            <p key={i}>
+              <strong>{v.label}.</strong> {v.reason} {v.verdict ?? v.pending}
+            </p>
+          ),
+      )}
+      {findings.some((v) => v?.verdict) && (
+        <p>
+          These comparisons were selected after examining the results. They describe the same
+          observations and need independent confirmation.
+        </p>
+      )}
+    </section>
+  )
+}
+
 function RevisedConclusions({ run }: { run: Run }) {
   const statements = run.plan.steps.flatMap((step, index) => {
     if (step.parent !== undefined || !step.selection.robust) return []
     const result = run.results[index]
-    const other = run.plan.steps.findIndex((s) => s.parent === index)
+    const other = run.plan.steps.findIndex((s) => s.parent === index && !s.follow)
     const refit = run.results[other]?.output
     const f = figure(run, index)
     const label = (step.cohort ? 'Cohort ' + step.cohort + ' · ' : '') + f.labels.join(' by ')
@@ -175,17 +242,19 @@ function RevisedConclusions({ run }: { run: Run }) {
           changed.slice(0, 3).join(', ') +
           (changed.length > 3 ? ' and ' + (changed.length - 3) + ' more' : '') +
           '. At least one check reversed it. Inspect the original distributions and influential observations.'
-        : 'No contrast reversed direction. ' +
+        : 'No contrast reversed direction across the initial within-cohort checks. ' +
           uncertain +
           ' of ' +
           checks.length +
           ' median differences had bounds including zero or too few observations for finite bounds.'
     } else {
-      verdict = curveChecks(result.output, refit).verdict
+      verdict = 'Initial slope and rank checks. ' + curveChecks(result.output, refit).verdict
     }
     return [
       <li key={index}>
         <strong>{label}.</strong> {verdict}
+        {result.finding?.reasons?.includes('cohort') &&
+          ' The cohorts disagree on direction. Keep the estimates separate.'}
         {result.decision?.status === 'insufficient' &&
           ' The single-observation check lacked enough data.'}
       </li>,
@@ -235,7 +304,7 @@ function AlternativeFindings({ run, index, child }: { run: Run; index: number; c
           </tbody>
         </table>
         <p>
-          These estimates use the original complete pairs. Directions compare means, medians,
+          These initial checks use the original complete pairs. Directions compare means, medians,
           available trimmed means{refit && ' and the mean after case deletion'}. They describe
           different aspects of the distributions. Agreement in sign alone does not establish a
           difference in population means.
@@ -246,7 +315,7 @@ function AlternativeFindings({ run, index, child }: { run: Run; index: number; c
   const r = curveChecks(output, refit)
   return (
     <>
-      <h5>Does the direction hold up?</h5>
+      <h5>How do the initial slope and rank trends compare?</h5>
       <p>
         Spearman rank correlation {fmt(r.rho)} across {r.n} observations.
         {r.split && (
@@ -260,7 +329,7 @@ function AlternativeFindings({ run, index, child }: { run: Run; index: number; c
         )}
       </p>
       <p>
-        <strong>Revised interpretation. </strong>
+        <strong>Initial interpretation. </strong>
         {r.verdict}
       </p>
     </>
@@ -270,7 +339,7 @@ function AlternativeFindings({ run, index, child }: { run: Run; index: number; c
 function Finding({ run, index }: { run: Run; index: number }) {
   const f = figure(run, index)
   const { decision } = run.results[index]
-  const child = run.plan.steps.findIndex((s) => s.parent === index)
+  const child = run.plan.steps.findIndex((s) => s.parent === index && !s.follow)
   const check = child < 0 ? undefined : figure(run, child)
   const excluded = run.plan.steps[index].selection.excluded
   let result, change
@@ -469,6 +538,7 @@ function Summary({ run }: { run: Run }) {
         {run.name} · version {run.version} · {run.updated.slice(0, 10)} UTC
       </p>
       <RevisedConclusions run={run} />
+      {plan.planner && <FollowupProgress run={run} />}
       {plan.comparison ? <CohortFindings run={run} /> : <Overview run={run} />}
       {plan.steps.map((s, i) => s.parent === undefined && <Finding run={run} index={i} key={i} />)}
       <h4>Methods and limits</h4>
@@ -486,6 +556,16 @@ function Summary({ run }: { run: Run }) {
           {curve &&
             'Rank correlations use average ranks for ties. A split at the predictor median keeps tied values together and needs six observations and three distinct values per variable on each side. Range checks are exploratory and use the same data as model selection. '}
           The server independently rechecked the alternatives against the numeric inputs.
+        </p>
+      )}
+      {plan.planner && (
+        <p>
+          After any omission checks, Solvio looked for opposing directions across methods, refits or
+          cohorts.{' '}
+          {groups &&
+            'For the first conflicting pair in group order, prioritizing cross-cohort reversals, Solvio compares pooled midranks if both groups have at least five observations and the pair has three or more distinct outcome values. The proportion counts ties as half and is checked by counting pairs on the original scale. '}
+          {curve &&
+            'A disagreement or a reduction in prediction error above 5% with the quadratic fit prompts separate fits on either side of the predictor median. Values equal to the median stay in the lower range. Both ranges require 12 pairs, five predictor values and three outcome values. The local slopes are descriptive and do not test for a change point.'}
         </p>
       )}
       {plan.adaptive && (
@@ -536,9 +616,17 @@ async function illustrated(run: Run) {
             <h3>
               Figure {i + 1} · {s.cohort && 'Cohort ' + s.cohort + ' · '}
               {s.labels.join(' by ')}
-              {s.parent !== undefined && ' · Sensitivity check for step ' + (s.parent + 1)}
+              {s.parent !== undefined &&
+                (s.follow
+                  ? ' · ' + s.follow + ' follow-up for step '
+                  : ' · Sensitivity check for step ') +
+                  (s.parent + 1)}
             </h3>
-            <ExplorePlot figure={figure(run, i)} />
+            {s.follow === 'ranks' ? (
+              <RankFigure output={run.results[i].output} levels={s.levels} />
+            ) : (
+              <ExplorePlot figure={figure(run, i)} />
+            )}
           </section>,
         ),
   )
@@ -552,7 +640,13 @@ async function illustrated(run: Run) {
   return { html, plots }
 }
 
-type Sources = { programs: string[]; rule: string | null; manifest: string; replay: string }
+type Sources = {
+  planner?: string | null
+  programs: string[]
+  rule: string | null
+  manifest: string
+  replay: string
+}
 
 async function packageRun(path: string, run: Run, sources: Sources) {
   const { strToU8, zipSync } = await import('fflate')
@@ -568,10 +662,11 @@ async function packageRun(path: string, run: Run, sources: Sources) {
       'uv run --no-project --python 3.12 --with "numpy>=2,<3" --with "scipy>=1.14,<2" replay.py',
       run.plan.adjusted
         ? 'Rows contain outcome, exposure and adjustments in manifest order. Coding lists reference then indicator. Null represents missing. Each Python step runs independent R fits.'
-        : 'Each Python step contains the independent R code. JSON rows are outcome then predictor or zero-based group index into levels.',
+        : 'Each Python step contains the independent R code. JSON rows are outcome then predictor or zero-based group index into levels. A ranks step replaces the outcome with its pooled midrank in the selected pair. Use the descriptive ordering proportion only for these steps.',
       'Replay starts at the saved numeric projections. It checks estimates and conditional decisions. It does not recreate column selection or validate scientific assumptions.',
     ].join('\n'),
   }
+  if (sources.planner) files['followup_rule.py'] = sources.planner
   if (sources.rule) files['sensitivity_rule.py'] = sources.rule
   for (const [i, step] of run.plan.steps.entries()) {
     const name = 'step-' + (i + 1)
@@ -609,6 +704,11 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
         (!sources.rule || (await hash(sources.rule)) !== run.plan.adaptive.sha256)
       )
         throw Error('The approved decision rule changed.')
+      if (
+        run.plan.planner &&
+        (!sources.planner || (await hash(sources.planner)) !== run.plan.planner.sha256)
+      )
+        throw Error('The approved follow-up rule changed.')
       if (kind === 'code') show(sources)
       else download('investigation.zip', await packageRun(path, run, sources))
     } catch (e) {
@@ -642,6 +742,12 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
               <pre>{p}</pre>
             </details>
           ))}
+          {code.planner && (
+            <details>
+              <summary>Follow-up rule</summary>
+              <pre>{code.planner}</pre>
+            </details>
+          )}
           {code.rule && (
             <details>
               <summary>Sensitivity rule</summary>

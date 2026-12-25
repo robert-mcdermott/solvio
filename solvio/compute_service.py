@@ -161,6 +161,16 @@ def advance(run):
                 if run.plan.get("adjusted")
                 else "All steps verified in Python and R.",
             )
+        following = run.plan["steps"][index + 1].get("follow")
+        if following:
+            note = (
+                "Comparing group ranks"
+                if following == "ranks"
+                else "Checking the " + following + " predictor range"
+            )
+            return change(
+                run, "queued", f"Verified step {index + 1}. {note} after an unexpected finding."
+            )
         return change(run, "queued", f"Verified step {index + 1}. Continuing from the checkpoint.")
     if (
         item["state"] in ("interrupted", "expired")
