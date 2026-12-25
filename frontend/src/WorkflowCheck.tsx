@@ -20,7 +20,7 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
   const pin = run?.files?.[0]
   const paired = run?.settings.kind === 'workflowComparison'
   if (!script || !pin || !run) return null
-  async function check() {
+  async function check(bundle = false) {
     if (!pin || !script || !run?.files || task.current) return
     const controller = new AbortController()
     task.current = controller
@@ -38,8 +38,16 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
       setState({
         progress: 'Replaying the saved workflow and checking estimates in browser Python…',
       })
-      const { receipt, checked, record } = await checkWorkflow(snapshot, file, signal, second)
+      const verification = await checkWorkflow(snapshot, file, signal, second)
       signal.throwIfAborted()
+      if (bundle) {
+        setState({ progress: 'Preparing the checked report and scripts…' })
+        const { workflowPackage } = await import('./workflowPackage')
+        const zip = await workflowPackage(snapshot, verification, script, rScript)
+        signal.throwIfAborted()
+        download('solvio-workflow.zip', zip)
+      }
+      const { receipt, checked, record } = verification
       setState({ checked, record, python: receipt.python })
     } catch (e) {
       if (!signal.aborted) setState({ error: (e as Error).message })
@@ -66,7 +74,7 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
           type="button"
           className="subtle"
           title="Reopen saved inputs and compare calculations locally using Pyodide"
-          onClick={check}
+          onClick={() => check()}
         >
           Verify with Python
         </button>
@@ -88,6 +96,19 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
           onClick={() => download(paired ? 'comparison.py' : 'workflow.py', script)}
         >
           {paired ? 'Download Python comparison' : 'Download Python'}
+        </button>
+        <p>
+          Recheck in browser Python and package both scripts, a report, coverage figure and
+          verification files. Includes labels and group summaries that may reveal small groups.
+          Original tables and individual scatter points stay out. R runs separately.
+        </p>
+        <button
+          type="button"
+          className="subtle"
+          disabled={!!state.progress}
+          onClick={() => check(true)}
+        >
+          Download checked workflow ZIP
         </button>
       </details>
       {state.error && <p role="alert">{state.error}</p>}

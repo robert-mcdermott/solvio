@@ -159,3 +159,43 @@ test('independent Python rechecks common rows with no overlap, one row, ties or 
     assert.ok(matchesWorkflow(expected, result))
   }
 })
+
+test('portable result check rejects mismatched membership, rounded counts and ambiguous JSON', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'solvio-result-check-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const source = readFileSync(new URL('../browser-python/check_result.py', import.meta.url))
+  const checker = join(dir, 'check_result.py')
+  writeFileSync(checker, source)
+  const result = {
+    steps: [{ mask: 'ab', observed: 3, mean: 1e-10, spearman: 0, fields: ['A', 'B'] }],
+  }
+  writeFileSync(
+    join(dir, 'workflow-check.json'),
+    JSON.stringify({ version: 'solvio.workflow-check.v1', result }),
+  )
+  const compare = (json) => {
+    const rerun = join(dir, 'rerun.json')
+    writeFileSync(rerun, json)
+    return spawnSync('uv', ['run', '--offline', '--no-project', checker, rerun], {
+      encoding: 'utf8',
+    })
+  }
+  const run = compare(JSON.stringify(result))
+  if (run.error?.code === 'ENOENT') return t.skip('uv unavailable')
+  assert.equal(run.status, 0, run.stderr)
+  const changed = (patch) => JSON.stringify({ steps: [{ ...result.steps[0], ...patch }] })
+  assert.equal(compare(changed({ mean: 1.0000000001e-10, spearman: 1e-15 })).status, 0)
+  for (const change of [
+    { mask: 'ac' },
+    { observed: 3.000000000001 },
+    { observed: true },
+    { mean: 2e-10 },
+    { fields: ['B', 'A'] },
+    { spearman: null },
+    { note: 'extra' },
+  ]) {
+    assert.notEqual(compare(changed(change)).status, 0)
+  }
+  assert.match(compare('{"steps":[],"steps":[]}').stderr, /Duplicate JSON field/)
+  assert.notEqual(compare(changed({ mean: 3 }).replace('"mean":3', '"mean":NaN')).status, 0)
+})

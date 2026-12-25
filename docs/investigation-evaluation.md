@@ -2180,3 +2180,9 @@ Three [Chromium checks](bootstrap-pilot.md#add-base-r) uploaded public R tables 
 | `airquality` | Ozone by Wind | 116 / 153 | 26.81121 | 24.23606 |
 
 The runner computes leave-one-out error from residuals and leverage. A separate host R process dropped each complete observation, refit both models with `lm` on the remaining rows and predicted the held-out outcome. All six RMSEs in the chat figures and downloaded R checks matched the refits within relative tolerance 1e-10. The report retained the worse prediction error for the quadratic on `swiss`. These checks test arithmetic and interpretation of error direction on the same records. Daily air measurements may be serially dependent. Holding out individual days does not test forecasting performance.
+
+### Replaying a workflow package outside Solvio
+
+Chromium exported checked packages for four steps on the public R `datasets::penguins` table and for a comparison between Biscoe and Dream islands. The checks extracted both archives, verified their checksums, ran the packaged Python and R scripts on the original files and compared the standalone Python output with the browser results. All 333 shared rows in the single-file workflow and the 163 and 123 shared rows in the comparison reproduced. The independent R references for the single-table estimates and between-file differences use the same public data.
+
+The packaged checker rejected separate changes to a membership hash, an observation count and a correlation. Swapping the two input files blocked Python replay. A shared-project check covered reviewed column names and template provenance. Denied access to a source blocked a fresh export even after successful verification. These are software tests of reproducibility on the original inputs. [Download and replay a package](data-library.md#package-a-checked-workflow).

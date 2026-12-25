@@ -76,6 +76,24 @@ A check run with the button stays in this tab. If the original workflow included
 
 For a single workflow, use one CSV or TSV up to 1 MiB and two to four explicit steps. Supported steps summarize a numeric field, count categories, compare a measurement by group, correlate two measurements or plot one against another. Name at most one plot. Use independent observations. The browser reads the files and saves results and settings in chat without a model call. Scatter plots include the plotted values.
 
+### Package a checked workflow
+
+Open **R and Python scripts → Download checked workflow ZIP** below a saved one-table workflow or two-table comparison. Solvio reopens the exact input versions under your current permissions, reproduces the saved result, then independently runs the calculations in browser Python. An inaccessible input, a changed result or a stopped check prevents the download.
+
+The ZIP includes an HTML report, an SVG showing the percentage of rows available at each step, a manifest of input versions and fingerprints, a Python verification record, standalone Python and R scripts, replay instructions and checksums. For a comparison, A and B follow the order in your question. The manifest records reviewed column substitutions and the template fingerprint when applicable.
+
+**Review the contents before sharing.** The package omits the original tables, chat history and individual scatter points. It can still disclose column names, group labels, measurements and small groups. Sharing a ZIP does not grant access to the source files. Each researcher needs authorized copies of the original inputs.
+
+To reproduce a single-table run after extraction, review the scripts and checksums, substitute the actual input path and run these commands with Python 3.12 or later and R with `tools::sha256sum` or the `openssl` package.
+
+```sh
+uv run --no-project workflow.py input-A.csv > rerun.json
+uv run --no-project check_result.py rerun.json
+Rscript --vanilla study.R input-A.csv
+```
+
+For comparisons, use `comparison.py` and supply both original file paths to Python and R. Follow the order in `README.txt`. Each calculation checks its input fingerprints. The checker compares the Python output with `workflow-check.json`, allowing numerical roundoff and requiring exact counts, labels and row membership hashes. Review the separate R output independently. R does not execute during export. The checksums in `SHA256SUMS` detect file changes but cannot establish authorship or scientific validity.
+
 ### Group measurements by numeric codes
 
 > Plot age by stage in @me/cohort.csv.

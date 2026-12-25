@@ -1,7 +1,13 @@
 import type { ChartSummary } from './api'
 
 // Always show the full percentage scale, even for two equally incomplete datasets.
-export function PairedCoverage({ chart }: { chart: ChartSummary }) {
+export function PairedCoverage({
+  chart,
+  paired = true,
+}: {
+  chart: ChartSummary
+  paired?: boolean
+}) {
   const height = 64 + chart.rows.length * 24
   return (
     <svg
@@ -38,7 +44,7 @@ export function PairedCoverage({ chart }: { chart: ChartSummary }) {
               y={-7}
               width={row.value * 2.8}
               height={13}
-              fill={i % 2 ? '#ad480f' : '#076e78'}
+              fill={paired && i % 2 ? '#ad480f' : '#076e78'}
             />
             <text x={464} y={4} textAnchor="end">
               {Number(row.value.toFixed(1))}%

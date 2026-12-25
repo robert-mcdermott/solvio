@@ -61,7 +61,10 @@ export async function checkWorkflow(
       'The original Python check could not be reproduced. Review the saved settings and the file version.',
     )
   }
+  const checkedAt = new Date().toISOString()
   return {
+    result,
+    checkedAt,
     receipt,
     checked:
       ('changes' in result
@@ -82,7 +85,7 @@ export async function checkWorkflow(
         version: paired ? 'solvio.workflow-comparison-check.v1' : 'solvio.workflow-check.v1',
         ...receipt,
         runtime,
-        checkedAt: new Date().toISOString(),
+        checkedAt,
         result,
       },
       null,

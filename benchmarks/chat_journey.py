@@ -6996,6 +6996,12 @@ def test_library_shared_template(chat):
     page.reload()
     page.get_by_text("B · c_reactive used for CRP").wait_for()
     assert "B · treatment used for arm" in download(page, "Study report HTML")
+    page.get_by_text("R and Python scripts", exact=True).click()
+    files = workflow_package(page, posts[-1]["attachment"])
+    assert "B · treatment used for arm" in files["report.html"].decode()
+    metadata = json.loads(files["manifest.json"])
+    assert metadata["reviewedColumns"] == mapped["settings"]["aliases"]
+    assert metadata["template"] == {"sha256": pin["sha256"], "version": 1}
     assert original["files"][0]["id"] not in opened
 
 
@@ -7054,6 +7060,13 @@ def test_library_lab_workflow(chat):
     page.get_by_role("button", name="Verify with Python").click()
     page.get_by_text("This file version was removed or access ended.", exact=False).wait_for()
     assert not page.get_by_text("Python matched the estimates", exact=False).count()
+    downloads = []
+    page.on("download", downloads.append)
+    with page.expect_response("**/api/files/versions/*"):
+        page.route("**/api/files/versions/**", lambda route: route.fulfill(status=403), times=1)
+        page.get_by_role("button", name="Download checked workflow ZIP").click()
+    page.get_by_text("This file version was removed or access ended.", exact=False).wait_for()
+    assert not downloads
     page.reload()
     page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
     box.fill("Repeat this workflow on @project2/second.csv and verify the results with Python.")
@@ -7415,6 +7428,92 @@ def test_library_lung_composition(chat, tmp_path, coded):
         assert len({p["attachment"]["run"]["output"] for p in posts[1:]}) == 1
 
 
+def workflow_package(page, saved):
+    import hashlib
+    import zipfile
+
+    with page.expect_download(timeout=40000) as exported:
+        page.get_by_role("button", name="Download checked workflow ZIP").click()
+    assert exported.value.suggested_filename == "solvio-workflow.zip"
+    run = saved["run"]
+    program = "workflow.py" if len(run["files"]) == 1 else "comparison.py"
+    expected = {
+        "README.txt",
+        "manifest.json",
+        "report.html",
+        "coverage.svg",
+        "workflow-check.json",
+        "SHA256SUMS",
+        "study.R",
+        "check_result.py",
+        program,
+    }
+    with zipfile.ZipFile(exported.value.path()) as package:
+        assert len(package.namelist()) == len(expected)
+        assert set(package.namelist()) == expected
+        files = {name: package.read(name) for name in expected}
+    sums = sorted(files["SHA256SUMS"].decode().splitlines())
+    assert sums == sorted(
+        hashlib.sha256(files[name]).hexdigest() + "  " + name for name in expected - {"SHA256SUMS"}
+    )
+    assert b"<svg" in files["coverage.svg"] and b"<svg" in files["report.html"]
+    assert b"<script" not in files["report.html"] and b"<circle" not in files["report.html"]
+    assert all(
+        pin["id"].encode() not in payload for pin in run["files"] for payload in files.values()
+    )
+    proof = json.loads(files["workflow-check.json"])
+    manifest = json.loads(files["manifest.json"])
+    assert proof["scriptSha256"] == hashlib.sha256(files[program]).hexdigest()
+    assert proof["checkedAt"] == manifest["checkedAt"] and manifest["rExecuted"] is False
+    assert manifest["output"] == proof["output"] == run["output"]
+    assert manifest["inputs"][0]["sha256"] == run["input"]
+    assert manifest["pythonProgram"] == program
+    return files
+
+
+def replay_package(page, saved, paths, tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    files = workflow_package(page, saved)
+    directory = tmp_path / "package"
+    directory.mkdir()
+    program = "comparison.py" if len(paths) == 2 else "workflow.py"
+    assert files[program].decode() == download(
+        page, "Download Python comparison" if len(paths) == 2 else "Download Python"
+    )
+    assert files["study.R"].decode() == download(page, "Reproduce in R")
+    assert files["check_result.py"] == Path("frontend/browser-python/check_result.py").read_bytes()
+    for name, data in files.items():
+        (directory / name).write_bytes(data)
+    for i, path in enumerate(paths):
+        assert Path(path).read_bytes() not in b"".join(files.values())
+        assert Path(path).name.encode() not in files["manifest.json"]
+        assert json.loads(files["manifest.json"])["inputs"][i]["role"] == "AB"[i]
+    args = ["uv", "run", "--offline", "--no-project"]
+    output = subprocess.check_output([*args, str(directory / program), *paths])
+    rerun = directory / "rerun.json"
+    rerun.write_bytes(output)
+    command = [*args, str(directory / "check_result.py"), str(rerun)]
+    assert "matches the saved Python results" in subprocess.check_output(command, text=True)
+    r = subprocess.check_output(
+        ["Rscript", "--vanilla", str(directory / "study.R"), *paths], text=True
+    )
+    expected = json.loads(output)
+    assert r.count("shared across all steps") == len(paths)
+    for key, value in [("mask", "a" * 64), ("observed", 0), ("pearson", 1.0)]:
+        altered = json.loads(output)
+        (altered.get("a") or altered)["steps"][-1][key] = value
+        rerun.write_text(json.dumps(altered))
+        bad = subprocess.run(command, capture_output=True, text=True)
+        assert bad.returncode and key in bad.stderr
+    if len(paths) == 2:
+        assert subprocess.run(
+            [*args, str(directory / program), *reversed(paths)], capture_output=True
+        ).returncode
+    return expected
+
+
 @pytest.mark.django_db(transaction=True)
 def test_library_penguin_comparison(chat, tmp_path):
     """Exercise the whole comparison with a change in species mix and reordered columns."""
@@ -7504,6 +7603,7 @@ def test_library_penguin_comparison(chat, tmp_path):
     script.write_text(download(page, "Reproduce in R"))
     output = subprocess.check_output(["Rscript", "--vanilla", str(script), *files], text=True)
     assert "163 shared across all steps" in output and "123 shared across all steps" in output
+    assert replay_package(page, posts[0]["attachment"], files, tmp_path) == result
 
 
 @pytest.mark.django_db(transaction=True)
@@ -7585,6 +7685,7 @@ def test_library_penguin_workflow(chat, tmp_path):
         ]
     )
     assert actual == pytest.approx([float(v) for v in reference.split()], rel=1e-11)
+    assert replay_package(page, saved, [str(probe)], tmp_path) == result
 
 
 def verified_replay_files(page, saved, job):
