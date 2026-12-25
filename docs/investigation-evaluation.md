@@ -2245,3 +2245,17 @@ The [shared runner journeys](../benchmarks/chat_journey.py) exercise the [follow
 An independent R calculation enumerated all 2,500 cross-group pairs for that contrast. On the altered data, fitted sepal-length slopes were 0.666 at sepal widths up to 3.0 (83 observations) and 0.469 above (67 observations). The upper-range Spearman correlation was −0.086. The report flags the conflicting directions without claiming evidence for a negative trend.
 
 Replay rejected a changed estimate, an altered planning decision and a replaced numeric input in separate checks. Other chat tests use two subsets of `iris` and a constructed curved response in `trees` with fixed model planning responses. These are controlled checks of the shared worker, decision logic and report, with no independent population or live model evaluation.
+## Model-selected experiments in a shared project
+
+The [project chat test](../benchmarks/chat_journey.py) asked Solvio to investigate sepal length in a versioned project file, choose additional analyses and update the report. The input used the deliberately altered `iris` table above. The test approved once, paused and resumed the run, left the chat and returned after execution. The first planning prompt used short diagnostic labels and Haiku chose to stop. The revised prompt defines each reversal and includes disagreement with the observed ordering.
+
+In the completed live test, Anthropic Haiku 5.5 received the qualitative checks and three eligible options. The recorded request used 581 input and 255 output tokens. The model selected outcome capping within species. The eighth runner job limited the lowest and highest five values in each group of 50 to the nearest retained boundary. A separate R calculation on the original file checked the first contrast.
+
+| Mean sepal length difference | Original analysis of altered data | After capping |
+|---|---:|---:|
+| Setosa minus versicolor | 0.670 | −0.940 |
+| Setosa minus virginica | 0.018 | −1.578 |
+| Versicolor minus virginica | −0.652 | −0.638 |
+
+The chat and exported HTML flagged the first two reversals. The downloaded archive reproduced all eight jobs offline and rejected a changed selection. These are sensitivity estimates on a constructed recording error. The test demonstrates one working route from an ordinary chat message through live model selection to a verified report. It provides no estimate of model accuracy on new studies.
+A separate two-file chat test split the data into odd and even rows and perturbed the second subset. It used a fixed model response to select the same check in both subsets, ran both jobs through the shared R and Python runner and verified that the report identified disagreements that disappeared after capping. Replay reproduced both fits. The subsets come from one dataset and cannot establish independent replication.

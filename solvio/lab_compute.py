@@ -19,9 +19,11 @@ from . import library_storage
 from .access import body, error, projects, visible_threads
 from .analysis_records import AdjustedCohorts, AnalysisRecord, Workflow, WorkflowComparison
 from .audit import record
-from .compute_checks import FOLLOWUP, POLICY, replay_sources
+from .catalog import routes
+from .compute_checks import EXPERIMENT_SHA, FOLLOWUP, POLICY, replay_sources
 from .compute_checks import selection as checked_selection
 from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
+from .labs import permits
 from .models import LabComputation, LibraryVersion, Turn
 from .research_files import PRIVATE, authorize
 from .visit_contract import digest
@@ -336,7 +338,7 @@ def collection(request, project):
             )
     data = body(request)
     if (
-        set(data) - {"origin", "approval", "adaptive", "investigate"}
+        set(data) - {"origin", "approval", "adaptive", "investigate", "experiment"}
         or not isinstance(data.get("investigate", False), bool)
         or (data.get("investigate") and not data.get("adaptive"))
         or not isinstance(data.get("adaptive", False), bool)
@@ -406,6 +408,27 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
         or str(lab.pk) not in settings.COMPUTE_LABS
     ):
         raise Http404
+    if "experiment" in data:
+        choice = data["experiment"]
+        if not isinstance(choice, dict) or not isinstance(choice.get("route"), str):
+            return error("Select a model for the experiment.")
+        route = routes().get(choice["route"])
+        if (
+            "planner" not in plan
+            or not route
+            or set(choice) != {"route", "version", "reasoning"}
+            or route.fingerprint != choice["version"]
+            or not isinstance(choice["reasoning"], str)
+            or not route.accepts(choice["reasoning"])
+            or not permits(lab, route, choice["reasoning"])
+        ):
+            return error(
+                "Check the selected lab model and R-enabled runner before planning experiments.",
+                409,
+            )
+        plan["experiment"] = dict(
+            choice, model=route.model, provider=route.provider, sha256=EXPERIMENT_SHA
+        )
     ticket = [
         request.user.pk,
         str(origin),

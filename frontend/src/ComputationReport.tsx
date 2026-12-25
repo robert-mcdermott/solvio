@@ -6,6 +6,7 @@ import { ExplorePlot } from './ExplorePlot'
 import { groupChecks, curveChecks } from './robustFindings'
 import { contrasts } from './exploration'
 import type { Run } from './LabCompute'
+import { cohortExperiment, experimentEffects, tests, stops } from './experiment'
 import { revision, probability as ordering } from './followupFindings'
 
 const fmt = (n: number) => String(+n.toPrecision(4))
@@ -197,11 +198,164 @@ export function RankFigure({
   )
 }
 
+export function ExperimentFigure({ run, index }: { run: Run; index: number }) {
+  const values = experimentEffects(run, index)
+  const extent = Math.max(
+    1e-12,
+    ...values.flatMap((v) => [Math.abs(v.original), Math.abs(v.revised)]),
+  )
+  const x = (n: number) => 315 + (135 * n) / extent
+  const height = 54 + values.length * 30
+  return (
+    <figure>
+      <figcaption>
+        Original and sensitivity estimates · {run.results[index].output.n} observations in the
+        sensitivity analysis
+      </figcaption>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox={'0 0 660 ' + height}
+        role="img"
+        aria-label="Original circles and sensitivity squares on a common scale"
+        style={{ width: '100%', maxWidth: 750 }}
+      >
+        <rect width="660" height={height} fill="#fff" />
+        <path d={'M315 25V' + (height - 10)} stroke="#9aa8b6" strokeDasharray="3 3" />
+        <g fontSize="13" fill="#17233d">
+          <text x="10" y="20">
+            Estimate
+          </text>
+          <text x="315" y="20" textAnchor="middle">
+            0
+          </text>
+          <text x="555" y="20" textAnchor="end" fill="#087784">
+            ● Original
+          </text>
+          <text x="650" y="20" textAnchor="end" fill="#a34814">
+            ■ Sensitivity
+          </text>
+          {values.map((v, i) => (
+            <g key={i} transform={'translate(0,' + (45 + 30 * i) + ')'}>
+              <text x="10" y="4">
+                <title>{v.name}</title>
+                {v.name.length > 22 ? v.name.slice(0, 21) + '…' : v.name}
+              </text>
+              <line x1={x(v.original)} x2={x(v.revised)} y1="-3" y2="3" stroke="#7c8795" />
+              <circle cx={x(v.original)} cy="-3" r="4" fill="#087784" />
+              <rect x={x(v.revised) - 4} y="-1" width="8" height="8" fill="#a34814" />
+              <text x="555" y="4" textAnchor="end">
+                {fmt(v.original)}
+              </text>
+              <text x="650" y="4" textAnchor="end">
+                {fmt(v.revised)}
+              </text>
+            </g>
+          ))}
+        </g>
+      </svg>
+    </figure>
+  )
+}
+
+function ExperimentSummary({ run }: { run: Run }) {
+  const { trial, experiment, steps } = run.plan
+  if (!trial || !experiment) return null
+  const selected = trial.options[trial.choice - 1]
+  if (trial.status !== 'selected')
+    return (
+      <p>
+        <strong>Additional experiment.</strong> {stops[trial.status]} No extra fit ran. The original
+        checks remain available.
+      </p>
+    )
+  const comparison = cohortExperiment(run)
+  const kind = selected.test
+  const method =
+    kind === 'cap'
+      ? 'Capped both tails of the outcome at the remaining boundaries after setting aside 10% per tail, rounded down, separately within each group for group comparisons. All rows were retained.'
+      : kind === 'overlap'
+        ? 'Restricted both cohorts to the intersection of their observed predictor ranges.'
+        : 'Excluded the outer 10% of predictor observations at each end, rounding down and keeping ties at the retained boundaries.'
+  return (
+    <section>
+      <h4>Model-selected experiment · {tests[kind]}</h4>
+      <p>
+        {experiment.model} selected this check to assess{' '}
+        {kind === 'cap'
+          ? 'whether extreme outcomes drive the estimate'
+          : kind === 'overlap'
+            ? 'whether different predictor ranges explain the disagreement'
+            : 'whether the trend depends on the ends of the predictor range'}
+        . {method}
+      </p>
+      {comparison && (
+        <p>
+          <strong>Across cohorts.</strong> {comparison}
+        </p>
+      )}
+      {steps.map((step, i) => {
+        if (!step.experiment) return null
+        const rows = experimentEffects(run, i)
+        const changes = rows.filter((v) => v.verdict === 'Direction reverses')
+        const uncertain = rows.some((v) => v.verdict.includes('near zero'))
+        return (
+          <div key={i}>
+            <strong>
+              {step.cohort && 'Cohort ' + step.cohort + ' · '}
+              {step.labels.join(' by ')}
+            </strong>
+            {!rows.length ? (
+              <p>Waiting for verified R and Python results.</p>
+            ) : (
+              <>
+                <p>
+                  {changes.length
+                    ? 'Direction reversed for ' +
+                      changes.map((v) => v.name).join(', ') +
+                      '. Treat those directions as sensitive to this choice.'
+                    : uncertain
+                      ? 'At least one estimate was near zero. Its direction remains unresolved.'
+                      : 'Direction held in this experiment. Earlier discrepancies still apply.'}
+                </p>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Estimate</th>
+                      <th>Original</th>
+                      <th>Sensitivity</th>
+                      <th>Direction check</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((v, j) => (
+                      <tr key={j}>
+                        <th>{v.name}</th>
+                        <td>{fmt(v.original)}</td>
+                        <td>{fmt(v.revised)}</td>
+                        <td>{v.verdict}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+        )
+      })}
+      <p>
+        The check changes the quantity or population being estimated. Keep the original estimates
+        primary. This exploratory comparison cannot establish the cause of a difference.
+      </p>
+    </section>
+  )
+}
+
 export function FollowupProgress({ run }: { run: Run }) {
   const findings = run.results.map((_, i) => revision(run, i))
   if (!findings.some(Boolean)) return null
   return (
     <section>
+      <ExperimentSummary run={run} />
       <h4>
         {run.state === 'complete' ? 'What changed after follow-up?' : 'Follow-up investigation'}
       </h4>
@@ -622,7 +776,9 @@ async function illustrated(run: Run) {
                   : ' · Sensitivity check for step ') +
                   (s.parent + 1)}
             </h3>
-            {s.follow === 'ranks' ? (
+            {s.experiment ? (
+              <ExperimentFigure run={run} index={i} />
+            ) : s.follow === 'ranks' ? (
               <RankFigure output={run.results[i].output} levels={s.levels} />
             ) : (
               <ExplorePlot figure={figure(run, i)} />
@@ -641,6 +797,7 @@ async function illustrated(run: Run) {
 }
 
 type Sources = {
+  experiment?: string | null
   planner?: string | null
   programs: string[]
   rule: string | null
@@ -666,6 +823,7 @@ async function packageRun(path: string, run: Run, sources: Sources) {
       'Replay starts at the saved numeric projections. It checks estimates and conditional decisions. It does not recreate column selection or validate scientific assumptions.',
     ].join('\n'),
   }
+  if (sources.experiment) files['experiment_rule.py'] = sources.experiment
   if (sources.planner) files['followup_rule.py'] = sources.planner
   if (sources.rule) files['sensitivity_rule.py'] = sources.rule
   for (const [i, step] of run.plan.steps.entries()) {
@@ -709,6 +867,11 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
         (!sources.planner || (await hash(sources.planner)) !== run.plan.planner.sha256)
       )
         throw Error('The approved follow-up rule changed.')
+      if (
+        run.plan.experiment &&
+        (!sources.experiment || (await hash(sources.experiment)) !== run.plan.experiment.sha256)
+      )
+        throw Error('The experiment rule changed.')
       if (kind === 'code') show(sources)
       else download('investigation.zip', await packageRun(path, run, sources))
     } catch (e) {
@@ -742,6 +905,12 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
               <pre>{p}</pre>
             </details>
           ))}
+          {code.experiment && (
+            <details>
+              <summary>Experiment selection and transformations</summary>
+              <pre>{code.experiment}</pre>
+            </details>
+          )}
           {code.planner && (
             <details>
               <summary>Follow-up rule</summary>

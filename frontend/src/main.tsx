@@ -3,6 +3,7 @@ import { asksPlanner, planComputation, planningFields, planningGoal } from './co
 import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
+import { experimentGoal, type ModelChoice } from './experiment'
 import { adjustedVerificationRequest, labInvestigationRequest, pipelineRequest, planPipeline, runnerAlternativeRequest } from './workflowPipeline'
 import { versionEntry } from './fileReferences'
 import { WorkflowColumns } from './WorkflowColumnReview'
@@ -324,7 +325,7 @@ function App() {
   const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
   const refitPicker = useRef<HTMLInputElement>(null)
   const requestedRefit = useRef<{id:string; question:string; serial:number} | undefined>(undefined)
-  const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; second?: Dataset; snapshot: ChartSnapshot; alternatives?: boolean }) | undefined>(undefined)
+  const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; second?: Dataset; snapshot: ChartSnapshot; alternatives?: boolean; experiment?: ModelChoice }) | undefined>(undefined)
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
   const [computeOffer, offerComputation] = useState<{
@@ -473,6 +474,11 @@ function App() {
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
   const cohortFollowup = (editRun?.settings.kind==='adjustedCohorts' && !!editRun.settings.plan.checks && !editRun.settings.plan.transport) || editRun?.settings.kind === 'workflowComparison' &&
     (editRun.settings.plan.investigation === 'auto' || editRun.settings.plan.investigation === 'verify')
+  function experimentModel(request:string): ModelChoice | undefined {
+    if(experimentGoal(request) === undefined) return
+    if(!target?.version) throw Error('Choose a lab model for experiment planning.')
+    return {route,version:target.version,reasoning}
+  }
   const runnerAlternatives = editRun?.settings.kind !== 'adjustedCohorts' && runnerAlternativeRequest(text)
   const pipelineFollowup = (cohortFollowup || (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&
     (runnerAlternatives || (editRun?.settings.kind==='adjustedCohorts' && adjustedVerificationRequest(text)) || pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
@@ -500,7 +506,7 @@ function App() {
     if (project.id !== intent.project || latest.status !== 'complete') return
     const serial = generation.current
     planPipeline(intent.table, intent.snapshot, intent.second)
-      .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p, intent.second?.sha256 ?? undefined, intent.alternatives))
+      .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p, intent.second?.sha256 ?? undefined, intent.alternatives, intent.experiment))
       .then(review => { if (serial === generation.current) setLabReview(review) })
       .catch(e => { if (serial === generation.current) report(e) })
   }, [latest?.id, latest?.status, thread, project?.id])
@@ -2121,7 +2127,7 @@ function App() {
           const [a, b] = await Promise.all(editRun.files.map(async pin => readDataset(await libraryFile(pin))))
           const pipeline = await planPipeline(a, { ...saved, chart: saved.chart, run: editRun }, b)
           if (serial !== generation.current) return
-          const review = await reviewLab(project.id, thread, editSource.id, editRun.input, pipeline, b.sha256 ?? undefined, runnerAlternatives)
+          const review = await reviewLab(project.id, thread, editSource.id, editRun.input, pipeline, b.sha256 ?? undefined, runnerAlternatives, experimentModel(text))
           if (serial === generation.current) {
             setLabReview(review)
             setText('')
@@ -2146,7 +2152,7 @@ function App() {
         const pipeline = await planPipeline(table, { ...saved, chart: saved.chart, run: editRun })
         if (serial !== generation.current) return
         if (shared && project && thread && editSource) {
-          const review = await reviewLab(project.id, thread, editSource.id, editRun.input, pipeline, undefined, runnerAlternatives)
+          const review = await reviewLab(project.id, thread, editSource.id, editRun.input, pipeline, undefined, runnerAlternatives, experimentModel(text))
           if (serial !== generation.current) return
           setLabReview(review)
           setText(current => current === text ? '' : current)
@@ -2787,7 +2793,7 @@ function App() {
       saving = true
       await persistResult(result, question, '', replayOf, undefined, undefined, destination, saved => {
         if (prepared.investigate && destination)
-          pendingLabReview.current = { id: saved.id, thread: saved.thread, project: destination, table: prepared.investigate, snapshot: result, alternatives: prepared.alternatives }
+          pendingLabReview.current = { id: saved.id, thread: saved.thread, project: destination, table: prepared.investigate, snapshot: result, alternatives: prepared.alternatives, experiment: experimentModel(question) }
       })
     } catch (e) {
       if (serial !== generation.current) return
@@ -2928,7 +2934,7 @@ function App() {
       setFileTask({ entry, question, goal, anndata: ann && !!ws.anndataPilot })
       return
     }
-    const steps = inputs.length === 1 && !asksPlanner(goal) ? librarySteps(goal) : undefined
+    const steps = inputs.length === 1 && (experimentGoal(goal) !== undefined || !asksPlanner(goal)) ? librarySteps(goal) : undefined
     const both = inputs.length === 2 ? comparisonGoal(goal) : undefined
     const pair = !both && inputs.length === 2 && cohortGoal(goal)
     if (pair) {

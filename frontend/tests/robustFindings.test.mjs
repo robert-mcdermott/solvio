@@ -98,3 +98,46 @@ test('ordering is derived from the rank job, never the omitted observation fit',
   run.results[0].finding.status = 'sparse'
   assert.match(revision(run, 0).verdict, /remains open/)
 })
+
+import { experimentGoal, experimentEffects } from '../src/experiment.ts'
+import { librarySteps } from '../src/libraryWorkflow.ts'
+
+test('a model experiment requires an execution request in a supported workflow', () => {
+  const q = 'Choose and run additional analyses in R and Python and revise the report.'
+  assert.equal(experimentGoal(q), '')
+  assert.ok(runnerAlternativeRequest(q))
+  const direct = 'Investigate sepal length in this table. ' + q
+  assert.equal(experimentGoal(direct), 'Investigate sepal length in this table')
+  assert.ok(librarySteps(direct).investigate)
+  assert.ok(librarySteps(direct.replace('table.', 'table')).investigate)
+  for (const skipped of [
+    'Explain how to choose and run additional analyses',
+    'Do not choose and run further experiments',
+    'Choose and run additional analyses without a model',
+    'Run alternative analyses',
+    'Propose additional analyses.',
+  ])
+    assert.equal(experimentGoal(skipped), undefined)
+})
+
+test('revised directions use primary estimates and withhold unfinished fits', () => {
+  const run = {
+    plan: {
+      steps: [
+        {},
+        {},
+        { parent: 0, experiment: true, selection: { method: 'groups' }, levels: ['A', 'B', 'C'] },
+      ],
+    },
+    results: [
+      { output: { metrics: [[0.67], [0.018], [-0.652]] } },
+      { output: { metrics: [[-1]] } },
+    ],
+  }
+  assert.deepEqual(experimentEffects(run, 2), [])
+  run.results.push({ output: { metrics: [[-0.94], [0], [-0.7]] } })
+  assert.deepEqual(
+    experimentEffects(run, 2).map((v) => v.verdict),
+    ['Direction reverses', 'At least one estimate is near zero', 'Direction retained'],
+  )
+})

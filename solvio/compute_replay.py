@@ -93,6 +93,22 @@ def main():
         raise ValueError("Missing follow-up")
     if planner:
         decisions, jobs = followup_rule.plan(plan["steps"][:end], inputs[:end], reproduced[:end])
+        if "experiment" in plan:
+            checked("experiment_rule.py", plan["experiment"]["sha256"])
+            import experiment_rule
+
+            boundary = end + len(jobs)
+            for k, decision in decisions.items():
+                reproduced[k]["finding"] = decision
+                reproduced[k]["decision"] = plan["results"][k]["decision"]
+            jobs.extend(
+                experiment_rule.reconstruct(
+                    plan["steps"][:boundary],
+                    inputs[:boundary],
+                    reproduced[:boundary],
+                    plan["trial"],
+                )
+            )
         if jobs != list(zip(plan["steps"][end:], inputs[end:], strict=True)):
             raise ValueError("Different investigation steps")
         for k, decision in decisions.items():

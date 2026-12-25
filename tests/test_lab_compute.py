@@ -394,3 +394,91 @@ def test_planner_bound_to_explicit_project_approval(shared):
     assert s.post(review["approval"], adaptive=True, investigate=True).status_code == 202
     assert s.post(review["approval"], adaptive=True, investigate=True).status_code == 200
     assert LabComputation.objects.count() == 1
+
+
+@pytest.fixture
+def experiment_run(shared, monkeypatch):
+    from solvio.labs import policy_for
+
+    s = shared
+    s.lab.policy = policy_for({"default": []})
+    s.lab.save()
+    s.env["robust"] = "f" * 64
+    args = dict(adaptive=True, investigate=True)
+    old = s.post(**args).json()["approval"]
+    args["experiment"] = dict(
+        route="default", version=worker.routes()["default"].fingerprint, reasoning="default"
+    )
+    assert s.post(old, **args).status_code == 409
+    ticket = s.post(**args).json()["approval"]
+    assert s.post(ticket, **args).status_code == 202
+    run = LabComputation.objects.get()
+    # Isolate dispatch and admission from the numerical checker.
+    monkeypatch.setattr(worker, "verify_round", lambda run: None)
+    run.results = [
+        dict(finding=dict(reasons=["rank"]), decision=dict(status="below")) for _ in run.inputs
+    ]
+    run.save()
+    return run
+
+
+@pytest.mark.parametrize(
+    "case", ["pause", "revoke", "unavailable", "malformed", "select", "budget", "crash"]
+)
+def test_single_experiment_claim(experiment_run, shared, monkeypatch, case):
+    run = experiment_run
+    lab = shared.lab
+    count = []
+
+    async def propose(prompt, payload, planner, route, effort):
+        assert len(payload["options"]) == 2
+        assert all(set(o) == {"analysis", "test", "matched", "signals"} for o in payload["options"])
+        assert "study.csv" not in json.dumps(payload) and "question" not in json.dumps(payload)
+        count.append(1)
+        if case == "unavailable":
+            raise TimeoutError
+        return '{"choice":1,"script":"no"}' if case == "malformed" else '{"choice":1}'
+
+    monkeypatch.setattr(worker.analysis_plans, "request_plan", propose)
+    if case == "budget":
+        lab.daily_limit = 0
+        lab.save()
+    if case in ("pause", "revoke", "crash"):
+        stamp, route, level, options, holds = worker.locked_tick(run.pk, lab.pk)
+        assert worker.locked_tick(run.pk, lab.pk) is None
+        if case == "crash":
+            LabComputation.objects.filter(pk=run.pk).update(
+                dispatched=stamp - timedelta(seconds=65)
+            )
+            worker.tick(run.pk, lab.pk)
+        else:
+            if case == "pause":
+                LabComputation.objects.filter(pk=run.pk).update(state="paused")
+            else:
+                lab.refresh_from_db()
+                lab.policy = {}
+                lab.save()
+            worker.locked_tick(run.pk, lab.pk, (stamp, options, "selected", 1), (route, [], holds))
+    else:
+        worker.tick(run.pk, lab.pk)
+    run.refresh_from_db()
+    lab.refresh_from_db()
+    assert lab.usage_count == (0 if case == "budget" else 1)
+    assert len(count) == int(case in ("unavailable", "malformed", "select"))
+    if case == "pause":
+        assert run.state == "paused" and "trial" not in run.plan
+    elif case == "select":
+        assert run.state == "queued" and len(run.inputs) == 3
+        assert run.plan["steps"][-1]["experiment"]
+    else:
+        assert run.state == "complete" and len(run.inputs) == 2
+        assert (
+            run.plan["trial"]["status"]
+            == dict(
+                crash="interrupted",
+                revoke="policy",
+                budget="policy",
+                unavailable="unavailable",
+                malformed="invalid",
+            )[case]
+        )

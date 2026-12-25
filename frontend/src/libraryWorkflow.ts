@@ -1,3 +1,4 @@
+import { experimentGoal } from './experiment.ts'
 import { outcomePlan, outcomeRequest } from './outcomeWorkflow.ts'
 import { missingColumns, validateChoices, type Alias } from './workflowColumns.ts'
 import { bindTemplate, type WorkflowTemplate } from './workflowTemplate.ts'
@@ -82,7 +83,7 @@ export function librarySteps(request: string) {
   const { goal: raw, python } = workflowRequest(request)
   const goal = check.test(request.trim()) ? (groupedGoal(raw) ?? raw) : raw
   const base = goal.replace(/,? (?:and |then )(?:write|prepare|create|generate|update|revise) (?:(?:a|the) )?(?:(?:scientific|research|reproducible) )?report[.!?]?$/i, '')
-  const focused = base.replace(/(?:,? (?:and |then )|[.?!] |(?<=this table) )(?:(?:follow[ -]up(?: on)?|investigate|explore|check) (?:any |the )?(?:unexpected|surprising|conflicting|contradictory) (?:findings|patterns|results)|(?:run|try|test|compare|execute) (?:alternative (?:analyses|methods)|sensitivity checks)|(?:check|see) which (?:findings|conclusions|results) hold up)(?: (?:using|in|with) (?:R and Python|Python and R))?(?: (?:on|through|using) (?:the )?shared runner)?[.!?]?$/i, '')
+  const focused = experimentGoal(base) ?? base.replace(/(?:,? (?:and |then )|[.?!] |(?<=this table) )(?:(?:follow[ -]up(?: on)?|investigate|explore|check) (?:any |the )?(?:unexpected|surprising|conflicting|contradictory) (?:findings|patterns|results)|(?:run|try|test|compare|execute) (?:alternative (?:analyses|methods)|sensitivity checks)|(?:check|see) which (?:findings|conclusions|results) hold up)(?: (?:using|in|with) (?:R and Python|Python and R))?(?: (?:on|through|using) (?:the )?shared runner)?[.!?]?$/i, '')
   const outcome = outcomeRequest(focused)
   if (outcome && focused !== base)
     return { action: 'explore', goal: focused, outcome, python: true, investigate: true, alternatives: true } as const

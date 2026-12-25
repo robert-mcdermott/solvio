@@ -40,7 +40,7 @@ export function revision(run: Run, index: number) {
     ? ' Direction differed from ' + disagreements.join(' and ') + '.'
     : ''
   const checks = run.plan.steps.flatMap((s, k) =>
-    s.follow && s.parent === index ? [run.results[k]?.output] : [],
+    s.follow && !s.experiment && s.parent === index ? [run.results[k]?.output] : [],
   )
   if (finding.pair) {
     const [a, b] = finding.pair.map((i) => step.levels[i])

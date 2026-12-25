@@ -69,6 +69,28 @@ Read **What changed after follow-up?** in chat or the illustrated report. It pre
 
 The replay ZIP includes `followup_rule.py` and the numeric inputs for each step. Replay reconstructs the choices and checks the follow-up inputs before accepting the results. A rank step uses derived ranks and recoded groups, so it has no **Save step as project CSV** action.
 
+### Let the model choose a sensitivity analysis
+
+In a project with an R-enabled shared runner, try a single request using a continuous measurement.
+
+> Investigate CRP in @project2/markers.csv. Choose and run additional analyses and update the report.
+
+Or ask “Choose and run additional analyses in R and Python and revise the report” after a saved exploration or supported two-cohort comparison, before submitting a project run for that result. If a workflow already has a run, start a fresh exploration. The original run retains its approved scope.
+
+Check **Choose an additional experiment** in the project proposal. One approval covers the initial investigation, the conditional checks above and up to one model-selected experiment on the same inputs. The selected model can stop. It receives a list of feasible checks and qualitative warnings such as a direction reversal after omitting one observation. It receives no rows, measurement values, labels, file names or chat text. The ordinary follow-up rules remain available without this model request.
+
+| Question | Additional analysis |
+|---|---|
+| Do extreme outcomes drive the mean difference or slope? | Cap the lowest and highest 10% of observed outcomes at the nearest retained values, rounding the number per tail down. Use separate limits for each group, with at least ten observations per group or curve. Refit with all rows. |
+| Does the trend depend on extreme predictor values? | Refit within the central predictor range after setting aside 10% at each end, rounding down and retaining all boundary ties. |
+| Could different predictor ranges explain discordant slopes? | Refit each cohort within the intersection of the two observed predictor ranges. Inspect both estimates. The populations can still differ within that range. |
+
+Each restricted fit needs at least 12 pairs, five distinct predictor values and three distinct outcomes. Solvio skips transformations that leave the data unchanged or provide insufficient variation. A cohort comparison needs a feasible change in both files. The worker executes the same check separately for each cohort. A change in sign flags sensitivity. Retaining a sign cannot establish equivalence, causation or independent replication. Use the original analysis for inference. The follow-up estimates depend on choices made after inspecting the data.
+
+The chat and illustrated report show original and revised estimates side by side. **Reproduce · ZIP with numeric inputs** includes the option list, selected index, `experiment_rule.py` and per-step scripts and data. Offline replay reconstructs the menu and derived inputs from the original measurements, then verifies the chosen analysis. It uses the recorded selection without repeating the model request.
+
+The coordinator needs the selected model configuration and credentials. Keep model credentials out of the execution containers. Lab model policy, daily request limits and budget controls apply. An invalid response, interrupted call or unavailable model leaves the earlier verified results in the report with an explanation. After an interruption, the coordinator waits up to a minute for the pending decision and avoids a second charge. The private runner continues to accept only approved numeric jobs.
+
 ### Verify a two-cohort comparison
 
 Use two files in the same shared project and ask a [cross-cohort question](chat-analysis.md#compare-two-independent-cohorts-in-chat). Solvio can propose a check after the browser comparison. To request one later or reopen a canceled proposal, ask “Check the robustness of these results” in the same chat after an automatically planned comparison.

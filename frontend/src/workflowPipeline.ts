@@ -1,3 +1,4 @@
+import { experimentGoal } from './experiment.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { isMissing } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
@@ -15,6 +16,7 @@ export type Pipeline = { stages: Stage[]; step: number; previous?: string }
 
 // Match execution requests only. A named file belongs to the initial analysis.
 export function runnerAlternativeRequest(text: string) {
+  if (experimentGoal(text) === '') return true
   const q = text
     .trim()
     .replace(/\s+/g, ' ')

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, download, request, type Lab } from './api'
-import { ComputationReport, FollowupProgress, RankFigure } from './ComputationReport'
+import { tests, type ModelChoice, type Trial, type Experiment } from './experiment'
+import {
+  ExperimentFigure,
+  ComputationReport,
+  FollowupProgress,
+  RankFigure,
+} from './ComputationReport'
 import { ExplorePlot } from './ExplorePlot'
 import { exploreDetail, type ExploreOutput } from './exploration'
 import type { Inventory } from './libraryInput'
@@ -9,7 +15,8 @@ import type { Pipeline } from './workflowPipeline'
 export type Step = {
   cohort?: 'A' | 'B'
   parent?: number
-  follow?: 'ranks' | 'lower' | 'upper'
+  follow?: 'ranks' | 'lower' | 'upper' | Experiment
+  experiment?: boolean
   sha256: string
   labels: string[]
   levels: string[]
@@ -28,6 +35,8 @@ type Info = {
   name: string
   version: number
   plan: {
+    experiment?: ModelChoice & { model: string; provider: string; sha256: string }
+    trial?: Trial
     adjusted?: boolean
     planner?: { rule: string; sha256: string }
     adaptive?: { rule: string; sha256: string; cutoff: number }
@@ -70,13 +79,24 @@ export async function reviewLab(
   pipeline: Pipeline,
   second?: string,
   requireAlternatives = false,
+  experiment?: ModelChoice,
 ): Promise<LabReview> {
   const preview = await api<LabReview>('compute/' + project, 'POST', {
     origin,
     adaptive: true,
     investigate: !pipeline.stages[0].adjusted,
+    experiment,
   })
   const { plan } = 'run' in preview ? preview.run : preview
+  if (
+    experiment &&
+    (!plan.experiment ||
+      plan.experiment.version !== experiment.version ||
+      plan.experiment.reasoning !== experiment.reasoning)
+  )
+    throw Error(
+      'This saved workflow already has a different project run. Start a fresh exploration to request a model-selected experiment.',
+    )
   const primary = plan.steps.filter((s) => s.parent === undefined)
   if (requireAlternatives && (!plan.planner || !primary.every((s) => s.selection.robust)))
     throw Error(
@@ -409,6 +429,21 @@ export function LabCompute({
                 )}{' '}
                 additional analyses on these same inputs. No new columns or files will be used.
               </p>
+              {draft.plan.experiment && (
+                <p>
+                  <strong>Choose an additional experiment · {draft.plan.experiment.model}</strong>{' '}
+                  After verification, Solvio may make one model request using diagnostic flags and
+                  eligible checks. No values, file names, column labels or chat text go to the
+                  model. It can stop or choose one check, run once{' '}
+                  {draft.plan.comparison ? 'in each cohort' : ''} in R and Python. Outcomes can be
+                  capped at both tails (10% each, within groups for comparisons).
+                  {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
+                    ' Trends can be refitted over the central predictor range after trimming 10% at each end, keeping boundary ties.'}
+                  {draft.plan.comparison &&
+                    draft.plan.steps[0].selection.method === 'curve' &&
+                    ' Cohorts can also be compared over their shared predictor range.'}
+                </p>
+              )}
               <ul>
                 {draft.plan.steps.map((step, i) => (
                   <li key={i}>
@@ -447,6 +482,11 @@ export function LabCompute({
                   approval: draft.approval,
                   adaptive: !!draft.plan.adaptive,
                   investigate: !!draft.plan.planner,
+                  experiment: draft.plan.experiment && {
+                    route: draft.plan.experiment.route,
+                    version: draft.plan.experiment.version,
+                    reasoning: draft.plan.experiment.reasoning,
+                  },
                 })
                 select(run.id)
                 setRuns((old) => [run, ...old.filter((r) => r.id !== run.id)])
@@ -496,7 +536,16 @@ export function LabCompute({
           {current.plan.steps.map((step, i) => (
             <div key={current.id + i}>
               {step.cohort && <strong>Cohort {step.cohort}</strong>}
-              <StepView number={i + 1} step={step} output={current.results[i]?.output} />
+              {step.experiment ? (
+                <>
+                  <strong>
+                    Step {i + 1} · {tests[step.follow as Experiment]} · {step.labels.join(' by ')}
+                  </strong>
+                  {current.results[i] && <ExperimentFigure run={current} index={i} />}
+                </>
+              ) : (
+                <StepView number={i + 1} step={step} output={current.results[i]?.output} />
+              )}
               <button
                 className="link"
                 disabled={busy}
@@ -509,9 +558,12 @@ export function LabCompute({
               >
                 Download numeric input · Step {i + 1}
               </button>{' '}
-              {!current.plan.adjusted && step.follow !== 'ranks' && lab.role !== 'reader' && (
-                <CopyInput project={project} path={path} run={current} index={i} />
-              )}
+              {!current.plan.adjusted &&
+                step.follow !== 'ranks' &&
+                !step.experiment &&
+                lab.role !== 'reader' && (
+                  <CopyInput project={project} path={path} run={current} index={i} />
+                )}
             </div>
           ))}
 

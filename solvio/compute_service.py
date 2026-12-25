@@ -1,20 +1,29 @@
 """Advance durable, reviewed project pipelines via the private numeric job spool."""
 
+import json
 import uuid
 from datetime import timedelta
 
 import httpx
+from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import bootstrap_pilot, library_storage
+from . import analysis_plans, bootstrap_pilot, experiment_rule, library_storage
 from .access import is_guest, projects_for, role_for
+from .accounting import record_calls
 from .bootstrap_contract import BootstrapJob
-from .compute_checks import checkpoint, selection, validated_output, verify_branch
+from .budget import settle
+from .catalog import routes
+from .compute_checks import checkpoint, selection, validated_output, verify_branch, verify_round
 from .db_scope import bind_workspace
 from .generated_contract import supports_alternatives, supports_r
+from .labs import permits, reserve_request
+from .meter import collect_calls
 from .models import Lab, LabComputation
+from .providers import ProviderError
+from .tool_registry import PLANNERS, unique_object
 from .visit_contract import digest
 from .visit_jobs import KEEP
 
@@ -154,6 +163,12 @@ def advance(run):
         run.acknowledged = False
         run.attempt = 0
         if len(run.results) == len(run.plan["steps"]):
+            if "experiment" in run.plan and "trial" not in run.plan:
+                return change(
+                    run,
+                    "queued",
+                    "Verified the initial investigation. Preparing eligible experiments.",
+                )
             return change(
                 run,
                 "complete",
@@ -163,6 +178,8 @@ def advance(run):
             )
         following = run.plan["steps"][index + 1].get("follow")
         if following:
+            if run.plan["steps"][index + 1].get("experiment"):
+                return change(run, "queued", "Checking the same experiment in the second cohort.")
             note = (
                 "Comparing group ranks"
                 if following == "ranks"
@@ -189,13 +206,92 @@ def advance(run):
     )
 
 
-@transaction.atomic
+def choose(route, effort, options, calls):
+    with collect_calls(calls):
+        try:
+            raw = async_to_sync(analysis_plans.request_plan)(
+                experiment_rule.PROMPT, {"options": options}, PLANNERS["refinement"], route, effort
+            )
+        except (ProviderError, httpx.HTTPError, TimeoutError):
+            return "unavailable", 0
+        except ValueError:
+            return "invalid", 0
+    try:
+        response = json.loads(raw, object_pairs_hook=unique_object)
+        choice = response["choice"]
+        if len(response) != 1 or type(choice) is not int or not 0 <= choice <= len(options):
+            raise ValueError
+    except (TypeError, KeyError, ValueError, RecursionError):
+        return "invalid", 0
+    return ("selected" if choice else "stop"), choice
+
+
+def experiment(run, lab, reply):
+    # No container is outstanding here. The dispatch timestamp is a durable claim
+    # for one model request. Do not repeat a potentially billed call after a crash.
+    spec = run.plan["experiment"]
+    if reply is None and run.dispatched and timezone.now() - run.dispatched < timedelta(seconds=60):
+        return
+    verify_round(run)
+    options, jobs = experiment_rule.menu(run.plan["steps"], run.inputs, run.results)
+    route = routes().get(spec["route"])
+    level = spec["reasoning"]
+    choice = 0
+    if not options:
+        status = "ineligible"
+    elif not route or route.fingerprint != spec["version"] or not permits(lab, route, level):
+        status = "policy"
+    elif reply:
+        stamp, approved, status, choice = reply
+        if run.dispatched != stamp or approved != options:
+            raise ValueError("Experiment changed")
+    elif run.dispatched:
+        status = "interrupted"
+    else:
+        holds = {}
+        if reserve_request(lab, route, holds=holds, stage=analysis_plans.STAGE) is None:
+            run.dispatched = timezone.now()
+            change(run, "running", "Selecting one additional check from verified diagnostics.")
+            return run.dispatched, route, level, options, holds
+        status = "policy"
+    run.plan["trial"] = dict(options=options, status=status, choice=choice)
+    run.dispatched = None
+    if not choice:
+        run.save(update_fields=["plan"])
+        return change(
+            run, "complete", "All steps verified in Python and R. No additional experiment ran."
+        )
+    for step, payload in jobs[choice - 1]:
+        selection(step).rows(payload)
+        run.plan["steps"].append(step)
+        run.inputs.append(payload)
+    run.save(update_fields=["plan", "inputs"])
+    return change(
+        run, "queued", "Model selected a sensitivity analysis. Checking the approved inputs."
+    )
+
+
 def tick(pk, lab_id):
+    pending = locked_tick(pk, lab_id)
+    if not pending:
+        return
+    stamp, route, level, options, holds = pending
+    calls = []
+    status, choice = choose(route, level, options, calls)
+    locked_tick(pk, lab_id, (stamp, options, status, choice), (route, calls, holds))
+
+
+@transaction.atomic
+def locked_tick(pk, lab_id, reply=None, usage=None):
     # Use the same lock order as project edits and revocation. Runner requests
     # only access the short-lived spool, never wait for a container to finish.
     lab = Lab.objects.select_for_update().filter(pk=lab_id).first()
     if not lab:
         return
+    if usage:
+        route, calls, holds = usage
+        record_calls(lab.pk, route, calls)
+        settle(lab.pk, calls, holds)
     run = (
         LabComputation.objects.filter(pk=pk, state__in=ACTIVE, source__file__project__lab=lab)
         .select_related("author", "source__file")
@@ -212,7 +308,15 @@ def tick(pk, lab_id):
         return change(
             run, "blocked", "Check the submitting researcher's access, storage and lab policy."
         )
+    if reply and run.dispatched != reply[0]:
+        return
     try:
+        if (
+            "experiment" in run.plan
+            and "trial" not in run.plan
+            and len(run.results) == len(run.plan["steps"])
+        ):
+            return experiment(run, lab, reply)
         advance(run)
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in (429, 502, 503, 504):

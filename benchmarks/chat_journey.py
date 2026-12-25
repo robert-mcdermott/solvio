@@ -46,7 +46,7 @@ def chat(client, settings, tmp_path, request):
     settings.LIBRARY_BUCKET = ""
     settings.CLOUD_ONLY = True
     if getattr(request, "param", None) != "live" and not (
-        request.node.originalname == "test_cohort_planning"
+        request.node.originalname in ("test_cohort_planning", "test_lab_compute")
         and os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1"
     ):
         settings.PROVIDER = "ollama"
@@ -7832,8 +7832,8 @@ def test_library_outcome_shared(chat):
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 @pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
-@pytest.mark.parametrize("direct", [True, False])
-def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
+@pytest.mark.parametrize("direct", [True, False, "experiment", "followup"])
+def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, settings):
     """Approve in project chat, leave, recover the report and reproduce the adaptive path."""
     import hashlib
     import subprocess
@@ -7846,7 +7846,28 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     from solvio.models import LabComputation
 
     page, posts = chat
-    # The second journey introduces a known recording error to reverse two contrasts.
+    experiment = direct in ("experiment", "followup")
+    initial = direct == "experiment"
+    direct = direct is True
+    live = os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1"
+    if experiment and live:
+        from solvio.catalog import routes
+
+        route = routes()["default"]
+        assert route.cloud and route.provider == "anthropic" and route.model == "claude-haiku-5-5"
+        assert route.base_url == "https://api.anthropic.com/v1"
+        if not settings.API_KEY:
+            settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
+    else:
+
+        async def propose(prompt, payload, planner, route, effort):
+            assert experiment and set(payload) == {"options"}
+            assert payload["options"][0]["test"] == "cap"
+            assert payload["options"][0]["analysis"] == "groups"
+            return '{"choice":1}'
+
+        monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+    # Introduce a known recording error to reverse two contrasts.
     perturb = "" if direct else "iris$Sepal.Length[1] <- 85.1; "
     data = subprocess.check_output(
         ["Rscript", "--vanilla", "-e", perturb + "write.csv(iris,row.names=FALSE)"]
@@ -7862,17 +7883,25 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     box.fill(
         "Investigate sepal length in @project2/flowers.csv. Follow up on unexpected findings and revise the report."
         if direct
+        else "Investigate sepal length in @project2/flowers.csv. Choose and run additional analyses and update the report."
+        if initial
         else "What stands out about sepal length in @project2/flowers.csv?"
     )
     box.press("Enter")
     page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
-    if not direct:
-        box.fill("Investigate unexpected findings and update the report.")
+    if not direct and not initial:
+        box.fill(
+            "Choose and run additional analyses in R and Python and revise the report."
+            if experiment
+            else "Investigate unexpected findings and update the report."
+        )
         page.get_by_title("Plan R and Python follow-ups").wait_for()
         box.press("Enter")
     panel = page.get_by_role("region", name="Project computations")
     panel.get_by_text("Solvio will check how much", exact=False).wait_for()
     panel.get_by_text("Follow up unexpected findings", exact=True).wait_for()
+    if experiment:
+        panel.get_by_text("Choose an additional experiment", exact=False).first.wait_for()
     assert panel.get_by_text("Project runs", exact=False).count() == 0
     panel.get_by_role("button", name="Approve and run in project").click()
     panel.get_by_text("Approved and queued", exact=False).first.wait_for()
@@ -7889,6 +7918,15 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
                 run = LabComputation.objects.get()
                 if run.state not in ("running", "waiting", "queued"):
                     assert run.state == "complete", (run.state, run.note, run.events)
+                    if live and experiment:
+                        from solvio.models import LabUsage
+
+                        usage = LabUsage.objects.get(stage="analysis")
+                        assert usage.provider == "anthropic" and usage.model == "claude-haiku-5-5"
+                        assert usage.input_tokens and usage.output_tokens
+                        print(
+                            "Experiment model", usage.model, usage.input_tokens, usage.output_tokens
+                        )
                     return
                 time.sleep(0.25)
             pytest.fail("Run did not finish")
@@ -7911,7 +7949,7 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     assert record["plan"]["planner"]["rule"] == "conflicts-v1"
     if not direct:
         assert record["results"][0]["finding"]["pair"] == [0, 1]
-        assert [s["follow"] for s in record["plan"]["steps"][4:]] == ["ranks", "lower", "upper"]
+        assert [s["follow"] for s in record["plan"]["steps"][4:7]] == ["ranks", "lower", "upper"]
         rank = record["results"][4]["output"]
         # Independently count ordered pairs on the original scale in R.
         reference = subprocess.check_output(
@@ -7924,6 +7962,27 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
             ]
         )
         assert 0.5 + rank["metrics"][0][0] / rank["n"] == pytest.approx(float(reference))
+    if experiment:
+        trial = record["plan"]["trial"]
+        print("Experiment decision", trial)
+        assert trial["status"] == "selected" and len(record["results"]) == 8
+        assert record["plan"]["steps"][-1]["experiment"]
+        if not live or trial["choice"] == 1:
+            # Independent comparison on bounded outcomes from the original R data.
+            reference = subprocess.check_output(
+                [
+                    "Rscript",
+                    "--vanilla",
+                    "-e",
+                    perturb
+                    + "m=tapply(iris$Sepal.Length,iris$Species,function(y)mean(pmin(sort(y)[45],pmax(sort(y)[6],y)))); cat(m[1]-m[2])",
+                ]
+            )
+            assert record["results"][-1]["output"]["metrics"][0][0] == pytest.approx(
+                float(reference)
+            )
+    else:
+        assert "trial" not in record["plan"]
     print("Second round", [v["output"]["metrics"][0] for v in record["results"][4:]])
     assert record["plan"]["steps"][3]["parent"] == 1
     assert record["results"][3]["output"]["n"] == 149
@@ -7936,6 +7995,10 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     assert html.count("<svg") == len(record["results"])
     assert "Which conclusions hold up?" in html
     assert "What changed after follow-up?" in html
+    if experiment:
+        assert "Model-selected experiment" in html
+        if not live:
+            assert "Direction reversed for setosa" in html
     if not direct:
         assert (
             "typical ordering point in opposite directions" in html and "Slope at or below" in html
@@ -8005,6 +8068,13 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
         rejected = subprocess.run(replay, cwd=folder, capture_output=True, text=True)
         assert rejected.returncode and "Different investigation decision" in rejected.stderr
         manifest.write_text(saved)
+        if experiment:
+            altered = json.loads(saved)
+            altered["trial"]["choice"] = 0
+            manifest.write_text(json.dumps(altered))
+            wrong = subprocess.run(replay, cwd=folder, capture_output=True, text=True)
+            assert wrong.returncode and "Different experiment decision" in wrong.stderr
+            manifest.write_text(saved)
         (folder / "step-1.json").write_text("[]")
         bad = subprocess.run(replay, cwd=folder, capture_output=True, text=True)
         assert bad.returncode and "Fingerprint mismatch" in bad.stderr
@@ -11000,7 +11070,7 @@ def test_computation_planner(chat, family, request, monkeypatch, settings):
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 @pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
 @pytest.mark.parametrize(
-    "verify", ["browser", "discordant", "curve", "reversal", "adjusted", "binary"]
+    "verify", ["browser", "discordant", "matched", "curve", "reversal", "adjusted", "binary"]
 )
 def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch, settings):
     """Use public odd/even subsets with one deliberately perturbed group comparison."""
@@ -11026,6 +11096,10 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     else:
 
         async def propose(prompt, payload, planner, route, effort):
+            if "options" in payload:
+                assert verify == "matched" and payload["options"][0]["matched"]
+                assert "cohort" in payload["options"][0]["signals"]
+                return '{"choice":1}'
             assert payload["cohorts"] == 2
             return json.dumps(
                 dict(
@@ -11069,7 +11143,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
                 "d$age[seq(1,nrow(d),by=11)]=NA;"
             )
         if i:
-            if verify == "discordant":
+            if verify in ("discordant", "matched"):
                 code += "d[1,1] <- 85.1;"
             code += "d <- d[,3:1];" if adjusted else "d <- d[,2:1];"
         data = subprocess.check_output(
@@ -11129,7 +11203,13 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     page.get_by_text(
         "Saved in chat · Model-assisted plan · Local calculation", exact=True
     ).wait_for()
-    box.fill("Verify these results in R." if adjusted else "Check the robustness of these results.")
+    box.fill(
+        "Choose and run additional analyses."
+        if verify == "matched"
+        else "Verify these results in R."
+        if adjusted
+        else "Check the robustness of these results."
+    )
     box.press("Enter")
     panel.get_by_text("Cohort B", exact=True).first.wait_for()
     panel.get_by_role("button", name="Approve and run in project").click()
@@ -11152,7 +11232,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         run = pool.submit(worker).result()
-    if verify == "discordant":
+    if verify in ("discordant", "matched"):
         assert run.results[1]["decision"]["status"] == "refit"
         assert run.plan["steps"][-1]["cohort"] == "B"
     page.goto(url)
@@ -11175,6 +11255,10 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     else:
         assert "B changed" in html and "2 of 3 estimates had opposite directions" in html
         assert html.count("Which group differences hold up?") == 2
+    if verify == "matched":
+        assert run.plan["trial"]["choice"] == 1
+        assert [s["cohort"] for s in run.plan["steps"] if s.get("experiment")] == ["A", "B"]
+        assert "The cohorts no longer point in opposite directions" in html
     assert run.plan["comparison"]["source"] in html
     with page.expect_download() as exported:
         panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()
