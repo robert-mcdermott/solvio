@@ -12,9 +12,30 @@ import {
   librarySteps,
   runLibrarySteps,
   workflowEdit,
+  workflowDownloadIntent,
   reviseWorkflow,
 } from '../src/libraryWorkflow.ts'
 import { makeRecord, recalculate, replayCalculation } from '../src/chatReplay.ts'
+
+test('explicit workflow exports stay local without swallowing conditions or sharing requests', () => {
+  for (const command of [
+    'Export this workflow as a ZIP.',
+    'Could you please download the checked workflow zip?',
+    'Download a reproducibility package',
+    'Give me the reproducibility bundle please',
+  ]) assert.equal(workflowDownloadIntent(command), 'zip')
+  assert.equal(workflowDownloadIntent('Download the R script'), 'r')
+  assert.equal(workflowDownloadIntent('Export Python code for this comparison'), 'python')
+  for (const question of [
+    'Do not download this workflow as a ZIP',
+    'Download a ZIP without the group labels',
+    'Email the R script',
+    'Download the Python script and run it',
+    'Explain the Python code',
+    'Create a Python script to impute missing outcomes',
+    'Download the report',
+  ]) assert.equal(workflowDownloadIntent(question), undefined)
+})
 
 const csv = 'arm,CRP,age\nA,1,21\nA,3,34\nA,2,35\nB,4,NA\nB,5,31\nB,3,44'
 const table = { ...parseTable(csv, ','), sha256: 'a'.repeat(64) }

@@ -78,7 +78,11 @@ For a single workflow, use one CSV or TSV up to 1 MiB and two to four explicit s
 
 ### Package a checked workflow
 
-Open **R and Python scripts → Download checked workflow ZIP** below a saved one-table workflow or two-table comparison. Solvio reopens the exact input versions under your current permissions, reproduces the saved result, then independently runs the calculations in browser Python. An inaccessible input, a changed result or a stopped check prevents the download.
+After a saved library workflow or two-table comparison, ask in the same chat, “Export this workflow as a ZIP.” You can also use **R and Python scripts → Download checked workflow ZIP** below the result. Both routes work after reopening the chat. The download stays in your browser without a model call or a new chat turn.
+
+For the ZIP, Solvio reopens the exact input versions under your current permissions, reproduces the saved result, then independently runs the calculations in browser Python. An inaccessible input, a changed result or a stopped check prevents the download.
+
+For just the program, ask “Download the R script” or “Download the Python script.” Solvio builds the program from saved settings without reading the tables or running the analysis again. Run it separately on the original inputs. Only the ZIP request starts a fresh verification.
 
 The ZIP includes an HTML report, an SVG showing the percentage of rows available at each step, a manifest of input versions and fingerprints, a Python verification record, standalone Python and R scripts, replay instructions and checksums. For a comparison, A and B follow the order in your question. The manifest records reviewed column substitutions and the template fingerprint when applicable.
 

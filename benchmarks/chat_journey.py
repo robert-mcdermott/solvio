@@ -6996,8 +6996,8 @@ def test_library_shared_template(chat):
     page.reload()
     page.get_by_text("B · c_reactive used for CRP").wait_for()
     assert "B · treatment used for arm" in download(page, "Study report HTML")
-    page.get_by_text("R and Python scripts", exact=True).click()
-    files = workflow_package(page, posts[-1]["attachment"])
+    files = workflow_package(page, posts[-1]["attachment"], via_chat=True)
+    assert len(posts) == 4
     assert "B · treatment used for arm" in files["report.html"].decode()
     metadata = json.loads(files["manifest.json"])
     assert metadata["reviewedColumns"] == mapped["settings"]["aliases"]
@@ -7046,6 +7046,14 @@ def test_library_lab_workflow(chat):
     page.get_by_text("Mean 3 → 2.8", exact=False).first.wait_for()
     py = download(page, "Download Python")
     assert posts[0]["attachment"]["run"]["input"] in py and "CRP" not in py
+    for language, name, content in [("R", "study.R", script), ("Python", "workflow.py", py)]:
+        box.fill(f"Download the {language} script")
+        page.get_by_title(f"Download {language} script for this workflow").wait_for()
+        with page.expect_download() as program:
+            box.press("Enter")
+        assert program.value.suggested_filename == name
+        assert program.value.path().read_text(encoding="utf-8-sig") == content
+        assert not box.input_value() and len(posts) == 1
     page.get_by_role("button", name="Verify with Python").click()
     page.get_by_text("Python matched the estimates", exact=False).wait_for(timeout=35000)
     check = json.loads(download(page, "Download verification JSON"))
@@ -7069,6 +7077,17 @@ def test_library_lab_workflow(chat):
     assert not downloads
     page.reload()
     page.get_by_text("5 shared across all steps", exact=False).first.wait_for()
+    draft = "Download a reproducibility package"
+    box.fill(draft)
+    page.get_by_title("Recheck and download ZIP").wait_for()
+    page.route("**/api/files/versions/**", lambda route: route.fulfill(status=403), times=1)
+    box.press("Enter")
+    page.get_by_role("alert").filter(has_text="access ended").wait_for()
+    assert not downloads and len(posts) == 1 and box.input_value() == draft
+    box.press("Enter")
+    page.get_by_role("button", name="Stop Python check").click()
+    page.get_by_text("Export stopped.", exact=False).wait_for()
+    assert not downloads and len(posts) == 1 and box.input_value() == draft
     box.fill("Repeat this workflow on @project2/second.csv and verify the results with Python.")
     page.get_by_title("Calculate with library files", exact=True).wait_for()
     box.press("Enter")
@@ -7428,12 +7447,20 @@ def test_library_lung_composition(chat, tmp_path, coded):
         assert len({p["attachment"]["run"]["output"] for p in posts[1:]}) == 1
 
 
-def workflow_package(page, saved):
+def workflow_package(page, saved, *, via_chat=False):
     import hashlib
     import zipfile
 
     with page.expect_download(timeout=40000) as exported:
-        page.get_by_role("button", name="Download checked workflow ZIP").click()
+        if via_chat:
+            box = page.get_by_role("textbox", name="Ask Solvio")
+            box.fill("Export this workflow as a ZIP")
+            page.get_by_title("Recheck and download ZIP").wait_for()
+            box.press("Enter")
+        else:
+            page.get_by_role("button", name="Download checked workflow ZIP").click()
+    if via_chat:
+        assert not box.input_value()
     assert exported.value.suggested_filename == "solvio-workflow.zip"
     run = saved["run"]
     program = "workflow.py" if len(run["files"]) == 1 else "comparison.py"

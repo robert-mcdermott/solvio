@@ -21,6 +21,16 @@ const check =
 const inPython =
   /^(?:(?:can|could|would) you )?(?:please )?(?:(?:use|run) (?:browser )?python to |(?:in|using) (?:browser )?python,? )/i
 
+export function workflowDownloadIntent(text: string) {
+  const request = text.toLowerCase().trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
+  const target = /^(?:(?:can|could|would) you )?(?:please )?(?:download|export|give me|prepare|create) (?:a |the |this |my )?(.+?)(?: please)?$/.exec(request)?.[1]
+  if (!target) return
+  if (/^(?:(?:workflow|comparison|analysis|results) as (?:a |an )?)?(?:checked |verified )?(?:workflow |analysis )?(?:zip(?: file| archive)?|reproducibility (?:package|archive|bundle))$/.test(target))
+    return 'zip'
+  const script = /^(?:workflow |comparison |analysis )?(r|python) (?:script|program|code)(?: for (?:this|the) (?:workflow|analysis|comparison))?$/.exec(target)
+  if (script) return script[1] === 'r' ? 'r' : 'python'
+}
+
 function workflowRequest(request: string) {
   const text = request.trim()
   const goal = text

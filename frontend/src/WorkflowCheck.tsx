@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { SaveWorkflowTemplate } from './SaveWorkflowTemplate'
 import { download } from './api'
-import { libraryFile } from './libraryInput'
+import { recheckWorkflow } from './workflowDownload'
 import type { Snapshot } from './resultSummary'
-import { checkWorkflow, workflowCode } from './workflowVerification'
+import { workflowCode } from './workflowVerification'
 
 export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScript: string }) {
   const task = useRef<AbortController | null>(null)
@@ -25,28 +25,15 @@ export function WorkflowCheck({ snapshot, rScript }: { snapshot: Snapshot; rScri
     const controller = new AbortController()
     task.current = controller
     const { signal } = controller
-    setState({
-      progress: paired
-        ? 'Checking access to both file versions…'
-        : 'Checking access to the saved file version…',
-    })
     try {
-      const [file, second] = await Promise.all(
-        run.files.map((p) => libraryFile(p, undefined, signal)),
+      const { verification, archive } = await recheckWorkflow(
+        snapshot,
+        signal,
+        bundle,
+        (progress) => setState({ progress }),
       )
       signal.throwIfAborted()
-      setState({
-        progress: 'Replaying the saved workflow and checking estimates in browser Python…',
-      })
-      const verification = await checkWorkflow(snapshot, file, signal, second)
-      signal.throwIfAborted()
-      if (bundle) {
-        setState({ progress: 'Preparing the checked report and scripts…' })
-        const { workflowPackage } = await import('./workflowPackage')
-        const zip = await workflowPackage(snapshot, verification, script, rScript)
-        signal.throwIfAborted()
-        download('solvio-workflow.zip', zip)
-      }
+      if (archive) download(archive.name, archive.content)
       const { receipt, checked, record } = verification
       setState({ checked, record, python: receipt.python })
     } catch (e) {

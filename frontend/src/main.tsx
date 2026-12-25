@@ -1,8 +1,9 @@
 import { WorkflowColumns } from './WorkflowColumnReview'
 import { missingColumns, type Alias, type MissingColumn } from './workflowColumns'
+import { recheckWorkflow, workflowProgram } from './workflowDownload'
 import { checkWorkflow } from './workflowVerification'
 import { previewFollowup, previewGoal, previewSource, readTemplate, templateName, templatePreview, templateRequest } from './workflowTemplate'
-import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
+import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit, workflowDownloadIntent } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
@@ -131,6 +132,7 @@ import { ShareChat } from './SharedChats'
 import { Labs, WorkspaceButton } from './Labs'
 import {
   api,
+  download,
   exportChat,
   labQuery,
   investigationType,
@@ -318,6 +320,13 @@ function App() {
   const [columnReview, setColumnReview] = useState<{
     question: string; goal: string; inputs: LibraryEntry[]; missing: MissingColumn[]
   }>()
+  const [exportProgress, setExportProgress] = useState('')
+  const [exportNotice, setExportNotice] = useState('')
+  useEffect(() => {
+    if (!exportNotice) return
+    const timer = setTimeout(() => setExportNotice(''), 6500)
+    return () => clearTimeout(timer)
+  }, [exportNotice])
   const [workflowCheck, setWorkflowCheck] = useState<AbortController>()
   useEffect(() => () => workflowCheck?.abort(), [workflowCheck])
   const [planning, setPlanning] = useState<
@@ -445,6 +454,9 @@ function App() {
     : undefined
   const editRun = editSource?.attachment?.run
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
+  const workflowExport = editRun?.files && (editRun.settings.kind === 'workflowComparison' ||
+    (editRun.settings.kind === 'workflow' && editRun.settings.rowCoverage && !editRun.settings.checks?.length))
+    ? workflowDownloadIntent(text) : undefined
   const compareRuns = editRun?.files && (editRun.settings.kind === 'workflow' || editRun.settings.kind === 'workflowComparison')
     ? compareFollowup(text, editRun.settings.kind === 'workflowComparison') : undefined
   const checkComparison = compareRuns?.python || !!editRun?.pythonCheck || !!turns.at(-2)?.attachment?.run?.pythonCheck
@@ -729,7 +741,7 @@ function App() {
   const sameTable = pinned ?? (localInput.current?.direct && localInput.current.hash === savedRun?.input
     ? localInput.current.file : undefined)
   const proposal =
-    compareRuns || workflowChange || wantsReport || statisticResult || bypass === revisionKey
+    workflowExport || compareRuns || workflowChange || wantsReport || statisticResult || bypass === revisionKey
       ? undefined
       : savedRun
         ? proposeRevision(text, savedRun.settings) ??
@@ -1248,6 +1260,8 @@ function App() {
 
   function navigate(id: string, projectId = '') {
     workflowCheck?.abort()
+    setExportProgress('')
+    setExportNotice('')
     setColumnReview(undefined)
     setWorkflowCheck(undefined)
     setReportDraft(undefined)
@@ -1899,6 +1913,42 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if (!batch && workflowExport) {
+      const saved = editSource?.attachment
+      if (blockTable || !editable || !saved?.chart || !editRun)
+        return report('Select the saved library workflow in an editable chat.')
+      const snapshot = { ...saved, chart: saved.chart, run: editRun }
+      const serial = generation.current
+      const controller = new AbortController()
+      const { signal } = controller
+      setError('')
+      setExportNotice('')
+      try {
+        if (workflowExport === 'zip') {
+          setCalculating(true)
+          setWorkflowCheck(controller)
+        }
+        const file = workflowExport === 'zip'
+          ? (await recheckWorkflow(snapshot, signal, true, setExportProgress)).archive
+          : workflowProgram(snapshot, workflowExport)
+        if (signal.aborted || serial !== generation.current || !file) return
+        download(file.name, file.content)
+        setText(current => current === text ? '' : current)
+        setExportNotice('Download started · ' + file.name +
+          (workflowExport === 'zip' ? ' · Python matched. Review labels and small groups before sharing.' : ' · Run separately with the original inputs.'))
+      } catch (e) {
+        if (serial !== generation.current) return
+        if (signal.aborted) setExportNotice('Export stopped. No ZIP was downloaded.')
+        else report(e)
+      } finally {
+        if (workflowExport === 'zip' && serial === generation.current) {
+          setCalculating(false)
+          setWorkflowCheck(undefined)
+          setExportProgress('')
+        }
+      }
+      return
+    }
     if (!batch && compareRuns?.action === 'verify') {
       const saved = editSource?.attachment
       const pins = editRun?.files
@@ -2909,7 +2959,7 @@ function App() {
     </p>
   ) : calculating && workflowCheck ? (
     <p role="status">
-      Checking the workflow with Python in this tab before saving…{' '}
+      {exportProgress || 'Checking the workflow with Python in this tab before saving…'}{' '}
       <button type="button" className="link" onClick={() => workflowCheck.abort()}>Stop Python check</button>
     </p>
   ) : calculating && !tableDraft ? (
@@ -2987,7 +3037,7 @@ function App() {
       )}
       <Composer
         library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, preview: previewSource(latest, project?.id), run: runLibrary } : undefined}
-        suggestion={storedEdit || compareRuns || workflowChange ? undefined : suggestion}
+        suggestion={storedEdit || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan
             ? () => {
@@ -3006,6 +3056,8 @@ function App() {
             : undefined
         }
         localAction={
+          (workflowExport === 'zip' ? 'Recheck and download ZIP · Includes labels and group summaries' :
+            workflowExport ? 'Download ' + (workflowExport === 'r' ? 'R' : 'Python') + ' script for this workflow' : undefined) ??
           (compareRuns?.action === 'verify' ? 'Verify both files and differences with Python' :
             compareRuns ? 'Replay and compare the last two workflows' + (checkComparison ? ' · Verify with Python' : '') : undefined) ??
           (workflowChange ? 'error' in workflowChange ? 'Check workflow instructions' :
@@ -3072,10 +3124,10 @@ function App() {
             : undefined
         }
         openSkills={() => show('skills')}
-        skill={compareRuns || workflowChange ? undefined : matchedSkill}
+        skill={workflowExport || compareRuns || workflowChange ? undefined : matchedSkill}
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
-        autoQuestion={!compareRuns && !workflowChange && !!autoQuestion}
+        autoQuestion={!workflowExport && !compareRuns && !workflowChange && !!autoQuestion}
         inventoryPreview={linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
@@ -4860,6 +4912,7 @@ function App() {
           {error && <p className="notice">{error}</p>}
         </Modal>
       )}
+      {exportNotice && !error && !panel && <div className="toast" role="status">{exportNotice}</div>}
       {error && !panel && (
         <div className="toast" role="alert">
           {error}
