@@ -134,7 +134,7 @@ export function resolveFiles(
     )
       return { goal, inputs }
     throw Error(
-      'For an R check, ask for a group comparison or linear regression on one CSV or TSV up to 1 MiB. No file was opened.',
+      'For an R check, ask for a group comparison, linear regression or quadratic fit on one CSV or TSV up to 1 MiB. No file was opened.',
     )
   }
   if (comparisonGoal(goal)) {

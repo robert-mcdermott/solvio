@@ -246,6 +246,16 @@ The browser, Python and base R each compute group counts, means, standard deviat
 
 Save **Numeric input** separately and protect it as study data. **Python, R and run JSON** retrieves the original program, labels, runtime and numerical results for up to 24 hours under the same conditions as regression. In `r_values`, the complete row count comes first. Each group contributes its count, mean, lower and upper interval limits and sample standard deviation. Each pair contributes its mean difference, lower and upper limits and raw p-value. The adjusted p-values follow in that same pair order. [See the public dataset check](investigation-evaluation.md#welch-tests-and-multiple-comparisons).
 
+### Compare linear and quadratic fits with R
+
+> Use R to compare linear and quadratic fits for Volume versus Girth in @me/trees.csv.
+
+Put the continuous outcome first and the predictor second. Use an attached CSV or TSV or a personal library file with at least 12 independent complete rows and five distinct predictor values. Check the units, exclusions and column order. Select **Review Python and R** to inspect the generated program before approving the two-column numeric projection for the [optional personal runner](bootstrap-pilot.md#add-base-r).
+
+The figure shows both fits and average residuals in predictor bins. A consistent bend in the first set of residuals can motivate a quadratic fit. Compare the leave-one-out root mean squared errors (RMSE) in outcome units. Lower error means predictions were closer on average when each row was held out in turn. A small difference can arise by chance. This comparison cannot establish the shape of the underlying relationship or validate forecasts, extrapolation or performance at another site. Repeated observations from one participant require a different validation design.
+
+The browser checks the coefficients, errors, ranges and diagnostic bins against Python and R. Missing checks or disagreement block the result. Save **Numeric input** separately for replay. In **Python, R and run JSON**, `r_values` starts with the complete count. Each bin contributes its count, mean predictor, mean outcome and mean residuals for the line and quadratic. The final ten entries are the predictor and outcome means, mean squared centered predictor, line slope, linear and squared terms of the centered quadratic, both RMSEs and the predictor limits. [Compare with literal held-out refits](investigation-evaluation.md#linear-and-quadratic-predictions).
+
 ## Compare adjusted models in chat
 
 Ask “Does CRP differ by treatment arm in my CSV? Check for confounding and compare adjusted models.” Attach the [synthetic CRP table](examples/synthetic-crp.csv) or use your own public, non-sensitive CSV or TSV and substitute its headers. You can attach the table first. To specify the adjustments, ask “Investigate whether CRP differs by treatment arm, adjusting for Age and BMI.”

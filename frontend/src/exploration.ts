@@ -66,7 +66,10 @@ export function exploreGoal(q: string, explicit: boolean): ExploreGoal | undefin
     /^(?:is |check (?:whether |if )?)?(?:the )?(?:relationship|association) between (.+?) and (.+?) (?:is )?(?:non[- ]?linear|quadratic|curved)$/.exec(
       q,
     ) ??
-    /^(?:fit|run) (?:a )?quadratic regression (?:of )?(.+?) on (.+)$/.exec(q)
+    /^(?:fit|run) (?:a )?quadratic regression (?:of )?(.+?) on (.+)$/.exec(q) ??
+    /^compare (?:a )?linear (?:and|versus|vs\.?) (?:a )?quadratic (?:fits|models|regressions) (?:for|of) (.+?) (?:on|vs\.?|versus|against|by|with) (.+)$/.exec(
+      q,
+    )
   const groups = /^(?:compare (?:mean )?|does )(.+?) (?:differ )?(?:across|by|between) (.+)$/.exec(
     q,
   )
@@ -328,8 +331,8 @@ export function prepareExplore(
     throw Error(
       'Use up to 10,000 rows and 240,000 characters of numeric input. No rows were sampled.',
     )
-  if (verifyR && (plan.method !== 'groups' || goal.method !== 'groups'))
-    throw Error('Specify a group comparison for independent R verification.')
+  if (verifyR && (plan.method === 'profile' || goal.method !== plan.method))
+    throw Error('Specify a group comparison or a quadratic fit for independent R verification.')
   return {
     ...plan,
     data,
@@ -430,18 +433,31 @@ function holm(f: ExploreOutput) {
   return adjusted
 }
 
-// R returns group summaries, all pairwise contrasts and the Holm-adjusted
-// probabilities in code order. Tiny probabilities need a relative check.
-export function groupAgreement(output: ExploreOutput, expected: ExploreOutput) {
+// The R transcript follows the original summary or diagnostic-bin order.
+// Only group comparisons include adjusted probabilities.
+export function explorationAgreement(
+  method: Method,
+  output: ExploreOutput,
+  expected: ExploreOutput,
+) {
+  if (method === 'profile') return false
   const values = output.r_values
   const { n, series, metrics } = expected
   const start = 1 + 5 * series.length
-  const target = [n, ...series.flat(), ...metrics.flat(), ...holm(expected)]
+  const target = [
+    n,
+    ...series.flat(),
+    ...metrics.flat(),
+    ...(method === 'groups' ? holm(expected) : []),
+  ]
   return (
     Array.isArray(values) &&
     values.length === target.length &&
     target.every((v, i) => {
-      const probability = i >= start && (i >= start + 4 * metrics.length || (i - start) % 4 === 3)
+      const probability =
+        method === 'groups' &&
+        i >= start &&
+        (i >= start + 4 * metrics.length || (i - start) % 4 === 3)
       return (
         Number.isFinite(values[i]) &&
         Math.abs(values[i] - v) <=
@@ -495,7 +511,7 @@ export function exploreSummary(
       'Independent calculations disagree. Results withheld. Check the data scale and coding.',
     )
   if (selection.verify_r) {
-    if (method !== 'groups' || !groupAgreement(output, expected))
+    if (!explorationAgreement(method, output, expected))
       throw Error('The independent R check is missing or disagrees. Results withheld.')
   } else if (output.r_values != null) {
     throw Error('Unexpected R result. Results withheld.')
@@ -588,11 +604,13 @@ export function exploreSummary(
         ' · quadratic ' +
         fmt(curve) +
         '. ' +
-        (line <= curve
-          ? 'The quadratic did not reduce prediction error.'
-          : 'The quadratic reduced prediction error by ' +
-            fmt((100 * (line - curve)) / line) +
-            '% in this sample. A small gain can reflect sampling variation.'),
+        (Math.abs(line - curve) <= Math.max(1e-12, 1e-8 * Math.max(line, curve))
+          ? 'The errors are indistinguishable at the precision of this check.'
+          : line <= curve
+            ? 'The quadratic did not reduce prediction error.'
+            : 'The quadratic reduced prediction error by ' +
+              fmt((100 * (line - curve)) / line) +
+              '% in this sample. A small gain can reflect sampling variation.'),
       'Methods',
       'Least squares with an intercept and centered predictor. Leave-one-out error uses leverage-adjusted residuals. Bins summarize observations in predictor order. Ties retain file order and can span bins. Check residual patterns and influential observations. This exploratory comparison does not establish the true shape or validate extrapolation.',
     )

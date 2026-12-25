@@ -2168,3 +2168,15 @@ A disposable Chromium session uploaded R’s public `datasets::PlantGrowth` to t
 | trt1 − trt2 | −0.865 | −1.481 to −0.249 | 0.00930 | 0.02790 |
 
 The second pair tests whether the report explains why an individual interval excluding zero can coexist with a Holm-adjusted p-value above 0.05. The test reloaded the chat, downloaded the run record and compared all adjusted p-values with a separate R `pairwise.t.test` call using `pool.sd=FALSE` and Holm adjustment. This checks arithmetic and reporting on the same inputs. It does not independently validate sampling assumptions. [Run the browser checks](bootstrap-pilot.md#add-base-r).
+
+### Linear and quadratic predictions
+
+Three [Chromium checks](bootstrap-pilot.md#add-base-r) uploaded public R tables to a temporary personal library, requested a curve comparison in chat and ran the reviewed script in rootless Podman with Python and base R 4.2.2. After saving, the checks reloaded each thread and retrieved the program record and illustrated report.
+
+| R dataset | Outcome by predictor | Complete / total | Line RMSE | Quadratic RMSE |
+| --- | --- | ---: | ---: | ---: |
+| `trees` | Volume by Girth | 31 / 31 | 4.53490 | 3.45453 |
+| `swiss` | Fertility by Education | 47 / 47 | 9.59137 | 10.16332 |
+| `airquality` | Ozone by Wind | 116 / 153 | 26.81121 | 24.23606 |
+
+The runner computes leave-one-out error from residuals and leverage. A separate host R process dropped each complete observation, refit both models with `lm` on the remaining rows and predicted the held-out outcome. All six RMSEs in the chat figures and downloaded R checks matched the refits within relative tolerance 1e-10. The report retained the worse prediction error for the quadratic on `swiss`. These checks test arithmetic and interpretation of error direction on the same records. Daily air measurements may be serially dependent. Holding out individual days does not test forecasting performance.

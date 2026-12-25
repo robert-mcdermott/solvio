@@ -155,7 +155,7 @@ class ExplorePlan(Contract):
             len(set(self.columns)) != len(self.columns)
             or len(self.transforms) != len(self.columns)
             or self.included + self.excluded > 10000
-            or (self.verify_r and self.method != "groups")
+            or (self.verify_r and self.method == "profile")
             or (self.method == "profile" and self.excluded)
             or (self.method == "groups" and self.included < 4)
             or (self.method == "curve" and self.included < 12)
@@ -166,7 +166,11 @@ class ExplorePlan(Contract):
 
     def program(self):
         base = generated.exploration(self.method, self.transforms)
-        return r_check.group_program(base) if self.verify_r else base
+        if not self.verify_r:
+            return base
+        return (
+            r_check.group_program(base) if self.method == "groups" else r_check.curve_program(base)
+        )
 
 
 Projection = TypeAdapter(
@@ -268,7 +272,34 @@ class ExploreResult(Contract):
                     self.metrics[0][j], math.fsum(r[1 - j] for r in rows) / self.n, abs_tol=1e-10
                 ):
                     raise ValueError("Invalid center")
+            if self.r_values is not None:
+                self._verify_curve(rows)
         return self
+
+    def _verify_curve(self, rows):
+        metrics = self.metrics[0]
+        ordered = sorted(rows, key=lambda r: r[1])
+        if min(metrics[6:8]) < 0 or metrics[8:] != [ordered[0][1], ordered[-1][1]]:
+            raise ValueError("Invalid prediction error or range")
+        size, extra = divmod(self.n, len(self.series))
+        start = 0
+        for i, stats in enumerate(self.series):
+            count = size + int(i < extra)
+            subset = ordered[start : start + count]
+            if stats[0] != count or any(
+                not math.isclose(
+                    stats[j + 1], math.fsum(r[1 - j] for r in subset) / count, abs_tol=1e-10
+                )
+                for j in (0, 1)
+            ):
+                raise ValueError("Diagnostic bin changed")
+            start += count
+        expected = [self.n, *(v for row in self.series for v in row), *metrics]
+        if len(self.r_values) != len(expected) or any(
+            not math.isclose(a, b, rel_tol=1e-8, abs_tol=1e-12)
+            for a, b in zip(self.r_values, expected, strict=True)
+        ):
+            raise ValueError("Independent R curve checks disagree")
 
     def _verify_groups(self):
         """Check R's group summaries, ordered contrasts and Holm family."""

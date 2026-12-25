@@ -244,7 +244,11 @@ export function GeneratedAnalysis({
               ? 'Python and R ' +
                 runner.r_version +
                 ' agreed on group estimates, Welch intervals and Holm p-values · '
-              : 'Python SVD and R ' + runner.r_version + ' QR agreed on slopes and intervals · '
+              : plan.method === 'curve'
+                ? 'Python and R ' +
+                  runner.r_version +
+                  ' agreed on curve coefficients, leave-one-out errors and residual bins · '
+                : 'Python SVD and R ' + runner.r_version + ' QR agreed on slopes and intervals · '
             : 'Generated Python · ') +
             engineName(runner) +
             ' · ' +
@@ -299,7 +303,9 @@ export function GeneratedAnalysis({
         <p>
           {plan.method === 'groups'
             ? 'Check group estimates, all pairwise Welch intervals and raw and Holm-adjusted p-values in Python, R and this browser before showing the figure.'
-            : 'Fit the same model independently in Python and R. Compare slopes and all sensitivity intervals with the browser calculation before showing the figure.'}
+            : plan.method === 'curve'
+              ? 'Check both fits, leave-one-out prediction errors and residual bins in Python, R and this browser before showing the figure.'
+              : 'Fit the same model independently in Python and R. Compare slopes and all sensitivity intervals with the browser calculation before showing the figure.'}
         </p>
       )}
       {!result && (

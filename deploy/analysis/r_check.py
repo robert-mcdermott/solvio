@@ -140,11 +140,75 @@ def group_program(base):
     )
 
 
+R_CURVE = r"""
+options(warn = 2)
+a <- as.matrix(read.table(file("stdin"), header = FALSE, colClasses = "numeric"))
+n <- nrow(a)
+stopifnot(ncol(a) == 2, n >= 12, all(is.finite(a)))
+x <- a[,2]
+y <- a[,1]
+z <- x - mean(x)
+stopifnot(length(unique(x)) >= 5)
+line <- lm(y ~ z)
+curve <- lm(y ~ z + I(z^2))
+prediction_error <- function(fit) {
+    h <- hatvalues(fit)
+    stopifnot(max(h) < 1 - 1e-10)
+    sqrt(mean((residuals(fit) / (1 - h))^2))
+}
+metrics <- c(mean(x), mean(y), mean(z^2), coef(line)[2], coef(curve)[2:3],
+             prediction_error(line), prediction_error(curve), range(x))
+# Give earlier bins the remainder, with ties ordered by original row number.
+k <- min(10, n %/% 3)
+sizes <- n %/% k + as.integer(seq_len(k) <= n %% k)
+bins <- split(order(x, seq_len(n)), rep(seq_len(k), sizes))
+values <- c(n, unlist(lapply(bins, function(i) {
+    c(length(i), mean(x[i]), mean(y[i]), mean(residuals(line)[i]), mean(residuals(curve)[i]))
+})), metrics)
+stopifnot(all(is.finite(values)))
+cat(sprintf("%.17g", values), sep = "\n")
+"""
+
+CURVE_CHECK = """
+import subprocess
+
+R_PROGRAM = r'''@PROGRAM@'''
+
+def analyze(rows):
+    result = fit_python(rows)
+    data = "".join(f"{float(y)} {float(x)}\\n" for y, x in rows)
+    run = subprocess.run(["Rscript", "--vanilla", "-e", R_PROGRAM], input=data,
+                         text=True, capture_output=True, timeout=8, check=True)
+    independent = [float(v) for v in run.stdout.splitlines()]
+    expected = [result["n"], *(v for row in result["series"] for v in row), *result["metrics"][0]]
+    if len(independent) != len(expected) or not np.isfinite(independent).all() or not np.allclose(
+        independent, expected, rtol=1e-8, atol=1e-12
+    ):
+        raise ValueError("Independent R curve checks disagree")
+    result["r_values"] = independent
+    return result
+
+if __name__ == "__main__":
+    print(json.dumps(analyze(json.load(sys.stdin)), allow_nan=False))
+"""
+
+
+def curve_program(base):
+    body, marker, _ = base.partition('if __name__ == "__main__":')
+    if not marker or "def analyze(rows):" not in body:
+        raise ValueError("Unexpected curve template")
+    return body.replace("def analyze(rows):", "def fit_python(rows):") + CURVE_CHECK.replace(
+        "@PROGRAM@", R_CURVE
+    )
+
+
 def execute(job):
     from generated import exploration, generate
 
     if job.get("method") == "groups":
         source = group_program(exploration("groups", job["transforms"]))
+    elif job.get("method") == "curve":
+        source = curve_program(exploration("curve", job["transforms"]))
     elif job.get("method"):
         raise ValueError("Unsupported R analysis")
     else:

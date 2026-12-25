@@ -144,3 +144,46 @@ test('an explicit R group check covers every pair and Holm-adjusted probability'
   assert.equal(generatedGoal('Use R to profile this table.'), undefined)
   assert.equal(generatedGoal('Use R to compare weight by level for women only.'), undefined)
 })
+
+test('R curve requests verify both prediction errors, centered coefficients and each diagnostic bin', () => {
+  for (const question of [
+    'Use R to compare linear and quadratic fits for Ozone versus Temp in this table.',
+    'Is the relationship between Ozone and Temp nonlinear? Verify in R.',
+    'Fit a quadratic regression of Ozone on Temp using R.',
+  ]) {
+    const route = tableExecution(question, fields)
+    assert.equal(route.kind, 'generated', question)
+    assert.equal(route.goal.verifyR, true)
+    assert.match(suggestTool(question, []).name, /linear and quadratic fits/)
+    const plan = prepareAnalysis(route.goal, fields, table)
+    assert.equal(plan.method, 'curve')
+    assert.equal(plan.selection.verify_r, true)
+    assert.deepEqual(plan.selection.columns, [0, 1])
+    const { n, series, metrics } = plan.expected
+    const r_values = [n, ...series.flat(), ...metrics.flat()]
+    const checked = verifiedAnalysis(plan, { ...plan.expected, r_values }, 'checked')
+    assert.equal(checked.figure.method, 'curve')
+    assert.equal(checked.figure.r_values, undefined)
+    assert.match(checked.text, /Leave-one-out RMSE/)
+    assert.throws(() => verifiedAnalysis(plan, plan.expected, 'test'), /R check/)
+    for (let i = 0; i < r_values.length; i++) {
+      const altered = r_values.slice()
+      altered[i] += 0.001
+      assert.throws(
+        () => verifiedAnalysis(plan, { ...plan.expected, r_values: altered }, 'test'),
+        /R check/,
+      )
+    }
+    const plain = prepareAnalysis({ ...route.goal, verifyR: undefined }, fields, table)
+    assert.throws(
+      () => verifiedAnalysis(plain, { ...plan.expected, r_values }, 'test'),
+      /Unexpected R/,
+    )
+  }
+  for (const q of [
+    'Use R to fit a quadratic regression of Ozone on Temp adjusted for Wind',
+    'Use R to explore Ozone versus Temp',
+    'Use R to compare linear and quadratic fits for Ozone on Temp in cases only',
+  ])
+    assert.equal(tableExecution(q, fields).kind, 'blocked', q)
+})

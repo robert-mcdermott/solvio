@@ -7655,6 +7655,67 @@ def test_library_welch_verified_in_r(isolated_bootstrap, chat):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
+@pytest.mark.parametrize(
+    "dataset,outcome,predictor,count,excluded,gain",
+    [
+        ("trees", "Volume", "Girth", 31, 0, True),
+        ("swiss", "Fertility", "Education", 47, 0, False),
+        ("airquality", "Ozone", "Wind", 116, 37, True),
+    ],
+)
+def test_library_curve_verified_in_r(
+    isolated_bootstrap, chat, dataset, outcome, predictor, count, excluded, gain
+):
+    """Check reported errors against literal held-out refits, independent of leverage."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R for the public datasets and independent refits")
+    r = ["Rscript", "--vanilla", "-e"]
+    table = subprocess.check_output([*r, f"write.csv({dataset}, row.names=FALSE)"])
+    script = (
+        f'd <- na.omit(data.frame(y={dataset}[["{outcome}"]], x={dataset}[["{predictor}"]]))\n'
+        + """
+        options(digits=16)
+        cv <- function(f) sqrt(mean(vapply(seq_len(nrow(d)), function(i) {
+            predicted <- predict(lm(f,d[-i,]), d[i,,drop=FALSE])
+            (predicted - d$y[i])^2
+        }, numeric(1))))
+        cat(cv(y~x), cv(y~x+I(x^2)))
+        """
+    )
+    expected = list(map(float, subprocess.check_output([*r, script], text=True).split()))
+    assert (expected[1] < expected[0]) is gain
+    page, posts = chat
+    goal = (
+        f"compare linear and quadratic fits for {outcome} versus {predictor}"
+        if dataset == "trees"
+        else f"fit a quadratic regression of {outcome} on {predictor}"
+    )
+    library_question(page, dataset + ".csv", table, f"Use R to {goal} in @me/{dataset}.csv.")
+    page.get_by_role("button", name="Review Python and R").click()
+    assert not posts
+    page.get_by_role("button", name="Approve, run and save figure to chat").click()
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
+    page.get_by_role("img", name="Linear and quadratic diagnostics").first.wait_for()
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    figure = saved["figure"]
+    assert figure["method"] == "curve" and figure["n"] == count
+    assert figure["metrics"][0][6:8] == pytest.approx(expected, rel=1e-10)
+    assert "agreed on curve coefficients" in saved["text"]
+    assert ("reduced prediction error" if gain else "did not reduce") in saved["text"]
+    page.reload()
+    job = json.loads(download(page, "Python, R and run JSON"))["job"]
+    assert job["selection"]["verify_r"] and job["selection"]["excluded"] == excluded
+    assert "hatvalues" in job["code"] and "data" not in job
+    assert job["output"]["r_values"][-4:-2] == pytest.approx(expected, rel=1e-10)
+    assert "Leave-one-out RMSE" in download(page, "Study report HTML")
+
+
+@pytest.mark.django_db(transaction=True)
 def test_library_welch_requires_r(chat, settings):
     settings.BOOTSTRAP_PILOT = False
     page, posts = chat

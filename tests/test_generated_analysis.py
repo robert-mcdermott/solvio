@@ -147,7 +147,17 @@ def test_review_binds_code_image_owner_and_projection(settings, monkeypatch):
     assert "p.adjust" in review["code"] and "data" not in review
     assert post({"approval": review["approval"], "data": matrix}).status_code == 200
     assert sent[-1]["selection"]["verify_r"] and "code" not in sent[-1]
+    matrix = json.dumps([[1 + i % 5, i] for i in range(13)])
+    curve = spec | {
+        "selection": PLAN | dict(included=13, method="curve", verify_r=True),
+        "sha256": digest(matrix),
+    }
+    review = post(curve, "/review").json()
+    assert "hatvalues" in review["code"] and "data" not in review
+    assert post({"approval": review["approval"], "data": matrix}).status_code == 200
+    assert sent[-1]["selection"]["method"] == "curve" and sent[-1]["selection"]["verify_r"]
     installed["r_check"] = "0" * 64
+    assert post(curve, "/review").status_code == 409
     assert post(request, "/review").status_code == 409
     assert post(checked, "/review").status_code == 409
     installed.pop("generator")
@@ -279,9 +289,8 @@ def test_group_check_binds_the_program_and_every_reported_value():
     checked = ExplorePlan(**settings, verify_r=True)
     with pytest.raises(ValueError):
         ExploreSettings(**checked.model_dump(), script=digest(unchecked.program()))
-    for method in ("curve", "profile"):
-        with pytest.raises(ValueError):
-            ExplorePlan(**PLAN, verify_r=True, method=method)
+    with pytest.raises(ValueError):
+        ExplorePlan(**PLAN, verify_r=True, method="profile")
     rows = [[i + 1, i // 2] for i in range(6)]
     series = [[2, 1.5, -2, 5, 0.7], [2, 3.5, -1, 8, 0.7], [2, 5.5, 1, 10, 0.7]]
     pairs = [[-2, -5, 1, 0.1], [-4, -7, -1, 1e-20], [-2, -5, 1, 0.1]]
@@ -300,3 +309,43 @@ def test_group_check_binds_the_program_and_every_reported_value():
             ExploreResult(**result, r_values=altered).verify(checked, rows)
     with pytest.raises(ValueError, match="Independent R"):
         ExploreResult(**result, r_values=values[:-1]).verify(checked, rows)
+
+
+def test_curve_checks_cover_centered_fits_prediction_errors_and_stable_ties():
+    from solvio.generated_contract import ExplorePlan, ExploreResult, ExploreSettings
+
+    settings = PLAN | {"method": "curve", "included": 13}
+    plain = ExplorePlan(**settings)
+    checked = ExplorePlan(**settings, verify_r=True)
+    assert "Rscript" not in plain.program()
+    assert "hatvalues" in checked.program()
+    with pytest.raises(ValueError):
+        ExploreSettings(**checked.model_dump(), script=digest(plain.program()))
+    rows = [[i % 3, i // 3] for i in range(13)]
+    # Four bins with a tie spanning the first two. Test transcript integrity
+    # independently of coefficient accuracy, which is checked by the R journey.
+    series = [
+        [4, 0.25, 0.75, -0.1, -0.05],
+        [3, 4 / 3, 1, 0.2, 0.1],
+        [3, 7 / 3, 1, 0, 0],
+        [3, 10 / 3, 1, -0.1, -0.05],
+    ]
+    metrics = [22 / 13, 12 / 13, 1.0, 0.5, 0.6, -0.1, 0.75, 0.8, 0, 4]
+    result = dict(n=13, series=series, metrics=[metrics])
+    values = [13, *sum(series, []), *metrics]
+    output = ExploreResult(**result, r_values=values)
+    assert output.verify(checked, rows) == output
+    with pytest.raises(ValueError, match="unexpected R"):
+        output.verify(plain, rows)
+    with pytest.raises(ValueError, match="Missing"):
+        ExploreResult(**result).verify(checked, rows)
+    with pytest.raises(ValueError, match="Independent R"):
+        ExploreResult(**result, r_values=values[:-1]).verify(checked, rows)
+    for i in range(len(values)):
+        altered = values.copy()
+        altered[i] += 0.01
+        with pytest.raises(ValueError, match="Independent R"):
+            ExploreResult(**result, r_values=altered).verify(checked, rows)
+    rows[3], rows[4] = rows[4], rows[3]
+    with pytest.raises(ValueError, match="bin"):
+        output.verify(checked, rows)

@@ -62,7 +62,7 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
     q = q
       .replace(/\b(?:python and r|r and python|base r)\b/g, 'r')
       .replace(
-        /(?:[.,] |,? and )(?:verify|check|confirm|replicate)(?: (?:it|the results?|the estimates?))? (?:in|using|with) r$/,
+        /(?:[.?!,] |,? and )(?:verify|check|confirm|replicate)(?: (?:it|the results?|the estimates?))? (?:in|using|with) r$/,
         '',
       )
       .replace(/^(?:run )?r (?:to |: )/, '')
@@ -105,7 +105,7 @@ export function generatedGoal(text: string, attached = false): GeneratedGoal | u
   )
   if (
     explore &&
-    (!verifyR || explore.method === 'groups') &&
+    (!verifyR || explore.method === 'groups' || explore.method === 'curve') &&
     (explicit ||
       attached ||
       explore.method === 'profile' ||

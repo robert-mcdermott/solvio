@@ -88,6 +88,8 @@ A single “Compare age by stage” request on three or more numeric groups give
 
 For inference on a single personal library file, ask “Use R to compare mean weight by group in @me/plants.csv.” This [optional container calculation](chat-analysis.md#check-group-comparisons-in-python-and-r) checks Welch intervals and multiple comparisons in Python, R and the browser. Shared project files remain on the browser workflow described above.
 
+For a numeric predictor, try “Use R to compare linear and quadratic fits for Volume versus Girth in @me/trees.csv.” The [curve check](chat-analysis.md#compare-linear-and-quadratic-fits-with-r) returns both fitted trends, residuals and leave-one-out prediction errors to the same chat. It uses the optional personal runner.
+
 ### Save and reuse a workflow template
 
 To reuse the steps in another conversation, choose **Save workflow template** below a single-file workflow. Review the selected columns, steps, figure and destination. Give it a name such as `markers` and save it to the original folder. This requires access to the original version and permission to write files there. Solvio checks that the result reproduces before it offers to save.

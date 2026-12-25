@@ -39,6 +39,11 @@ export function tablePlotRequest(q: string) {
 export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | undefined {
   const q = draft.trim().replace(/\s+/g, ' ')
   if (mixedGoal(q)) return {kind:'table',id:'plan_browser',name:'Model and compare repeated measurements',requires:'One row per participant and scheduled visit, a continuous outcome and an optional two-level group'}
+  const generated = generatedGoal(q)
+  if (generated?.verifyR && generated.explore?.method === 'curve') return {
+    kind: 'table', id: 'plan_browser', name: 'Compare linear and quadratic fits with Python and R',
+    requires: 'Two numeric fields, at least 12 independent complete rows and a personal runner with R',
+  }
   if (multivariableGoal(q)) return {
     kind: 'table', id: 'plan_browser', name: poolingGoal(q) && autoMissingGoal(q) ? 'Choose a missing-data strategy for regression' : poolingGoal(q) ? 'Fit and pool regression models with multiple imputation' : strategyGoal(q) ? 'Test model alternatives on independent data' : siteGoal(q) && transportGoal(q) ? 'Test recalibration across sites' : siteGoal(q) ? 'Compare model performance across sites' : transportGoal(q) ? 'Test recalibration across three cohorts' : validationGoal(q) ? 'Validate a model on a separate cohort' : patternGoal(q) ? 'Check the adjusted relationship' : 'Investigate competing explanations',
     requires: 'Independent rows, an outcome, a primary predictor and one to four possible adjustment variables',
@@ -47,7 +52,6 @@ export function suggestTool(draft: string, enabled: string[]): SuggestedPlan | u
     kind: 'table', id: 'plan_browser', name: 'Investigate a table and check sensitivity',
     requires: 'Independent rows, a continuous outcome and a predictor or group',
   }
-  const generated = generatedGoal(q)
   if (generated?.explore) {
     if (generated.verifyR) return {
       kind: 'table', id: 'plan_browser', name: 'Check group differences with Python and R',
