@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 24, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 25, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -151,6 +151,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 - [x] [Compare two independent cohorts in chat](chat-analysis.md#compare-two-independent-cohorts-in-chat). Plan one common comparison, evaluate differences in the browser and recommend verified R and Python checks for eligible projects. Save both versions and report the sensitivity of each result.
 - [x] [Compare adjusted associations](chat-analysis.md#compare-adjusted-associations). Use a common adjustment set, separate row selection from adjustment, investigate population differences and reproduce estimates and intervals in R. Chromium checks cover a split public air-quality table and two sites of one public lung study.
+- [x] [Test a nonlinear pattern in a second population](chat-analysis.md#test-a-nonlinear-pattern-in-a-second-population). Inspect adjusted linear and logistic predictions in chat, compare five-fold performance with frozen predictions on a second file and check sensitivity to extrapolation. Validate both curves and paired errors with an independent R implementation.
 - [x] [Investigate interactions, curvature and missing adjustments](chat-analysis.md#investigate-interactions-curvature-and-missing-adjustments). Compare added terms with multiplicity control, pool eligible additive fits, and [verify model estimates in R](lab-compute.md#verify-adjusted-models-in-r) after project approval. Chromium and Podman checks cover public air-quality subsets and a public diabetes train/test split with deliberately masked ages.
 - [ ] Evaluate cohort planning on independently collected datasets with different instruments and coding, including requests that require harmonization or clarification.
 - [x] [Choose a statistical method in chat](chat-analysis.md#ask-solvio-to-choose-a-statistical-method). Map a research objective and table schema to a group comparison, curve or regression. Use diagnostic flags to select follow-up checks while preserving the primary result.

@@ -45,7 +45,7 @@ For a [new adjusted comparison](chat-analysis.md#investigate-interactions-curvat
 
 The isolated program receives the numeric projection, term indices, model family and seed. Python invokes a fixed base R implementation. The R calculation has no access to the browser estimates. The runner and coordinator compare term indices, row counts, estimates and pointwise 95% intervals against the recorded browser calculations. Numerical tolerance is 1 part per million relative or 0.0000000001 absolute. Mismatches prevent successful verification. Each cohort has its own checkpoint.
 
-The report covers the additive model and estimable curvature, interaction and multiply imputed fits. Cross-cohort interval calculations, variable selection, missingness assumptions and scientific interpretation remain outside this check. The ZIP includes numeric rows and replay programs for these fits. Protect it as research data.
+The report covers the additive model and estimable quadratic, interaction and multiply imputed fits. To check [spline curves and prediction errors](chat-analysis.md#test-a-nonlinear-pattern-in-a-second-population), use **Reproduce in R** in the original chat. The shared worker checks each cohort separately. Cross-cohort interval calculations, variable selection, missingness assumptions and scientific interpretation remain outside this check. The ZIP includes numeric rows and replay programs for these fits. Protect it as research data.
 
 ### Reuse a step
 

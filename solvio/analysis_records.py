@@ -487,12 +487,24 @@ class TemplatePin(VersionPin):
     sha256: Digest
 
 
+class SplineCurve(Settings):
+    x: str = Field(min_length=1, max_length=60)
+    y: str = Field(min_length=1, max_length=160)
+    points: list[Annotated[list[float], Field(min_length=5, max_length=5)]] = Field(
+        min_length=41, max_length=41
+    )
+
+
 class AdjustedPlan(Settings):
     first: list[ColumnId] = Field(min_length=3, max_length=6)
     second: list[ColumnId] = Field(min_length=3, max_length=6)
     external: Digest
     binary: bool
     automatic: bool
+    reused: Literal[True] | None = Field(default=None, exclude_if=lambda v: v is None)
+    spline: SplineCurve | Literal["unavailable"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     checks: list[list[list[float]]] | None = Field(
         default=None, min_length=2, max_length=2, exclude_if=lambda v: v is None
     )
@@ -503,6 +515,21 @@ class AdjustedPlan(Settings):
             len(set(role)) != len(role) for role in (self.first, self.second)
         ):
             raise ValueError("Match distinct columns for each model role in both files.")
+        if self.reused and not self.spline:
+            raise ValueError("Expected a population prediction check.")
+        if self.spline and not self.checks:
+            raise ValueError("Spline comparison requires the underlying adjusted fits.")
+        if isinstance(self.spline, SplineCurve):
+            last = -float("inf")
+            for x, additive, point, lower, upper in self.spline.points:
+                if (
+                    x <= last
+                    or max(abs(x), abs(additive), abs(lower), abs(upper)) > 1e100
+                    or not lower <= point <= upper
+                    or (self.binary and not (0 <= additive <= 1 and 0 <= lower <= upper <= 1))
+                ):
+                    raise ValueError("Invalid adjusted prediction curve.")
+                last = x
         if self.checks:
             for cohort in self.checks:
                 terms = []

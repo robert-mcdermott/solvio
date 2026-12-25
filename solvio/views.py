@@ -940,8 +940,11 @@ def chat(request):
             )
         if chart and context_actions:
             return error("Save the analysis separately from changing chat context.")
-        if chart and len(data.attachment.text) > 4000:
-            return error("Limit analysis summaries to 4,000 characters.")
+        if chart:
+            run = data.attachment.run
+            limit = 12000 if run and run.settings.kind == "adjustedCohorts" else 4000
+            if len(data.attachment.text) > limit:
+                return error(f"Limit analysis summaries to {limit:,} characters.")
     reviewer = target if data.mode in ("deep", "investigation") else None
     if selection := data.reviewer:
         if reviewer is None:

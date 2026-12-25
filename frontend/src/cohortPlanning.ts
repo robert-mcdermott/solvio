@@ -1,36 +1,86 @@
 import { checkedSelection, planningFields, planningGoal, type Field } from './computationalPlan.ts'
-import { adjustedCohorts } from './adjustedCohorts.ts'
+import { adjustedCohorts, type AdjustedPlan } from './adjustedCohorts.ts'
 import { candidateReason } from './regressionPlan.ts'
 import { profile } from './descriptive.ts'
 import { index } from './dataPlans.ts'
 import { makeRecord, reproduce, type FilePin } from './chatReplay.ts'
 import { saveComparison } from './libraryWorkflow.ts'
+import type { Turn } from './api'
 import type { Dataset } from './dataset.ts'
 import type { WorkflowPlan } from './tableWorkflow.ts'
 import { projectCheck } from './workflowComparison.ts'
 
+// Flag reuse visible in this conversation even if a file has been renamed.
+// Absence of a match cannot establish independence or prior non-use.
+export function previouslyAnalyzed(turns: Pick<Turn, 'attachment'>[], digest: string) {
+  return turns.some(({ attachment: a }) => {
+    if (!a) return false
+    const plan = a.run?.settings.plan
+    return (
+      a.run?.input === digest ||
+      (plan &&
+        (('external' in plan && plan.external === digest) ||
+          ('transport' in plan && plan.transport === digest))) ||
+      [a.inspection, a.librarySource, a.joinedSource, ...(a.additionalSources ?? [])].some(
+        (s) => s?.sha256 === digest,
+      )
+    )
+  })
+}
+
+const adjustedCurve = /\badjusted (?:prediction )?curves?\b/i
+const wantsCurve =
+  /\b(?:splines?|non[- ]?linear\w*|curvature|prediction curves?|adjusted curves?)\b/i
 export function cohortGoal(goal: string) {
+  const curve = wantsCurve.test(goal)
+  // Spline comparisons freeze the first file. Do not accept arbitrary
+  // prediction tasks, custom knots or reversed training and test roles.
+  if (
+    curve &&
+    /\b(?:knots?|penalized|smoothing|train\w* (?:on |in )?(?:the )?(?:second|B)|validat\w* (?:on |in )?(?:the )?(?:first|A))\b/i.test(
+      goal,
+    )
+  )
+    return
+  const [before, between] = goal.split('this table')
+  if (
+    curve &&
+    (/\b(?:test|validat\w*|score) (?:it |the (?:model|curve|pattern) )?(?:in |on |using |against )?$/i.test(
+      before,
+    ) ||
+      /\b(?:fit|train\w*) (?:it |the (?:model|curve|pattern) )?(?:on|in|using) $/i.test(
+        between ?? '',
+      ))
+  )
+    return
+  const request = curve
+    ? goal.replace(
+        /\b(?:validate|validation|external(?:ly)?|prediction curves?|(?:restricted |natural )?(?:cubic )?splines?)\b/gi,
+        'curve',
+      )
+    : goal
   if (
     (goal.match(/this table/g) ?? []).length !== 2 ||
-    !/\b(?:across|between|both|each|cohorts?|replicat\w*|consisten\w*|compare|choose|investigat\w*|adjust\w*|confound\w*|account\w* for|control\w* for)\b/i.test(
-      goal,
+    !/\b(?:across|between|both|curve|each|cohorts?|replicat\w*|consisten\w*|compare|choose|investigat\w*|adjust\w*|confound\w*|account\w* for|control\w* for)\b/i.test(
+      request,
     ) ||
-    !/\b(?:associat\w*|relation\w*|correlat\w*|tracks?|differs?|vary|varies|linked|related|comparison|groups?|by|versus|vs|curve|regress\w*|adjust\w*|odds|confound\w*)\b/i.test(
-      goal,
+    !/\b(?:associat\w*|relation\w*|correlat\w*|tracks?|differs?|vary|varies|linked|related|comparison|groups?|by|versus|vs|curve|regress\w*|adjust\w*|odds|confound\w*|non[- ]?linear\w*)\b/i.test(
+      request,
     ) ||
     /\b(?:pool\w*|merge\w*|join\w*|align\w*|overlap|linked (?:files|tables)|dictionar\w*|overall|combine\w*|test for heterogeneity|validate|predict\w*|browser python|python in (?:the )?browser)\b/i.test(
-      goal,
+      request,
     )
   )
     return
   const worker = /\b(?:R|Python|runner|container|isolated)\b/i.test(goal)
   const browser = /\bbrowser\b/i.test(goal)
   if (worker && browser) return
-  const plain = goal
+  const plain = request
     .replace(/\bmultiple imputation\b/gi, '')
     .replace(/\b(?:r|python|correlation)\b/gi, '')
   if (!planningGoal('Investigate association. ' + plain)) return
   if (
+    adjustedCurve.test(goal) ||
     /\b(?:adjust\w* (?:for|by)|control\w* for|account\w* for|with covariates?|confound\w*)\b/i.test(
       goal,
     )
@@ -40,7 +90,12 @@ export function cohortGoal(goal: string) {
       : worker
         ? 'adjustedVerify'
         : 'adjusted'
-  if (/\b(?:interactions?|effect modification|imput\w*)\b/i.test(goal)) return
+  if (
+    /\b(?:splines?|prediction curves?|adjusted curves?|interactions?|effect modification|imput\w*)\b/i.test(
+      goal,
+    )
+  )
+    return
   if (/\b(?:adjust\w*|logistic|binary|odds|regression)\b/i.test(goal)) return
   return worker ? 'verify' : browser ? 'browser' : 'auto'
 }
@@ -73,6 +128,7 @@ export async function planCohorts(
   question: string,
   enabled: boolean,
   ask: (request: Request) => Promise<unknown>,
+  reused = false,
 ) {
   const policy = cohortGoal(question)
   if (!policy || ((policy === 'verify' || policy === 'adjustedVerify') && !enabled))
@@ -87,6 +143,12 @@ export async function planCohorts(
     columns,
   })
   const objective = question
+    .replace(/\badjusted (?:prediction )?curves?\b/gi, 'curve')
+    .replace(/\b(?:(?:with|using) )?(?:natural |restricted )?(?:cubic )?splines?\b/gi, '')
+    .replace(
+      /\b(?:and |then )?(?:externally )?(?:validate|test|score) (?:it |the (?:model|curve|pattern) )?(?:in|on|using|against) this table\b/gi,
+      '',
+    )
     .replace(/\b(?:and )?(?:verify|check|validate) (?:with|using|in) R\b/gi, '')
     .replace(
       /\b(?:adjust\w* (?:for|by)|control\w* for|account\w* for) (?:potential |possible |likely |baseline )?confounders?\b/gi,
@@ -96,10 +158,12 @@ export async function planCohorts(
       /\b(?:(?:across|between|in|for|using|on) (?:both )?)?this table(?: and | vs\.? | versus |, | )this table\b/gi,
       '',
     )
+    .replace(/\b(?:in|on|using) this table\b/gi, '')
   // An unnamed confounding request delegates baseline screening to the
   // browser. The model supplies only the response and exposure in this case.
+  const screenBaseline = adjustedCurve.test(question) || /\bconfound\w*\b/i.test(objective)
   const mapping =
-    /\bconfound\w*\b/i.test(objective) &&
+    screenBaseline &&
     !/\b(?:adjust\w*|control\w* for|account\w* for|with covariates?)\b/i.test(objective)
       ? objective.replace(
           /\b(?:interactions?|effect modification|non[- ]?linear\w*|curvature|quadratic)\b/gi,
@@ -115,7 +179,7 @@ export async function planCohorts(
     const automatic = !adjust.length
     if (automatic) {
       if (
-        !/\bconfound\w*\b/i.test(question) ||
+        !screenBaseline ||
         /\b(?:adjust\w*|covariates?|confound\w* (?:like|including|such as|for))\b/i.test(objective)
       )
         throw Error('Name the same adjustments in both files.')
@@ -139,16 +203,24 @@ export async function planCohorts(
       (key) => fields.find((f) => f.label === columns.find((c) => c.id === key)!.label)!.id,
     )
     const binary = columns.find((c) => c.id === outcome)!.kind === 'binary'
-    const plan = {
+    const plan: AdjustedPlan = {
       first,
       second,
       external: b.sha256!,
       binary,
       automatic,
-      checks: [] as number[][][],
+      checks: [],
+      ...(columns.find((c) => c.id === exposure)!.kind === 'continuous'
+        ? { spline: 'unavailable' as const, ...(reused ? { reused: true as const } : {}) }
+        : {}),
     }
+    if (!plan.spline && wantsCurve.test(question))
+      throw Error(
+        'A spline needs a continuous exposure. Choose a measurement with at least eight distinct values.',
+      )
     const { snapshot, report } = adjustedCohorts(a, plan, b)
     plan.checks = report.checks!
+    if (report.prediction) plan.spline = report.prediction.curve
     const run = await makeRecord({
       input: a.sha256!,
       settings: { kind: 'adjustedCohorts', plan },

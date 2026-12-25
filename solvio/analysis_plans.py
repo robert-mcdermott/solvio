@@ -213,13 +213,17 @@ filtering, transformations, multiple endpoints, prediction, causal or clinical d
 or any request requiring additional analyses beyond diagnostic checks.
 When cohorts is 2, both tables share the supplied columns. For explicitly named
 adjustments choose linear or logistic and all named adjustments. For a general request
-to investigate possible confounding without named adjustments, leave adjust empty
+to investigate possible confounding or plot an adjusted prediction curve without
+named adjustments, leave adjust empty
 and choose curve or groups for a continuous outcome, logistic for a binary outcome.
 The browser selects shared baseline candidates. Missing-data sensitivity, population
 differences and explaining changes after adjustment are supported diagnostics.
 For adjusted comparisons the browser checks exposure interactions with all adjustments,
 quadratic exposure effects and multiple imputation of eligible missing adjustments.
-Independent verification in R is supported. Return only the additive model roles.
+Adjusted two-cohort comparisons also support natural cubic splines for a continuous
+exposure, adjusted prediction curves, and external validation on the second file.
+These are built-in checks, including for logistic outcomes. Independent verification
+in R is supported. Return only the additive model roles.
 Never add interaction columns or squared terms to the request.
 Otherwise choose the same unadjusted association in each file (groups or curve). The browser compares group means or Pearson
 and Spearman correlations. A project runner can check group contrasts or linear versus

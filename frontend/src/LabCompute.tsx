@@ -339,7 +339,7 @@ export function LabCompute({
             {draft.plan.adjusted
               ? 'R ' +
                 draft.plan.environment.r_version +
-                ' will independently refit the models and check their estimates and 95% intervals against the browser.'
+                ' will check the listed estimates and 95% intervals. For spline predictions and validation, use Reproduce in R in the chat report.'
               : 'Python and R ' + draft.plan.environment.r_version + ' will check each step.'}{' '}
             Project members can see your account name, results and numeric inputs. This shares no
             chat messages.

@@ -716,7 +716,15 @@ def test_adjusted_cohort_records_require_paired_models_pins_and_valid_intervals(
         bounds=[[1, 3], [1, 3]],
     )
     Attachment.model_validate(record)
+    plan["checks"] = [[[0, 60, 2, 1, 3]]] * 2
+    points = [[i, 0.3, 0.4, 0.2, 0.6] for i in range(41)]
+    plan["spline"] = dict(x="dose", y="event", points=points)
+    Attachment.model_validate(record)
     for change in (
+        dict(spline=dict(plan["spline"], points=points[:-1])),
+        dict(spline=dict(plan["spline"], points=points[::-1])),
+        dict(spline=dict(plan["spline"], points=points[:-1] + [[40, 2, 0.4, 0, 1]])),
+        dict(spline=dict(plan["spline"], points=points[:-1] + [[40, 0, 0.4, 0.7, 1]])),
         dict(second=["c1", "c1", "c2"]),
         dict(first=["c1", "c2", "c3", "c4"]),
         dict(external=run["input"]),

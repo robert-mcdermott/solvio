@@ -11103,9 +11103,13 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     ],
     indirect=True,
 )
-@pytest.mark.parametrize("binary", [False, True])
-def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, binary):
-    """Public arithmetic checks with split observations and two sites of one study."""
+@pytest.mark.parametrize(
+    "binary,unseen",
+    [(False, False), (True, False), (False, True), (True, True)],
+    ids=["air", "lung", "spline", "spline-event"],
+)
+def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, binary, unseen):
+    """Public split observations, two sites and separate training and test studies."""
     import subprocess
 
     from solvio.catalog import routes
@@ -11125,7 +11129,7 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
                     method="logistic" if binary else "linear",
                     outcome="c1",
                     exposure="c2",
-                    adjust=[] if binary else ["c3"],
+                    adjust=[] if binary and not unseen else ["c3"],
                 )
             )
 
@@ -11147,6 +11151,15 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
                 + ("d=d[,4:1];" if i else "")
             )
 
+        if unseen:
+            code = (
+                "d=survival::" + ("gbsg" if i else "rotterdam") + ";"
+                "d=data.frame(response="
+                + ("as.integer(d$er>0)" if binary else "d$er")
+                + ",age=d$age,nodes=d$nodes);"
+                + ("d=d[,3:1];" if i else "")
+            )
+
         def r(expr, code=code):
             return subprocess.check_output(["Rscript", "--vanilla", "-e", code + expr])
 
@@ -11154,7 +11167,11 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
         expected.append(
             float(
                 r(
-                    "options(digits=16); cat(exp(coef(glm(loss~rating+age+sex,d,family=binomial()))[2]))"
+                    "options(digits=16);cat(exp(coef(glm(response~age+nodes,d,family=binomial()))[2]))"
+                    if unseen and binary
+                    else "options(digits=16);cat(coef(lm(response~age+nodes,d))[2])"
+                    if unseen
+                    else "options(digits=16); cat(exp(coef(glm(loss~rating+age+sex,d,family=binomial()))[2]))"
                     if binary
                     else "options(digits=16); cat(coef(lm(ozone~temperature+sunlight,d))[2])"
                 )
@@ -11169,7 +11186,10 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
-        "Across @me/first.csv and @me/second.csv, are the odds of loss associated with rating? Investigate potential confounders."
+        "In @me/first.csv, does response vary with age after adjusting for nodes? "
+        "Use a natural cubic spline, show the adjusted prediction curve and validate it on @me/second.csv."
+        if unseen
+        else "Across @me/first.csv and @me/second.csv, are the odds of loss associated with rating? Investigate potential confounders."
         if binary
         else "Across @me/first.csv and @me/second.csv, does ozone track temperature after adjusting for sunlight? Check missing data and explain differences."
     )
@@ -11186,22 +11206,49 @@ def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, bi
     saved = posts[0]["attachment"]
     assert saved["run"]["settings"]["kind"] == "adjustedCohorts"
     assert [row["value"] for row in saved["chart"]["rows"][:2]] == pytest.approx(expected)
-    assert saved["run"]["settings"]["plan"]["automatic"] == binary
-    if binary:
+    plan = saved["run"]["settings"]["plan"]
+    assert plan["automatic"] == (binary and not unseen)
+    if unseen:
+        assert "Neither model has a clear advantage" in saved["text"]
+        assert "5 B rows outside" in saved["text"]
+        assert "spline" in plan and len(plan["spline"]["points"]) == 41
+    elif binary:
         assert expected[0] < 1 < expected[1]
         assert "Sparse outcome class" in saved["text"] and "includes the null" in saved["text"]
     else:
         assert "Median/mode fill" in saved["text"]
     page.reload()
     page.get_by_role("group", name="Adjusted and crude estimates with 95% intervals").wait_for()
-    assert "Population differences" in download(page, "Study report HTML")
+    html = download(page, "Study report HTML")
+    assert "Population differences" in html
+    if unseen:
+        slider = page.get_by_role("slider", name="Explore adjusted predictions")
+        original = slider.get_attribute("aria-valuetext")
+        slider.press("ArrowRight")
+        assert slider.get_attribute("aria-valuetext") != original
+        assert "Spline and pointwise" in html and "Spline and pointwise" in download(
+            page, "Prediction SVG"
+        )
     assert ("Odds ratio" if binary else "Linear slope") in download(page, "Comparison SVG")
     script = tmp_path / "study.R"
     script.write_text(
         download(page, "Reproduce in R")
+        + (
+            '\noptions(digits=16);cat("SPLINE",cv_change,validation,t(predictions))'
+            if unseen
+            else ""
+        )
         + '\noptions(digits=16);cat("CHECK",fit(x)[2:4],fit(y)[2:4])'
     )
     output = subprocess.check_output(["Rscript", "--vanilla", script, *files], text=True)
+    if unseen:
+        numbers = [float(v) for v in output.split("SPLINE")[-1].split("CHECK")[0].split()]
+        assert numbers[6:] == pytest.approx(
+            [v for point in plan["spline"]["points"] for v in point], rel=1e-6, abs=1e-9
+        )
+        for value in numbers[:6]:
+            rounded = float(f"{value:.4g}")
+            assert f"{rounded:.10f}".rstrip("0").rstrip(".") in saved["text"]
     values = [float(v) for v in output.split("CHECK")[-1].split()]
     for i, estimate in enumerate(expected):
         assert values[i * 3 : i * 3 + 3] == pytest.approx(

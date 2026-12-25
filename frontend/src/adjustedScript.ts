@@ -1,3 +1,4 @@
+import { splineScript } from './splineScript.ts'
 import type { AnalysisRecord } from './chatReplay.ts'
 import { rTable } from './workflowScript.ts'
 
@@ -121,6 +122,7 @@ if (!two[2] && lo<hi) {
   try(compare(x[x$v2>=lo & x$v2<=hi,],y[y$v2>=lo & y$v2<=hi,]))
 }
 `,
+    ...(typeof run.settings.plan.spline==='object' ? [splineScript] : []),
     ...(verification && independentR
       ? [
           independentR,

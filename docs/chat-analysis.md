@@ -122,6 +122,23 @@ Ask “Verify these results in R” to reopen the [shared project review](lab-co
 
 **Export and verify.** Use **Comparison SVG**, **Study report HTML** or **Reproduce in R**. Run `Rscript --vanilla study.R first.csv second.csv` with the exact downloads in reference order. The script checks both file hashes. Review numerical warnings for secondary fits that the browser withheld. Replaying in chat checks both inputs, computed report, figure and text.
 
+#### Test a nonlinear pattern in a second population
+
+> In @me/training.csv, does response vary with age after adjusting for nodes? Use a natural cubic spline, show the adjusted prediction curve and validate it on @me/validation.csv.
+
+Put the development population first (A) and an independent, previously unused population second (B). Name one to four adjustments. If you ask for adjusted prediction curves or a confounding check without naming adjustments, Solvio screens shared baseline candidates. Choose **Plan and analyze in chat** after reviewing the shared fields. New adjusted comparisons automatically check continuous exposures for curvature. Both files supply schema and coding checks. Only A supplies training rows, including the locations of the spline knots. Separate association estimates fitted in B never enter the predictions.
+
+**Explore the graph.** Move over the curve, tap it or use the slider with the arrow keys. At each of 41 exposure values, both models predict for every complete A adjustment profile. The graph shows their averages on the outcome or event-probability scale. The shaded band gives pointwise 95% confidence intervals for the fitted spline mean at this fixed mix. Continuous responses use HC3 covariance and a t critical value. Binary responses use a delta-method normal interval clipped to [0, 1]. The band does not describe variation among individual outcomes or provide simultaneous coverage. Check whether the hypothetical profiles are plausible.
+
+**Read the validation.** The comparator has one linear exposure term on the linear or logit scale. The natural cubic spline replaces it with three terms. Both fits use the same adjustments. The spline has two equally spaced interior knots between the 5th and 95th exposure percentiles and linear tails. Within A, Solvio repeats fitting and knot placement in each of five training folds using a fixed shuffle. It then fits both models on all complete A rows and scores both on the same complete B rows, with no recalibration. Missing-data sensitivity fits remain separate.
+
+- Negative changes in mean squared error or Brier score favor the spline. The B interval uses paired row-level loss differences and a t approximation conditional on the fitted models. An interval spanning zero leaves an improvement uncertain. A lower error alone cannot establish the biological shape of an association.
+- Solvio counts complete B rows outside any A predictor range and repeats the comparison inside those ranges. This cannot establish joint support or rule out changes in measurement and case mix.
+- Training needs at least eight distinct exposures, 24 complete rows and five rows per parameter including the intercept. Logistic fits also need five observations per predictor in each class. An unstable fold withholds the internal comparison. B intervals require at least 30 rows and, for binary outcomes, ten of each class.
+- Matching identifiers can reveal overlap. Solvio flags matching file fingerprints in prior analysis records in this conversation and labels reuse exploratory. It cannot identify every edited copy, use in another chat or previous examination elsewhere. Keep a new test population aside if the first comparison informs subsequent modeling.
+
+**Reproduce the check.** Use **Prediction SVG**, **Study report HTML** or **Reproduce in R**. The R export uses `splines::ns`, fits the two models independently, and prints the predictions, intervals, cross-validation change and external errors. The optional shared worker verifies the separate cohort estimates described above. The spline check uses the downloaded R script.
+
 ## How Solvio chooses where to calculate
 
 Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.

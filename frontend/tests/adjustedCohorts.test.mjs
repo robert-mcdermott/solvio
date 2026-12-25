@@ -164,6 +164,7 @@ test('pooled additive fits retain observed pairs, withhold binary gaps and prese
   assert.ok(blocked.result.run.settings.plan.checks[0].every((r) => r[0] !== 6))
   const { adjustedCohorts } = await import('../src/adjustedCohorts.ts')
   const plan = { ...result.run.settings.plan }
+  delete plan.spline
   delete plan.checks
   const legacy = adjustedCohorts(a, plan, b)
   const run = await makeRecord({
@@ -175,4 +176,80 @@ test('pooled additive fits retain observed pairs, withhold binary gaps and prese
   assert.deepEqual((await reproduce(a, saved, b)).report, legacy.report)
   assert.equal(legacy.report.checks, undefined)
   assert.ok(!legacy.snapshot.text.includes('Bonferroni'))
+})
+
+function curveData(sign, displace = 0) {
+  const rows = []
+  for (let i = 0; i < 240; i++) {
+    const dose = ((i * 71) % 41) - 20
+    const age = 30 + ((i * 31) % 37)
+    const score = 100 + 0.2 * dose + sign * dose ** 2 + age + (i % 7)
+    rows.push([score, dose + displace, age])
+  }
+  return rows[0].map((_, j) => rows.map((r) => r[j]))
+}
+test('a spline gain can persist or reverse on unseen rows without changing any training predictions', async () => {
+  const { investigateSpline } = await import('../src/cohortSpline.ts')
+  const train = curveData(1)
+  const validate = (b) => investigateSpline(train, b, false, ['score', 'dose'])
+  const positive = validate(curveData(0.8)),
+    opposite = validate(curveData(-1))
+  assert.ok(positive.cv < 0 && positive.all.high < 0)
+  assert.match(positive.notes[1], /reduced prediction error in both/)
+  assert.ok(opposite.all.low > 0)
+  assert.match(opposite.notes[1], /reversed/)
+  assert.equal(opposite.cv, positive.cv)
+  assert.deepEqual(positive.curve, opposite.curve)
+  assert.equal(positive.curve.points.length, 41)
+  for (const [x, line, mean, lo, hi] of positive.curve.points) {
+    assert.ok(lo <= mean && mean <= hi)
+    assert.ok(Number.isFinite(line + x))
+  }
+  const outside = validate(curveData(1, 100))
+  assert.equal(outside.count, 240)
+  assert.match(outside.notes[1], /Too little shared/)
+  const tiny = validate(curveData(1).map((c) => c.slice(0, 20)))
+  assert.equal(tiny.all, null)
+  const sparse = investigateSpline(
+    train.map((c) => c.slice(0, 15)),
+    train,
+    false,
+    ['score', 'dose'],
+  )
+  assert.equal(sparse.curve, 'unavailable')
+})
+test('spline requests preserve two-file roles, distinguish reuse and guard saved predictions', async () => {
+  const { previouslyAnalyzed } = await import('../src/cohortPlanning.ts')
+  const q =
+    'In this table, does score vary with dose after adjusting for age and sex? Use a natural cubic spline, show the adjusted prediction curve and validate it on this table.'
+  assert.equal(cohortGoal(q), 'adjusted')
+  for (const unsupported of [
+    'Use four knots.',
+    'Use repeated visits.',
+    'Train in the second cohort.',
+    'Only include men.',
+    'Use a smoothing spline.',
+  ])
+    assert.equal(cohortGoal(q + ' ' + unsupported), undefined)
+  const { result } = await planCohorts(a, b, pins, q, false, ask)
+  assert.equal(result.run.settings.plan.spline.x, 'dose')
+  const auto = await planCohorts(
+    a,
+    b,
+    pins,
+    'Show adjusted prediction curves for score by dose across this table and this table.',
+    false,
+    async () => ({ method: 'curve', outcome: 'c1', exposure: 'c2', adjust: [] }),
+  )
+  assert.ok(auto.result.run.settings.plan.automatic)
+  assert.deepEqual(auto.result.run.settings.plan.spline, result.run.settings.plan.spline)
+  const turns = [{ attachment: result }]
+  assert.ok(previouslyAnalyzed(turns, a.sha256))
+  assert.ok(previouslyAnalyzed(turns, b.sha256))
+  assert.ok(!previouslyAnalyzed(turns, 'c'.repeat(64)))
+  const again = await planCohorts(a, b, pins, q, false, ask, true)
+  assert.match(again.result.text, /Exploratory only. B already appears/)
+  assert.deepEqual(again.result.run.settings.plan.spline, result.run.settings.plan.spline)
+  result.run.settings.plan.spline.points[10][2] += 1
+  await assert.rejects(reproduce(a, result, b), /prediction curve does not reproduce/)
 })

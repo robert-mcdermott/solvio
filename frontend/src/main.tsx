@@ -1,4 +1,4 @@
-import { cohortGoal, planCohorts, sharedFields } from './cohortPlanning'
+import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './cohortPlanning'
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
 import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
@@ -325,7 +325,7 @@ function App() {
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
   const [computeOffer, offerComputation] = useState<{
-    goal: string; question: string; table: Dataset; source: File; second?: Dataset
+    goal: string; question: string; table: Dataset; source: File; second?: Dataset; reused?: boolean
     fields: ReturnType<typeof planningFields>; project?: string; pins?: import('./chatReplay').FilePin[]
   }>()
   const [computeStatus, setComputeStatus] = useState('')
@@ -2808,7 +2808,7 @@ function App() {
         if (generation.current !== serial) return
         if (table.sha256 !== inputs[0].versions[0].sha256 || second.sha256 !== inputs[1].versions[0].sha256)
           throw Error('A file fingerprint changed. Check both versions before planning.')
-        offerComputation({goal,question,table,second,source:sources[0],pins,project:destination,fields:sharedFields(table,second)})
+        offerComputation({goal,question,table,second,source:sources[0],pins,project:destination,fields:sharedFields(table,second),reused:pair.startsWith("adjusted") && previouslyAnalyzed(turns,second.sha256!)})
       } finally {
         if (generation.current === serial) setCalculating(false)
       }
@@ -2943,7 +2943,7 @@ function App() {
       }
       setComputeStatus('Selecting a common analysis and checking both cohorts…')
       const {result,review} = second && pins
-        ? await planCohorts(table, second, pins, goal, !!(destination && ws.labCompute && ws.lab && ws.lab.role !== 'reader'), ask)
+        ? await planCohorts(table, second, pins, goal, !!(destination && ws.labCompute && ws.lab && ws.lab.role !== 'reader'), ask, computeOffer.reused)
         : {result:await planComputation(table, goal, ask, status => { if (current()) setComputeStatus(status) }),review:false}
       if (!current() || !result.run) return
       if (pins) result.run.files = pins
@@ -3160,8 +3160,9 @@ function App() {
     <div className="task-plan" role="region" aria-label="Plan statistical analysis">
       <strong>{computeOffer.second ? 'Compare two independent cohorts' : 'Choose and check a statistical analysis'}</strong>
       <p>{computeOffer.second ? computeOffer.question : computeOffer.goal}</p>
-      {computeOffer.second ? <p>Use {target.model} to match the outcome, predictor and any named adjustments across both files. The model receives the question with file references removed and the shared column names and types below. Check that units, coding and populations are comparable. {cohortGoal(computeOffer.goal)?.startsWith('adjusted') ? 'The browser checks interactions, curvature and missing adjustments. Check that baseline measures precede exposure. Shared R verification requires separate approval.' : 'Any shared R and Python run requires a separate review.'}</p> :
+      {computeOffer.second ? <p>Use {target.model} to match the outcome, predictor and any named adjustments across both files. The model receives the question with file references removed and the shared column names and types below. Check that units, coding and populations are comparable. {cohortGoal(computeOffer.goal)?.startsWith('adjusted') ? 'For continuous exposures, the first file trains the curve and the second tests it. Use a fresh second population. The browser also checks interactions and missing adjustments. Check that baseline measures precede exposure. Shared R verification requires separate approval.' : 'Any shared R and Python run requires a separate review.'}</p> :
       <p>Use {target.model} to select a comparison or regression for independent observations. The model receives this question and the column names and types below. A second call may receive the question, model family and diagnostic flags to choose a follow-up.</p>}
+      {computeOffer.reused && <p role="status">The second file already appears in this chat. The comparison is exploratory. Choose an unused population for independent validation.</p>}
       <details>
         <summary>{computeOffer.fields.length} eligible columns · Review names and types</summary>
         <ul>{computeOffer.fields.map(c => <li key={c.id}>{c.label} · {c.kind}</li>)}</ul>

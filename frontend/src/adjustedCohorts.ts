@@ -1,3 +1,4 @@
+import { investigateSpline, type SplineCurve } from './cohortSpline.ts'
 import type { Dataset } from './dataset.ts'
 import { isMissing, profile, sum, statistics } from './descriptive.ts'
 import { index } from './dataPlans.ts'
@@ -17,6 +18,8 @@ export type AdjustedPlan = {
   binary: boolean
   automatic: boolean
   checks?: number[][][]
+  spline?: SplineCurve | 'unavailable'
+  reused?: true
 }
 const fmt = (x: number) => String(+x.toPrecision(4))
 const normal = 1.959963984540054
@@ -170,6 +173,18 @@ export function adjustedCohorts(a: Dataset, plan: AdjustedPlan, b?: Dataset) {
     !left.selected[1].levels &&
     (Math.min(...x) !== Math.min(...u) || Math.max(...x) !== Math.max(...u))
   const range = trim && lo < hi ? [lo, hi] : null
+  const prediction =
+    plan.spline && !left.selected[1].levels
+      ? investigateSpline(left.values, right.values, binary, names)
+      : undefined
+  if (
+    typeof plan.spline === 'object' &&
+    (typeof prediction?.curve !== 'object' ||
+      prediction.curve.x !== plan.spline.x ||
+      prediction.curve.y !== plan.spline.y ||
+      JSON.stringify(prediction.curve.points) !== JSON.stringify(plan.spline.points))
+  )
+    throw Error('The saved prediction curve does not reproduce.')
   const A = analyze(left, a, binary, range),
     B = analyze(right, b, binary, range)
   const scale = (x: number) => (binary ? Math.log(x) : x)
@@ -380,13 +395,21 @@ export function adjustedCohorts(a: Dataset, plan: AdjustedPlan, b?: Dataset) {
   if (plan.checks?.length && JSON.stringify(plan.checks) !== JSON.stringify(extension?.checks))
     throw Error('The saved model checks do not reproduce.')
   if (extension) notes.splice(notes.indexOf('Methods'), 0, ...extension.notes)
+  if (prediction) {
+    if (plan.reused) {
+      prediction.notes[0] = 'Prediction on a reused population'
+      prediction.notes[1] =
+        'Exploratory only. B already appears in this chat. ' + prediction.notes[1]
+    }
+    notes.splice(2, 0, ...prediction.notes)
+  }
   const snap = snapshot(
     title,
     axis,
     entries,
     notes,
     isSample(a) || isSample(b),
-    extension ? 8000 : 4000,
+    prediction ? 12000 : extension ? 8000 : 4000,
   )
   snap.chart.bounds = entries.map((e) => e.limits)
   return {
@@ -399,6 +422,7 @@ export function adjustedCohorts(a: Dataset, plan: AdjustedPlan, b?: Dataset) {
       range,
       contrast,
       shifts,
+      ...(prediction ? { prediction } : {}),
       ...(extension ? { checks: extension.checks } : {}),
     },
   }
