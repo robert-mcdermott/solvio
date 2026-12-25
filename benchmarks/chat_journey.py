@@ -6749,6 +6749,86 @@ def test_library_lab_batch(chat):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_workflow_preview(chat):
+    """Open only the template. The next request must execute the previewed version."""
+    page, posts = chat
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    arm = dict(label="arm", kind="label")
+    score = dict(label="score", kind="number")
+    spec = dict(
+        version="solvio.workflow-template.v1",
+        python=True,
+        focus=1,
+        missing="common",
+        steps=[dict(operation="counts", x=arm, y=None), dict(operation="groups", x=score, y=arm)],
+    )
+    template = dict(
+        name="study.workflow.json", mimeType="application/json", buffer=json.dumps(spec).encode()
+    )
+    page.get_by_label("Upload library file").set_input_files(
+        [
+            template,
+            dict(name="new.csv", mimeType="text/csv", buffer=b"arm,score\nA,2\nB,6\nA,1\nB,3"),
+        ]
+    )
+    page.get_by_role("button", name="Preview steps in chat").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    assert box.input_value().strip() == "Preview @project2/study.workflow.json#v1"
+    opened = []
+    page.on(
+        "request",
+        lambda r: (
+            opened.append(r.url.rsplit("/", 1)[-1]) if "/api/files/versions/" in r.url else None
+        ),
+    )
+    box.fill("What does @project2/study.workflow.json do?")
+    box.press("Enter")
+    done = page.get_by_text("Saved in chat · No model call", exact=True)
+    done.first.wait_for()
+    page.get_by_text('Compare "score" by "arm" · selected figure').first.wait_for()
+    preview = posts[0]["attachment"]["inspection"]
+    assert opened == [preview["id"]]
+    assert "Requires browser Python" in posts[0]["attachment"]["text"]
+    assert "run" not in posts[0]["attachment"]
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_text("@project2/study.workflow.json · Versions", exact=False).click()
+    page.get_by_label("New version of study.workflow.json").set_input_files(
+        template | dict(buffer=json.dumps(spec | dict(python=False, focus=0)).encode())
+    )
+    page.get_by_role("button", name="Download v2").wait_for()
+    page.reload()
+    page.get_by_text("Run it on @", exact=True).wait_for()
+    box.fill("Run it on @project2/new.csv for men only")
+    box.press("Enter")
+    page.get_by_text("Run a workflow template on", exact=False).first.wait_for()
+    assert opened == [preview["id"]] and len(posts) == 1
+
+    def without_first_version(route):
+        response = route.fetch()
+        inventory = response.json()
+        for entry in inventory["files"]:
+            entry["versions"] = [v for v in entry["versions"] if v["id"] != preview["id"]]
+        route.fulfill(response=response, json=inventory)
+
+    page.route("**/api/files", without_first_version)
+    box.fill("Run it on @project2/new.csv")
+    box.press("Enter")
+    page.get_by_text("The previewed template version is unavailable", exact=False).first.wait_for()
+    assert opened == [preview["id"]] and len(posts) == 1
+    page.unroute("**/api/files", without_first_version)
+    box.press("Enter")
+    done.nth(1).wait_for(timeout=35000)
+    assert len(posts) == 2
+    run = posts[-1]["attachment"]["run"]
+    assert run["template"] == {k: preview[k] for k in ("id", "number", "sha256")}
+    assert run["pythonCheck"]["input"] == run["input"]
+    assert run["settings"]["plan"]["focus"] == 1
+    assert opened == [preview["id"], preview["id"], run["files"][0]["id"]]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 def test_library_shared_template(chat):
     """Publish only the steps, then apply them to new tables in a fresh project chat."""
     import hashlib

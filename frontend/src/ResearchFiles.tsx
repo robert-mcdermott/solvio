@@ -21,6 +21,7 @@ export type LibraryContext = {
   fresh: boolean
   lab?: string
   storageRunner: boolean
+  preview?: import('./api').Attachment['inspection']
   run: (
     goal: string,
     inputs: Entry[],
@@ -164,6 +165,7 @@ export function useResearchFiles(
       project?.id,
       scope.fresh,
       scope.storageRunner,
+      scope.preview,
     )
     for (const f of inputs) {
       if (data && changedReference(data.files, f)) {
@@ -452,6 +454,10 @@ export function useResearchFiles(
                           ? 'Use in chat'
                           : 'Reference in chat'}
                     </button>
+                    {!text.trim() && templateName(f.name) && (
+                      <button type="button" className="link" disabled={disabled || working || !!selection.length}
+                        onClick={() => choose('Preview ' + pinned(f))}>Preview steps in chat</button>
+                    )}
                     <button
                       type="button"
                       className="link"

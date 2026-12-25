@@ -182,7 +182,11 @@ export function ResultCard({
       {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
       {result.joinedSource && <details><summary>Second input · {result.joinedSource.name} v{result.joinedSource.number}</summary>SHA-256 <code>{result.joinedSource.sha256}</code></details>}
       {result.additionalSources?.map((p,i)=><details key={p.id}><summary>Input {i+3} · {p.name} v{p.number}</summary>SHA-256 <code>{p.sha256}</code></details>)}
-      {result.storedFit ? <StoredEstimates siteFindings={siteFindings} plan={result.storedPlan} fit={result.storedFit} title={chart.title} summary={text} sources={result.joinedSource ? [result.inspection, result.joinedSource,...(result.additionalSources??[])] : [result.inspection]} /> : chart.axis === 'First dimension' ? (
+      {chart.axis === 'Workflow steps' ? <>
+        <ol>{text.split('\n').slice(1, -2).map((step, i) => <li key={i}>{step}</li>)}</ol>
+        {text.split('\n').slice(-2).map((line,i) => <p key={i}>{line}</p>)}
+        {!preview && <p>Immediately after this preview, type <strong>Run it on @</strong> and choose one or two CSV or TSV files from the same folder.</p>}
+      </> : result.storedFit ? <StoredEstimates siteFindings={siteFindings} plan={result.storedPlan} fit={result.storedFit} title={chart.title} summary={text} sources={result.joinedSource ? [result.inspection, result.joinedSource,...(result.additionalSources??[])] : [result.inspection]} /> : chart.axis === 'First dimension' ? (
         <table>
           <thead><tr><th>Field</th><th>Shape</th><th>Type</th></tr></thead>
           <tbody>{text.split('\nLocal Podman ·')[0].split('\n').slice(1).map(line => {

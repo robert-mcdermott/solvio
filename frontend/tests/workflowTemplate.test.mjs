@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { readDataset } from '../src/dataset.ts'
 import {
   makeTemplate,
+  previewGoal,
+  previewFollowup,
+  previewSource,
+  templatePreview,
   readTemplate,
   templateRequest,
   templateLimit,
@@ -206,4 +210,58 @@ test('excludes conflicting unit annotations and reserves exact matches', () => {
     () => missingColumns(spec, [{ ...a, columns: ['arm', 'reading', 'participant_id', 'unused'] }]),
     /Too few compatible/,
   )
+})
+
+test('previews the steps, requirements and Python policy without raw data or a run', () => {
+  for (const goal of [
+    'this table',
+    'Run this table on',
+    'What does this table do?',
+    'What columns does this table need?',
+    'Preview this table',
+    'Explain this table.',
+  ])
+    assert.ok(previewGoal(goal))
+  for (const goal of [
+    'run this table on this table',
+    'do not use this table',
+    'run this table in R',
+    'run this table for cases only',
+  ])
+    assert.ok(!previewGoal(goal))
+  const inspection = { name: 'trial.workflow.json', id: 'trial', number: 1, sha256: 'a'.repeat(64) }
+  const attachment = templatePreview(spec, inspection)
+  assert.match(attachment.text, /Python verification is optional/)
+  assert.match(attachment.text, /Plot "score" against "age".*selected figure/)
+  assert.match(attachment.text, /"score" \(numeric\)/)
+  assert.doesNotMatch(attachment.text, /active|placebo|unused|raw|one.csv/)
+  assert.equal(attachment.run, undefined)
+  const last = {
+    status: 'complete',
+    plan: { savedAnalysis: true },
+    attachment,
+    project_origin: 'project',
+  }
+  assert.deepEqual(previewSource(last, 'project'), inspection)
+  assert.equal(previewSource(last, 'other'), undefined)
+  assert.equal(previewSource({ ...last, status: 'failed' }, 'project'), undefined)
+  assert.equal(previewSource({ ...last, plan: {} }, 'project'), undefined)
+  assert.equal(previewSource(undefined), undefined)
+})
+
+test('only an explicit, supported follow-up may apply the previewed workflow', () => {
+  assert.deepEqual(templateRequest(previewFollowup('Run it on this table.')), {
+    tables: 1,
+    python: false,
+  })
+  assert.deepEqual(
+    templateRequest(
+      previewFollowup('Please apply that workflow to this table and this table. Verify in Python.'),
+    ),
+    { tables: 2, python: true },
+  )
+  assert.equal(previewFollowup('Compare this table to this table'), undefined)
+  assert.equal(previewFollowup('Run this table on this table'), undefined)
+  assert.equal(previewFollowup('Do not run it on this table'), undefined)
+  assert.equal(templateRequest(previewFollowup('Run it on this table for cases only')), undefined)
 })

@@ -1,3 +1,4 @@
+import type { Attachment, Turn } from './api.ts'
 import { matchInput, reproduce } from './chatReplay.ts'
 import { schema, type Field } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
@@ -189,4 +190,90 @@ export function bindTemplate(
     missing: 'common',
   }))
   return { ...modelWorkflow({ steps }, fields), focus: template.focus }
+}
+
+export function previewGoal(goal: string) {
+  const text = goal
+    .trim()
+    .replace(/^(?:(?:can|could|would) you )?(?:please )?/i, '')
+    .replace(/[?.!]$/, '')
+  return (
+    /^(?:(?:preview|describe|inspect|explain|show|open|run|apply|use|execute) (?:me )?(?:the )?(?:(?:workflow|template) )?)?this table(?: on)?$/i.test(
+      text,
+    ) ||
+    /^(?:what (?:does|will) this table (?:do|calculate|run|compute)|what (?:inputs?|fields?|columns?|data|files?) (?:does this table (?:need|use|require)|(?:are|is) (?:needed|required) (?:for|by) this table)|(?:what|which) steps (?:are|are included) in this table|show (?:me )?the steps (?:of|in|for) this table|how (?:do|can) I (?:run|use|apply) this table|what(?:'s| is) (?:in )?this table)$/i.test(
+      text,
+    )
+  )
+}
+
+export function previewFollowup(goal: string) {
+  const text = goal.replace(
+    /^((?:(?:can|could|would) you )?(?:please )?(?:run|apply|use|execute) )(?:it|(?:this|the|that) (?:workflow|template)) (?=(?:on|to|with|for|across) this table\b)/i,
+    '$1this table ',
+  )
+  return goal === text ? undefined : text
+}
+
+export function previewSource(last?: Turn, project?: string) {
+  const a = last?.attachment
+  if (
+    last?.status === 'complete' &&
+    last.plan.savedAnalysis &&
+    (last.project_origin ?? undefined) === project &&
+    a?.inspection &&
+    templateName(a.inspection.name) &&
+    a.chart?.axis === 'Workflow steps'
+  )
+    return a.inspection
+}
+
+export function templatePreview(
+  spec: WorkflowTemplate,
+  pin: NonNullable<Attachment['inspection']>,
+): Snapshot {
+  const columns = new Map<string, string>()
+  const steps = spec.steps.map(({ operation, x, y }, i) => {
+    for (const field of [x, y]) if (field) columns.set(field.label, field.kind)
+    const label = JSON.stringify(x.label)
+    const other = y && JSON.stringify(y.label)
+    const task =
+      operation === 'summary'
+        ? 'Summarize ' + label
+        : operation === 'counts'
+          ? 'Count categories in ' + label
+          : operation === 'groups'
+            ? 'Compare ' + label + ' by ' + other
+            : 'Plot ' + other + ' against ' + label + ' and calculate correlations'
+    return task + (i === spec.focus ? ' · selected figure' : '')
+  })
+  const notes = [
+    steps.length +
+      ' steps for one table or a comparison of two. ' +
+      (spec.python ? 'Requires browser Python verification.' : 'Python verification is optional.') +
+      ' No data table was opened.',
+    ...steps,
+    'Required columns · ' +
+      [...columns]
+        .map(
+          ([label, kind]) =>
+            JSON.stringify(label) + ' (' + (kind === 'number' ? 'numeric' : 'text') + ')',
+        )
+        .join(', '),
+    'Blank, NA, N/A and NULL entries count as missing. Each step uses available observations.',
+  ]
+  return {
+    name: 'file-inventory.txt',
+    inspection: pin,
+    chart: {
+      title: 'Workflow template',
+      axis: 'Workflow steps',
+      synthetic: false,
+      rows: [
+        { label: 'Steps', value: steps.length },
+        { label: 'Required columns', value: columns.size },
+      ],
+    },
+    text: notes.join('\n'),
+  }
 }

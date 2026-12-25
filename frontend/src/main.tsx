@@ -1,7 +1,7 @@
 import { WorkflowColumns } from './WorkflowColumnReview'
 import { missingColumns, type Alias, type MissingColumn } from './workflowColumns'
 import { checkWorkflow } from './workflowVerification'
-import { readTemplate, templateName, templateRequest } from './workflowTemplate'
+import { previewFollowup, previewGoal, previewSource, readTemplate, templateName, templatePreview, templateRequest } from './workflowTemplate'
 import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
@@ -2502,11 +2502,28 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
-    const template = templateName(entry.name) ? templateRequest(goal) : undefined
+    if (inspect && templateName(entry.name) && previewGoal(goal)) {
+      const { id, number, sha256 } = entry.versions[0]
+      setCalculating(true)
+      try {
+        const spec = await readTemplate(await libraryFile(entry.versions[0], entry.name), sha256)
+        if (serial !== generation.current) return
+        const result = templatePreview(spec, { id, name: entry.name, number, sha256 })
+        await persistResult(result, question, '', undefined, undefined, undefined, destination)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
+    const followup = previewFollowup(goal)
+    const template = templateName(entry.name) ? templateRequest(followup ?? goal) : undefined
     if (template) {
       const { id, number, sha256 } = entry.versions[0]
       const spec = await readTemplate(await libraryFile(entry.versions[0], entry.name), sha256)
       if (serial !== generation.current) return
+      if (followup && (previewSource(latest, project?.id)?.id !== id ||
+          latest?.attachment?.text !== templatePreview(spec, { id, name:entry.name, number, sha256 }).text))
+        throw Error('The preview no longer matches this workflow. Preview the template again before running it.')
       return saveWorkflow(
         template.python || spec.python,
         question,
@@ -2969,7 +2986,7 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
-        library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, run: runLibrary } : undefined}
+        library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, preview: previewSource(latest, project?.id), run: runLibrary } : undefined}
         suggestion={storedEdit || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan

@@ -1,6 +1,6 @@
-import { templateRequest, templateLimit, templateName } from './workflowTemplate'
+import { previewFollowup, previewGoal, templateRequest, templateLimit, templateName } from './workflowTemplate'
 import { comparisonGoal, librarySteps } from './libraryWorkflow'
-import { reference } from './fileReferences'
+import { reference, versionEntry } from './fileReferences'
 import { lockIntent } from './mappingTest'
 import { reviewRequest } from './dictionaryReview'
 import { validationFollowup, correctionFollowup } from './factorValidation'
@@ -61,6 +61,7 @@ export function resolveFiles(
   project?: string,
   fresh = false,
   storageRunner = false,
+  preview?: import('./api').Attachment['inspection'],
 ) {
   if (
     /\b(?:do not|don['’]t|never|without|no) (?:send|share|sav(?:e|ing)|stor(?:e|ing)|upload|run)|\b(?:sensitive|confidential|local only)\b/i.test(
@@ -89,12 +90,26 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-  if (
-    inputs.some((f) => templateName(f.name)) &&
-    (inputs.length > 1 || /\b(?:run|use|apply|execute)\b/i.test(goal))
-  ) {
-    const spec = templateRequest(goal)
+  const followup = preview && previewFollowup(goal)
+  if (preview && followup) {
+    const prior = inventory.files.find(
+      f => f.name === preview.name && templateName(f.name) && f.project === (project ?? null),
+    )
+    const version = prior?.versions.find(
+      v => v.id === preview.id && v.number === preview.number && v.sha256 === preview.sha256,
+    )
+    if (!prior || !version)
+      throw Error('The previewed template version is unavailable. Check access or preview another version. No files were opened.')
+    inputs.unshift(versionEntry(prior, version))
+  }
+  if (inputs.some((f) => templateName(f.name))) {
+    const spec = templateRequest(followup ?? goal)
     const [template, ...tables] = inputs
+    if (!tables.length && !followup && previewGoal(goal)) {
+      if (template.versions[0].size > templateLimit || (!fresh && template.project !== (project ?? null)))
+        throw Error('Preview a workflow template up to 16 KiB in its own workspace.')
+      return { goal, inputs, inspect: true }
+    }
     if (
       !spec ||
       !templateName(template.name) ||

@@ -94,6 +94,16 @@ To reuse the steps in another conversation, choose **Save workflow template** be
 
 The new file contains step settings, the selected headers and their types, the missing-value rule and whether Python verification is required. Anyone with access to the project can read those headers. Avoid sensitive names. Source filenames, rows, group values, results and chat messages stay out of the template.
 
+To understand a colleague’s workflow before using it, choose **Preview steps in chat** from the data library and send the draft, or ask
+
+> What does @project2/markers.workflow.json do?
+
+Solvio reads the template and lists its calculations, required columns, selected figure, missing-value rule and Python checks. The preview opens no data table. In the next message, try
+
+> Run it on @project2/second.csv and @project2/third.csv.
+
+This uses the exact version you previewed, even if a collaborator has since uploaded a newer one. If that version is unavailable, the run stops before opening either table. After other messages, refer to the template explicitly.
+
 In a new chat, open **Data library**, select the template and one or two public, non-sensitive tables in the same folder, then choose **Draft workflow request**. Review the versions and send the message. You can also type a request directly.
 
 > Run @project2/markers.workflow.json#v1 on @project2/second.csv.
