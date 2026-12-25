@@ -11,6 +11,7 @@ from django.utils import timezone
 from . import bootstrap_pilot, library_storage
 from .access import is_guest, projects_for, role_for
 from .bootstrap_contract import BootstrapJob
+from .compute_checks import checkpoint, verify_branch
 from .db_scope import bind_workspace
 from .generated_contract import ExploreResult, ExploreSettings, supports_r
 from .models import Lab, LabComputation
@@ -88,6 +89,7 @@ def job_for(run, index):
 
 def advance(run):
     index = len(run.results)
+    verify_branch(run, index)
     job = job_for(run, index)
     rows = job.rows()
     if run.dispatched is None:
@@ -128,7 +130,11 @@ def advance(run):
         ):
             raise ValueError
         output = ExploreResult.model_validate(item["output"]).verify(job.selection, rows)
-        run.results.append(dict(job=job.key, finished=item["finished"], output=output.model_dump()))
+        before = len(run.inputs)
+        checkpoint(run, dict(job=job.key, finished=item["finished"], output=output.model_dump()))
+        if len(run.inputs) != before:
+            # tick holds the lab lock and commits the branch with the primary result.
+            run.save(update_fields=["plan", "inputs"])
         run.dispatched = None
         run.acknowledged = False
         run.attempt = 0

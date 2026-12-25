@@ -7791,9 +7791,12 @@ def test_library_outcome_shared(chat):
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 @pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
-def test_lab_compute(isolated_bootstrap, chat):
-    """Approve in a project chat, leave, and recover both figures from shared history."""
+@pytest.mark.parametrize("direct", [True, False])
+def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
+    """Approve in project chat, leave, recover the report and reproduce the adaptive path."""
+    import hashlib
     import subprocess
+    import zipfile
     from concurrent.futures import ThreadPoolExecutor
 
     from django.core.management import call_command
@@ -7802,8 +7805,10 @@ def test_lab_compute(isolated_bootstrap, chat):
     from solvio.models import LabComputation
 
     page, posts = chat
+    # The second journey introduces a known recording error to reverse two contrasts.
+    perturb = "" if direct else "iris$Sepal.Length[1] <- 85.1; "
     data = subprocess.check_output(
-        ["Rscript", "--vanilla", "-e", "write.csv(iris,row.names=FALSE)"]
+        ["Rscript", "--vanilla", "-e", perturb + "write.csv(iris,row.names=FALSE)"]
     )
     page.get_by_role("button", name="Data library").click()
     page.get_by_label("Save files to").select_option(label="Shared project · Project2")
@@ -7813,13 +7818,20 @@ def test_lab_compute(isolated_bootstrap, chat):
     page.get_by_text("flowers.csv", exact=True).first.wait_for()
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
-    box.fill("What stands out about sepal length in @project2/flowers.csv?")
+    box.fill(
+        "Investigate sepal length in @project2/flowers.csv and write a report."
+        if direct
+        else "What stands out about sepal length in @project2/flowers.csv?"
+    )
     box.press("Enter")
     page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
-    box.fill("Run follow-up models in R and Python")
-    page.get_by_title("Plan R and Python follow-ups").wait_for()
-    box.press("Enter")
+    if not direct:
+        box.fill("Check the robustness of these results and prepare a scientific report.")
+        page.get_by_title("Plan R and Python follow-ups").wait_for()
+        box.press("Enter")
     panel = page.get_by_role("region", name="Project computations")
+    panel.get_by_text("Solvio will check how much", exact=False).wait_for()
+    assert panel.get_by_text("Project runs", exact=False).count() == 0
     panel.get_by_role("button", name="Approve and run in project").click()
     panel.get_by_text("Approved and queued", exact=False).first.wait_for()
     panel.get_by_role("button", name="Pause pipeline").click()
@@ -7852,10 +7864,57 @@ def test_lab_compute(isolated_bootstrap, chat):
     panel.get_by_text("@project2/analysis-", exact=False).first.wait_for()
     panel.get_by_text("Execution history · journey").click()
     record = json.loads(download(page, "Download run record"))
-    assert len(record["results"]) == 2 and len(posts) == 1
+    assert len(record["results"]) == 4 and len(posts) == 1
+    assert record["plan"]["steps"][3]["parent"] == 1
+    assert record["results"][3]["output"]["n"] == 149
+    assert record["results"][0]["decision"]["status"] == "refit"
+    assert record["plan"]["steps"][2]["parent"] == 0
+    assert record["results"][2]["output"]["n"] == 149
+    panel.get_by_role("button", name="View Python and R code").click()
+    panel.get_by_text("Step 1 · Python and R", exact=True).wait_for()
+    html = download(page, "Download illustrated report")
+    assert html.count("<svg") == len(record["results"])
+    assert "Methods and limits" in html and "omitted complete pair" in html
+    if direct:
+        assert "All contrasts kept their direction" in html
+    else:
+        assert "2 changed sign" in html and "linear slope changed sign" in html
+        assert "setosa − versicolor" in html
+        assert record["results"][0]["decision"]["row"] == 1
+        assert record["results"][2]["output"]["series"][0][1] == pytest.approx(
+            (5.006 * 50 - 5.1) / 49
+        )
+    with page.expect_download() as exported:
+        panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()
+    exported.value.save_as(tmp_path / "investigation.zip")
+    with zipfile.ZipFile(tmp_path / "investigation.zip") as archive:
+        for line in archive.read("SHA256SUMS").decode().splitlines():
+            sha, name = line.split("  ")
+            assert hashlib.sha256(archive.read(name)).hexdigest() == sha
+        assert archive.read("step-3.svg").startswith(b"<svg")
+        assert archive.read("report.html").decode() == html
+        assert record["origin"] not in archive.read("manifest.json").decode()
+        archive.extractall(tmp_path / "replay")
+    if direct and os.getenv("SOLVIO_TEST_REPLAY"):
+        replay = [
+            "uv",
+            "run",
+            "--offline",
+            "--no-project",
+            "--with",
+            "numpy",
+            "--with",
+            "scipy",
+            "replay.py",
+        ]
+        folder = tmp_path / "replay"
+        assert "All steps reproduced" in subprocess.check_output(replay, cwd=folder, text=True)
+        (folder / "step-1.json").write_text("[]")
+        bad = subprocess.run(replay, cwd=folder, capture_output=True, text=True)
+        assert bad.returncode and "Fingerprint mismatch" in bad.stderr
     assert "inputs" not in record
     assert [r[1] for r in record["results"][0]["output"]["series"]] == pytest.approx(
-        [5.006, 5.936, 6.588]
+        [5.006 if direct else 6.606, 5.936, 6.588]
     )
     ref = panel.locator("code").filter(has_text="@project2/analysis-").first
     mention = ref.inner_text()

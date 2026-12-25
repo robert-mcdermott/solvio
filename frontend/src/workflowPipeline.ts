@@ -7,6 +7,10 @@ import { prepareAnalysis, type GeneratedGoal } from './generatedAnalysis.ts'
 export type Stage = { label: string; analysis: GeneratedGoal; rows: number }
 export type Pipeline = { stages: Stage[]; step: number; previous?: string }
 
+export function labInvestigationRequest(text: string) {
+  return /^(?:(?:can|could|would) you )?(?:please )?(?:investigate|check (?:the )?(?:robustness|sensitivity) of|stress[- ]test) (?:these|the|my|our) (?:results|findings|comparisons)(?:,? (?:and |then )(?:write|prepare|create|generate) (?:a )?(?:(?:scientific|research|reproducible) )?report)?[?.!]?$/i.test(text.trim().replace(/\s+/g,' '))
+}
+
 export function pipelineRequest(text: string) {
   return /^(?:(?:can|could|would) you )?(?:please )?(?:run|perform|do|start|fit) (?:the |these |some )?(?:follow[- ]?up (?:analyses|models|checks|tests)|model checks|statistical follow[- ]?ups) (?:in|using|with) (?:python and r|r and python)[?.!]?$/i.test(
     text.trim().replace(/\s+/g, ' '),

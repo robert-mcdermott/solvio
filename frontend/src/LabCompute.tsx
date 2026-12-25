@@ -1,21 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, download, request, type Lab } from './api'
+import { ComputationReport } from './ComputationReport'
 import { ExplorePlot } from './ExplorePlot'
 import { exploreDetail, type ExploreOutput } from './exploration'
 import type { Inventory } from './libraryInput'
 import type { Pipeline } from './workflowPipeline'
 
-type Step = {
+export type Step = {
+  parent?: number
+  sha256: string
   labels: string[]
   levels: string[]
-  selection: { method: 'groups' | 'curve'; included: number; excluded: number }
+  selection: { script: string; method: 'groups' | 'curve'; included: number; excluded: number }
 }
 type Info = {
   name: string
   version: number
-  plan: { source: string; steps: Step[]; environment: { image: string; r_version: string } }
+  plan: {
+    adaptive?: { rule: string; sha256: string; cutoff: number }
+    source: string
+    steps: Step[]
+    environment: { image: string; r_version: string }
+  }
 }
-type Run = Info & {
+export type Run = Info & {
   id: string
   own: boolean
   origin?: string
@@ -24,7 +32,15 @@ type Run = Info & {
   created: string
   updated: string
   note: string
-  results: { output: ExploreOutput }[]
+  results: {
+    output: ExploreOutput
+    decision?: {
+      status: 'below' | 'refit' | 'negligible' | 'insufficient'
+      row?: number
+      score?: number
+      model: string
+    }
+  }[]
   events: { at: string; step: number; attempt: number; note: string }[]
 }
 export type LabReview = { origin: string; project: string; thread: string } & (
@@ -38,12 +54,13 @@ export async function reviewLab(
   source: string,
   pipeline: Pipeline,
 ): Promise<LabReview> {
-  const preview = await api<LabReview>('compute/' + project, 'POST', { origin })
+  const preview = await api<LabReview>('compute/' + project, 'POST', { origin, adaptive: true })
   const { plan } = 'run' in preview ? preview.run : preview
+  const primary = plan.steps.filter((s) => s.parent === undefined)
   if (
     plan.source !== source ||
-    plan.steps.length !== pipeline.stages.length ||
-    plan.steps.some(({ labels, selection }, i) => {
+    primary.length !== pipeline.stages.length ||
+    primary.some(({ labels, selection }, i) => {
       const stage = pipeline.stages[i]
       return (
         stage.rows !== selection.included ||
@@ -118,7 +135,15 @@ function CopyInput({
   )
 }
 
-function StepView({ step, output }: { step: Step; output?: ExploreOutput }) {
+function StepView({
+  step,
+  output,
+  number,
+}: {
+  step: Step
+  output?: ExploreOutput
+  number?: number
+}) {
   const [selected, select] = useState(0)
   const {
     labels,
@@ -129,6 +154,8 @@ function StepView({ step, output }: { step: Step; output?: ExploreOutput }) {
   return (
     <div>
       <strong>
+        {number && 'Step ' + number + ' · '}
+        {step.parent !== undefined && 'Sensitivity check for step ' + (step.parent + 1) + ' · '}
         {method === 'groups' ? 'Welch comparisons' : 'Linear and quadratic fits'} ·{' '}
         {labels.join(' by ')}
       </strong>
@@ -256,6 +283,15 @@ export function LabCompute({
             Python and R {draft.plan.environment.r_version} will check each step. Project members
             can see your account name, results and numeric inputs. This shares no chat messages.
           </p>
+          {draft.plan.adaptive && (
+            <p>
+              Solvio will check how much one observation can change each result. If the largest
+              deviation reaches {draft.plan.adaptive.cutoff} within-group standard deviations or{' '}
+              {draft.plan.adaptive.cutoff} times the root mean square residual of the better
+              predictive fit, it will repeat that step once without that row when feasible. The
+              original analysis remains primary.
+            </p>
+          )}
           {draft.plan.steps.map((step, i) => (
             <div key={i}>
               <StepView step={step} />
@@ -276,6 +312,7 @@ export function LabCompute({
                 const { run } = await api<{ run: Run }>(path, 'POST', {
                   origin: draft.origin,
                   approval: draft.approval,
+                  adaptive: !!draft.plan.adaptive,
                 })
                 select(run.id)
                 setRuns((old) => [run, ...old.filter((r) => r.id !== run.id)])
@@ -316,9 +353,12 @@ export function LabCompute({
                 </button>
               )
             ))}
+          {current.state === 'complete' && (
+            <ComputationReport key={current.id} path={path + '/' + current.id} run={current} />
+          )}
           {current.plan.steps.map((step, i) => (
             <div key={current.id + i}>
-              <StepView step={step} output={current.results[i]?.output} />
+              <StepView number={i + 1} step={step} output={current.results[i]?.output} />
               <button
                 className="link"
                 disabled={busy}
@@ -336,10 +376,7 @@ export function LabCompute({
               )}
             </div>
           ))}
-          <p>
-            These models are unadjusted. Holm correction applies within each set of group
-            comparisons only.
-          </p>
+
           <details>
             <summary>Execution history · {current.author}</summary>
             <ol>

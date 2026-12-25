@@ -1,0 +1,348 @@
+import { useState } from 'react'
+import { api, download, request } from './api'
+import { hash } from './visits'
+import { ExplorePlot } from './ExplorePlot'
+import { contrasts } from './exploration'
+import type { Run } from './LabCompute'
+
+const fmt = (n: number) => String(+n.toPrecision(4))
+function figure(run: Run, index: number) {
+  const { labels, levels, selection } = run.plan.steps[index]
+  return {
+    ...run.results[index].output,
+    kind: 'exploration' as const,
+    method: selection.method,
+    labels,
+    levels,
+  }
+}
+
+const rank = (m: number[]) => (m[6] === m[7] ? 'tie' : m[6] < m[7] ? 'linear' : 'quadratic')
+const below = (p: number) => p < 0.05
+const probability = (p: number) => (p < 0.0001 ? '<0.0001' : fmt(p))
+
+function Overview({ run }: { run: Run }) {
+  const primary = run.plan.steps.flatMap((s, i) => (s.parent === undefined ? [figure(run, i)] : []))
+  const estimates = primary.map((f, i) => {
+    if (f.method === 'curve') {
+      const best = rank(f.metrics[0])
+      return (
+        <span key={i}>
+          {best === 'tie' ? 'Both fits tied' : 'The ' + best + ' fit had lower leave-one-out error'}{' '}
+          for {f.labels[1]}.{' '}
+        </span>
+      )
+    }
+    const pairs = contrasts(f)
+    const high = f.series.reduce((j, row, k) => (row[1] > f.series[j][1] ? k : j), 0)
+    const low = f.series.reduce((j, row, k) => (row[1] < f.series[j][1] ? k : j), 0)
+    return (
+      <span key={i}>
+        Across {f.labels[1]}, observed means{' '}
+        {low === high
+          ? 'were equal'
+          : 'ranged from ' +
+            fmt(f.series[low][1]) +
+            ' (' +
+            f.levels[low] +
+            ') to ' +
+            fmt(f.series[high][1]) +
+            ' (' +
+            f.levels[high] +
+            ')'}
+        . {pairs.filter((v) => below(v.p)).length} of {pairs.length} contrasts had Holm p &lt;
+        0.05.{' '}
+      </span>
+    )
+  })
+  return (
+    <p>
+      {estimates}
+      {primary.length > 1 &&
+        'Each comparison was fit separately. The results cannot establish independent effects.'}
+    </p>
+  )
+}
+
+function Finding({ run, index }: { run: Run; index: number }) {
+  const f = figure(run, index)
+  const { decision } = run.results[index]
+  const child = run.plan.steps.findIndex((s) => s.parent === index)
+  const check = child < 0 ? undefined : figure(run, child)
+  const excluded = run.plan.steps[index].selection.excluded
+  let result, change
+  if (f.method === 'groups') {
+    const pairs = contrasts(f)
+    const other = check && contrasts(check)
+    const flips = pairs.filter(
+      (v, i) => other && Math.sign(v.delta) !== Math.sign(other[i].delta),
+    ).length
+    const crossings = pairs.filter((v, i) => other && below(v.p) !== below(other[i].p)).length
+    result = (
+      <table>
+        <caption>Mean differences in {f.labels[0]}</caption>
+        <thead>
+          <tr>
+            <th>Contrast</th>
+            <th>Difference (95% CI)</th>
+            <th>Holm p</th>
+            {other && <th>Refit difference (Holm p)</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {pairs.map((v, i) => (
+            <tr key={i}>
+              <th scope="row">{v.name}</th>
+              <td>
+                {fmt(v.delta)} ({fmt(v.lo)} to {fmt(v.hi)})
+              </td>
+              <td>{probability(v.p)}</td>
+              {other && (
+                <td>
+                  {fmt(other[i].delta)} ({probability(other[i].p)})
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
+    change =
+      flips || crossings
+        ? 'Check for sensitivity. Of ' +
+          pairs.length +
+          ' contrasts, ' +
+          flips +
+          ' changed sign and ' +
+          crossings +
+          ' crossed the Holm p = 0.05 threshold.'
+        : 'All contrasts kept their direction and stayed on the same side of the Holm p = 0.05 threshold.'
+  } else {
+    const describe = (m: number[]) =>
+      'Linear slope ' +
+      fmt(m[3]) +
+      '. Leave-one-out RMSE was ' +
+      fmt(m[6]) +
+      ' for the line and ' +
+      fmt(m[7]) +
+      ' for the quadratic (' +
+      (rank(m) === 'tie' ? 'tie' : rank(m) + ' lower') +
+      ').'
+    const primary = f.metrics[0]
+    result = <p>{describe(primary)}</p>
+    if (check) {
+      const refit = check.metrics[0]
+      change =
+        describe(refit) +
+        ' The error ranking ' +
+        (rank(primary) === rank(refit) ? 'held' : 'changed') +
+        ' and the linear slope ' +
+        (Math.sign(primary[3]) === Math.sign(refit[3]) ? 'kept its sign.' : 'changed sign.')
+    }
+  }
+  return (
+    <section>
+      <h4>
+        {index + 1}. {f.labels.join(' by ')}
+      </h4>
+      <p>
+        {f.n} complete observations · {excluded} omitted for missing values
+      </p>
+      {result}
+      {decision && (
+        <p>
+          <strong>Sensitivity. </strong>
+          {decision.score !== undefined && (
+            <>
+              Largest {decision.model} deviation {fmt(decision.score)}.{' '}
+            </>
+          )}
+          {decision.status === 'below' && 'Below the cutoff. No refit.'}
+          {decision.status === 'negligible' && 'Residuals were numerically negligible. No refit.'}
+          {decision.status === 'insufficient' &&
+            'Too few observations or distinct values would remain to repeat this analysis.'}
+          {check && (
+            <>
+              Step {child + 1} omitted complete pair {decision.row} for this check only. {change}
+            </>
+          )}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Summary({ run }: { run: Run }) {
+  const { plan } = run
+  const groups = plan.steps.some((s) => s.selection.method === 'groups')
+  const curve = plan.steps.some((s) => s.selection.method === 'curve')
+  return (
+    <article>
+      <h3>Investigation report · {plan.steps[0].labels[0]}</h3>
+      <p>
+        {run.name} · version {run.version} · {run.updated.slice(0, 10)} UTC
+      </p>
+      <Overview run={run} />
+      {plan.steps.map((s, i) => s.parent === undefined && <Finding run={run} index={i} key={i} />)}
+      <h4>Methods and limits</h4>
+      <p>
+        Each analysis used complete pairs for its two variables, assuming independent observations.
+        {groups &&
+          ' Two-sided Welch tests used unadjusted 95% intervals and Holm-adjusted p-values within each set of contrasts.'}
+        {curve &&
+          ' Ordinary least squares fits were compared by leave-one-out root mean squared error (RMSE). Small differences may reflect sampling variation.'}
+      </p>
+      {plan.adaptive && (
+        <p>
+          The diagnostic repeated each eligible analysis once if the largest absolute deviation
+          reached {plan.adaptive.cutoff} times the within-group sample SD or the root mean square
+          residual of the lower-error fit (linear on ties). Tied deviations use the first complete
+          pair. The full analysis remains primary. A flagged observation may be valid.
+        </p>
+      )}
+      <p>
+        Python and R {plan.environment.r_version} agreed within numerical tolerances. These
+        exploratory comparisons do not control for confounding or testing across steps. Check units,
+        missingness and study design before inferring a relationship.
+      </p>
+      <details>
+        <summary>Reproduction details</summary>
+        <p>
+          Source SHA-256 · <code>{plan.source}</code>
+        </p>
+        <p>
+          Runner image · <code>{plan.environment.image}</code>
+        </p>
+        {plan.steps.map((s, i) => (
+          <p key={i}>
+            Step {i + 1} · Input SHA-256 <code>{s.sha256}</code> · Program SHA-256{' '}
+            <code>{s.selection.script}</code>
+          </p>
+        ))}
+      </details>
+    </article>
+  )
+}
+
+async function illustrated(run: Run) {
+  const { renderToStaticMarkup: render } = await import('react-dom/server')
+  const plots = run.plan.steps.map((s, i) =>
+    render(
+      <section>
+        <h3>
+          Figure {i + 1} · {s.labels.join(' by ')}
+          {s.parent !== undefined && ' · Sensitivity check for step ' + (s.parent + 1)}
+        </h3>
+        <ExplorePlot figure={figure(run, i)} />
+      </section>,
+    ),
+  )
+  const html =
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Solvio investigation</title>
+<style>body{font:16px/1.55 system-ui;color:#173348;margin:3% auto;max-width:850px;padding:1em;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #cddddd;padding:.5em;text-align:left}h3,caption{color:#006859;text-align:left;font-weight:bold}svg,tr{break-inside:avoid}h3,h4{break-after:avoid}</style>
+<body>` +
+    render(<Summary run={run} />) +
+    plots.join('') +
+    '</body></html>'
+  return { html, plots }
+}
+
+type Sources = { programs: string[]; rule: string | null; manifest: string; replay: string }
+
+async function packageRun(path: string, run: Run, sources: Sources) {
+  const { strToU8, zipSync } = await import('fflate')
+  const { html, plots } = await illustrated(run)
+  const files: Record<string, string> = {
+    'report.html': html,
+    'manifest.json': sources.manifest,
+    'replay.py': sources.replay,
+    'README.txt': [
+      'Contains individual numeric pairs and labels. Protect this folder as research data.',
+      'Inspect the files and check SHA256SUMS before running any code. Checksums do not authenticate the author.',
+      'From this directory with Rscript on PATH, use',
+      'uv run --no-project --python 3.12 --with "numpy>=2,<3" --with "scipy>=1.14,<2" replay.py',
+      'Each Python step contains the independent R code. JSON rows are outcome then predictor or zero-based group index into levels.',
+      'Replay starts at the saved numeric projections. It checks estimates and conditional decisions. It does not recreate column selection or validate scientific assumptions.',
+    ].join('\n'),
+  }
+  if (sources.rule) files['sensitivity_rule.py'] = sources.rule
+  for (const [i, step] of run.plan.steps.entries()) {
+    const name = 'step-' + (i + 1)
+    const raw = await (await request(path + '/inputs/' + i)).text()
+    if ((await hash(raw)) !== step.sha256) throw Error('Numeric input changed. Export stopped.')
+    files[name + '.json'] = raw
+    files[name + '.py'] = sources.programs[i]
+    files[name + '.svg'] = plots[i].slice(plots[i].indexOf('<svg'), plots[i].indexOf('</svg>') + 6)
+  }
+  files.SHA256SUMS = (
+    await Promise.all(
+      Object.entries(files).map(async ([k, v]) => (await hash(v)) + '  ' + k + '\n'),
+    )
+  ).join('')
+  const zip = zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])))
+  return new Blob([new Uint8Array(zip)], { type: 'application/zip' })
+}
+
+export function ComputationReport({ run, path }: { run: Run; path: string }) {
+  const [busy, wait] = useState(false)
+  const [error, fail] = useState('')
+  const [code, show] = useState<Sources>()
+  async function prepare(kind: 'html' | 'zip' | 'code') {
+    wait(true)
+    fail('')
+    try {
+      if (kind === 'html')
+        return download('investigation.html', (await illustrated(run)).html, 'text/html')
+      const sources = await api<Sources>(path + '/programs')
+      for (const [i, s] of run.plan.steps.entries())
+        if ((await hash(sources.programs[i])) !== s.selection.script)
+          throw Error('The program changed. Reopen this computation.')
+      if (
+        run.plan.adaptive &&
+        (!sources.rule || (await hash(sources.rule)) !== run.plan.adaptive.sha256)
+      )
+        throw Error('The approved decision rule changed.')
+      if (kind === 'code') show(sources)
+      else download('investigation.zip', await packageRun(path, run, sources))
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <Summary run={run} />
+      <button disabled={busy} onClick={() => prepare('html')}>
+        Download illustrated report
+      </button>{' '}
+      <button disabled={busy} onClick={() => prepare('zip')}>
+        Reproduce · ZIP with numeric inputs
+      </button>{' '}
+      <button
+        className="link"
+        disabled={busy}
+        onClick={() => (code ? show(undefined) : prepare('code'))}
+      >
+        {code ? 'Hide code' : 'View Python and R code'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {code && (
+        <>
+          {code.programs.map((p, i) => (
+            <details key={i}>
+              <summary>Step {i + 1} · Python and R</summary>
+              <pre>{p}</pre>
+            </details>
+          ))}
+          {code.rule && (
+            <details>
+              <summary>Sensitivity rule</summary>
+              <pre>{code.rule}</pre>
+            </details>
+          )}
+        </>
+      )}
+    </>
+  )
+}

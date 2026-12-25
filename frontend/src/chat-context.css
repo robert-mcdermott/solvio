@@ -674,3 +674,20 @@ dialog:has(.result-card) {
 .lab-compute code {
   overflow-wrap: anywhere;
 }
+
+.lab-compute article {
+  overflow-wrap: anywhere;
+}
+.lab-compute article section {
+  overflow-x: auto;
+}
+.lab-compute article table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.lab-compute article :is(td, th, caption) {
+  padding: 0.4rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}

@@ -6,10 +6,28 @@ A lab can opt into background computation for its projects. Use public, non-sens
 
 1. As a lab owner or editor, open a project and upload a CSV or TSV of up to 1 MiB to its library. Choose a file with a continuous outcome and a grouping variable or another measurement.
 2. Ask a question such as “What stands out about sepal length in @project2/flowers.csv?” Substitute your own file and measurement. To specify the comparisons, ask “Summarize CRP, compare CRP by arm, then plot CRP versus age in @project2/markers.csv.”
-3. After the checked result appears, ask “Run follow-up models in R and Python.” Check the file version, column roles, exclusions, group codes and generated programs. **Approve and run in project** authorizes all listed steps and their bounded retries. The review expires after ten minutes.
+3. After the checked result appears, ask “Run follow-up models in R and Python.” Check the file version, column roles, exclusions, group codes and generated programs. **Approve and run in project** authorizes the listed steps, the displayed sensitivity rule and their bounded retries. The review expires after ten minutes.
 4. You can leave the page. Return to the same conversation for the figures or expand **Project runs** in the project to select a run. **Execution history** shows attempts and transitions. Repeating the request on the same saved analysis opens its existing run. Start a fresh descriptive workflow to run a new investigation.
 
 Each group step uses pairwise Welch comparisons with Holm adjustment within the step. Each curve step compares linear and quadratic fits by leave-one-out prediction error. Observe the residuals and units. Steps use their own complete cases and do not adjust for other predictors or testing across steps. Agreement between implementations checks computation. It cannot resolve confounding, selection bias or nonindependent observations.
+
+### Investigate a measurement and write a report
+
+In an enabled project, try “Investigate sepal length in @project2/flowers.csv and write a report.” Solvio checks the descriptive workflow in the browser, then prepares the project review in the same chat. It selects up to one eligible grouping variable and one continuous predictor by complete-pair coverage, breaking ties in column order. Effects and p-values play no role in choosing these columns. Check their scientific relevance before sharing. Alternatively, ask “Check the robustness of these results” after a supported saved workflow.
+
+The review includes a predefined exploratory diagnostic. The worker first verifies the complete-pair result against R. Within groups, it divides each absolute deviation from the group mean by that group’s sample standard deviation. For curves, it chooses the fit with lower leave-one-out root mean squared error (linear on ties), then divides absolute fitted residuals by their root mean square. When the maximum score reaches 2.5, the worker repeats the same program once without that pair, choosing the first maximum in input order. The row number counts complete pairs from one within that step. The check skips negligible residuals and omissions leaving too few observations or distinct values.
+
+The primary estimates always keep the observation. The report compares group differences and changes in sign or Holm p-value classification at 0.05. For curves it compares prediction errors, their ranking and the slope of the linear fit. This is a sensitivity check for a single large deviation. It can miss influential observations, including high-leverage points. Neither a flag nor a threshold crossing establishes a data error or scientific importance. Check the source and consider other explanations.
+
+The completed report appears above the interactive figures. **Download illustrated report** saves a standalone HTML document with static figures, methods, results and fingerprints. Inspect labels and small cells before sharing. **View Python and R code** shows the programs in chat. **Reproduce · ZIP with numeric inputs** also includes individual observations, a manifest, SVGs, checksums and the decision rule for adaptive runs. Handle this archive like the source data. If the approved programs or rule have changed, code export stops.
+
+To replay, inspect the extracted scripts, check `SHA256SUMS` against a trusted copy, and run the following from the extracted directory with Rscript available.
+
+```sh
+uv run --no-project --python 3.12 --with "numpy>=2,<3" --with "scipy>=1.14,<2" replay.py
+```
+
+Replay verifies the ordered numeric inputs and programs, runs Python with embedded R checks, compares estimates within tolerance and rechecks adaptive decisions and omissions. It starts at the numeric pairs. Keep the original version separately to audit column selection, missing rows and group coding. The report records the original image digest. Local numerical libraries may differ.
 
 ### Reuse a step
 

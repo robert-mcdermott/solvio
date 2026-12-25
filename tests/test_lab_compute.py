@@ -71,8 +71,8 @@ def shared(client, settings, tmp_path, monkeypatch):
     monkeypatch.setattr(worker, "environment", lambda: env.copy())
     path = f"/api/compute/{project.id}"
 
-    def post(approval=None):
-        body = {"origin": str(turn.pk)}
+    def post(approval=None, **extra):
+        body = {"origin": str(turn.pk), **extra}
         if approval is not None:
             body["approval"] = approval
         return client.post(path, body, content_type="application/json", **headers)
@@ -278,3 +278,63 @@ def test_revoke_while_pinning_the_source(shared, monkeypatch):
     monkeypatch.setattr(library_storage, "verified_copy", revoke)
     assert shared.post().status_code == 404
     assert not LabComputation.objects.exists()
+
+
+def test_adaptive_policy_is_explicit_signed_and_scoped(shared, client):
+    s = shared
+    assert s.post(adaptive=1).status_code == 400
+    assert s.post(s.post().json()["approval"], adaptive=True).status_code == 409
+    preview = s.post(adaptive=True).json()
+    assert preview["plan"]["adaptive"]["cutoff"] == 2.5
+    assert s.post(preview["approval"]).status_code == 409
+    assert s.post(preview["approval"], adaptive=True).status_code == 202
+    run = LabComputation.objects.get()
+    assert run.plan == preview["plan"]
+    path = f"{s.path}/{run.pk}/programs"
+    assert client.get(path).status_code == 404
+    assert client.get(path, **s.headers).status_code == 409
+    s.member.delete()
+    assert client.get(path, **s.headers).status_code == 404
+
+
+def test_adaptive_branch_checks_variation_and_curve_bounds():
+    from solvio.sensitivity_rule import decide
+
+    rows = [[1, 0]] * 10 + [[101, 0], [2, 1], [3, 1]]
+    output = {"series": [[11, 10, 0, 0, 30], [2, 2.5, 0, 0, 0.7071]]}
+    assert decide("groups", rows, output)["status"] == "insufficient"
+    rows[0] = [2, 0]
+    result = decide("groups", rows, output)
+    assert result["status"] == "refit" and result["row"] == 11
+    assert decide("groups", [[1, 0], [2, 0], [2, 1], [3, 1]], output)["status"] == "below"
+    curve = {"metrics": [[0, 0, 0, 1, 1, 1, 1, 2, 0, 15]]}
+    linear = [[i, i] for i in range(14)]
+    assert decide("curve", linear, curve)["status"] == "negligible"
+    linear[3][0] += 100
+    assert decide("curve", linear[:12], curve)["status"] == "insufficient"
+    assert decide("curve", linear, curve)["row"] == 4
+    curve["metrics"][0][6] = 3
+    rows = [[i + i * i, i] for i in range(14)]
+    rows[6][0] += 50
+    decision = decide("curve", rows, curve)
+    assert decision["row"] == 7 and decision["model"] == "quadratic"
+
+
+def test_adaptive_checkpoint_appends_once_and_reuses_exact_program(shared):
+    from solvio.compute_checks import checkpoint
+
+    s = shared
+    token = s.post(adaptive=True).json()["approval"]
+    run = s.post(token, adaptive=True).json()["run"]
+    run = LabComputation.objects.get(pk=run["id"])
+    primary = json.loads(run.inputs[0])
+    data = {"output": {"series": [[8, 0, 0, 0, 2], [8, 0, 0, 0, 2]]}}
+    checkpoint(run, data)
+    assert len(run.inputs) == 3 and run.plan["steps"][2]["parent"] == 0
+    assert len(primary) == 16
+    del primary[data["decision"]["row"] - 1]
+    assert json.loads(run.inputs[2]) == primary
+    assert worker.job_for(run, 2).selection.program() == worker.job_for(run, 0).selection.program()
+    run.results.append({})
+    checkpoint(run, {"output": {}})
+    assert len(run.inputs) == 3 and "decision" not in run.results[-1]

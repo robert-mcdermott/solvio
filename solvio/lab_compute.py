@@ -19,6 +19,7 @@ from . import library_storage
 from .access import body, error, projects, visible_threads
 from .analysis_records import AnalysisRecord, Workflow
 from .audit import record
+from .compute_checks import POLICY, replay_sources
 from .generated_contract import ExplorePlan, ExploreSettings
 from .models import LabComputation, LibraryVersion, Turn
 from .research_files import PRIVATE, authorize
@@ -212,8 +213,10 @@ def collection(request, project):
                 {"runs": [describe(r, request.user) for r in runs]}, headers=PRIVATE
             )
     data = body(request)
-    if set(data) not in ({"origin"}, {"origin", "approval"}) or not isinstance(
-        data.get("origin"), str
+    if (
+        set(data) - {"origin", "approval", "adaptive"}
+        or not isinstance(data.get("adaptive", False), bool)
+        or not isinstance(data.get("origin"), str)
     ):
         return error("Select a saved workflow in your project.")
 
@@ -232,6 +235,8 @@ def collection(request, project):
             source, workflow = proposal(request, project, lab, origin)
         # Never hold project or database locks across a storage transfer.
         plan, inputs = assemble(source, workflow, project, lab)
+        if data.get("adaptive"):
+            plan["adaptive"] = POLICY
         return publish(request, project, origin, source, workflow, plan, inputs, data)
     except (ValueError, TypeError, csv.Error, IndexError):
         return error(
@@ -347,3 +352,16 @@ def intermediate(request, project, pk, index):
         content_type="application/json",
         headers={**PRIVATE, "Content-Disposition": f'attachment; filename="step-{index + 1}.json"'},
     )
+
+
+@require_GET
+@transaction.atomic
+def programs(request, project, pk):
+    workspace(request, project)
+    run = get_object_or_404(LabComputation, pk=pk, source__file__project_id=project)
+    try:
+        return JsonResponse(replay_sources(run), headers=PRIVATE)
+    except (KeyError, IndexError, TypeError, ValueError, OverflowError):
+        return error(
+            "Cannot reproduce this run with the current programs and saved checkpoints.", 409
+        )

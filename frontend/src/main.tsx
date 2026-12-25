@@ -1,7 +1,7 @@
 import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
-import { pipelineRequest, planPipeline } from './workflowPipeline'
+import { labInvestigationRequest, pipelineRequest, planPipeline } from './workflowPipeline'
 import { versionEntry } from './fileReferences'
 import { WorkflowColumns } from './WorkflowColumnReview'
 import { missingColumns, type Alias, type MissingColumn } from './workflowColumns'
@@ -319,6 +319,7 @@ function App() {
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
   const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
+  const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; snapshot: ChartSnapshot }) | undefined>(undefined)
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
   const [tableDraft, setTableDraft] = useState<TableDraft>()
@@ -460,7 +461,7 @@ function App() {
     : undefined
   const editRun = editSource?.attachment?.run
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
-  const pipelineFollowup = editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows && pipelineRequest(text)
+  const pipelineFollowup = editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows && (pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
   const workflowExport = editRun?.files && (editRun.settings.kind === 'workflowComparison' ||
     (editRun.settings.kind === 'workflow' && editRun.settings.rowCoverage && !editRun.settings.checks?.length))
     ? workflowDownloadIntent(text) : undefined
@@ -472,6 +473,23 @@ function App() {
   const verifyChange = !!workflowChange && !('error' in workflowChange) &&
     (workflowChange.python || !!editRun?.pythonCheck)
   const latest = turns.at(-1)
+  // The coordinator only accepts a completed, persisted turn. Never start a job here.
+  useEffect(() => {
+    const intent = pendingLabReview.current
+    if (!intent) return
+    if (latest?.id !== intent.id || thread !== intent.thread) {
+      pendingLabReview.current = undefined
+      return
+    }
+    if (!project || latest.status === 'running') return
+    pendingLabReview.current = undefined
+    if (project.id !== intent.project || latest.status !== 'complete') return
+    const serial = generation.current
+    planPipeline(intent.table, intent.snapshot)
+      .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p))
+      .then(review => { if (serial === generation.current) setLabReview(review) })
+      .catch(e => { if (serial === generation.current) report(e) })
+  }, [latest?.id, latest?.status, thread, project?.id])
   // Keep consecutive questions scoped to one saved comparison, even after a reload.
   const linkedResult = latest?.plan.analysisRef
     ? turns.find(t => t.id === latest.plan.analysisRef)
@@ -1632,6 +1650,7 @@ function App() {
     investigationRef?: string,
     evidencePlan?: boolean,
     resultProject = project?.id,
+    onSaved?: (turn: Accepted) => void,
   ) {
     if (!target || busy || pending)
       throw Error('Choose a model and finish active requests before saving.')
@@ -1742,6 +1761,7 @@ function App() {
     setText(draftText)
     atEnd.current = true
     history.replaceState(null, '', '#' + saved.thread)
+    onSaved?.(saved)
     focus()
   }
 
@@ -2565,7 +2585,7 @@ function App() {
   async function saveWorkflow(
     python: boolean,
     question: string,
-    prepare: (signal?: AbortSignal) => Promise<{ source: File; second?: File; result: ChartSnapshot } | undefined>,
+    prepare: (signal?: AbortSignal) => Promise<{ source: File; second?: File; result: ChartSnapshot; investigate?: Dataset } | undefined>,
     destination?: string,
     replayOf?: string,
   ) {
@@ -2589,7 +2609,10 @@ function App() {
         setWorkflowCheck(undefined)
       }
       saving = true
-      await persistResult(result, question, '', replayOf, undefined, undefined, destination)
+      await persistResult(result, question, '', replayOf, undefined, undefined, destination, saved => {
+        if (prepared.investigate && destination)
+          pendingLabReview.current = { id: saved.id, thread: saved.thread, project: destination, table: prepared.investigate, snapshot: result }
+      })
     } catch (e) {
       if (serial !== generation.current) return
       if (!saving && signal?.aborted) return report('Python check stopped. No workflow was saved.')
@@ -2775,7 +2798,8 @@ function App() {
         const result = await runLibrarySteps(table, steps.goal, previous)
         if (serial !== generation.current || !result.run) return
         result.run.files = pins
-        return { source, result }
+        const investigate = steps.action === 'explore' && steps.investigate && ws.labCompute && ws.lab && ws.lab.role !== 'reader' ? table : undefined
+        return { source, result, investigate }
       }, destination)
     }
     const correction = correctionFollowup(goal)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseTable } from '../src/dataset.ts'
 import { runLibrarySteps, librarySteps } from '../src/libraryWorkflow.ts'
 import { outcomePlan, outcomeRequest } from '../src/outcomeWorkflow.ts'
-import { planPipeline, pipelineRequest } from '../src/workflowPipeline.ts'
+import { labInvestigationRequest, planPipeline, pipelineRequest } from '../src/workflowPipeline.ts'
 import { replayCalculation } from '../src/chatReplay.ts'
 
 const dataset = (csv) => ({ ...parseTable(csv, ','), sha256: 'e'.repeat(64) })
@@ -111,4 +111,14 @@ test('no staged partial analysis if a later model cannot fit', async () => {
   const saved = await runLibrarySteps(small, question)
   saved.run.files = [pin]
   await assert.rejects(planPipeline(small, saved), /12 complete rows.*No container jobs started/)
+})
+
+test('recognize direct investigations and follow-ups without discarding restrictions', () => {
+  const prompt = 'Investigate sepal length in this table and write a report.'
+  assert.equal(librarySteps(prompt).investigate, true)
+  assert.equal(librarySteps(prompt).outcome, 'sepal length')
+  assert.equal(librarySteps('Explore sepal length in this table').investigate, undefined)
+  assert.equal(librarySteps('Investigate CRP in this table and write a report adjusted for age')?.investigate, undefined)
+  assert.equal(labInvestigationRequest('Check the robustness of these results and prepare a scientific report.'), true)
+  assert.equal(labInvestigationRequest('Investigate these findings without sharing'), false)
 })
