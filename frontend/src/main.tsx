@@ -1,3 +1,5 @@
+import { WorkflowColumns } from './WorkflowColumnReview'
+import { missingColumns, type Alias, type MissingColumn } from './workflowColumns'
 import { checkWorkflow } from './workflowVerification'
 import { readTemplate, templateName, templateRequest } from './workflowTemplate'
 import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit } from './libraryWorkflow'
@@ -313,6 +315,9 @@ function App() {
   const [fileTask, setFileTask] = useState<FileTask>()
   const [tableDraft, setTableDraft] = useState<TableDraft>()
   const [calculating, setCalculating] = useState(false)
+  const [columnReview, setColumnReview] = useState<{
+    question: string; goal: string; inputs: LibraryEntry[]; missing: MissingColumn[]
+  }>()
   const [workflowCheck, setWorkflowCheck] = useState<AbortController>()
   useEffect(() => () => workflowCheck?.abort(), [workflowCheck])
   const [planning, setPlanning] = useState<
@@ -1243,6 +1248,7 @@ function App() {
 
   function navigate(id: string, projectId = '') {
     workflowCheck?.abort()
+    setColumnReview(undefined)
     setWorkflowCheck(undefined)
     setReportDraft(undefined)
     localInput.current = undefined
@@ -2489,7 +2495,7 @@ function App() {
     }
   }
 
-  async function runLibrary(goal: string, inputs: LibraryEntry[], inspect?: boolean, model?: StoragePlan) {
+  async function runLibrary(goal: string, inputs: LibraryEntry[], inspect?: boolean, model?: StoragePlan, aliases?: Alias[]) {
     if (!target) throw Error('Saving results in chat requires an enabled model route, even for a browser calculation. Check workspace model access. No model call was made.')
     if (blockTable) throw Error('Finish the active task or clear attached context first.')
     const serial = generation.current
@@ -2511,12 +2517,21 @@ function App() {
           const tables = await Promise.all(files.map(f => readDataset(f)))
           if (tables.some((t, i) => t.sha256 !== sources[i].versions[0].sha256))
             throw Error('A file fingerprint changed. No workflow was saved.')
+          if (!aliases) {
+            const missing = missingColumns(spec, tables)
+            if (missing.length) {
+              if (serial === generation.current && !signal?.aborted)
+                setColumnReview({ question, goal, inputs, missing })
+              return
+            }
+          }
           const result = await applyTemplate(
             spec,
             tables,
             sources.map(({ name, versions: [v] }) => ({
               id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' : 'csv',
             })),
+            aliases,
           )
           if (!result.run) throw Error('The workflow could not be reproduced.')
           result.run.template = { id, number, sha256 }
@@ -2882,6 +2897,24 @@ function App() {
     </p>
   ) : calculating && !tableDraft ? (
     <p role="status">Verifying the original result and calculating…</p>
+  ) : columnReview && columnReview.question === text.trim() ? (
+    <WorkflowColumns
+      question={columnReview.question}
+      missing={columnReview.missing}
+      cancel={() => { setColumnReview(undefined); focus() }}
+      apply={async aliases => {
+        const serial = generation.current
+        setColumnReview(undefined)
+        setCalculating(true)
+        try {
+          await runLibrary(columnReview.goal, columnReview.inputs, undefined, undefined, aliases)
+        } catch (e) {
+          if (serial === generation.current) report(e)
+        } finally {
+          if (serial === generation.current) setCalculating(false)
+        }
+      }}
+    />
   ) : tableDraft ? (
     <TableComposer
       draft={tableDraft}

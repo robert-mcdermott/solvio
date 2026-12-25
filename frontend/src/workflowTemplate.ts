@@ -4,6 +4,7 @@ import type { Dataset } from './dataset.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { privateColumn } from './tableGuide.ts'
 import { modelWorkflow, type WorkflowPlan } from './tableWorkflow.ts'
+import type { Alias } from './workflowColumns.ts'
 import { hash } from './visits.ts'
 
 export const templateLimit = 16 * 1024
@@ -108,7 +109,13 @@ function validate(value: unknown): WorkflowTemplate {
       if (kinds.has(f.label) && kinds.get(f.label) !== f.kind) invalid()
       kinds.set(f.label, f.kind)
     }
-  return { version, missing: 'common', python: spec.python, focus: spec.focus, steps }
+  return {
+    version,
+    missing: 'common',
+    python: spec.python,
+    focus: spec.focus,
+    steps,
+  }
 }
 
 export async function readTemplate(file: File, sha256: string) {
@@ -156,11 +163,16 @@ export async function makeTemplate(saved: Snapshot, file: File) {
   })
 }
 
-export function bindTemplate(template: WorkflowTemplate, table: Dataset): WorkflowPlan {
+export function bindTemplate(
+  template: WorkflowTemplate,
+  table: Dataset,
+  aliases: Alias[] = [],
+): WorkflowPlan {
   const fields = schema(table)
   const resolve = ({ label, kind }: Column) => {
-    const field = fields.find((f) => f.label === label)
-    if (!field || field.kind !== kind || privateColumn(label))
+    const header = aliases.find((a) => a.template === label)?.header ?? label
+    const field = fields.find((f) => f.label === header)
+    if (!field || field.kind !== kind || privateColumn(header))
       throw Error(
         'Check “' +
           label +

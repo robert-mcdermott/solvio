@@ -11,9 +11,33 @@ import { comparisonInputs, workflowRecipe } from './workflowScript.ts'
 function recipes(run: NonNullable<Snapshot['run']>) {
   const plans = comparisonInputs(run)?.map(workflowRecipe)
   if (!plans?.[0] || !plans[1] || run.settings.kind !== 'workflowComparison') return
-  if (run.settings.plan.standardize === 'pooled')
-    return [{ ...plans[0], standardize: 'pooled' }, plans[1]]
-  return plans
+  const { aliases, plan } = run.settings
+  // Only numeric positions covered by a reviewed rename may differ. Keep
+  // researcher-provided header text out of the downloadable script.
+  const reviewed: number[][] = []
+  for (const [i, first] of plans[0].steps.entries()) {
+    const second = plans[1].steps[i]
+    if (!second) return
+    for (const j of [1, 2] as const) {
+      const x = first[j],
+        y = second[j]
+      if (
+        x &&
+        y &&
+        aliases?.some((a) => a.column === 'c' + (a.file === 'A' ? x : y)) &&
+        !reviewed.some(([a, b]) => a === x && b === y)
+      )
+        reviewed.push([x, y])
+    }
+  }
+  return [
+    {
+      ...plans[0],
+      ...(plan.standardize === 'pooled' ? { standardize: 'pooled' } : {}),
+      ...(reviewed.length ? { reviewed } : {}),
+    },
+    plans[1],
+  ]
 }
 
 export function comparisonPython(
@@ -54,7 +78,11 @@ export async function workflowEstimates(table: Dataset, results: WorkflowResults
       if (!valid) shared[i] = 0
       return Number(valid)
     })
-    const base = { fields, observed: r.observed, mask: await hash(used.buffer) }
+    const base = {
+      fields,
+      observed: r.observed,
+      mask: await hash(used.buffer),
+    }
     if (pair) {
       const { pearson, spearman, missingXOnly, missingYOnly, missingBoth } = r
       steps.push({
@@ -238,7 +266,11 @@ async function verifyInWorker<T>(
               throw Error()
             ready = true
             worker.postMessage(
-              { bytes: buffers[0], second: buffers[1], plan: JSON.stringify(plan) },
+              {
+                bytes: buffers[0],
+                second: buffers[1],
+                plan: JSON.stringify(plan),
+              },
               buffers,
             )
             return

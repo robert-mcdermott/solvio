@@ -253,7 +253,20 @@ class Diagnostic(Settings):
     source: Literal["browser", "model"]
 
 
+Header = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^\p{Cc}\p{Cf}]+$")]
+
+
+class ReviewedColumn(Settings):
+    file: Literal["A", "B"]
+    column: ColumnId
+    header: Header
+    template: Header
+
+
 class Workflow(Settings):
+    aliases: list[ReviewedColumn] | None = Field(
+        default=None, min_length=1, max_length=8, exclude_if=lambda v: v is None
+    )
     kind: Literal["workflow"]
     plan: WorkflowPlan
     rowCoverage: bool = False
@@ -471,6 +484,9 @@ class ComparisonPlan(Settings):
 
 
 class WorkflowComparison(Settings):
+    aliases: list[ReviewedColumn] | None = Field(
+        default=None, min_length=1, max_length=16, exclude_if=lambda v: v is None
+    )
     kind: Literal["workflowComparison"]
     plan: ComparisonPlan
 
@@ -523,6 +539,30 @@ class AnalysisRecord(Settings):
             or (isinstance(self.settings, Workflow) and self.settings.sharedRows)
         ):
             raise ValueError("Templates require a pinned descriptive workflow.")
+        if isinstance(self.settings, (Workflow, WorkflowComparison)) and self.settings.aliases:
+            if not self.template:
+                raise ValueError("Column replacements require a pinned workflow template.")
+            plan = self.settings.plan
+            sides = (
+                {"A": plan.first, "B": plan.second}
+                if isinstance(plan, ComparisonPlan)
+                else {"A": plan}
+            )
+            for name in ("A", "B"):
+                aliases = [a for a in self.settings.aliases if a.file == name]
+                if not aliases:
+                    continue
+                if name not in sides:
+                    raise ValueError("Unknown file in the column review.")
+                columns = {x for step in sides[name].steps for x in (step.x, step.y)}
+                if (
+                    any(a.column not in columns for a in aliases)
+                    or len({a.column for a in aliases}) != len(aliases)
+                    or len({a.header for a in aliases}) != len(aliases)
+                    or len({a.template for a in aliases}) != len(aliases)
+                    or {a.template for a in aliases} & {a.header for a in aliases}
+                ):
+                    raise ValueError("Check the reviewed workflow columns.")
         check = self.pythonCheck
         comparison = isinstance(self.settings, WorkflowComparison)
         if check and (

@@ -9,6 +9,7 @@ import {
 } from '../src/workflowTemplate.ts'
 import { runLibrarySteps, applyTemplate } from '../src/libraryWorkflow.ts'
 import { reproduce } from '../src/chatReplay.ts'
+import { missingColumns } from '../src/workflowColumns.ts'
 import { hash } from '../src/visits.ts'
 
 const file = new File(
@@ -117,4 +118,92 @@ test('recognizes explicit one- and two-file template requests without dropping e
     'Run this table on this table and this table and this table',
   ])
     assert.equal(templateRequest(s), undefined)
+})
+
+const renamed = await readDataset(
+  new File(
+    [
+      'treatment,reading,years_old,participant_id,unused\nA,1,10,1,raw\nA,3,20,2,raw\nB,7,30,3,raw\nB,9,40,4,raw',
+    ],
+    'renamed.csv',
+  ),
+)
+const reviewed = [
+  { file: 'B', template: 'arm', column: 'c1', header: 'treatment' },
+  { file: 'B', template: 'score', column: 'c2', header: 'reading' },
+  { file: 'B', template: 'age', column: 'c3', header: 'years_old' },
+]
+
+test('collects only missing same-type choices and records the reviewed labels in the replay fingerprint', async () => {
+  const missing = missingColumns(spec, [a, renamed])
+  assert.deepEqual(
+    missing.map((m) => m.template),
+    ['arm', 'score', 'age'],
+  )
+  assert.deepEqual(
+    missing[1].candidates.map((f) => f.label),
+    ['reading', 'years_old'],
+  )
+  assert.doesNotMatch(JSON.stringify(missing), /participant_id|raw|rows/)
+  const pair = await applyTemplate(spec, [a, renamed], [first, second], reviewed)
+  const result = await reproduce(a, pair, renamed)
+  assert.equal(result.second[1].report.statistics.mean, 5)
+  assert.equal(result.second[1].report.column.name, 'reading')
+  assert.equal(result.second[3].report.column.name, 'years_old')
+  assert.equal(result.second[3].report.yColumn.name, 'reading')
+  assert.deepEqual(pair.run.settings.aliases, reviewed)
+  const single = await applyTemplate(
+    spec,
+    [renamed],
+    [second],
+    reviewed.map((m) => ({ ...m, file: 'A' })),
+  )
+  await reproduce(renamed, single)
+  single.run.settings.aliases[0].template = 'changed'
+  await assert.rejects(reproduce(renamed, single))
+  pair.run.settings.aliases[1].header = 'changed'
+  await assert.rejects(reproduce(a, pair, renamed), /reviewed/)
+})
+
+test('blocks incomplete, stale, duplicate, identifier, wrong-side and wrong-type choices', async () => {
+  for (const change of [
+    { header: 'wrong' },
+    { column: 'c3', header: 'years_old' },
+    { column: 'c4', header: 'participant_id' },
+    { column: 'c5', header: 'unused' },
+    { file: 'A' },
+    { template: 'unused' },
+  ]) {
+    const aliases = reviewed.map((m, i) => (i === 1 ? { ...m, ...change } : m))
+    await assert.rejects(
+      applyTemplate(spec, [a, renamed], [first, second], aliases),
+      /distinct column/,
+    )
+  }
+  await assert.rejects(applyTemplate(spec, [a, renamed], [first, second], reviewed.slice(1)))
+  await assert.rejects(applyTemplate(spec, [a, b], [first, second], reviewed))
+})
+
+test('excludes conflicting unit annotations and reserves exact matches', () => {
+  for (const [label, alternate] of [
+    ['marker (mg/L)', 'measure (mg/dL)'],
+    ['mass_kg', 'weight_lb'],
+    ['score', 'percent%'],
+    ['week 2', 'week 4'],
+  ]) {
+    const template = structuredClone(spec)
+    for (const step of template.steps) if (step.x.label === 'score') step.x.label = label
+    assert.throws(
+      () => missingColumns(template, [{ ...a, columns: ['arm', alternate, 'age', 'unused'] }]),
+      /compatible replacement/,
+    )
+  }
+  assert.throws(
+    () => missingColumns(spec, [{ ...a, columns: ['arm', 'unused', 'age', 'score'] }]),
+    /exact header/,
+  )
+  assert.throws(
+    () => missingColumns(spec, [{ ...a, columns: ['arm', 'reading', 'participant_id', 'unused'] }]),
+    /Too few compatible/,
+  )
 })

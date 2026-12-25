@@ -1,3 +1,4 @@
+import { workflowFields, type Alias } from './workflowColumns.ts'
 import { compareWorkflows, type ComparisonPlan } from './workflowComparison.ts'
 import { factorStudy, type FactorPlan } from './factorStudy.ts'
 import { validateSurvival, type SurvivalValidationPlan } from './survivalValidation.ts'
@@ -40,14 +41,14 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
-  | { kind: 'workflowComparison'; plan: ComparisonPlan }
+  | { kind: 'workflowComparison'; plan: ComparisonPlan; aliases?: Alias[] }
   | { kind: 'factors'; plan: FactorPlan }
   | { kind: 'survivalValidation'; plan: SurvivalValidationPlan }
   | { kind: 'mixed'; plan: MixedPlan }
   | { kind: 'exploratory'; plan: InquiryPlan }
   | { kind: 'regression'; plan: RegressionPlan }
   | { kind: 'cohort'; plan: CohortPlan }
-  | { kind: 'workflow'; plan: WorkflowPlan; checks?: Diagnostic[]; rowCoverage?: boolean; sharedRows?: boolean }
+  | { kind: 'workflow'; plan: WorkflowPlan; aliases?: Alias[]; checks?: Diagnostic[]; rowCoverage?: boolean; sharedRows?: boolean }
   | { kind: 'table'; plan: TablePlan; method?: StudyMethod }
   | { kind: 'expression'; plan: ExpressionPlan; filters: Filters; selected: number }
   | { kind: 'forest'; plan: ForestPlan; omitted: number[] }
@@ -117,7 +118,7 @@ export function recalculate(
   const kind = settings.kind
   switch (kind) {
     case 'workflowComparison':
-      return { kind, plan: settings.plan, ...compareWorkflows(table, settings.plan, validation) }
+      return { kind, plan: settings.plan, ...compareWorkflows(table, settings.plan, validation, settings.aliases) }
     case 'factors':
       return { kind, plan:settings.plan, ...factorStudy(table, settings.plan, validation, test) }
     case 'survivalValidation':
@@ -185,6 +186,7 @@ export function recalculate(
     }
     case 'workflow': {
       const plan = settings.plan
+      if (settings.aliases) workflowFields(table, plan, settings.aliases, 'A')
       const results = runWorkflow(table, plan)
       const shared = settings.sharedRows ? sensitivity(table, results) : null
       const snapshot = workflowSummary(

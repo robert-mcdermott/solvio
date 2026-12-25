@@ -1,3 +1,4 @@
+import { missingColumns, validateChoices, type Alias } from './workflowColumns.ts'
 import { bindTemplate, type WorkflowTemplate } from './workflowTemplate.ts'
 import { asksToCompareWorkflows } from './workflowComparison.ts'
 import { fitsChat } from './chatFigures.ts'
@@ -142,16 +143,21 @@ export async function applyTemplate(
   template: WorkflowTemplate,
   tables: Dataset[],
   files: FilePin[],
+  aliases: Alias[] = [],
 ): Promise<Snapshot> {
   if (!tables.length || tables.length > 2 || tables.length !== files.length)
     throw Error('Choose one or two library tables for the workflow.')
-  const plans = tables.map((table) => {
-    const risk = independentRisk(table, profile(table, 'common'))
-    if (risk) throw Error(risk)
-    return bindTemplate(template, table)
-  })
-  if (tables.length === 2) return saveComparison(tables[0], tables[1], plans[0], plans[1], files)
-  const result = await calculateWorkflow(tables[0], plans[0])
+  validateChoices(missingColumns(template, tables), aliases)
+  const plans = tables.map((table, i) =>
+    bindTemplate(
+      template,
+      table,
+      aliases.filter((a) => a.file === (i ? 'B' : 'A')),
+    ),
+  )
+  if (tables.length === 2)
+    return saveComparison(tables[0], tables[1], plans[0], plans[1], files, aliases)
+  const result = await calculateWorkflow(tables[0], plans[0], aliases)
   result.run.files = files
   return result
 }
@@ -186,6 +192,7 @@ async function saveComparison(
   first: WorkflowPlan,
   second: WorkflowPlan,
   files: FilePin[],
+  aliases: Alias[] = [],
 ): Promise<Snapshot> {
   if (!b.sha256 || files.length !== 2 || files[0].id === files[1].id)
     throw Error('Use two different library files with verifiable fingerprints.')
@@ -193,6 +200,7 @@ async function saveComparison(
   checkGroupCodes(b, second)
   const settings = {
     kind: 'workflowComparison' as const,
+    ...(aliases.length ? { aliases } : {}),
     plan: {
       first,
       second,
@@ -259,9 +267,15 @@ export async function runLibrarySteps(
   return calculateWorkflow(table, plan)
 }
 
-async function calculateWorkflow(table: Dataset, plan: WorkflowPlan) {
+async function calculateWorkflow(table: Dataset, plan: WorkflowPlan, aliases: Alias[] = []) {
   checkGroupCodes(table, plan)
-  const settings = { kind: 'workflow' as const, plan, rowCoverage: true, sharedRows: true }
+  const settings = {
+    kind: 'workflow' as const,
+    plan,
+    rowCoverage: true,
+    sharedRows: true,
+    ...(aliases.length ? { aliases } : {}),
+  }
   const { snapshot, figure, report } = recalculate(table, settings, true)
   if (figure && !fitsChat(figure))
     throw Error('This figure exceeds the chat limit. No partial workflow was saved.')
@@ -297,7 +311,10 @@ export function workflowEdit(text: string): WorkflowEdit | undefined {
     if (remove && !/^(?:remove|drop|delete) step /i.test(q)) return
     return {
       python,
-      change: { action: remove ? 'remove' : 'show', index: Number(numbered[2]) - 1 },
+      change: {
+        action: remove ? 'remove' : 'show',
+        index: Number(numbered[2]) - 1,
+      },
     }
   }
   const replace = q.match(/^(?:replace|change) step (\d+) (?:with|to) (.+)$/i)

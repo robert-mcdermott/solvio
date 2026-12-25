@@ -7,6 +7,7 @@ import test from 'node:test'
 import { makeRecord, reproduce } from '../src/chatReplay.ts'
 import { readDataset } from '../src/dataset.ts'
 import {
+  applyTemplate,
   compareFollowup,
   comparisonGoal,
   compareLibraryInputs,
@@ -24,6 +25,7 @@ import {
   verifyComparison,
   workflowEstimates,
 } from '../src/workflowPython.ts'
+import { makeTemplate } from '../src/workflowTemplate.ts'
 import { workflowScript } from '../src/workflowScript.ts'
 
 const first = 'arm,score,age\nA,1,20\nA,2,NA\nB,3,40\nB,4,50\nC,5,60\nNA,6,70'
@@ -305,4 +307,42 @@ test('downloaded scripts recompute both ordered files and reject changed inputs'
   writeFileSync(join(dir, 'b.tsv'), second + '\n')
   assert.match(python().stderr, /fingerprint/)
   assert.match(baseR().stderr, /fingerprint/)
+})
+
+test('downloaded scripts retain raw column positions and Python refuses an unreviewed rename', async (t) => {
+  const { left, right, a } = await fixture()
+  const spec = await makeTemplate(left, new File([first], 'a.csv'))
+  const raw = second.replace('score', 'renamed_score')
+  const b = await readDataset(new File([raw], 'b.tsv'))
+  const pair = await applyTemplate(
+    spec,
+    [a, b],
+    [left.run.files[0], right.run.files[0]],
+    [{ file: 'B', template: 'score', header: 'renamed_score', column: 'c2' }],
+  )
+  const dir = mkdtempSync(join(tmpdir(), 'solvio-reviewed-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const read = (name) => readFileSync(new URL('../browser-python/' + name, import.meta.url), 'utf8')
+  const script = () => comparisonPython(pair.run, read('workflow.py'), read('workflow_compare.py'))
+  const r = workflowScript(pair.run)
+  assert.doesNotMatch(script() + r, /renamed_score/)
+  const paths = ['a.csv', 'b.tsv'].map((name) => join(dir, name))
+  writeFileSync(paths[0], first)
+  writeFileSync(paths[1], raw)
+  const run = (cmd, args, input) =>
+    spawnSync(cmd, [...args, '-', ...paths], { input, encoding: 'utf8' })
+  const python = () => run('uv', ['run', '--offline', '--no-project', 'python'], script())
+  const out = python()
+  assert.equal(out.status, 0, out.stderr)
+  assert.equal(JSON.parse(out.stdout).composition[2].pooled.b_minus_a, 3.75)
+  delete pair.run.settings.aliases
+  assert.match(python().stderr, /without a reviewed mapping/)
+  const independent = run('Rscript', ['--vanilla'], r)
+  if (
+    independent.error?.code === 'ENOENT' ||
+    /Use R with tools::sha256sum/.test(independent.stderr)
+  )
+    return t.skip('R with SHA-256 support unavailable')
+  assert.equal(independent.status, 0, independent.stderr)
+  assert.match(independent.stdout, /Pooled mix A B B-A 2\.5 6\.25 3\.75/)
 })

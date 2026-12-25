@@ -1,3 +1,4 @@
+import { ReviewedColumns } from './WorkflowColumnReview'
 import { PairedCoverage } from './PairedCoverage'
 import { ExplanationCard } from './ExplanationCard'
 import { MappingValidation, LockedValidation } from './MappingValidation'
@@ -238,6 +239,7 @@ export function ResultCard({
         <h3>{chart.title}</h3>
         {result.librarySource && <details><summary>Library input · {result.librarySource.name} v{result.librarySource.number}</summary>SHA-256 <code>{result.librarySource.sha256}</code></details>}
         {workflow && <p>{workflow[0]}</p>}
+        <ReviewedColumns settings={result.run?.settings} />
         {result.run?.template && <details><summary>Workflow template · v{result.run.template.number}</summary>SHA-256 <code>{result.run.template.sha256}</code></details>}
         {(workflow || contrast) && result.run?.pythonCheck && (
           <small>At save time, the browser reported matching estimates and contributing rows{contrast ? ' in both files and matching differences' : ''} in Python {result.run.pythonCheck.python}.</small>

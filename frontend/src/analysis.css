@@ -31,6 +31,22 @@
   border: 1px solid var(--accent-border);
   border-radius: 12px;
 }
+.workflow-columns {
+  max-height: 50dvh;
+  overflow: auto;
+  font-size: 0.92rem;
+}
+.workflow-columns label {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 6px;
+  align-items: center;
+  margin-block: 8px;
+}
+.workflow-columns select {
+  min-width: 0;
+  width: 100%;
+}
 .workflow-template input {
   max-width: 100%;
   margin: 6px 8px 6px 0;

@@ -1,4 +1,5 @@
-import { index, schema } from './dataPlans.ts'
+import { workflowFields, type Alias } from './workflowColumns.ts'
+import { index } from './dataPlans.ts'
 import { sum } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
 import { isSample, snapshot } from './resultSummary.ts'
@@ -23,9 +24,9 @@ export function asksToCompareWorkflows(text: string) {
   )
 }
 
-function checkFields(a: Dataset, b: Dataset, plan: ComparisonPlan) {
-  const left = schema(a),
-    right = schema(b)
+function checkFields(a: Dataset, b: Dataset, plan: ComparisonPlan, aliases: Alias[]) {
+  const left = workflowFields(a, plan.first, aliases, 'A'),
+    right = workflowFields(b, plan.second, aliases, 'B')
   const { first, second } = plan
   const mismatch = () =>
     Error(
@@ -258,10 +259,15 @@ function findings(a: Report, b: Report) {
   return lines
 }
 
-export function compareWorkflows(a: Dataset, plan: ComparisonPlan, b?: Dataset) {
+export function compareWorkflows(
+  a: Dataset,
+  plan: ComparisonPlan,
+  b?: Dataset,
+  aliases: Alias[] = [],
+) {
   if (!b || !a.sha256 || b.sha256 !== plan.external || a.sha256 === b.sha256)
     throw Error('Use two different library datasets with the original file fingerprints.')
-  checkFields(a, b, plan)
+  checkFields(a, b, plan, aliases)
   const first = runWorkflow(a, plan.first),
     second = runWorkflow(b, plan.second)
   const shared = [sharedObservations(a, first).length, sharedObservations(b, second).length]

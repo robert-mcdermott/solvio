@@ -2146,6 +2146,8 @@ A separate constructed case checked a reversal from +4 to −1 under common weig
 
 A Chromium test saves a Python-checked workflow to a shared project and inspects the uploaded template for unintended source data. In a new conversation, it checks that an invalid template stops before the data request. A valid template reruns on reordered columns and again on two files selected in the library. Assertions cover the versioned draft, Python checks, report fingerprint and absence of requests for the original table. Separate backend tests exercise a second member’s read access and project restrictions against local storage and an S3 test double.
 
+The same chat test also applies a template to a second table with renamed fields. It checks that no result is submitted before review, an identifier stays out of the choices, cancel restores the question, and both reviewed replacements survive Python verification, a reload and HTML export. A separate script test runs exported R and Python on a CSV and a TSV. The pooled group difference is 3.75 in both. Removing the reviewed rename causes Python to reject the comparison. These tests check arithmetic and record handling. They cannot establish that different sites used equivalent definitions.
+
 With the frontend built and Chromium available, run the following command. The public-table cases require R with `penguins` and the survival package.
 
 ```sh

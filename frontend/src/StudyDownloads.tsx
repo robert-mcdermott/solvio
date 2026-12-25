@@ -1,3 +1,4 @@
+import { ReviewedColumns } from './WorkflowColumnReview'
 import { PairedCoverage } from './PairedCoverage'
 import { workflowCode } from './workflowVerification'
 import { WorkflowCheck } from './WorkflowCheck'
@@ -213,6 +214,7 @@ export function StudyDownloads({
                   : 'REGRESSION REPORT'}
             </small>
             <h1>{chart.title}</h1>
+            <ReviewedColumns settings={settings} />
             {settings?.kind==='workflowComparison' && <PairedCoverage chart={chart}/>}
             {settings?.kind==='factors' && <FactorPlot chart={chart}/>}
             {settings?.kind==='survivalValidation' && <ValidationScores chart={chart}/>}

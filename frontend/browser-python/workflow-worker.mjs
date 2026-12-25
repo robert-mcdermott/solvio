@@ -21,7 +21,7 @@ async function start() {
         !(data.bytes instanceof ArrayBuffer) ||
         data.bytes.byteLength > 1048576 ||
         typeof data.plan !== 'string' ||
-        data.plan.length > 512 ||
+        data.plan.length > (paired ? 768 : 512) ||
         (paired && (!(data.second instanceof ArrayBuffer) || data.second.byteLength > 1048576))
       )
         throw Error()

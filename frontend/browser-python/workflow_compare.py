@@ -50,11 +50,17 @@ def standardize(x, y):
     }
 
 
-def compare(a, b, method=None):
+def compare(a, b, method=None, plans=None):
     changes = []
-    for x, y in zip(a["steps"], b["steps"], strict=True):
-        if x["fields"] != y["fields"] or x["operation"] != y["operation"]:
-            raise ValueError("The steps or headers differ.")
+    reviewed = plans[0].get("reviewed", []) if plans else []
+    for i, (x, y) in enumerate(zip(a["steps"], b["steps"], strict=True)):
+        if x["operation"] != y["operation"]:
+            raise ValueError("The steps differ.")
+        for j, (left_name, right_name) in enumerate(zip(x["fields"], y["fields"], strict=True), 1):
+            if left_name != right_name and (
+                not plans or [p["steps"][i][j] for p in plans] not in reviewed
+            ):
+                raise ValueError("The headers differ without a reviewed mapping.")
         left, right = metrics(x), metrics(y)
         changes.append(
             [
@@ -77,7 +83,7 @@ def compare(a, b, method=None):
 
 def evaluate(analyze, plans, paths):
     a, b = [analyze(path, plan) for path, plan in zip(paths, plans, strict=True)]
-    return compare(a, b, plans[0].get("standardize"))
+    return compare(a, b, plans[0].get("standardize"), plans)
 
 
 def main(analyze, plans):

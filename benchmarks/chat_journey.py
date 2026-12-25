@@ -6761,11 +6761,15 @@ def test_library_shared_template(chat):
         ("second.csv", b"CRP,arm\n4,A\n2,A\n6,B\n12,B"),
         ("third.csv", b"arm,CRP\nA,4\nB,8\nB,14\nA,2"),
         ("bad.workflow.json", b'{"code":"not a workflow"}'),
+        (
+            "other.csv",
+            b"treatment,c_reactive,age,participant_id\nA,4,32,1\nB,8,33,2\nB,14,56,3\nA,2,35,4",
+        ),
     ]
     page.get_by_label("Upload library file").set_input_files(
         [dict(name=name, mimeType="text/plain", buffer=data) for name, data in files]
     )
-    page.get_by_text("4 of 4 uploads confirmed.", exact=False).wait_for()
+    page.get_by_text("5 of 5 uploads confirmed.", exact=False).wait_for()
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     done = page.get_by_text("Saved in chat · No model call", exact=True)
@@ -6835,6 +6839,35 @@ def test_library_shared_template(chat):
     assert pair["pythonCheck"]["secondInput"] == hashlib.sha256(files[2][1]).hexdigest()
     assert original["files"][0]["id"] not in opened
     assert opened.count(pin["id"]) == 2
+    page.get_by_role("button", name="New chat").first.click()
+    done.first.wait_for(state="hidden")
+    prompt = "Run " + ref + " on @project2/second.csv and @project2/other.csv"
+    box.fill(prompt)
+    box.press("Enter")
+    review = page.get_by_role("region", name="Match workflow columns")
+    review.wait_for()
+    apply = review.get_by_role("button", name="Run with these columns")
+    assert apply.is_disabled() and len(posts) == 3
+    assert "participant_id" not in review.inner_text()
+    review.get_by_role("button", name="Back to question").click()
+    assert box.input_value() == prompt
+    box.press("Enter")
+    review.get_by_label("B · arm").select_option(label="treatment")
+    assert apply.is_disabled()
+    review.get_by_label("B · CRP").select_option(label="c_reactive")
+    apply.click()
+    done.first.wait_for(timeout=35000)
+    mapped = posts[-1]["attachment"]["run"]
+    assert len(posts) == 4 and mapped["template"] == applied["template"]
+    assert mapped["pythonCheck"]["secondInput"] == hashlib.sha256(files[4][1]).hexdigest()
+    assert mapped["settings"]["aliases"] == [
+        dict(file="B", column="c1", header="treatment", template="arm"),
+        dict(file="B", column="c2", header="c_reactive", template="CRP"),
+    ]
+    page.reload()
+    page.get_by_text("B · c_reactive used for CRP").wait_for()
+    assert "B · treatment used for arm" in download(page, "Study report HTML")
+    assert original["files"][0]["id"] not in opened
 
 
 @pytest.mark.django_db(transaction=True)

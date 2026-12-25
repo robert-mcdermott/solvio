@@ -644,6 +644,23 @@ def test_library_workflow_revision_keeps_exact_version_and_python_check(
     assert post(client, attachment=linked, **ref).status_code == 409
     derived = done(client, attachment=linked)
     assert derived.attachment["run"]["template"] == provenance
+    mapping = dict(file="A", template="years", column="c1", header="age")
+    reviewed = run | {"settings": run["settings"] | dict(aliases=[mapping])}
+    assert post(client, attachment=record | dict(run=reviewed)).status_code == 400
+    reviewed["template"] = provenance
+    assert done(client, attachment=record | dict(run=reviewed)).attachment["run"] == reviewed
+    for aliases in (
+        [],
+        [mapping, mapping],
+        [mapping | dict(column="c3")],
+        [mapping | dict(template="age")],
+        [mapping | dict(file="B")],
+        [mapping | dict(header="age\nunsafe")],
+        [mapping | dict(code="not supported")],
+        [mapping, mapping | dict(column="c2", header="score")],
+    ):
+        bad = reviewed | {"settings": reviewed["settings"] | {"aliases": aliases}}
+        assert post(client, attachment=record | dict(run=bad)).status_code == 400
     rerun = dict(thread=str(derived.thread_id), replayOf=str(derived.pk))
     assert done(client, attachment=linked, **rerun).attachment["run"]["template"] == provenance
     revised = run | {"settings": run["settings"] | {"plan": plan | {"focus": 0}}}

@@ -102,6 +102,10 @@ In a new chat, open **Data library**, select the template and one or two public,
 
 Each CSV or TSV can be up to 1 MiB. The second request compares the files in the order given. A template accepts only two to four supported descriptive steps and has a 16 KiB limit. Solvio checks the specification before opening any table and never runs code from the JSON. The browser matches columns by exact header and type, even if their order changed. Check that measurements, units and group definitions still agree.
 
+**When a column has a different name.** If the template needs `arm` and the new file calls it `treatment`, Solvio asks which column to use in the chat. Match only fields with the same meaning, timing, units and category codes. For a comparison, A and B follow the file order in the request. Choose **Run with these columns** or return to your question without saving.
+
+Exact matches stay fixed. Solvio offers unused columns of the required type, excluding recognized identifiers and conflicting unit annotations. These checks cannot establish scientific equivalence. No values are converted or recoded. When the same header has a different type or too few eligible columns remain, the calculation stops. The chat and HTML report show your replacements. They apply to this run only. The template and original files stay unchanged.
+
 Each use runs on the new data without reopening the original table or chat. If the source result included a saved Python check, the template requires a fresh check before saving. Otherwise, add “Verify with Python.” to request one. The saved run records the template version and SHA-256 along with the input versions, fingerprints and applied steps. Editing the steps in chat creates a separate revision.
 
 ### Compare two workflows
