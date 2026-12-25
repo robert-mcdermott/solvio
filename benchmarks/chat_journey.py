@@ -7856,14 +7856,16 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
-        "Investigate sepal length in @project2/flowers.csv and write a report."
+        "Investigate sepal length in @project2/flowers.csv and test alternative analyses on the shared runner."
         if direct
         else "What stands out about sepal length in @project2/flowers.csv?"
     )
     box.press("Enter")
     page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for(timeout=45000)
     if not direct:
-        box.fill("Check the robustness of these results and prepare a scientific report.")
+        box.fill(
+            "Run alternative analyses through the shared runner and tell me which conclusions hold up."
+        )
         page.get_by_title("Plan R and Python follow-ups").wait_for()
         box.press("Enter")
     panel = page.get_by_role("region", name="Project computations")
@@ -7911,6 +7913,18 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
     panel.get_by_text("Step 1 · Python and R", exact=True).wait_for()
     html = download(page, "Download illustrated report")
     assert html.count("<svg") == len(record["results"])
+    assert "Which conclusions hold up?" in html
+    assert (
+        "No contrast reversed direction" if direct else "Do not generalize the direction"
+    ) in html
+    assert "Which group differences hold up?" in html
+    assert "Spearman rank correlation" in html
+    assert ("Direction holds across checks" if direct else "Direction reverses") in html
+    for step, result in zip(record["plan"]["steps"], record["results"], strict=True):
+        assert step["selection"]["robust"] is True
+        assert result["output"]["checks"] == pytest.approx(result["output"]["independent"])
+    print("Verified alternatives", [v["output"]["checks"] for v in record["results"]])
+
     assert "Methods and limits" in html and "omitted complete pair" in html
     if direct:
         assert "All contrasts kept their direction" in html
@@ -7946,6 +7960,16 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct):
         ]
         folder = tmp_path / "replay"
         assert "All steps reproduced" in subprocess.check_output(replay, cwd=folder, text=True)
+        manifest = folder / "manifest.json"
+        saved = manifest.read_text()
+        altered = json.loads(saved)
+        altered["results"][0]["output"]["checks"][0] += 1
+        manifest.write_text(json.dumps(altered))
+        wrong = subprocess.run(replay, cwd=folder, capture_output=True, text=True)
+        assert wrong.returncode and (
+            "Numerical discrepancy" in wrong.stderr or "Mismatch" in wrong.stderr
+        )
+        manifest.write_text(saved)
         (folder / "step-1.json").write_text("[]")
         bad = subprocess.run(replay, cwd=folder, capture_output=True, text=True)
         assert bad.returncode and "Fingerprint mismatch" in bad.stderr
@@ -10907,7 +10931,9 @@ def test_computation_planner(chat, family, request, monkeypatch, settings):
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 @pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
-@pytest.mark.parametrize("verify", ["browser", "discordant", "curve", "adjusted", "binary"])
+@pytest.mark.parametrize(
+    "verify", ["browser", "discordant", "curve", "reversal", "adjusted", "binary"]
+)
 def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch, settings):
     """Use public odd/even subsets with one deliberately perturbed group comparison."""
     import subprocess
@@ -10921,6 +10947,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     from solvio.models import LabComputation
 
     page, posts = chat
+    trend = verify in ("curve", "reversal")
     adjusted = verify in ("binary", "adjusted")
     if os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1":
         route = routes()["default"]
@@ -10939,7 +10966,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
                     else "linear"
                     if adjusted
                     else "curve"
-                    if verify == "curve"
+                    if trend
                     else "groups",
                     outcome="c1",
                     exposure="c2",
@@ -10954,9 +10981,12 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     for i, name in enumerate(("first.csv", "second.csv")):
         code = (
             f"d <- trees[seq({i + 1},31,2),c(3,1)];"
-            if verify == "curve"
+            if trend
             else f"d <- iris[seq({i + 1},150,2),c(1,5)];"
         )
+        if verify == "reversal":
+            # Known nonmonotone response on the public predictor grid.
+            code += "d$Volume <- (d$Girth - median(d$Girth))^2 + seq_len(nrow(d)) / 500;"
         if adjusted:
             code = (
                 "d=data.frame(ozone=airquality$Ozone,temperature=airquality$Temp,sunlight=airquality$Solar.R);"
@@ -10989,7 +11019,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
         else "Does ozone track temperature across @project2/first.csv and @project2/second.csv after adjusting for sunlight? Investigate interactions, nonlinear effects and multiple imputation. Verify in R."
         if adjusted
         else "Does volume track girth consistently across @project2/first.csv and @project2/second.csv? Verify with R and Python."
-        if verify == "curve"
+        if trend
         else "Investigate whether sepal length differs by species across @project2/first.csv and @project2/second.csv. Write one report."
     )
     box.press("Enter")
@@ -11021,7 +11051,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
         "Interactions and curvature"
         if adjusted
         else "Pearson association"
-        if verify == "curve"
+        if trend
         else "reversed group differences"
     ) in posts[0]["attachment"]["text"]
     panel = page.get_by_role("region", name="Project computations")
@@ -11066,10 +11096,17 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
         assert "Independent R verification" in html
         for result in run.results:
             assert [r[0] for r in result["output"]["series"]] == [0, 1, 2, 6]
-    elif verify == "curve":
+    elif trend:
         assert "Linear slope" in html and "Lower leave-one-out error" in html
+        assert html.count("Spearman rank correlation") == 2
+        if verify == "reversal":
+            assert "Rank trends reverse across the two ranges" in html
+            for item in run.results[:2]:
+                values = item["output"]["checks"]
+                assert values[6] < 0 < values[9]
     else:
         assert "B changed" in html and "2 of 3 estimates had opposite directions" in html
+        assert html.count("Which group differences hold up?") == 2
     assert run.plan["comparison"]["source"] in html
     with page.expect_download() as exported:
         panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()

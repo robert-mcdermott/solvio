@@ -116,6 +116,10 @@ test('no staged partial analysis if a later model cannot fit', async () => {
 test('recognize direct investigations and follow-ups without discarding restrictions', () => {
   const prompt = 'Investigate sepal length in this table and write a report.'
   assert.equal(librarySteps(prompt).investigate, true)
+  const direct = librarySteps('Investigate CRP in this table and check which conclusions hold up.')
+  assert.equal(direct.alternatives, true)
+  assert.equal(direct.outcome, 'CRP')
+  assert.equal(librarySteps('Investigate CRP in this table and test alternative analyses without sharing')?.alternatives, undefined)
   assert.equal(librarySteps(prompt).outcome, 'sepal length')
   assert.equal(librarySteps('Explore sepal length in this table').investigate, undefined)
   assert.equal(librarySteps('Investigate CRP in this table and write a report adjusted for age')?.investigate, undefined)

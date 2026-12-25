@@ -8,7 +8,7 @@ RUN if [ "$WITH_R" = 1 ]; then \
       apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends r-base-core && \
       apt-get clean && rm -rf /var/lib/apt/lists/*; \
     else test "$WITH_R" = 0; fi
-COPY visits.py entry.py scatter.py bootstrap.py generated.py r_check.py adjusted.R h5ad.py library.py stored.py investigate.py outcomes.py longitudinal.py curves.py ./
+COPY visits.py entry.py scatter.py bootstrap.py generated.py r_check.py robust.py adjusted.R h5ad.py library.py stored.py investigate.py outcomes.py longitudinal.py curves.py ./
 ENV HOME=/tmp MPLCONFIGDIR=/tmp/matplotlib UV_OFFLINE=1 UV_NO_CACHE=1 UV_NO_PYTHON_DOWNLOADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 USER 65532:65532
 ENTRYPOINT ["uv", "run", "--frozen", "--no-sync", "entry.py"]

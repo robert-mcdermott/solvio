@@ -94,6 +94,10 @@ test('chat resolves old versions before method selection and keeps project restr
       assert.ok(hasMention(phrase))
       assert.throws(() => resolve(phrase), /full @folder/)
     }
+    const robust = 'Investigate CRP in ' + path + '#v1 and test alternative analyses with R and Python.'
+    assert.equal(resolve(robust).inputs[0].versions[0].id, 'v1')
+    assert.throws(() => resolve(robust, 'unrelated'), /project/)
+    assert.throws(() => resolve(robust.replace('#v1', '')), /1 MiB/)
     const query = 'Plot CRP by arm in ' + path + '#v1.'
     const { goal, inputs, inspect } = resolve(query)
     assert.equal(inputs[0].versions[0].id, 'v1')

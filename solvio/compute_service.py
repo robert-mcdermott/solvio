@@ -13,7 +13,7 @@ from .access import is_guest, projects_for, role_for
 from .bootstrap_contract import BootstrapJob
 from .compute_checks import checkpoint, selection, validated_output, verify_branch
 from .db_scope import bind_workspace
-from .generated_contract import supports_r
+from .generated_contract import supports_alternatives, supports_r
 from .models import Lab, LabComputation
 from .visit_contract import digest
 from .visit_jobs import KEEP
@@ -34,7 +34,10 @@ def environment():
     profile = rpc("")
     if profile.get("mode") != "bootstrap" or not supports_r(profile):
         raise ValueError("Start the current standard analysis runner with R and Python.")
-    return {k: profile[k] for k in ("image", "profile", "r_version")}
+    env = {k: profile[k] for k in ("image", "profile", "r_version")}
+    if supports_alternatives(profile):
+        env["robust"] = profile["robust"]
+    return env
 
 
 def change(run, state, note):

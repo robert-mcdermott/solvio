@@ -29,6 +29,27 @@ uv run --no-project --python 3.12 --with "numpy>=2,<3" --with "scipy>=1.14,<2" r
 
 Replay verifies the ordered numeric inputs and programs, runs Python with embedded R checks, compares estimates within tolerance and rechecks adaptive decisions and omissions. It starts at the numeric pairs. Keep the original version separately to audit column selection, missing rows and group coding. The report records the original image digest. Local numerical libraries may differ.
 
+### Test alternative analyses in the shared runner
+
+In an enabled lab project, ask a question in chat using a continuous outcome in a project CSV or TSV.
+
+> Investigate CRP in @project2/markers.csv and test alternative analyses on the shared runner.
+
+Or follow a saved project exploration with “Run alternative analyses through the shared runner and tell me which conclusions hold up.” Review the selected columns and generated Python and R programs in chat. **Approve and run in project** shares the numeric inputs, labels and results with project members. One approval covers the listed analyses and their conditional checks. The programs come from supported templates. The runner receives numeric columns and a program fingerprint, never a free-form script from chat.
+
+The report opens with **Which conclusions hold up?** Read the contrasts and uncertainty alongside that summary.
+
+| Question | Check on the original complete pairs | How to interpret it |
+|---|---|---|
+| Could extreme values drive a group difference? | Compare mean differences with differences in medians. With at least five observations per group, also compare means after trimming 20% from each end, rounding down. | A reversal warns that the choice of summary matters. Medians and trimmed means measure different aspects of the distributions. Check the reported Welch estimates separately. |
+| Does a fitted slope capture the pattern? | Compare its direction with Spearman rank correlation, using average ranks for ties. When quadratic leave-one-out RMSE improves by more than 5% over a non-negligible linear error, repeat the rank analysis on either side of the predictor median. | Opposite local trends can make an overall slope misleading. The lower range includes ties at the median. A local check requires six pairs and three distinct values in each variable. The diagnostic cutoff does not define scientific importance. |
+
+Solvio computes simultaneous bounds for group medians using binomial order statistics and a Bonferroni allocation of 0.05 across the groups in that step. Difference bounds subtract opposite endpoints. Small groups can lack finite bounds. These bounds assume independent sampling. Rank comparisons are descriptive. The direction check also considers the original fit after any eligible single-row omission. Agreement across methods on the same sample cannot establish causality or independent replication.
+
+For supported two-cohort investigations Solvio runs these checks separately in each cohort. Adjusted regression workflows retain their separate R verification. The server checks the alternative estimates against the original numeric pairs after Python and R agree. A mismatch stops the run. Download the illustrated report or replay package in chat to inspect the methods and calculations.
+
+A runner built before these checks can still run the earlier workflows. To enable the new checks, finish pending work, rebuild the R-enabled image and restart the private runner and coordinator from the same checkout. A completed run retains its original programs and results. Start another exploration to apply updated checks.
+
 ### Verify a two-cohort comparison
 
 Use two files in the same shared project and ask a [cross-cohort question](chat-analysis.md#compare-two-independent-cohorts-in-chat). Solvio can propose a check after the browser comparison. To request one later or reopen a canceled proposal, ask “Check the robustness of these results” in the same chat after an automatically planned comparison.
@@ -88,3 +109,17 @@ The coordinator checks the queue every two seconds. Each lab can have four activ
 ### Test the integration
 
 After [configuring the R test image](bootstrap-pilot.md#add-base-r), run `uv run --group website pytest benchmarks/chat_journey.py -k test_lab_compute` with host R installed. The test uses a temporary library, database and spool, and the public iris table. It leaves the page during computation, reopens the chat, checks both figures and species means, downloads a step, saves it in the library and submits a new question using that versioned CSV. `uv run pytest tests/test_lab_compute.py` exercises permission changes, lost replies, retry limits and integrity failures without contacting a container engine.
+
+For the two-file checks and offline replay, use a current R-enabled image and cache NumPy and SciPy for uv first. Leave `SOLVIO_TEST_LIVE_COMPUTATION` unset for a repeatable planning response.
+
+```sh
+SOLVIO_TEST_REPLAY=1 uv run --group website pytest benchmarks/chat_journey.py -k 'test_lab_compute or test_cohort_planning'
+```
+
+The tests exercise these failure cases through project chat.
+
+- Changing the first iris sepal length from 5.1 to 85.1 reverses two mean comparisons. The medians and trimmed means keep their original order. The report flags the reversals without removing the observation from the primary fit.
+- Replacing volume with a simulated U-shaped response on two subsets of the R trees dataset produces opposite rank trends below and above the split. The report warns against summarizing the relationship with one slope.
+- Altering a saved alternative estimate or a numeric input makes offline replay fail.
+
+The two-file tests supply a fixed planner response by default. The generated analyses run in the container. These checks exercise computation and reporting on controlled data. They do not measure how well a live model chooses a method or establish replication across institutions.

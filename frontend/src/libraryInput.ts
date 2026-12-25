@@ -163,6 +163,11 @@ export function resolveFiles(
       throw Error('Choose two different CSV or TSV files up to 1 MiB each in the same workspace.')
     return {goal,inputs}
   }
+  const workflow = inputs.length === 1 && !hasMention(goal) ? librarySteps(goal) : undefined
+  if (workflow && 'alternatives' in workflow && workflow.alternatives) {
+    if (!tableFile(inputs[0])) throw Error('Choose a project CSV or TSV up to 1 MiB for this check.')
+    return { goal, inputs }
+  }
   if (requestsR(goal)) {
     if (
       inputs.length === 1 &&
@@ -183,7 +188,7 @@ export function resolveFiles(
       throw Error('Compare two distinct CSV or TSV files up to 1 MiB each in one workspace.')
     return { goal, inputs }
   }
-  if (inputs.length === 1 && !hasMention(goal) && librarySteps(goal)) {
+  if (workflow) {
     if (!tableFile(inputs[0]))
       throw Error('For a multi-step browser workflow, use one CSV or TSV up to 1 MiB.')
     return { goal, inputs }

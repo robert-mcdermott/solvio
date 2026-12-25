@@ -28,6 +28,7 @@ from .generated_contract import (
     ExploreSettings,
     GeneratedResult,
     GeneratedSettings,
+    supports_alternatives,
     supports_r,
 )
 from .podman_limits import COMMON_LIMITS, LIMITS
@@ -197,11 +198,17 @@ class BootstrapRunner(Runner):
                 self.profile.get("generator") != digest(GENERATOR.read_text())
                 or "environment" in self.profile
                 or (s.verify_r and not supports_r(self.profile))
+                or (
+                    isinstance(s, ExploreSettings)
+                    and s.robust
+                    and not supports_alternatives(self.profile)
+                )
             ):
                 raise HTTPException(409)
             data = json.dumps(
                 {
                     "stage": "regression",
+                    **({"robust": True} if isinstance(s, ExploreSettings) and s.robust else {}),
                     "verify_r": s.verify_r,
                     "method": getattr(s, "method", None),
                     **(dict(terms=s.terms, seed=s.seed) if isinstance(s, AdjustedSettings) else {}),

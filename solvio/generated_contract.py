@@ -6,8 +6,9 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, model_validator
 
-from deploy.analysis import generated, r_check
+from deploy.analysis import generated, r_check, robust
 
+from . import robust_checks
 from .visit_contract import Column, Contract, Hex, digest
 
 GENERATOR = Path(generated.__file__)
@@ -20,6 +21,12 @@ Inputs = TypeAdapter(
     ]
 )
 Number = Annotated[float, Field(allow_inf_nan=False, ge=-1e100, le=1e100)]
+
+
+def supports_alternatives(profile):
+    return supports_r(profile) and profile.get("robust") == digest(
+        Path(robust.__file__).read_text()
+    )
 
 
 def supports_r(profile):
@@ -141,6 +148,7 @@ class GeneratedResult(Contract):
 
 
 class ExplorePlan(Contract):
+    robust: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     verify_r: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     method: Literal["profile", "groups", "curve"]
     table: Hex
@@ -155,6 +163,7 @@ class ExplorePlan(Contract):
             len(set(self.columns)) != len(self.columns)
             or len(self.transforms) != len(self.columns)
             or self.included + self.excluded > 10000
+            or (self.robust and not self.verify_r)
             or (self.verify_r and self.method == "profile")
             or (self.method == "profile" and self.excluded)
             or (self.method == "groups" and self.included < 4)
@@ -168,9 +177,10 @@ class ExplorePlan(Contract):
         base = generated.exploration(self.method, self.transforms)
         if not self.verify_r:
             return base
-        return (
+        primary = (
             r_check.group_program(base) if self.method == "groups" else r_check.curve_program(base)
         )
+        return robust.program(primary, self.method) if self.robust else primary
 
 
 Projection = TypeAdapter(
@@ -214,6 +224,12 @@ class ExploreSettings(ExplorePlan):
 
 
 class ExploreResult(Contract):
+    checks: list[Number] | None = Field(
+        default=None, min_length=3, max_length=40, exclude_if=lambda v: v is None
+    )
+    independent: list[Number] | None = Field(
+        default=None, min_length=3, max_length=40, exclude_if=lambda v: v is None
+    )
     r_values: list[Number] | None = Field(
         default=None, min_length=16, max_length=181, exclude_if=lambda value: value is None
     )
@@ -274,6 +290,7 @@ class ExploreResult(Contract):
                     raise ValueError("Invalid center")
             if self.r_values is not None:
                 self._verify_curve(rows)
+        robust_checks.verify(plan, rows, self)
         return self
 
     def _verify_curve(self, rows):

@@ -13,6 +13,28 @@ export type Stage = {
 }
 export type Pipeline = { stages: Stage[]; step: number; previous?: string }
 
+// Match execution requests only. A named file belongs to the initial analysis.
+export function runnerAlternativeRequest(text: string) {
+  const q = text
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(
+      /\b(?:in |using |with )?(?:r|python)(?: (?:and|or) (?:python|r))? (?=analys[ie]s\b)/i,
+      '',
+    )
+  return (
+    !/@|\b(?:without|never|don['’]t|avoid|do not|no sharing|explain|how to|only|instead|literature|new (?:data|file)|different (?:data|file)|new cohort|another (?:cohort|dataset)|no (?:runner|execution)|not yet)\b/i.test(
+      q,
+    ) &&
+    /^(?:(?:can|could|would) you )?(?:please )?(?:(?:generate|propose|plan) and )?(?:check|try|test|execute|run|perform|compare|investigate|verify|tell me|show me)\b/i.test(
+      q,
+    ) &&
+    /\b(?:(?:robust|alternative|other|sensitivity) (?:analys[ie]s|models?|methods?|checks?|tests?|approach(?:es)?)|which (?:findings|conclusions|results) (?:hold up|are robust))\b/i.test(
+      q,
+    )
+  )
+}
+
 export function labInvestigationRequest(text: string) {
   return /^(?:(?:can|could|would) you )?(?:please )?(?:investigate|check (?:the )?(?:robustness|sensitivity) of|stress[- ]test) (?:these|the|my|our) (?:results|findings|comparisons)(?:,? (?:and |then )(?:write|prepare|create|generate) (?:a )?(?:(?:scientific|research|reproducible) )?report)?[?.!]?$/i.test(
     text.trim().replace(/\s+/g, ' '),

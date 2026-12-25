@@ -14,6 +14,7 @@ export type Step = {
   levels: string[]
   coding?: string[][]
   selection: {
+    robust?: boolean
     script: string
     reference?: number[][]
     transforms?: string[]
@@ -44,7 +45,7 @@ export type Run = Info & {
   updated: string
   note: string
   results: {
-    output: ExploreOutput
+    output: ExploreOutput & { checks?: number[]; independent?: number[] }
     decision?: {
       status: 'below' | 'refit' | 'negligible' | 'insufficient'
       row?: number
@@ -65,10 +66,15 @@ export async function reviewLab(
   source: string,
   pipeline: Pipeline,
   second?: string,
+  requireAlternatives = false,
 ): Promise<LabReview> {
   const preview = await api<LabReview>('compute/' + project, 'POST', { origin, adaptive: true })
   const { plan } = 'run' in preview ? preview.run : preview
   const primary = plan.steps.filter((s) => s.parent === undefined)
+  if (requireAlternatives && !primary.every((s) => s.selection.robust))
+    throw Error(
+      'This project run lacks alternative checks. Use a new workflow with an updated R-enabled runner. No new run started.',
+    )
   if (
     plan.source !== source ||
     plan.comparison?.source !== second ||
@@ -344,6 +350,21 @@ export function LabCompute({
             Project members can see your account name, results and numeric inputs. This shares no
             chat messages.
           </p>
+          {draft.plan.steps.some((s) => s.selection.robust) && (
+            <p>
+              Solvio will compare the original results with{' '}
+              {draft.plan.steps.some((s) => s.selection.method === 'groups') &&
+                'group medians and trimmed means'}
+              {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
+                (draft.plan.steps.some((s) => s.selection.method === 'groups')
+                  ? ' and rank correlations'
+                  : 'rank correlations')}
+              .{' '}
+              {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
+                'If the quadratic reduces prediction error by more than 5%, Solvio will also check each side of the predictor median. '}
+              Python and R must agree before interpretation.
+            </p>
+          )}
           {draft.plan.adaptive && (
             <p>
               Solvio will check how much one observation can change each result. If the largest

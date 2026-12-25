@@ -3,6 +3,7 @@ import { api, download, request } from './api'
 import { hash } from './visits'
 import { AdjustedPlot } from './AdjustedPlot'
 import { ExplorePlot } from './ExplorePlot'
+import { groupChecks, curveChecks } from './robustFindings'
 import { contrasts } from './exploration'
 import type { Run } from './LabCompute'
 
@@ -155,6 +156,117 @@ function Overview({ run }: { run: Run }) {
   )
 }
 
+function RevisedConclusions({ run }: { run: Run }) {
+  const statements = run.plan.steps.flatMap((step, index) => {
+    if (step.parent !== undefined || !step.selection.robust) return []
+    const result = run.results[index]
+    const other = run.plan.steps.findIndex((s) => s.parent === index)
+    const refit = run.results[other]?.output
+    const f = figure(run, index)
+    const label = (step.cohort ? 'Cohort ' + step.cohort + ' · ' : '') + f.labels.join(' by ')
+    let verdict
+    if (f.method === 'groups') {
+      const checks = groupChecks(result.output, refit)
+      const names = contrasts(f)
+      const changed = checks.flatMap((c, i) => (c.reversed ? [names[i].name] : []))
+      const uncertain = checks.filter((c) => c.uncertain).length
+      verdict = changed.length
+        ? 'Do not generalize the direction of ' +
+          changed.slice(0, 3).join(', ') +
+          (changed.length > 3 ? ' and ' + (changed.length - 3) + ' more' : '') +
+          '. At least one check reversed it. Inspect the original distributions and influential observations.'
+        : 'No contrast reversed direction. ' +
+          uncertain +
+          ' of ' +
+          checks.length +
+          ' median differences had bounds including zero or too few observations for finite bounds.'
+    } else {
+      verdict = curveChecks(result.output, refit).verdict
+    }
+    return [
+      <li key={index}>
+        <strong>{label}.</strong> {verdict}
+        {result.decision?.status === 'insufficient' &&
+          ' The single-observation check lacked enough data.'}
+      </li>,
+    ]
+  })
+  if (!statements.length) return null
+  return (
+    <>
+      <h4>Which conclusions hold up?</h4>
+      <ul>{statements}</ul>
+      <p>These checks reuse the same observations. Independent replication remains open.</p>
+    </>
+  )
+}
+
+function AlternativeFindings({ run, index, child }: { run: Run; index: number; child: number }) {
+  const output = run.results[index].output
+  if (!output.checks) return null
+  const refit = run.results[child]?.output
+  const f = figure(run, index)
+  if (f.method === 'groups') {
+    const pairs = contrasts(f)
+    const results = groupChecks(output, refit)
+    return (
+      <>
+        <h5>Which group differences hold up?</h5>
+        <table>
+          <thead>
+            <tr>
+              <th>Contrast</th>
+              <th>Median difference (simultaneous 95% bounds)</th>
+              <th>Trimmed difference</th>
+              <th>Revised interpretation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {results.map(({ median, bounds, trimmed, verdict }, i) => (
+              <tr key={i}>
+                <th scope="row">{pairs[i].name}</th>
+                <td>
+                  {fmt(median)} ({bounds ? bounds.map(fmt).join(' to ') : 'too few observations'})
+                </td>
+                <td>{trimmed === undefined ? 'Too few observations' : fmt(trimmed)}</td>
+                <td>{verdict}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>
+          These estimates use the original complete pairs. Directions compare means, medians,
+          available trimmed means{refit && ' and the mean after case deletion'}. They describe
+          different aspects of the distributions. Agreement in sign alone does not establish a
+          difference in population means.
+        </p>
+      </>
+    )
+  }
+  const r = curveChecks(output, refit)
+  return (
+    <>
+      <h5>Does the direction hold up?</h5>
+      <p>
+        Spearman rank correlation {fmt(r.rho)} across {r.n} observations.
+        {r.split && (
+          <>
+            {' '}
+            The quadratic reduced leave-one-out RMSE by more than 5%. At or below {fmt(
+              r.pivot,
+            )} on {f.labels[1]} (n = {r.left}), ρ = {r.okLeft ? fmt(r.low) : 'unavailable'}. Above
+            it (n = {r.right}), ρ = {r.okRight ? fmt(r.high) : 'unavailable'}.
+          </>
+        )}
+      </p>
+      <p>
+        <strong>Revised interpretation. </strong>
+        {r.verdict}
+      </p>
+    </>
+  )
+}
+
 function Finding({ run, index }: { run: Run; index: number }) {
   const f = figure(run, index)
   const { decision } = run.results[index]
@@ -241,6 +353,7 @@ function Finding({ run, index }: { run: Run; index: number }) {
         {f.n} complete observations · {excluded} omitted for missing values
       </p>
       {result}
+      <AlternativeFindings run={run} index={index} child={child} />
       {decision && (
         <p>
           <strong>Sensitivity. </strong>
@@ -355,6 +468,7 @@ function Summary({ run }: { run: Run }) {
       <p>
         {run.name} · version {run.version} · {run.updated.slice(0, 10)} UTC
       </p>
+      <RevisedConclusions run={run} />
       {plan.comparison ? <CohortFindings run={run} /> : <Overview run={run} />}
       {plan.steps.map((s, i) => s.parent === undefined && <Finding run={run} index={i} key={i} />)}
       <h4>Methods and limits</h4>
@@ -365,6 +479,15 @@ function Summary({ run }: { run: Run }) {
         {curve &&
           ' Ordinary least squares fits were compared by leave-one-out root mean squared error (RMSE). Small differences may reflect sampling variation.'}
       </p>
+      {plan.steps.some((s) => s.selection.robust) && (
+        <p>
+          {groups &&
+            'Median bounds use binomial order statistics with Bonferroni coverage across groups within each step. Difference bounds subtract opposite endpoints. Trimmed means drop the lowest and highest 20% in each group, rounding counts down and requiring at least five observations per group. '}
+          {curve &&
+            'Rank correlations use average ranks for ties. A split at the predictor median keeps tied values together and needs six observations and three distinct values per variable on each side. Range checks are exploratory and use the same data as model selection. '}
+          The server independently rechecked the alternatives against the numeric inputs.
+        </p>
+      )}
       {plan.adaptive && (
         <p>
           The diagnostic repeated each eligible analysis once if the largest absolute deviation

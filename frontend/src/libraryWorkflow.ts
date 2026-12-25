@@ -81,8 +81,11 @@ export function librarySteps(request: string) {
   if (request.length > 2000) return
   const { goal: raw, python } = workflowRequest(request)
   const goal = check.test(request.trim()) ? (groupedGoal(raw) ?? raw) : raw
-  const focused = goal.replace(/,? (?:and |then )(?:write|prepare|create|generate) (?:a )?(?:(?:scientific|research|reproducible) )?report[.!?]?$/i, '')
+  const base = goal.replace(/,? (?:and |then )(?:write|prepare|create|generate) (?:a )?(?:(?:scientific|research|reproducible) )?report[.!?]?$/i, '')
+  const focused = base.replace(/,? (?:and |then )(?:(?:run|try|test|compare|execute) (?:alternative (?:analyses|methods)|sensitivity checks)|(?:check|see) which (?:findings|conclusions|results) hold up)(?: (?:using|in|with) (?:R and Python|Python and R))?(?: (?:on|through|using) (?:the )?shared runner)?[.!?]?$/i, '')
   const outcome = outcomeRequest(focused)
+  if (outcome && focused !== base)
+    return { action: 'explore', goal: focused, outcome, python: true, investigate: true, alternatives: true } as const
   if (outcome) return { action: 'explore', goal: focused, outcome, python: true, ...(focused !== goal ? {investigate: true} : {}) } as const
   if (repeat.test(goal)) return { action: 'repeat', goal, python } as const
   if (!suggestsWorkflow(goal)) return

@@ -53,6 +53,8 @@ async def dispatch(request, owner, review=False, key=None):
             spec = Review.model_validate(data)
         except ValueError:
             return error("Check the numeric columns, transforms and number of complete rows.")
+        if isinstance(spec.selection, ExplorePlan) and spec.selection.robust:
+            return error("Alternative checks require an approved shared project workflow.", 409)
         profiles = await bootstrap_pilot.installed()
         profile = next((p for p in profiles if p["profile"] == spec.profile), None)
         if (

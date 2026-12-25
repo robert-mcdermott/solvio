@@ -65,7 +65,7 @@ def load_table(version):
     return header, rows
 
 
-def prepare(version, workflow):
+def prepare(version, workflow, *, robust=False):
     header, rows = load_table(version)
     steps = workflow.plan.steps
     if (
@@ -108,6 +108,7 @@ def prepare(version, workflow):
         if len(payload) > 240000:
             raise ValueError
         plan = ExplorePlan(
+            robust=robust,
             method="groups" if grouped else "curve",
             verify_r=True,
             table=version.sha256,
@@ -282,8 +283,10 @@ def adjusted_steps(sources, plan):
     return stages, inputs
 
 
-def assemble(sources, workflow, project, lab):
+def assemble(sources, workflow, project, lab, adaptive=False):
     source = sources[0]
+    environment = service.environment()
+    robust = adaptive and "robust" in environment
     if isinstance(workflow, AdjustedCohorts):
         stages, inputs = adjusted_steps(sources, workflow.plan)
     elif isinstance(workflow, WorkflowComparison):
@@ -292,7 +295,9 @@ def assemble(sources, workflow, project, lab):
             ("A", "B"), sources, (workflow.plan.first, workflow.plan.second), strict=True
         ):
             selected, data = prepare(
-                version, Workflow(kind="workflow", plan=steps, sharedRows=True, rowCoverage=True)
+                version,
+                Workflow(kind="workflow", plan=steps, sharedRows=True, rowCoverage=True),
+                robust=robust,
             )
             if len(selected) != 1:
                 raise ValueError
@@ -301,13 +306,13 @@ def assemble(sources, workflow, project, lab):
         if any(stages[0][key] != stages[1][key] for key in ("labels", "levels")):
             raise ValueError("Incompatible measurements or group levels.")
     else:
-        stages, inputs = prepare(source, workflow)
+        stages, inputs = prepare(source, workflow, robust=robust)
     plan = dict(
         project=str(project),
         lab=str(lab.pk),
         source=source.sha256,
         version=str(source.pk),
-        environment=service.environment(),
+        environment=environment,
         steps=stages,
     )
     if isinstance(workflow, AdjustedCohorts):
@@ -352,7 +357,7 @@ def collection(request, project):
                 return JsonResponse({"run": describe(prior, request.user)}, headers=PRIVATE)
             sources, workflow = proposal(request, project, lab, origin)
         # Never hold project or database locks across a storage transfer.
-        plan, inputs = assemble(sources, workflow, project, lab)
+        plan, inputs = assemble(sources, workflow, project, lab, data.get("adaptive", False))
         if isinstance(workflow, WorkflowComparison) and not data.get("adaptive"):
             raise ValueError
         if data.get("adaptive") and not isinstance(workflow, AdjustedCohorts):

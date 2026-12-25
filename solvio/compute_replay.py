@@ -57,6 +57,11 @@ def main():
         output = json.loads(raw)
         for key in ("n", "series", "metrics", "r_values"):
             compare(output[key], result["output"][key])
+        for key in ("checks", "independent"):
+            if spec.get("robust"):
+                compare(output[key], result["output"][key])
+            elif key in output or key in result["output"]:
+                raise ValueError("Unexpected alternative")
         if spec["method"] == "groups":
             # Absolute tolerances for estimates would hide changes to small p-values.
             for a, b in zip(output["metrics"], result["output"]["metrics"], strict=True):

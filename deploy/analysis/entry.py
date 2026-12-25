@@ -106,7 +106,9 @@ elif sys.argv[1:] == ["bootstrap"]:
         raise RuntimeError("Bootstrap source changed")
     stage = job.get("stage", "estimate")
     if stage == "regression":
-        if job.get("verify_r"):
+        if job.get("robust") and job.get("verify_r"):
+            from robust import execute
+        elif job.get("verify_r"):
             from r_check import execute
         else:
             from generated import execute
@@ -142,6 +144,8 @@ elif sys.argv[1:] == ["probe"]:
             ["Rscript", "--vanilla", "-e", "cat(as.character(getRversion()))"], text=True
         ).strip()
         result["r_check"] = hashlib.sha256(Path("r_check.py").read_bytes()).hexdigest()
+        if Path("robust.py").is_file():
+            result["robust"] = hashlib.sha256(Path("robust.py").read_bytes()).hexdigest()
     if Path("environment.json").is_file():
         from histogram import render
 
