@@ -331,7 +331,9 @@ export function selectedValue(
 ): Focus {
   if (!fig) {
     const { label, value } = chart.rows[index]
-    return { index, label, detail: chart.axis + ' = ' + display(value) }
+    const limits = chart.bounds?.[index]
+    return { index, label, detail: chart.axis + ' = ' + display(value) +
+      (limits ? ' (95% CI ' + display(limits[0]) + ' to ' + display(limits[1]) + ')' : '') }
   }
   switch (fig.kind) {
     case 'trajectory': return trajectoryPoint(fig,index)

@@ -105,7 +105,7 @@ export function checkedSelection(
   fields: Field[],
   question: string,
   table: Dataset,
-): Settings {
+): Extract<Settings, {kind:'exploratory'|'regression'}> {
   const invalid = () =>
     Error(
       'I could not match the full objective. Name one outcome, one predictor and any adjustment columns. No result was saved.',

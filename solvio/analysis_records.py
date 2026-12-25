@@ -487,6 +487,27 @@ class TemplatePin(VersionPin):
     sha256: Digest
 
 
+class AdjustedPlan(Settings):
+    first: list[ColumnId] = Field(min_length=3, max_length=6)
+    second: list[ColumnId] = Field(min_length=3, max_length=6)
+    external: Digest
+    binary: bool
+    automatic: bool
+
+    @model_validator(mode="after")
+    def check_roles(self):
+        if len(self.first) != len(self.second) or any(
+            len(set(role)) != len(role) for role in (self.first, self.second)
+        ):
+            raise ValueError("Match distinct columns for each model role in both files.")
+        return self
+
+
+class AdjustedCohorts(Settings):
+    kind: Literal["adjustedCohorts"]
+    plan: AdjustedPlan
+
+
 class ComparisonPlan(Settings):
     investigation: Literal["auto", "browser", "verify", "unavailable"] | None = Field(
         default=None, exclude_if=lambda v: v is None
@@ -599,6 +620,7 @@ class AnalysisRecord(Settings):
         | Forest
         | Table
         | Workflow
+        | AdjustedCohorts
         | WorkflowComparison
         | Cohort
         | Regression
@@ -611,7 +633,7 @@ class AnalysisRecord(Settings):
     def distinct_inputs(self):
         if self.planning:
             self.planning.check(self.settings)
-        if isinstance(self.settings, WorkflowComparison) and (
+        if isinstance(self.settings, (WorkflowComparison, AdjustedCohorts)) and (
             not self.files or len(self.files) != 2 or self.input == self.settings.plan.external
         ):
             raise ValueError("Use two different pinned tables for a workflow comparison.")

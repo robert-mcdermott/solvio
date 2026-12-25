@@ -1,5 +1,6 @@
 import { outcomeNotes } from './outcomeWorkflow.ts'
 import { workflowFields, type Alias } from './workflowColumns.ts'
+import {adjustedCohorts,type AdjustedPlan} from './adjustedCohorts.ts'
 import { compareWorkflows, type ComparisonPlan } from './workflowComparison.ts'
 import { factorStudy, type FactorPlan } from './factorStudy.ts'
 import { validateSurvival, type SurvivalValidationPlan } from './survivalValidation.ts'
@@ -42,6 +43,7 @@ import {
 } from './chatFigures.ts'
 
 export type Settings =
+  | { kind: 'adjustedCohorts'; plan: AdjustedPlan }
   | { kind: 'workflowComparison'; plan: ComparisonPlan; aliases?: Alias[] }
   | { kind: 'factors'; plan: FactorPlan }
   | { kind: 'survivalValidation'; plan: SurvivalValidationPlan }
@@ -119,6 +121,8 @@ export function recalculate(
 ) {
   const kind = settings.kind
   switch (kind) {
+    case 'adjustedCohorts':
+      return {kind,plan:settings.plan,...adjustedCohorts(table,settings.plan,validation)}
     case 'workflowComparison':
       return { kind, plan: settings.plan, ...compareWorkflows(table, settings.plan, validation, settings.aliases) }
     case 'factors':

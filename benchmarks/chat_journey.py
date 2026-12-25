@@ -11053,3 +11053,126 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
             text=True,
         )
         assert "All steps reproduced" in output
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "chat",
+    [
+        "mock",
+        pytest.param(
+            "live",
+            marks=pytest.mark.skipif(
+                os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") != "1", reason="Opt in to cloud planning"
+            ),
+        ),
+    ],
+    indirect=True,
+)
+@pytest.mark.parametrize("binary", [False, True])
+def test_adjusted_cohort_chat(chat, request, monkeypatch, settings, tmp_path, binary):
+    """Public arithmetic checks with split observations and two sites of one study."""
+    import subprocess
+
+    from solvio.catalog import routes
+
+    page, posts = chat
+    if request.node.callspec.params["chat"] == "live":
+        route = routes()["default"]
+        assert route.cloud and route.provider == "anthropic" and route.model == "claude-haiku-5-5"
+        assert route.base_url == "https://api.anthropic.com/v1"
+        if not settings.API_KEY:
+            settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
+    else:
+
+        async def propose(prompt, payload, planner, route, effort):
+            return json.dumps(
+                dict(
+                    method="logistic" if binary else "linear",
+                    outcome="c1",
+                    exposure="c2",
+                    adjust=[] if binary else ["c3"],
+                )
+            )
+
+        monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+
+    page.get_by_role("button", name="Data library").click()
+    files = []
+    expected = []
+    for i, name in enumerate(("first.csv", "second.csv")):
+        code = (
+            "d=data.frame(ozone=airquality$Ozone,temperature=airquality$Temp,sunlight=airquality$Solar.R);"
+            + f"d=d[seq({i + 1},153,2),{'3:1' if i else '1:3'}];"
+        )
+
+        if binary:
+            code = (
+                f"d=subset(survival::lung,inst=={12 if i else 1});"
+                "d=data.frame(loss=as.integer(d$wt.loss>0),rating=d$ph.karno,age=d$age,sex=d$sex);"
+                + ("d=d[,4:1];" if i else "")
+            )
+
+        def r(expr, code=code):
+            return subprocess.check_output(["Rscript", "--vanilla", "-e", code + expr])
+
+        data = r("write.csv(d,row.names=FALSE)")
+        expected.append(
+            float(
+                r(
+                    "options(digits=16); cat(exp(coef(glm(loss~rating+age+sex,d,family=binomial()))[2]))"
+                    if binary
+                    else "options(digits=16); cat(coef(lm(ozone~temperature+sunlight,d))[2])"
+                )
+            )
+        )
+        files.append(tmp_path / name)
+        files[-1].write_bytes(data)
+        page.get_by_label("Upload library file").set_input_files(
+            dict(name=name, mimeType="text/csv", buffer=data)
+        )
+        page.get_by_text(name, exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Across @me/first.csv and @me/second.csv, are the odds of loss associated with rating? Investigate potential confounders."
+        if binary
+        else "Across @me/first.csv and @me/second.csv, does ozone track temperature after adjusting for sunlight? Check missing data and explain differences."
+    )
+    box.press("Enter")
+    with page.expect_response("**/api/analysis/plan", timeout=45000) as response:
+        page.get_by_role("button", name="Plan and analyze in chat").click()
+    assert response.value.ok, response.value.json()
+    payload = response.value.request.post_data_json
+    assert payload["cohorts"] == 2 and ".csv" not in str(payload)
+    page.get_by_text(
+        "Saved in chat · Model-assisted plan · Local calculation", exact=True
+    ).wait_for()
+    assert len(posts) == 1
+    saved = posts[0]["attachment"]
+    assert saved["run"]["settings"]["kind"] == "adjustedCohorts"
+    assert [row["value"] for row in saved["chart"]["rows"][:2]] == pytest.approx(expected)
+    assert saved["run"]["settings"]["plan"]["automatic"] == binary
+    if binary:
+        assert expected[0] < 1 < expected[1]
+        assert "Sparse outcome class" in saved["text"] and "includes the null" in saved["text"]
+    else:
+        assert "Median/mode fill" in saved["text"]
+    page.reload()
+    page.get_by_role("group", name="Adjusted and crude estimates with 95% intervals").wait_for()
+    assert "Population differences" in download(page, "Study report HTML")
+    assert ("Odds ratio" if binary else "Linear slope") in download(page, "Comparison SVG")
+    script = tmp_path / "study.R"
+    script.write_text(
+        download(page, "Reproduce in R")
+        + '\noptions(digits=16);cat("CHECK",fit(x)[2:4],fit(y)[2:4])'
+    )
+    output = subprocess.check_output(["Rscript", "--vanilla", script, *files], text=True)
+    values = [float(v) for v in output.split("CHECK")[-1].split()]
+    for i, estimate in enumerate(expected):
+        assert values[i * 3 : i * 3 + 3] == pytest.approx(
+            [estimate, *saved["chart"]["bounds"][i]], rel=1e-5
+        )
+    page.get_by_role("button", name="Reproduce analysis").click()
+    page.get_by_role("button", name="Recalculate in browser").click(timeout=10000)
+    page.get_by_text("Both files reproduce the adjusted estimates and sensitivity checks.").wait_for()

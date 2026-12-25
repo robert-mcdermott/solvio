@@ -37,6 +37,7 @@ const methods = {
 function describe(s: Settings) {
   switch (s.kind) {
     case 'factors': return s.plan.transport ? ['Training, calibration and independent test', 'Paired correction checks'] : s.plan.external ? ['Frozen predictors','Independent cohort','Paired validation checks'] : ['Competing predictors', 'Five-fold comparison', 'Complete rows', 'Influence check']
+    case 'adjustedCohorts': return [s.plan.binary?'Logistic regression':'Linear regression', 'A then B', 'Complete rows and sensitivity checks']
     case 'workflowComparison': return [s.plan.first.steps.length + ' steps on each file', 'A then B', 'Descriptive differences']
     case 'survivalValidation': return ['External Cox validation', s.plan.horizon+' '+s.plan.unit, 'Training and validation cohorts', 'Breslow ties']
     case 'mixed': return s.plan.compare ? ['Trajectory model comparison', 'Recorded visit times', 'Maximum likelihood and AIC', ...(s.plan.pool ? ['20 imputations for eligible gaps'] : []), ...(s.plan.external ? ['Separate validation cohort'] : [])] : ['Linear mixed model', 'Participant random intercept', 'Final outcome sensitivity']
@@ -118,7 +119,7 @@ export function SettingsPreview({
         <p>
           Input SHA-256 <code>{input}</code>
         </p>
-        {settings.kind==='workflowComparison' && <p>Second file SHA-256 <code>{settings.plan.external}</code></p>}
+        {(settings.kind==='adjustedCohorts'||settings.kind==='workflowComparison') && <p>Second file SHA-256 <code>{settings.plan.external}</code></p>}
         {(settings.kind==='mixed'||settings.kind==='survivalValidation')&&settings.plan.external&&<p>Validation SHA-256 <code>{settings.plan.external}</code></p>}
         {(settings.kind === 'regression'||settings.kind==='factors') && settings.plan.external && (
           <p>{settings.plan.transport?'Calibration':'Validation'} SHA-256 <code>{settings.plan.external}</code></p>
@@ -132,7 +133,7 @@ export function SettingsPreview({
           </p>
         )}
         <p>
-          {['table', 'workflow', 'workflowComparison', 'regression', 'exploratory'].includes(settings.kind)
+          {['table', 'workflow', 'workflowComparison', 'adjustedCohorts', 'regression', 'exploratory'].includes(settings.kind)
             ? 'Column c1 is the first column.'
             : 'Column indexes start at zero. −1 means no column selected.'}
         </p>
@@ -205,7 +206,7 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
   async function chooseExample() {
     if (!run) return
     const kind = run.settings.kind
-    if (kind === 'workflowComparison' || kind === 'factors' || kind === 'survivalValidation') return
+    if (kind === 'adjustedCohorts' || kind === 'workflowComparison' || kind === 'factors' || kind === 'survivalValidation') return
     if (kind === 'mixed') return choose(walkingFile())
     if (kind === 'cohort') return choose(cohortFile())
     if (kind === 'table' || kind === 'workflow' || kind === 'regression' || kind === 'exploratory') {
@@ -279,11 +280,11 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
   const { fields, input, clear, error, fail, pending, wait, fromLibrary } = useReplayInput(snapshot)
   const [verified, setVerified] = useState<ReopenedRun['calculation']>()
   const run = snapshot.run
-  const external = (run?.settings.kind === 'workflowComparison'||run?.settings.kind === 'regression'||run?.settings.kind==='mixed'||run?.settings.kind==='factors'||run?.settings.kind==='survivalValidation') && run.settings.plan.external
+  const external = (run?.settings.kind === 'adjustedCohorts'||run?.settings.kind === 'workflowComparison'||run?.settings.kind === 'regression'||run?.settings.kind==='mixed'||run?.settings.kind==='factors'||run?.settings.kind==='survivalValidation') && run.settings.plan.external
   const transport = run?.settings.kind === 'regression'||run?.settings.kind==='factors' ? run.settings.plan.transport : undefined
   const validation = useValidationTable(
     external || undefined, undefined, !!transport, transport, false, false,
-    run?.settings.kind === 'workflowComparison',
+    run?.settings.kind === 'adjustedCohorts'||run?.settings.kind === 'workflowComparison',
   )
   if (!run) return null
   async function verify() {
@@ -339,7 +340,7 @@ export function RunReplay({ snapshot, open }: { snapshot: Snapshot; open: OpenRu
                   method and assumptions before interpretation.
                 </p>
                 {run.settings.kind==='regression' && <LocalSiteKey table={validation.test ?? validation.table} site={run.settings.plan.site} />}
-                {verified.kind==='workflowComparison' ? <p>Both files reproduce the saved estimates and row coverage.</p> : verified.kind==='factors' ? <p>The factor comparisons and prediction errors match the saved result.</p> : verified.kind==='survivalValidation' ? <p>The training model and external validation match the saved analysis.</p> : external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
+                {verified.kind==='adjustedCohorts' ? <p>Both files reproduce the adjusted estimates and sensitivity checks.</p> : verified.kind==='workflowComparison' ? <p>Both files reproduce the saved estimates and row coverage.</p> : verified.kind==='factors' ? <p>The factor comparisons and prediction errors match the saved result.</p> : verified.kind==='survivalValidation' ? <p>The training model and external validation match the saved analysis.</p> : external && verified.kind==='mixed'? <><LocalSiteKey table={validation.table} site={verified.plan.site}/><p>The training fit and independent cohort scores match the saved chat result.</p></> : external && verified.kind === 'regression' ?
                   <RegressionPlot figure={verified.report.figure} /> :
                 <button
                   type="button"

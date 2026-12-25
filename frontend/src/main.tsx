@@ -1565,6 +1565,7 @@ function App() {
       survival: 'kaplan_meier',
       mixed: undefined,
       survivalValidation: undefined,
+      adjustedCohorts: undefined,
       workflowComparison: undefined,
       factors: undefined,
       exploratory: undefined,
@@ -3155,7 +3156,7 @@ function App() {
     <div className="task-plan" role="region" aria-label="Plan statistical analysis">
       <strong>{computeOffer.second ? 'Compare two independent cohorts' : 'Choose and check a statistical analysis'}</strong>
       <p>{computeOffer.second ? computeOffer.question : computeOffer.goal}</p>
-      {computeOffer.second ? <p>Use {target.model} to match one measurement and predictor across both files. The model receives the question with file references removed and the shared column names and types below. Check that units, coding and populations are comparable. Any shared R and Python run requires a separate review.</p> :
+      {computeOffer.second ? <p>Use {target.model} to match the outcome, predictor and any named adjustments across both files. The model receives the question with file references removed and the shared column names and types below. Check that units, coding and populations are comparable. {cohortGoal(computeOffer.goal) === 'adjusted' ? 'Adjusted comparisons run in this browser. For unnamed confounders, check that shared baseline fields precede the exposure.' : 'Any shared R and Python run requires a separate review.'}</p> :
       <p>Use {target.model} to select a comparison or regression for independent observations. The model receives this question and the column names and types below. A second call may receive the question, model family and diagnostic flags to choose a follow-up.</p>}
       <details>
         <summary>{computeOffer.fields.length} eligible columns · Review names and types</summary>

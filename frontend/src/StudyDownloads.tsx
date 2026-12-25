@@ -1,3 +1,5 @@
+import { AdjustedPlot } from './AdjustedPlot'
+import { adjustedScript } from './adjustedScript'
 import { planNotes } from './computationalPlan'
 import { ReviewedColumns } from './WorkflowColumnReview'
 import { PairedCoverage } from './PairedCoverage'
@@ -28,6 +30,9 @@ export function StudyText({
   lead?: boolean
 }) {
   const { text, chart, figure } = snapshot
+  if (chart.bounds) return <div>{text.split('\n').slice(1,-chart.rows.length-1).map((line,i)=>
+    ['Results','Population differences','Methods','Sensitivity','Potential confounding'].includes(line)
+      ? <h4 key={i}>{line}</h4> : <p key={i}>{line}</p>)}</div>
   if (figure?.kind !== 'trajectory' && figure?.kind !== 'mixed' && figure?.kind !== 'regression' && figure?.kind !== 'exploration')
     return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
   const lines = text.split('\n')
@@ -88,7 +93,7 @@ export function StudyDownloads({
   const [error, fail] = useState('')
   const { run, figure, chart } = snapshot
   const settings = run?.settings ?? source?.settings
-  const script = settings?.kind === 'workflow' || settings?.kind === 'workflowComparison' ? workflowScript(run) : settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
+  const script = settings?.kind === 'adjustedCohorts' ? adjustedScript(run) : settings?.kind === 'workflow' || settings?.kind === 'workflowComparison' ? workflowScript(run) : settings?.kind === 'factors' ? factorScript(settings.plan) : settings?.kind === 'survivalValidation' ? survivalValidationScript(settings.plan) : settings?.kind === 'mixed' ? mixedScript(settings.plan) :
     settings?.kind === 'exploratory' && figure?.kind === 'exploration' && figure.investigation
       ? inquiryScript(settings.plan, figure)
       : settings?.kind === 'regression'
@@ -100,6 +105,8 @@ export function StudyDownloads({
   async function save(svg = false, patterns = false, validation = false, dropout = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
+      if (svg && chart.bounds)
+        return download('adjusted-cohorts.svg',renderToStaticMarkup(<AdjustedPlot chart={chart}/>),'image/svg+xml')
       if (svg && settings?.kind==='workflowComparison')
         return download('workflow-coverage.svg',renderToStaticMarkup(<PairedCoverage chart={chart}/>),'image/svg+xml')
       if (svg && settings?.kind==='factors')
@@ -152,6 +159,7 @@ export function StudyDownloads({
             {settings?.kind==='workflowComparison' && <PairedCoverage chart={chart}/>}
             {settings?.kind==='factors' && <FactorPlot chart={chart}/>}
             {settings?.kind==='survivalValidation' && <ValidationScores chart={chart}/>}
+            {chart.bounds && <AdjustedPlot chart={chart}/>}
             <StudyText snapshot={snapshot} article />
             {figure &&
               !(figure.kind === 'regression' && (figure.comparison || figure.external)) && (
@@ -222,6 +230,7 @@ export function StudyDownloads({
           Conditional effects SVG
         </button>
       )}
+      {chart.bounds && <button type="button" className="subtle" onClick={()=>save(true)}>Comparison SVG</button>}
       {settings?.kind==='workflowComparison' && script && <>
         <button type="button" className="subtle" onClick={()=>save(true)}>Coverage SVG</button>
       </>}

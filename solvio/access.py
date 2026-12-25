@@ -192,6 +192,10 @@ class ChartSummary(BaseModel):
     model_config = {"extra": "forbid"}
     title: str = Field(min_length=1, max_length=120)
     axis: str = Field(min_length=1, max_length=180)
+    bounds: (
+        list[list[Annotated[float, Field(ge=-1e100, le=1e100, strict=True, allow_inf_nan=False)]]]
+        | None
+    ) = Field(default=None, min_length=2, max_length=6, exclude_if=lambda v: v is None)
     training: (
         list[Annotated[float, Field(ge=-1e100, le=1e100, strict=True, allow_inf_nan=False)]] | None
     ) = Field(default=None, min_length=2, max_length=7, exclude_if=lambda v: v is None)
@@ -676,6 +680,34 @@ class Attachment(BaseModel):
                 )
             ):
                 raise ValueError("Expected a held-out comparison for each predictor.")
+        if self.run and self.run.settings.kind == "adjustedCohorts":
+            binary = self.run.settings.plan.binary
+            order = [
+                f"{side} · {fit}"
+                for fit in ("Adjusted", "Crude · complete", "Crude · available")
+                for side in ("A", "B")
+            ]
+            labels = [r.label for r in self.chart.rows] if self.chart else []
+            if (
+                f
+                or not self.chart
+                or self.chart.training
+                or self.chart.title != "Adjusted cohort comparison"
+                or self.chart.axis != ("Odds ratio" if binary else "Linear slope")
+                or labels[:2] != order[:2]
+                or labels != [key for key in order if key in labels]
+                or not self.chart.bounds
+                or len(labels) != len(self.chart.bounds)
+                or any(
+                    len(pair) != 2
+                    or not pair[0] <= row.value <= pair[1]
+                    or (binary and pair[0] <= 0)
+                    for row, pair in zip(self.chart.rows, self.chart.bounds, strict=True)
+                )
+            ):
+                raise ValueError("Expected paired adjusted estimates with confidence limits.")
+        elif self.chart and self.chart.bounds:
+            raise ValueError("Unexpected cohort intervals.")
         if self.run and self.run.settings.kind == "workflowComparison":
             labels = [
                 f"Step {i + 1} · {side}"

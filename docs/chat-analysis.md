@@ -76,7 +76,7 @@ Reference two different public CSV or TSV files from one library folder, up to 1
 
 Use one observation per person in each cohort. Verify that participants do not overlap across files, the same labels mean the same things and units agree. Solvio cannot establish these facts from headers. For repeated observations or outcomes stored separately from predictors, use a linked-data analysis instead.
 
-**Plan and analyze in chat** sends one question with file references replaced and only column IDs, names and types shared by both tables to the selected model. It proposes one continuous response and one group or numeric predictor. Solvio checks the mapping in both files, allowing different column orders. It computes each estimate separately. A and B follow the order of the references. The saved report includes version pins and reproducible settings.
+**Plan and analyze in chat** sends one question with file references replaced and only column IDs, names and types shared by both tables to the selected model. For an unadjusted comparison it proposes one continuous response and one group or numeric predictor. Solvio checks the mapping in both files, allowing different column orders. It computes each estimate separately. A and B follow the order of the references. The saved report includes version pins and reproducible settings.
 
 - For groups, compare observed means and the effect of standardizing to a common group composition. Estimates use groups with measurements in both files. Missing or unmatched labels remain visible.
 - For continuous predictors, compare Pearson and Spearman correlations. Different directions can motivate further checks. Neither correlation establishes causality.
@@ -84,6 +84,27 @@ Use one observation per person in each cohort. Verify that participants do not o
 **Where the analysis runs.** The first comparison runs in the browser. For eligible lab projects, Solvio proposes an [isolated R and Python check](lab-compute.md#verify-a-two-cohort-comparison) when correlations differ in direction, group contrasts reverse, reweighting reverses the overall difference, measurements are missing or either file has at least 1,000 rows. That size cutoff is a routing choice. It has no statistical significance. The decision uses fixed rules and never optimizes for a small p-value.
 
 You can add “Use the browser” or “Verify with R and Python” to the question. An explicit project check needs a configured shared worker and editor or owner access. Personal files can use the browser comparison. If a worker cannot complete the checks, the chat retains the browser result. A recommendation does not certify that a job ran.
+
+### Compare adjusted associations
+
+> Across @me/first.csv and @me/second.csv, does ozone track temperature after adjusting for sunlight? Check missing data and explain differences.
+
+> Across @me/north.csv and @me/south.csv, are the odds of loss associated with rating? Investigate potential confounders.
+
+Use **Plan and analyze in chat** with the same two-file limits and schema review described above. The model maps roles. The browser fits separate models and checks the fitted values and residual scores before saving a single report. This calculation runs without a project worker. The saved summary includes field names, binary level labels and estimates. Check that the question and labels can be shared with the selected model or saved to chat as applicable.
+
+**Check the design.** Use independent observations, the same units and definitions, and a continuous outcome or an event coded 1/0, yes/no, true/false or case/control. The first label in each of those pairs is the event. Predictors must be numeric or binary. The report shows the binary contrasts, aligned to file A. Solvio checks for overlap in recognized matching ID fields. Different fingerprints and disjoint IDs cannot establish independence.
+
+**Choose adjustments.** Name one to four shared variables with “adjusting for age and sex” or ask to investigate potential confounders. In the latter case Solvio screens shared field names and types for plausible baseline measures such as age or baseline scores. It uses the eligible set when there are one to four candidates. Otherwise name an explicit set. Verify timing and scientific relevance independently. A column label cannot establish that adjustment is appropriate.
+
+**Read the comparison.** The plot shows adjusted and crude estimates with 95% intervals. Linear slopes use HC3 standard errors and t intervals. Odds ratios use logistic regression and Wald intervals. The primary contrast is the slope difference B − A or the ratio of odds ratios B/A. The approximate normal interval combines the two independent standard errors in quadrature, on the log scale for odds ratios. Small samples and sparse events can make these intervals unreliable. An interval containing the null leaves a difference unresolved.
+
+- Compare crude estimates on all available outcome–exposure pairs and on complete rows. The next step adjusts those same complete rows. This separates row selection from adjustment. Odds ratios may change even in the absence of confounding.
+- Inspect population differences on complete rows. Solvio reports the largest standardized difference among predictors, dividing the difference in means by the root mean sample variance. When continuous exposure ranges differ, it tries refitting inside their intersection. Shared ranges do not guarantee comparable distributions.
+- Check how omitting each covariate changes the comparison on fixed rows. Correlations, influence flags and changes in the contrast are exploratory clues. They cannot identify a causal explanation.
+- For missing adjustments, a sensitivity fit uses the cohort median or binary mode among eligible pairs, breaking ties toward the reference level. Outcomes and exposures stay observed. This single fill ignores imputation uncertainty and cannot rule out selection bias.
+
+**Export and verify.** Use **Comparison SVG**, **Study report HTML** or **Reproduce in R**. Run `Rscript --vanilla study.R first.csv second.csv` with the exact downloads in reference order. The script checks both file hashes. Review numerical warnings for secondary fits that the browser withheld. Replaying in chat checks both inputs, computed report, figure and text.
 
 ## How Solvio chooses where to calculate
 

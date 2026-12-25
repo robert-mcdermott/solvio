@@ -691,6 +691,50 @@ def test_library_workflow_revision_keeps_exact_version_and_python_check(
     assert not messages
 
 
+def test_adjusted_cohort_records_require_paired_models_pins_and_valid_intervals():
+    from pydantic import ValidationError
+
+    from solvio.access import Attachment
+
+    record = recorded_table()
+    plan = dict(
+        first=["c1", "c2", "c3"],
+        second=["c3", "c1", "c2"],
+        binary=True,
+        automatic=False,
+        external="d" * 64,
+    )
+    run = record["run"]
+    pins = [dict(id=str(uuid4()), number=1, format="csv") for _ in range(2)]
+    run.update(files=pins, settings=dict(kind="adjustedCohorts", plan=plan))
+    chart = record["chart"]
+    chart.update(
+        synthetic=False,
+        title="Adjusted cohort comparison",
+        axis="Odds ratio",
+        rows=[dict(label=f"{side} · Adjusted", value=2) for side in "AB"],
+        bounds=[[1, 3], [1, 3]],
+    )
+    Attachment.model_validate(record)
+    for change in (
+        dict(second=["c1", "c1", "c2"]),
+        dict(first=["c1", "c2", "c3", "c4"]),
+        dict(external=run["input"]),
+        dict(binary=False),
+    ):
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(
+                dict(
+                    record, run=dict(run, settings=dict(run["settings"], plan=dict(plan, **change)))
+                )
+            )
+    for bounds in (None, [[1, 2]], [[0, 3], [1, 3]], [[1, 1], [1, 3]], [[1, 2, 3], [1, 3]]):
+        with pytest.raises(ValidationError):
+            Attachment.model_validate(dict(record, chart=dict(chart, bounds=bounds)))
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(dict(record, run=dict(run, files=pins[:1])))
+
+
 def test_two_workflow_inputs_require_matching_plans_access_and_digests(
     client, messages, settings, tmp_path
 ):

@@ -16,6 +16,8 @@ For a public CSV or TSV up to 1 MiB, try “In @me/air.csv, choose an appropriat
 
 To [compare the same relationship in two independent datasets](chat-analysis.md#compare-two-independent-cohorts-in-chat), ask “Investigate whether score tracks dose across @me/first.csv and @me/second.csv.” Use matching column labels and measurement units. To enable isolated follow-up checks, use two files in an enabled shared project.
 
+For [adjusted comparisons](chat-analysis.md#compare-adjusted-associations), name the adjustments or ask Solvio to investigate potential confounders. Use two independent samples from one personal or shared folder. The first file is A and the second is B. Both versions are pinned so a later upload cannot silently change the comparison.
+
 Choose a destination once, then select multiple files in **Upload files**. Solvio uploads them one at a time and reports how many were saved. If two selected files share a name, rename them before retrying. A file already in the library stays intact. Use **New version** to replace it explicitly while keeping its history.
 
 **Stop after this file** leaves successful uploads in place. If a connection drops, refresh to see which files reached the server. Retry only the outstanding files. The server checks permissions and storage limits for each file.

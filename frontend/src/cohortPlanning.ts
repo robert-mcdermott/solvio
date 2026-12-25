@@ -1,5 +1,9 @@
 import { checkedSelection, planningFields, planningGoal, type Field } from './computationalPlan.ts'
-import { reproduce, type FilePin } from './chatReplay.ts'
+import { adjustedCohorts } from './adjustedCohorts.ts'
+import { candidateReason } from './regressionPlan.ts'
+import { profile } from './descriptive.ts'
+import { index } from './dataPlans.ts'
+import { makeRecord, reproduce, type FilePin } from './chatReplay.ts'
 import { saveComparison } from './libraryWorkflow.ts'
 import type { Dataset } from './dataset.ts'
 import type { WorkflowPlan } from './tableWorkflow.ts'
@@ -8,13 +12,13 @@ import { projectCheck } from './workflowComparison.ts'
 export function cohortGoal(goal: string) {
   if (
     (goal.match(/this table/g) ?? []).length !== 2 ||
-    !/\b(?:across|between|both|each|cohorts?|replicat\w*|consisten\w*|compare|choose|investigat\w*)\b/i.test(
+    !/\b(?:across|between|both|each|cohorts?|replicat\w*|consisten\w*|compare|choose|investigat\w*|adjust\w*|confound\w*|account\w* for|control\w* for)\b/i.test(
       goal,
     ) ||
-    !/\b(?:associat\w*|relation\w*|correlat\w*|tracks?|differs?|vary|varies|linked|related|comparison|groups?|by|versus|vs|curve)\b/i.test(
+    !/\b(?:associat\w*|relation\w*|correlat\w*|tracks?|differs?|vary|varies|linked|related|comparison|groups?|by|versus|vs|curve|regress\w*|adjust\w*|odds|confound\w*)\b/i.test(
       goal,
     ) ||
-    /\b(?:adjust\w*|account\w* for|control\w* for|pool\w*|merge\w*|join\w*|align\w*|interactions?|logistic|binary|odds|overlap|linked (?:files|tables)|imput\w*|dictionar\w*|overall|combine\w*|test for heterogeneity|validate|predict\w*|browser python|python in (?:the )?browser)\b/i.test(
+    /\b(?:effect modification|pool\w*|merge\w*|join\w*|align\w*|interactions?|overlap|linked (?:files|tables)|imput\w*|dictionar\w*|overall|combine\w*|test for heterogeneity|validate|predict\w*|browser python|python in (?:the )?browser)\b/i.test(
       goal,
     )
   )
@@ -24,6 +28,16 @@ export function cohortGoal(goal: string) {
   if (worker && browser) return
   const plain = goal.replace(/\b(?:r|python|correlation)\b/gi, '')
   if (!planningGoal('Investigate association. ' + plain)) return
+  if (
+    /\b(?:adjust\w* (?:for|by)|control\w* for|account\w* for|with covariates?|confound\w*)\b/i.test(
+      goal,
+    )
+  )
+    return worker ||
+      /\b(?:non[- ]?linear\w*|quadratic|curvature|correlation|correlations)\b/i.test(goal)
+      ? undefined
+      : 'adjusted'
+  if (/\b(?:adjust\w*|logistic|binary|odds|regression)\b/i.test(goal)) return
   return worker ? 'verify' : browser ? 'browser' : 'auto'
 }
 
@@ -41,7 +55,12 @@ export function sharedFields(a: Dataset, b: Dataset) {
   return fields
 }
 
-type Request = { target: 'computation'; cohorts: 2; question: string; columns: Field[] }
+type Request = {
+  target: 'computation'
+  cohorts: 2
+  question: string
+  columns: Field[]
+}
 
 export async function planCohorts(
   a: Dataset,
@@ -57,8 +76,66 @@ export async function planCohorts(
       'This check needs two tables in one project with a shared R and Python runner and editor access. No job was submitted.',
     )
   const columns = sharedFields(a, b)
-  const proposal = await ask({ target: 'computation', cohorts: 2, question, columns })
-  const selected = checkedSelection(proposal, columns, question, a)
+  const proposal = await ask({
+    target: 'computation',
+    cohorts: 2,
+    question,
+    columns,
+  })
+  const objective = question
+    .replace(
+      /\b(?:adjust\w* (?:for|by)|control\w* for|account\w* for) (?:potential |possible |likely |baseline )?confounders?\b/gi,
+      'check confounders',
+    )
+    .replace(
+      /\b(?:(?:across|between|in|for|using|on) (?:both )?)?this table(?: and | vs\.? | versus |, | )this table\b/gi,
+      '',
+    )
+  const selected = checkedSelection(proposal, columns, objective, a)
+  if (policy === 'adjusted') {
+    const outcome = selected.plan.outcome
+    const exposure =
+      selected.kind === 'regression' ? selected.plan.exposure : selected.plan.predictor
+    let adjust = selected.kind === 'regression' ? selected.plan.adjust : []
+    const automatic = !adjust.length
+    if (automatic) {
+      if (
+        !/\bconfound\w*\b/i.test(question) ||
+        /\b(?:adjust\w*|covariates?|confound\w* (?:like|including|such as|for))\b/i.test(objective)
+      )
+        throw Error('Name the same adjustments in both files.')
+      const cols = profile(a, 'common')
+      adjust = columns
+        .filter(
+          (c) =>
+            ![outcome, exposure].includes(c.id) &&
+            c.kind !== 'category' &&
+            candidateReason(cols[index(c.id)]),
+        )
+        .map((c) => c.id)
+      if (!adjust.length || adjust.length > 4)
+        throw Error(
+          'Name one to four shared baseline adjustments so I can compare the same model in both files.',
+        )
+    }
+    const first = [outcome, exposure, ...adjust]
+    const fields = planningFields(b)
+    const second = first.map(
+      (key) => fields.find((f) => f.label === columns.find((c) => c.id === key)!.label)!.id,
+    )
+    const binary = columns.find((c) => c.id === outcome)!.kind === 'binary'
+    const plan = { first, second, external: b.sha256!, binary, automatic }
+    const { snapshot, report } = adjustedCohorts(a, plan, b)
+    const run = await makeRecord({
+      input: a.sha256!,
+      settings: { kind: 'adjustedCohorts', plan },
+      report,
+    })
+    run.files = files
+    const result = { ...snapshot, run }
+    await reproduce(a, result, b)
+    return { result, review: false }
+  }
   if (selected.kind !== 'exploratory')
     throw Error('Compare one continuous measurement by group or with another measurement.')
   const { outcome, predictor, method } = selected.plan

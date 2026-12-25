@@ -211,8 +211,13 @@ For a binary outcome use logistic with or without adjustments. Regression predic
 be continuous or binary. Return {} for unclear roles, unsupported designs, repeated rows,
 filtering, transformations, multiple endpoints, prediction, causal or clinical decisions,
 or any request requiring additional analyses beyond diagnostic checks.
-When cohorts is 2, both tables share the supplied columns. Select the same unadjusted
-association in each file (groups or curve). The browser compares group means or Pearson
+When cohorts is 2, both tables share the supplied columns. For explicitly named
+adjustments choose linear or logistic and all named adjustments. For a general request
+to investigate possible confounding without named adjustments, leave adjust empty
+and choose curve or groups for a continuous outcome, logistic for a binary outcome.
+The browser selects shared baseline candidates. Missing-data sensitivity, population
+differences and explaining changes after adjustment are supported diagnostics.
+Otherwise choose the same unadjusted association in each file (groups or curve). The browser compares group means or Pearson
 and Spearman correlations. A project runner can check group contrasts or linear versus
 quadratic fits in Python and R. Comparing the direction or robustness across cohorts,
 checking results in R or Python and reporting are supported. Never join or pool rows.
@@ -489,8 +494,6 @@ async def plan(request):
         elif isinstance(data, (ComputationRequest, RefinementRequest)):
             choice = planner.output.model_validate(json.loads(raw, object_pairs_hook=unique_object))
             if isinstance(data, ComputationRequest):
-                if data.cohorts and choice.method not in ("groups", "curve"):
-                    raise ValueError
                 proposal = choice.check_columns(data.columns)
             else:
                 if choice.action not in data.options:

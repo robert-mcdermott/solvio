@@ -138,7 +138,14 @@ def check_pins(request, lab, project, run):
     expected = [run.input]
     if (
         run.settings.kind
-        in ("mixed", "regression", "survivalValidation", "factors", "workflowComparison")
+        in (
+            "mixed",
+            "regression",
+            "survivalValidation",
+            "factors",
+            "workflowComparison",
+            "adjustedCohorts",
+        )
         and run.settings.plan.external
     ):
         expected.append(run.settings.plan.external)
@@ -148,7 +155,7 @@ def check_pins(request, lab, project, run):
         return False
     allowed_files = accessible(request, lab).filter(Q(project=project) | Q(owner=request.user))
     template = run.template
-    if run.settings.kind == "workflowComparison" or template:
+    if run.settings.kind in ("workflowComparison", "adjustedCohorts") or template:
         allowed_files = allowed_files.filter(project=project)
     if (
         template

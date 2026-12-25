@@ -156,28 +156,7 @@ function singleScript(run?: AnalysisRecord, position?: 1 | 2) {
     else return
   }
   return [
-    position
-      ? '# Input ' + position + ' (' + format + ')'
-      : '# Rscript --vanilla study.R original.' + format,
-    '# Recompute the descriptive estimates using the exact file downloaded from the library.',
-    'path <- commandArgs(trailingOnly=TRUE)[' + (position ?? 1) + ']',
-    'stopifnot(file.exists(path), !dir.exists(path))',
-    'expected <- "' + sha256 + '"',
-    'if ("sha256sum" %in% getNamespaceExports("tools")) {',
-    '  actual <- unname(tools::sha256sum(path))',
-    '} else if (requireNamespace("openssl", quietly=TRUE)) {',
-    '  actual <- paste(openssl::sha256(readBin(path, "raw", n=1048577)))',
-    '} else stop("Use R with tools::sha256sum or install the openssl package to verify the input.")',
-    'if (!isTRUE(actual == expected)) stop("File fingerprint differs from the saved workflow.")',
-    'd <- read.table(path, header=TRUE, sep="' +
-      (format === 'csv' ? ',' : '\\t') +
-      '", quote=\'"\', comment.char="",',
-    '  colClasses="character", na.strings=NULL, check.names=FALSE, fileEncoding="UTF-8-BOM", blank.lines.skip=FALSE)',
-    'd[] <- lapply(d, function(v) {',
-    '  v <- trimws(v)',
-    '  v[toupper(v) %in% c("", "NA", "N/A", "NULL")] <- NA_character_',
-    '  v',
-    '})',
+    ...rTable(sha256, format, position),
     'describe <- function(v) {',
     '  z <- as.numeric(v[!is.na(v)])',
     '  c(n=length(z), missing=sum(is.na(v)), if(length(z)) c(mean=mean(z), sd=sd(z), quantile(z)))',
@@ -199,4 +178,31 @@ function singleScript(run?: AnalysisRecord, position?: 1 | 2) {
     '}',
     '',
   ].join('\n')
+}
+
+export function rTable(sha256: string, format: string, position?: 1 | 2) {
+  return [
+    position
+      ? '# Input ' + position + ' (' + format + ')'
+      : '# Rscript --vanilla study.R original.' + format,
+    '# Recompute the estimates using the exact file downloaded from the library.',
+    'path <- commandArgs(trailingOnly=TRUE)[' + (position ?? 1) + ']',
+    'stopifnot(file.exists(path), !dir.exists(path))',
+    'expected <- "' + sha256 + '"',
+    'if ("sha256sum" %in% getNamespaceExports("tools")) {',
+    '  actual <- unname(tools::sha256sum(path))',
+    '} else if (requireNamespace("openssl", quietly=TRUE)) {',
+    '  actual <- paste(openssl::sha256(readBin(path, "raw", n=file.info(path)$size)))',
+    '} else stop("Use R with tools::sha256sum or install the openssl package to verify the input.")',
+    'if (!isTRUE(actual == expected)) stop("File fingerprint differs from the saved workflow.")',
+    'd <- read.table(path, header=TRUE, sep="' +
+      (format === 'csv' ? ',' : '\\t') +
+      '", quote=\'"\', comment.char="",',
+    '  colClasses="character", na.strings=NULL, check.names=FALSE, fileEncoding="UTF-8-BOM", blank.lines.skip=FALSE)',
+    'd[] <- lapply(d, function(v) {',
+    '  v <- trimws(v)',
+    '  v[toupper(v) %in% c("", "NA", "N/A", "NULL")] <- NA_character_',
+    '  v',
+    '})',
+  ]
 }
