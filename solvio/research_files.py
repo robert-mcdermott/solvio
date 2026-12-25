@@ -116,12 +116,21 @@ def check_inspection(request, lab, project, pin, *, exact_scope=False):
     ).exists() and not is_guest(request.user)
 
 
+def can_investigate(lab):
+    return bool(
+        lab
+        and lab.role in {"owner", "editor"}
+        and str(lab.pk) in settings.COMPUTE_LABS
+        and str(lab.pk) in settings.LIBRARY_COMPUTE_LABS
+    )
+
+
 @sync_to_async
 @transaction.atomic
-def runner_source(request, pin):
-    """Revalidate the exact file in the loopback runner's personal workspace."""
+def runner_source(request, pin, *, investigation=False):
+    """Only the library investigation route may request opt-in project access."""
     lab = authorize(request)
-    if lab:
+    if lab and not (investigation and can_investigate(lab)):
         raise Http404
     return get_object_or_404(
         LibraryVersion.objects.select_related("file"),

@@ -26,6 +26,18 @@ if (family == "cox") {
   fit <- if (family=="logistic") function(d) glm(score~dose+age,binomial(),d,control=glm.control(epsilon=1e-12)) else function(d) lm(score~dose+age,d)
   term <- "dose"
 }
+if (family == "cox") {
+  cut <- median(d$follow_up_days[d$serious_infection==1])
+  early <- transform(d, serious_infection=serious_infection*(follow_up_days<=cut),
+                     follow_up_days=pmin(follow_up_days,cut))
+  later <- subset(d,follow_up_days>cut)
+  periods <- t(sapply(list(early,later), function(rows) {
+    m <- fit(rows)
+    exp(c(coef(m)[[term]],confint(m)[term,]))
+  }))
+  colnames(periods) <- c("value","low","high")
+  write.csv(periods, "periods.csv", row.names=FALSE)
+}
 write.csv(d,"cohort.csv",row.names=FALSE,na="")
 key <- if (family=="cox") "center" else "hospital"
 site <- d[[key]]

@@ -122,6 +122,15 @@ test('chat resolves old versions before method selection and keeps project restr
       mention: '@lab/other.csv',
       versions: [version(1)],
     }
+    const trend = resolveFiles(
+      'Using ' + path + '#v1 and @lab/other.csv, how does score change over time after adjusting for age? Include a report.',
+      { files: [file, follow] },
+      'lab',
+      false,
+      true,
+    )
+    assert.equal(trend.inspect, true)
+    assert.equal(trend.model.discover, 'resolve')
     const pick = (text) => workflowChoices(text, [file, follow], 'lab')
     const start = pick('Run it on @')
     assert.equal(start.accept(file), false)

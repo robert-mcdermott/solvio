@@ -105,7 +105,11 @@ export function editModel(source: Attachment, text: string): Action | undefined 
       return invalid(
         'Open “Investigate this estimate in PubMed” below the model to enter two short public terms.',
       )
-    return { kind: 'literature', terms, label: 'Review PubMed comparison · ' + terms.join(' and ') }
+    return {
+      kind: 'literature',
+      terms,
+      label: 'Review PubMed comparison · ' + terms.join(' and '),
+    }
   }
   if (
     /\binstead of\b/i.test(q) ||
@@ -115,12 +119,15 @@ export function editModel(source: Attachment, text: string): Action | undefined 
   )
     return
   if (
-    /^(?:how robust (?:is|are) (?:this|that|these|the)(?: (?:results?|findings?|conclusions?|association|model))?|which (?:findings|results|conclusions) (?:remain|are) robust|(?:show|check|review|test|evaluate|compare) (?:the )?(?:model assumptions|robustness|alternative models|sensitivity checks))$/i.test(
+    /^(?:how robust (?:is|are) (?:this|that|these|the)(?: (?:results?|findings?|conclusions?|association|model))?|which (?:findings|results|conclusions) (?:(?:remain|are) robust|hold up)|(?:show|check|review|test|evaluate|compare) (?:the )?(?:model assumptions|robustness|alternative models|sensitivity checks))$/i.test(
       q,
     ) &&
     source.storedFit?.investigation?.refinement
   )
-    return { kind: 'show', label: 'Show robustness checks and alternative models' }
+    return {
+      kind: 'show',
+      label: 'Show robustness checks and alternative models',
+    }
   if (show.test(q))
     return {
       kind: 'show',
@@ -129,6 +136,12 @@ export function editModel(source: Attachment, text: string): Action | undefined 
         : 'Show the crude and adjusted estimates',
     }
   const old = source.storedPlan
+  const challenge =
+    /^(?:run|check|test|investigate|try|evaluate|compare|explore|re-?run) (?:the |some )?(?:competing explanations|alternative (?:analyses|models|explanations)|sensitivity checks)(?: (?:on|using|with) (?:the )?(?:original data|shared runner))?(?:,? (?:and|then) (?:revise (?:the |our )?conclusions?|tell me which conclusions hold up|update (?:the )?report))?$/i.test(
+      q,
+    )
+  if (challenge && old?.unit === 'updated')
+    return { kind: 'show', label: 'Show baseline and time-updated checks' }
   if (/^(?:exclude|drop|remove) (?:all )?incomplete (?:rows|records|visits|observations)$/i.test(q))
     return {
       kind: 'show',
@@ -173,7 +186,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
   const swap = edit.match(replace)
   const group = edit.match(subgroup)
   const unadjusted = /^(?:refit|run|show) (?:an? |the )?unadjusted model$/i.test(edit)
-  if (!(add || drop || swap || group || unadjusted || compareSites)) return
+  if (!(add || drop || swap || group || unadjusted || compareSites || challenge)) return
   if (!old?.field || !old.predictors?.length || !old.categorical)
     return invalid(
       'This result predates saved investigation settings. Ask the original question again with the @ file reference.',
@@ -224,6 +237,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
       'Use up to four distinct adjustment columns. Keep the outcome, exposure and identifiers separate.',
     )
   if (
+    !challenge &&
     !compareSites &&
     interaction === (old.subgroup ?? undefined) &&
     adjust.length === initial.length &&
@@ -257,7 +271,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     kind: 'edit',
     request,
     label:
-      'Refit ' +
+      (challenge ? 'Test competing explanations for ' : 'Refit ') +
       old.field +
       ' on ' +
       exposure +

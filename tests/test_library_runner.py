@@ -265,3 +265,63 @@ def test_panel_contract_binds_roles_and_coverage():
             panel.model_copy(update=dict(timing=timing.model_copy(update=update))).check(timed)
     with pytest.raises(ValueError):
         panel.check(timed)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_lab_storage_investigation_rechecks_grants(settings, client, tmp_path, monkeypatch):
+    from solvio.models import Lab, Membership, Project, ProjectRestriction
+
+    settings.LIBRARY_ROOT = tmp_path
+    settings.LIBRARY_BUCKET = ""
+    monkeypatch.setattr(anndata_pilot, "listening", lambda endpoint: True)
+    owner = User.objects.create_user("labowner")
+    editor = User.objects.create_user("editor")
+    lab = Lab.objects.create(owner=owner, name="Test")
+    project = Project.objects.create(owner=owner, lab=lab, title="Research")
+    membership = Membership.objects.create(user=editor, lab=lab, role="editor")
+    client.force_login(editor)
+    headers = {"HTTP_X_SOLVIO_LAB": str(lab.pk)}
+    item = client.post(
+        "/api/files",
+        {"file": SimpleUploadedFile("values.csv", DATA), "project": str(project.pk)},
+        **headers,
+    ).json()["files"][0]
+    version = item["versions"][0]
+    source = {"name": item["name"], **{k: version[k] for k in ("id", "number", "sha256")}}
+
+    def send(**changes):
+        return client.post(
+            "/api/files/versions/" + version["id"] + "/summary",
+            {"source": source, "field": None, "discover": True, **changes},
+            content_type="application/json",
+            **headers,
+        ).status_code
+
+    settings.COMPUTE_LABS = {str(lab.pk)}
+    settings.LIBRARY_COMPUTE_LABS = set()
+    assert send() == 404
+    settings.LIBRARY_COMPUTE_LABS = {str(lab.pk)}
+    settings.COMPUTE_LABS = set()
+    assert send() == 404
+    settings.COMPUTE_LABS = {str(lab.pk)}
+    assert send(discover=False, field="value") == 400
+    membership.role = "reader"
+    membership.save()
+    assert send() == 404
+    membership.role = "editor"
+    membership.save()
+    restriction = ProjectRestriction.objects.create(project_id=project.pk, lab=lab)
+    assert send() == 404
+    restriction.delete()
+    copies = []
+    original = library_storage.verified_copy
+
+    def revoke(version):
+        handle = original(version)
+        copies.append(handle)
+        Membership.objects.filter(pk=membership.pk).delete()
+        return handle
+
+    monkeypatch.setattr(library_storage, "verified_copy", revoke)
+    assert send() == 404
+    assert len(copies) == 1 and copies[0].closed

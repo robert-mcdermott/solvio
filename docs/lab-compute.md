@@ -2,6 +2,8 @@
 
 A lab can opt into background computation for its projects. Use public, non-sensitive tables with one independent observation per row. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. It uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
 
+For adjusted regression, survival or repeated measurements on stored files, see [library investigations](#enable-library-investigations). These run while the chat is open and can use repeated records.
+
 ## In project chat
 
 1. As a lab owner or editor, open a project and upload a CSV or TSV of up to 1 MiB to its library. Choose a file with a continuous outcome and a grouping variable or another measurement.
@@ -91,6 +93,16 @@ uv run -m solvio.local --runner --connection podman-machine
 ```
 
 The launcher starts a lab coordinator when the allowlist is present. The personal and shared APIs have separate permission checks. Keep the preview on loopback.
+
+### Enable library investigations
+
+A lab owner or editor can investigate public, non-sensitive project tables in chat. This grants a different kind of access from the background pipeline. The private library reader receives complete files, including unused fields. It returns column profiles and aggregate estimates. The chat retains the result, selected field names, file versions and checksums. A project file stays subject to existing permissions. Starting an analysis does not publish the conversation to other members.
+
+1. Rebuild the standard image and frontend. Configure the lab UUID in both `SOLVIO_COMPUTE_LABS` and `SOLVIO_LIBRARY_COMPUTE_LABS` on the web service. Both lists default to empty. The second list allows only schema discovery and association investigations. Readers, personal files and other projects' inputs cannot be added to a shared investigation.
+2. Restart the managed launcher with `--runner` as above. For a supervised installation, start the [private file reader](anndata.md#enable-data-chat) with the matching immutable image and `--serve`. The personal AnnData flag alone gives no lab access.
+3. Open the project, upload a table and [ask about the outcome and exposure](data-library.md#test-competing-explanations). Solvio rechecks access before dispatch and again before returning results. Keep the chat open until the result is saved.
+
+These synchronous requests use the isolated Python reader and have a 90-second container limit. They do not create resumable **Project runs** or share numeric inputs in the queue. Python checks the new estimates in the reader. Independent R comparisons run in the test suite.
 
 ### Persistent services
 

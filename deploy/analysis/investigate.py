@@ -508,6 +508,11 @@ def investigate(plan, columns, records, counts, schedule=None):
         checks["interaction"], checks["withheld"] = subgroup_check(
             complete, group, fit, extra, family
         )
+    if __package__:
+        from .explanations import investigate_explanations
+    else:
+        from explanations import investigate_explanations
+    checks["challenge"] = investigate_explanations(complete, columns, family, fit, full, checks)
     counts["missing"] = len(values) - n
     return dict(
         **counts,

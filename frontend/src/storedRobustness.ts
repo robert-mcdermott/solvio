@@ -6,7 +6,12 @@ export type Refinement = {
   alternative: Term | null
   controls: string[]
   adjusted: Term | null
-  shape: { quartiles: number[]; lower: Term; upper: Term; difference: Term } | null
+  shape: {
+    quartiles: number[]
+    lower: Term
+    upper: Term
+    difference: Term
+  } | null
   skipped: 'binary' | 'support' | 'unstable' | null
 }
 
@@ -42,6 +47,12 @@ export function robustness(fit: Fit) {
   const shape = r.shape
   const warnings: string[] = []
   const checks = refinementTerms(r)
+  const challenge = challengeSection(fit, ref)
+  if (challenge && d.challenge) {
+    checks.push(...challengeTerms(d.challenge))
+    if (d.challenge.estimates.some((t) => !t.term))
+      warnings.push('Limited support or instability prevented a complete comparison.')
+  }
   const omitted = d.omitted.map((t) => ({ ...t, label: 'Omit ' + t.label }))
   if (d.comparison?.before && d.comparison.after)
     checks.push(
@@ -179,6 +190,7 @@ export function robustness(fit: Fit) {
         ci(main) +
         '. ' +
         scope,
+      ...(challenge ? [challenge.verdict] : []),
       ...warnings,
     ],
   }
@@ -245,5 +257,126 @@ export function robustness(fit: Fit) {
   lines.push(
     'These exploratory checks cannot establish causation, rule out unmeasured bias or demonstrate performance on new data. No correction for multiple comparisons was applied.',
   )
-  return { conclusion, details: { title: 'Alternative model checks', lines } }
+  return {
+    conclusion,
+    challenge,
+    details: { title: 'Alternative model checks', lines },
+  }
+}
+
+export type Challenge = {
+  kind: 'participants' | 'periods' | 'bend'
+  pivot?: number | null
+  events?: number[] | null
+  field?: string | null
+  changing?: number | null
+  estimates: { label: string; rows: number; term: Term | null }[]
+}
+
+export function challengeTerms(check?: Challenge | null) {
+  return check?.estimates.flatMap((e) => (e.term ? [e.term] : [])) ?? []
+}
+
+function challengeSection(fit: Fit, ref: number) {
+  const check = fit.investigation?.challenge
+  if (!check) return
+  if (!check.estimates.length)
+    return {
+      title: 'Competing explanations',
+      verdict: 'No eligible continuous adjustment field was available for a flexible refit.',
+      lines: [
+        'A flexible adjustment needs at least one numeric adjustment field with five distinct values. The primary exposure estimate and interval passed the numerical check.',
+      ],
+    }
+  const [a, b] = check.estimates
+  const primary = fit.terms[0]
+  const side = (t: Term) => Math.sign(t.value - ref)
+  const uncertain = (t: Term) => t.low <= ref && ref <= t.high
+  const terms = challengeTerms(check)
+  const reversed = terms.some((t) => side(t) * side(primary) < 0)
+  const split = a.term && b?.term && side(a.term) * side(b.term) < 0
+  const lines: string[] = []
+  let verdict: string
+  if (check.kind === 'periods') {
+    lines.push(
+      'Could a single hazard ratio hide changes over time? The baseline Cox model was refit through the median observed event time (' +
+        fmt(check.pivot!) +
+        ') with administrative censoring. The later fit includes only people still observed and event-free after that point. Events at the split count as early.',
+      check.events![0] +
+        ' early and ' +
+        check.events![1] +
+        ' later events. The risk set changes over time. Separate intervals cannot test a difference between periods.',
+    )
+    verdict = split
+      ? 'Early and later hazard ratios point in opposite directions. Avoid assuming one direction throughout follow-up.'
+      : reversed
+        ? 'A period-specific hazard ratio changes direction relative to the overall fit.'
+        : !a.term || !b.term
+          ? 'The data could not support both periods. A constant hazard ratio remains unverified.'
+          : 'The period checks found no reversal. Proportional hazards still require assessment.'
+  } else if (check.kind === 'participants') {
+    lines.push(
+      'Could differences between people explain the marginal association? ' +
+        check.changing +
+        ' participants varied in ' +
+        primary.label +
+        '. The within-person fit removes participant means and excludes single visits. It uses participant-clustered intervals. The between-person fit regresses participant averages with one row per person. Each fit omits invariant predictors.',
+      'The two estimates answer different questions. Neither resolves time-varying confounding or informative dropout.',
+    )
+    verdict = !a.term
+      ? 'Within-person change remains unresolved. Avoid interpreting the marginal association as change within a person.'
+      : split
+        ? 'Within-person and between-person estimates point in opposite directions. Report them separately.'
+        : side(a.term) * side(primary) < 0
+          ? 'The within-person direction reverses the marginal estimate. The overall association can obscure individual change.'
+          : !b.term
+            ? 'The within-person estimate is available. Between-person differences could not be assessed.'
+            : 'The within-person and between-person checks found no opposing directions.'
+  } else {
+    lines.push(
+      'Could the shape of the adjustment for ' +
+        check.field +
+        ' explain the association? Among eligible numeric covariates, omitting this one changed the exposure coefficient most on the fitted scale. The new fit allows its slope to change at the median (' +
+        fmt(check.pivot!) +
+        ') while retaining all adjustments and complete records.',
+      'The covariate was chosen using these data. Its influence does not establish confounding.',
+    )
+    verdict = !a.term
+      ? 'The flexible adjustment was unstable or lacked coverage. The original adjustment remains provisional.'
+      : reversed
+        ? 'Allowing a bend in ' +
+          check.field +
+          ' reverses the estimated direction. The conclusion depends on the adjustment model.'
+        : 'Allowing a bend in ' + check.field + ' did not reverse the estimated direction.'
+    if (a.term)
+      verdict +=
+        ' The estimated ' +
+        (ref ? 'odds ratio' : 'slope') +
+        ' was ' +
+        fmt(primary.value) +
+        ' in the primary model and ' +
+        fmt(a.term.value) +
+        ' with flexible adjustment.'
+  }
+  if (terms.some(uncertain)) verdict += ' At least one alternative interval includes ' + ref + '.'
+  if (uncertain(primary)) verdict += ' The primary direction remains uncertain.'
+  if (terms.length < check.estimates.length && !verdict.includes('unresolved'))
+    verdict += ' Some checks were unavailable.'
+  for (const item of check.estimates)
+    lines.push(
+      item.label +
+        ' (n = ' +
+        item.rows +
+        ') · ' +
+        (item.term ? ci(item.term) : 'unavailable due to limited support or an unstable fit') +
+        '.',
+    )
+  lines.push(
+    'Separate numerical checks reproduced the primary and available follow-up exposure estimates and intervals on the same data. These exploratory comparisons require independent replication.',
+  )
+  return {
+    title: 'Competing explanations',
+    verdict,
+    lines: [verdict, ...lines],
+  }
 }

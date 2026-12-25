@@ -284,3 +284,13 @@ test('a natural site question uses only the saved comparison or requests the mis
   assert.equal(storedRevision(turns, 'project', undefined, 'Drop Age').action.kind, 'edit')
   assert.equal(storedRevision(turns, 'other', undefined, 'Why do sites disagree?'), undefined)
 })
+
+test('recheck the original design in chat and keep requests about new files separate', () => {
+  const action = ask('Investigate competing explanations and revise the conclusion.')
+  assert.equal(action.kind, 'edit')
+  assert.equal(action.request.family, 'cox')
+  assert.deepEqual(action.request.predictors, action.request.previous.predictors)
+  assert.equal(action.request.event, 'relapse')
+  assert.equal(ask('Run alternative models using a new cohort'), undefined)
+  assert.equal(ask('Do not run alternative models'), undefined)
+})

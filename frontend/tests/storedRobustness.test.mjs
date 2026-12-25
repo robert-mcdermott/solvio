@@ -82,3 +82,43 @@ test('visit weighting and sparse subgroup checks stay visible on reopened result
   assert.equal(robustness(fit), undefined)
   assert.equal(editModel({ storedFit: fit }, q), undefined)
 })
+
+test('a conflicting follow-up revises the conclusion without promoting a null primary', () => {
+  const fit = example()
+  const d = fit.investigation
+  const estimate = (label, v) => ({ label, rows: 90, term: { ...term(v), label } })
+  d.challenge = {
+    kind: 'bend',
+    field: 'age',
+    pivot: 50,
+    estimates: [estimate('Flexible adjustment', -1)],
+  }
+  assert.match(
+    summary(fit),
+    /bend in age reverses.*slope was 2 in the primary model and -1 with flexible adjustment/,
+  )
+  assert.doesNotMatch(summary(fit), /agree on direction/)
+  d.challenge = {
+    kind: 'periods',
+    events: [26, 25],
+    pivot: 21,
+    estimates: [estimate('Early hazard', 1.8), estimate('Later hazard', 0.4)],
+  }
+  d.diagnostics = { family: 'cox', events: 51, ph: 0.01 }
+  fit.terms[0] = term(1)
+  assert.match(summary(fit), /opposite directions.*primary direction remains uncertain/)
+  d.challenge.estimates[1].term = null
+  assert.match(summary(fit), /could not support both periods/)
+  d.diagnostics = { family: 'repeated', participants: 32 }
+  d.challenge = {
+    kind: 'participants',
+    changing: 22,
+    estimates: [estimate('Within participants', -1), estimate('Between participants', 1)],
+  }
+  assert.match(
+    summary(fit),
+    /Within-person and between-person estimates point in opposite directions/,
+  )
+  d.challenge.estimates[0].term = null
+  assert.match(summary(fit), /Within-person change remains unresolved/)
+})

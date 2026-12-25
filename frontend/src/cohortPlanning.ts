@@ -32,6 +32,14 @@ const adjustedCurve = /\badjusted (?:prediction )?curves?\b/i
 const wantsCurve =
   /\b(?:splines?|non[- ]?linear\w*|curvature|prediction curves?|adjusted curves?)\b/i
 export function cohortGoal(goal: string) {
+  // Two files can be participant and visit tables. A request to adjust a trend
+  // does not imply independent populations or permit a row-level comparison.
+  if (
+    /\b(?:over time|across visits|longitudinal|repeated (?:visits|measurements?|measures?)|time[ -](?:varying|updated|dependent)|mixed[ -]effects?|random (?:slopes?|intercepts?)|within[ -](?:person|participant)|missing visits?)\b/i.test(
+      goal,
+    )
+  )
+    return
   const curve = wantsCurve.test(goal)
   // Spline comparisons freeze the first file. Do not accept arbitrary
   // prediction tasks, custom knots or reversed training and test roles.

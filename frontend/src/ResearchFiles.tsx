@@ -22,6 +22,7 @@ export type LibraryContext = {
   fresh: boolean
   lab?: string
   storageRunner: boolean
+  labInvestigations?: boolean
   preview?: import('./api').Attachment['inspection']
   run: (
     goal: string,
@@ -31,7 +32,14 @@ export type LibraryContext = {
   ) => Promise<void>
 }
 
-function capability(file: Entry, available: boolean) {
+function capability(file: Entry, available: boolean, labInvestigations?: boolean) {
+  if (
+    labInvestigations &&
+    /\.(?:xlsx|parquet|(?:csv|tsv)(?:\.gz)?)$/i.test(file.name) &&
+    !(/\.xlsx$/i.test(file.name) && file.versions[0].size > 32 * 1024 ** 2)
+  )
+    return 'Project investigation · isolated runner'
+
   if (/\.xlsx$/i.test(file.name))
     return file.versions[0].size > 32 * 1024 ** 2
       ? 'Excel · over 32 MiB analysis limit'
@@ -78,7 +86,10 @@ export function useResearchFiles(
   const [newName, change] = useState('')
   const [deleting, remove] = useState('')
   const [selection, selectFiles] = useState<Entry[]>([])
-  const [progress, reportProgress] = useState<{ message: string; canStop: boolean }>()
+  const [progress, reportProgress] = useState<{
+    message: string
+    canStop: boolean
+  }>()
   const [receipt, reportUpload] = useState('')
   const stop = useRef(false)
   const serial = useRef(0)
@@ -106,7 +117,7 @@ export function useResearchFiles(
     token && !disabled && !open ? referenceChoices(files, token, workflow?.accept) : []
   const choices = matches.map((f) => [
     choosingInput && !f.mention.includes('#') ? versionEntry(f, f.versions[0]).mention : f.mention,
-    capability(f, !!scope?.storageRunner) +
+    capability(f, !!scope?.storageRunner, scope?.labInvestigations) +
       ' · v' +
       f.versions[0].number +
       ' · ' +
@@ -173,7 +184,7 @@ export function useResearchFiles(
       next,
       project?.id,
       scope.fresh,
-      scope.storageRunner,
+      scope.storageRunner || !!scope.labInvestigations,
       scope.preview,
     )
     for (const f of inputs) {
@@ -229,7 +240,10 @@ export function useResearchFiles(
   }
   function manage(f: Entry, method: 'PATCH' | 'DELETE') {
     return load(() =>
-      api<Inventory>('files/' + f.id, method, { previous: f.versions[0].id, name: newName }),
+      api<Inventory>('files/' + f.id, method, {
+        previous: f.versions[0].id,
+        name: newName,
+      }),
     )
   }
   async function save(f: Entry, v: Version) {
@@ -347,7 +361,10 @@ export function useResearchFiles(
                 className="link"
                 onClick={() => {
                   stop.current = true
-                  reportProgress({ message: 'Stopping after this file…', canStop: false })
+                  reportProgress({
+                    message: 'Stopping after this file…',
+                    canStop: false,
+                  })
                 }}
               >
                 Stop after this file
@@ -366,6 +383,8 @@ export function useResearchFiles(
                 ? 'Upload public, non-sensitive files up to ' + size(data.maxSize) + '.'
                 : 'Read-only access.'}{' '}
               Type @ to reference a file. Browser models support tables up to 1 MiB.{' '}
+              {scope.labInvestigations &&
+                'For an investigation, the isolated runner reads complete project files and returns aggregate results.'}
               {scope.storageRunner &&
                 'For two stored tables, name the shared ID and the columns to analyze.'}
             </small>
@@ -442,8 +461,8 @@ export function useResearchFiles(
                     )}
                     <strong>{f.name}</strong>
                     <small>
-                      {capability(f, !!scope?.storageRunner)} · v{f.versions[0].number} ·{' '}
-                      {size(f.versions[0].size)}
+                      {capability(f, !!scope?.storageRunner, scope?.labInvestigations)} · v
+                      {f.versions[0].number} · {size(f.versions[0].size)}
                     </small>
                     <button
                       type="button"
@@ -596,8 +615,10 @@ export function useResearchFiles(
       </small>
     ) : mentioned && !disabled ? (
       <small role="status">
-        {refs.length === 1 ? capability(refs[0], !!scope?.storageRunner) : 'Files in chat'} ·{' '}
-        {refs.map((f) => f.name + ' v' + f.versions[0].number).join(' · ') || 'Library file'}
+        {refs.length === 1
+          ? capability(refs[0], !!scope?.storageRunner, scope?.labInvestigations)
+          : 'Files in chat'}{' '}
+        · {refs.map((f) => f.name + ' v' + f.versions[0].number).join(' · ') || 'Library file'}
         {scope?.fresh && refs.some((f) => f.project) ? ' · Saves in the referenced project' : ''} ·
         No model call
         {workflow?.add && (

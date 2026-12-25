@@ -64,7 +64,9 @@ def chat(client, settings, tmp_path, request):
 
         lab = Lab.objects.create(owner=user, name="Methods", policy=policy_for({"default": []}))
         Project.objects.create(lab=lab, owner=user, title="Project2")
-        if request.node.originalname in ("test_lab_compute", "test_cohort_planning"):
+        if request.node.originalname == "test_library_outcome_investigation":
+            settings.LIBRARY_COMPUTE_LABS = settings.COMPUTE_LABS = {str(lab.pk)}
+        elif request.node.originalname in ("test_lab_compute", "test_cohort_planning"):
             settings.COMPUTE_LABS = {str(lab.pk)}
     session = client.session.session_key
     with socket.socket() as sock:
@@ -7363,6 +7365,8 @@ def test_library_verified_chat_request(chat):
 
 def library_question(page, filename, data, question):
     page.get_by_role("button", name="Data library").click()
+    if "@project2/" in question:
+        page.get_by_label("Save files to").select_option(label="Shared project · Project2")
     page.get_by_label("Upload library file").set_input_files(
         dict(name=filename, mimeType="application/octet-stream", buffer=data)
     )
@@ -8756,6 +8760,8 @@ def test_library_chat_investigation(isolated_inventory, chat):
     assert len(posts) == 1 and "private-" not in str(posts)
     fit = posts[0]["attachment"]["storedFit"]
     checks = fit["investigation"]
+    assert checks["challenge"]["field"] == "age"
+    assert checks["challenge"]["estimates"][0]["term"]
     assert checks["refinement"]["kind"] == "hc3"
     assert checks["refinement"]["shape"]
     assert checks["available"] == 74 and fit["used"] == 63 and checks["interaction"]
@@ -8791,6 +8797,7 @@ def test_library_chat_investigation(isolated_inventory, chat):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["personal", "shared-files"], indirect=True)
 @pytest.mark.parametrize(
     "family,question,title,diagnostic",
     [
@@ -8815,7 +8822,7 @@ def test_library_chat_investigation(isolated_inventory, chat):
     ],
 )
 def test_library_outcome_investigation(
-    isolated_inventory, chat, family, question, title, diagnostic
+    isolated_inventory, chat, family, question, title, diagnostic, request
 ):
     import random
 
@@ -8835,6 +8842,8 @@ def test_library_outcome_investigation(
             rng.randrange(2),
         ]
         rows.append(",".join(map(str, values)))
+    if request.node.callspec.params["chat"] == "shared-files":
+        question = question.replace("@me/", "@project2/")
     library_question(page, "cohort.csv", "\n".join(rows).encode(), question)
     if family == "logistic":
         page.get_by_text("Which measure is the outcome?", exact=False).wait_for(timeout=30000)
@@ -8854,6 +8863,19 @@ def test_library_outcome_investigation(
     figure.wait_for()
     html = download(page, "Download research report")
     assert diagnostic in html and "hidden-" not in html and "<svg" in html
+    assert "Competing explanations" in html
+    expected = dict(cox="periods", logistic="bend", repeated="participants")
+    assert checks["challenge"]["kind"] == expected[family]
+    assert checks["challenge"]["estimates"][0]["term"]
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Investigate competing explanations and revise the conclusion.")
+    page.get_by_text("Test competing explanations for", exact=False).last.wait_for()
+    box.press("Enter")
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for(timeout=35000)
+    assert len(posts) == 2 and posts[1]["replayOf"]
+    saved = posts[1]["attachment"]
+    assert saved["inspection"] == posts[0]["attachment"]["inspection"]
+    assert saved["storedFit"]["investigation"]["challenge"] == checks["challenge"]
     if family == "repeated":
         assert "independent observations" not in html
     else:
@@ -9056,6 +9078,12 @@ def test_library_site_comparison(isolated_inventory, chat, tmp_path, family):
     assert "hidden-" not in str(saved) and "Scripps" not in str(saved)
     assert saved["storedPlan"]["site"] == ("center" if family == "cox" else "hospital")
     fit = saved["storedFit"]
+    if family == "cox":
+        periods = fit["investigation"]["challenge"]["estimates"]
+        with (tmp_path / "periods.csv").open() as stream:
+            for row, check in zip(csv.DictReader(stream), periods, strict=True):
+                for field in ("value", "low", "high"):
+                    assert check["term"][field] == pytest.approx(float(row[field]), rel=1e-6)
     assert (
         fit["investigation"]["diagnostics"]["family"] == family
         if family != "linear"
@@ -9254,6 +9282,11 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
     fit = posts[0]["attachment"]["storedFit"]
     with (tmp_path / "air-reference.csv").open() as stream:
         expected = next(csv.DictReader(stream))
+    with (tmp_path / "air-bend.csv").open() as stream:
+        reference = next(csv.DictReader(stream))
+    alternative = fit["investigation"]["challenge"]["estimates"][0]["term"]
+    for field in ("value", "low", "high"):
+        assert alternative[field] == pytest.approx(float(reference[field]), rel=1e-6)
     assert [term["label"] for term in fit["terms"]] == ["temperature", "wind_speed"]
     assert (fit["used"], fit["missing"]) == (int(expected["used"]), int(expected["missing"]))
     for field in ("value", "low", "high"):
@@ -9572,15 +9605,19 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         ),
     )
     box = page.get_by_role("textbox", name="Ask Solvio")
-    for filename in names:
-        page.get_by_role("button", name="Data library").click()
-        page.get_by_label("Upload library file").set_input_files(
-            dict(name=filename, mimeType="text/csv", buffer=(tmp_path / filename).read_bytes())
-        )
-        page.locator("article").filter(has_text=filename).get_by_role(
-            "button", name="Use in chat"
-        ).click(timeout=25000)
-        box.fill("")
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        [
+            dict(name=name, mimeType="text/csv", buffer=(tmp_path / name).read_bytes())
+            for name in names
+        ]
+    )
+    page.get_by_text(f"{len(names)} of {len(names)} uploads confirmed.", exact=True).wait_for(
+        timeout=25000
+    )
+    page.locator("article").filter(has_text=names[-1]).get_by_role(
+        "button", name="Use in chat"
+    ).click()
     refs = ", ".join("@me/" + n for n in names[:-1]) + " and @me/" + names[-1]
     box.fill(f"Using {refs}, {goal} Include a report.")
     box.press("Enter")

@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 from pydantic import Field
 
 from . import anndata_pilot, library_storage
-from .access import FileInspection, body, error, limited
+from .access import FileInspection, body, error, limited, scope
 from .library_contract import (
     ERRORS,
     Family,
@@ -23,7 +23,7 @@ from .library_contract import (
     Report,
     Unit,
 )
-from .research_files import AsyncChunks, runner_source
+from .research_files import AsyncChunks, can_investigate, runner_source
 from .visit_contract import Contract
 
 
@@ -77,9 +77,17 @@ def file_format(name):
     raise ValueError
 
 
+def shared_available(lab):
+    return can_investigate(lab) and anndata_pilot.listening(anndata_pilot.SOCKET)
+
+
 @require_POST
 async def summary(request, pk):
-    if not await sync_to_async(anndata_pilot.available)(request):
+    lab = await sync_to_async(scope)(request)
+    if lab:
+        if not await sync_to_async(shared_available)(lab):
+            return error("Project library investigations are unavailable.", 404)
+    elif not await sync_to_async(anndata_pilot.available)(request):
         return error(
             "Enable the personal Podman file inspection runner to analyze stored data.", 404
         )
@@ -93,7 +101,9 @@ async def summary(request, pk):
         if selection.additional and not selection.other:
             raise ValueError
         pins = [source, selection.other, *selection.additional] if selection.other else [source]
-        versions = [await runner_source(request, pin) for pin in pins]
+        if lab and not (selection.discover or selection.method == "investigation"):
+            return error("This lab runner only accepts investigations and column discovery.", 400)
+        versions = [await runner_source(request, pin, investigation=True) for pin in pins]
         if (
             len({v.file_id for v in versions}) != len(pins)
             or len(
@@ -146,7 +156,7 @@ async def summary(request, pk):
                 )
                 copies.append(stack.enter_context(handle))
             for pin in pins:
-                await runner_source(request, pin)
+                await runner_source(request, pin, investigation=True)
             headers = {
                 "Content-Length": str(plan.total),
                 "X-Solvio-Plan": json.dumps(plan.model_dump()),
@@ -188,5 +198,5 @@ async def summary(request, pk):
             "Could not verify a complete result. Check the reader limits and local runner.", 502
         )
     for pin in pins:
-        await runner_source(request, pin)
+        await runner_source(request, pin, investigation=True)
     return JsonResponse(report.model_dump(), headers={"Cache-Control": "no-store"})

@@ -88,7 +88,7 @@ export function wantsInvestigation(goal: string) {
       /\b(?:is .+? (?:associated with|related to|linked to)|does .+? predict|how (?:much )?does .+? change (?:with|over))\b/i.test(
         goal,
       )) ||
-    /\b(?:diagnostics|logistic|binary outcome|survival|cox|time[- ]to[- ]event|longitudinal|repeated (?:measures?|measurements?|visits|observations)|event (?:indicator|column)|cluster(?:ed)? by|investigate|confound(?:ers?|ing)|missing[- ]data sensitivity|sensitivity analys(?:is|es)|alternative explanations?|subgroup (?:analysis|differences?)|interaction (?:with|by))\b/i.test(
+    /\b(?:diagnostics|logistic|binary outcome|survival|cox|time[- ]to[- ]event|longitudinal|repeated (?:measures?|measurements?|visits|observations)|event (?:indicator|column)|cluster(?:ed)? by|investigate|confound(?:ers?|ing)|missing[- ]data sensitivity|sensitivity analys(?:is|es)|(?:alternative|competing) explanations?|subgroup (?:analysis|differences?)|interaction (?:with|by))\b/i.test(
       goal,
     )
   )
@@ -102,7 +102,12 @@ export function investigationQuestion(
   sheet?: string,
 ): StoragePlan | undefined {
   if (!wantsInvestigation(input) || format === 'hdf5') return
-  const clean = input.replace(/,? (?:in|using|from|across|with|for) DATA\b/i, '')
+  const clean = input
+    .replace(/,? (?:in|using|from|across|with|for) DATA\b/i, '')
+    .replace(
+      /[,?.;]? (?:and |then )?(?:investigate|test|check|evaluate|explore|run|compare) (?:the )?(?:(?:competing|alternative) explanations|alternative (?:models|analyses)|which (?:results|conclusions) hold up)(?:,? (?:and |then )revise (?:the |our )?conclusions?)?$/i,
+      '',
+    )
   const sites = siteRequest(clean)
   let q = (sites?.question ?? clean)
     .replace(

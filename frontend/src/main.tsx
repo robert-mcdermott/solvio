@@ -2369,7 +2369,7 @@ function App() {
         }
         return
       }
-      if (!ws.anndataPilot) return report('Enable the personal Podman storage runner to refit this investigation.')
+      if (!ws.anndataPilot && !ws.labInvestigations) return report('Enable library investigations in this workspace to refit the model.')
       const serial=generation.current
       const current=()=>serial===generation.current
       setCalculating(true)
@@ -2906,9 +2906,11 @@ function App() {
       return
     }
     if (inspect) {
-      const storage = model ?? storagePlan(entry.name, entry.versions[0].size, goal, !!ws.anndataPilot)
+      const storage = model ?? storagePlan(entry.name, entry.versions[0].size, goal, !!(ws.anndataPilot || ws.labInvestigations))
       if (storage) {
-        if (!ws.anndataPilot) throw Error('Enable the personal Podman file inspection runner for storage analysis. No files were downloaded.')
+        if (ws.lab && (!ws.labInvestigations || !(storage.discover || storage.method === 'investigation')))
+          throw Error('This requires an enabled project library investigation. Ask a question about an outcome and predictor in a project file.')
+        if (!ws.lab && !ws.anndataPilot) throw Error('Enable the personal Podman file inspection runner for storage analysis. No files were downloaded.')
         if (inputs.some(f => /\.xlsx$/i.test(f.name) && f.versions[0].size > 32 * 1024 ** 2) ||
           inputs.reduce((total, f) => total + f.versions[0].size, 0) > 256 * 1024 ** 2)
           throw Error('Use at most 32 MiB per workbook and 256 MiB in total.')
@@ -3412,7 +3414,7 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
-        library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, preview: previewSource(latest, project?.id), run: runLibrary } : undefined}
+        library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations, preview: previewSource(latest, project?.id), run: runLibrary } : undefined}
         suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan

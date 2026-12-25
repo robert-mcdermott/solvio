@@ -22,6 +22,13 @@ write_case("births",births,glm(low_birth_weight ~ smoking + maternal_age, family
 air <- with(datasets::airquality, data.frame(ozone=Ozone,temperature=Temp,wind_speed=Wind))
 write_case("air",air,lm(ozone ~ temperature + wind_speed,data=air),"temperature")
 
+complete_air <- na.omit(air)
+knot <- median(complete_air$wind_speed)
+bend <- lm(ozone ~ temperature + wind_speed + I(pmax(0, wind_speed-knot)), complete_air)
+write.csv(data.frame(value=coef(bend)[["temperature"]],
+                     low=confint(bend)["temperature",1], high=confint(bend)["temperature",2]),
+          file.path(args[1], "air-bend.csv"), row.names=FALSE)
+
 # The original two cases do not require survival or sandwich.
 if (length(args) > 1L) {
   library(survival)

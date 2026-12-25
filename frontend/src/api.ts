@@ -1138,6 +1138,7 @@ export type Workspace = {
   pipelineReview?: boolean
   measurement?: boolean
   measurementEnabled?: boolean
+  labInvestigations?: boolean
   anndataPilot?: boolean
   visitPilot?: boolean
   models: ResearchModel[]

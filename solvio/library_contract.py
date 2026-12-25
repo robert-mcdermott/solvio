@@ -21,6 +21,7 @@ Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 Unit = Literal["visit", "baseline", "updated"]
 
 ERRORS = {
+    "verification": "The independent numerical check failed. No interpretation was saved. Check measurement scales and model stability.",
     "updated": "Use a numeric exposure measured at zero and during follow-up, fixed adjustments, and matching elapsed time units. Only changes before the event or censoring can contribute.",
     "window": "Use two repeated tables with a shared day offset, one with the named exposure and one with the outcome. Check the lookback window and matching participants.",
     "panel": "Check participant IDs and the shared visit column. Use one record per participant and visit, with an explicit zero time for baseline.",
@@ -253,6 +254,8 @@ def script_hash():
         + (BUNDLE / "longitudinal.py").read_bytes()
         + b"\0"
         + (BUNDLE / "curves.py").read_bytes()
+        + b"\0"
+        + (BUNDLE / "explanations.py").read_bytes()
     ).hexdigest()
 
 
@@ -712,7 +715,109 @@ class Longitudinal(Contract):
             raise ValueError
 
 
+Triple = Annotated[list[Value], Field(min_length=3, max_length=3)]
+
+
+def verify_estimate(term, reference, ratio):
+    if (
+        not reference
+        or (ratio and term.low <= 0)
+        or any(
+            not math.isclose(a, b, rel_tol=2e-6, abs_tol=0 if ratio else 1e-9)
+            for a, b in zip([term.value, term.low, term.high], reference, strict=True)
+        )
+    ):
+        raise ValueError("Inconsistent independent estimate")
+
+
+class CheckFit(Contract):
+    label: str
+    rows: Count
+    term: Term | None
+    reference: Triple | None
+
+
+class Challenge(Contract):
+    kind: Literal["bend", "periods", "participants"]
+    primary: Triple
+    estimates: list[CheckFit] = Field(max_length=2)
+    field: Name | None = None
+    pivot: Value | None = None
+    changing: Count | None = None
+    events: list[Count] | None = Field(default=None, min_length=2, max_length=2)
+
+    def verify(self, plan, fit):
+        details = fit.investigation
+        ratio = plan.family in ("logistic", "cox")
+        main = fit.terms[0]
+        verify_estimate(main, self.primary, ratio)
+        labels = [t.label for t in self.estimates]
+        counts = [t.rows for t in self.estimates]
+        if plan.family == "cox":
+            if (
+                self.kind != "periods"
+                or self.field
+                or self.changing is not None
+                or not self.pivot
+                or self.pivot <= 0
+                or labels != ["Early hazard", "Later hazard"]
+                or not self.events
+                or sum(self.events) != details.diagnostics.events
+                or self.events[0] < self.events[1]
+                or counts[0] != fit.used
+                or not self.events[1] <= counts[1] <= fit.used - self.events[0]
+                or any(
+                    t.term and n < max(10, 2 * len(plan.predictors))
+                    for t, n in zip(self.estimates, self.events, strict=True)
+                )
+            ):
+                raise ValueError
+        elif plan.family == "repeated":
+            d = details.diagnostics
+            if (
+                self.kind != "participants"
+                or self.events
+                or self.field
+                or self.pivot is not None
+                or labels != ["Within participants", "Between participants"]
+                or counts != [fit.used - d.singletons, d.participants]
+                or self.changing is None
+                or self.changing > d.participants - d.singletons
+                or self.changing < 12
+                and self.estimates[0].term
+            ):
+                raise ValueError
+        else:
+            if self.kind != "bend" or self.events or self.changing is not None:
+                raise ValueError
+            controls = details.refinement.controls
+            if not controls:
+                if self.field or self.pivot is not None or labels:
+                    raise ValueError
+                return
+            link = math.log if ratio else float
+            chosen = max(
+                (t for t in details.omitted if t.label in controls),
+                key=lambda t: abs(link(t.value) - link(main.value)),
+            )
+            if (
+                self.field != chosen.label
+                or self.pivot is None
+                or labels != ["Flexible adjustment"]
+                or counts != [fit.used]
+            ):
+                raise ValueError
+        for t in self.estimates:
+            if t.term:
+                if t.rows < 12 or t.term.label != t.label:
+                    raise ValueError
+                verify_estimate(t.term, t.reference, ratio)
+            elif t.reference is not None:
+                raise ValueError
+
+
 class Investigation(Contract):
+    challenge: Challenge | None = Field(default=None, exclude_if=lambda v: v is None)
     updated: UpdatedCox | None = None
     longitudinal: Longitudinal | None = None
     individual: list[Term | None] | None = Field(default=None, min_length=2, max_length=4)
@@ -1034,6 +1139,10 @@ class Fit(Contract):
                         raise ValueError
             if self.investigation.refinement:
                 self.investigation.refinement.verify(plan, term)
+            if self.investigation.challenge:
+                if not self.investigation.refinement:
+                    raise ValueError
+                self.investigation.challenge.verify(plan, self)
             c = self.investigation.comparison
             if c and c.shared == self.used and c.after and c.after != term:
                 raise ValueError
@@ -1200,7 +1309,8 @@ class Result(Contract):
             self.fit.verify(plan)
             # Earlier saved chats can lack these checks. New runner responses must include them.
             if self.fit.investigation and (
-                not self.fit.investigation.refinement
+                not self.fit.investigation.challenge
+                or not self.fit.investigation.refinement
                 or plan.other
                 and not (self.fit.linkage or self.fit.panel)
                 or plan.site

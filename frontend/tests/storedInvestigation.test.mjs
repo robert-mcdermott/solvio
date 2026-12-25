@@ -280,3 +280,13 @@ test('heterogeneity is unavailable with one fit, and a reversal after omission i
   assert.match(section.lines.join(' '), /Heterogeneity cannot be estimated/)
   assert.match(section.lines.join(' '), /changes direction when omitting Site 1/)
 })
+
+test('a competing explanations request preserves the time, exposure and adjustment roles', () => {
+  const plan = modelPlan(
+    ['cohort.csv'],
+    'Does dose predict time to relapse after adjusting for age in this table? Investigate competing explanations and revise the conclusion.',
+  )
+  assert.equal(plan.family, 'cox')
+  assert.equal(plan.event, 'relapse')
+  assert.deepEqual(plan.predictors, ['dose', 'age'])
+})

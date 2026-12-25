@@ -1,4 +1,10 @@
-import { robustness, refinementTerms, type Refinement } from './storedRobustness.ts'
+import {
+  robustness,
+  refinementTerms,
+  type Refinement,
+  type Challenge,
+  challengeTerms,
+} from './storedRobustness.ts'
 import type { Fit, PreviousModel } from './storageSummary'
 type Term = Fit['terms'][number]
 type Effect = Pick<Term, 'value' | 'low' | 'high'>
@@ -11,7 +17,13 @@ export type Trajectory = {
   slopeSD: number
   effect: Effect
   curve: Effect[]
-  pooled?: { effect: Effect; seed: number; draws: number; within: number; between: number } | null
+  pooled?: {
+    effect: Effect
+    seed: number
+    draws: number
+    within: number
+    between: number
+  } | null
 }
 type Longitudinal = {
   trajectory?: Trajectory | null
@@ -73,6 +85,7 @@ export type Investigation = {
   longitudinal?: Longitudinal | null
   individual?: (Term | null)[] | null
   sites?: SiteChecks | null
+  challenge?: Challenge | null
   refinement?: Refinement | null
   comparison?: {
     previous: PreviousModel
@@ -99,8 +112,17 @@ export type Investigation = {
   missing: number[]
   coding: { field: string; reference: string; comparison: string }[]
   omitted: Term[]
-  scenarios: { kind: keyof typeof scenarios; rows: number; slope: number | null }[]
-  interaction: { counts: number[]; first: Term; second: Term; difference: Term } | null
+  scenarios: {
+    kind: keyof typeof scenarios
+    rows: number
+    slope: number | null
+  }[]
+  interaction: {
+    counts: number[]
+    first: Term
+    second: Term
+    difference: Term
+  } | null
   withheld: 'sparse' | 'variation' | 'unstable' | null
 }
 const fmt = (n: number) => String(+n.toPrecision(5))
@@ -280,8 +302,8 @@ function mixedTerms(m?: Longitudinal | null) {
     ['Selected trajectory', m.trajectory?.effect],
     ['Multiple imputation', m.trajectory?.pooled?.effect],
     ['Linear · random intercept', m.effect],
-    ['Within participants', m.within],
-    ['Between participants', m.between],
+    ['Mixed · Within participants', m.within],
+    ['Mixed · Between participants', m.between],
     ['Mixed · intact histories', m.complete],
     ['Mixed · same day', m.exact],
   ]
@@ -469,6 +491,16 @@ function mixedSections(fit: Fit, m: Longitudinal) {
       m.changing +
         ' participants had changing exposure. The separate model includes both the deviation from each participant’s complete-visit mean and the mean itself. These describe associations and cannot establish temporal order.',
     )
+    const contrast = fit.investigation?.challenge
+    if (
+      contrast?.kind === 'participants' &&
+      contrast.estimates.some(
+        (e, i) => e.term && e.term.value * (i ? m.between! : m.within!).value < 0,
+      )
+    )
+      summary.push(
+        'The mixed model and separate participant fits disagree on direction. Check how visit times, adjustment variables and repeated observations enter each model before interpreting change.',
+      )
     if (m.within.value * m.between.value < 0)
       summary.push(
         'Within-person and between-person estimates point in opposite directions. The combined estimate can obscure this difference.',
@@ -602,6 +634,7 @@ export function comparisons(fit: Fit) {
           },
         ]),
     ...(d.individual?.flatMap((t) => (t ? [{ ...t, label: 'Add only ' + t.label }] : [])) ?? []),
+    ...challengeTerms(d.challenge),
     ...(d.refinement ? refinementTerms(d.refinement) : []),
     ...d.omitted.map((t) => ({ ...t, label: 'Omit ' + t.label })),
     ...(g
@@ -773,6 +806,7 @@ export function investigationSections(fit: Fit) {
               : review.conclusion,
         ]
       : []),
+    ...(review?.challenge ? [review.challenge] : []),
     ...linkedSections(fit),
     ...mixed.slice(1),
     ...(comparison ? [comparison] : []),

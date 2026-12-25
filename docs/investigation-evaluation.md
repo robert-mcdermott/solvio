@@ -2222,3 +2222,14 @@ Build the frontend and use the R packages and public protein fixture described a
 | Public proDA matrix | Repeat sample centering, Welch tests and BH adjustment in R using the same 19 eligible proteins. | Two proteins met the original threshold. Neither met it after centering. |
 
 The time and protein checks use [R survival and longitudinal calculations](../benchmarks/alternative_reference.R) and [R protein calculations](../benchmarks/protein_reference.R). These comparisons check the implementation on fixed inputs. They cannot tell us which normalization or scientific model is appropriate for a new experiment.
+
+## Competing explanations in stored investigations
+
+The [chat tests](../benchmarks/chat_journey.py) upload public data, ask a question and check the returned exposure estimates and 95% intervals against R fits on the same observations. The reader uses Python during the investigation. R supplies separate reference calculations in the tests.
+
+| Chat check | Primary analysis and follow-up | What the comparison supports |
+|---|---|---|
+| Temperature and ozone in [R airquality](../benchmarks/stored_public.R) | With 116 complete days and 37 excluded, the temperature slope was 1.840 (1.345 to 2.335) with linear wind adjustment and 1.588 (1.124 to 2.053) when the wind slope could change at its median. | The estimated magnitude changed. Both slopes remained positive. These fits do not account for possible dependence between days. |
+| First infection in [survival cgd](../benchmarks/stored_sites.R) | With one initial record per participant and adjustment for age, the early hazard ratio was 0.319 (0.125 to 0.817). Among people still observed and event-free beyond the median event time, the later ratio was 0.316 (0.125 to 0.802). | No reversal appeared at this split. The risk sets differ and similar estimates do not establish proportional hazards. |
+
+[Controlled reader tests](../deploy/analysis/test_explanations.py) compare all four model families with R and exercise reversals, sparse follow-up and numerical disagreement. The shared-project journeys also ask for a revised conclusion on the original file versions and inspect the exported report. These checks assess implementation and delivery. They cannot establish replication in a new cohort.
