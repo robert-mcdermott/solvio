@@ -220,6 +220,62 @@ class PlanningInput(QuestionInput):
     columns: list[Column] = Field(min_length=1, max_length=100)
 
 
+class ComputationField(Contract):
+    id: str = Field(pattern=r"^c(?:[1-9][0-9]?|100)$")
+    label: str = Field(min_length=1, max_length=60)
+    kind: Literal["continuous", "binary", "category"]
+
+
+class ComputationInput(QuestionInput):
+    columns: list[ComputationField] = Field(min_length=2, max_length=100)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if len({c.id for c in self.columns}) != len(self.columns) or any(
+            not c.label.strip() for c in self.columns
+        ):
+            raise ValueError
+        return self
+
+
+class ComputationProposal(Contract):
+    method: Literal["groups", "curve", "linear", "logistic"]
+    outcome: str
+    exposure: str
+    adjust: list[str] = Field(max_length=4)
+
+    def check_columns(self, columns):
+        kinds = {c.id: c.kind for c in columns}
+        keys = [self.outcome, self.exposure, *self.adjust]
+        if len(set(keys)) != len(keys) or not set(keys) <= kinds.keys():
+            raise ValueError
+        if kinds[self.outcome] != ("binary" if self.method == "logistic" else "continuous"):
+            raise ValueError
+        exposure = kinds[self.exposure]
+        if self.method in ("groups", "curve"):
+            if self.adjust or (self.method == "curve") != (exposure == "continuous"):
+                raise ValueError
+        elif (self.method == "linear" and not self.adjust) or any(
+            kinds[k] == "category" for k in keys[1:]
+        ):
+            raise ValueError
+        return self.model_dump()
+
+
+ComputationSignal = Literal["incomplete", "reversal", "influence", "curvature", "sparse"]
+Check = Literal["retain", "compare", "curvature", "interactions"]
+
+
+class RefinementInput(QuestionInput):
+    family: Literal["linear", "logistic"]
+    diagnostics: list[ComputationSignal] = Field(max_length=5)
+    options: list[Check] = Field(min_length=1, max_length=4)
+
+
+class RefinementProposal(Contract):
+    action: Check
+
+
 class MeasurementProposal(Contract):
     operation: Literal["paired", "visits", "unclear", "unsupported"]
     participant: str | None
@@ -347,6 +403,20 @@ class Planner:
 
 
 PLANNERS = {
+    "computation": Planner(
+        "plan_computation",
+        "Choose a bounded statistical analysis",
+        ComputationProposal,
+        inputs=ComputationInput,
+        transfer="Reviewed objective, eligible column IDs, names and types",
+    ),
+    "refinement": Planner(
+        "plan_refinement",
+        "Choose a diagnostic after a checked fit",
+        RefinementProposal,
+        inputs=RefinementInput,
+        transfer="Reviewed objective, model family, diagnostic flags and allowed checks",
+    ),
     "objective": Planner(
         "plan_objective",
         "Identify the study question and variable roles",

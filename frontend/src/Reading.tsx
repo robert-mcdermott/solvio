@@ -1,3 +1,4 @@
+import { planNotes } from './computationalPlan'
 import { requestedStoredReport } from './storedRevision'
 import { cohortDraft } from './expressionDiscussion'
 import { SearchRecovery, type Recovery } from './SearchRecovery'
@@ -460,6 +461,9 @@ export function Exchange({
         {turn.question !== turn.attachment.chart.title && (
           <div className="question">{turn.question}</div>
         )}
+        {turn.attachment.run?.planning && <p className="task-plan">
+          <strong>Analysis plan · </strong>{planNotes(turn.attachment.run.planning)}
+        </p>}
         {turn.plan.replayOf && original?.attachment && (
           <RevisionLink
             previous={original.attachment}
@@ -558,7 +562,7 @@ export function Exchange({
           {running
             ? 'Saving…'
             : turn.status === 'complete'
-              ? turn.attachment.objectivePlanner ? 'Saved in chat · Model-assisted plan · Local calculation' : 'Saved in chat · No model call'
+              ? turn.attachment.objectivePlanner || turn.attachment.run?.planning ? 'Saved in chat · Model-assisted plan · Local calculation' : 'Saved in chat · No model call'
               : turn.notice || 'Save interrupted'}
         </small>
       </article>

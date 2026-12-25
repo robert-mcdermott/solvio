@@ -43,6 +43,29 @@ Use a public, non-sensitive CSV or TSV. Attach it with **+** or drop it in the c
 
 **What gets saved.** Solvio runs these calculations in the browser. The chat stores the question, result, labels, figure, settings and fingerprints. Plots may contain individual values, including scatter coordinates. The original files stay in the tab. To inspect locally before saving, choose **Review settings** or **Tools → Data**. For ambiguous questions, name the columns in the same composer or open the reviewed controls. Requests for other methods, generated code, external searches or project jobs can still require review.
 
+## Ask Solvio to choose a statistical method
+
+Attach a public CSV or TSV, or reference one version of a [library table](data-library.md). Ask a question with one response and one main predictor. Name any adjustment variables explicitly.
+
+> In @me/air.csv, choose an appropriate analysis to see whether ozone tracks temperature, adjusting for sunlight.
+
+For a table with `ozone`, `Temp` and `sunlight`, the planner can match “temperature” to `Temp`. Check the column names and types in the chat, then choose **Plan and analyze in chat**. The selected model sees the displayed question and eligible column IDs, names and types. Solvio replaces the library reference in the planning question. Keep identifiers and sensitive details out of both the question and headers.
+
+| Data and objective | Browser calculation |
+| --- | --- |
+| Continuous outcome by group, without adjustments | Pairwise Welch comparisons across two to eight groups |
+| Two continuous measurements, without adjustments | Compare linear and quadratic fits using leave-one-out errors |
+| Continuous outcome with one to four adjustments | Adjusted linear regression |
+| Binary outcome with conventional event coding | Logistic regression with up to four adjustments |
+
+Use independent rows. Check the units, event level and the direction of each comparison. Numeric codes can look like continuous measurements. The planner screens for repeated identifiers and rejects incompatible roles, but it cannot establish independence or justify a choice of confounders. Use the dedicated analysis for repeated visits or time-to-event outcomes.
+
+For groups and curves Solvio checks sensitivity to unusual observations locally. For adjusted fits it sends a second request with the question, model family, permitted checks and diagnostic flags. The flags cover lost pairs due to missing adjustment values, direction changes on the same rows, Cook’s distance above 4/n and fewer than ten observations in the smaller outcome class per slope. For linear models with at least 30 complete observations and five distinct predictor values, an absolute correlation of at least 0.2 between residuals and the squared centered predictor can prompt a curvature check. These are exploratory signals. They do not establish a scientific finding.
+
+Solvio can keep the primary model, compare adjustment sets, examine curvature or check a requested interaction. The browser replays the calculations and checks that a follow-up preserves the primary sample size, estimate and interval. If the extra step fails, the chat flags the incomplete check and retains the primary fit. If the initial plan cannot be validated, clarify the variables and try again.
+
+The planning calls receive no rows, fitted coefficients or plot data. Chat stores the question, settings, results and figure, including plotted values. The saved plan and diagnostic summary travel with the illustrated HTML report. Download the R script to check the calculation on the original file. Replaying the saved settings needs no new planning call. This workflow uses the browser and a permitted model. It requires no container worker.
+
 ## How Solvio chooses where to calculate
 
 Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.

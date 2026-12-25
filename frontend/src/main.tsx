@@ -1,3 +1,4 @@
+import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
 import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
@@ -322,6 +323,11 @@ function App() {
   const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; snapshot: ChartSnapshot }) | undefined>(undefined)
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
+  const [computeOffer, offerComputation] = useState<{
+    goal: string; question: string; table: Dataset; source: File
+    fields: ReturnType<typeof planningFields>; project?: string; pins?: import('./chatReplay').FilePin[]
+  }>()
+  const [computeStatus, setComputeStatus] = useState('')
   const [tableDraft, setTableDraft] = useState<TableDraft>()
   const [calculating, setCalculating] = useState(false)
   const [columnReview, setColumnReview] = useState<{
@@ -883,6 +889,17 @@ function App() {
           action: 'View result',
           open: () => jumpToResult(statisticResult.id),
         }
+      : offerTool && canSuggest && asksPlanner(text) && /\b(?:my|our|this|the|a) (?:csv|tsv|data(?:set)?|table|spreadsheet)\b/i.test(text)
+      ? {
+          label: 'Choose a method with a public table',
+          table: true,
+          search: false,
+          action: 'Attach table',
+          open: () => {
+            setError('')
+            setTableDraft({ submitted: text.trim() })
+          },
+        }
       : offerTool && needsMethod
       ? {
           label: askForTable ? 'Start with your table' : 'Plan an analysis',
@@ -1289,6 +1306,8 @@ function App() {
     setExportProgress('')
     setExportNotice('')
     setColumnReview(undefined)
+    offerComputation(undefined)
+    setComputeStatus('')
     setWorkflowCheck(undefined)
     setReportDraft(undefined)
     localInput.current = undefined
@@ -2750,7 +2769,7 @@ function App() {
       setFileTask({ entry, question, goal, anndata: ann && !!ws.anndataPilot })
       return
     }
-    const steps = inputs.length === 1 ? librarySteps(goal) : undefined
+    const steps = inputs.length === 1 && !asksPlanner(goal) ? librarySteps(goal) : undefined
     const both = inputs.length === 2 ? comparisonGoal(goal) : undefined
     if (!steps && !both && (requestsR(goal) || /\b(?:python|docker|podman|container)\b/i.test(goal))) {
       const analysis = generatedGoal(goal, true)
@@ -2857,17 +2876,65 @@ function App() {
     await runTable(files[0], files[1], { goal, pins, project: destination, test:files[2] })
   }
 
+  async function runComputation() {
+    if (!computeOffer || !target || busy || pending) return
+    const { table, goal, pins, question, source, project: destination } = computeOffer
+    const serial = generation.current
+    const current = () => generation.current === serial
+    setCalculating(true)
+    setError('')
+    try {
+      if (pins) {
+        const checked = await readDataset(await libraryFile(pins[0]))
+        if (!current()) return
+        if (!checked.sha256 || checked.sha256 !== table.sha256)
+          throw Error('The library file changed. Ask again with the intended version.')
+      }
+      const result = await planComputation(table, goal, async payload => {
+        if (!current()) throw new DOMException('Chat changed', 'AbortError')
+        const response = await api<{plan: unknown}>('analysis/plan','POST',{
+          ...payload, route, provider: target.provider, model: target.model, modelVersion: target.version, reasoning,
+        })
+        if (!current()) throw new DOMException('Chat changed', 'AbortError')
+        return response.plan
+      }, status => { if (current()) setComputeStatus(status) })
+      if (!current() || !result.run) return
+      if (pins) result.run.files = pins
+      await persistResult(result, question, '', undefined, undefined, undefined, destination)
+      if (!current()) return
+      localInput.current = pins ? undefined : { hash: result.run.input, file: source, direct: true }
+      setTableDraft(undefined)
+      offerComputation(undefined)
+    } catch (e) {
+      if (current()) report(e)
+    } finally {
+      if (current()) {
+        setComputeStatus('')
+        setCalculating(false)
+      }
+    }
+  }
+
   async function runTable(source: File, validation?: File,
     library?: { goal: string; test?: File; project?: string; pins: import('./chatReplay').FilePin[] }) {
     if (busy || pending || !text.trim()) return
     const goal = library?.goal ?? text.trim()
-    if (!chatCalculationGoal(goal) && !validation) return reviewTable(source)
+    const direct = chatCalculationGoal(goal)
+    const canPlan = !validation && !library?.test && planningGoal(goal)
+    if (!direct && !canPlan && !validation) return reviewTable(source)
     const serial = generation.current
     setCalculating(true)
     try {
       const table = await readDataset(source)
       const second = validation ? await readDataset(validation) : undefined
       if (serial !== generation.current) return
+      function offer() {
+        if (!target?.version || !table.sha256) throw Error('Choose an available model and a secure browser to plan this analysis.')
+        if (library && library.pins.length !== 1) throw Error('Select a single CSV or TSV for planning.')
+        offerComputation({ goal, question: text.trim(), source, table, fields: planningFields(table),
+          pins: library?.pins, project: library?.project ?? project?.id })
+      }
+      if (canPlan && (!direct || asksPlanner(goal))) return offer()
       const grouped = library?.pins.length === 1 && codedGroupGoal(table, goal)
       const result = grouped
         ? await runLibrarySteps(table, grouped)
@@ -2877,6 +2944,7 @@ function App() {
           )
       if (serial !== generation.current) return
       if (!result) {
+        if (canPlan) return offer()
         const labels = table.columns.slice(0, 12).join(', ')
         throw Error('I couldn’t safely match the full request. Name the columns or use Review settings. Available columns include ' + labels + '.')
       }
@@ -2910,7 +2978,7 @@ function App() {
     }
     if (!task && !sample && !restored && !publicSession && !tableSkill && !matchedSkill &&
         !choosingData && !browsing && !planning && !file && target && (ws.name || ws.guests) &&
-        /\.(csv|tsv)$/i.test(source.name) && (!text.trim() || chatCalculationGoal(text))) {
+        /\.(csv|tsv)$/i.test(source.name) && (!text.trim() || chatCalculationGoal(text) || planningGoal(text))) {
       setError('')
       setTableDraft({ source })
       focus()
@@ -3038,6 +3106,21 @@ function App() {
       Couldn’t open this workspace.{' '}
       <button className="link" onClick={() => location.reload()}>Retry</button>
     </p>
+  ) : computeOffer && computeOffer.question === text.trim() && target ? (
+    <div className="task-plan" role="region" aria-label="Plan statistical analysis">
+      <strong>Choose and check a statistical analysis</strong>
+      <p>{computeOffer.goal}</p>
+      <p>Use {target.model} to select a comparison or regression for independent observations. The model receives this question and the column names and types below. A second call may receive the question, model family and diagnostic flags to choose a follow-up.</p>
+      <details>
+        <summary>{computeOffer.fields.length} eligible columns · Review names and types</summary>
+        <ul>{computeOffer.fields.map(c => <li key={c.id}>{c.label} · {c.kind}</li>)}</ul>
+      </details>
+      <p>Use public data only. Calculations run here. The model receives no rows. Chat saves the question, settings, figures and results.</p>
+      {calculating ? <p role="status">{computeStatus}</p> : <>
+        <button disabled={busy || !!pending} onClick={runComputation}>Plan and analyze in chat</button>{' '}
+        <button className="link" onClick={() => { offerComputation(undefined); setError(''); focus() }}>Edit question</button>
+      </>}
+    </div>
   ) : calculating && workflowCheck ? (
     <p role="status">
       {exportProgress || 'Checking the workflow with Python in this tab before saving…'}{' '}

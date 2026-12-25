@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .tool_registry import CheckSignal
+from .tool_registry import CheckSignal, ComputationSignal
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Column = Annotated[int, Field(ge=0, le=99)]
@@ -536,7 +536,42 @@ class WorkflowCheck(Settings):
     resultSha256: Digest
 
 
+class ComputationTrace(Settings):
+    method: Literal["groups", "curve", "linear", "logistic"]
+    diagnostics: list[ComputationSignal] = Field(max_length=5)
+    action: Literal[
+        "automatic", "retain", "compare", "curvature", "interactions", "unavailable", "unstable"
+    ]
+
+    def check(self, settings):
+        if isinstance(settings, Exploratory):
+            if (
+                self.method != settings.plan.method
+                or self.action != "automatic"
+                or self.diagnostics
+            ):
+                raise ValueError
+            return
+        if not isinstance(settings, Regression):
+            raise ValueError
+        plan = settings.plan
+        expected = "linear" if plan.event is None else "logistic"
+        if (
+            self.method != expected
+            or plan.external
+            or plan.pool
+            or plan.refine
+            or (self.action == "automatic") != (not plan.adjust)
+            or (self.action == "automatic" and self.diagnostics)
+            or bool(plan.investigation) != (self.action in ("compare", "curvature", "interactions"))
+            or plan.patterns
+            != (self.action if self.action in ("curvature", "interactions") else None)
+        ):
+            raise ValueError
+
+
 class AnalysisRecord(Settings):
+    planning: ComputationTrace | None = Field(default=None, exclude_if=lambda v: v is None)
     template: TemplatePin | None = Field(default=None, exclude_if=lambda v: v is None)
     pythonCheck: WorkflowCheck | None = None
     files: list[FilePin] | None = Field(default=None, min_length=1, max_length=3)
@@ -561,6 +596,8 @@ class AnalysisRecord(Settings):
 
     @model_validator(mode="after")
     def distinct_inputs(self):
+        if self.planning:
+            self.planning.check(self.settings)
         if isinstance(self.settings, WorkflowComparison) and (
             not self.files or len(self.files) != 2 or self.input == self.settings.plan.external
         ):

@@ -10748,3 +10748,148 @@ def test_cox_disagreement_chat(chat, monkeypatch):
     assert "PH score checks" in report and "Time dependence flagged" in report
     assert "The original proportional hazards checks require review" in report
     assert "lung.csv" not in report and len(posts) == 2
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "chat",
+    [
+        "mock",
+        pytest.param(
+            "live",
+            marks=pytest.mark.skipif(
+                os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") != "1", reason="Opt in to cloud planning"
+            ),
+        ),
+    ],
+    indirect=True,
+)
+@pytest.mark.parametrize("family", ["linear", "logistic", "groups", "curve"])
+def test_computation_planner(chat, family, request, monkeypatch, settings):
+    """Researcher prompts, public R tables, closed plans and checked numerical results."""
+    import subprocess
+
+    from solvio.catalog import routes
+
+    page, posts = chat
+    live = request.node.callspec.params["chat"] == "live"
+    if live:
+        route = routes()["default"]
+        assert route.cloud and route.provider == "anthropic" and route.model == "claude-haiku-5-5"
+        assert route.base_url == "https://api.anthropic.com/v1"
+        if not settings.API_KEY:
+            settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
+
+    datasets = {
+        "linear": (
+            "data.frame(ozone=airquality$Ozone,Temp=airquality$Temp,sunlight=airquality$Solar.R)",
+            "In @me/air.csv, choose an appropriate analysis to see whether ozone tracks temperature, adjusting for sunlight.",
+            "lm(ozone~Temp+sunlight,d)",
+        ),
+        "logistic": (
+            "data.frame(manual=mtcars$am,weight=mtcars$wt,power=mtcars$hp)",
+            "Choose the best analysis to assess whether heavier cars are less likely to be manual, adjusting for power.",
+            "glm(manual~weight+power,d,family=binomial())",
+        ),
+        "curve": (
+            "data.frame(volume=trees$Volume,girth=trees$Girth)",
+            "In my CSV, choose an appropriate analysis to see whether volume varies with girth.",
+            None,
+        ),
+        "groups": (
+            "data.frame(sepal_length=iris$Sepal.Length,species=iris$Species)",
+            "Do flower species differ in sepal length? Choose a suitable test and check sensitivity.",
+            None,
+        ),
+    }
+    data, question, formula = datasets[family]
+
+    def r(code):
+        return subprocess.check_output(["Rscript", "--vanilla", "-e", f"d <- {data}; {code}"])
+
+    if not live:
+
+        async def propose(prompt, payload, planner, route, effort):
+            if planner.id == "plan_computation":
+                return json.dumps(
+                    dict(
+                        method=family,
+                        outcome="c1",
+                        exposure="c2",
+                        adjust=["c3"] if formula else [],
+                    )
+                )
+            assert planner.id == "plan_refinement"
+            return json.dumps({"action": "compare" if family == "linear" else "retain"})
+
+        monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+    source = dict(name="air.csv", mimeType="text/csv", buffer=r("write.csv(d,row.names=FALSE)"))
+    calls = []
+    page.on(
+        "request",
+        lambda req: (
+            calls.append(req.post_data_json) if req.url.endswith("/api/analysis/plan") else None
+        ),
+    )
+    if family == "linear":
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Upload library file").set_input_files(source)
+        page.get_by_role("button", name="Use in chat").wait_for()
+        page.get_by_role("button", name="Close library").click()
+        box = page.get_by_role("textbox", name="Ask Solvio")
+    elif family == "curve":
+        box = page.get_by_role("textbox", name="Ask Solvio")
+    else:
+        with page.expect_file_chooser() as picker:
+            page.get_by_role("button", name="Attach a public", exact=False).click()
+        picker.value.set_files(source)
+        box = page.get_by_role("textbox", name="Ask about this table")
+    box.fill(question)
+    box.press("Enter")
+    if family == "curve":
+        page.get_by_label("Planned analysis table").set_input_files(source)
+    run = page.get_by_role("button", name="Plan and analyze in chat")
+    run.wait_for()
+    assert not calls and not posts
+    with page.expect_response(
+        lambda r: r.url.endswith("/api/analysis/plan"), timeout=60000
+    ) as first:
+        run.click()
+    assert first.value.ok, first.value.json()
+    saved = page.get_by_text("Saved in chat · Model-assisted plan · Local calculation", exact=True)
+    saved.wait_for(timeout=80000 if live else 9000)
+    assert len(posts) == 1
+    result = posts[0]["attachment"]
+    trace = result["run"]["planning"]
+    assert trace["method"] == family
+    assert "air.csv" not in json.dumps(calls)
+    assert len(calls) == (2 if formula else 1)
+    if formula:
+        assert "columns" not in calls[1]
+        estimate = float(r(f"options(digits=16);cat(coef({formula})[2])"))
+        if family == "logistic":
+            import math
+
+            estimate = math.exp(estimate)
+        else:
+            assert "incomplete" in calls[1]["diagnostics"]
+            assert result["run"]["files"][0]["number"] == 1
+        assert result["figure"]["intervals"][0]["estimate"] == pytest.approx(estimate, rel=1e-5)
+        assert trace["action"] in ("retain", "compare", "curvature")
+    else:
+        figure = result["figure"]
+        assert figure["method"] == family and figure["n"] == (150 if family == "groups" else 31)
+        if family == "curve":
+            expected = float(r("options(digits=16);cat(coef(lm(volume~girth,d))[2])"))
+            assert figure["metrics"][0][3] == pytest.approx(expected)
+        else:
+            means = [
+                float(v)
+                for v in r("options(digits=16);cat(tapply(d$sepal_length,d$species,mean))").split()
+            ]
+            assert sorted(row[1] for row in figure["series"]) == pytest.approx(sorted(means))
+    page.reload()
+    saved.wait_for()
+    html = download(page, "Study report HTML")
+    assert "Methods" in html and "Model-assisted plan" in html
+    assert len(calls) == (2 if formula else 1)

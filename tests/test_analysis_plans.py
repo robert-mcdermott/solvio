@@ -835,3 +835,54 @@ def test_objective_planner_accepts_only_named_roles_and_question_text(client, mo
         assert submit().status_code == 502
         proposal.clear()
         proposal.update(old)
+
+
+def test_computation_and_diagnostic_contracts(client, monkeypatch):
+    seen = []
+    proposal = dict(outcome="c1", exposure="c2", adjust=["c3"], method="linear")
+
+    async def generate(system, messages, **options):
+        seen.append(json.loads(messages[0]["content"]))
+        yield json.dumps(proposal)
+
+    monkeypatch.setattr(analysis_plans, "generate", generate)
+    columns = [
+        dict(id=f"c{i + 1}", label=name, kind="continuous")
+        for i, name in enumerate(("score", "dose", "age"))
+    ]
+    metadata = dict(
+        target="computation",
+        modelVersion=analysis_plans.routes()["default"].fingerprint,
+        columns=columns,
+    )
+    assert send(client, **metadata, rows=[[1, 2, 3]]).status_code == 400
+    assert send(client, **(metadata | {"modelVersion": "f" * 64})).status_code == 409
+    assert not seen
+    assert send(client, **metadata).json()["plan"] == proposal
+    assert seen == [{"question": DATA["question"], "columns": columns}]
+    for patch in (
+        dict(method="logistic"),
+        dict(method="groups"),
+        dict(outcome="c4"),
+        dict(exposure="c1"),
+        dict(script="none"),
+    ):
+        original = proposal.copy()
+        proposal.update(patch)
+        assert send(client, **metadata).status_code == 502
+        proposal = original
+    data = {
+        **DATA,
+        **metadata,
+        "target": "refinement",
+        "diagnostics": ["incomplete"],
+        "options": ["compare", "retain"],
+        "family": "linear",
+    }
+    assert client.post(URL, data, content_type=JSON).status_code == 400
+    del data["columns"]
+    proposal = {"action": "curvature"}
+    assert client.post(URL, data, content_type=JSON).status_code == 502
+    proposal = {"action": "compare"}
+    assert client.post(URL, data, content_type=JSON).json()["plan"] == proposal
+    assert seen[-1] == {k: data[k] for k in ("question", "diagnostics", "options", "family")}

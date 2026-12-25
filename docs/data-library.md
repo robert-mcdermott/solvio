@@ -10,6 +10,8 @@
 
 To find a file without remembering its folder, type `@` followed by part of the filename, such as `@markers`. Choose the entry with the correct folder and version. If two projects have a file with the same name, check the full reference. Typing `@markers.csv` alone does not authorize a choice between them.
 
+For a public CSV or TSV up to 1 MiB, try “In @me/air.csv, choose an appropriate analysis to see whether ozone tracks temperature, adjusting for sunlight.” [Review what the planner receives](chat-analysis.md#ask-solvio-to-choose-a-statistical-method) in chat. The browser checks the file version again before planning and saves the version with the result.
+
 ### Bring several files into one question
 
 Choose a destination once, then select multiple files in **Upload files**. Solvio uploads them one at a time and reports how many were saved. If two selected files share a name, rename them before retrying. A file already in the library stays intact. Use **New version** to replace it explicitly while keeping its history.

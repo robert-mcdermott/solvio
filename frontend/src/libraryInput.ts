@@ -1,3 +1,4 @@
+import { asksPlanner, planningGoal } from './computationalPlan'
 import { previewFollowup, previewGoal, templateRequest, templateLimit, templateName } from './workflowTemplate'
 import { comparisonGoal, librarySteps } from './libraryWorkflow'
 import { reference, versionEntry } from './fileReferences'
@@ -154,6 +155,8 @@ export function resolveFiles(
       )
     return { goal, inputs }
   }
+  if (inputs.length === 1 && tableFile(inputs[0]) && !hasMention(goal) && asksPlanner(goal))
+    return { goal, inputs }
   if (requestsR(goal)) {
     if (
       inputs.length === 1 &&
@@ -396,6 +399,8 @@ export function resolveFiles(
       goal === 'this table')
   )
     return { goal, inputs, inspect: true }
+  if (inputs.length === 1 && tableFile(inputs[0]) && !hasMention(goal) && planningGoal(goal))
+    return { goal, inputs }
   if (!inputs.length || hasMention(goal) || !inputs.every(tableFile) || !chatCalculationGoal(goal))
     throw Error(
       'Ask for a supported calculation and name the columns, such as “Plot CRP by arm”. No file was sent to a model.',

@@ -1,3 +1,4 @@
+import { asksPlanner, planningGoal } from './computationalPlan'
 import { ArrowUp, Paperclip, X } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { chatCalculationGoal, needsValidationFile } from './chatCalculation'
@@ -36,7 +37,7 @@ export function TableComposer({
   }, [input, text])
   const [error, fail] = useState('')
   const { source, validation } = draft
-  const direct = chatCalculationGoal(text)
+  const direct = chatCalculationGoal(text) || planningGoal(text)
   const external = direct && needsValidationFile(text)
   const missing = !source || (external && !validation)
   const requested = direct && draft.submitted === text.trim() && !!draft.submitted
@@ -136,7 +137,9 @@ export function TableComposer({
       )}
       <small>
         Public tables only.{' '}
-        {text.trim() && !direct
+        {(asksPlanner(text) || (planningGoal(text) && !chatCalculationGoal(text)))
+          ? 'Send to review the question and eligible column names before model planning. Calculations stay in this browser.'
+          : text.trim() && !direct
           ? 'Send to review the analysis locally.'
           : 'Calculations run in this browser. Chat saves your question, settings, result and plot, including plotted values. No model call.'}
       </small>

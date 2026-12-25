@@ -1,3 +1,4 @@
+import { planNotes } from './computationalPlan'
 import { ReviewedColumns } from './WorkflowColumnReview'
 import { PairedCoverage } from './PairedCoverage'
 import { workflowCode } from './workflowVerification'
@@ -123,7 +124,7 @@ export function StudyDownloads({
           'image/svg+xml',
         )
       }
-      const record = run ?? (source?.input && (await makeRecord(source)))
+      const record = run ?? (source?.input ? await makeRecord(source) : undefined)
       const html = renderToStaticMarkup(
         <html lang="en">
           <head>
@@ -146,6 +147,7 @@ export function StudyDownloads({
                   : 'REGRESSION REPORT'}
             </small>
             <h1>{chart.title}</h1>
+            {record?.planning && <p>Model-assisted plan · {planNotes(record.planning)}</p>}
             <ReviewedColumns settings={settings} />
             {settings?.kind==='workflowComparison' && <PairedCoverage chart={chart}/>}
             {settings?.kind==='factors' && <FactorPlot chart={chart}/>}

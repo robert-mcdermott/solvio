@@ -1462,7 +1462,9 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           : t.plan.savedAnalysis
             ? t.plan.recoveredRef
               ? 'Project figure linked · No model call'
-              : 'Saved analysis snapshot · No model call'
+              : t.attachment?.run?.planning || t.attachment?.objectivePlanner
+                ? 'Model-assisted plan · Local calculation'
+                : 'Saved analysis snapshot · No model call'
             : '',
         t.plan.replayOf ? 'Revision of saved result ' + t.plan.replayOf : '',
         t.attachment?.pipelineResult
