@@ -8,7 +8,9 @@ export type Stage = { label: string; analysis: GeneratedGoal; rows: number }
 export type Pipeline = { stages: Stage[]; step: number; previous?: string }
 
 export function labInvestigationRequest(text: string) {
-  return /^(?:(?:can|could|would) you )?(?:please )?(?:investigate|check (?:the )?(?:robustness|sensitivity) of|stress[- ]test) (?:these|the|my|our) (?:results|findings|comparisons)(?:,? (?:and |then )(?:write|prepare|create|generate) (?:a )?(?:(?:scientific|research|reproducible) )?report)?[?.!]?$/i.test(text.trim().replace(/\s+/g,' '))
+  return /^(?:(?:can|could|would) you )?(?:please )?(?:investigate|check (?:the )?(?:robustness|sensitivity) of|stress[- ]test) (?:these|the|my|our) (?:results|findings|comparisons)(?:,? (?:and |then )(?:write|prepare|create|generate) (?:a )?(?:(?:scientific|research|reproducible) )?report)?[?.!]?$/i.test(
+    text.trim().replace(/\s+/g, ' '),
+  )
 }
 
 export function pipelineRequest(text: string) {
@@ -19,8 +21,22 @@ export function pipelineRequest(text: string) {
 
 // Derive a bounded sequence from the reproduced workflow. Only a declared
 // outcome can orient regression. Never infer direction from the correlation.
-export async function planPipeline(table: Dataset, saved: Snapshot): Promise<Pipeline> {
+export async function planPipeline(
+  table: Dataset,
+  saved: Snapshot,
+  second?: Dataset,
+): Promise<Pipeline> {
   const settings = saved.run?.settings
+  if (settings?.kind === 'workflowComparison' && settings.plan.investigation && second) {
+    await reproduce(table, saved, second)
+    return {
+      step: 0,
+      stages: [
+        ...stagesFor(table, settings.plan.first.steps),
+        ...stagesFor(second, settings.plan.second.steps),
+      ],
+    }
+  }
   if (
     settings?.kind !== 'workflow' ||
     !settings.sharedRows ||
@@ -30,7 +46,10 @@ export async function planPipeline(table: Dataset, saved: Snapshot): Promise<Pip
     throw Error('Choose one saved workflow with a named outcome.')
   const verified = await reproduce(table, saved)
   if (verified.kind !== 'workflow') throw Error('Reproduce a descriptive workflow first.')
-  const steps = verified.plan.steps
+  return { stages: stagesFor(table, verified.plan.steps), step: 0 }
+}
+
+function stagesFor(table: Dataset, steps: import('./tableWorkflow').WorkflowPlan['steps']) {
   const target = steps[0]
   if (target.operation !== 'summary')
     throw Error(
@@ -72,5 +91,5 @@ export async function planPipeline(table: Dataset, saved: Snapshot): Promise<Pip
     }
   }
   if (!stages.length) throw Error('Add a group comparison or a scatter plot to the workflow first.')
-  return { stages, step: 0 }
+  return stages
 }

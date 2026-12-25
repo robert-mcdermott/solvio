@@ -12,6 +12,7 @@ import {
 import { sharedObservations } from './workflowSensitivity.ts'
 
 export type ComparisonPlan = {
+  investigation?: 'auto' | 'browser' | 'verify' | 'unavailable'
   first: WorkflowPlan
   second: WorkflowPlan
   external: string
@@ -259,6 +260,100 @@ function findings(a: Report, b: Report) {
   return lines
 }
 
+// The decision uses observations available to the browser. The model never
+// receives estimates, category values, file paths or access to the worker.
+export function projectCheck(
+  report: {
+    first: Report[]
+    second: Report[]
+    sizes: number[]
+    composition?: ReturnType<typeof standardize>[]
+  },
+  policy: NonNullable<ComparisonPlan['investigation']>,
+) {
+  const a = report.first[1],
+    b = report.second[1]
+  const signals: string[] = []
+  let conclusion: string,
+    compatible = true
+  const opposite = (x: number, y: number) => x * y < 0 && Math.min(Math.abs(x), Math.abs(y)) > 1e-12
+  if ('pearson' in a && 'pearson' in b) {
+    const x = a.pearson,
+      y = b.pearson
+    if (x === null || y === null || a.spearman === null || b.spearman === null)
+      throw Error('Both files need variable measurements and complete pairs for a correlation.')
+    const conflict = opposite(x, y)
+    if (conflict) signals.push('opposite Pearson directions')
+    if (opposite(a.spearman, b.spearman)) signals.push('opposite rank directions')
+    if (opposite(x, a.spearman) || opposite(y, b.spearman))
+      signals.push('rank and linear directions differ')
+    compatible = Math.min(a.observed, b.observed) >= 12
+    conclusion =
+      'Pearson association · ' +
+      pair(x, y, true) +
+      '. Check Spearman ranks for sensitivity to scale and extreme values.'
+  } else if ('groups' in a && 'groups' in b) {
+    const left = categories(a),
+      right = categories(b)
+    const common = [...left.keys()].filter(
+      (k) => k !== null && left.get(k)?.value != null && right.get(k)?.value != null,
+    )
+    compatible =
+      common.length >= 2 &&
+      common.length <= 8 &&
+      common.length === left.size - Number(left.has(null)) &&
+      common.length === right.size - Number(right.has(null)) &&
+      common.every((k) => Math.min(left.get(k)!.n, right.get(k)!.n) >= 2)
+    let flips = 0
+    for (const [i, k] of common.entries())
+      for (const j of common.slice(i + 1))
+        if (
+          opposite(
+            left.get(k)!.value! - left.get(j)!.value!,
+            right.get(k)!.value! - right.get(j)!.value!,
+          )
+        )
+          flips++
+    if (flips) signals.push('reversed group differences')
+    const mix = report.composition?.[1]
+    if (mix?.pooled && mix.observed && opposite(mix.observed.b_minus_a, mix.pooled.b_minus_a))
+      signals.push('reversal after standardizing the group mix')
+    conclusion =
+      common.length < 2
+        ? 'Too few shared groups to compare contrasts.'
+        : flips +
+          ' of ' +
+          (common.length * (common.length - 1)) / 2 +
+          ' differences between shared groups reversed direction. Compare the observed and standardized means below.'
+  } else throw Error('Choose matching comparisons in both cohorts.')
+  if (
+    a.observed < report.sizes[0] ||
+    b.observed < report.sizes[1] ||
+    ('groups' in a && 'groups' in b && (categories(a).has(null) || categories(b).has(null)))
+  )
+    signals.push('incomplete observations')
+  if (report.sizes.some((n) => n >= 1000)) signals.push('a cohort with at least 1,000 rows')
+  const review = compatible && (policy === 'verify' || (policy === 'auto' && !!signals.length))
+  const choice =
+    policy === 'browser'
+      ? 'Browser analysis requested.'
+      : !compatible
+        ? 'The project check needs matching groups with at least two observations each or at least 12 complete pairs and five distinct predictor values per curve.'
+        : review
+          ? 'Recommended next step · verify both cohorts with isolated R and Python. A project run requires separate approval.'
+          : policy === 'unavailable'
+            ? 'Shared verification is unavailable here.'
+            : 'Browser comparison sufficient for this descriptive screen.'
+  return {
+    review,
+    notes: [
+      conclusion,
+      ...(signals.length ? ['Screening flagged ' + signals.join(', ') + '.'] : []),
+      choice,
+    ],
+  }
+}
+
 export function compareWorkflows(
   a: Dataset,
   plan: ComparisonPlan,
@@ -283,7 +378,15 @@ export function compareWorkflows(
       value: (100 * r.observed) / sizes[j],
     })),
   )
+  const report = {
+    sizes,
+    shared,
+    ...(composition ? { composition } : {}),
+    first: first.map((r) => r.report),
+    second: second.map((r) => r.report),
+  }
   const notes = [
+    ...(plan.investigation ? projectCheck(report, plan.investigation).notes : []),
     'A → B in file or workflow order. Δ = B minus A. Each estimate uses its available observations.',
     'Rows used in every step · A ' +
       shared[0] +
@@ -310,13 +413,7 @@ export function compareWorkflows(
   return {
     first,
     second,
-    report: {
-      sizes,
-      shared,
-      ...(composition ? { composition } : {}),
-      first: first.map((r) => r.report),
-      second: second.map((r) => r.report),
-    },
+    report,
     snapshot: snapshot(
       'Workflow comparison',
       'Observed rows per step (%)',

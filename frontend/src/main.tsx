@@ -1,3 +1,4 @@
+import { cohortGoal, planCohorts, sharedFields } from './cohortPlanning'
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
 import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
@@ -320,11 +321,11 @@ function App() {
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
   const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
-  const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; snapshot: ChartSnapshot }) | undefined>(undefined)
+  const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; second?: Dataset; snapshot: ChartSnapshot }) | undefined>(undefined)
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
   const [computeOffer, offerComputation] = useState<{
-    goal: string; question: string; table: Dataset; source: File
+    goal: string; question: string; table: Dataset; source: File; second?: Dataset
     fields: ReturnType<typeof planningFields>; project?: string; pins?: import('./chatReplay').FilePin[]
   }>()
   const [computeStatus, setComputeStatus] = useState('')
@@ -467,7 +468,10 @@ function App() {
     : undefined
   const editRun = editSource?.attachment?.run
   const editPin = editRun?.files?.length === 1 ? editRun.files[0] : undefined
-  const pipelineFollowup = editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows && (pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
+  const cohortFollowup = editRun?.settings.kind === 'workflowComparison' &&
+    (editRun.settings.plan.investigation === 'auto' || editRun.settings.plan.investigation === 'verify')
+  const pipelineFollowup = (cohortFollowup || (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&
+    (pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
   const workflowExport = editRun?.files && (editRun.settings.kind === 'workflowComparison' ||
     (editRun.settings.kind === 'workflow' && editRun.settings.rowCoverage && !editRun.settings.checks?.length))
     ? workflowDownloadIntent(text) : undefined
@@ -491,8 +495,8 @@ function App() {
     pendingLabReview.current = undefined
     if (project.id !== intent.project || latest.status !== 'complete') return
     const serial = generation.current
-    planPipeline(intent.table, intent.snapshot)
-      .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p))
+    planPipeline(intent.table, intent.snapshot, intent.second)
+      .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p, intent.second?.sha256 ?? undefined))
       .then(review => { if (serial === generation.current) setLabReview(review) })
       .catch(e => { if (serial === generation.current) report(e) })
   }, [latest?.id, latest?.status, thread, project?.id])
@@ -1962,7 +1966,7 @@ function App() {
   async function send(batch?: ReviewSelection) {
     if (!batch && pipelineFollowup) {
       const saved = editSource?.attachment
-      if (blockTable || !editable || !saved?.chart || !editRun || !editPin)
+      if (blockTable || !editable || !saved?.chart || !editRun || (!editPin && !cohortFollowup))
         return report('Select a completed library workflow in this chat.')
       const shared = ws.labCompute && ws.lab && project && thread
       if (shared && ws.lab?.role === 'reader')
@@ -1973,6 +1977,20 @@ function App() {
       setCalculating(true)
       setError('')
       try {
+        if (cohortFollowup) {
+          if (!shared || !project || !thread || !editSource || editRun.files?.length !== 2)
+            throw Error('A shared project runner and both original file versions are required.')
+          const [a, b] = await Promise.all(editRun.files.map(async pin => readDataset(await libraryFile(pin))))
+          const pipeline = await planPipeline(a, { ...saved, chart: saved.chart, run: editRun }, b)
+          if (serial !== generation.current) return
+          const review = await reviewLab(project.id, thread, editSource.id, editRun.input, pipeline, b.sha256 ?? undefined)
+          if (serial === generation.current) {
+            setLabReview(review)
+            setText('')
+          }
+          return
+        }
+        if (!editPin) return
         if (!shared) {
           const { options } = await api<RunnerCatalog>('analysis/bootstrap/environments')
           if (serial !== generation.current) return
@@ -2771,6 +2789,26 @@ function App() {
     }
     const steps = inputs.length === 1 && !asksPlanner(goal) ? librarySteps(goal) : undefined
     const both = inputs.length === 2 ? comparisonGoal(goal) : undefined
+    const pair = !both && inputs.length === 2 && cohortGoal(goal)
+    if (pair) {
+      if (pair === 'verify' && !(ws.labCompute && destination && ws.lab && ws.lab.role !== 'reader'))
+        throw Error('R and Python verification across files needs a shared project runner and editor access. Ask to compare in the browser to use local calculations.')
+      const pins = inputs.map(({ name, versions: [v] }) => ({
+        id: v.id, number: v.number, format: /\.tsv$/i.test(name) ? 'tsv' as const : 'csv' as const,
+      }))
+      setCalculating(true)
+      try {
+        const sources = await Promise.all(pins.map(pin => libraryFile(pin)))
+        const [table, second] = await Promise.all(sources.map(file => readDataset(file)))
+        if (generation.current !== serial) return
+        if (table.sha256 !== inputs[0].versions[0].sha256 || second.sha256 !== inputs[1].versions[0].sha256)
+          throw Error('A file fingerprint changed. Check both versions before planning.')
+        offerComputation({goal,question,table,second,source:sources[0],pins,project:destination,fields:sharedFields(table,second)})
+      } finally {
+        if (generation.current === serial) setCalculating(false)
+      }
+      return
+    }
     if (!steps && !both && (requestsR(goal) || /\b(?:python|docker|podman|container)\b/i.test(goal))) {
       const analysis = generatedGoal(goal, true)
       if (!analysis) throw Error('Name the outcome and predictors for a supported Python analysis.')
@@ -2878,29 +2916,36 @@ function App() {
 
   async function runComputation() {
     if (!computeOffer || !target || busy || pending) return
-    const { table, goal, pins, question, source, project: destination } = computeOffer
+    const { table, second, goal, pins, question, source, project: destination } = computeOffer
     const serial = generation.current
     const current = () => generation.current === serial
     setCalculating(true)
     setError('')
     try {
       if (pins) {
-        const checked = await readDataset(await libraryFile(pins[0]))
+        const checked = await Promise.all(pins.map(async pin => readDataset(await libraryFile(pin))))
         if (!current()) return
-        if (!checked.sha256 || checked.sha256 !== table.sha256)
+        if (checked.some((file,i) => !file.sha256 || file.sha256 !== (i ? second : table)?.sha256))
           throw Error('The library file changed. Ask again with the intended version.')
       }
-      const result = await planComputation(table, goal, async payload => {
+      const ask = async (payload: object) => {
         if (!current()) throw new DOMException('Chat changed', 'AbortError')
         const response = await api<{plan: unknown}>('analysis/plan','POST',{
           ...payload, route, provider: target.provider, model: target.model, modelVersion: target.version, reasoning,
         })
         if (!current()) throw new DOMException('Chat changed', 'AbortError')
         return response.plan
-      }, status => { if (current()) setComputeStatus(status) })
+      }
+      setComputeStatus('Selecting a common analysis and checking both cohorts…')
+      const {result,review} = second && pins
+        ? await planCohorts(table, second, pins, goal, !!(destination && ws.labCompute && ws.lab && ws.lab.role !== 'reader'), ask)
+        : {result:await planComputation(table, goal, ask, status => { if (current()) setComputeStatus(status) }),review:false}
       if (!current() || !result.run) return
       if (pins) result.run.files = pins
-      await persistResult(result, question, '', undefined, undefined, undefined, destination)
+      await persistResult(result, question, '', undefined, undefined, undefined, destination, saved => {
+        if (review && second && destination)
+          pendingLabReview.current = {id:saved.id,thread:saved.thread,project:destination,table,second,snapshot:result}
+      })
       if (!current()) return
       localInput.current = pins ? undefined : { hash: result.run.input, file: source, direct: true }
       setTableDraft(undefined)
@@ -3108,9 +3153,10 @@ function App() {
     </p>
   ) : computeOffer && computeOffer.question === text.trim() && target ? (
     <div className="task-plan" role="region" aria-label="Plan statistical analysis">
-      <strong>Choose and check a statistical analysis</strong>
-      <p>{computeOffer.goal}</p>
-      <p>Use {target.model} to select a comparison or regression for independent observations. The model receives this question and the column names and types below. A second call may receive the question, model family and diagnostic flags to choose a follow-up.</p>
+      <strong>{computeOffer.second ? 'Compare two independent cohorts' : 'Choose and check a statistical analysis'}</strong>
+      <p>{computeOffer.second ? computeOffer.question : computeOffer.goal}</p>
+      {computeOffer.second ? <p>Use {target.model} to match one measurement and predictor across both files. The model receives the question with file references removed and the shared column names and types below. Check that units, coding and populations are comparable. Any shared R and Python run requires a separate review.</p> :
+      <p>Use {target.model} to select a comparison or regression for independent observations. The model receives this question and the column names and types below. A second call may receive the question, model family and diagnostic flags to choose a follow-up.</p>}
       <details>
         <summary>{computeOffer.fields.length} eligible columns · Review names and types</summary>
         <ul>{computeOffer.fields.map(c => <li key={c.id}>{c.label} · {c.kind}</li>)}</ul>

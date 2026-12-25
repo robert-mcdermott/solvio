@@ -65,6 +65,18 @@ def change(run, state, note):
 
 def eligible(run, lab):
     user = run.author
+    comparison = run.plan.get("comparison")
+    if bool(comparison) != bool(run.comparison_source_id):
+        return False
+    if comparison:
+        other = run.comparison_source
+        if (
+            other.file.project_id != run.source.file.project_id
+            or other.store != library_storage.store_id()
+            or str(other.pk) != comparison.get("version")
+            or other.sha256 != comparison.get("source")
+        ):
+            return False
     return (
         user.is_active
         and not is_guest(user)
@@ -117,7 +129,7 @@ def advance(run):
         if environment() != run.plan["environment"]:
             return change(run, "blocked", "Restore the reviewed runner image before resuming.")
         item = rpc(owner, job.model_dump(exclude_none=True))
-    if item["key"] != job.key or item["table"] != run.plan["source"]:
+    if item["key"] != job.key or item["table"] != job.selection.table:
         raise ValueError
     run.acknowledged = True
     if item["state"] in ("queued", "running"):

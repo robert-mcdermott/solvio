@@ -488,6 +488,9 @@ class TemplatePin(VersionPin):
 
 
 class ComparisonPlan(Settings):
+    investigation: Literal["auto", "browser", "verify", "unavailable"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     first: WorkflowPlan
     second: WorkflowPlan
     external: Digest
@@ -496,6 +499,16 @@ class ComparisonPlan(Settings):
     @model_validator(mode="after")
     def matching_steps(self):
         a, b = self.first.steps, self.second.steps
+        if self.investigation:
+            for steps in (a, b):
+                if (
+                    len(steps) != 2
+                    or steps[0].operation != "summary"
+                    or steps[1].operation not in ("groups", "scatter")
+                    or steps[0].x != steps[1].x
+                    or bool(self.standardize) != (steps[1].operation == "groups")
+                ):
+                    raise ValueError("Select one outcome with the same comparison in both files.")
         if self.standardize and not any(s.operation == "groups" for s in a):
             raise ValueError("A pooled group mix requires a grouped measurement.")
         if len(a) != len(b) or any(

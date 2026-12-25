@@ -7,6 +7,7 @@ import type { Inventory } from './libraryInput'
 import type { Pipeline } from './workflowPipeline'
 
 export type Step = {
+  cohort?: 'A' | 'B'
   parent?: number
   sha256: string
   labels: string[]
@@ -19,6 +20,7 @@ type Info = {
   plan: {
     adaptive?: { rule: string; sha256: string; cutoff: number }
     source: string
+    comparison?: { name: string; number: number; source: string; version: string }
     steps: Step[]
     environment: { image: string; r_version: string }
   }
@@ -53,12 +55,14 @@ export async function reviewLab(
   origin: string,
   source: string,
   pipeline: Pipeline,
+  second?: string,
 ): Promise<LabReview> {
   const preview = await api<LabReview>('compute/' + project, 'POST', { origin, adaptive: true })
   const { plan } = 'run' in preview ? preview.run : preview
   const primary = plan.steps.filter((s) => s.parent === undefined)
   if (
     plan.source !== source ||
+    plan.comparison?.source !== second ||
     primary.length !== pipeline.stages.length ||
     primary.some(({ labels, selection }, i) => {
       const stage = pipeline.stages[i]
@@ -278,6 +282,8 @@ export function LabCompute({
         <>
           <strong>
             Run in this project · {draft.name} · v{draft.version}
+            {draft.plan.comparison &&
+              ' and ' + draft.plan.comparison.name + ' · v' + draft.plan.comparison.number}
           </strong>
           <p>
             Python and R {draft.plan.environment.r_version} will check each step. Project members
@@ -294,6 +300,7 @@ export function LabCompute({
           )}
           {draft.plan.steps.map((step, i) => (
             <div key={i}>
+              {step.cohort && <strong>Cohort {step.cohort}</strong>}
               <StepView step={step} />
               <details>
                 <summary>Review Python and R · Step {i + 1}</summary>
@@ -358,6 +365,7 @@ export function LabCompute({
           )}
           {current.plan.steps.map((step, i) => (
             <div key={current.id + i}>
+              {step.cohort && <strong>Cohort {step.cohort}</strong>}
               <StepView number={i + 1} step={step} output={current.results[i]?.output} />
               <button
                 className="link"

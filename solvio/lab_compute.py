@@ -17,7 +17,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from . import compute_service as service
 from . import library_storage
 from .access import body, error, projects, visible_threads
-from .analysis_records import AnalysisRecord, Workflow
+from .analysis_records import AnalysisRecord, Workflow, WorkflowComparison
 from .audit import record
 from .compute_checks import POLICY, replay_sources
 from .generated_contract import ExplorePlan, ExploreSettings
@@ -171,27 +171,51 @@ def proposal(request, project, lab, origin):
         plan__savedAnalysis=True,
     )
     analysis = AnalysisRecord.model_validate((turn.attachment or {}).get("run"))
-    if (
-        not isinstance(analysis.settings, Workflow)
-        or not analysis.files
-        or len(analysis.files) != 1
-    ):
+    selection = analysis.settings
+    digests = [analysis.input]
+    if isinstance(selection, WorkflowComparison):
+        if selection.plan.investigation not in ("verify", "auto") or selection.aliases:
+            raise ValueError
+        digests.append(selection.plan.external)
+    elif not isinstance(selection, Workflow):
         raise ValueError
-    pin = analysis.files[0]
-    source = get_object_or_404(
-        LibraryVersion,
-        pk=pin.id,
-        number=pin.number,
-        file__project_id=project,
-        sha256=analysis.input,
-        suffix="." + pin.format,
-        store=library_storage.store_id(),
-    )
-    return source, analysis.settings
+    if not analysis.files or len(analysis.files) != len(digests):
+        raise ValueError
+    sources = [
+        get_object_or_404(
+            LibraryVersion.objects.select_related("file"),
+            pk=pin.id,
+            number=pin.number,
+            file__project_id=project,
+            sha256=sha,
+            suffix="." + pin.format,
+            store=library_storage.store_id(),
+        )
+        for pin, sha in zip(analysis.files, digests, strict=True)
+    ]
+    if len({s.file_id for s in sources}) != len(sources) or len(set(digests)) != len(sources):
+        raise ValueError
+    return sources, selection
 
 
-def assemble(source, workflow, project, lab):
-    stages, inputs = prepare(source, workflow)
+def assemble(sources, workflow, project, lab):
+    source = sources[0]
+    if isinstance(workflow, WorkflowComparison):
+        stages, inputs = [], []
+        for cohort, version, steps in zip(
+            ("A", "B"), sources, (workflow.plan.first, workflow.plan.second), strict=True
+        ):
+            selected, data = prepare(
+                version, Workflow(kind="workflow", plan=steps, sharedRows=True, rowCoverage=True)
+            )
+            if len(selected) != 1:
+                raise ValueError
+            stages.append(dict(selected[0], cohort=cohort))
+            inputs.extend(data)
+        if any(stages[0][key] != stages[1][key] for key in ("labels", "levels")):
+            raise ValueError("Incompatible measurements or group levels.")
+    else:
+        stages, inputs = prepare(source, workflow)
     plan = dict(
         project=str(project),
         lab=str(lab.pk),
@@ -200,6 +224,11 @@ def assemble(source, workflow, project, lab):
         environment=service.environment(),
         steps=stages,
     )
+    if len(sources) == 2:
+        other = sources[1]
+        plan["comparison"] = dict(
+            version=str(other.pk), number=other.number, name=other.file.name, source=other.sha256
+        )
     return plan, inputs
 
 
@@ -232,12 +261,14 @@ def collection(request, project):
             prior = history(project).filter(origin=origin, author=request.user).first()
             if prior:
                 return JsonResponse({"run": describe(prior, request.user)}, headers=PRIVATE)
-            source, workflow = proposal(request, project, lab, origin)
+            sources, workflow = proposal(request, project, lab, origin)
         # Never hold project or database locks across a storage transfer.
-        plan, inputs = assemble(source, workflow, project, lab)
+        plan, inputs = assemble(sources, workflow, project, lab)
+        if isinstance(workflow, WorkflowComparison) and not data.get("adaptive"):
+            raise ValueError
         if data.get("adaptive"):
             plan["adaptive"] = POLICY
-        return publish(request, project, origin, source, workflow, plan, inputs, data)
+        return publish(request, project, origin, sources, workflow, plan, inputs, data)
     except (ValueError, TypeError, csv.Error, IndexError):
         return error(
             "Check the R-enabled image and saved workflow. Start with a numeric outcome, then compare groups or plot a second measurement on complete rows.",
@@ -259,16 +290,16 @@ def full(lab):
 
 
 @transaction.atomic
-def publish(request, project, origin, source, workflow, plan, inputs, data):
+def publish(request, project, origin, sources, workflow, plan, inputs, data):
     lab = workspace(request, project, True)
     prior = history(project).filter(origin=origin, author=request.user).first()
     if prior:
         return JsonResponse({"run": describe(prior, request.user)}, headers=PRIVATE)
     current, selection = proposal(request, project, lab, origin)
+    source = sources[0]
     if (
-        current.pk != source.pk
+        [(v.pk, v.file.name) for v in current] != [(v.pk, v.file.name) for v in sources]
         or selection != workflow
-        or current.file.name != source.file.name
         or str(lab.pk) not in settings.COMPUTE_LABS
     ):
         raise Http404
@@ -301,7 +332,12 @@ def publish(request, project, origin, source, workflow, plan, inputs, data):
     if history(project).count() >= 50 or full(lab):
         return error("The project history or lab queue is full. Check the project runs.", 429)
     run = LabComputation(
-        origin=origin, source=source, author=request.user, plan=plan, inputs=inputs
+        origin=origin,
+        source=source,
+        comparison_source=sources[1] if len(sources) == 2 else None,
+        author=request.user,
+        plan=plan,
+        inputs=inputs,
     )
     service.change(run, "queued", "Approved and queued for the lab worker.")
     record(lab, request.user, "compute.approved", run=str(run.pk), project=str(project))

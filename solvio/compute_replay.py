@@ -40,7 +40,14 @@ def main():
         checked(script, spec["script"])
         data = checked(name + ".json", step["sha256"])
         rows = json.loads(data)
-        if len(rows) != spec["included"] or spec["table"] != plan["source"]:
+        source = plan["source"]
+        if "comparison" in plan:
+            primary = step.get("parent", i)
+            if primary not in (0, 1) or step.get("cohort") != ("A", "B")[primary]:
+                raise ValueError("Cohort mismatch")
+            if primary == 1:
+                source = plan["comparison"]["source"]
+        if len(rows) != spec["included"] or spec["table"] != source:
             raise ValueError("Unexpected input")
         if "parent" in step:
             expected, program = follow.pop(step["parent"])

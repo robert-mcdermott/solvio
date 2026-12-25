@@ -227,6 +227,7 @@ class ComputationField(Contract):
 
 
 class ComputationInput(QuestionInput):
+    cohorts: Literal[2] | None = Field(default=None, exclude_if=lambda v: v is None)
     columns: list[ComputationField] = Field(min_length=2, max_length=100)
 
     @model_validator(mode="after")

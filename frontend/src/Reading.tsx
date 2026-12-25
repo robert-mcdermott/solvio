@@ -562,7 +562,7 @@ export function Exchange({
           {running
             ? 'Saving…'
             : turn.status === 'complete'
-              ? turn.attachment.objectivePlanner || turn.attachment.run?.planning ? 'Saved in chat · Model-assisted plan · Local calculation' : 'Saved in chat · No model call'
+              ? turn.attachment.objectivePlanner || turn.attachment.run?.planning || (turn.attachment.run?.settings.kind === 'workflowComparison' && turn.attachment.run.settings.plan.investigation) ? 'Saved in chat · Model-assisted plan · Local calculation' : 'Saved in chat · No model call'
               : turn.notice || 'Save interrupted'}
         </small>
       </article>

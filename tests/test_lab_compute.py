@@ -338,3 +338,44 @@ def test_adaptive_checkpoint_appends_once_and_reuses_exact_program(shared):
     run.results.append({})
     checkpoint(run, {"output": {}})
     assert len(run.inputs) == 3 and "decision" not in run.results[-1]
+
+
+def test_two_cohort_approval_binds_both_sources_and_disposal(shared, client):
+    s = shared
+    data = b"arm,outcome\n" + b"".join(f"{i % 2},{i + 4}\n".encode() for i in range(16))
+    inventory = client.post(
+        "/api/files",
+        {"file": SimpleUploadedFile("second.csv", data), "project": s.project.pk},
+        **s.headers,
+    ).json()
+    second = next(f for f in inventory["files"] if f["name"] == "second.csv")["versions"][0]
+    s.run["files"].append(dict(id=second["id"], number=1, format="csv"))
+    plan = dict(
+        first=dict(steps=s.plan["steps"][:2], focus=1),
+        standardize="pooled",
+        external=second["sha256"],
+        investigation="auto",
+        second=dict(steps=[s.step("summary", "c2"), s.step("groups", "c2", "c1")], focus=1),
+    )
+    s.run["settings"] = dict(kind="workflowComparison", plan=plan)
+    s.turn.save()
+    assert s.post().status_code == 409
+    preview = s.post(adaptive=True).json()
+    assert [step["cohort"] for step in preview["plan"]["steps"]] == ["A", "B"]
+    assert preview["plan"]["comparison"]["source"] == second["sha256"]
+    plan["external"] = "0" * 64
+    s.turn.save()
+    assert s.post(preview["approval"], adaptive=True).status_code == 404
+    plan["external"] = second["sha256"]
+    s.turn.save()
+    assert s.post(preview["approval"], adaptive=True).status_code == 202
+    run = LabComputation.objects.get()
+    assert worker.eligible(run, s.lab)
+    assert json.loads(run.inputs[1])[0] == [4, 0]
+    run.plan["steps"][1]["selection"]["table"] = run.plan["source"]
+    with pytest.raises(ValueError):
+        worker.verify_branch(run, 1)
+    run.plan["comparison"]["source"] = "f" * 64
+    assert not worker.eligible(run, s.lab)
+    LibraryVersion.objects.get(pk=second["id"]).delete()
+    assert not LabComputation.objects.exists()

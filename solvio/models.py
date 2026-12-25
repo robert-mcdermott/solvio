@@ -667,6 +667,9 @@ class LabComputation(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     source = models.ForeignKey(LibraryVersion, on_delete=models.CASCADE)
+    comparison_source = models.ForeignKey(
+        LibraryVersion, on_delete=models.CASCADE, null=True, related_name="+"
+    )
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     origin = models.UUIDField(unique=True)
     created = models.DateTimeField(auto_now_add=True)

@@ -149,6 +149,8 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 **In progress.** Start in the chat composer. Send a question to retrieve evidence or open a calculation plan. Choose [Tools → Plan a task](research.md#plan-a-task-in-chat) in any chat mode for model-assisted routing.
 
+- [x] [Compare two independent cohorts in chat](chat-analysis.md#compare-two-independent-cohorts-in-chat). Plan one common comparison, evaluate differences in the browser and recommend verified R and Python checks for eligible projects. Save both versions and report the sensitivity of each result.
+- [ ] Evaluate cohort planning on independently collected datasets with different instruments and coding. Extend comparable analyses to adjusted estimates.
 - [x] [Choose a statistical method in chat](chat-analysis.md#ask-solvio-to-choose-a-statistical-method). Map a research objective and table schema to a group comparison, curve or regression. Use diagnostic flags to select follow-up checks while preserving the primary result.
 - [ ] Evaluate ambiguous objectives and variable mappings on independently curated tables, including cases where the planner should ask for clarification.
 - [x] [Continue a statistical analysis in chat](research.md#adjust-a-group-comparison-in-the-same-chat). Reproduce a comparison, adjust for multiple columns, change the outcome and start a new analysis on the same table. [Browser checks](../benchmarks/first-use.md#one-file-and-four-questions) compare the saved estimates and confidence limits with R.

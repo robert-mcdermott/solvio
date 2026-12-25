@@ -66,6 +66,25 @@ Solvio can keep the primary model, compare adjustment sets, examine curvature or
 
 The planning calls receive no rows, fitted coefficients or plot data. Chat stores the question, settings, results and figure, including plotted values. The saved plan and diagnostic summary travel with the illustrated HTML report. Download the R script to check the calculation on the original file. Replaying the saved settings needs no new planning call. This workflow uses the browser and a permitted model. It requires no container worker.
 
+## Compare two independent cohorts in chat
+
+Reference two different public CSV or TSV files from one library folder, up to 1 MiB each. For example, ask
+
+> Investigate whether walking distance differs by group across @me/site-a.csv and @me/site-b.csv. Write one report.
+
+> Does score track dose consistently across @project2/first.csv and @project2/second.csv?
+
+Use one observation per person in each cohort. Verify that participants do not overlap across files, the same labels mean the same things and units agree. Solvio cannot establish these facts from headers. For repeated observations or outcomes stored separately from predictors, use a linked-data analysis instead.
+
+**Plan and analyze in chat** sends one question with file references replaced and only column IDs, names and types shared by both tables to the selected model. It proposes one continuous response and one group or numeric predictor. Solvio checks the mapping in both files, allowing different column orders. It computes each estimate separately. A and B follow the order of the references. The saved report includes version pins and reproducible settings.
+
+- For groups, compare observed means and the effect of standardizing to a common group composition. Estimates use groups with measurements in both files. Missing or unmatched labels remain visible.
+- For continuous predictors, compare Pearson and Spearman correlations. Different directions can motivate further checks. Neither correlation establishes causality.
+
+**Where the analysis runs.** The first comparison runs in the browser. For eligible lab projects, Solvio proposes an [isolated R and Python check](lab-compute.md#verify-a-two-cohort-comparison) when correlations differ in direction, group contrasts reverse, reweighting reverses the overall difference, measurements are missing or either file has at least 1,000 rows. That size cutoff is a routing choice. It has no statistical significance. The decision uses fixed rules and never optimizes for a small p-value.
+
+You can add “Use the browser” or “Verify with R and Python” to the question. An explicit project check needs a configured shared worker and editor or owner access. Personal files can use the browser comparison. If a worker cannot complete the checks, the chat retains the browser result. A recommendation does not certify that a job ran.
+
 ## How Solvio chooses where to calculate
 
 Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.

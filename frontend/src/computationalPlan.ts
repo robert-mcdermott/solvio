@@ -10,7 +10,7 @@ import type { Snapshot } from './resultSummary.ts'
 import { independentRisk } from './studyAnalysis.ts'
 import { privateColumn } from './tableGuide.ts'
 
-type Field = { id: string; label: string; kind: 'continuous' | 'binary' | 'category' }
+export type Field = { id: string; label: string; kind: 'continuous' | 'binary' | 'category' }
 type Method = 'groups' | 'curve' | 'linear' | 'logistic'
 type Diagnostic = 'incomplete' | 'reversal' | 'influence' | 'curvature' | 'sparse'
 type Check = 'retain' | 'compare' | 'curvature' | 'interactions'
@@ -100,7 +100,7 @@ const words = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim() +
   ' '
-function checkedSelection(
+export function checkedSelection(
   raw: unknown,
   fields: Field[],
   question: string,

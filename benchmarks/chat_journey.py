@@ -45,7 +45,10 @@ def chat(client, settings, tmp_path, request):
     settings.LIBRARY_ROOT = tmp_path / "test-files"
     settings.LIBRARY_BUCKET = ""
     settings.CLOUD_ONLY = True
-    if getattr(request, "param", None) != "live":
+    if getattr(request, "param", None) != "live" and not (
+        request.node.originalname == "test_cohort_planning"
+        and os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1"
+    ):
         settings.PROVIDER = "ollama"
         settings.MODEL = "ergo:cloud"
     settings.EXTRA_MODELS = {}
@@ -61,7 +64,7 @@ def chat(client, settings, tmp_path, request):
 
         lab = Lab.objects.create(owner=user, name="Methods", policy=policy_for({"default": []}))
         Project.objects.create(lab=lab, owner=user, title="Project2")
-        if request.node.originalname == "test_lab_compute":
+        if request.node.originalname in ("test_lab_compute", "test_cohort_planning"):
             settings.COMPUTE_LABS = {str(lab.pk)}
     session = client.session.session_key
     with socket.socket() as sock:
@@ -10893,3 +10896,160 @@ def test_computation_planner(chat, family, request, monkeypatch, settings):
     html = download(page, "Study report HTML")
     assert "Methods" in html and "Model-assisted plan" in html
     assert len(calls) == (2 if formula else 1)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+@pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
+@pytest.mark.parametrize("verify", ["browser", "discordant", "curve"])
+def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch, settings):
+    """Use public odd/even subsets with one deliberately perturbed group comparison."""
+    import subprocess
+    import zipfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.core.management import call_command
+    from django.db import connections
+
+    from solvio.catalog import routes
+    from solvio.models import LabComputation
+
+    page, posts = chat
+    if os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1":
+        route = routes()["default"]
+        assert route.cloud and route.provider == "anthropic" and route.model == "claude-haiku-5-5"
+        assert route.base_url == "https://api.anthropic.com/v1"
+        if not settings.API_KEY:
+            settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
+    else:
+
+        async def propose(prompt, payload, planner, route, effort):
+            assert payload["cohorts"] == 2
+            return json.dumps(
+                dict(
+                    method="curve" if verify == "curve" else "groups",
+                    outcome="c1",
+                    exposure="c2",
+                    adjust=[],
+                )
+            )
+
+        monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    for i, name in enumerate(("first.csv", "second.csv")):
+        code = (
+            f"d <- trees[seq({i + 1},31,2),c(3,1)];"
+            if verify == "curve"
+            else f"d <- iris[seq({i + 1},150,2),c(1,5)];"
+        )
+        if i:
+            if verify == "discordant":
+                code += "d[1,1] <- 85.1;"
+            code += "d <- d[,2:1];"
+        data = subprocess.check_output(
+            ["Rscript", "--vanilla", "-e", code + "write.csv(d,row.names=FALSE)"]
+        )
+        page.get_by_label("Upload library file").set_input_files(
+            dict(name=name, mimeType="text/csv", buffer=data)
+        )
+        page.get_by_text(name, exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Does volume track girth consistently across @project2/first.csv and @project2/second.csv? Verify with R and Python."
+        if verify == "curve"
+        else "Investigate whether sepal length differs by species across @project2/first.csv and @project2/second.csv. Write one report."
+    )
+    box.press("Enter")
+    with page.expect_response("**/api/analysis/plan", timeout=45000) as response:
+        page.get_by_role("button", name="Plan and analyze in chat").click()
+    assert response.value.ok, response.value.json()
+    payload = response.value.request.post_data_json
+    assert (
+        payload["cohorts"] == 2 and "project2" not in str(payload) and "setosa" not in str(payload)
+    )
+    page.get_by_text(
+        "Saved in chat · Model-assisted plan · Local calculation", exact=True
+    ).wait_for()
+    assert len(posts) == 1 and len(posts[0]["attachment"]["run"]["files"]) == 2
+
+    def started():
+        try:
+            return LabComputation.objects.exists()
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        assert not pool.submit(started).result()
+    if verify == "browser":
+        assert "Browser comparison sufficient" in posts[0]["attachment"]["text"]
+        assert "A → B" in download(page, "Study report HTML")
+        return
+    assert ("Pearson association" if verify == "curve" else "reversed group differences") in posts[
+        0
+    ]["attachment"]["text"]
+    panel = page.get_by_role("region", name="Project computations")
+    panel.get_by_text("Cohort B", exact=True).first.wait_for()
+    panel.get_by_role("button", name="Cancel").click()
+    page.reload()
+    page.get_by_text(
+        "Saved in chat · Model-assisted plan · Local calculation", exact=True
+    ).wait_for()
+    box.fill("Check the robustness of these results.")
+    box.press("Enter")
+    panel.get_by_text("Cohort B", exact=True).first.wait_for()
+    panel.get_by_role("button", name="Approve and run in project").click()
+    panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+    url = page.url
+    page.goto("about:blank")
+
+    def worker():
+        try:
+            for _ in range(160):
+                call_command("lab_compute", "--once", skip_checks=True)
+                run = LabComputation.objects.get()
+                if run.state not in ("queued", "running", "waiting"):
+                    assert run.state == "complete", run.note
+                    return run
+                time.sleep(0.25)
+            pytest.fail("Runner did not complete both cohorts")
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        run = pool.submit(worker).result()
+    if verify == "discordant":
+        assert run.results[1]["decision"]["status"] == "refit"
+        assert run.plan["steps"][-1]["cohort"] == "B"
+    page.goto(url)
+    panel.get_by_text("Cross-cohort findings").wait_for()
+    html = download(page, "Download illustrated report")
+    if verify == "curve":
+        assert "Linear slope" in html and "Lower leave-one-out error" in html
+    else:
+        assert "B changed" in html and "2 of 3 estimates had opposite directions" in html
+    assert run.plan["comparison"]["source"] in html
+    with page.expect_download() as exported:
+        panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()
+    exported.value.save_as(tmp_path / "archive.zip")
+    with zipfile.ZipFile(tmp_path / "archive.zip") as archive:
+        archive.extractall(tmp_path / "replay")
+    if os.getenv("SOLVIO_TEST_REPLAY"):
+        output = subprocess.check_output(
+            [
+                "uv",
+                "run",
+                "--offline",
+                "--no-project",
+                "--with",
+                "numpy",
+                "--with",
+                "scipy",
+                "replay.py",
+            ],
+            cwd=tmp_path / "replay",
+            text=True,
+        )
+        assert "All steps reproduced" in output

@@ -29,6 +29,14 @@ uv run --no-project --python 3.12 --with "numpy>=2,<3" --with "scipy>=1.14,<2" r
 
 Replay verifies the ordered numeric inputs and programs, runs Python with embedded R checks, compares estimates within tolerance and rechecks adaptive decisions and omissions. It starts at the numeric pairs. Keep the original version separately to audit column selection, missing rows and group coding. The report records the original image digest. Local numerical libraries may differ.
 
+### Verify a two-cohort comparison
+
+Use two files in the same shared project and ask a [cross-cohort question](chat-analysis.md#compare-two-independent-cohorts-in-chat). Solvio can propose a check after the browser comparison. To request one later or reopen a canceled proposal, ask “Check the robustness of these results” in the same chat after an automatically planned comparison.
+
+Check both file names and versions, group codes, column roles and complete-pair counts. The project worker uses a common set of group labels, with at least two variable observations per group, or at least twelve complete pairs with five distinct predictor values for a curve. **Approve and run in project** authorizes the two primary fits and at most one sensitivity refit per cohort under the deviation rule above. Project readers can access numeric pairs from both files. Removing either source version removes the dependent computation.
+
+**Cross-cohort findings** compares matched differences or linear slopes side by side, shows B minus A, and flags changes of direction after refitting. Group reports also compare measured means with means standardized to pooled group counts. Curve reports compare leave-one-out errors within each file. These are exploratory descriptions. They cannot demonstrate replication, rule out population differences or test an interaction between cohort and exposure. The illustrated report and replay bundle identify both input fingerprints.
+
 ### Reuse a step
 
 **Download numeric input** returns the exact ordered JSON pairs used by that step. The first value is the outcome. For group comparisons the second is the zero-based group code shown in chat. For curve diagnostics it is the predictor. **Download run record** includes the mapping, source and projection fingerprints, image and script identifiers, attempt history and verified results.

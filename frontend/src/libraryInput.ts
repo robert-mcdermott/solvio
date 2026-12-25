@@ -1,3 +1,4 @@
+import { cohortGoal } from './cohortPlanning'
 import { asksPlanner, planningGoal } from './computationalPlan'
 import { previewFollowup, previewGoal, templateRequest, templateLimit, templateName } from './workflowTemplate'
 import { comparisonGoal, librarySteps } from './libraryWorkflow'
@@ -157,6 +158,11 @@ export function resolveFiles(
   }
   if (inputs.length === 1 && tableFile(inputs[0]) && !hasMention(goal) && asksPlanner(goal))
     return { goal, inputs }
+  if (inputs.length===2 && !hasMention(goal) && !comparisonGoal(goal) && cohortGoal(goal)) {
+    if(inputs[0].id===inputs[1].id || inputs[0].project!==inputs[1].project || !inputs.every(tableFile))
+      throw Error('Choose two different CSV or TSV files up to 1 MiB each in the same workspace.')
+    return {goal,inputs}
+  }
   if (requestsR(goal)) {
     if (
       inputs.length === 1 &&

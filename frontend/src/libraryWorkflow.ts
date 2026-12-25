@@ -200,13 +200,14 @@ function checkGroupCodes(table: Dataset, plan: WorkflowPlan) {
   }
 }
 
-async function saveComparison(
+export async function saveComparison(
   a: Dataset,
   b: Dataset,
   first: WorkflowPlan,
   second: WorkflowPlan,
   files: FilePin[],
   aliases: Alias[] = [],
+  investigation?: import('./workflowComparison').ComparisonPlan['investigation'],
 ): Promise<Snapshot> {
   if (!b.sha256 || files.length !== 2 || files[0].id === files[1].id)
     throw Error('Use two different library files with verifiable fingerprints.')
@@ -219,6 +220,7 @@ async function saveComparison(
       first,
       second,
       external: b.sha256,
+      ...(investigation ? { investigation } : {}),
       ...(first.steps.some((s) => s.operation === 'groups')
         ? { standardize: 'pooled' as const }
         : {}),

@@ -42,10 +42,26 @@ def checkpoint(run, result):
     run.results.append(result)
 
 
+def source_digest(run, index):
+    step = run.plan["steps"][index]
+    if "comparison" not in run.plan:
+        if "cohort" in step:
+            raise ValueError
+        return run.source.sha256
+    primary = step.get("parent", index)
+    if primary not in (0, 1) or step.get("cohort") != ("A", "B")[primary]:
+        raise ValueError
+    return run.comparison_source.sha256 if primary else run.source.sha256
+
+
 def verified_program(run, index):
     step, payload = run.plan["steps"][index], run.inputs[index]
     spec = ExploreSettings.model_validate(step["selection"])
-    if digest(payload) != step["sha256"] or spec.table != run.source.sha256 or not spec.verify_r:
+    if (
+        digest(payload) != step["sha256"]
+        or spec.table != source_digest(run, index)
+        or not spec.verify_r
+    ):
         raise ValueError
     ExploreResult.model_validate(run.results[index]["output"]).verify(spec, spec.rows(payload))
     return spec.program()
@@ -54,6 +70,8 @@ def verified_program(run, index):
 def verify_branch(run, index):
     """Recheck a pending refit against its primary checkpoint after restarts."""
     steps = run.plan["steps"]
+    if steps[index]["selection"]["table"] != source_digest(run, index):
+        raise ValueError
     if run.plan.get("adaptive", POLICY) != POLICY:
         raise ValueError
     if "parent" not in steps[index]:
@@ -105,6 +123,10 @@ def replay_sources(run):
         steps=steps,
         results=run.results,
     )
+    if "comparison" in run.plan:
+        manifest["comparison"] = dict(
+            source=run.comparison_source.sha256, version=run.comparison_source.number
+        )
     return dict(
         programs=scripts,
         rule=RULE if "adaptive" in run.plan else None,

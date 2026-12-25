@@ -21,6 +21,95 @@ const rank = (m: number[]) => (m[6] === m[7] ? 'tie' : m[6] < m[7] ? 'linear' : 
 const below = (p: number) => p < 0.05
 const probability = (p: number) => (p < 0.0001 ? '<0.0001' : fmt(p))
 
+function CohortFindings({ run }: { run: Run }) {
+  const a = figure(run, 0),
+    b = figure(run, 1)
+  const effects = (f: ReturnType<typeof figure>) =>
+    f.method === 'groups'
+      ? contrasts(f).map((c) => [c.name, c.delta] as const)
+      : [['Linear slope', f.metrics[0][3]] as const]
+  const first = effects(a),
+    second = effects(b)
+  const sensitivity = [0, 1].map((k) => {
+    const i = run.plan.steps.findIndex((s) => s.parent === k)
+    return i < 0 ? undefined : effects(figure(run, i))
+  })
+  // Both programs use the same ordered group levels, checked at approval.
+  // Restrict the reweighting to the verified complete pairs of each cohort.
+  const means = (side: typeof a) => {
+    const observed = side.series.reduce((sum, row) => sum + row[0] * row[1], 0) / side.n
+    const pooled =
+      side.series.reduce((sum, row, i) => sum + (a.series[i][0] + b.series[i][0]) * row[1], 0) /
+      (a.n + b.n)
+    return { observed, pooled }
+  }
+  const mix = a.method === 'groups' && [means(a), means(b)]
+  const opposite = (x: number, y: number) => x * y < 0 && Math.min(Math.abs(x), Math.abs(y)) > 1e-12
+  const flips = first.filter(([, v], i) => opposite(v, second[i][1])).length
+  return (
+    <>
+      <h4>Cross-cohort findings</h4>
+      <p>
+        A · {run.name} · v{run.version}
+        <br />B · {run.plan.comparison!.name} · v{run.plan.comparison!.number}
+      </p>
+      <p>
+        {flips} of {first.length} estimates had opposite directions. These descriptive differences
+        do not test heterogeneity. Check for participant overlap, differences in measurement units
+        and population composition.
+      </p>
+      {mix && (
+        <p>
+          Across complete pairs the mean was {fmt(mix[0].observed)} in A and {fmt(mix[1].observed)}{' '}
+          in B. Using the same group proportions in both cohorts (pooled complete counts), the means
+          were {fmt(mix[0].pooled)} and {fmt(mix[1].pooled)}.
+          {opposite(mix[1].observed - mix[0].observed, mix[1].pooled - mix[0].pooled) &&
+            ' The overall difference reversed after reweighting. Group composition may contribute.'}
+        </p>
+      )}
+      <table>
+        <thead>
+          <tr>
+            <th>Estimate</th>
+            <th>A</th>
+            <th>B</th>
+            <th>B − A</th>
+            <th>Direction after sensitivity check</th>
+          </tr>
+        </thead>
+        <tbody>
+          {first.map(([label, v], i) => {
+            const w = second[i][1]
+            const status = (k: number, x: number) =>
+              sensitivity[k]
+                ? Math.sign(sensitivity[k]![i][1]) === Math.sign(x)
+                  ? 'held'
+                  : 'changed'
+                : 'no refit'
+            return (
+              <tr key={i}>
+                <th scope="row">{label}</th>
+                <td>{fmt(v)}</td>
+                <td>{fmt(w)}</td>
+                <td>{fmt(w - v)}</td>
+                <td>
+                  A {status(0, v)} · B {status(1, w)}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {a.method === 'curve' && (
+        <p>
+          Lower leave-one-out error · A {rank(a.metrics[0])}, B {rank(b.metrics[0])}. Linear slopes
+          can miss nonlinear relationships.
+        </p>
+      )}
+    </>
+  )
+}
+
 function Overview({ run }: { run: Run }) {
   const primary = run.plan.steps.flatMap((s, i) => (s.parent === undefined ? [figure(run, i)] : []))
   const estimates = primary.map((f, i) => {
@@ -143,7 +232,8 @@ function Finding({ run, index }: { run: Run; index: number }) {
   return (
     <section>
       <h4>
-        {index + 1}. {f.labels.join(' by ')}
+        {run.plan.steps[index].cohort ? 'Cohort ' + run.plan.steps[index].cohort : index + 1}.{' '}
+        {f.labels.join(' by ')}
       </h4>
       <p>
         {f.n} complete observations · {excluded} omitted for missing values
@@ -182,7 +272,7 @@ function Summary({ run }: { run: Run }) {
       <p>
         {run.name} · version {run.version} · {run.updated.slice(0, 10)} UTC
       </p>
-      <Overview run={run} />
+      {plan.comparison ? <CohortFindings run={run} /> : <Overview run={run} />}
       {plan.steps.map((s, i) => s.parent === undefined && <Finding run={run} index={i} key={i} />)}
       <h4>Methods and limits</h4>
       <p>
@@ -209,6 +299,12 @@ function Summary({ run }: { run: Run }) {
         <summary>Reproduction details</summary>
         <p>
           Source SHA-256 · <code>{plan.source}</code>
+          {plan.comparison && (
+            <>
+              <br />
+              Cohort B SHA-256 · <code>{plan.comparison.source}</code>
+            </>
+          )}
         </p>
         <p>
           Runner image · <code>{plan.environment.image}</code>
@@ -230,7 +326,8 @@ async function illustrated(run: Run) {
     render(
       <section>
         <h3>
-          Figure {i + 1} · {s.labels.join(' by ')}
+          Figure {i + 1} · {s.cohort && 'Cohort ' + s.cohort + ' · '}
+          {s.labels.join(' by ')}
           {s.parent !== undefined && ' · Sensitivity check for step ' + (s.parent + 1)}
         </h3>
         <ExplorePlot figure={figure(run, i)} />
