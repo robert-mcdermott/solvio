@@ -41,6 +41,38 @@ test('revision suggestions and refresh checks track the exact version and file',
   assert.equal(reference([], key), undefined)
 })
 
+test('autocomplete finds filenames without guessing which project to insert', () => {
+  const rows = Array.from({ length: 9 }, (_, i) => ({
+    ...file,
+    mention: '@lab/a' + i + '.csv',
+    name: 'a' + i + '.csv',
+  }))
+  const other = { ...file, project: null, mention: '@me/Trial%20data.csv' }
+  const exact = { ...file, mention: '@lab/data.csv', name: 'data.csv' }
+  const all = [...rows, file, other, exact]
+  assert.deepEqual(
+    referenceChoices(all, '@DATA.csv').map((f) => f.mention),
+    [exact.mention, path, other.mention],
+  )
+  assert.deepEqual(
+    referenceChoices(all, '@tria').map((f) => f.mention),
+    [path, other.mention],
+  )
+  assert.deepEqual(
+    referenceChoices(all, '@me/tri').map((f) => f.mention),
+    [other.mention],
+  )
+  assert.equal(reference(all, '@data.csv'), undefined)
+  assert.deepEqual(
+    referenceChoices(all, '@', (f) => f.name === exact.name),
+    [exact],
+  )
+  assert.deepEqual(
+    referenceChoices(all, path + '#', (f) => f.versions[0].size < 1024).map((f) => f.mention),
+    [path + '#v1'],
+  )
+})
+
 test('chat resolves old versions before method selection and keeps project restrictions', async () => {
   const vite = await createServer({
     configFile: false,
@@ -49,8 +81,19 @@ test('chat resolves old versions before method selection and keeps project restr
     optimizeDeps: { noDiscovery: true },
   })
   try {
-    const { resolveFiles, tableFile } = await vite.ssrLoadModule('/src/libraryInput.ts')
+    const { resolveFiles, tableFile, workflowChoices, hasMention } =
+      await vite.ssrLoadModule('/src/libraryInput.ts')
     const resolve = (text, project = 'lab') => resolveFiles(text, { files }, project)
+    assert.equal(hasMention('Contact someone@example.csv'), false)
+    assert.equal(hasMention('Please use @result'), false)
+    for (const phrase of [
+      'Inspect @new.csv.',
+      'Compare @NEW.tsv#v1 to @lab/a.csv',
+      'Summarize (@data.csv.gz)',
+    ]) {
+      assert.ok(hasMention(phrase))
+      assert.throws(() => resolve(phrase), /full @folder/)
+    }
     const query = 'Plot CRP by arm in ' + path + '#v1.'
     const { goal, inputs, inspect } = resolve(query)
     assert.equal(inputs[0].versions[0].id, 'v1')
@@ -75,6 +118,19 @@ test('chat resolves old versions before method selection and keeps project restr
       mention: '@lab/other.csv',
       versions: [version(1)],
     }
+    const pick = (text) => workflowChoices(text, [file, follow], 'lab')
+    const start = pick('Run it on @')
+    assert.equal(start.accept(file), false)
+    assert.equal(start.accept(follow), true)
+    assert.equal(start.accept({ ...follow, project: null }), false)
+    assert.equal(start.accept({ ...follow, name: 'README.json' }), false)
+    assert.equal(pick('Run it on ' + path + '#v1 ').add, true)
+    const next = pick('Run it on ' + path + '#v1 and @othe')
+    assert.equal(next.accept(reference(files, path + '#v1')), false)
+    assert.equal(next.accept(follow), true)
+    assert.equal(pick('Run it on ' + path + '#v1 and ' + follow.mention), undefined)
+    assert.equal(pick('Describe @'), undefined)
+    assert.equal(pick('Run it on ' + path + '#v1 for cases only'), undefined)
     const pair = 'Count arm and summarize CRP across ' + path + '#v1 and ' + follow.mention
     const both = (b) => resolveFiles(pair, { files: [file, b] }, 'lab')
     assert.deepEqual(

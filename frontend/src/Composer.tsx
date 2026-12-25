@@ -268,7 +268,7 @@ export function Composer({
   const files = useResearchFiles(library, text, setText, () => input.current?.focus(),
     busy || parsing || projectSelection || !!(file && !file.chart))
   const shortcutsList =
-    busy || dismissed === text
+    busy || files.choosingInput || dismissed === text
       ? []
       : chatMenu(
           text,

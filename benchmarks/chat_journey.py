@@ -6762,7 +6762,8 @@ def test_library_lab_batch(chat):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
-def test_library_workflow_preview(chat):
+@pytest.mark.parametrize("compare", [False, True])
+def test_library_workflow_preview(chat, compare):
     """Open only the template. The next request must execute the previewed version."""
     page, posts = chat
     page.get_by_role("button", name="Data library").click()
@@ -6783,6 +6784,11 @@ def test_library_workflow_preview(chat):
         [
             template,
             dict(name="new.csv", mimeType="text/csv", buffer=b"arm,score\nA,2\nB,6\nA,1\nB,3"),
+            dict(
+                name="another cohort.tsv",
+                mimeType="text/tab-separated-values",
+                buffer=b"arm\tscore\nA\t3\nB\t4\nA\t2\nB\t5",
+            ),
         ]
     )
     page.get_by_role("button", name="Preview steps in chat").click()
@@ -6830,14 +6836,44 @@ def test_library_workflow_preview(chat):
     page.get_by_text("The previewed template version is unavailable", exact=False).first.wait_for()
     assert opened == [preview["id"]] and len(posts) == 1
     page.unroute("**/api/files", without_first_version)
+    if compare:
+        box.fill("")
+        page.get_by_role("button", name="Choose data for study.workflow.json v1").click()
+        assert box.input_value() == "Run it on @"
+        options = page.get_by_role("group", name="Chat shortcuts")
+        options.get_by_role("button", name="@project2/new.csv#v1").wait_for()
+        assert options.get_by_role("button").count() == 2
+        box.fill("Run it on @missing")
+        box.press("Enter")
+        page.get_by_text(
+            "Select a CSV or TSV from the workflow folder", exact=False
+        ).first.wait_for()
+        box.fill("Summarize @new.csv for me")
+        box.press("Enter")
+        page.get_by_text("Choose the full @folder/filename", exact=False).first.wait_for()
+        box.fill("Run it on @new")
+        options.get_by_role("button", name="@project2/new.csv#v1").click()
+        page.get_by_role("button", name="Add a comparison table").click()
+        assert options.get_by_role("button").count() == 1
+        box.fill(box.input_value() + "cohort")
+        options.get_by_role("button", name="@project2/another%20cohort.tsv#v1").wait_for()
+        box.press("Enter")
+        assert box.input_value().strip() == (
+            "Run it on @project2/new.csv#v1 and @project2/another%20cohort.tsv#v1"
+        )
+        assert opened == [preview["id"]] and len(posts) == 1
     box.press("Enter")
     done.nth(1).wait_for(timeout=35000)
     assert len(posts) == 2
     run = posts[-1]["attachment"]["run"]
     assert run["template"] == {k: preview[k] for k in ("id", "number", "sha256")}
     assert run["pythonCheck"]["input"] == run["input"]
-    assert run["settings"]["plan"]["focus"] == 1
-    assert opened == [preview["id"], preview["id"], run["files"][0]["id"]]
+    if compare:
+        assert run["settings"]["kind"] == "workflowComparison" and len(run["files"]) == 2
+    else:
+        assert run["settings"]["plan"]["focus"] == 1
+    assert opened[:2] == [preview["id"], preview["id"]]
+    assert sorted(opened[2:]) == sorted(f["id"] for f in run["files"])
 
 
 @pytest.mark.django_db(transaction=True)

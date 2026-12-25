@@ -36,9 +36,37 @@ export type Inventory = {
   delete: boolean
 }
 
-export const hasMention = (text: string) => /(?:^|[\s(])@[^\s@]*\//.test(text)
+// A filename fragment helps people find a file. A complete unscoped filename
+// must not become a model prompt or silently bind to another project's file.
+const unscoped = /(?:^|[\s(])@[^\s@/,;?!()]+\.(?:csv|tsv|xlsx|jsonl?|ndjson|txt|h5ad|h5|hdf5?|parquet|rda|rdata|rds|vcf|fa|fasta|faa|fna)(?:\.gz)?(?:#v\d+)?(?=$|[\s),;?!.:])/i
+export const hasMention = (text: string) => unscoped.test(text) || /(?:^|[\s(])@[^\s@]*\//.test(text)
 export const tableFile = (file: Entry) =>
   /\.(csv|tsv)$/i.test(file.name) && file.versions[0].size <= 1024 ** 2
+
+// While choosing inputs after a preview, keep unrelated shortcuts and files
+// out of the way. Submission still resolves all versions and permissions anew.
+export function workflowChoices(text: string, files: Entry[], project?: string) {
+  const scope = project ?? null
+  const table = (f: Entry) => f.project === scope && tableFile(f)
+  const prior: string[] = []
+  const goal = text.trim().replace(/(?:^|(?<=\s))@[^\s,]*/g, token => {
+    prior.push(token)
+    return 'this table'
+  }).replace(/\s+/g, ' ')
+  const followup = previewFollowup(goal)
+  const spec = followup && templateRequest(followup)
+  if (!spec || spec.tables !== prior.length) return
+  const chosen = prior.map(path => reference(files, path))
+  const last = prior.at(-1)!
+  const first = chosen[0]
+  if (prior.length === 1 && first && table(first) && !spec.python && text.trimEnd().endsWith(last))
+    return { add: true as const }
+  if (chosen.at(-1) || !text.trimEnd().endsWith(last)) return
+  return {
+    add: false as const,
+    accept: (f: Entry) => table(f) && (!first || f.id !== first.id),
+  }
+}
 
 export async function libraryFile(
   pin: FilePin | Version,
@@ -69,6 +97,8 @@ export function resolveFiles(
     )
   )
     throw Error('Library results are saved in chat. No file was opened or result saved.')
+  if (unscoped.test(text))
+    throw Error('Choose the full @folder/filename reference from the suggestions or Files. No file was opened or question sent to a model.')
   const inputs: Entry[] = []
   const goal = text
     .replace(/(?:^|(?<=[\s(]))@[^\s@/]*\/[^\s,;?!)]*/g, (token) => {

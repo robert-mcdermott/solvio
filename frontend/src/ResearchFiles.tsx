@@ -6,6 +6,7 @@ import {
   libraryFile,
   resolveFiles,
   tableFile,
+  workflowChoices,
   type Entry,
   type Inventory,
   type Version,
@@ -92,15 +93,19 @@ export function useResearchFiles(
   const folders = project ? [project] : scope?.fresh ? scope.projects : []
   const folder = destination || (scope?.lab ? project?.id : null)
   const token = text.match(/(?:^|[\s(])(@[^\s@]*)$/)?.[1]
-  const mentioned = hasMention(text)
+  const referenced = hasMention(text)
   const enabled = !!scope
-  const active = open || !!token || mentioned
+  const active = open || !!token || referenced
   const here = (file: Entry) => !file.project || scope?.fresh || file.project === project?.id
   const files = data?.files.filter(here) ?? []
   const current = files.filter((f) => f.project === folder)
-  const matches = token && !disabled && !open ? referenceChoices(files, token) : []
+  const workflow = scope?.preview && workflowChoices(text, files, project?.id)
+  const choosingInput = workflow?.add === false
+  const mentioned = referenced || choosingInput
+  const matches =
+    token && !disabled && !open ? referenceChoices(files, token, workflow?.accept) : []
   const choices = matches.map((f) => [
-    f.mention,
+    choosingInput && !f.mention.includes('#') ? versionEntry(f, f.versions[0]).mention : f.mention,
     capability(f, !!scope?.storageRunner) +
       ' · v' +
       f.versions[0].number +
@@ -153,6 +158,10 @@ export function useResearchFiles(
     if (enabled && active) void refresh()
   }, [enabled, active, project?.id, scope?.lab])
   async function submit() {
+    if (choosingInput && !text.trimEnd().split(/\s+/).at(-1)?.includes('/'))
+      throw Error(
+        'Select a CSV or TSV from the workflow folder before sending. No file was opened.',
+      )
     if (progress) throw Error('Wait for the upload to finish before using a library file.')
     if (!scope) throw Error('Sign in and open the workspace containing this file.')
     if (disabled) throw Error('Clear the attached context before asking about a library file.')
@@ -455,8 +464,14 @@ export function useResearchFiles(
                           : 'Reference in chat'}
                     </button>
                     {!text.trim() && templateName(f.name) && (
-                      <button type="button" className="link" disabled={disabled || working || !!selection.length}
-                        onClick={() => choose('Preview ' + pinned(f))}>Preview steps in chat</button>
+                      <button
+                        type="button"
+                        className="link"
+                        disabled={disabled || working || !!selection.length}
+                        onClick={() => choose('Preview ' + pinned(f))}
+                      >
+                        Preview steps in chat
+                      </button>
                     )}
                     <button
                       type="button"
@@ -559,13 +574,45 @@ export function useResearchFiles(
           </>
         )}
       </section>
+    ) : scope?.preview && !disabled && !text.trim() ? (
+      <button
+        type="button"
+        className="link"
+        onClick={() => {
+          edit('Run it on @')
+          focus()
+        }}
+      >
+        Choose data for {scope.preview.name} v{scope.preview.number}
+      </button>
+    ) : choosingInput && !disabled ? (
+      <small role="status">
+        {working
+          ? 'Checking the library…'
+          : error ||
+            (matches.length
+              ? 'Choose a table for this workflow. Type part of the filename to filter.'
+              : 'No matching table. Use Files to add a CSV or TSV up to 1 MiB in the same folder.')}
+      </small>
     ) : mentioned && !disabled ? (
       <small role="status">
         {refs.length === 1 ? capability(refs[0], !!scope?.storageRunner) : 'Files in chat'} ·{' '}
         {refs.map((f) => f.name + ' v' + f.versions[0].number).join(' · ') || 'Library file'}
         {scope?.fresh && refs.some((f) => f.project) ? ' · Saves in the referenced project' : ''} ·
         No model call
+        {workflow?.add && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              edit(text.trimEnd() + ' and @')
+              focus()
+            }}
+          >
+            Add a comparison table
+          </button>
+        )}
       </small>
     ) : null
-  return { button, panel, choices, choose, mentioned, submit }
+  return { button, panel, choices, choose, mentioned, submit, choosingInput }
 }

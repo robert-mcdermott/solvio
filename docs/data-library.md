@@ -8,6 +8,8 @@
 2. Choose **Use in chat** or **Reference in chat**, or type `@` and select a file. Use the suggested spelling. Names with spaces use `%20`. Projects with conflicting names have a unique suffix. A new chat starts in the referenced project. An existing chat can use its own project's files and, in a personal workspace, your personal files.
 3. Send the question. Try “Plot CRP by arm in @project2/markers.csv”, “Inspect @me/matrix.h5”, or “How many records are in @me/panel.vcf?” The answer appears in the conversation. The public file itself goes to the storage service at upload. For browser calculations Solvio delivers the file to the browser. For storage analyses, the server sends a verified copy to the runner. Only the result comes back to the browser. The initial inspection or calculation makes no model call. The workspace still needs an enabled chat model route to save results.
 
+To find a file without remembering its folder, type `@` followed by part of the filename, such as `@markers`. Choose the entry with the correct folder and version. If two projects have a file with the same name, check the full reference. Typing `@markers.csv` alone does not authorize a choice between them.
+
 ### Bring several files into one question
 
 Choose a destination once, then select multiple files in **Upload files**. Solvio uploads them one at a time and reports how many were saved. If two selected files share a name, rename them before retrying. A file already in the library stays intact. Use **New version** to replace it explicitly while keeping its history.
@@ -102,7 +104,11 @@ To understand a colleague’s workflow before using it, choose **Preview steps i
 
 > What does @project2/markers.workflow.json do?
 
-Solvio reads the template and lists its calculations, required columns, selected figure, missing-value rule and Python checks. The preview opens no data table. In the next message, try
+Solvio reads the template and lists its calculations, required columns, selected figure, missing-value rule and Python checks. The preview opens no data table.
+
+Use **Choose data for** beneath the preview. The composer offers CSV and TSV files up to 1 MiB from the same folder. Filter by filename and choose a table. For a second cohort, select **Add a comparison table**. The composer excludes the first file and its other versions. Selections insert versioned references. Check the order and send when ready. Column checks happen after you send.
+
+You can also type the follow-up directly.
 
 > Run it on @project2/second.csv and @project2/third.csv.
 
