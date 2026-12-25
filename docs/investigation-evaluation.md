@@ -2209,3 +2209,16 @@ The survival and longitudinal cases require the R packages survival and nlme. Th
 For a live check, select the live variant with `SOLVIO_TEST_LIVE_METHODS=1` and configure the direct Anthropic route for Claude Haiku 5.5. It makes paid screening calls and uses PubMed. Use public inputs only.
 
 During development, the survival::lung, nlme::Orthodont and proDA searches each retained 18 records. Reviewing the quoted passages revealed two ways that methods descriptions could pass a results filter. Solvio now discounts “observed” when it modifies an input such as measurements and “stable” in isotope labeling. Rebuilding reports from the retrieved records after this change still yielded cited context for all three analyses. Unmatched topics stayed open. These are checks of execution, filtering and reproducibility. They do not measure retrieval recall, scientific agreement with a particular study or independent replication of a result.
+
+## Alternative analyses on the original data
+
+Build the frontend and use the R packages and public protein fixture described above. Run `SOLVIO_CLOUD_ONLY=1 uv run pytest -q -rP benchmarks/chat_journey.py -k original_alternatives`. The checks start with files in Chromium, submit a follow-up in chat, reload the conversation and inspect the downloaded comparison. No model or literature search is involved.
+
+| Input | Numerical check | What changed in the comparison |
+|---|---|---|
+| survival::lung | Compare restricted means and participant jackknife variances with R survfit at 327 and 654 days. | The second group had 47.23 and 111.36 more days of restricted mean survival, respectively. Both unadjusted contrasts aligned in direction with the age-adjusted Cox estimate. |
+| nlme::Orthodont | Compare individual trend and paired change means, variances and interval multipliers with R. | In 27 participants, mean fitted change from age 8 to 14 was 3.96. The mean individual trend over six years was 3.96 and the paired change was 3.91. |
+| Constructed expression matrix | Check the overlap and direction under moderated and Welch tests. Try reopening a file with different contents. | The same three of twelve genes met the thresholds. A file mismatch stopped the next calculation. |
+| Public proDA matrix | Repeat sample centering, Welch tests and BH adjustment in R using the same 19 eligible proteins. | Two proteins met the original threshold. Neither met it after centering. |
+
+The time and protein checks use [R survival and longitudinal calculations](../benchmarks/alternative_reference.R) and [R protein calculations](../benchmarks/protein_reference.R). These comparisons check the implementation on fixed inputs. They cannot tell us which normalization or scientific model is appropriate for a new experiment.

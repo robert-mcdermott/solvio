@@ -3541,6 +3541,10 @@ def test_saved_methods_checks_are_scoped_and_survive_pubmed_failure(
     saved.attachment["chart"]["synthetic"] = False
     saved.save(update_fields=["attachment"])
     assert post(client, "chat", **local, siteReview=True).status_code == 400
+    proposal = dict(local, alternative=dict(kind="proposal", input="a" * 64))
+    assert post(client, "chat", **proposal).status_code == 409  # Missing original settings
+    assert post(client, "chat", **proposal, tools=[PUBMED]).status_code == 400
+    assert post(client, "chat", **dict(proposal, methodsReview=False)).status_code == 400
     assert post(client, "chat", **local, tools=[PUBMED]).status_code == 400
     assert post(client, "chat", **dict(local, analysisRef=str(saved.thread_id))).status_code == 409
     result = post(client, "chat", **local)

@@ -17,7 +17,7 @@ import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
 import { loadDictionaries, readSources } from './DictionaryCard'
-import { methodsTerms, methodsRequest, localMethodsRequest } from './domainInvestigation'
+import { proposeAlternative, alternativeRequest, refitInput, methodsTerms, methodsRequest, localMethodsRequest } from './domainInvestigation'
 import { estimateRequest } from './estimateEvidence'
 import { replicationRequest } from './replication'
 import { evaluateExplanations, register, registerExplanations, runExplanations } from './explanationTest'
@@ -322,6 +322,8 @@ function App() {
   >(false)
   // Hold only the latest explicitly replayable input while this chat stays open.
   const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
+  const refitPicker = useRef<HTMLInputElement>(null)
+  const requestedRefit = useRef<{id:string; question:string; serial:number} | undefined>(undefined)
   const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; second?: Dataset; snapshot: ChartSnapshot }) | undefined>(undefined)
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
@@ -1590,8 +1592,9 @@ function App() {
     if (!dataset) throw Error('Reopen the analysis before saving.')
     const serial = generation.current
     const remember = () => {
+      const hash = result.run?.input ?? (result.figure?.kind === 'proteomics' ? result.figure.recheck?.input : undefined)
       if (serial === generation.current)
-        localInput.current = result.run ? { hash: result.run.input, file: dataset.file } : undefined
+        localInput.current = hash ? { hash, file: dataset.file } : undefined
     }
     if (dataset.evidenceGoal && !result.chart.synthetic)
       return persistResult(result, dataset.evidenceGoal, '', undefined, undefined, true).then(
@@ -1955,7 +1958,95 @@ function App() {
   const compareSpline = cohortResult?.kind==='adjustedCohorts' && !!cohortResult.plan.probes &&
     !memory && !selection && !file && !sources.length && (automatic || mode==='chat') &&
     skipDataset !== text && !noLookup(text) && replicationRequest(text)
-  const methodSource = resultId ? mappingParent : linkedResult
+  const methodSource = resultId
+    ? mappingParent
+    : latest?.plan.findingRef
+      ? turns.find((t) => t.id === latest.plan.findingRef?.turn)
+      : linkedResult
+  const planOnly = proposeAlternative(text)
+  const tryAlternative =
+    !memory &&
+    !selection &&
+    !sources.length &&
+    (!file || (file.chart && resultId)) &&
+    (automatic || mode === 'chat') &&
+    skipDataset !== text &&
+    (planOnly ||
+      alternativeRequest(text, latest?.status === 'complete' && latest.plan.alternativePlan && latest.plan.analysisRef === methodSource?.id)) &&
+    methodsTerms(methodSource, project?.id)
+  async function runAlternative(source: Turn | undefined, question: string, chosen?: File) {
+    const saved = source?.attachment
+    if (
+      !source ||
+      !saved?.chart ||
+      !methodsTerms(source, project?.id) ||
+      blockTable ||
+      !editable ||
+      !thread
+    )
+      return report('Select a completed analysis in this chat.')
+    const hash = refitInput(source)
+    if (!hash)
+      return report(
+        'This check needs a single original dataset and its saved settings. Reopen the table and save the chart with settings. No analysis ran.',
+      )
+    if (proposeAlternative(question)) {
+      const sent = await queueRelated('chat', {
+        question,
+        thread,
+        project: project?.id,
+        route,
+        reasoning,
+        mode: 'chat',
+        analysisRef: source.id,
+        methodsReview: true,
+        alternative: { kind: 'proposal', input: hash },
+      })
+      if (sent) {
+        clearSelection()
+        setText('')
+      }
+      return
+    }
+    const pin = saved.run?.files?.[0]
+    const original =
+      chosen ?? (localInput.current?.hash === hash ? localInput.current.file : undefined)
+    const serial = generation.current
+    if (!pin && !original) {
+      requestedRefit.current = { id: source.id, question, serial }
+      refitPicker.current?.click()
+      return
+    }
+    setError('')
+    setCalculating(true)
+    try {
+      const { refit } = await import('./alternativeAnalysis')
+      const input = pin ? await libraryFile(pin) : original!
+      if (serial !== generation.current) return
+      const alternative = await refit(input, { ...saved, chart: saved.chart })
+      if (serial !== generation.current) return
+      if (!pin) localInput.current = { hash, file: input }
+      const sent = await queueRelated('chat', {
+        question,
+        thread,
+        project: project?.id,
+        route,
+        reasoning,
+        mode: 'chat',
+        analysisRef: source.id,
+        methodsReview: true,
+        alternative,
+      })
+      if (sent) {
+        clearSelection()
+        setText('')
+      }
+    } catch (e) {
+      if (serial === generation.current) report(e)
+    } finally {
+      setCalculating(false)
+    }
+  }
   const localMethods = localMethodsRequest(text)
   const compareMethods = !memory && !selection && !sources.length && (!file || (file.chart && resultId)) &&
     (automatic || mode === 'chat') && skipDataset !== text && (localMethods || (!noLookup(text) && methodsRequest(text)))
@@ -2003,6 +2094,7 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if (!batch && tryAlternative) return runAlternative(methodSource, text.trim())
     if (!batch && pipelineFollowup) {
       const saved = editSource?.attachment
       if (blockTable || !editable || !saved?.chart || !editRun || (!editPin && !cohortFollowup))
@@ -3342,6 +3434,7 @@ function App() {
           (workflowChange ? 'error' in workflowChange ? 'Check workflow instructions' :
             (verifyChange ? 'Recalculate and verify with Python' : 'Recalculate workflow') +
             ' · Original library file v' + editPin?.number : undefined) ??
+          (tryAlternative ? planOnly ? 'Propose checks · No file access' : 'Reproduce and compare analyses · Original data' : undefined) ??
           (compareMethods ? localMethods ? 'Check robustness · No model call' : 'Check robustness with PubMed' : undefined) ??
           compareEstimate?.label ??
           (investigateChecks ? 'Compare explanations with PubMed' : undefined) ??
@@ -3695,6 +3788,14 @@ function App() {
 
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '') + (mobile ? ' mobile-open' : '')}>
+      <input type="file" hidden ref={refitPicker} accept=".csv,.tsv" aria-label="Original data for alternative analysis"
+        onChange={e=>{
+          const chosen=e.currentTarget.files?.[0], request=requestedRefit.current
+          e.currentTarget.value=''
+          requestedRefit.current=undefined
+          if(chosen&&request&&generation.current===request.serial)
+            void runAlternative(turns.find(t=>t.id===request.id),request.question,chosen)
+        }}/>
       {mobile && (
         <button
           className="scrim"
@@ -4203,6 +4304,9 @@ function App() {
                         t.status === 'complete'
                           ? {
                               planned: t.plan.evidencePlan,
+                              refit: !blockTable && editable && !text.trim() && !sources.length && methodsTerms(t,project?.id) && refitInput(t)
+                                ? () => runAlternative(t,'Run alternative analyses on the original data and revise the conclusion.')
+                                : undefined,
                               methods: !blockTable && !text.trim() && !sources.length && methodsTerms(t, project?.id)
                                 ? () => checkMethods(t, 'How robust are these results? Check the literature for alternative explanations.')
                                 : undefined,

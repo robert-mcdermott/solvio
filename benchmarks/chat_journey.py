@@ -835,8 +835,11 @@ def test_research_artifacts_from_conversation(chat, task, goal):
         assert float(results["P1"]["Mean log2 B minus A"]) == 2 and results["P3"]["Exclusion"]
     assert not posts
     if task in {"gwas", "protein"}:
-        click("Save chart to chat")
+        click("Save chart only" if task == "protein" else "Save chart to chat")
         page.get_by_label("Analysis snapshot").last.wait_for()
+        page.get_by_placeholder("Ask a research question", exact=False).wait_for()
+        if task == "protein":
+            assert "recheck" not in posts[0]["attachment"]["figure"]
         box.fill("Make a report from my latest result.")
         page.get_by_title("Preview report from saved results").wait_for()
         box.press("Enter")
@@ -2296,7 +2299,7 @@ def test_public_paired_change_against_r(chat):
     assert "Reasons for missing visits are unknown" in html
 
 
-def save_proteins(chat):
+def save_proteins(chat, reload=True):
     """Check a numerical fixture through the composer, including filtered rows and exports."""
     import hashlib
     import math
@@ -2383,9 +2386,10 @@ def save_proteins(chat):
                 list(map(float, values)), rel=1e-9, abs=1e-12
             )
     assert not posts
-    page.get_by_role("button", name="Save chart to chat").click()
+    page.get_by_role("button", name="Save chart and settings").click()
     page.get_by_label("Analysis snapshot").last.wait_for()
-    page.reload()
+    if reload:
+        page.reload()
     plot.wait_for()
     assert len(posts) == 1 and "LFQ.intensity" not in json.dumps(posts[0]["attachment"])
     return results
@@ -11532,3 +11536,99 @@ def test_domain_investigation(
     if not live:
         assert finding in report
     print(domain, "retained records", replay["counts"]["records"])
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "save,kind,phrase",
+    [
+        (save_lung, "survival", "jackknife"),
+        (save_orthodont, "longitudinal", "Individual linear trends"),
+        (save_volcano, "volcano", "Welch"),
+        (save_proteins, "proteomics", "sample’s observed median"),
+    ],
+)
+def test_original_alternatives(chat, save, kind, phrase):
+    page, posts = chat
+    if kind == "proteomics":
+        save(chat, reload=False)
+        # The chart renders before the saved turn has finished committing.
+        page.get_by_placeholder("Ask a research question", exact=False).wait_for()
+    else:
+        save(chat)
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    try:
+        if kind == "longitudinal":
+            box.fill("What alternative analyses would you recommend?")
+            box.press("Enter")
+            page.get_by_text("Analysis proposal · No model call", exact=False).first.wait_for()
+            assert posts[-1]["alternative"]["kind"] == "proposal"
+            box.fill("Run it")
+            box.press("Enter")
+        elif kind == "volcano":
+            page.get_by_role(
+                "button", name="Test an alternative on the original data", exact=True
+            ).click()
+        else:
+            box.fill("Try alternative analyses on the original dataset and revise the conclusion.")
+            box.press("Enter")
+        page.get_by_text("Revised conclusion.", exact=False).last.wait_for(timeout=12000)
+        assert posts[-1]["alternative"]["kind"] == kind
+        check_alternative_reference(posts[-1]["alternative"])
+        assert (
+            len(posts) == (3 if kind == "longitudinal" else 2)
+            and "attachment" not in posts[-1]
+            and not posts[-1].get("tools")
+        )
+        page.reload()
+        report = download(page, "Download comparison")
+        assert phrase in report and "Input SHA-256" in report
+        print(kind, report[:630])
+        if kind == "volcano":
+            with page.expect_file_chooser() as picker:
+                box.fill("Run alternative analyses.")
+                box.press("Enter")
+            picker.value.set_files(
+                dict(name="wrong.csv", mimeType="text/csv", buffer=b"x,y\n1,2\n")
+            )
+            page.get_by_text("File fingerprint differs", exact=False).first.wait_for()
+            assert len(posts) == 2
+    except Exception:
+        print(page.locator("body").inner_text()[-1100:])
+        print([list(post) for post in posts])
+        raise
+
+
+def check_alternative_reference(result):
+    import subprocess
+
+    kind = result["kind"]
+    if kind == "volcano":
+        assert result["counts"] == dict(tested=12, original=3, alternative=3, same=3, reversed=0)
+        return
+    if kind == "proteomics":
+        cmd = [
+            "Rscript",
+            "--vanilla",
+            "benchmarks/protein_reference.R",
+            "output/public-qc/proteinGroups.txt",
+        ]
+        lines = subprocess.check_output([*cmd, "--center"], text=True).splitlines()
+        assert lines[36].split() == ["pair", "1", "2", "3", "4", "5", "6"]
+        adjusted = [line.split()[-1] for line in lines[37:157]]
+        tested = [float(value) for value in adjusted if value != "NA"]
+        assert len(tested) == 19 and min(tested) > 0.05
+        assert result["counts"] == dict(tested=19, original=2, alternative=0, same=0, reversed=0)
+        return
+    lines = subprocess.check_output(
+        ["Rscript", "--vanilla", "benchmarks/alternative_reference.R", kind], text=True
+    ).splitlines()
+    if kind == "survival":
+        actual = [(v["estimate"], v["variance"]) for group in result["groups"] for v in group]
+    else:
+        actual = [
+            (s["groups"][0]["mean"], s["groups"][0]["variance"], s["critical"])
+            for s in (result["slopes"], result["paired"])
+        ]
+    for observed, line in zip(actual, lines, strict=True):
+        assert observed == pytest.approx(tuple(map(float, line.split())), rel=1e-7)

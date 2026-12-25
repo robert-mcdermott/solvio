@@ -19,7 +19,7 @@ import { linkCitations, repeatedSources, statementLabels } from './citations'
 import { RevisionLink, type OpenRun } from './RunReplay'
 import { CohortSource, Discussion, type LiteratureAction } from './CohortLiterature'
 import { PipelineCard } from './PipelineCard'
-import { checkedAnswer, interpretationText, coverageLabel, retryWithTerms, type PipelineChoice } from './api'
+import { download, checkedAnswer, interpretationText, coverageLabel, retryWithTerms, type PipelineChoice } from './api'
 import { RecoveredResult } from './RecoveredResult'
 import { ProjectComparison, ShareComparison } from './ProjectComparison'
 import { ResultCard } from './ChatResult'
@@ -659,7 +659,7 @@ export function Exchange({
         <Mark size={23} />
         Solvio{' '}
         <span>
-          {turn.plan.methodsReview ? 'Robustness checks · No model call' : turn.plan.siteReview ? 'Saved site estimates · No model call' : <>
+          {turn.plan.alternativePlan ? 'Analysis proposal · No model call' : turn.plan.alternative ? 'Alternative analysis · Browser calculation' : turn.plan.methodsReview ? 'Robustness checks · No model call' : turn.plan.siteReview ? 'Saved site estimates · No model call' : <>
           {turn.plan.reviewOf
             ? 'Citation recheck'
             : turn.mode === 'collection'
@@ -670,6 +670,13 @@ export function Exchange({
           </>}
         </span>
       </div>
+      {turn.plan.alternative && turn.plan.analysisRef && (
+        <div className="plan">
+          <button className="link" onClick={() => jump(turn.plan.analysisRef!)}>View original analysis</button>
+          <button className="link" onClick={() => download('alternative-analysis.md',
+            turn.answer + '\n\nInput SHA-256 · ' + turn.plan.alternative!.input, 'text/markdown')}>Download comparison</button>
+        </div>
+      )}
       {turn.plan.cohortEvidence && (
         <CohortSource evidence={turn.plan.cohortEvidence} jump={jump} inspect={inspect} />
       )}

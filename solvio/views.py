@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, StrictInt
 from pydantic import ValidationError as InputError
 
 from . import (
+    alternative_analysis,
     anndata_pilot,
     bootstrap_pilot,
     claim_audit,
@@ -552,6 +553,7 @@ class Question(BaseModel):
     published_point: str | None = Field(
         default=None, alias="publishedPoint", pattern=r"^[a-f0-9]{64}$"
     )
+    alternative: alternative_analysis.Review | None = None
     methods_review: bool = Field(default=False, alias="methodsReview", strict=True)
     site_review: bool = Field(default=False, alias="siteReview", strict=True)
     analysis_ref: uuid.UUID | None = Field(default=None, alias="analysisRef")
@@ -911,6 +913,8 @@ def chat(request):
         return error(
             "Choose a published point in its original conversation without another attachment or search."
         )
+    if data.alternative and not data.methods_review:
+        return error("Attach a refit to the original analysis only.")
     local_review = data.site_review or data.methods_review
     if local_review and (
         not data.analysis_ref
@@ -922,6 +926,7 @@ def chat(request):
             "mode",
             "analysis_ref",
             "methods_review" if data.methods_review else "site_review",
+            *({"alternative"} if data.methods_review else set()),
             "route",
             "reasoning",
         }
@@ -1614,9 +1619,24 @@ def chat(request):
                             )
                         ):
                             raise ValueError
-                        local_answer = domain_evidence.local(saved.attachment)
+                        local_answer = (
+                            alternative_analysis.answer(saved.attachment, data.alternative)
+                            if data.alternative
+                            else domain_evidence.local(saved.attachment)
+                        )
                         review_stage = "Robustness checks completed"
-                    except (KeyError, ValueError, TypeError):
+                        if data.alternative:
+                            review_stage = (
+                                "Alternative proposed"
+                                if data.alternative.kind == "proposal"
+                                else "Alternative compared with original"
+                            )
+                    except (KeyError, ValueError, TypeError, ArithmeticError):
+                        if data.alternative:
+                            return error(
+                                "The comparison did not pass the original input, support or estimate checks. The original is unchanged.",
+                                409,
+                            )
                         return error(
                             "Choose a saved survival, longitudinal, expression or protein analysis from this chat.",
                             409,
@@ -1884,6 +1904,11 @@ def chat(request):
                 plan["analysisRef"] = str(data.analysis_ref)
                 if local_review:
                     plan["methodsReview" if data.methods_review else "siteReview"] = True
+                if data.alternative:
+                    if data.alternative.kind == "proposal":
+                        plan["alternativePlan"] = True
+                    else:
+                        plan["alternative"] = data.alternative.model_dump()
                 if data.published_point:
                     plan.update(publishedPoint=data.published_point, policy=signature(lab))
             if isinstance(papers, ProjectPreview):

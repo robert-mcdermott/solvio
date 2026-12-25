@@ -325,6 +325,11 @@ export function ResultCard({
           </div>
         )}
       </div>
+      {investigate?.refit && !chart.synthetic && (
+        <button type="button" className="subtle" onClick={investigate.refit}>
+          Test an alternative on the original data
+        </button>
+      )}
       {investigate?.methods && !chart.synthetic && (
         <button type="button" className="subtle" onClick={investigate.methods}>
           Check robustness with PubMed
@@ -423,11 +428,13 @@ export function BringToChat({
   build,
   note = 'The file stays local.',
   allowSynthetic = false,
+  proteinInput,
   plot,
   source,
 }: {
   note?: string
   allowSynthetic?: boolean
+  proteinInput?: import('./proteomics').ProteinFigure['recheck']
   build: () => Snapshot
   plot?: () => ChatFigure
   source?: () => RunSource
@@ -458,14 +465,16 @@ export function BringToChat({
   }
   const validation = record?.settings.kind === 'regression' && !!record.settings.plan.external
   const replay = keep ?? summary.chart.synthetic
-  const editable = !!record?.input && !!figure && !summary.chart.synthetic
+  const editable = !!(record?.input || proteinInput) && !!figure && !summary.chart.synthetic
   async function storeResult(withChart: boolean, withSettings = replay) {
     if (!save || busy) return
     wait(true)
     fail('')
     try {
       const run = record?.input && withSettings ? await makeRecord(record) : undefined
-      await save({ ...summary, figure: withChart ? figure : undefined, run })
+      const selected = figure?.kind === 'proteomics' && withSettings && proteinInput
+        ? { ...figure, recheck: proteinInput } : figure
+      await save({ ...summary, figure: withChart ? selected : undefined, run })
     } catch (e) {
       fail((e as Error).message)
     } finally {

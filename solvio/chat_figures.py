@@ -282,7 +282,15 @@ class SampleQC(Data):
     quartiles: tuple[Number, Number, Number] | None
 
 
+class ProteinInput(Data):
+    input: str = Field(pattern=r"^[0-9a-f]{64}$")
+    id: Count
+    groups: list[Literal["A", "B", "-"]] = Field(min_length=5, max_length=100)
+    selected: MatrixCount
+
+
 class Proteomics(Data):
+    recheck: ProteinInput | None = Field(default=None, exclude_if=lambda v: v is None)
     kind: Literal["proteomics"]
     total: MatrixCount
     tested: MatrixCount
@@ -306,6 +314,15 @@ class Proteomics(Data):
                 or (q.quartiles and list(q.quartiles) != sorted(q.quartiles))
             ):
                 raise ValueError("Check sample coverage and quartiles.")
+        if r := self.recheck:
+            if (
+                r.id >= len(r.groups)
+                or r.groups[r.id] != "-"
+                or [g for g in r.groups if g != "-"] != [q.group for q in self.qc]
+                or r.selected >= self.tested
+                or self.initial != min(499, r.selected)
+            ):
+                raise ValueError("Protein input differs from the plotted groups.")
         a = sum(q.group == "A" for q in self.qc)
         b = len(self.qc) - a
         raw = adjusted = 0

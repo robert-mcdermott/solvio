@@ -200,6 +200,27 @@ You can also select **Check robustness with PubMed** on a specific result. Solvi
 
 The reply pairs the checks with quoted passages and identifies unresolved questions. A paper on a method cannot establish that the same mechanism explains your result. For a specific effect estimate, ask for a [quantitative comparison](#compare-estimates-with-published-studies) separately. Open **Integrated research report** for the combined evidence and **Replay JSON** to rebuild the report from its saved snapshot.
 
+## Rerun alternatives on the original data
+
+Save a supported chart with its settings. Then ask in the same conversation.
+
+> Try alternative analyses on the original dataset and revise the conclusion.
+
+Solvio chooses a check, reruns the original calculation in your browser and compares the two results. You can also choose **Test an alternative on the original data** on a particular chart. To see the reasoning first, ask “What alternative analyses would you recommend?” and follow up with “Run it”. A general question like “How robust are these results?” uses the saved summary alone.
+
+| Saved analysis | What changes | What to look for |
+|---|---|---|
+| Survival or competing risks | Integrate the unadjusted survival or target cumulative incidence curve at the common horizon described above and at half that time. Recompute after omitting each participant for approximate jackknife intervals. | Compare restricted mean survival time or time lost to the target event. Two groups give a second-minus-first difference. An absolute time difference and an adjusted hazard ratio answer different questions. |
+| Longitudinal mixed model or trajectory | Compare the fitted change with mean individual linear trends scaled to the same window and paired endpoint changes. Each check requires both measured endpoints, at least five participants per group and nonzero variance. | Check how many participants were excluded. Estimates can differ because the population changed. Intervals use Student t for one group or Welch for two. |
+| Differential expression | Switch between Welch and moderated tests. For imported estimates or fewer than ten genes with Welch, compare BH and Bonferroni adjustments. | Check how many hits retain their direction under the same thresholds. The adjustments control different error rates. |
+| Protein abundance | Subtract the observed median from each sample and repeat Welch tests with BH adjustment at 0.05. Leave missing values missing. | Check sensitivity to sample offsets. Centering may also suppress a real global change. |
+
+These are exploratory checks on the same observations. Agreement cannot establish independent replication. Molecular comparisons require the same testable features in both analyses. The original stays in chat. Use **View original analysis** to revisit it or **Download comparison** to keep the methods, results, revised conclusion and input fingerprint as Markdown.
+
+The check uses one original file. Solvio reopens a pinned library version when available. For a local file no longer in the tab, select it again when prompted. Solvio checks the file fingerprint and reproduces the saved result before proceeding. If an older chart lacks settings, including earlier protein charts, reopen the data and save the chart with settings. Synthetic examples, pipeline results and external validation datasets are excluded.
+
+No model, public search or compute runner is needed for this comparison. The browser sends the question, original reference, input fingerprint and aggregate results to the workspace. The server recomputes survival checks from saved risk sets and checks longitudinal summaries and molecular counts for consistency. It cannot independently reconstruct individual measurements from those summaries.
+
 ## How Solvio chooses where to calculate
 
 Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.

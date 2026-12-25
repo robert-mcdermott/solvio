@@ -331,6 +331,7 @@ export function ProteinPanel({
               {tested > 0 ? (
                 <BringToChat
                   plot={() => proteinFigure(r, index)}
+                  proteinInput={table.sha256 && !synthetic ? {input:table.sha256,id,groups,selected:index} : undefined}
                   allowSynthetic={!synthetic}
                   build={() =>
                     snapshot(

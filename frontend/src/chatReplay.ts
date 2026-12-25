@@ -94,6 +94,9 @@ function canonical(data: unknown, derived = false) {
     )
   })
 }
+export function sameDerived(a: unknown, b: unknown) {
+  return canonical(a, true) === canonical(b, true)
+}
 async function fingerprint(text: string) {
   if (!globalThis.crypto?.subtle) throw Error('Use HTTPS or localhost to create fingerprints.')
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))

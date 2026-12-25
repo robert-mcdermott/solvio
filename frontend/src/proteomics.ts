@@ -21,6 +21,7 @@ export type Protein = {
 }
 export type ProteinFigure = {
   kind: 'proteomics'
+  recheck?: { input: string; id: number; groups: Arm[]; selected: number }
   initial: number
   total: number
   tested: number

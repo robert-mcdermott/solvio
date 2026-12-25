@@ -7,6 +7,8 @@ x <- as.matrix(d[keep, startsWith(names(d), "LFQ.intensity.")])
 x[x == 0] <- NA_real_
 x <- log2(x)
 stopifnot(all(dim(x) == c(120,36)))
+if ("--center" %in% commandArgs(trailingOnly = TRUE))
+  x <- sweep(x, 2, apply(x, 2, median, na.rm = TRUE), "-")
 groups <- split(seq_len(ncol(x)), sub("\\.[0-9]+$", "", colnames(x)))
 stopifnot(length(groups) == 12, all(lengths(groups) == 3))
 for (i in seq_len(ncol(x))) {

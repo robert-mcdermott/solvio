@@ -7,6 +7,7 @@ import type { PathwaySummary } from './expressionPathways'
 import type { Focus } from './chatFigures'
 
 export type FindingAction = {
+  refit?: () => void
   methods?: () => void
   planned?: boolean
   goal?: string

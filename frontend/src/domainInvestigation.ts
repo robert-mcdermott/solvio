@@ -63,3 +63,59 @@ export function localMethodsRequest(question: string) {
     request,
   )
 }
+
+const newData =
+  /@|\b(?:different|other|new|another|fresh|second|third|external|separate) (?:data(?:set)?|file|cohort|table|population)s?\b/i
+const alternativeMethod =
+  /\b(?:(?:alternative|different|another|other|sensitivity|competing) (?:analys[ie]s|models?|methods?|approach(?:es)?|specifications?|fits?|tests?)|alternatives?\b(?=\s*(?:[?.!,]|$|on\b|against\b|using\b|would\b|do\b|and\b|to this\b))|sensitivity checks?)\b/i
+export function proposeAlternative(q: string) {
+  return (
+    !newData.test(q) &&
+    !/\b(?:literature|pubmed|papers?|what is|what are the benefits|what does|explain)\b/i.test(q) &&
+    /^(?:(?:please|can you|could you) )?(?:suggest|propose|recommend|outline|plan|what|which|how would)\b/i.test(
+      q.trim(),
+    ) &&
+    (alternativeMethod.test(q) || /\belse would you try\b/i.test(q)) &&
+    !/\b(?:and|then) (?:run|execute|try|perform)\b/i.test(q)
+  )
+}
+
+export function alternativeRequest(q: string, proposed = false) {
+  if (
+    proposed &&
+    /^(?:yes[, ]+|please )?(?:go ahead|do it|run (?:it|that|them|the checks|the plan)|proceed)[. !]*$/i.test(
+      q.trim(),
+    )
+  )
+    return true
+  if (proposeAlternative(q)) return false
+  return (
+    !newData.test(q) &&
+    !/^(?:what|which|why|how|is|are|should|would (?:this|these|it))\b/i.test(q.trim()) &&
+    !/@|\b(?:without|don['’]t|avoid|never|do not|no (?:saving|analysis)|pubmed|literature|papers?|describe|which|explain|could i|how (?:would|do|can)|instead of|what (?:are|would)|planning only|only propose|not yet|no refits?|not run|instead|use r|use python|using r|using python)\b/i.test(
+      q,
+    ) &&
+    /\b(?:try|test|run|compare|execute|perform|conduct|fit|refit|recalculate|reanaly[sz]e|check|apply)\b/i.test(
+      q,
+    ) &&
+    (alternativeMethod.test(q) ||
+      /\b(?:robustness|sensitivity) (?:on|using|against) (?:the |my )?original (?:data|file)\b/i.test(
+        q,
+      ))
+  )
+}
+
+export function refitInput(source: Turn | undefined) {
+  const saved = source?.attachment
+  const f = saved?.figure
+  const run = saved?.run
+  if (f?.kind === 'proteomics') return f.recheck?.input
+  if (!run || (run.files && run.files.length > 1)) return
+  const s = run.settings
+  if (
+    (s.kind === 'mixed' && !s.plan.external && (f?.kind === 'mixed' || f?.kind === 'trajectory')) ||
+    (s.kind === 'survival' && f?.kind === 'survival') ||
+    (s.kind === 'expression' && f?.kind === 'volcano')
+  )
+    return run.input
+}
