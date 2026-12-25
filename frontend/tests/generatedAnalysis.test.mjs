@@ -4,7 +4,13 @@ import { tableExecution } from '../src/execution.ts'
 import { suggestTool } from '../src/toolSuggestions.ts'
 import { schema } from '../src/dataPlans.ts'
 import { parseTable } from '../src/dataset.ts'
-import { generatedGoal, prepareAnalysis, verifiedAnalysis } from '../src/generatedAnalysis.ts'
+import { hash } from '../src/visits.ts'
+import {
+  generatedGoal,
+  prepareAnalysis,
+  verifiedAnalysis,
+  replayMatrix,
+} from '../src/generatedAnalysis.ts'
 
 const csv =
   'Ozone,Temp,Wind,Solar.R,site_notes\n' +
@@ -186,4 +192,46 @@ test('R curve requests verify both prediction errors, centered coefficients and 
     'Use R to compare linear and quadratic fits for Ozone on Temp in cases only',
   ])
     assert.equal(tableExecution(q, fields).kind, 'blocked', q)
+})
+
+test('replay verifies source, numeric matrix, selected columns, labels and every slope', async () => {
+  const plan = prepareAnalysis(generatedGoal(ask), fields, table)
+  const { selection, labels, data, expected: output } = plan
+  const job = { selection, sha256: await hash(data), output }
+  assert.equal(await replayMatrix(table, job, labels), data)
+  await assert.rejects(replayMatrix({ ...table, sha256: 'f'.repeat(64) }, job, labels))
+  await assert.rejects(replayMatrix(table, { ...job, sha256: table.sha256 }, labels))
+  await assert.rejects(replayMatrix(table, job, labels.slice().reverse()))
+  for (const patch of [
+    { transforms: ['raw', 'raw', 'raw', 'raw'] },
+    { columns: [0, 1, 3, 2] },
+    { excluded: 0 },
+    { verify_r: true },
+    { columns: [0, 1, 2, 20] },
+  ])
+    await assert.rejects(
+      replayMatrix(table, { ...job, selection: { ...selection, ...patch } }, labels),
+    )
+  const slopes = output.slopes.slice()
+  slopes[2] += 0.1
+  await assert.rejects(replayMatrix(table, { ...job, output: { ...output, slopes } }, labels))
+})
+
+test('replay checks category order, exact projections and numeric summaries', async () => {
+  const source = {
+    ...parseTable('group,value\nA,5\nA,6\nB,2\nB,3\nB,NA', ','),
+    sha256: 'c'.repeat(64),
+  }
+  for (const q of ['Use Python to compare value by group', 'Use Python to profile this table']) {
+    const plan = prepareAnalysis(generatedGoal(q), schema(source), source)
+    const { labels, levels, selection, data, expected: output } = plan
+    const job = { selection, output, sha256: await hash(data) }
+    assert.equal(await replayMatrix(source, job, labels, levels), data)
+    await assert.rejects(replayMatrix(source, job, labels, [...levels, 'new']))
+    const series = structuredClone(output.series)
+    series[0][1] += 1
+    await assert.rejects(
+      replayMatrix(source, { ...job, output: { ...output, series } }, labels, levels),
+    )
+  }
 })

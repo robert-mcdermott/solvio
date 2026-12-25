@@ -4564,6 +4564,19 @@ def test_generated_regression_chat(isolated_bootstrap, chat):
     record = json.loads(download(page, "Python and run JSON"))
     assert record["job"]["code"] == script and "data" not in record["job"]
     assert record["labels"] == ["ln(Ozone)", "Temp", "Wind", "solar_r"]
+    page.get_by_text("Replay files", exact=True).click()
+    assert download(page, "Download analysis.py") == script
+    picker = page.get_by_label("Original table for replay")
+    wrong = dict(name="air.csv", mimeType="text/csv", buffer=data + b"\n")
+    downloads = []
+    page.on("download", downloads.append)
+    picker.set_input_files(wrong)
+    page.get_by_text("Could not recheck the original file", exact=False).wait_for()
+    assert not downloads
+    with page.expect_download() as exported:
+        picker.set_input_files({**wrong, "buffer": data})
+    assert exported.value.path().read_text() == submitted[1]["data"]
+    page.get_by_text("Verified 111 rows", exact=False).wait_for()
     assert len(submitted) == 2
     assert not page.get_by_role("button", name="Reproduce in R").count()
 
@@ -7538,6 +7551,33 @@ def test_library_penguin_workflow(chat, tmp_path):
     assert actual == pytest.approx([float(v) for v in reference.split()], rel=1e-11)
 
 
+def verified_replay_files(page, saved, job):
+    import hashlib
+
+    pin = saved["librarySource"]
+    requests = []
+    page.on(
+        "request",
+        lambda req: (
+            requests.append((req.url, req.method))
+            if "/files/versions/" in req.url or "/analysis/generated" in req.url
+            else None
+        ),
+    )
+    page.get_by_text("Replay files", exact=True).click()
+    assert download(page, "Download analysis.py") == job["code"]
+    assert not any("/files/versions/" in url for url, _ in requests)
+    numeric = download(page, "Recheck and download numeric input")
+    assert hashlib.sha256(numeric.encode()).hexdigest() == job["sha256"]
+    assert all(method == "GET" for _, method in requests)
+    assert [
+        url.split("/files/versions/")[1] for url, _ in requests if "/files/versions/" in url
+    ] == [pin["id"]]
+    data = json.loads(numeric)
+    assert len(data) == job["output"]["n"]
+    return data
+
+
 @pytest.mark.django_db(transaction=True)
 def test_library_generated(isolated_bootstrap, chat):
     page, posts = chat
@@ -7558,6 +7598,19 @@ def test_library_generated(isolated_bootstrap, chat):
     page.get_by_role(
         "img", name="Primary coefficient and 95% confidence intervals"
     ).first.wait_for()
+    job = json.loads(download(page, "Python and run JSON"))["job"]
+    assert verified_replay_files(page, saved, job)[0] == [79, 25]
+    downloads = []
+    page.on("download", downloads.append)
+    with page.expect_response("**/files/versions/*"):
+        page.get_by_role("button", name="Recheck in browser", exact=True).click()
+    page.get_by_text("Verified 50 rows", exact=False).wait_for()
+    assert not downloads
+    # Losing file access must leave no download and no fallback to a different version.
+    page.route("**/files/versions/*", lambda route: route.fulfill(status=403, json={}))
+    page.get_by_role("button", name="Recheck and download numeric input").click()
+    page.get_by_text("No other version was used.", exact=False).wait_for()
+    assert not downloads and len(posts) == 1
 
 
 @pytest.mark.django_db(transaction=True)
@@ -7599,6 +7652,7 @@ def test_library_regression_verified_in_r(isolated_bootstrap, chat):
     job = record["job"]
     assert "Rscript" in job["code"] and job["profile"]["r_version"]
     assert job["output"]["r_values"][0] == 50 and job["selection"]["verify_r"]
+    assert verified_replay_files(page, saved, job)[0] == [79, 25, 21]
     assert "data" not in job
 
 
@@ -7652,6 +7706,7 @@ def test_library_welch_verified_in_r(isolated_bootstrap, chat):
     assert "p.adjust" in job["code"] and "trt1" not in job["code"]
     assert job["output"]["r_values"][-3:] == pytest.approx(adjusted, rel=1e-11)
     assert "Holm p" in download(page, "Study report HTML")
+    assert verified_replay_files(page, saved, job)[0] == [4.17, 0]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -7713,6 +7768,7 @@ def test_library_curve_verified_in_r(
     assert "hatvalues" in job["code"] and "data" not in job
     assert job["output"]["r_values"][-4:-2] == pytest.approx(expected, rel=1e-10)
     assert "Leave-one-out RMSE" in download(page, "Study report HTML")
+    assert len(verified_replay_files(page, saved, job)) == count
 
 
 @pytest.mark.django_db(transaction=True)

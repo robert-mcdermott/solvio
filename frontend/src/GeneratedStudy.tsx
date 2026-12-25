@@ -10,6 +10,7 @@ import { hash } from './visits'
 import { StudyDownloads } from './StudyDownloads'
 import {
   prepareAnalysis,
+  matchesProjection,
   verifiedAnalysis,
   type GeneratedGoal,
   type GeneratedOutput,
@@ -37,20 +38,6 @@ type Job = {
   output: GeneratedOutput | ExploreOutput
 }
 type Result = ReturnType<typeof verifiedAnalysis>
-
-function matches(selection: Settings, local: Prepared['selection']) {
-  return (
-    ('method' in selection ? selection.method : undefined) ===
-      ('method' in local ? local.method : undefined) &&
-    ('verify_r' in selection && !!selection.verify_r) ===
-      ('verify_r' in local && !!local.verify_r) &&
-    selection.table === local.table &&
-    selection.included === local.included &&
-    selection.excluded === local.excluded &&
-    JSON.stringify(selection.columns) === JSON.stringify(local.columns) &&
-    JSON.stringify(selection.transforms) === JSON.stringify(local.transforms)
-  )
-}
 
 export function GeneratedAnalysis({
   table,
@@ -156,7 +143,7 @@ export function GeneratedAnalysis({
         response.source?.sha256 !== source?.sha256 ||
         response.profile !== runner.profile ||
         response.sha256 !== sha256 ||
-        !matches(response.selection, selection) ||
+        !matchesProjection(response.selection, selection) ||
         (await hash(response.code)) !== response.selection.script
       )
         throw Error('The program or selected input changed. Review the plan again.')
@@ -233,7 +220,7 @@ export function GeneratedAnalysis({
           job.profile.engine !== runner.engine ||
           (goal.verifyR && job.profile.r_version !== runner.r_version) ||
           job.selection.script !== ticket.selection.script ||
-          !matches(job.selection, selection)
+          !matchesProjection(job.selection, selection)
         )
           throw Error('Run identity or inputs changed. No results displayed.')
         const verified = verifiedAnalysis(

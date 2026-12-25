@@ -224,6 +224,18 @@ In a personal chat, attach a public CSV or TSV and ask “Is log(Ozone) associat
 
 The offline container fits least squares with an intercept using singular value decomposition. The runner checks the fitted slopes against the submitted measurements. The browser independently fits the model by QR decomposition and compares the row count, all full-model slopes and every plotted interval before displaying a container result. A discrepancy withholds the result. An operating-system error or timeout permits one retry with identical input. A lost status response triggers another check of the same job. Keep the tab open and use **Reconnect to run** if needed. A rejected or expired review requires fresh approval.
 
+### Recover a saved program and its input
+
+Open **Replay files** under a saved container result in chat. Use the original account or guest session with the same runner within 24 hours. Keep a copy of the run JSON for column names, transformations, category codes, image details, file fingerprints and estimates. The record excludes numeric rows.
+
+- **Download analysis.py** checks the program fingerprint against the saved result. A dual-language run includes the R code inside this file.
+- For an input from the personal library, **Recheck in browser** retrieves the exact file version under current access controls and recalculates the estimates locally. **Recheck and download numeric input** repeats the checks and saves `measurements.json`.
+- For a table originally attached from disk, select that same CSV or TSV under **Original table for replay**. Solvio checks it locally and downloads the numeric input if it matches.
+
+The browser checks the original bytes, column assignments, group ordering, exclusions, numeric input fingerprint and saved estimates. A new version with identical headers cannot substitute for the original. The check makes no new container submission or model call. It verifies that the inputs reproduce the recorded calculations. It cannot establish the appropriateness of the model.
+
+Protect `measurements.json` as study data. To repeat the calculation separately, use the recorded analysis environment with the same dependencies and feed that JSON to the program on standard input (`uv run --no-sync analysis.py < measurements.json` in a matching uv environment). Runs with R checks also require the recorded R version on the path. Review code and follow local data rules before executing it. If the runner record expires, the saved plot and report remain in chat but Solvio can no longer retrieve the program or reconstruct its input there.
+
 ### Verify a regression with R
 
 > Use R to regress cholesterol on age adjusting for BMI in @me/measure.csv#v1.

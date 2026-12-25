@@ -90,6 +90,8 @@ For inference on a single personal library file, ask “Use R to compare mean we
 
 For a numeric predictor, try “Use R to compare linear and quadratic fits for Volume versus Girth in @me/trees.csv.” The [curve check](chat-analysis.md#compare-linear-and-quadratic-fits-with-r) returns both fitted trends, residuals and leave-one-out prediction errors to the same chat. It uses the optional personal runner.
 
+For a saved personal container run, open [Replay files](chat-analysis.md#recover-a-saved-program-and-its-input) below the figure. While the runner record is available, you can recheck the result against the exact version or recover the numeric input for replay. Losing file access or deleting the source prevents reconstruction.
+
 ### Save and reuse a workflow template
 
 To reuse the steps in another conversation, choose **Save workflow template** below a single-file workflow. Review the selected columns, steps, figure and destination. Give it a name such as `markers` and save it to the original folder. This requires access to the original version and permission to write files there. Solvio checks that the result reproduces before it offers to save.

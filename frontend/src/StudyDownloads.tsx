@@ -9,11 +9,9 @@ import { ValidationScores } from './ValidationScores'
 import { survivalValidationScript } from './survivalValidationScript'
 import { mixedScript } from './mixedScript'
 import { PatternPlot } from './PatternResults'
-import { explorationAgreement, type ExploreOutput } from './exploration'
+import { GeneratedReplay } from './GeneratedReplay'
 import { useState } from 'react'
-import { api, download } from './api'
-import { hash } from './visits'
-import { rAgreement, type GeneratedOutput } from './generatedAnalysis'
+import { download } from './api'
 import { makeRecord, type RunSource } from './chatReplay'
 import type { Snapshot } from './resultSummary'
 import { ReportFigure } from './ReportFigure'
@@ -97,76 +95,7 @@ export function StudyDownloads({
         : settings?.kind === 'table' && settings.method
           ? studyScript(settings.plan, settings.method)
           : undefined
-  const explorationCheck = figure?.kind === 'exploration' && (
-    (figure.method === 'groups' && /^Python and R [\d.]+ agreed on group estimates, Welch intervals and Holm p-values · /m.test(snapshot.text)) ||
-    (figure.method === 'curve' && /^Python and R [\d.]+ agreed on curve coefficients, leave-one-out errors and residual bins · /m.test(snapshot.text))
-  )
   if (!script && figure?.kind !== 'regression' && figure?.kind !== 'exploration') return null
-  async function exportRun() {
-    if (
-      (figure?.kind !== 'regression' && figure?.kind !== 'exploration') ||
-      !figure.pythonJob ||
-      !/^[a-f0-9]{32}$/.test(figure.pythonJob)
-    )
-      return
-    fail('')
-    try {
-      const job = await api<{
-        code: string
-        key: string
-        state: string
-        selection: { script: string; verify_r?: boolean; method?: string }
-        output: GeneratedOutput | ExploreOutput
-      }>('analysis/generated/' + figure.pythonJob)
-      if (
-        job.state !== 'completed' ||
-        job.key !== figure.pythonJob ||
-        (await hash(job.code)) !== job.selection.script ||
-        !snapshot.text.includes('Script SHA-256 ' + job.selection.script) ||
-        job.output.n !== figure.n
-      )
-        throw Error()
-      const output = job.output
-      if (figure.kind === 'exploration') {
-        if (
-          !('series' in output) ||
-          job.selection.method !== figure.method ||
-          !!job.selection.verify_r !== explorationCheck ||
-          (job.selection.verify_r ? !explorationAgreement(figure.method, output, figure) : output.r_values != null) ||
-          JSON.stringify(output.series) !== JSON.stringify(figure.series) ||
-          JSON.stringify(output.metrics) !== JSON.stringify(figure.metrics)
-        )
-          throw Error()
-        download(
-          'analysis.json',
-          JSON.stringify({ job, labels: figure.labels, levels: figure.levels }, null, 2),
-          'application/json',
-        )
-      } else {
-        if (
-          !('intervals' in output) ||
-          !!job.selection.verify_r !== snapshot.text.includes('Python SVD and R ') ||
-          (job.selection.verify_r && !rAgreement(output,output)) ||
-          output.intervals.length !== figure.intervals.length ||
-          figure.intervals.some(({ estimate, lower, upper }, i) => {
-            const bounds = output.intervals[i]
-            return estimate !== bounds[0] || lower !== bounds[1] || upper !== bounds[2]
-          })
-        )
-          throw Error()
-        const labels = [
-          figure.outcome,
-          figure.exposure,
-          ...figure.intervals.slice(3).map((i) => i.label.slice(5)),
-        ]
-        download('analysis.json', JSON.stringify({ job, labels }, null, 2), 'application/json')
-      }
-    } catch {
-      fail(
-        'Could not verify the original run. Use the original account or guest session with the same runner within 24 hours. The saved figure and report remain available.',
-      )
-    }
-  }
   async function save(svg = false, patterns = false, validation = false, dropout = false) {
     try {
       const { renderToStaticMarkup } = await import('react-dom/server')
@@ -260,9 +189,7 @@ export function StudyDownloads({
       {!preview &&
         (figure?.kind === 'regression' || figure?.kind === 'exploration') &&
         figure.pythonJob && (
-          <button type="button" className="subtle" onClick={exportRun}>
-            {snapshot.text.includes('Python SVD and R ') || explorationCheck ? 'Python, R and run JSON' : 'Python and run JSON'}
-          </button>
+          <GeneratedReplay key={figure.pythonJob} snapshot={snapshot} />
         )}
       <button type="button" className="subtle" onClick={() => save()}>
         Study report HTML

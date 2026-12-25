@@ -6,7 +6,8 @@ import {
   type ExploreOutput,
 } from './exploration.ts'
 import { checkFit } from './checkFit.ts'
-import { index, type Field } from './dataPlans.ts'
+import { hash } from './visits.ts'
+import { index, schema, type Field } from './dataPlans.ts'
 import type { Dataset } from './dataset.ts'
 import { profile } from './descriptive.ts'
 import { linearModel } from './linearModel.ts'
@@ -264,6 +265,53 @@ export function prepareAnalysis(goal: GeneratedGoal, fields: Field[], table: Dat
   }
 }
 export type Prepared = ReturnType<typeof prepareAnalysis>
+
+export function matchesProjection(selection: Prepared['selection'], local: Prepared['selection']) {
+  return (
+    ('method' in selection ? selection.method : undefined) ===
+      ('method' in local ? local.method : undefined) &&
+    ('verify_r' in selection && !!selection.verify_r) ===
+      ('verify_r' in local && !!local.verify_r) &&
+    selection.table === local.table &&
+    selection.included === local.included &&
+    selection.excluded === local.excluded &&
+    JSON.stringify(selection.columns) === JSON.stringify(local.columns) &&
+    JSON.stringify(selection.transforms) === JSON.stringify(local.transforms)
+  )
+}
+
+// Recreate the exact reviewed matrix from the authorized version. Never parse
+// the chat prompt a second time or reuse a newer file with similar headings.
+export async function replayMatrix(
+  table: Dataset,
+  job: {
+    selection: Prepared['selection']
+    sha256: string
+    output: GeneratedOutput | ExploreOutput
+  },
+  labels: string[],
+  levels?: string[],
+) {
+  const s = job.selection
+  if (!table.sha256 || table.sha256 !== s.table) throw Error('File fingerprint changed.')
+  const names = s.columns.map((i) => table.columns[i])
+  const goal: GeneratedGoal = {
+    ...('method' in s
+      ? { explore: { method: s.method, names }, terms: [] }
+      : { terms: names.map((name, i) => ({ name, transform: s.transforms[i] })) }),
+    ...(s.verify_r ? { verifyR: true } : {}),
+  }
+  const plan = prepareAnalysis(goal, schema(table), table)
+  if (
+    !matchesProjection(s, plan.selection) ||
+    JSON.stringify(plan.labels) !== JSON.stringify(labels) ||
+    JSON.stringify(plan.levels) !== JSON.stringify(levels) ||
+    (await hash(plan.data)) !== job.sha256
+  )
+    throw Error('The original mapping or numeric input could not be reproduced.')
+  verifiedAnalysis(plan, job.output, '')
+  return plan.data
+}
 
 export function verifiedAnalysis(
   plan: Prepared,
