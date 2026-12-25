@@ -1,3 +1,4 @@
+import type { Probes, Assessment } from './splineExplanations.ts'
 import { investigateTransfer, type Repair } from './splineTransfer.ts'
 import { investigateSpline, type SplineCurve } from './cohortSpline.ts'
 import type { Dataset } from './dataset.ts'
@@ -23,6 +24,8 @@ export type AdjustedPlan = {
   reused?: true
   repair?: Repair | 'withheld'
   transport?: string
+  probes?: Probes
+  assessment?: Assessment
 }
 const fmt = (x: number) => String(+x.toPrecision(4))
 const normal = 1.959963984540054
@@ -218,10 +221,30 @@ export function adjustedCohorts(
         ids: idsChecked && matches && held.idsChecked,
       }
     }
-    return investigateTransfer(left, right, [a.rows.length, b.rows.length], binary, locked, third)
+    return investigateTransfer(
+      left,
+      right,
+      [a.rows.length, b.rows.length],
+      binary,
+      locked,
+      third,
+      screen || !!plan.probes,
+    )
   })()
   if (plan.repair && (!transfer || (plan.repair === 'withheld') !== !transfer.repair))
     throw Error('The saved correction cannot be reproduced.')
+  if (
+    plan.probes &&
+    (!transfer?.probes || JSON.stringify(plan.probes) !== JSON.stringify(transfer.probes))
+  )
+    throw Error('The saved predictions for the independent checks changed.')
+  if (plan.assessment) {
+    const actual = transfer?.assessment
+    const values = (v: Assessment) =>
+      [...v.checks, v.paired, v.reference, v.check].map((t) => (t ? [t.mean, t.low, t.high] : null))
+    if (!actual || JSON.stringify(values(actual)) !== JSON.stringify(values(plan.assessment)))
+      throw Error('The saved independent checks did not reproduce.')
+  }
   const A = analyze(left, a, binary, range),
     B = analyze(right, b, binary, range)
   const scale = (x: number) => (binary ? Math.log(x) : x)

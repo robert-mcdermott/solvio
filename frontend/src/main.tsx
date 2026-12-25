@@ -1950,14 +1950,18 @@ function App() {
   }
 
   const mappingParent = resultId ? turns.find(t => t.id === resultId) : turns.at(-1)
-  const compareEstimate = !memory && !selection && (!file || (file.chart && resultId)) &&
+  const cohortResult = mappingParent?.attachment?.run?.settings
+  const compareSpline = cohortResult?.kind==='adjustedCohorts' && !!cohortResult.plan.probes &&
+    !memory && !selection && !file && !sources.length && (automatic || mode==='chat') &&
+    skipDataset !== text && !noLookup(text) && replicationRequest(text)
+  const compareEstimate = !compareSpline && !memory && !selection && (!file || (file.chart && resultId)) &&
     (automatic || mode === 'chat') && skipDataset !== text && !noLookup(text)
     ? estimateRequest(resultId ? mappingParent : linkedResult, project?.id, text)
     : undefined
   const applyReview = skipDataset !== text && mappingParent?.attachment?.dictionaryReview && applyIntent(text)
   const locked = mappingParent?.attachment?.mappingTest
   const explanationPlan = locked?.followup
-  const investigateChecks = !!locked?.evaluation?.exploration && (!explanationPlan || explanationPlan.result) &&
+  const investigateChecks = compareSpline || !!locked?.evaluation?.exploration && (!explanationPlan || explanationPlan.result) &&
     !file && !sources.length && (mode === 'research' || mode === 'chat') &&
     skipDataset !== text && !noLookup(text) && replicationRequest(text)
   const runFollowup = skipDataset !== text && ((!!locked && runExplanations(text)) || (!!explanationPlan && testIntent(text, true)))
@@ -2886,7 +2890,12 @@ function App() {
       if (reused) throw Error('That file already contributed to a predictor analysis in this chat. Choose a fresh test cohort or reproduce the saved result.')
     }
     if (inputs.length === 1 && (validationFollowup(goal)||correction)) {
-      const parent = revisionSource(turns, project?.id)
+      // A methods investigation carries an explicit link to its original comparison.
+      const last = turns.at(-1)
+      const link = correction && last?.status==='complete' &&
+        (last.project_origin??undefined)===project?.id && last.plan.findingRef?.kind==='replication'
+        ? last.plan.findingRef.turn : undefined
+      const parent = revisionSource(turns, project?.id,link)
       const saved = parent?.attachment
       const original = saved?.run
       const pin = original?.files?.[0]
@@ -2911,7 +2920,13 @@ function App() {
           : {kind:'factors' as const,plan:{...previous.plan, ...(correction?{transport:test.sha256}:{external:test.sha256})}}
         if (settings.kind==='adjustedCohorts') checkSplineMappings(table,settings.plan)
         else checkReviewedFactors(turns.map(t => t.attachment?.dictionaryReview), table, settings.plan)
-        const {snapshot,report} = recalculate(table,settings,true,undefined,second??test,correction?test:undefined)
+        const calculation = recalculate(table,settings,true,undefined,second??test,correction?test:undefined)
+        if (calculation.kind==='adjustedCohorts' && calculation.plan.probes) {
+          const checks=calculation.report.transfer
+          if (!checks?.assessment) throw Error('Could not reproduce the independent checks.')
+          calculation.plan.assessment=checks.assessment
+        }
+        const {snapshot,report}=calculation
         const run = await makeRecord({input:table.sha256,settings,report})
         if (serial !== generation.current) return
         await persistResult({...snapshot,run:{...run,files:[...priorPins,pins[0]]}},question,'',parent.id)

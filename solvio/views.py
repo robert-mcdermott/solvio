@@ -1536,7 +1536,9 @@ def chat(request):
                         if (
                             prior["files"] != attachment["run"]["files"][:2]
                             or prior["settings"]["plan"]
-                            != run_record.settings.plan.model_dump(exclude={"transport"})
+                            != run_record.settings.plan.model_dump(
+                                exclude={"transport", "assessment"}
+                            )
                             or parent.attachment["chart"] != attachment["chart"]
                         ):
                             return error(

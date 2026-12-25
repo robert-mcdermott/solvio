@@ -155,6 +155,26 @@ Use a separate library file in the same workspace with matching field names, uni
 
 **Reproduce the result.** The new chat entry retains all three library versions. Download the study report or choose **Reproduce in R** and run `Rscript --vanilla study.R first.csv second.csv third.csv` with your original files in that order. R repeats selection independently and stops before opening C if the choice or calibration disagrees. The third-file test runs in the browser and the exported script.
 
+### Investigate competing explanations in chat
+
+New spline comparisons also record three predictions about the **original spline** before opening C. Their signs come from B. They describe possible reasons for a performance difference. The choice of correction and its independent test stay separate.
+
+| Question | Check on the fresh population |
+| --- | --- |
+| Is the average prediction still too high or too low? | Mean prediction minus mean observation. A reversal challenges the idea of a consistent baseline shift. |
+| Does the curve work less well at the edges? | Compare spline minus additive loss in the outer exposure bands with the middle band. A positive contrast means the spline fares relatively worse at the edges. Different exposure distributions could then matter. |
+| Does the difference remain after removing each model’s average error? | Compare the mean squared centered residuals. A positive value favors the simpler fit after centering. This is a retrospective diagnostic. It never changes predictions. |
+
+The middle band runs from above A’s first quartile through its third quartile. The outer bands use the remaining values within A’s range. Both groups need at least 15 rows. Checks with no estimable variation or insufficient data are unavailable. A zero contrast in B gives no directional prediction. In C, approximate two-sided t intervals use a Bonferroni correction for three checks. The band comparison uses independent groups and the smaller group’s degrees of freedom. The other checks use paired rows. The intervals condition on the saved fits and assume independent observations. They do not cover every exploratory comparison in the study.
+
+**Follow the evidence.** Ask in the same chat after B or C.
+
+> Compare these explanations with published evidence and update the report.
+
+Solvio searches PubMed for prediction model validation, then follows up on gaps using fixed methods terms. It prioritizes reversals and unresolved checks. Public queries omit file names, column names and local estimates. Review the cited passages in chat and open **Integrated research report** to export the discussion and replay record. These papers provide methodological context. They cannot confirm the cause of a local result. A missing passage leaves a question open.
+
+If you investigated the literature before testing C, follow with “Test the correction on @me/third.csv”. Then request the literature comparison again to create an updated report with the independent checks. Solvio keeps the earlier report in the conversation.
+
 ## How Solvio chooses where to calculate
 
 Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.

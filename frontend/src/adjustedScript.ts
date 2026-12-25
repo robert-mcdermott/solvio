@@ -1,4 +1,4 @@
-import { repairScript, testScript } from './repairScript.ts'
+import { repairScript, testScript, probeScript } from './repairScript.ts'
 import { splineScript } from './splineScript.ts'
 import type { AnalysisRecord } from './chatReplay.ts'
 import { rTable } from './workflowScript.ts'
@@ -154,7 +154,11 @@ if (!two[2] && lo<hi) {
 `,
     ...(typeof run.settings.plan.spline === 'object' ? [splineScript] : []),
     ...lock,
+    ...(run.settings.plan.probes ? [probeScript] : []),
     ...(transport ? [...rTable(transport, run.files[2].format, 3), testScript] : []),
+    ...(run.settings.plan.assessment
+      ? ['checks_c <- probe(collect=third,pred=p); print(checks_c)']
+      : []),
     ...(verification && independentR
       ? [
           independentR,

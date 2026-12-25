@@ -1,3 +1,9 @@
+import {
+  diagnosticChecks,
+  explanationNotes,
+  type Probes,
+  type Assessment,
+} from './splineExplanations.ts'
 import { trainSpline } from './cohortSpline.ts'
 import { statistics, sum } from './descriptive.ts'
 import { apply, predictor, rescale, shift } from './transport.ts'
@@ -283,7 +289,15 @@ export function investigateTransfer(
   binary: boolean,
   locked?: Repair,
   test?: { values: number[][]; total: number; ids: boolean },
-) {
+  explain = false,
+): {
+  notes: string[]
+  repair?: Repair
+  candidates?: ReturnType<typeof propose>['candidates']
+  evaluation?: ReturnType<typeof evaluate>
+  probes?: Probes
+  assessment?: Assessment
+} {
   const model = trainSpline(a.values, binary)
   const p = predict(model, b.values, binary)
   const notes = ['Why performance changed', ...clues(a, b, totals, p)]
@@ -337,5 +351,17 @@ export function investigateTransfer(
   if (evaluation) notes.unshift(...evaluation.notes)
   else
     notes.push('To test the saved choice, ask “Test the correction on” followed by a fresh @file.')
-  return { repair, candidates, evaluation, notes }
+  if (!explain) return { repair, candidates, evaluation, notes }
+  const probes = diagnosticChecks(a.values[1], b.values, p).map((t) => t?.mean || null)
+  const assessment =
+    test && evaluation
+      ? {
+          checks: diagnosticChecks(a.values[1], test.values, predict(model, test.values, binary)),
+          paired: evaluation.paired,
+          reference: evaluation.reference,
+          check: evaluation.check,
+        }
+      : undefined
+  notes.push(...explanationNotes(probes, assessment))
+  return { repair, candidates, evaluation, notes, probes, ...(assessment ? { assessment } : {}) }
 }

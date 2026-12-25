@@ -729,6 +729,40 @@ def test_adjusted_cohort_records_require_paired_models_pins_and_valid_intervals(
         Attachment.model_validate(record)
     run["files"] = three
     Attachment.model_validate(record)
+    from solvio import replication_evidence, spline_evidence
+
+    plan["probes"] = [-1.0, 2.0, -3.0]
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(record)
+    pos = dict(mean=2.0, low=1.0, high=3.0)
+    uncertain = dict(mean=1.0, low=-1.0, high=3.0)
+    plan["assessment"] = dict(
+        checks=[pos, pos, uncertain], paired=pos, reference=uncertain, check=None
+    )
+    Attachment.model_validate(record)
+    ref = spline_evidence.resolve(run)
+    assert "Reject" in ref["observation"]["detail"]
+    assert [r["status"] for r in ref["replication"]["hypotheses"]] == [
+        "Reversed in C",
+        "Recurred in C",
+        "Inconclusive",
+    ]
+    assert replication_evidence.next_kind(ref, [], set()) == "calibration"
+    assert replication_evidence.next_kind(ref, [], {"calibration"}) == "shape"
+    assert "dose" not in str(ref)
+    for invalid in ([], [pos, pos], [pos, None, dict(pos, low=3.0)]):
+        with pytest.raises(ValidationError):
+            spline_evidence.resolve(
+                dict(
+                    run,
+                    settings=dict(
+                        run["settings"],
+                        plan=dict(plan, assessment=dict(plan["assessment"], checks=invalid)),
+                    ),
+                )
+            )
+    del plan["assessment"]
+    del plan["probes"]
     for change in (
         dict(transport=run["input"]),
         dict(transport=plan["external"]),

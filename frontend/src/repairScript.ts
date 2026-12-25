@@ -103,3 +103,33 @@ supported <- Reduce('&',lapply(2:ncol(x),function(j)
 if(sum(supported)>=30 && (!binary || min(table(factor(third$v1[supported],levels=0:1)))>=10))
   print(interval((after-before)[supported]))
 `
+
+// Fixed training quantiles. No fit or choice uses cohort C.
+export const probeScript = `
+diagnose <- function(a,b=NULL) {
+  if(length(a)<15 || (!is.null(b) && length(b)<15)) return(rep(NA_real_,3))
+  v <- var(a)/length(a)
+  estimate <- mean(a)
+  df <- length(a)-1
+  if(!is.null(b)){
+    v <- v+var(b)/length(b)
+    estimate <- estimate-mean(b)
+    df <- min(df,length(b)-1)
+  }
+  if(v<=0) return(rep(NA_real_,3))
+  estimate+c(0,-1,1)*qt(1-.05/6,df)*sqrt(v)
+}
+probe <- function(collect,pred) {
+  r <- pred[,2]-collect$v1
+  s <- pred[,1]-collect$v1
+  delta <- r^2-s^2
+  v <- collect$v2
+  common <- v>=min(x$v2) & v<=max(x$v2) & cuts[1]!=cuts[3]
+  outer <- v<=cuts[1] | v>cuts[3]
+  rbind(calibration=diagnose(r),
+    mix=diagnose(delta[common & outer],delta[common & !outer]),
+    shape=diagnose((r-mean(r))^2-(s-mean(s))^2))
+}
+checks_b <- probe(y,pred_b)
+print(checks_b[,1])
+`

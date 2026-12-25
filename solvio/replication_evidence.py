@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from . import replication
+from . import replication, spline_evidence
 from .publications import conflicting_ids, doi, pmid
 from .sources import PUBMED
 from .study_passages import split_passages
@@ -13,12 +13,14 @@ from .study_passages import split_passages
 SEED = "prediction model"
 DEFAULT = "external validation"
 TOPICS = {
+    "shape": "nonlinear effects",
     "mix": "case mix",
     "missing": "missing data",
     "calibration": "calibration",
     "site": "between center heterogeneity",
 }
 CUES = {
+    "shape": r"non[- ]?linear\w*|splines?|overfitt\w*|model (?:complexity|flexibility)",
     "mix": r"case[- ]?mix|event (?:frequency|rates?)|outcome prevalence|baseline risk|population shift|population differences",
     "missing": r"missing(?:ness| data| values| measurements| predictors| covariates)|complete[- ]case|imput(?:ed|ation)|selection bias",
     "calibration": r"(?:mis|re)?calibrat\w+|over(?:estimat|predict)\w+|under(?:estimat|predict)\w+|observed.to.expected",
@@ -41,12 +43,14 @@ EXCLUDE = re.compile(
     re.I,
 )
 NEXT = {
+    "shape": "Check residuals and compare the frozen curve to a simpler fit in a fresh sample.",
     "mix": "Compare overlap in baseline risks and eligibility. Check the same split in a new sample.",
     "missing": "Audit reasons for missing measurements and compare missing-data strategies on a common target population.",
     "calibration": "Inspect prediction errors across the risk or outcome range before considering recalibration.",
     "site": "Check outcome definitions and measurement protocols by site before attributing differences to institutions.",
 }
 ALTERNATIVES = {
+    "shape": "Differences in measurement precision or predictor coverage can change the apparent benefit of curvature.",
     "mix": "Differences in outcome ascertainment can also shift the apparent mix.",
     "missing": "Different collection schedules can also change who is scored.",
     "calibration": "A change in case mix can shift the mean residual even with the same fitted model.",
@@ -222,6 +226,8 @@ def next_kind(ref, sources, used, searches=()):
     # topics independent of the direction of a publication's result.
     found = passages(sources, {}, withheld(searches))
     priority = {
+        "Reversed in C": 0,
+        "Recurred in C": 3,
         "Opposite direction": 0,
         "Inconclusive": 1,
         "Unavailable": 2,
@@ -229,7 +235,7 @@ def next_kind(ref, sources, used, searches=()):
         "Exploratory": 4,
     }
     rows = sorted(ref["replication"]["hypotheses"], key=lambda h: priority[h["status"]])
-    options = [h["kind"] for h in rows if h["kind"] not in used] or list(TOPICS)
+    options = [h["kind"] for h in rows if h["kind"] not in used] or list(replication.labels)
     return min((k for k in options if k not in used), key=lambda k: bool(found[k]))
 
 
@@ -264,10 +270,11 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
     info = ref["replication"]
     rows = info["hypotheses"]
     found = passages(sources, selected, excluded)
+    spline = info.get("version") == 2
     lines = [
         "## Why did performance differ across cohorts?",
         ref["observation"]["detail"],
-        discussion(rows),
+        spline_evidence.discussion(rows, info["tested"]) if spline else discussion(rows),
     ]
     seen = {}
     checks = {h["kind"] for h in rows}
@@ -277,12 +284,13 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
             "status": "Literature only",
             "note": "No directional check was available in this analysis.",
         }
-        for k in TOPICS
-        if k not in checks and found[k]
+        for k in replication.labels
+        if not spline and k not in checks and found[k]
     ]
     for h in rows + extra:
         kind = h["kind"]
-        lines.extend(["### " + replication.labels[kind] + " · " + h["status"], h["note"]])
+        label = "Curve shape" if kind == "shape" else replication.labels[kind]
+        lines.extend(["### " + label + " · " + h["status"], h["note"]])
         candidates = sorted(found[kind], key=lambda v: (v[1] in seen, not v[2]))
         if candidates:
             first = candidates[0]
@@ -319,7 +327,8 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
         + (f"{failed} search attempts failed. " if failed else "")
         + (f"Screening was incomplete in {gaps} batches. " if gaps else "")
         + "The search focused on methods for external validation. The passages are methodological context. Check populations, measurements, study overlap and design before comparing results. "
-        "The search is bounded. Missing passages do not establish absence of evidence. The original decision for C stands."
+        "The search is bounded. Missing passages do not establish absence of evidence."
+        + (" The original decision for C stands." if not spline or info["tested"] else "")
     )
     return "\n\n".join(lines)
 

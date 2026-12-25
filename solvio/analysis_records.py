@@ -510,7 +510,30 @@ class SplineRepair(Settings):
         return self
 
 
+class SplineContrast(Settings):
+    mean: float
+    low: float
+    high: float
+
+    @model_validator(mode="after")
+    def valid_interval(self):
+        if not -1e103 <= self.low <= self.mean <= self.high <= 1e103:
+            raise ValueError("Invalid diagnostic interval.")
+        return self
+
+
+class SplineAssessment(Settings):
+    checks: list[SplineContrast | None] = Field(min_length=3, max_length=3)
+    paired: SplineContrast
+    reference: SplineContrast
+    check: SplineContrast | None
+
+
 class AdjustedPlan(Settings):
+    probes: list[float | None] | None = Field(
+        default=None, min_length=3, max_length=3, exclude_if=lambda v: v is None
+    )
+    assessment: SplineAssessment | None = Field(default=None, exclude_if=lambda v: v is None)
     repair: SplineRepair | Literal["withheld"] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -534,6 +557,15 @@ class AdjustedPlan(Settings):
             len(set(role)) != len(role) for role in (self.first, self.second)
         ):
             raise ValueError("Match distinct columns for each model role in both files.")
+        if self.probes and (
+            not isinstance(self.repair, SplineRepair)
+            or any(v is not None and (v == 0 or abs(v) > 1e101) for v in self.probes)
+        ):
+            raise ValueError("Expected fixed directions from the selection population.")
+        if bool(self.assessment) != bool(self.probes and self.transport):
+            raise ValueError(
+                "Independent checks require the third population and saved predictions."
+            )
         if self.repair and not isinstance(self.spline, SplineCurve):
             raise ValueError("A correction requires a fitted spline.")
         if self.transport and (

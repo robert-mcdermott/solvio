@@ -164,6 +164,7 @@ test('pooled additive fits retain observed pairs, withhold binary gaps and prese
   assert.ok(blocked.result.run.settings.plan.checks[0].every((r) => r[0] !== 6))
   const { adjustedCohorts } = await import('../src/adjustedCohorts.ts')
   const plan = { ...result.run.settings.plan }
+  delete plan.probes
   delete plan.repair
   delete plan.spline
   delete plan.checks
@@ -288,7 +289,7 @@ test('a locked correction can help or harm in C without changing the spline or c
     row[1] = String(25 * Number(row[1]) + 0.1)
     if (i % 10 === 0) row[2] = 'NA'
   })
-  const { repair: _repair, checks: _checks, ...base } = plan
+  const { repair: _repair, probes: _probes, checks: _checks, ...base } = plan
   const screen = adjustedCohorts(first, { ...base, checks: [] }, shifted, undefined, true)
   assert.match(screen.snapshot.text, /dose SD ratio B\/A/)
   assert.match(screen.snapshot.text, /dose whole values/)
@@ -328,8 +329,49 @@ test('a locked correction can help or harm in C without changing the spline or c
   renamed.columns[1] = 'dose_mg'
   assert.throws(() => evaluate(renamed), /units and definitions/)
   const prior = { ...plan }
+  const { assessment } = gain.report.transfer
+  assert.equal(plan.probes.length, 3)
+  assert.ok(plan.probes[0] < 0)
+  assert.match(gain.snapshot.text, /Recurred · C/)
+  assert.match(harm.snapshot.text, /Reversed · C/)
+  assert.deepEqual(gain.report.transfer.probes, harm.report.transfer.probes)
+  assert.throws(
+    () => adjustedCohorts(first, { ...plan, probes: [1, 2, 3] }, second),
+    /predictions for the independent checks changed/,
+  )
+  assert.throws(
+    () =>
+      adjustedCohorts(
+        first,
+        {
+          ...plan,
+          transport: 'c'.repeat(64),
+          assessment: { ...assessment, checks: [null, null, null] },
+        },
+        second,
+        data('c', 99),
+      ),
+    /independent checks did not reproduce/,
+  )
+  delete prior.probes
+  const previous = adjustedCohorts(first, prior, second)
+  assert.ok(!previous.snapshot.text.includes('Competing explanations'))
   delete prior.repair
   const original = adjustedCohorts(first, prior, second)
   assert.equal(original.report.transfer, undefined)
   assert.deepEqual(original.report.prediction.curve, plan.spline)
+})
+
+test('plain-language conclusions separate observed direction from uncertainty and sparse checks', async () => {
+  const { explanationSummary, diagnosticChecks } = await import('../src/splineExplanations.ts')
+  const expected = [-1, 1, -1]
+  const lines = explanationSummary(expected, {
+    checks: [{ mean: 1, low: 0.5, high: 1.5 }, { mean: 1, low: 0, high: 2 }, null],
+  })
+  assert.match(lines[0], /Reversed.*overpredicts/)
+  assert.match(lines[1], /uncertain/)
+  assert.match(lines[2], /Too little information/)
+  const x = Array.from({ length: 80 }, (_, i) => i)
+  const shifted = x.map((v) => v + 1000)
+  assert.equal(diagnosticChecks(x, [x, shifted], { spline: x, line: shifted })[1], null)
 })

@@ -91,7 +91,10 @@ def chat(client, settings, tmp_path, request):
                 page.set_default_timeout(8000)
                 posts = []
 
-                replication_case = request.node.originalname == "test_explanation_registration"
+                replication_case = request.node.originalname in (
+                    "test_explanation_registration",
+                    "test_adjusted_cohort_chat",
+                )
 
                 def local_only(route):
                     request = route.request
@@ -10478,42 +10481,9 @@ def test_explanation_registration(chat, tmp_path, monkeypatch):
                 assert ref["decision"] in card.inner_text()
 
     # Exercise the chat, worker, evidence links and report without external requests.
-    from solvio import topic_screen
     from solvio.management.commands.replay_investigation import verified_replay
 
-    calls, screens = [], []
-
-    async def screen(prompt, payload, *args, **kwargs):
-        screens.append(payload["question"])
-        return {"1": ["direct", "difference", None, 1, None]}
-
-    async def retrieve(kind, terms, **kwargs):
-        assert kwargs["screen_pool"]
-        calls.append(terms)
-        record = {
-            "kind": kind,
-            "key": f"PMID {len(calls)}",
-            "title": "External validation of a prediction model",
-            "excerpt": [
-                "Calibration was poorer after external validation in a second cohort.",
-                "Outcomes were similar despite missing measurements in the second cohort.",
-                "Case mix differed between institutions in this validation.",
-            ][len(calls) - 1],
-        }
-        rows, ranking = topic_screen.rank([record], terms, kwargs["prior"], synonyms=True)
-        return [
-            {
-                "kind": kind,
-                "count": 1,
-                "query": " AND ".join(terms),
-                "topicScreen": ranking,
-                "_pool": rows,
-                "_batches": [],
-            }
-        ], rows
-
-    monkeypatch.setattr("solvio.orchestrator.ask", screen)
-    monkeypatch.setattr("solvio.evidence.retrieve", retrieve)
+    calls, screens = mock_prediction_literature(monkeypatch)
     downloads.clear()
     heading = page.get_by_text("Why did performance differ across cohorts?", exact=True)
     ask(
@@ -11287,15 +11257,30 @@ def test_adjusted_cohort_chat(
     if not correction:
         return
     page.reload()
+    if binary and request.node.callspec.params["chat"] == "mock":
+        calls, screens = mock_prediction_literature(monkeypatch)
+        box.fill("Investigate these explanations using PubMed.")
+        box.press("Enter")
+        page.get_by_text("These are predictions from B.", exact=False).first.wait_for(timeout=16000)
+        assert len(calls) == len(screens) == 3
+        page.reload()
+    before = len(posts)
     box.fill("Test the correction on @me/third.csv")
     box.press("Enter")
     page.get_by_role("button", name="Reproduce analysis").nth(1).wait_for(timeout=15000)
-    assert len(posts) == 2
+    assert len(posts) == before + 1
     tested = posts[-1]["attachment"]
     assert tested["run"]["settings"]["plan"]["repair"] == plan["repair"]
     assert tested["run"]["files"][:2] == saved["run"]["files"]
     assert "Test in cohort C" in tested["text"]
     page.get_by_role("heading", name="Test in cohort C", exact=True).first.wait_for(timeout=5000)
+    checks_card = page.get_by_role("region", name="Competing explanations").last
+    expected_summary = (
+        "Recurred · The spline underpredicts" if binary else "Reversed · The spline overpredicts"
+    )
+    checks_card.get_by_text(expected_summary, exact=False).wait_for(timeout=5000)
+    checks_card.get_by_text("Estimates and uncertainty", exact=True).click()
+    checks_card.get_by_text("Approximate paired", exact=False).wait_for()
     with page.expect_download() as report:
         page.get_by_role("button", name="Study report HTML").last.click()
     assert "Test in cohort C" in report.value.path().read_text(encoding="utf-8-sig")
@@ -11303,9 +11288,16 @@ def test_adjusted_cohort_chat(
         page.get_by_role("button", name="Reproduce in R").last.click()
     script.write_text(
         exported.value.path().read_text(encoding="utf-8-sig")
-        + '\noptions(digits=16);cat("CHECK",locked$method,locked$intercept,locked$slope,test_change)'
+        + '\noptions(digits=16);cat("DIAGNOSTICS",checks_b[,1],t(checks_c));cat("CHECK",locked$method,locked$intercept,locked$slope,test_change)'
     )
     output = subprocess.check_output(["Rscript", "--vanilla", script, *files], text=True)
+    diagnosis = output.split("DIAGNOSTICS")[-1].split("CHECK")[0].split()
+    tested_plan = tested["run"]["settings"]["plan"]
+    assert tested_plan["probes"] == plan["probes"]
+    checks = tested_plan["assessment"]["checks"]
+    assert [float(v) for v in diagnosis] == pytest.approx(
+        [*plan["probes"], *[x[k] for x in checks for k in ("mean", "low", "high")]], abs=1e-9
+    )
     method, *values = output.split("CHECK")[-1].split()
     assert method == plan["repair"]["method"]
     assert [float(v) for v in values[:2]] == pytest.approx(
@@ -11322,3 +11314,77 @@ def test_adjusted_cohort_chat(
     page.get_by_text("All three files reproduce the selection and independent test.").wait_for(
         timeout=10000
     )
+
+    from solvio.management.commands.replay_investigation import verified_replay
+
+    live_search = (
+        request.node.callspec.params["chat"] == "live"
+        and os.getenv("SOLVIO_TEST_LIVE_SPLINE_PUBMED") == "1"
+    )
+    if not live_search:
+        calls, screens = mock_prediction_literature(monkeypatch)
+    page.reload()
+    box.fill("Compare these explanations with published evidence and update the report.")
+    box.press("Enter")
+    heading = page.get_by_text("These checks concern the original spline.", exact=False)
+    try:
+        heading.last.wait_for(timeout=180000 if live_search else 14000)
+    except Exception:
+        print(page.locator("body").inner_text()[-900:])
+        raise
+    if not live_search:
+        assert len(calls) == len(screens) == 3
+        assert calls[0] == ["prediction model", "external validation"]
+        assert len({x[1] for x in calls}) == 3 and all(x[0] == "prediction model" for x in calls)
+    page.get_by_role("button", name="Integrated research report", exact=True).last.click()
+    page.get_by_text("Snapshot SHA-256", exact=False).first.wait_for()
+    with page.expect_download() as event:
+        page.get_by_role("button", name="Replay JSON", exact=True).last.click()
+    path = tmp_path / "spline.json"
+    event.value.save_as(path)
+    replay = verified_replay(path)
+    report = replay["markdown"]
+    assert "B set the expected signs" in report and "Curve shape" in report
+    assert "third.csv" not in path.read_text()
+    assert "[E1](#e1)" in report and replay["counts"]["records"] > 0
+    print("Retained records", replay["counts"]["records"])
+    print(tested["text"].split("Competing explanations\n")[1].split("Prediction in cohort B")[0])
+
+
+def mock_prediction_literature(monkeypatch):
+    from solvio import topic_screen
+
+    calls, screens = [], []
+
+    async def screen(prompt, payload, *args, **kwargs):
+        screens.append(payload["question"])
+        return {"1": ["direct", "difference", None, 1, None]}
+
+    async def retrieve(kind, terms, **kwargs):
+        assert kwargs["screen_pool"]
+        calls.append(terms)
+        record = {
+            "kind": kind,
+            "key": f"PMID {len(calls)}",
+            "title": "External validation of a prediction model",
+            "excerpt": [
+                "Calibration was poorer after external validation in a second cohort.",
+                "Outcomes were similar despite missing measurements in the second cohort.",
+                "Case mix differed between institutions in this validation.",
+            ][len(calls) - 1],
+        }
+        rows, ranking = topic_screen.rank([record], terms, kwargs["prior"], synonyms=True)
+        return [
+            {
+                "kind": kind,
+                "count": 1,
+                "query": " AND ".join(terms),
+                "topicScreen": ranking,
+                "_pool": rows,
+                "_batches": [],
+            }
+        ], rows
+
+    monkeypatch.setattr("solvio.orchestrator.ask", screen)
+    monkeypatch.setattr("solvio.evidence.retrieve", retrieve)
+    return calls, screens

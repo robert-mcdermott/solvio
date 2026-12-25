@@ -1181,6 +1181,7 @@ def matches(turn):
             kind = choice.get("replication")
             if (
                 kind not in replication_evidence.TOPICS
+                or (kind == "shape" and p["findingRef"]["replication"].get("version") != 2)
                 or kind in used
                 or choice != replication_choice(n, kind)
                 or steps[n - 1] != replication_step(n, kind)

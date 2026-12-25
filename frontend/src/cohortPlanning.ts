@@ -220,6 +220,7 @@ export async function planCohorts(
       )
     const { snapshot, report } = adjustedCohorts(a, plan, b, undefined, true)
     if (report.transfer) plan.repair = report.transfer.repair ?? 'withheld'
+    if (report.transfer?.probes) plan.probes = report.transfer.probes
     plan.checks = report.checks!
     if (report.prediction) plan.spline = report.prediction.curve
     const run = await makeRecord({

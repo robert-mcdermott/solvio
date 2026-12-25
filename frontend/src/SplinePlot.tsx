@@ -1,3 +1,5 @@
+import { explanationSummary } from './splineExplanations'
+import type { AdjustedPlan } from './adjustedCohorts'
 import { useState } from 'react'
 import type { SplineCurve } from './cohortSpline'
 
@@ -116,8 +118,10 @@ export function SplinePlot({
 export function SplineResults({
   curve,
   text,
+  plan,
   preview,
 }: {
+  plan: AdjustedPlan
   curve: SplineCurve | 'unavailable'
   text: string
   preview?: boolean
@@ -132,6 +136,7 @@ export function SplineResults({
   const proposal = lines.indexOf('Proposed correction')
   const evaluation = lines.indexOf('Test in cohort C')
   const why = lines.indexOf('Why performance changed')
+  const hypotheses = lines.indexOf('Competing explanations')
   const [x, line, value, low, high] = curve.points[index]
   const detail =
     curve.x +
@@ -202,7 +207,7 @@ export function SplineResults({
           <details>
             <summary>Population, measurement and model checks</summary>
             {lines
-              .slice(why + 1, start)
+              .slice(why + 1, hypotheses >= 0 ? hypotheses : start)
               .filter(
                 (line) =>
                   line !== 'Proposed correction' &&
@@ -213,6 +218,28 @@ export function SplineResults({
                 <p key={i}>{line}</p>
               ))}
           </details>
+          {hypotheses >= 0 && (
+            <section aria-label="Competing explanations">
+              <h4>{evaluation >= 0 ? 'Which patterns recurred in C?' : 'What to test in C'}</h4>
+              {plan.probes && (
+                <ul>
+                  {explanationSummary(plan.probes, plan.assessment).map((note, i) => (
+                    <li key={i}>{note}</li>
+                  ))}
+                </ul>
+              )}
+              <details>
+                <summary>Estimates and uncertainty</summary>
+                {lines.slice(hypotheses + 1, start).map((line, i) => (
+                  <p key={i}>{line}</p>
+                ))}
+              </details>
+              <small>
+                Ask “Compare these explanations with published evidence” to investigate them in
+                PubMed.
+              </small>
+            </section>
+          )}
           {proposal >= 0 && evaluation < 0 && (
             <p>
               To test this choice, type <strong>Test the correction on</strong> and select a fresh

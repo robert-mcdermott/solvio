@@ -11,6 +11,7 @@ from . import (
     expression_evidence,
     genomic_evidence,
     replication_evidence,
+    spline_evidence,
     stored_evidence,
     variant_review,
 )
@@ -133,7 +134,12 @@ def resolve(
             raise ValueError
         return {
             "turn": str(saved.pk),
-            **replication_evidence.resolve(saved.attachment.get("mappingTest")),
+            **(
+                spline_evidence.resolve(saved.attachment["run"])
+                if saved.attachment.get("run", {}).get("settings", {}).get("kind")
+                == "adjustedCohorts"
+                else replication_evidence.resolve(saved.attachment.get("mappingTest"))
+            ),
         }
     if stored:
         if index or statistic or pathway or additional or genomic or reference or curated or trait:

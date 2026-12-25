@@ -262,7 +262,7 @@ export function ResultCard({
           />
         )}
         {result.run?.settings.kind==='adjustedCohorts' && result.run.settings.plan.spline &&
-          <SplineResults curve={result.run.settings.plan.spline} text={text} preview={preview}/>}
+          <SplineResults plan={result.run.settings.plan} curve={result.run.settings.plan.spline} text={text} preview={preview}/>}
         {chart.bounds ? <AdjustedPlot chart={chart} select={preview ? undefined : select} picked={picked}/> : contrast ? <PairedCoverage chart={chart}/> : factors ? <FactorPlot chart={chart} select={preview ? undefined : select} picked={picked} /> : validationRun ? <ValidationScores chart={chart} select={preview ? undefined : select} picked={picked} /> : figure ? (
           <div className="chat-figure">
             <ChatFigureView
