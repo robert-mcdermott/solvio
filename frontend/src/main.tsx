@@ -2175,6 +2175,12 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    const retryRelease = text.trim().match(/^(?:please )?retry (?:study )?release ([a-z\d][a-z\d._-]{0,47})$/i)
+    if(!batch && studyWatch.watching && retryRelease){
+      await studyWatch.retry(retryRelease[1])
+      setText('')
+      return
+    }
     if(!batch && studyWatch.watching && /^(?:please )?stop (?:background (?:monitoring|investigation|analysis|study)|monitoring (?:study )?releases|watching (?:study )?releases)[.!]?$/i.test(text.trim())){
       await studyWatch.stop()
       setText('')

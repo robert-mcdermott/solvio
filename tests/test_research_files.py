@@ -1061,3 +1061,53 @@ def test_primary_estimate_alert_rules():
     assert not comparison(None, original, fit(0.8, 0.6, 0.9), None)[0]
     with pytest.raises(InvalidRule):
         comparison("logistic", original, fit(1.6, 1, 2, "changed"), None)
+
+
+def test_release_retry_requires_current_failure_and_pins(monitored, client, monkeypatch):
+    m = monitored
+    m.upload(0, "null")
+    m.upload(1, "null")
+    calls = []
+
+    async def busy(plan, versions, recheck):
+        await recheck()
+        calls.append([v.pk for v in versions])
+        return m.studies.error("Reader not available", 503)
+
+    monkeypatch.setattr(m.studies.library_pilot, "execute", busy)
+    for _ in range(4):
+        m.poll()
+    assert len(calls) == 4 and m.thread.turns.count() == 2
+    first = m.thread.turns.last()
+    assert client.get(m.url).json()["watch"]["retries"] == [dict(label="null", id=str(first.pk))]
+    assert client.get("/api/notifications").json()["items"][0]["release"] == "null"
+    m.upload(0, "other")
+
+    def retry(turn):
+        return client.patch(m.url, {"retry": str(turn.pk)}, content_type="application/json")
+
+    assert retry(first).status_code == 200
+    assert retry(first).status_code == 409
+
+    async def fail(plan, versions, recheck):
+        await recheck()
+        calls.append([v.pk for v in versions])
+        return (
+            m.studies.error("Reader not available", 503)
+            if len(calls) % 2
+            else m.studies.error("Unsupported contrast", 422)
+        )
+
+    monkeypatch.setattr(m.studies.library_pilot, "execute", fail)
+    m.poll()
+    m.poll()
+    second = m.thread.turns.last()
+    assert (
+        second.pk != first.pk
+        and first.plan["studyRelease"]["sources"] == second.plan["studyRelease"]["sources"]
+    )
+    assert (
+        second.notice == "Unsupported contrast" and not client.get(m.url).json()["watch"]["retries"]
+    )
+    assert retry(second).status_code == 409 and retry(first).status_code == 409
+    assert m.thread.turns.count() == 3

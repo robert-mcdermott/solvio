@@ -11,6 +11,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
+from django.db.models.fields.json import KT
 from django.http import Http404, HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -107,12 +108,33 @@ def releases(watch, versions):
     )
 
 
-@require_http_methods(["GET", "POST", "DELETE"])
+def retryable(watch):
+    """Only offer the last failed execution of each label in this subscription."""
+    seen = set()
+    for turn in (
+        watch.thread.turns.filter(plan__studyRelease__watch=str(watch.pk))
+        .order_by("-created", "-pk")
+        .values(
+            "id", "status", "plan__studyRelease__retryable", release=KT("plan__studyRelease__label")
+        )
+    ):
+        label = turn["release"]
+        if (
+            label not in seen
+            and label in watch.completed
+            and turn["status"] == "failed"
+            and turn["plan__studyRelease__retryable"]
+        ):
+            yield dict(id=str(turn["id"]), label=label)
+        seen.add(label)
+
+
+@require_http_methods(["GET", "POST", "PATCH", "DELETE"])
 @transaction.atomic
 def watch(request, pk):
     if not supported():
         return error("Background study checks are unavailable with separate database roles.", 409)
-    lab = research_files.authorize(request, write=request.method == "POST")
+    lab = research_files.authorize(request, write=request.method in ("POST", "PATCH"))
     thread = get_object_or_404(owned(request).select_for_update(), pk=pk)
     active = StudyWatch.objects.filter(thread=thread)
     if request.method == "DELETE":
@@ -122,13 +144,45 @@ def watch(request, pk):
             return error("Choose a current investigation.")
         get_object_or_404(active, pk=key).delete()
         return JsonResponse({"watch": None})
-    if request.method == "POST":
+    if request.method in ("POST", "PATCH"):
         if limited(request, "study-watch", 12):
             return error("Wait a minute before starting another investigation.", 429)
-        if active.exists():
+        if request.method == "POST" and active.exists():
             return error("Stop the existing background investigation in this chat first.", 409)
         if not (library_pilot.shared_available(lab) if lab else anndata_pilot.available(request)):
             return error("Enable the library runner for this workspace.", 409)
+    if request.method == "PATCH":
+        try:
+            target = uuid.UUID(str(body(request)["retry"]))
+        except (ValueError, KeyError, TypeError):
+            return error("Choose a failed study release to retry.")
+        current = get_object_or_404(active.select_for_update())
+        item = next((it for it in retryable(current) if it["id"] == str(target)), None)
+        if not item:
+            return error(
+                "Only a runner or storage failure from this watch can be retried once per failure.",
+                409,
+            )
+        label = item["label"]
+        if current.lease or current.attempts:
+            return error("Another release is in progress. Retry after it finishes.", 409)
+        _, versions, _ = sources(request, lab, current.baseline, current.protocol)
+        prior = thread.turns.get(pk=target).plan["studyRelease"]["sources"]
+        actual = list(
+            LibraryVersion.objects.select_related("file").filter(
+                file_id__in=[v.file_id for v in versions],
+                release=label,
+                store=library_storage.store_id(),
+                created__gte=current.created,
+            )
+        )
+        if {pin(v).id: pin(v).model_dump() for v in actual} != {s["id"]: s for s in prior}:
+            return error("The failed release no longer matches its pinned inputs.", 409)
+        current.completed.remove(label)
+        current.due = timezone.now()
+        current.message = f"Release {label} queued again. Validation will run before fitting."
+        current.save(update_fields=["completed", "due", "message"])
+    if request.method == "POST":
         try:
             spec = Subscription.model_validate(body(request))
             baseline = get_object_or_404(thread.turns, pk=spec.baseline, status="complete")
@@ -159,6 +213,7 @@ def watch(request, pk):
             result=current.last_turn,
             inputs=[],
             pending={},
+            retries=list(retryable(current)) if current.completed else [],
         )
         try:
             _, versions, _ = sources(request, lab, current.baseline, current.protocol)
@@ -401,6 +456,8 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
             "savedAnalysis": True,
             "studyRelease": dict(
                 label=job.label,
+                watch=str(watch.pk),
+                retryable=retry,
                 baseline=str(baseline.pk),
                 threshold=watch.threshold,
                 validation=report,

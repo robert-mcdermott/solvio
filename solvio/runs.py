@@ -4,6 +4,7 @@ from uuid import UUID
 
 from django.db import connection, transaction
 from django.db.models import Count, F, Q, Window
+from django.db.models.fields.json import KT
 from django.db.models.functions import Substr
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET, require_POST
@@ -167,7 +168,7 @@ def notifications(request):
             "status",
             "unread_since",
             title=F("thread__title"),
-            release=F("plan__studyRelease__label"),
+            release=KT("plan__studyRelease__label"),
             total=Window(Count("pk")),
         )[:PAGE_SIZE]
     )

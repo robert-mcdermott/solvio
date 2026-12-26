@@ -13,6 +13,7 @@ type Watch = {
   result: string | null
   inputs: { id: string; name: string; number: number }[]
   pending: Record<string, string[]>
+  retries: { id: string; label: string }[]
   ready?: string
 }
 type Response = { watch: Watch | null }
@@ -94,6 +95,25 @@ export function useBackgroundStudy(
     }
   }
 
+  async function retry(label: string) {
+    const item = current?.retries.find((r) => r.label === label)
+    if (!item) {
+      fail(
+        'Choose a retryable release under Background study. Corrected data needs a new release label.',
+      )
+      return
+    }
+    try {
+      const { watch } = await api<Response>(url, 'PATCH', { retry: item.id })
+      if (here.current === thread) {
+        serial.current++
+        setActive({ thread, watch })
+      }
+    } catch (e) {
+      if (here.current === thread) fail((e as Error).message)
+    }
+  }
+
   async function stop() {
     if (!current) return
     try {
@@ -110,17 +130,22 @@ export function useBackgroundStudy(
   return {
     start,
     stop,
+    retry,
     watching: !!current,
-    panel: current && <ReleasePanel key={current.id} watch={current} reload={load} stop={stop} />,
+    panel: current && (
+      <ReleasePanel key={current.id} watch={current} retry={retry} reload={load} stop={stop} />
+    ),
   }
 }
 
 function ReleasePanel({
   watch,
+  retry,
   reload,
   stop,
 }: {
   watch: Watch
+  retry: (label: string) => Promise<void>
   reload: () => Promise<void>
   stop: () => Promise<void>
 }) {
@@ -182,7 +207,9 @@ function ReleasePanel({
             ? 'Checking ' + watch.ready
             : Object.keys(watch.pending).length
               ? 'Waiting for files'
-              : 'Monitoring releases'}
+              : watch.retries.length
+                ? 'Retry available'
+                : 'Monitoring releases'}
         </summary>
         <p role="status">{watch.message}</p>
         <small>
@@ -195,6 +222,26 @@ function ReleasePanel({
           {watch.threshold ? ' or an absolute change of at least ' + watch.threshold : ''} for the
           first estimate.
         </small>
+        {watch.retries.map((r) => (
+          <p key={r.id}>
+            Storage or execution failed. Recheck the same versions after service is restored.{' '}
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await retry(r.label)
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              Retry release {r.label}
+            </button>
+          </p>
+        ))}
         {Object.entries(watch.pending).map(([name, missing]) => (
           <p key={name}>
             {name} · Waiting for {missing.join(', ')}{' '}

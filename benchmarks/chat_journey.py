@@ -9710,10 +9710,11 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
         "updates",
         "public_updates",
         "background",
+        "background_retry",
         "prepare",
     ],
 )
-def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
+def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monkeypatch):
     """One question, two files, no local downloads or hidden model submissions."""
     import shutil
     import subprocess
@@ -9731,7 +9732,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             else None
         ),
     )
-    if case in ("public_updates", "background"):
+    if case in ("public_updates", "background", "background_retry"):
         if not shutil.which("Rscript"):
             pytest.skip("Independent reference requires R")
         refs = subprocess.check_output(
@@ -9893,7 +9894,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         plan["key"] == "participant_id"
         and plan["other"]["sha256"] == result["joinedSource"]["sha256"]
     )
-    if case == "background":
+    if case in ("background", "background_retry"):
         panel = page.get_by_role("region", name="Background study")
         url = page.url
         origin = url.split("#")[0].rstrip("/")
@@ -9920,6 +9921,24 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             page.reload()
             panel.locator("summary").click()
             panel.get_by_role("button", name="Continue release").click()
+            if case == "background_retry":
+                from solvio import study_releases
+
+                execute = study_releases.library_pilot.execute
+                defer = study_releases.defer
+                outages = []
+
+                async def interrupted(plan, versions, recheck, **kwargs):
+                    if len(outages) < 4:
+                        outages.append(True)
+                        return study_releases.error("Storage runner offline", 503)
+                    return await execute(plan, versions, recheck, **kwargs)
+
+                def shorter_backoff(watch, seconds=12, **fields):
+                    return defer(watch, 0 if fields.get("attempts") else seconds, **fields)
+
+                monkeypatch.setattr(study_releases.library_pilot, "execute", interrupted)
+                monkeypatch.setattr(study_releases, "defer", shorter_backoff)
             with page.expect_response(
                 lambda r: r.url.endswith("/api/files") and r.request.method == "POST"
             ) as posted:
@@ -9932,15 +9951,33 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
                     break
                 time.sleep(0.5)
             page.goto(url)
-            saved.nth(1).wait_for(timeout=12000)
+            if case == "background_retry":
+                panel.locator("summary").click()
+                panel.get_by_role("button", name="Retry release followup-01").wait_for()
+                assert len(outages) == 4
+                box.fill("Retry study release followup-01")
+                box.press("Enter")
+                panel.get_by_text("queued again", exact=False).wait_for()
+                saved.nth(1).wait_for(timeout=50000)
+                assert len(posts) == 1 and not transfers
+                assert not panel.get_by_role("button", name="Retry release followup-01").count()
+            else:
+                saved.nth(1).wait_for(timeout=12000)
             assert len(posts) == 1 and not transfers
             item = next(i for i in inbox["items"] if i.get("release") == "followup-01")
             turns = page.request.get(origin + "/api/conversations/" + item["thread_id"]).json()[
                 "turns"
             ]
-            assert len(turns) == 2 and turns[1]["id"] == item["id"]
-            assert turns[1]["plan"]["studyRelease"]["validation"]["passed"]
-            comparison = turns[1]["plan"]["studyRelease"]["sensitivity"]
+            assert len(turns) == (3 if case == "background_retry" else 2)
+            assert turns[1]["id"] == item["id"]
+            if case == "background_retry":
+                assert turns[1]["plan"]["studyRelease"]["retryable"]
+                assert (
+                    turns[1]["plan"]["studyRelease"]["sources"]
+                    == turns[-1]["plan"]["studyRelease"]["sources"]
+                )
+            assert turns[-1]["plan"]["studyRelease"]["validation"]["passed"]
+            comparison = turns[-1]["plan"]["studyRelease"]["sensitivity"]
             assert (
                 comparison["common"] == 200
                 and comparison["entered"] == 112
@@ -9951,7 +9988,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             page.get_by_role("region", name="Study release comparison").get_by_text(
                 "shift disappears", exact=False
             ).wait_for()
-            updated = turns[1]["attachment"]["storedFit"]
+            updated = turns[-1]["attachment"]["storedFit"]
             term = updated["terms"][0]
             assert [updated["used"], term["value"], term["low"], term["high"]] == pytest.approx(
                 expected[4:], rel=1e-6

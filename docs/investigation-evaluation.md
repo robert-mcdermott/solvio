@@ -1624,6 +1624,8 @@ The `background` case of `test_library_linked_objective` uses the same public co
 
 The update added 112 complete cases. The coefficient shifted by +0.9883 in the full data. Filtering the release to the original 200 complete cases recovered the original R coefficient to relative tolerance 0.000001 and the estimated shift was zero. The downloaded HTML includes the comparison plot and input digests. Separate fixtures check changing measurements and missingness, a reversed shift, altered coding, fewer than 12 shared cases and a failed subset fit.
 
+The `background_retry` case simulates a runner outage for the initial refit and all three automatic retries, with a shortened wait in the test. The researcher retries the same release in chat after service returns. The browser checks the recovered result against the independent R fit. Storage tests also upload a later version before retrying and verify that a stale retry request cannot publish the result again.
+
 Separate tests interleave two labels, block contradictory records, simulate lease expiry, reject late publication, stop during recovery and deactivate the investigator before execution. These tests use filesystem storage and a simulated S3 backend.
 
 ## Dictionary validation and recipe replay
