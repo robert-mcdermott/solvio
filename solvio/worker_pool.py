@@ -21,6 +21,7 @@ from pydantic import Field
 
 from deploy.analysis import robust
 
+from . import stream_clinical
 from .compute_backend import PolicyError
 from .compute_checks import selection
 from .db_scope import bind_workspace
@@ -35,6 +36,9 @@ CUDA = digest((Path(__file__).resolve().parents[1] / "deploy/worker/accelerator.
 RESOURCES = dict(cpus=1, memory="768 MiB", disk="128 MiB tmpfs", time_limit="120 seconds")
 
 
+HexImage = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
+
+
 class Config(Contract):
     lab: str
     public_sources: list[Hex] = Field(min_length=1)
@@ -42,6 +46,7 @@ class Config(Contract):
     images: list[Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]] = Field(
         min_length=1, max_length=32
     )
+    stream_images: list[HexImage] = Field(default_factory=list, max_length=32)
     gpu_min_rows: int | None = Field(default=None, ge=6, le=50000)
 
 
@@ -57,7 +62,7 @@ def load(path):
             if os.fstat(f.fileno()).st_mode & 0o077:
                 raise ValueError
             c = Config.model_validate_json(f.read())
-        if str(UUID(c.lab)) != c.lab:
+        if str(UUID(c.lab)) != c.lab or set(c.stream_images) - set(c.images):
             raise ValueError
         return c
     except (ValueError, OSError):
@@ -72,7 +77,15 @@ class Pool:
     def __init__(self, config):
         self.config = config
         self.profile = digest(
-            json.dumps([config.model_dump(), RESOURCES, CUDA, "worker-v1"], sort_keys=True)
+            json.dumps(
+                [
+                    config.model_dump(exclude=set() if config.stream_images else {"stream_images"}),
+                    RESOURCES,
+                    CUDA,
+                    "worker-v1",
+                ],
+                sort_keys=True,
+            )
         )
 
     def environment(self):
@@ -114,6 +127,34 @@ class Pool:
                 raise PolicyError("Reduce the numeric projection to fit the worker request limit.")
 
     def request(self, job, target):
+        if isinstance(job, stream_clinical.Stage):
+            if (
+                job.profile != self.profile
+                or target["gpu"]
+                or target["image"] not in self.config.stream_images
+                or job.table not in self.config.public_sources
+            ):
+                raise PolicyError(
+                    "Clinical stage needs a reviewed public source and compatible agent."
+                )
+            request = json.dumps(
+                dict(
+                    key=job.key,
+                    method="clinical",
+                    stage=job.stage,
+                    rows=job.rows,
+                    script=stream_clinical.RULE,
+                ),
+                allow_nan=False,
+                separators=(",", ":"),
+            )
+            if len(request) > 2_000_000:
+                raise ValueError
+            return (
+                digest(request),
+                gzip.compress(request.encode(), compresslevel=2, mtime=0),
+                len(request),
+            )
         if (
             job.profile != self.profile
             or digest(job.data) != job.sha256
@@ -159,12 +200,16 @@ class Pool:
     def reserve(self, run, job):
         now = timezone.now()
         agents = self.available().select_for_update()
-        large = self.requires_parts(job)
+        clinical = isinstance(job, stream_clinical.Stage)
+        if clinical:
+            agents = agents.filter(image__in=self.config.stream_images)
+        large = not clinical and self.requires_parts(job)
         if large:
             agents = agents.filter(multipart=True)
         threshold = self.config.gpu_min_rows
         prefer = (
             threshold
+            and not clinical
             and isinstance(job.selection, SurvivalSettings)
             and job.selection.included >= threshold
         )
@@ -179,7 +224,7 @@ class Pool:
         if size > 2_000_000 and not agent.multipart:
             return False
         target["checksum"] = checksum
-        if agent.multipart and (large or len(packed) > PART):
+        if not clinical and agent.multipart and (large or len(packed) > PART):
             # One immutable compressed snapshot per active assignment. History,
             # chat polling and the next worker never receive this blob.
             run.transfer = packed
@@ -260,6 +305,8 @@ class Pool:
             raise ValueError
         usage = Usage.model_validate(result["usage"]).model_dump()
         usage.update(target, bytes=size, compressed=len(packed), request=checksum)
+        if isinstance(job, stream_clinical.Stage):
+            return dict(state="completed", output=result["output"], usage=usage)
         if target["gpu"]:
             usage["kernel"] = CUDA
         return dict(
@@ -385,7 +432,16 @@ def poll(request):
             verify_branch(run, len(run.results))
         except (ValueError, TypeError, IndexError, KeyError):
             return HttpResponse(status=409)
-    job = job_for(run, len(run.results))
+    if run.plan.get("stream"):
+        from .stream_jobs import verify
+
+        try:
+            verify(run)
+            job = stream_clinical.job(run)
+        except (ValueError, TypeError, IndexError, KeyError):
+            return HttpResponse(status=409)
+    else:
+        job = job_for(run, len(run.results))
     checksum, payload, _ = pool.request(job, target)
     if agent.key != job.key or checksum != target["checksum"]:
         return HttpResponse(status=409)

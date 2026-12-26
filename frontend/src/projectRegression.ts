@@ -95,14 +95,25 @@ export function streamingRoles(goal: string, sizes: number[], force = false) {
   const explicit = /\b(?:streaming|stream the data|in batches)\b/i.test(goal)
   const large = Math.max(...sizes) > 1024 ** 2
   if (!explicit && !force && !large) return
-  if (/\b(?:merge|join|pool|combine|paired|logistic|binary|repeated|remote|runner|podman|docker|slurm|browser|python|odds|risk|hazard|robust|weighted|without|do not|exclude|only|subgroup|interaction|within|stratified|matched|verify|bootstrap|impute|sensitivity|conditional|subset|residual|filter|R)\b/i.test(goal)) return
+  if (
+    /\b(?:merge|join|pool|combine|paired|logistic|binary|repeated|remote|runner|podman|docker|slurm|browser|python|odds|risk|hazard|robust|weighted|without|do not|exclude|only|subgroup|interaction|within|stratified|matched|verify|bootstrap|impute|sensitivity|conditional|subset|residual|filter|R)\b/i.test(
+      goal,
+    )
+  )
+    return
   const body = goal
     .replace(/(?:using )?(?:streaming(?: analysis)?|stream the data|in batches)[,:]?\s*/i, '')
     .replace(/\s+([.?!]|$)/g, '$1')
-    .replace(/[.?!]?\s*(?:and )?(?:compare (?:the )?(?:cohorts|results)|(?:include|produce|generate) (?:a )?(?:plot|report)(?: and (?:a )?report)?)[.?!]?$/i, '')
+    .replace(
+      /[.?!]?\s*(?:and )?(?:compare (?:the )?(?:cohorts|results)|(?:include|produce|generate) (?:a )?(?:plot|report)(?: and (?:a )?report)?)[.?!]?$/i,
+      '',
+    )
     .replace(/\bthis table(?:,?\s*(?:and|vs\.?|versus|with|,)\s*this table)?/gi, 'this table')
     .replace(/^(?:across|using|in|from|compare) this table[,:]?\s+/i, '')
-    .replace(/\s+(?:across|between|in|using|from|on) this table(?=[?,.!]| (?:after |adjusting |controlling )|$)/i, '')
+    .replace(
+      /\s+(?:across|between|in|using|from|on) this table(?=[?,.!]| (?:after |adjusting |controlling )|$)/i,
+      '',
+    )
     .replace(/[.?!]+$/, '')
     .trim()
   if (/this table/i.test(body)) return
@@ -113,8 +124,67 @@ export function streamingRoles(goal: string, sizes: number[], force = false) {
     if (!explicit && !force && sizes.length === 1 && sizes[0] <= 64 * 1024 ** 2) return
     return adjusted.roles
   }
-  const correlation = /^(?:(?:what is|compare|calculate|show) (?:the )?(?:pearson )?correlations? between|correlate) ([\w.%-]+) (?:and|with) ([\w.%-]+)$/i.exec(body)
+  const correlation =
+    /^(?:(?:what is|compare|calculate|show) (?:the )?(?:pearson )?correlations? between|correlate) ([\w.%-]+) (?:and|with) ([\w.%-]+)$/i.exec(
+      body,
+    )
   if (correlation) return [correlation[2], correlation[1]]
-  if (/\b(?:adjust|adjusting|adjusted|controlling|control|and|or|for|with covariates)\b/i.test(body)) return
+  if (
+    /\b(?:adjust|adjusting|adjusted|controlling|control|and|or|for|with covariates)\b/i.test(body)
+  )
+    return
   return parseRegression(body, 30000, true)?.roles
+}
+
+// Require explicit endpoint roles. A column with two observed values could also be
+// an arm or a censoring indicator, so never infer its meaning from cardinality.
+export function clinicalStream(goal: string, sizes: number[]) {
+  if (goal.length > 1000 || !sizes.length || sizes.length > 2) return
+  if (
+    /\b(?:never|do not|don't|only|without|exclude|merge|join|pool|filter|subgroup|weighted|matched|paired|cox|hazard|competing|mixed|verify|python|R|browser|local|remote|container|agent|bootstrap|impute)\b/i.test(
+      goal,
+    )
+  )
+    return
+  const explicit = /\b(?:in batches|streaming|stream)\b/i.test(goal)
+  if (!explicit && Math.max(...sizes) <= 1024 ** 2) return
+  const body = goal
+    .replace(/(?:using )?\b(?:in batches|streaming(?: analysis)?|stream)\b[,:]?/i, '')
+    .replace(/\bthis table(?:,?\s*(?:and|vs\.?|versus|with|,)\s*this table)?/gi, 'this table')
+    .replace(/^(?:across|using|in|from) this table[,:]?\s+/i, '')
+    .replace(/\b(?:across|in|using|from|on) this table\b/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.?!]+$/, '')
+    .replace(/^(?:please |can you |could you )/i, '')
+    .trim()
+  const binary =
+    /^(?:compare|model|analy[sz]e|estimate) (?:the )?(?:binary (?:outcome )?|odds of )?([\w.%-]+)(?: rates?| risks?)? by ([\w.%-]+)(?:,? (?:after )?(?:adjusting|adjusted|controlling) for ([\w.%-]+)(?:(?:, | and )([\w.%-]+))?)?$/i.exec(
+      body,
+    )
+  if (binary && /\b(?:binary|odds of|rates?|risks?)\b/i.test(body))
+    return { kind: 'binary' as const, roles: binary.slice(1).filter(Boolean) }
+  const logit =
+    /^(?:does )?([\w.%-]+) predict(?:s)? (?:the )?binary (?:outcome )?([\w.%-]+)(?:,? (?:after )?(?:adjusting|adjusted|controlling) for ([\w.%-]+)(?:(?:, | and )([\w.%-]+))?)?$/i.exec(
+      body,
+    )
+  if (logit)
+    return {
+      kind: 'binary' as const,
+      roles: [logit[2], logit[1], ...logit.slice(3).filter(Boolean)],
+    }
+  const survival =
+    /^(?:plot|compare|analy[sz]e|estimate|show) (?:kaplan[-– ]meier )?survival(?: curves?)?(?: by ([\w.%-]+))? (?:using|with) (?:time )?([\w.%-]+) (?:and|with) (?:event )?([\w.%-]+)(?: by ([\w.%-]+))?$/i.exec(
+      body,
+    )
+  if (survival && !(survival[1] && survival[4]))
+    return {
+      kind: 'survival' as const,
+      roles: [survival[2], survival[3], survival[1] || survival[4]].filter(Boolean),
+    }
+  const longitudinal =
+    /^(?:how does|model|estimate|analy[sz]e|plot) (?:longitudinal )?([\w.%-]+)(?: change| trajectories)? over ([\w.%-]+) (?:for each|by|per|within) (?:(?:participant|patient|subject) )?([\w.%-]+)$/i.exec(
+      body,
+    )
+  if (longitudinal) return { kind: 'longitudinal' as const, roles: longitudinal.slice(1) }
 }

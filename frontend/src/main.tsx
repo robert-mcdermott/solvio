@@ -1,6 +1,6 @@
 import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './cohortPlanning'
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
-import { projectRegression, projectRoles, regressionFollowup, streamingRoles } from './projectRegression'
+import { clinicalStream, projectRegression, projectRoles, regressionFollowup, streamingRoles } from './projectRegression'
 import { validationReferences } from './adjustedCohorts'
 import { executionRequest, validationRequest, verifySurvival } from './libraryInput'
 import { prepareSurvival } from './ProjectSurvival'
@@ -2934,6 +2934,7 @@ function App() {
     const entry = inputs[0]
     const question = text.trim()
     const sizes = inputs.map((f) => f.versions[0].size)
+    const clinical = clinicalStream(goal, sizes)
     const stream = async (roles: string[]) => {
       if (!destination || !ws.labCompute || !ws.lab || ws.lab.role === 'reader')
         throw Error('Streaming needs an editable project with the lab coordinator enabled.')
@@ -2947,7 +2948,7 @@ function App() {
           'File size in bytes',
           inputs.map((f, i) => ({ label: f.name, value: sizes[i] })),
           [
-            roles[0] +
+            clinical ? clinical.kind + ' · ' + roles.join(' · ') : roles[0] +
               ' by ' +
               roles[1] +
               (roles.length > 2 ? ' adjusted for ' + roles.slice(2).join(', ') : ''),
@@ -2957,6 +2958,7 @@ function App() {
         ),
         inspection: pins[0],
         joinedSource: pins[1],
+        streamKind: clinical?.kind,
         streamRoles: roles,
       }
       return persistResult(
@@ -2980,6 +2982,7 @@ function App() {
         },
       )
     }
+    if (entry.project && clinical) return stream(clinical.roles)
     const batchRoles = entry.project && streamingRoles(goal, sizes)
     if (batchRoles) return stream(batchRoles)
     const adjusted = entry.project && inputs.length === 1 && projectRegression(goal, entry.versions[0].size)

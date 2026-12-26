@@ -23,6 +23,7 @@ from . import (
     model_trials,
     single_trials,
     storage_trials,
+    stream_clinical,
     stream_jobs,
 )
 from .access import FileInspection, body, error, projects, visible_threads
@@ -308,7 +309,7 @@ def proposal(request, project, lab, origin):
         ]
         if not files:
             raise ValueError
-        return files, stream_jobs.Stream(tuple(roles))
+        return files, stream_jobs.Stream(tuple(roles), turn.attachment.get("streamKind"))
     if roles := (turn.attachment or {}).get("storageRoles"):
         pin = FileInspection.model_validate(turn.attachment.get("inspection"))
         return [storage_source(project, pin)], StoredModel(tuple(roles))
@@ -621,7 +622,7 @@ def collection(request, project):
                 )
         if isinstance(workflow, stream_jobs.Stream):
             if (
-                pinned not in (None, "stream")
+                pinned not in ((None, "stream", "solvio") if workflow.kind else (None, "stream"))
                 or data.get("execution", "auto") != "auto"
                 or data.get("adaptive")
                 or set(data) - {"origin", "approval", "execution", "adaptive", "investigate"}
@@ -635,7 +636,9 @@ def collection(request, project):
                 lab=str(lab.pk),
                 source=source.sha256,
                 version=str(source.pk),
-                environment={"backend": "stream"},
+                environment=stream_clinical.destination(lab, sources, pinned)
+                if workflow.kind
+                else {"backend": "stream"},
                 steps=[],
                 stream=stream_jobs.plan_for(sources, workflow),
             )
@@ -904,10 +907,13 @@ def programs(request, project, pk):
             record(lab, request.user, "compute.input", run=str(pk))
             return JsonResponse(
                 dict(
-                    program=stream_jobs.PROGRAM,
+                    program=stream_clinical.PROGRAM if info.get("kind") else stream_jobs.PROGRAM,
                     moments=dict(
                         roles=info["roles"],
                         groups=stream_jobs.groups(run),
+                        kind=info.get("kind"),
+                        stages=info.get("verified", []),
+                        scanner=info.get("scanner"),
                         report=info["report"],
                         sources=[run.plan["source"]]
                         + ([run.plan["comparison"]["source"]] if run.comparison_source_id else []),

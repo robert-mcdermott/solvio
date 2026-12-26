@@ -2,7 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { modelEvidence, shapeSummary } from '../src/modelTrials.ts'
 import { parseTable } from '../src/dataset.ts'
-import { projectRegression, projectRoles, regressionFollowup, streamingRoles } from '../src/projectRegression.ts'
+import {
+  clinicalStream,
+  projectRegression,
+  projectRoles,
+  regressionFollowup,
+  streamingRoles,
+} from '../src/projectRegression.ts'
 import { singleReferences } from '../src/adjustedCohorts.ts'
 
 test('project investigations preserve the direction, adjustments and runner preference', () => {
@@ -122,16 +128,78 @@ test('a restricted exposure range can challenge the primary result without repla
 
 test('streaming questions respect existing routes, cohort order and explicit restrictions', () => {
   const sizes = [2e7, 2e7]
-  const goal = 'Does dose predict score across this table and this table after adjusting for age and baseline?'
+  const goal =
+    'Does dose predict score across this table and this table after adjusting for age and baseline?'
   assert.deepEqual(streamingRoles(goal, sizes), ['score', 'dose', 'age', 'baseline'])
-  assert.deepEqual(streamingRoles('Is score associated with dose in this table?', [2e7]), ['score', 'dose'])
-  assert.deepEqual(streamingRoles('What is the correlation between dose and score in this table?', [2e7]), ['score', 'dose'])
-  assert.deepEqual(streamingRoles('Compare the correlations between dose and score in this table and this table.', sizes), ['score', 'dose'])
-  assert.deepEqual(streamingRoles('Does dose predict score in this table in batches?', [50000]), ['score', 'dose'])
+  assert.deepEqual(streamingRoles('Is score associated with dose in this table?', [2e7]), [
+    'score',
+    'dose',
+  ])
+  assert.deepEqual(
+    streamingRoles('What is the correlation between dose and score in this table?', [2e7]),
+    ['score', 'dose'],
+  )
+  assert.deepEqual(
+    streamingRoles(
+      'Compare the correlations between dose and score in this table and this table.',
+      sizes,
+    ),
+    ['score', 'dose'],
+  )
+  assert.deepEqual(streamingRoles('Does dose predict score in this table in batches?', [50000]), [
+    'score',
+    'dose',
+  ])
   const single = 'Does dose predict score after adjusting for age in this table?'
-  assert.equal(streamingRoles(single,[2e7]), undefined)
-  assert.deepEqual(streamingRoles(single,[2e7],true), ['score','dose','age'])
-  for (const qualifier of ['Verify in R.', 'Use a remote worker.', 'Weighted regression.', 'Only among women.']) {
-    assert.equal(streamingRoles(goal + ' ' + qualifier, sizes),undefined)
+  assert.equal(streamingRoles(single, [2e7]), undefined)
+  assert.deepEqual(streamingRoles(single, [2e7], true), ['score', 'dose', 'age'])
+  for (const qualifier of [
+    'Verify in R.',
+    'Use a remote worker.',
+    'Weighted regression.',
+    'Only among women.',
+  ]) {
+    assert.equal(streamingRoles(goal + ' ' + qualifier, sizes), undefined)
   }
+})
+
+test('streamed endpoints require unambiguous roles and preserve other execution requests', () => {
+  const sizes = [21e6]
+  for (const [goal, kind, roles] of [
+    ['Compare response rates by arm in this table', 'binary', ['response', 'arm']],
+    [
+      'Does arm predict binary outcome response after adjusting for age and baseline in this table?',
+      'binary',
+      ['response', 'arm', 'age', 'baseline'],
+    ],
+    [
+      'Compare survival by arm using days and event in this table?',
+      'survival',
+      ['days', 'event', 'arm'],
+    ],
+    [
+      'Plot Kaplan-Meier survival using days and status in this table.',
+      'survival',
+      ['days', 'status'],
+    ],
+    [
+      'How does score change over week for each participant id across this table and this table?',
+      'longitudinal',
+      ['score', 'week', 'id'],
+    ],
+  ])
+    assert.deepEqual(clinicalStream(goal, sizes), { kind, roles })
+  for (const goal of [
+    'Compare survival by arm',
+    'Compare survival by arm using days and status. Use Cox regression.',
+    'Compare score by arm',
+    'Never compare response rates by arm',
+    'Compute odds for every group',
+  ]) {
+    assert.equal(clinicalStream(goal, sizes), undefined)
+  }
+  assert.deepEqual(
+    clinicalStream('Compare response rates by arm in this table in batches?', [5e4])?.roles,
+    ['response', 'arm'],
+  )
 })

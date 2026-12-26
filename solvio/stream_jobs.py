@@ -13,12 +13,13 @@ from pathlib import Path
 
 from django.core.signing import Signer
 
-from . import library_storage, stream_stats
+from . import library_storage, stream_clinical, stream_stats
 from .compute_backend import PolicyError
 from .visit_contract import digest
 
 PROGRAM = Path(stream_stats.__file__).read_text()
 RULE = digest(PROGRAM)
+SCANNER = digest(Path(__file__).read_text() + Path(stream_clinical.__file__).read_text())
 MAX_LINE = 65536
 NUMERIC = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
@@ -26,6 +27,7 @@ NUMERIC = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 @dataclass(frozen=True)
 class Stream:
     roles: tuple[str, ...]
+    kind: str | None = None
 
 
 def plan_for(sources, workflow):
@@ -35,7 +37,9 @@ def plan_for(sources, workflow):
         or len({r.casefold() for r in roles}) != len(roles)
         or any(not re.fullmatch(r"[\w][\w. ()%-]{0,59}", r) for r in roles)
     ):
-        raise PolicyError("Name distinct numeric columns, with a continuous outcome.")
+        raise PolicyError("Name distinct numeric columns.")
+    if workflow.kind and len(roles) not in stream_clinical.WIDTHS.get(workflow.kind, ()):
+        raise PolicyError("Check the columns for this clinical analysis.")
     if len({s.file_id for s in sources}) != len(sources) or len({s.sha256 for s in sources}) != len(
         sources
     ):
@@ -44,7 +48,11 @@ def plan_for(sources, workflow):
         # Preview needs only the headings. Verify all bytes before computation.
         with library_storage.open_source(source) as stream:
             header(io.BytesIO(stream.read(MAX_LINE + 1)), source, roles)
-    return dict(rule=RULE, roles=list(roles), counts=[0] * len(sources), offset=0, index=0)
+    plan = dict(rule=RULE, roles=list(roles), counts=[0] * len(sources), offset=0, index=0)
+    if workflow.kind:
+        plan.update(kind=workflow.kind, rule=stream_clinical.RULE, scanner=SCANNER, verified=[])
+        plan["stageCount"] = len(stream_clinical.steps(plan))
+    return plan
 
 
 def fields(line, version):
@@ -100,6 +108,9 @@ def records(data, version, width, indices):
 
 
 def signature(run):
+    transient = {"checkpoint"}
+    if run.plan["stream"].get("kind"):
+        transient.update(("worker", "remote_run", "cancel_requested"))
     return Signer(salt="solvio.stream.v1").signature(
         json.dumps(
             [
@@ -107,7 +118,7 @@ def signature(run):
                 str(run.author_id),
                 str(run.source_id),
                 str(run.comparison_source_id),
-                {k: v for k, v in run.plan.items() if k != "checkpoint"},
+                {k: v for k, v in run.plan.items() if k not in transient},
                 run.inputs,
             ],
             allow_nan=False,
@@ -122,13 +133,21 @@ def seal(run):
 
 
 def verify(run):
-    if run.plan["stream"]["rule"] != RULE or not hmac.compare_digest(
+    if run.plan["stream"].get("kind") and run.plan["stream"].get("scanner") != SCANNER:
+        raise ValueError("Streaming reader changed")
+    rule = stream_clinical.RULE if run.plan["stream"].get("kind") else RULE
+    if run.plan["stream"]["rule"] != rule or not hmac.compare_digest(
         signature(run), run.plan["checkpoint"]
     ):
         raise ValueError("Streaming checkpoint changed")
 
 
 def groups(run):
+    if run.plan["stream"].get("kind"):
+        return [
+            {k: v for k, v in d.items() if k not in ("outputs", "subject")}
+            for d in stream_clinical.groups(run)
+        ]
     # Keep individual batch fragments and distinct-value probes out of exports.
     return [stream_stats.aggregate([json.loads(c) for c in group]) for group in run.inputs]
 
@@ -145,13 +164,19 @@ def commit(run, update, change):
     info = run.plan["stream"]
     index = info["index"]
     if part:
-        run.inputs[index].append(json.dumps(part, allow_nan=False, separators=(",", ":")))
-        info["counts"][index] += part["total"]
+        saved = json.dumps(part, allow_nan=False, separators=(",", ":"))
+        if info.get("kind"):
+            run.inputs[index] = [saved]
+            info["counts"][index] = part["total"]
+            info["batches"] = info.get("batches", 0) + 1
+        else:
+            run.inputs[index].append(saved)
+            info["counts"][index] += part["total"]
     info["offset"] = offset
     if done:
         info["index"] += 1
         info["offset"] = 0
-    finished = info["index"] == len(run.inputs)
+    finished = info["index"] == len(run.inputs) and not info.get("kind")
     if finished:
         try:
             info["report"] = stream_stats.report(groups(run), info["roles"])
@@ -164,7 +189,7 @@ def commit(run, update, change):
         "complete" if finished else "running",
         "Streaming investigation complete."
         if finished
-        else f"Saved {sum(info['counts']):,} rows across {sum(map(len, run.inputs))} batches.",
+        else f"Saved {sum(info['counts']):,} rows across {info.get('batches', sum(map(len, run.inputs)))} batches.",
     )
     return run
 
@@ -177,7 +202,9 @@ def advance(run, save):
         info = run.plan["stream"]
         index = info["index"]
         source = run.source if index == 0 else run.comparison_source
-        center = json.loads(run.inputs[index][-1])["center"] if run.inputs[index] else None
+        kind = info.get("kind")
+        previous = run.inputs[index]
+        center = json.loads(previous[-1]).get("center") if previous else None
         with library_storage.verified_copy(source) as data:
             width, indices = header(data, source, info["roles"])
             if info["offset"]:
@@ -187,14 +214,18 @@ def advance(run, save):
                 batch = list(islice(rows, stream_stats.BATCH))
                 if info["counts"][index] + len(batch) > stream_stats.LIMIT:
                     raise PolicyError("Each streaming cohort supports up to 2,000,000 data rows.")
-                part = stream_stats.summarize(batch, center) if batch else None
                 done = data.tell() == source.size
+                if kind:
+                    part = stream_clinical.scan(kind, previous, batch, done)
+                else:
+                    part = stream_stats.summarize(batch, center) if batch else None
                 saved = save((stamp, part, data.tell(), done, None))
                 if done or saved is None:
                     return
                 stamp = saved.plan["checkpoint"]
                 info = saved.plan["stream"]
-                center = part["center"]
+                previous = saved.inputs[index]
+                center = part.get("center")
     except library_storage.ERRORS:
         failure = (
             "blocked",

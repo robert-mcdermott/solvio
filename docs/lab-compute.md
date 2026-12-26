@@ -150,6 +150,42 @@ With two or more adjustments, Solvio omits each adjustment in turn if adjustment
 
 **Validation.** The Chromium chat test in `benchmarks/chat_journey.py` used two synthetic million-row files with 900,000 complete rows each. It interrupted the scan after 150,000 records, resumed from the checkpoint, compared both adjusted slopes and standard errors with R, replayed the report and used a saved CSV in another question. A separate local scan of a two-million-row synthetic TSV (four numeric fields selected from five) measured 136.8 MiB peak process memory at 50,000 rows and 137.7 MiB at two million. This measurement covers the parser and statistics in a Django process and excludes uploads, database writes and browser activity. Another test compares four fits and a Pearson correlation interval on R’s `airquality` data. Local and simulated S3 storage tests cover file access. Production S3 throughput and concurrent million-row runs remain unmeasured.
 
+### Stream binary outcomes, survival and repeated visits
+
+Use an [enabled lab project](#enable-a-lab) and public, non-sensitive data. Type the column names and one or two project references in chat. For smaller tables up to 1 MiB, add “in batches” to request streaming explicitly. Each file follows the [streaming limits](#stream-large-cohorts-in-project-chat) for bytes, rows, encoding and record width. The clinical methods have their own observation requirements below. Review the outcome, codes and destination before approving. You can leave chat while the job runs.
+
+**Binary outcomes**
+
+> Compare response rates by arm after adjusting for age in @project2/outcomes.csv.
+
+Use one independent record per person. Code response and arm as 0 or 1. The report shows events, observed proportions, the absolute difference in risk and the odds ratio for arm 1 versus 0. Name up to two numeric adjustments for a grouped logistic fit with an intercept and linear main effects. Crude and adjusted calculations use the same complete rows. The difference between the estimates alone cannot establish confounding.
+
+Each arm needs at least 20 complete records. Fewer than five events or non-events in either arm suppresses the odds ratio and risk difference interval. The adjusted fit needs at least ten events and ten non-events per parameter including the intercept. Separation, singularity and convergence checks can withhold that fit. Intervals use large-sample approximations. There can be up to 4,096 distinct complete combinations of arm and adjustment values. The scanner preserves exact observed combinations and stops above this limit.
+
+**Survival**
+
+> Compare survival by arm using days and event in @project2/followup.csv.
+
+Use one independent record per person. Supply nonnegative follow-up times and code events as 1 and right censoring as 0. Omit “by arm” for a single curve. With groups, use 0 and 1. Each group needs 20 complete observations. The limit is 4,096 distinct observed times across groups per file, including censoring. At a tie, events are counted before censoring. Move the time slider to inspect survival and numbers at risk. Median survival is the first time the curve reaches or falls below 50%. The log-rank test needs at least five events per group and positive variance. This approach assumes independent censoring. Delayed entry, competing events, adjusted hazards and repeated events require different analyses.
+
+**Longitudinal observations**
+
+> How does score change over week for each participant id in @project2/visits.csv?
+
+Sort by integer `id`, then strictly increasing numeric `week` within participant. Irregular visits are allowed. Use unique numeric IDs without meaningful leading zeros. Missing IDs or visit times and duplicate visits stop the analysis. Missing outcomes contribute to the missingness count. Solvio estimates one linear slope per participant with at least two observed visits and gives each participant equal weight in the mean. It compares that mean with the mean of first-to-last slopes. At least 30 eligible participants are required. The intervals use between-participant variability and a normal approximation. This is a descriptive sensitivity check. A mixed-effects model, adjustment for dropout or imputation requires a separate analysis.
+
+**Recovery and reproducibility**
+
+The coordinator reads verified bytes in 50,000-row batches and retains a signed checkpoint. For repeated visits this includes the unfinished participant’s numeric ID and running measurements until that participant is complete. No ID is sent to agents or included in the replay. Each cohort is evaluated separately. The report records each completed stage. Use **Reproduce from batch statistics** to download the illustrated report, source and program fingerprints, stage receipts, grouped inputs and a Python replay script. Run `uv run --no-project --python 3.13 replay.py` in the extracted folder. Grouped inputs can disclose a rare observation, especially when a predictor combination or event time occurs once. Keep exports private. A saved complete-row project CSV contains the selected original numeric columns, including the ID if used. It can contain participants without enough visits to estimate a slope.
+
+**Optional distributed stages**
+
+By default all clinical stages run on the project coordinator. To opt in, [enroll Solvio agents](#enroll-on-the-solvio-server) using a rebuilt worker image and Go agent. Add `stream_images` to the private worker policy. Set it to a list of compatible image IDs already in `images`. Include every selected file hash in `public_sources`. A free compatible agent at review time enables the remote proposal. An approved plan stays on that destination. The coordinator retains the file scan and sends only the grouped predictor values and counts, event-time counts or participant slope summaries. No source path, chat text or generated command is sent.
+
+Stages run sequentially. After each checkpoint the scheduler can select a different eligible CPU agent. An offline agent that has received a job retains its job key. Solvio waits for reconnection and stops on unknown status. After each result, the coordinator repeats the fixed calculation, checks agreement and records the job key, image, input digest, output digest and resource usage. This consistency check uses the same program on both sides. Independent statistical checks against R run in the test suite. The Go driver labels its private job input on SELinux hosts and mounts it read-only.
+
+**Validation scope.** Three Chromium investigations each used a million synthetic rows. Two Go agents on one Linux VM executed eight stages in rootless Podman. All three exports replayed offline. Separate tests use R’s `survival::lung` and `ChickWeight` datasets to check adjusted odds, Kaplan–Meier curves, log-rank statistics, individual slopes and uncertainty. The deployment tests cover one host and synthetic data. They do not establish clinical validity or multi-host performance.
+
 ### Investigate one adjusted model
 
 In a lab project, reference a public CSV or TSV and name the outcome, exposure and one to four baseline adjustments.

@@ -16,6 +16,7 @@ from . import (
     experiment_rule,
     hypothesis_rule,
     library_storage,
+    stream_clinical,
     stream_jobs,
 )
 from .access import is_guest, projects_for, role_for
@@ -454,6 +455,10 @@ def locked_tick(pk, lab_id, reply=None, usage=None, trial=None, stream=None):
         if "stream" in run.plan:
             if stream is not None:
                 return stream_jobs.commit(run, stream, change)
+            info = run.plan["stream"]
+            if info.get("kind") and info["index"] == len(run.inputs):
+                stream_jobs.verify(run)
+                return stream_clinical.advance(run, change, stream_jobs.seal)
             if run.state != "running":
                 change(run, "running", "Reading the verified project file in batches.")
             return run

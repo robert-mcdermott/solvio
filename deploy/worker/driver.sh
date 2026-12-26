@@ -120,10 +120,14 @@ else
         if [[ "$engine" == docker ]]; then gpu=(--gpus "device=$device")
         else gpu=(--device "nvidia.com/gpu=$device"); fi
     fi
+    # The mount is a private, single-job copy. SELinux hosts require a
+    # container-specific label even though the file is read-only.
+    mount_mode=ro
+    if [[ -e /sys/fs/selinux/enforce ]]; then mount_mode=ro,Z; fi
     "$engine" create --name "$name" --label "solvio.input=$checksum" --label "solvio.pool=$pool" \
         --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
         --cpus 1 --memory 768m --pids-limit 96 --tmpfs /tmp:rw,nosuid,nodev,size=128m \
-        --volume "$root/$job/input:/input.json:ro" --pull never "${gpu[@]}" "$image" >/dev/null
+        --volume "$root/$job/input:/input.json:$mount_mode" --pull never "${gpu[@]}" "$image" >/dev/null
 fi
 touch "$job/started"
 "$engine" start "$name" >/dev/null

@@ -592,6 +592,26 @@ export function LabCompute({
           </strong>
           {draft.plan.stream ? (
             <p>
+              {draft.plan.stream.kind ? (
+                <>
+                  {draft.plan.stream.kind === 'binary' ?
+                    'Binary outcome, arm and optional adjustments · ' :
+                    draft.plan.stream.kind === 'survival' ?
+                    'Follow-up time, event and optional arm · ' :
+                    'Repeated outcome, visit time and participant ID · '}
+                  <strong>{draft.plan.stream.roles.join(' · ')}</strong>.{' '}
+                  {draft.plan.stream.kind === 'longitudinal'
+                    ? 'Sort by integer participant ID and increasing time. Compare individual slopes with first-to-last changes.'
+                    : draft.plan.stream.kind === 'survival'
+                      ? 'Use 1 for events and 0 for right censoring. Arms must be coded 0 and 1. Estimate Kaplan–Meier survival.'
+                      : 'Use 0 and 1 for both outcome and arm. Compare risks and odds on complete rows.'}{' '}
+                  {draft.plan.comparison && 'Each cohort is analyzed separately. '}
+                  {draft.plan.environment.backend === 'solvio'
+                    ? 'Approved Solvio agents receive grouped values and counts or slope summaries. Small groups may identify individuals.'
+                    : 'All stages run on the project coordinator.'}{' '}
+                  Project members can view results. Use public, non-sensitive data only.
+                </>
+              ) : (<>
               Stream {draft.plan.stream.roles[0]} by {draft.plan.stream.roles[1]}
               {draft.plan.stream.roles.length > 2 &&
                 ' adjusting for ' + draft.plan.stream.roles.slice(2).join(', ')}
@@ -602,6 +622,7 @@ export function LabCompute({
                 ' Files are analyzed separately. Confirm comparable units and independent cohorts.'}{' '}
               Project members can view batch summaries and results. No rows go to a model or remote
               agent.
+              </>)}
             </p>
           ) : (
             <>

@@ -72,6 +72,7 @@ def chat(client, settings, tmp_path, request):
         elif request.node.originalname in (
             "test_lab_compute",
             "test_streaming_cohorts",
+            "test_clinical_stream",
             "test_single_project_models",
             "test_cohort_planning",
             "test_pool_survival",
@@ -84,6 +85,7 @@ def chat(client, settings, tmp_path, request):
             "test_cohort_planning",
             "test_single_project_models",
             "test_pool_survival",
+            "test_clinical_stream",
         ) and os.getenv("SOLVIO_TEST_AGENTS"):
             from pathlib import Path
 
@@ -1875,6 +1877,8 @@ def configure_test_pool(settings, tmp_path, request, files):
             r_version=data["r_version"],
             gpu_min_rows=data["gpu_min_rows"],
         )
+        if request.node.originalname == "test_clinical_stream":
+            config["stream_images"] = config["images"]
         policy = tmp_path / "workers.json"
         policy.touch(mode=0o600)
         policy.write_text(json.dumps(config))
@@ -12941,3 +12945,116 @@ def test_streaming_cohorts(chat, tmp_path, monkeypatch):
     panel.get_by_text("All rows were complete.", exact=False).first.wait_for(timeout=20000)
     assert panel.get_by_role("strong").filter(has_text="Pearson r =").count() == 1
     assert len(posts) == 2 and not downloads
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+@pytest.mark.parametrize(
+    "kind,question,title",
+    [
+        ("binary", "Compare response rates by arm after adjusting for age", "Binary outcome"),
+        ("survival", "Compare survival by arm using days and event", "Kaplan–Meier survival"),
+        (
+            "longitudinal",
+            "How does score change over week for each participant id",
+            "Within-participant change",
+        ),
+    ],
+)
+def test_clinical_stream(chat, settings, tmp_path, request, kind, question, title):
+    """Browser to persistent clinical stages, optional agent pool and offline replay."""
+    import subprocess
+    import zipfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import connections
+
+    from solvio import compute_service
+    from solvio.models import ComputeAgent, LabComputation
+
+    page, posts = chat
+    file = tmp_path / "outcomes.csv"
+    with file.open("w") as f:
+        if kind == "longitudinal":
+            f.write("id,week,score\n")
+            for i in range(1_000_000):
+                t = i % 3
+                f.write(f"{i // 3},{t * t},{15 + (i // 3) % 7 + t * (i % 5)}\n")
+        else:
+            f.write("response,arm,age,days,event\n")
+            for i in range(1_000_000):
+                arm = i % 2
+                age = 20 + i % 53
+                response = int(i % 17 < 2 + arm + age // 12)
+                f.write(f"{response},{arm},{age},{1 + i % 353 + arm * 30},{int(i % 7 > 1)}\n")
+    external = os.getenv("SOLVIO_TEST_AGENTS")
+    if external:
+        configure_test_pool(settings, tmp_path, request, [file.read_bytes()])
+
+    def process():
+        try:
+            for _ in range(400):
+                compute_service.cycle()
+                run = LabComputation.objects.get()
+                if run.state not in compute_service.ACTIVE:
+                    assert run.state == "complete", run.note
+                    return run.plan["stream"]
+                if external:
+                    time.sleep(0.25)
+            pytest.fail("Timed out waiting for clinical stages")
+        finally:
+            connections.close_all()
+
+    def online():
+        try:
+            for _ in range(150):
+                if ComputeAgent.objects.filter(seen__isnull=False).count() >= 1:
+                    return
+                time.sleep(0.2)
+            pytest.fail("No test agent online")
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        if external:
+            pool.submit(online).result()
+        page.get_by_role("button", name="Data library").click()
+        page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+        page.get_by_label("Upload library file").set_input_files(file)
+        page.get_by_text(file.name, exact=True).first.wait_for(timeout=30000)
+        page.get_by_role("button", name="Close library").click()
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill(question + " in @project2/outcomes.csv?")
+        box.press("Enter")
+        panel = page.get_by_role("region", name="Project computations")
+        try:
+            panel.get_by_role("button", name="Approve and run in project").click(timeout=12000)
+            panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+        except Exception:
+            print(page.locator("body").inner_text()[-1200:])
+            raise
+        url = page.url
+        page.goto("about:blank")
+        info = pool.submit(process).result()
+    assert len(posts) == 1 and info["counts"] == [1_000_000]
+    assert info["batches"] == 20 and len(info["verified"]) == info["stageCount"]
+    if external:
+        print("Clinical workers", [stage["usage"]["alias"] for stage in info["verified"]])
+    page.goto(url)
+    panel.get_by_role("heading", name=re.compile(title)).first.wait_for(timeout=15000)
+    if kind == "survival":
+        panel.get_by_role("slider").press("End")
+        panel.get_by_text("Beyond observed follow-up.", exact=False).first.wait_for()
+    else:
+        panel.get_by_role("article").first.get_by_role("button").last.click()
+    panel.get_by_role("article").first.screenshot(path=tmp_path / (kind + ".png"))
+    (tmp_path / (kind + ".html")).write_text(download(page, "Download illustrated report"))
+    with page.expect_download() as exported:
+        panel.get_by_role("button", name="Reproduce from batch statistics").click()
+    replay = tmp_path / "replay"
+    exported.value.save_as(tmp_path / (kind + ".zip"))
+    with zipfile.ZipFile(tmp_path / (kind + ".zip")) as z:
+        z.extractall(replay)
+    assert "All estimates reproduced" in subprocess.check_output(
+        ["uv", "run", "--offline", "--no-project", "replay.py"], cwd=replay, text=True
+    )

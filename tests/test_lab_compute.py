@@ -1765,3 +1765,162 @@ def test_stream_refuses_unapproved_continuation(shared, mode):
         run.state
         == dict(cancel="cancelled", revoke="blocked", tamper="failed", corrupt="blocked")[mode]
     )
+
+
+@pytest.mark.parametrize("mode", ["valid", "mismatch", "cancel", "policy"])
+def test_clinical_agent_stages(native_pool, mode):
+    import gzip
+
+    from deploy.worker import clinical
+    from solvio.visit_contract import digest
+
+    p = native_pool
+    s = p.shared
+    data = b"y,arm,age,notes\n" + b"".join(
+        f"{int(i % 7 < 3 + i % 2)},{i % 2},{i % 11},private\n".encode() for i in range(300)
+    )
+    files = s.client.post(
+        "/api/files",
+        {"file": SimpleUploadedFile("clinical.csv", data), "project": s.project.pk},
+        **s.headers,
+    ).json()["files"]
+    pin = next(f for f in files if f["name"] == "clinical.csv")["versions"][0]
+    s.turn.attachment = dict(
+        inspection=dict(id=pin["id"], name="clinical.csv", number=1, sha256=pin["sha256"]),
+        streamRoles=["y", "arm", "age"],
+        streamKind="binary",
+    )
+    s.turn.save()
+    p.poll()
+    assert s.post().json()["plan"]["environment"]["backend"] == "stream"
+    config = json.loads(p.cfg.read_text())
+    config.update(public_sources=[pin["sha256"]], stream_images=[p.image])
+    p.cfg.write_text(json.dumps(config))
+    draft = s.post().json()
+    assert draft["plan"]["environment"]["backend"] == "solvio"
+    assert s.post(draft["approval"]).status_code == 202
+    run = LabComputation.objects.get()
+    worker.cycle()
+    for i, stage in enumerate(["risk", "odds", "adjusted"]):
+        worker.cycle()
+        offer = p.poll()
+        assert offer["X-Solvio-Action"] == "submit"
+        raw = gzip.decompress(offer.content)
+        job = json.loads(raw)
+        assert job["stage"] == stage and "private" not in raw.decode()
+        assert len(job["rows"]) == 22
+        key = job["key"]
+        assert p.poll(key, "running")["X-Solvio-Action"] == "lookup"
+        if i == 1:
+            if mode == "cancel":
+                p.cancel(run)
+                assert p.poll(key, "running")["X-Solvio-Action"] == "cancel"
+                p.poll(key, "cancelled")
+                worker.cycle()
+                run.refresh_from_db()
+                assert run.state == "cancelled" and len(run.plan["stream"]["verified"]) == 1
+                return
+            if mode == "policy":
+                p.cfg.write_text(json.dumps(dict(config, stream_images=[])))
+                worker.cycle()
+                run.refresh_from_db()
+                assert run.state == "blocked" and "report" not in run.plan["stream"]
+                return
+            p.agent.refresh_from_db()
+            p.agent.seen = timezone.now() - timedelta(minutes=2)
+            p.agent.save()
+            worker.cycle()
+            run.refresh_from_db()
+            assert run.state == "waiting"
+            assert p.poll()["X-Solvio-Action"] == "lookup"
+            assert run.plan["remote_run"] == key
+        out = clinical.execute(stage, job["rows"])
+        if mode == "mismatch" and i == 1:
+            out["effect"]["estimate"] += 0.01
+        envelope = dict(
+            run=key,
+            request=digest(raw.decode()),
+            r_version="4.2.2",
+            usage=dict(seconds=1, cpu_seconds=1, max_process_kib=1234),
+            cuda=None,
+            output=out,
+        )
+        assert p.poll(key, "complete", json.dumps(envelope).encode())["X-Solvio-Action"] == "ack"
+        worker.cycle()
+        run.refresh_from_db()
+        if i == 1 and mode == "mismatch":
+            assert run.state == "failed" and "report" not in run.plan["stream"]
+            return
+        assert len(run.plan["stream"]["verified"]) == i + 1
+    assert run.state == "complete"
+    replay = s.client.get(f"{s.path}/{run.pk}/programs", **s.headers).json()["moments"]
+    assert len(replay["stages"]) == 3 and "outputs" not in replay["groups"][0]
+    assert replay["report"] == clinical.report(replay["groups"], replay["roles"], "binary")
+
+
+def test_clinical_two_file_restart_inside_participant(shared, monkeypatch):
+    from solvio import stream_jobs, stream_stats
+
+    s = shared
+
+    def pin(name, slope):
+        payload = b"pid,week,y\n" + b"".join(
+            f"{i},{t},{i + t * slope}\n".encode() for i in range(50) for t in (0, 1, 5)
+        )
+        files = s.client.post(
+            "/api/files",
+            {"project": s.project.pk, "file": SimpleUploadedFile(name, payload)},
+            **s.headers,
+        ).json()["files"]
+        version = next(f for f in files if f["name"] == name)["versions"][0]
+        return dict(id=version["id"], name=name, sha256=version["sha256"], number=1)
+
+    s.turn.attachment = dict(
+        inspection=pin("a.csv", 2),
+        joinedSource=pin("b.csv", -1),
+        streamKind="longitudinal",
+        streamRoles=["y", "week", "pid"],
+    )
+    s.turn.save()
+    monkeypatch.setattr(stream_stats, "BATCH", 43)
+    draft = s.post().json()
+    assert s.post(draft["approval"]).status_code == 202
+    run = LabComputation.objects.get()
+
+    def interrupt(update):
+        worker.locked_tick(run.pk, s.lab.pk, stream=update)
+
+    initial = worker.locked_tick(run.pk, s.lab.pk)
+    stream_jobs.advance(initial, interrupt)
+    run.refresh_from_db()
+    assert json.loads(run.inputs[0][0])["subject"]["n"] == 1
+    worker.cycle()
+    worker.cycle()
+    worker.cycle()
+    run.refresh_from_db()
+    assert len(run.plan["stream"]["verified"]) == 1
+    path = f"{s.path}/{run.pk}"
+    for action in ["pause", "resume"]:
+        assert (
+            s.client.post(
+                path, dict(action=action), content_type="application/json", **s.headers
+            ).status_code
+            == 200
+        )
+        worker.cycle()
+    worker.cycle()
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "complete"
+    info = run.plan["stream"]
+    assert info["counts"] == [150, 150]
+    assert [c["trajectory"]["effect"]["estimate"] for c in info["report"]["cohorts"]] == [2, -1]
+    exported = s.client.get(path + "/programs", **s.headers).json()["moments"]
+    assert all("subject" not in g and g["participants"] == 50 for g in exported["groups"])
+    assert len(exported["stages"]) == 4
+    assert (
+        s.client.post(
+            path + "/dataset/1", {}, content_type="application/json", **s.headers
+        ).status_code
+        == 200
+    )
