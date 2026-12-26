@@ -220,6 +220,51 @@ class PlanningInput(QuestionInput):
     columns: list[Column] = Field(min_length=1, max_length=100)
 
 
+class SchemaField(Contract):
+    id: str = Field(pattern=r"^c(?:[1-9][0-9]?|100)$")
+    label: str = Field(min_length=1, max_length=60, pattern=r"^[\w .()+%:/-]+$")
+
+
+class SchemaInput(QuestionInput):
+    columns: list[SchemaField] = Field(min_length=2, max_length=100)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if (
+            len(self.question) > 500
+            or "@" in self.question
+            or len({c.id for c in self.columns}) != len(self.columns)
+            or len({c.label.strip().casefold() for c in self.columns}) != len(self.columns)
+            or any(not c.label.strip() for c in self.columns)
+        ):
+            raise ValueError
+        return self
+
+
+class SchemaRole(Contract):
+    phrase: GoalPhrase
+    column: str | None
+
+
+class SchemaProposal(Contract):
+    exposure: SchemaRole
+    outcome: SchemaRole
+    adjustments: list[SchemaRole] = Field(max_length=4)
+
+    def check_mapping(self, question, columns):
+        roles = [self.exposure, self.outcome, *self.adjustments]
+        ids = [role.column for role in roles if role.column is not None]
+        if len(set(ids)) != len(ids) or not set(ids) <= {c.id for c in columns}:
+            raise ValueError
+        ObjectiveProposal(
+            exposure=self.exposure.phrase,
+            outcome=self.outcome.phrase,
+            adjustments=[role.phrase for role in self.adjustments],
+            time_to_event=False,
+        ).check_question(question)
+        return self.model_dump()
+
+
 class ComputationField(Contract):
     id: str = Field(pattern=r"^c(?:[1-9][0-9]?|100)$")
     label: str = Field(min_length=1, max_length=60)
@@ -404,6 +449,13 @@ class Planner:
 
 
 PLANNERS = {
+    "schema": Planner(
+        "plan_schema",
+        "Match a research question to saved table headings",
+        SchemaProposal,
+        inputs=SchemaInput,
+        transfer="Reviewed question and eligible column IDs and headings",
+    ),
     "computation": Planner(
         "plan_computation",
         "Choose a bounded statistical analysis",

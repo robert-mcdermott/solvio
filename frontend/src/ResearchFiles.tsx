@@ -27,6 +27,7 @@ export type LibraryContext = {
   storageRunner: boolean
   labInvestigations?: boolean
   preview?: import('./api').Attachment['inspection']
+  schemaRoute?: import('./schemaPlanning').SchemaRoute
   saveStudy: (
     result: import('./resultSummary').Snapshot,
     question: string,
@@ -131,6 +132,7 @@ export function useResearchFiles(
     set,
     project?.id,
     !!(scope?.storageRunner || scope?.labInvestigations),
+    scope?.schemaRoute,
   )
   const mentioned = referenced || choosingInput || !!chat.intent
   const matches =
@@ -657,6 +659,10 @@ export function useResearchFiles(
             (matches.length
               ? 'Choose a table for this workflow. Type part of the filename to filter.'
               : 'No matching table. Use Files to add a CSV or TSV up to 1 MiB in the same folder.')}
+      </small>
+    ) : chat.intent?.kind === 'matchSchema' ? (
+      <small>
+        Send the reviewed question and eligible headings to {scope?.schemaRoute?.model} · No rows
       </small>
     ) : chat.intent?.kind === 'study' || chat.intent?.kind === 'chooseStudy' ? (
       <small>Check saved measurements and fit supported associations · No model call</small>

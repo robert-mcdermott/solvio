@@ -3,6 +3,7 @@ import type { Entry } from './libraryInput'
 
 export type LibraryIntent =
   | StudyIntent
+  | { kind: 'matchSchema'; index?: number }
   | { kind: 'search'; query: string; refine: boolean; recent: boolean }
   | {
       kind: 'versions' | 'download' | 'delete' | 'details' | 'rename' | 'describe'
@@ -90,7 +91,28 @@ export function libraryIntent(input: string, prior = false): LibraryIntent | und
       target: manage[2],
     }
   }
-  if (q.includes('@')) return
+  if (q.includes('@')) {
+    const explicit = q.match(
+      /^(?:interpret|match|map) (?:the )?(?:headings|columns|fields) (?:in|of|for) (@\S+?)[,:]? (?:to (?:test|study|assess) (?:whether |if )?|for )?(.+)$/i,
+    )
+    if (explicit) {
+      const request = 'Using my data, ' + explicit[2]
+      const study = studyIntent(request, explicit[2])
+      if (study?.kind === 'study') return { ...study, source: explicit[1], objective: explicit[2] }
+    }
+    const scoped = q.match(
+      /^(?:using|in|with) (@[^\s,]+?\.(?:csv|tsv)),? ((?:how|do|does|is|are|what)\b.+)$/i,
+    )
+    if (
+      scoped &&
+      !/\b(?:choose|select|statistical|runner|storage|across|multiple|model|fit)\b/i.test(q)
+    ) {
+      const study = studyIntent('Using my data, ' + scoped[2], scoped[2])
+      if (study?.kind === 'study' && !study.goal.terms.length)
+        return { ...study, source: scoped[1], objective: scoped[2] }
+    }
+    return
+  }
   // Only a request explicitly about saved data may choose a file by column names.
   const objective = q.replace(
     /(?:[.?!,]? (?:and )?(?:show|include|give me|make|prepare|write|produce|create)) (?:a |an )?(?:reproducible |research )?(?:report|figure|plot)(?: and (?:a )?(?:report|figure|plot))?$/i,

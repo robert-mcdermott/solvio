@@ -86,6 +86,21 @@ export async function fitStudy(table: Dataset, option: StudyOption) {
   const file = option.files[0]
   const { id, number } = file.versions[0]
   const result = await calculate(table, settings)
+  if (option.mapping) {
+    const method =
+      settings.kind === 'exploratory'
+        ? settings.plan.method
+        : settings.plan.event === undefined
+          ? 'linear'
+          : 'logistic'
+    if (method === 'auto') throw Error('Choose a specific analysis first.')
+    result.run.planning = {
+      method,
+      diagnostics: [],
+      action:
+        settings.kind === 'regression' && settings.plan.adjust.length ? 'compare' : 'automatic',
+    }
+  }
   result.run.files = [{ id, number, format: /\.tsv$/i.test(file.name) ? 'tsv' : 'csv' }]
   return result
 }

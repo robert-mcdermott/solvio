@@ -29,6 +29,7 @@ const related: Record<string, string[]> = {
 function normalize(s: string) {
   return s
     .normalize('NFKC')
+    .replace(/\b([dmµu])L\b/g, '$1l')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
@@ -54,9 +55,16 @@ export function queryText(s: string) {
 }
 
 export type StudyGoal = { terms: string[]; assess: boolean }
-export type StudyOption = { files: Entry[]; fields: string[]; proxy: boolean; key?: string }
+export type StudyOption = {
+  files: Entry[]
+  fields: string[]
+  proxy: boolean
+  key?: string
+  mapping?: { model: string; phrases: string[] }
+}
 export type StudyIntent =
-  { kind: 'study'; goal: StudyGoal } | { kind: 'chooseStudy'; choice: string }
+  | { kind: 'study'; goal: StudyGoal; source?: string; objective?: string }
+  | { kind: 'chooseStudy'; choice: string }
 
 export function studyChoice(text: string): StudyIntent | undefined {
   const q = text.trim().replace(/[.!?]+$/, '')
@@ -71,7 +79,7 @@ export function studyChoice(text: string): StudyIntent | undefined {
 export function studyIntent(q: string, local: string): StudyIntent | undefined {
   if (
     q.length > 500 ||
-    /\b(?:articles?|clinical trials?|literature|published|pubmed|online|public|external|sensitive|confidential|private|local only|never|avoid|web|guidelines?|do not|don['’]t|without|only|subgroup|among|causal|interaction|survival|imput\w*|validate|forecast|within|instead|python|podman|nextflow|slurm)\b|[<>=@]/i.test(
+    /\b(?:articles?|clinical trials?|literature|published|pubmed|online|public|external|sensitive|confidential|private|local only|never|avoid|web|guidelines?|do not|don['’]t|without|only|subgroups?|among|caus\w+|interactions?|survival|time to|hazard\w*|repeated|longitudinal|paired|weighted|filter\w*|exclud\w*|stratif\w*|except|restricted|forecast\w*|imput\w*|validate|forecast|within|instead|python|podman|nextflow|slurm)\b|[<>=@]/i.test(
       q,
     )
   )
@@ -98,7 +106,17 @@ export function studyIntent(q: string, local: string): StudyIntent | undefined {
   const relation = pieces[0].match(
     /^(.+?) (?:predicts?|(?:is |are )?(?:associated with|linked to|related to|a predictor of)) (.+)$/i,
   )
-  if (!relation || pieces.length > 2) return
+  if (pieces.length > 2) return
+  if (!relation) {
+    if (
+      !/\b(?:relationship between|association between|vary with|varies with|tend to|more likely|less likely|higher|lower|associated|corresponds? to|tracks?|helps? explain|relate[sd]? to|go(?:es)? with|depend[s]? on|differ[s]? (?:in|by|with)|difference in)\b/i.test(
+        ask,
+      ) ||
+      /^(?:plot|chart|graph|show|list|find|search|which datasets)\b/i.test(ask)
+    )
+      return
+    return { kind: 'study', goal: { terms: [], assess: true } }
+  }
   const terms = [relation[1], relation[2], ...(pieces[1]?.split(/,\s*(?:and )?| and /i) ?? [])].map(
     (t) => t.trim(),
   )
@@ -112,7 +130,7 @@ export function studyIntent(q: string, local: string): StudyIntent | undefined {
 function roleName(value: string) {
   return { base: /\bbaseline\b/.test(value), name: value.replace(/\bbaseline\b/, '').trim() }
 }
-function match(query: string, heading: string) {
+export function matchMeasurement(query: string, heading: string) {
   const want = roleName(query),
     actual = roleName(heading)
   if (!want.name || (want.base && !actual.base)) return
@@ -129,7 +147,7 @@ function match(query: string, heading: string) {
 function options(
   files: Entry[],
   terms: string[],
-  lookup: (term: string, column: string) => ReturnType<typeof match>,
+  lookup: (term: string, column: string) => ReturnType<typeof matchMeasurement>,
 ) {
   const columns = files.flatMap((f) => f.columns ?? [])
   const matches = terms.map((term) => columns.filter((c) => lookup(term, c)))
@@ -156,7 +174,8 @@ export function discoverStudy(goal: StudyGoal, inventory: Entry[]) {
     if (!names.has(name)) names.set(name, queryText(name))
     return names.get(name)!
   }
-  const lookup = (term: string, column: string) => match(normalizeOnce(term), normalizeOnce(column))
+  const lookup = (term: string, column: string) =>
+    matchMeasurement(normalizeOnce(term), normalizeOnce(column))
   const ranked = inventory
     .filter((f) => f.columns?.length)
     .map((f) => options([f], terms, lookup))
@@ -223,7 +242,8 @@ export function chooseStudy(options: StudyOption[], choice: string) {
   if (!choice && options.length === 1) return options[0]
   const hits = options.filter(
     (o) =>
-      match(queryText(choice), queryText(o.fields[0])) || o.files.some((f) => f.name === choice),
+      matchMeasurement(queryText(choice), queryText(o.fields[0])) ||
+      o.files.some((f) => f.name === choice),
   )
   if (hits.length === 1) return hits[0]
   throw Error('Choose one plan by number, for example “Run plan 1”.')

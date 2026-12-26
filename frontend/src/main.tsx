@@ -3791,6 +3791,7 @@ function App() {
           project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name,
           storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations,
           preview: previewSource(latest, project?.id),
+          schemaRoute: target ? { route, model: target.model, provider: target.provider, modelVersion: target.version, reasoning } : undefined,
           saveStudy: async (snapshot, question, destination) => {
             if (blockTable) throw Error('Finish the active task or clear attached context first.')
             await persistResult(snapshot, question, '', undefined, undefined, undefined, destination)

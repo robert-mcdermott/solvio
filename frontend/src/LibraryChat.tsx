@@ -6,7 +6,9 @@ import {
   chooseStudy,
   studyLabel,
   type StudyOption,
+  type StudyGoal,
 } from './libraryStudy'
+import { checkSchema, schemaFields, type SchemaRoute } from './schemaPlanning'
 import { assessStudy, fitStudy } from './libraryAssessment'
 import { readDataset } from './dataset'
 import { api, download } from './api'
@@ -35,6 +37,7 @@ type Result = {
   files: Entry[]
   message: string
   options?: StudyOption[]
+  interpret?: { goal: StudyGoal; objective: string }
   versions?: boolean
   draft?: string
   action?: { kind: 'rename' | 'delete' | 'describe'; value?: string }
@@ -50,7 +53,11 @@ export function useLibraryChat(
   update: (data: Inventory) => void,
   project?: string,
   storageRunner = false,
+  route?: SchemaRoute,
 ) {
+  context = JSON.stringify([context, route])
+  const draft = useRef(text)
+  draft.current = text
   const active = useRef(context)
   active.current = context
   const [reply, setReply] = useState<Result>()
@@ -58,9 +65,19 @@ export function useLibraryChat(
   const [saving, setSaving] = useState(false)
   const [error, fail] = useState('')
   const current = reply?.context === context ? reply : undefined
-  const intent =
-    (current?.options?.length ? studyChoice(text) : undefined) ??
-    libraryIntent(text, !!current?.files.length)
+  const matchRequest =
+    current?.interpret &&
+    text
+      .trim()
+      .match(
+        /^(?:please )?(?:match (?:the )?(?:headings|columns|fields) with ai|use ai to match (?:the )?(?:headings|columns|fields))(?: (?:for|on) file (\d+))?[.!]?$/i,
+      )
+  const intent: LibraryIntent | undefined = matchRequest
+    ? { kind: 'matchSchema', index: matchRequest[1] ? Number(matchRequest[1]) - 1 : undefined }
+    : ((current?.options?.length ||
+      (current?.interpret && /^run (it|plan \d+)[.!]?$/i.test(text.trim()))
+        ? studyChoice(text)
+        : undefined) ?? libraryIntent(text, !!current?.files.length))
   useEffect(() => {
     setReply(undefined)
     fail('')
@@ -88,23 +105,104 @@ export function useLibraryChat(
     if (!entry) throw Error('That result is unavailable or changed. Search your library again.')
     return entry
   }
+  async function interpret(r: Result, entry: Entry, submitted?: Inventory) {
+    if (!route || !r.interpret || saving || disabled || (!submitted && draft.current.trim())) return
+    const { objective, goal } = r.interpret
+    const valid = () =>
+      active.current === r.context && (submitted ? draft.current === text : !draft.current.trim())
+    setSaving(true)
+    fail('')
+    try {
+      const inventory = submitted ?? (await api<Inventory>('files'))
+      if (!valid()) return
+      if (!currentStudy({ files: [entry], fields: [], proxy: true }, inventory.files))
+        throw Error('This file changed or access ended. Ask the original question again.')
+      const columns = schemaFields(entry)
+      if (columns.length < 2 || !tableFile(entry))
+        throw Error('Choose a small CSV or TSV with at least two eligible measurements.')
+      const { plan } = await api<{ plan: unknown }>('analysis/plan', 'POST', {
+        ...route,
+        target: 'schema',
+        question: objective,
+        columns,
+      })
+      if (!valid()) return
+      const option = checkSchema(plan, entry, objective, goal, route.model)
+      const table = await readDataset(await libraryFile(entry.versions[0], entry.name))
+      if (!valid()) return
+      const assessment = assessStudy(table, option)
+      show({
+        context: r.context,
+        question: r.question,
+        files: [],
+        options: [option],
+        message:
+          assessment.summary +
+          '. Verify the proposed meanings, timing and units. Reply “Run it” if they fit your study.',
+      })
+    } catch (e) {
+      if (valid()) fail((e as Error).message + ' No analysis was saved.')
+    } finally {
+      setSaving(false)
+    }
+  }
   async function answer(
     command: LibraryIntent,
     inventory: Inventory,
     files: Entry[],
     valid: () => boolean,
   ) {
-    if (saving) throw Error('Wait for the library update to finish.')
+    if (saving) throw Error('Wait for the library request to finish.')
     const result = { question: text.trim(), context }
+    if (command.kind === 'matchSchema') {
+      if (!current?.interpret) throw Error('Ask the study question again.')
+      const entry = previous(files, command.index)
+      await interpret(current, entry, inventory)
+      return
+    }
     if (command.kind === 'study' || command.kind === 'chooseStudy') {
       const selected = command.kind === 'chooseStudy'
-      const discovery = command.kind === 'study' ? discoverStudy(command.goal, files) : undefined
-      const options = discovery?.choices ?? current?.options ?? []
+      const discovery =
+        command.kind === 'study' && command.goal.terms.length && !command.source
+          ? discoverStudy(command.goal, files)
+          : undefined
+      const options = (selected ? current?.options : discovery?.choices) ?? []
       if (!options.length) {
+        if (command.kind !== 'study')
+          throw Error(
+            'No checked mapping is available. Match the headings or refine your question first.',
+          )
+        const named = command.source ? files.find((f) => f.mention === command.source) : undefined
+        if (command.source && !named)
+          throw Error('Use a current @folder/filename in this workspace.')
+        const ranked = discovery?.nearest ?? []
+        const candidates = named
+          ? [named]
+          : [
+              ...ranked,
+              ...files.filter((f) => !ranked.includes(f) && tableFile(f) && f.columns?.length),
+            ]
+        const objective = command.objective ?? result.question
+        const canMatch =
+          route &&
+          objective.length <= 500 &&
+          !/@|\b(?:offline|no (?:model|ai|cloud)|don['’]t|do not|no external)\b|\.(?:tsv|csv|xlsx|parquet)\b/i.test(
+            objective,
+          ) &&
+          candidates.some((f) => tableFile(f) && schemaFields(f).length >= 2)
         show({
           ...result,
-          files: discovery?.nearest ?? [],
-          message: discovery?.gap ?? 'Ask the study question again.',
+          files: candidates,
+          interpret: canMatch ? { goal: command.goal, objective } : undefined,
+          message:
+            (discovery?.gap ??
+              'I need to identify the predictor, outcome and any requested adjustments.') +
+            (canMatch
+              ? ' Choose one file to interpret. Only the question and listed headings with column IDs go to ' +
+                route.model +
+                '. No rows or filenames. You can also reply “Match headings with AI”' +
+                (candidates.length > 1 ? ' followed by “for file 1”.' : '.')
+              : ' Check the field names or add a CSV or TSV with indexed headings.'),
         })
         return
       }
@@ -164,6 +262,13 @@ export function useLibraryChat(
           question:
             question +
             '\n' +
+            (option.mapping
+              ? 'Mapping reviewed · ' +
+                option.mapping.model +
+                ' · ' +
+                option.mapping.phrases.map((p, i) => p + ' → ' + option.fields[i]).join(', ') +
+                '\n'
+              : '') +
             studyLabel(option) +
             ' · ' +
             pins +
@@ -354,6 +459,17 @@ export function useLibraryChat(
             <small>
               {option.files.map((f) => versionEntry(f, f.versions[0]).mention).join(' + ')}
             </small>
+            {option.mapping && (
+              <div>
+                <small>Proposed by {option.mapping.model}</small>
+              </div>
+            )}
+            {option.mapping?.phrases.map((phrase, j) => (
+              <span key={j}>
+                {j === 0 ? 'Predictor' : j === 1 ? 'Outcome' : 'Adjustment'} · {phrase} →{' '}
+                <strong>{option.fields[j]}</strong>
+              </span>
+            ))}
             {option.key && (
               <small>
                 Confirm both tables describe the same participants. The runner must check overlap
@@ -382,13 +498,16 @@ export function useLibraryChat(
           More plans
         </button>
       )}
-      {current.files.slice(0, limit).map((f) => {
+      {current.files.slice(0, limit).map((f, i) => {
         const v = f.versions[0]
         const pin = versionEntry(f, v).mention
         return (
           <article key={f.id}>
             <div>
-              <strong>{f.mention}</strong>
+              <strong>
+                {current.interpret && current.files.length > 1 ? i + 1 + '. ' : ''}
+                {f.mention}
+              </strong>
               <small>
                 v{v.number} · {new Date(v.created).toLocaleDateString()} · {v.size.toLocaleString()}{' '}
                 bytes
@@ -405,6 +524,29 @@ export function useLibraryChat(
                   </details>
                 )}
               </div>
+            )}
+            {current.interpret && tableFile(f) && schemaFields(f).length >= 2 && (
+              <>
+                <details>
+                  <summary>Review what goes to {route?.model}</summary>
+                  <p>{current.interpret.objective}</p>
+                  <small>
+                    {schemaFields(f)
+                      .map((c) => c.id + ' · ' + c.label)
+                      .join(' / ')}
+                  </small>
+                </details>
+                <div>
+                  <button
+                    type="button"
+                    className="subtle"
+                    disabled={disabled || saving || !!text.trim()}
+                    onClick={() => void interpret(current, f)}
+                  >
+                    Match headings with AI
+                  </button>
+                </div>
+              </>
             )}
             {!current.action && (
               <div>
@@ -463,7 +605,12 @@ export function useLibraryChat(
         </button>
       )}
       {error && <p role="alert">{error}</p>}
-      <small>Library results stay out of model context.</small>
+      {current.interpret && saving && (
+        <small role="status">Checking the proposed mapping and file…</small>
+      )}
+      {!current.interpret && !current.options?.some((o) => o.mapping) && (
+        <small>Library results stay out of model context.</small>
+      )}
     </section>
   )
   return { intent, panel, answer, clear }

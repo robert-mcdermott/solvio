@@ -13438,3 +13438,130 @@ def test_library_semantic_public(chat, tmp_path, case):
     assert [term[k] for k in ("estimate", "lower", "upper")] == pytest.approx(
         [float(expected[k]) for k in ("value", "low", "high")], rel=1e-5
     )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "chat",
+    [
+        "mock",
+        pytest.param(
+            "live",
+            marks=pytest.mark.skipif(
+                os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") != "1", reason="Opt in to cloud planning"
+            ),
+        ),
+    ],
+    indirect=True,
+)
+def test_library_schema_interpretation(chat, tmp_path, request, settings, monkeypatch):
+    import shutil
+    import subprocess
+
+    from solvio.catalog import routes
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Public reference fit needs R")
+    live = request.node.callspec.params["chat"] == "live"
+    if live:
+        target = routes()["default"]
+        assert (
+            target.cloud and target.provider == "anthropic" and target.model == "claude-haiku-5-5"
+        )
+        assert target.base_url == "https://api.anthropic.com/v1"
+        settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
+    else:
+
+        async def propose(prompt, payload, planner, route, effort):
+            assert planner.id == "plan_schema"
+            assert set(payload) == {"question", "columns"}
+            return json.dumps(
+                dict(
+                    exposure=dict(phrase="smoking during pregnancy", column="c3"),
+                    outcome=dict(phrase="birth weight", column="c2"),
+                    adjustments=[]
+                    if len(calls) == 1
+                    else [dict(phrase="maternal age", column="c4")],
+                )
+            )
+
+        monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+    expected = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+        d=with(MASS::birthwt,data.frame(patientID=seq_along(bwt),bwt,smoke,age,lwt))
+        write.csv(d,"study.csv",row.names=FALSE)
+        m=lm(bwt~smoke+age,d)
+        options(digits=15)
+        cat(nobs(m),coef(m)[2],confint(m)[2,])
+    """,
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    page, posts = chat
+    calls = []
+    page.on(
+        "request",
+        lambda r: calls.append(r.post_data_json) if r.url.endswith("/api/analysis/plan") else None,
+    )
+    question = "Using my data, how does birth weight vary with smoking during pregnancy, adjusting for maternal age?"
+    library_question(page, "study.csv", (tmp_path / "study.csv").read_bytes(), question)
+    reply = page.get_by_role("region", name="Library results")
+    button = reply.get_by_role("button", name="Match headings with AI")
+    button.wait_for()
+    assert not calls and not posts
+    if not live:
+        opened = []
+        page.on(
+            "request", lambda r: opened.append(r.url) if "/api/files/versions/" in r.url else None
+        )
+        button.click()
+        reply.get_by_text("The proposed adjustments differ", exact=False).wait_for()
+        assert not opened and not posts and len(calls) == 1
+    expected_calls = 1 if live else 2
+    with page.expect_response(
+        lambda r: r.url.endswith("/api/analysis/plan"), timeout=60000
+    ) as pending:
+        if live:
+            button.click()
+        else:
+            box = page.get_by_role("textbox", name="Ask Solvio")
+            box.fill("Match headings with AI")
+            box.press("Enter")
+    response = pending.value
+    assert response.ok, response.status
+    assert len(calls) == expected_calls and calls[0]["target"] == "schema"
+    assert calls[0]["question"] == question
+    assert calls[0]["columns"] == [
+        dict(id=f"c{i}", label=c) for i, c in enumerate(["bwt", "smoke", "age", "lwt"], 2)
+    ]
+    assert "study.csv" not in str(calls) and "patientID" not in str(calls)
+    reply.get_by_text("189 of 189 complete rows", exact=False).wait_for()
+    assert not posts
+    reply.screenshot(path=tmp_path / "mapping.png")
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill("Run it")
+    box.press("Enter")
+    page.get_by_text(
+        "Saved in chat · Model-assisted plan · Local calculation", exact=True
+    ).first.wait_for()
+    assert len(posts) == 1 and len(calls) == expected_calls
+    saved = posts[0]["attachment"]
+    assert saved["run"]["planning"]["method"] == "linear"
+    assert saved["run"]["files"][0]["number"] == 1
+    assert "study.csv#v1" in posts[0]["question"]
+    figure = saved["figure"]
+    term = figure["intervals"][0]
+    assert [figure["n"], term["estimate"], term["lower"], term["upper"]] == pytest.approx(
+        [float(v) for v in expected.split()], rel=1e-6
+    )
+    page.screenshot(path=tmp_path / "analysis.png")
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").first.click()
+    page.get_by_role("button", name="Recalculate in browser").first.click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+    assert len(calls) == expected_calls

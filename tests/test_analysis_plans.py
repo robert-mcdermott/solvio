@@ -886,3 +886,51 @@ def test_computation_and_diagnostic_contracts(client, monkeypatch):
     proposal = {"action": "compare"}
     assert client.post(URL, data, content_type=JSON).json()["plan"] == proposal
     assert seen[-1] == {k: data[k] for k in ("question", "diagnostics", "options", "family")}
+
+
+def test_schema_mapping_is_route_bound_and_accepts_only_grounded_roles(client, monkeypatch):
+    observed = []
+    question = "Does maternal age predict birth weight after adjusting for smoking?"
+    columns = [dict(id="c1", label="age_m"), dict(id="c2", label="bwt")]
+    data = dict(
+        target="schema",
+        modelVersion=analysis_plans.routes()["default"].fingerprint,
+        question=question,
+        columns=columns,
+    )
+    proposal = dict(
+        exposure=dict(phrase="maternal age", column="c1"),
+        outcome=dict(phrase="birth weight", column="c2"),
+        adjustments=[dict(phrase="smoking", column=None)],
+    )
+    raw = json.dumps(proposal)
+
+    async def respond(prompt, messages, **options):
+        assert "untrusted" in prompt
+        observed.append(json.loads(messages[0]["content"]))
+        yield raw
+
+    monkeypatch.setattr(analysis_plans, "generate", respond)
+    for patch in (
+        dict(rows=[[1, 2]]),
+        dict(columns=columns * 2),
+        dict(question="@me/private.csv"),
+        dict(columns=[columns[0], dict(**columns[1], example=12)]),
+    ):
+        assert send(client, **(data | patch)).status_code == 400
+    assert send(client, **(data | dict(modelVersion="a" * 64))).status_code == 409
+    assert not observed
+    result = send(client, **data).json()
+    assert result["toolId"] == "plan_schema" and result["plan"] == proposal
+    assert observed == [dict(question=question, columns=columns)]
+    for patch in (
+        dict(exposure=dict(phrase="age", column="c2")),
+        dict(outcome=dict(phrase="birth weight", column="c4")),
+        dict(adjustments=[dict(phrase="education", column=None)]),
+        dict(code="fit()"),
+    ):
+        raw = json.dumps(proposal | patch)
+        assert send(client, **data).status_code == 502
+    raw = '{"adjustments":[],' + json.dumps(proposal)[1:]
+    assert send(client, **data).status_code == 502
+    assert not Turn.objects.exists()

@@ -44,6 +44,18 @@ Automatic browser execution supports one CSV or TSV up to 1 MiB, 10,000 rows and
 
 When no single table supplies all fields, Solvio checks the closest 20 candidate files for complementary pairs in the same folder with one shared ID heading. Storage plans require supported CSV or TSV files, simple field names and an enabled runner. Use explicit file references for other formats, repeated visits, survival outcomes or more complex designs.
 
+### Interpret unfamiliar headings
+
+Try “Using my data, how does birth weight vary with smoking during pregnancy, adjusting for maternal age?” Solvio can offer help with an unfamiliar question or with headings that the built-in vocabulary could not resolve. To specify a file, ask “Using @me/study.csv, how does birth weight vary with smoking during pregnancy, adjusting for maternal age?”
+
+1. Review the question, destination model and eligible headings in the chat. Choose **Match headings with AI** or type that phrase. If several tables appear, specify “Match headings with AI for file 2”. A single planning call sends the reviewed question and eligible column IDs and names for that file. It excludes file references, descriptions, rows and example values. Common identifier headings are filtered. Check for sensitive text in both your question and headings before sending.
+2. Check the proposed meaning of each field. For example, the model might suggest `smoke` for the predictor, `bwt` for the outcome and `age` for the adjustment. Confirm whose age it represents, whether the smoking measure covers pregnancy and how birth weight was measured. Abbreviations alone cannot establish these definitions.
+3. If the mapping is appropriate, reply “Run it”. Solvio rechecks the file version, fits the model and saves the mapping, pinned version, figure and methods in chat. Reproduction uses the saved settings and source version without calling the model again. If a mapping is wrong, ask again using the exact headings.
+
+This path supports one indexed browser-sized CSV or TSV and one association question. The model assigns roles or reports a missing match. It cannot supply code, choose the event level or return an estimate. Solvio checks IDs, phrases, explicit adjustments, recognized timing and unit constraints, eligible field types and complete observations. An unavailable field or ambiguous binary event stops the fit. The checks cannot prove scientific equivalence or detect every possible unit, time point or study design.
+
+The browser test uses the public `MASS::birthwt` table with 189 observations. It compares the adjusted smoking coefficient and its 95% interval against an independent R fit of `lm(bwt ~ smoke + age)`. This tests a specific mapping and calculation. It does not estimate accuracy on other datasets.
+
 ## Ask about a file
 
 1. In a personal workspace, save to **Personal files** or choose a private project. In a lab, check the shared project name before uploading. Everyone authorized to read that project can download its files, including prior versions.
