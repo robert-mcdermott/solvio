@@ -66,6 +66,10 @@ elif sys.argv[1:] == ["library-probe"]:
             + Path("curves.py").read_bytes()
             + b"\0"
             + Path("explanations.py").read_bytes()
+            + b"\0"
+            + Path("storage_pipeline.py").read_bytes()
+            + b"\0"
+            + Path("trajectory_check.R").read_bytes()
         ).hexdigest(),
         "lock": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
         "h5py": version("h5py"),

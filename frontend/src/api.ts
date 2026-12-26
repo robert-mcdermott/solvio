@@ -510,6 +510,7 @@ export type Attachment = {
   objectivePlanner?: boolean
   joinedSource?: Attachment['inspection']
   additionalSources?: NonNullable<Attachment['inspection']>[]
+  storedPipeline?: import('./storedPipeline').StoredPipeline
   storedFit?: import('./storageSummary').Fit
   storedPlan?: import('./storageSummary').StorageReport['result']['plan']
   librarySource?: Attachment['inspection']

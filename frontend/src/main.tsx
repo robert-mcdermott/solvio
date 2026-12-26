@@ -2979,7 +2979,7 @@ function App() {
     if (inspect) {
       const storage = model ?? storagePlan(entry.name, entry.versions[0].size, goal, !!(ws.anndataPilot || ws.labInvestigations))
       if (storage) {
-        if (ws.lab && (!ws.labInvestigations || !(storage.discover || storage.method === 'investigation')))
+        if (ws.lab && (!ws.labInvestigations || !(storage.discover || storage.method === 'investigation' || storage.method === 'pipeline')))
           throw Error('This requires an enabled project library investigation. Ask a question about an outcome and predictor in a project file.')
         if (!ws.lab && !ws.anndataPilot) throw Error('Enable the personal Podman file inspection runner for storage analysis. No files were downloaded.')
         if (inputs.some(f => /\.xlsx$/i.test(f.name) && f.versions[0].size > 32 * 1024 ** 2) ||

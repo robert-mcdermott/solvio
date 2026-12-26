@@ -10,6 +10,7 @@ import { factorRequest } from './factorStudy'
 import { checkCohortOrder, survivalValidationGoal } from './survivalValidation'
 import { linkedObjective, objectiveRequest } from './researchObjective'
 import { siteRequest, wantsInvestigation } from './investigationQuestion'
+import { pipelineRequest } from './storedPipeline'
 import { formatOf, modelPlan } from './storedQuestions'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { summaryField } from './fileScan'
@@ -181,6 +182,15 @@ export function resolveFiles(
         'Run a workflow template on one or two different CSV or TSV files up to 1 MiB each in the same folder. Mention the template first.',
       )
     return { goal, inputs }
+  }
+  if (inputs.length === 1 && !hasMention(goal)) {
+    const file = inputs[0]
+    const model = pipelineRequest(file.name, file.versions[0].size, goal)
+    if (model) {
+      if (!storageRunner)
+        throw Error('This analysis needs an R-enabled storage runner. No file was downloaded.')
+      return { goal, inputs, inspect: true, model }
+    }
   }
   if (verifySurvival(goal)) {
     if (

@@ -1,3 +1,4 @@
+import { explainPipeline, label, type StoredPipeline } from './storedPipeline.ts'
 import { investigationSections } from './storedInvestigation.ts'
 import type { Attachment } from './api'
 import type { Snapshot } from './resultSummary'
@@ -24,7 +25,7 @@ export type StoragePlan = {
   sheet?: string
   otherSheet?: string
   discover?: 'explore' | 'resolve' | 'association'
-  method?: 'groups' | 'correlation' | 'regression' | 'investigation'
+  method?: 'pipeline' | 'groups' | 'correlation' | 'regression' | 'investigation'
   family?: 'logistic' | 'cox' | 'repeated'
   event?: string
   site?: string
@@ -53,6 +54,7 @@ export type Fit = {
   intercept: number | null
 }
 export const methodName = {
+  pipeline: 'Adaptive R and Python analysis',
   groups: 'Welch two-group comparison',
   correlation: 'Pearson correlation',
   regression: 'Linear regression',
@@ -70,6 +72,7 @@ export type StorageReport = {
         other?: FileSpec | null
         additional?: FileSpec[]
       }
+    pipeline?: StoredPipeline | null
     fit?: Fit | null
     fields: { name: string; shape: number[]; kind: string }[]
     stats: {
@@ -211,7 +214,8 @@ export function verifyStorage(
         plan.other?.format !== formatOf(partner.source.name) ||
         (plan.other?.sheet ?? undefined) !==
           (plan.other?.format === 'xlsx' ? (target.otherSheet ?? target.sheet) : undefined))) ||
-    !!report.result.fit !== !!target.method ||
+    !!report.result.pipeline !== (target.method === 'pipeline') ||
+    !!report.result.fit !== (!!target.method && target.method !== 'pipeline') ||
     ![image, env.script, env.lock].every((x) => /^[a-f0-9]{64}$/.test(x)) ||
     Boolean(plan.discover) !== discover ||
     Boolean(report.result.discovery) !== discover ||
@@ -254,6 +258,34 @@ export function storageSnapshot(
     env.lock
   const base = { name: 'stored-summary.txt', inspection: source }
   const fit = report.result.fit
+  const p = report.result.pipeline
+  if (p) {
+    if (
+      p.source !== source.sha256 ||
+      p.outcome !== target.field ||
+      p.predictor !== target.predictors?.[0] ||
+      fields.length !== 2 ||
+      fields.some((f, i) => f.name !== [p.outcome, p.predictor][i] || f.shape[0] !== p.used + p.missing) ||
+      !p.points.length ||
+      p.points.reduce((n, row) => n + row[1], 0) !== p.used ||
+      p.fits.length !== (p.signal >= 0.05 ? 2 : 1) ||
+      p.selected !== (p.fits.length === 2 && p.fits[1].rmse <= 0.95 * p.fits[0].rmse ? 2 : 1)
+    ) throw invalid
+    return {
+      ...base,
+      storedPipeline: p,
+      chart: {
+        title: methodName.pipeline,
+        axis: 'Leave-one-out RMSE',
+        synthetic: false,
+        rows: p.fits.map(f => ({ label: label(f.degree), value: f.rmse })),
+      },
+      text: [
+        ...explainPipeline(p), proof, 'R ' + p.fits[0].r, 'Complete pairs ' + p.pairs,
+        ...p.fits.map(f => label(f.degree) + ' diagnostics ' + f.diagnostics),
+      ].join('\n'),
+    }
+  }
   if (target.method && fit) {
     const method = target.method
     if (

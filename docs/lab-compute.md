@@ -27,6 +27,8 @@ Review the proposed destination before approving. A request for a specific runne
 
 Use public UTF-8 CSV or TSV files with at most 100 columns, 50,000 rows, one million data cells and 16 MiB. Each group or curve step must fit 1,800,000 characters of compact numeric JSON. Solvio stops an oversized check without sampling. These limits apply to explicit single-file workflows with the local runner or Solvio agents. The browser still reads the file. For larger tables, see [storage-based investigations](#enable-library-investigations).
 
+For a directed question such as “How does Marker vary with Age in @project2/panel.csv from storage?”, an enabled [storage pipeline](data-library.md#fit-an-adaptive-curve-from-storage) handles up to 500,000 rows. It reads the pinned file in the local reader, passes pairs to R and uses the returned diagnostics to decide whether to fit another model. The curve, report and replay scripts appear in the conversation.
+
 ### Investigate a measurement and write a report
 
 In an enabled project, try “Investigate sepal length in @project2/flowers.csv and write a report.” Solvio checks the descriptive workflow in the browser, then prepares the project review in the same chat. It selects up to one eligible grouping variable and one continuous predictor by complete-pair coverage, breaking ties in column order. Effects and p-values play no role in choosing these columns. Check their scientific relevance before sharing. Alternatively, ask “Check the robustness of these results” after a supported saved workflow.
@@ -212,11 +214,11 @@ The launcher starts a lab coordinator when the allowlist is present. The persona
 
 A lab owner or editor can investigate public, non-sensitive project tables in chat. This grants a different kind of access from the background pipeline. The private library reader receives complete files, including unused fields. It returns column profiles and aggregate estimates. The chat retains the result, selected field names, file versions and checksums. A project file stays subject to existing permissions. Starting an analysis does not publish the conversation to other members.
 
-1. Rebuild the standard image and frontend. Configure the lab UUID in both `SOLVIO_COMPUTE_LABS` and `SOLVIO_LIBRARY_COMPUTE_LABS` on the web service. Both lists default to empty. The second list allows only schema discovery and association investigations. Readers, personal files and other projects' inputs cannot be added to a shared investigation.
+1. Rebuild the standard image and frontend. Configure the lab UUID in both `SOLVIO_COMPUTE_LABS` and `SOLVIO_LIBRARY_COMPUTE_LABS` on the web service. Both lists default to empty. The second list enables schema discovery, association investigations and adaptive curves. Readers, personal files and other projects' inputs cannot be added to a shared investigation.
 2. Restart the managed launcher with `--runner` as above. For a supervised installation, start the [private file reader](anndata.md#enable-data-chat) with the matching immutable image and `--serve`. The personal AnnData flag alone gives no lab access.
 3. Open the project, upload a table and [ask about the outcome and exposure](data-library.md#test-competing-explanations). Solvio rechecks access before dispatch and again before returning results. Keep the chat open until the result is saved.
 
-These synchronous requests use the isolated Python reader and have a 90-second container limit. They do not create resumable **Project runs** or share numeric inputs in the queue. Python checks the new estimates in the reader. Independent R comparisons run in the test suite.
+These synchronous requests use the isolated Python reader and have a 90-second container limit. They do not create resumable **Project runs** or share numeric inputs in the queue. For adaptive curves the reader needs the R-enabled build that managed startup creates. R and Python check the fits during execution. Other library investigations use Python with independent R comparisons in the test suite.
 
 ### Persistent services
 

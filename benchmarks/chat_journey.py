@@ -64,7 +64,10 @@ def chat(client, settings, tmp_path, request):
 
         lab = Lab.objects.create(owner=user, name="Methods", policy=policy_for({"default": []}))
         Project.objects.create(lab=lab, owner=user, title="Project2")
-        if request.node.originalname == "test_library_outcome_investigation":
+        if request.node.originalname in (
+            "test_library_outcome_investigation",
+            "test_storage_pipeline",
+        ):
             settings.LIBRARY_COMPUTE_LABS = settings.COMPUTE_LABS = {str(lab.pk)}
         elif request.node.originalname in (
             "test_lab_compute",
@@ -12502,3 +12505,120 @@ def test_pool_survival(chat, settings, tmp_path, request, large, monkeypatch):
         ["uv", "run", "--offline", "--no-project", "replay.py"], cwd=tmp_path / "replay", text=True
     )
     print("Verified survival", run.results[0]["remote_run"], output["n"], len(output["series"]))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["personal", "shared-files"], indirect=True)
+def test_storage_pipeline(isolated_inventory, chat, request, tmp_path):
+    """Test a large personal upload and the alternative path for a lab table."""
+    import subprocess
+    import zipfile
+
+    page, posts = chat
+    gets = []
+
+    def watch(req):
+        if req.method == "GET" and "/api/files/versions/" in req.url:
+            gets.append(req.url)
+
+    page.on("request", watch)
+    shared = request.node.callspec.params["chat"] == "shared-files"
+    if shared:
+        question = "Model Marker as a function of Age in @project2/panel.csv from storage."
+        n = 10010
+    else:
+        question = "How does Marker vary with Age in @me/panel.csv?"
+        n = 500000
+    path = tmp_path / "panel.csv"
+    with path.open("w") as output:
+        print("Marker,Age,Notes", file=output)
+        for i in range(n):
+            x = i % 100
+            y = (x if shared else (x - 40) ** 2 / 100) + (i % 13) / 10
+            print(f"{y:.4f},{20 + x},private_notes_stay_in_storage", file=output)
+    assert shared or path.stat().st_size > 16 << 20
+    library_question(page, path.name, path.read_bytes(), question)
+    plot = page.get_by_role("img", name="Selected prediction curve and observed means")
+    try:
+        plot.wait_for(timeout=50000)
+        page.get_by_text("Saved in chat · No model call", exact=True).wait_for(timeout=10000)
+    except Exception:
+        print(page.locator("body").inner_text()[-1300:])
+        raise
+    assert len(posts) == 1 and "private_notes" not in str(posts)
+    result = posts[0]["attachment"]["storedPipeline"]
+    assert result["selected"] == len(result["fits"]) == (1 if shared else 2)
+    assert result["used"] == n and len(result["points"]) == 32
+    plot.locator("circle[tabindex]").nth(4).focus()
+    assert "Interval 5 of 32" in page.locator("figcaption").inner_text()
+    page.reload()
+    plot.wait_for()
+    assert not gets
+    page.locator(".result-card").last.screenshot(path=tmp_path / "adaptive.png")
+    assert "Observed means" in download(page, "Download curve SVG")
+    html = download(page, "Download analysis HTML")
+    assert "<svg" in html and result["source"] in html
+    with page.expect_download(timeout=7000) as exported:
+        page.get_by_role("button", name="Download R and Python replay").click()
+    folder = tmp_path / "replay"
+    with zipfile.ZipFile(exported.value.path()) as package:
+        assert package.read("report.html").decode() == html
+        assert not any("private_notes" in package.read(f).decode() for f in package.namelist())
+        package.extractall(folder)
+    if os.getenv("SOLVIO_TEST_REPLAY"):
+        cmd = [
+            "uv",
+            "run",
+            "--offline",
+            "--no-project",
+            "--with",
+            "numpy",
+            "storage_pipeline.py",
+            str(path),
+        ]
+        replay = json.loads(subprocess.check_output(cmd, cwd=folder, text=True))
+        assert result["change"] == pytest.approx(replay["change"])
+        path.write_bytes(b"replacement")
+        bad = subprocess.run(cmd, cwd=folder, capture_output=True, text=True)
+        assert bad.returncode and "Source fingerprint mismatch" in bad.stderr
+
+
+@pytest.mark.django_db(transaction=True)
+def test_storage_pipeline_public_trees(isolated_inventory, chat, tmp_path):
+    """Compare an in-chat analysis with explicit omitted-tree fits in base R."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Requires R's datasets and reference fits")
+    path = tmp_path / "trees.csv"
+    reference = """
+        d <- datasets::trees
+        write.csv(d, commandArgs(TRUE)[1], row.names=FALSE)
+        errors <- function(formula) {
+            predicted <- sapply(seq_len(nrow(d)), function(i)
+                predict(lm(formula, d[-i,]), d[i,]))
+            sqrt(mean((d$Volume - predicted)^2))
+        }
+        line <- Volume ~ Girth
+        curve <- Volume ~ Girth + I(Girth^2)
+        quartiles <- data.frame(Girth=quantile(d$Girth, c(.25,.75)))
+        cat(errors(line), errors(curve), diff(predict(lm(curve, d), quartiles)))
+    """
+    expected = subprocess.check_output(
+        ["Rscript", "--vanilla", "-e", reference, str(path)], text=True
+    )
+    page, posts = chat
+    library_question(
+        page,
+        path.name,
+        path.read_bytes(),
+        "How does Volume vary with Girth in @me/trees.csv? Check for curvature.",
+    )
+    page.get_by_text("Saved in chat · No model call", exact=True).wait_for(timeout=35000)
+    assert len(posts) == 1
+    result = posts[0]["attachment"]["storedPipeline"]
+    assert result["used"] == 31 and result["selected"] == 2
+    observed = [step["rmse"] for step in result["fits"]] + [result["change"]]
+    assert observed == pytest.approx(list(map(float, expected.split())), rel=1e-5)
+    page.locator(".result-card").last.screenshot(path=tmp_path / "trees.png")

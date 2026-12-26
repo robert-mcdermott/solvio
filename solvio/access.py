@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 from .analysis_records import AnalysisRecord
 from .chat_figures import Figure
 from .db_scope import bind_workspace
-from .library_contract import Fit
+from .library_contract import Fit, PipelineResult
 from .library_contract import Plan as StoragePlan
 from .models import Bookmark, Conversation, Lab, Membership, Project
 from .replication import Contrast, Prediction, Replication, labels, predictions
@@ -495,6 +495,7 @@ class Attachment(BaseModel):
     joinedSource: FileInspection | None = None
     additionalSources: list[FileInspection] = Field(default_factory=list, max_length=2)
     storedFit: Fit | None = None
+    storedPipeline: PipelineResult | None = None
     storedPlan: StoragePlan | None = None
     librarySource: FileInspection | None = None
     model_config = {"extra": "forbid"}
@@ -575,6 +576,22 @@ class Attachment(BaseModel):
                 ]
             ):
                 raise ValueError("Dictionary summary and mappings must agree.")
+        if self.storedPipeline:
+            pipeline = self.storedPipeline
+            if (
+                not self.inspection
+                or self.inspection.sha256 != pipeline.source
+                or self.storedPlan
+                or self.storedFit
+                or not self.chart
+                or self.chart.axis != "Leave-one-out RMSE"
+                or [(r.label, r.value) for r in self.chart.rows]
+                != [
+                    (("Linear" if fit.degree == 1 else "Quadratic"), fit.rmse)
+                    for fit in pipeline.fits
+                ]
+            ):
+                raise ValueError("Pipeline and chart disagree")
         if self.objectivePlanner and not self.storedPlan:
             raise ValueError("Question planning requires a stored investigation.")
         if self.additionalSources and (

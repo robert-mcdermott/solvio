@@ -5,6 +5,7 @@ import { MappingValidation, LockedValidation } from './MappingValidation'
 import { DictionaryCard } from './DictionaryCard'
 import { FactorPlot } from './FactorPlot'
 import { ValidationScores } from './ValidationScores'
+import { StoragePipeline } from './StoragePipeline'
 import { StoredEstimates } from './StoredEstimates'
 import { LibraryHistogram } from './LibraryHistogram'
 import { SplineResults } from './SplinePlot'
@@ -168,7 +169,7 @@ export function ResultCard({
   if (result.dictionaryReview) return <DictionaryCard result={result} ask={ask} replay={!preview && !!open}>{children}</DictionaryCard>
   if (result.inspection) return (
     <section className="result-card" aria-label="File inspection">
-      <small>{result.storedFit ? 'Stored analysis' : 'File inspection'} · {result.inspection.name} · v{result.inspection.number}</small>
+      <small>{result.storedFit || result.storedPipeline ? 'Stored analysis' : 'File inspection'} · {result.inspection.name} · v{result.inspection.number}</small>
       {result.joinedSource && result.storedPlan?.key && <p>
         Linked with <strong>{result.joinedSource.name}</strong> v{result.joinedSource.number}
         {result.additionalSources?.map(p=><span key={p.id}>, <strong>{p.name}</strong> v{p.number}</span>)} on {result.storedPlan.key}
@@ -184,7 +185,7 @@ export function ResultCard({
       {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
       {result.joinedSource && <details><summary>Second input · {result.joinedSource.name} v{result.joinedSource.number}</summary>SHA-256 <code>{result.joinedSource.sha256}</code></details>}
       {result.additionalSources?.map((p,i)=><details key={p.id}><summary>Input {i+3} · {p.name} v{p.number}</summary>SHA-256 <code>{p.sha256}</code></details>)}
-      {chart.axis === 'Workflow steps' ? <>
+      {result.storedPipeline ? <StoragePipeline data={result.storedPipeline} file={result.inspection.name} text={text} /> : chart.axis === 'Workflow steps' ? <>
         <ol>{text.split('\n').slice(1, -2).map((step, i) => <li key={i}>{step}</li>)}</ol>
         {text.split('\n').slice(-2).map((line,i) => <p key={i}>{line}</p>)}
         {!preview && <p>Immediately after this preview, type <strong>Run it on @</strong> and choose one or two CSV or TSV files from the same folder.</p>}

@@ -12,6 +12,8 @@
 !h5ad.py
 !library.py
 !stored.py
+!storage_pipeline.py
+!trajectory_check.R
 !investigate.py
 !outcomes.py
 !longitudinal.py

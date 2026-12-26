@@ -457,6 +457,27 @@ The web service verifies the complete object against its recorded length and SHA
 - **Parquet.** Top-level integer and floating-point columns. Nulls and NaNs count as missing. Nested structures and decimal columns require conversion.
 - **Delimited tables.** UTF-8, one header with unique names, up to 4,096 columns and 512 MiB expanded. Blanks, NA, N/A, null, NaN and a single dot count as missing. A malformed row or nonnumeric measurement stops the run. Numeric magnitudes must be at most 2⁵³ − 1.
 
+### Fit an adaptive curve from storage
+
+> How does Marker vary with Age in @me/panel.csv?
+
+> Model response as a function of dose in @project2/assays.parquet from storage.
+
+> How does /assay/signal vary with /assay/concentration in @me/readings.h5?
+
+Use the exact field names and state which measurement to predict. Solvio uses the storage pipeline for these directed questions on CSV or TSV larger than 16 MiB, Parquet and HDF5. For a smaller delimited table, add “from storage” or “check for curvature.” The first measurement is the outcome in “how does Y vary with X”. Ask “Does X predict Y” to put the predictor first. Other analyses, including adjusted regression and repeated measurements, have their own requirements.
+
+Use the [managed R-enabled local runner](bootstrap-pilot.md#managed-local-startup) or build the reader with `--build-arg WITH_R=1`. Shared projects also need [library investigations enabled](lab-compute.md#enable-library-investigations). The question starts the analysis in the current chat. Keep it open until the result is saved. The complete file goes to the local isolated reader. The browser receives a summary and figure data. No model call or remote agent is involved.
+
+1. Python selects the two columns, drops incomplete pairs and standardizes the predictor. It passes the paired values to R in row order.
+2. R fits a straight line and returns coefficients, residuals and leverage for every complete pair. Python checks these against its own calculations. A mismatch stops the analysis.
+3. Python measures the absolute correlation between the residuals and the part of the squared predictor unexplained by a line. At 0.05 or higher, R fits a quadratic and Python repeats the checks. Solvio keeps the quadratic only if leave-one-out root mean squared error falls by at least 5%. These exploratory thresholds are heuristics. A low score can miss other nonlinear patterns.
+4. Read the selected curve and predicted difference between the 75th and 25th percentiles. A turning point inside the observed range can make that difference misleading. The approximate 95% interval uses an HC3 standard error and a normal approximation. It omits model selection uncertainty. The same dataset informed model choice and error estimates. Validate on fresh observations before relying on predictions.
+
+Use one public, non-sensitive file with at most 500,000 rows and 256 MiB, including gzip CSV or TSV. For HDF5, use equal-length numeric vectors with matching row order. Supply independent observations, two continuous variables with at least five distinct values each, at least 30 complete pairs and distinct predictor quartiles. The [reader limits](#run-from-storage) still apply. Solvio stops rather than sampling oversized inputs. Check row alignment, exclusions, confounding and possible selection bias before interpreting these unadjusted associations.
+
+Inspect a point by pointer or keyboard for its group size and means. The plot starts with 32 equal-width intervals and merges sparse neighbors to include at least five observations per point. The model uses every complete pair. Download the SVG, illustrated HTML report or **R and Python replay** ZIP. The ZIP includes both programs, the plan, expected results and replay instructions. Run it with the exact original file. A changed file, program, decision or numerical discrepancy outside tolerance stops replay. Intermediate tables stay in temporary container storage and disappear after execution. Treat the report and small-group summaries as research data.
+
 ### Discover relationships across files
 
 In a personal workspace with the [storage runner](#run-from-storage) enabled, reference one or two saved tables. For the quick comparisons below choose **Run from storage**. A [linked investigation](#investigate-two-linked-files) can start directly from a question. Solvio profiles the referenced files in the offline reader. You can ask for an analysis without knowing the Excel tab or the shared ID in advance.

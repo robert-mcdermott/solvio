@@ -15,12 +15,15 @@ MAX_SIZE = 256 << 20
 Name = Annotated[str, Field(pattern=r"^[\w .()+%:/-]{1,100}$")]
 Count = Annotated[int, Field(ge=0, le=64_000_000)]
 Family = Literal["logistic", "cox", "repeated"]
-Method = Literal["groups", "correlation", "regression", "investigation"]
+Method = Literal["groups", "correlation", "regression", "investigation", "pipeline"]
 Format = Literal["xlsx", "hdf5", "parquet", "csv", "tsv", "csv.gz", "tsv.gz"]
 
 Unit = Literal["visit", "baseline", "updated"]
 
 ERRORS = {
+    "pipeline_r": "This storage pipeline needs the R-enabled analysis image. No result saved.",
+    "pipeline_rows": "Use at least 30 complete independent rows with five or more distinct values for each continuous measurement.",
+    "pipeline_limit": "Use up to 500,000 rows for the R and Python pipeline. No rows were sampled.",
     "verification": "The independent numerical check failed. No interpretation was saved. Check measurement scales and model stability.",
     "updated": "Use a numeric exposure measured at zero and during follow-up, fixed adjustments, and matching elapsed time units. Only changes before the event or censoring can contribute.",
     "window": "Use two repeated tables with a shared day offset, one with the named exposure and one with the outcome. Check the lookback window and matching participants.",
@@ -217,6 +220,8 @@ class Plan(Input):
             ):
                 raise ValueError
             return self
+        if self.method == "pipeline" and (self.other or self.format == "xlsx"):
+            raise ValueError
         if self.method:
             if (
                 not self.field
@@ -256,6 +261,10 @@ def script_hash():
         + (BUNDLE / "curves.py").read_bytes()
         + b"\0"
         + (BUNDLE / "explanations.py").read_bytes()
+        + b"\0"
+        + (BUNDLE / "storage_pipeline.py").read_bytes()
+        + b"\0"
+        + (BUNDLE / "trajectory_check.R").read_bytes()
     ).hexdigest()
 
 
@@ -1261,7 +1270,79 @@ class Discovery(Contract):
                     raise ValueError
 
 
+class PipelineFit(Contract):
+    degree: Literal[1, 2]
+    coefficients: list[Value] = Field(min_length=2, max_length=3)
+    rmse: Value = Field(gt=0)
+    diagnostics: Hex
+    r: Version
+
+
+class PipelineResult(Contract):
+    source: Hex
+    program: Hex
+    pairs: Hex
+    outcome: Name
+    predictor: Name
+    used: int = Field(ge=30, le=500000)
+    missing: Count
+    minimum: Value
+    maximum: Value
+    center: Value
+    scale: Value = Field(gt=0)
+    signal: Value = Field(ge=0, le=1)
+    fits: list[PipelineFit] = Field(min_length=1, max_length=2)
+    selected: Literal[1, 2]
+    lower_x: Value
+    upper_x: Value
+    change: Value
+    se: Value = Field(gt=0)
+    points: list[Annotated[list[Value], Field(min_length=4, max_length=4)]] = Field(
+        min_length=1, max_length=32
+    )
+
+    @model_validator(mode="after")
+    def coherent(self):
+        if (
+            self.outcome == self.predictor
+            or self.used + self.missing > 500000
+            or not self.minimum <= self.lower_x < self.upper_x <= self.maximum
+            or not self.minimum < self.center < self.maximum
+            or len(self.fits) != 1 + int(self.signal >= 0.05)
+            or any(
+                f.degree != i or len(f.coefficients) != i + 1 or f.r != self.fits[0].r
+                for i, f in enumerate(self.fits, 1)
+            )
+            or self.selected
+            != (2 if len(self.fits) == 2 and self.fits[1].rmse <= 0.95 * self.fits[0].rmse else 1)
+        ):
+            raise ValueError("Inconsistent analysis path")
+        total = 0
+        tolerance = max(abs(self.minimum), abs(self.maximum)) * 1e-9
+        for index, (i, n, x, _) in enumerate(self.points):
+            if not (
+                i == index
+                and (index == 0 or self.points[index - 1][2] < x)
+                and self.minimum - tolerance <= x <= self.maximum + tolerance
+                and n.is_integer()
+                and n >= 5
+            ):
+                raise ValueError("Inconsistent chart")
+            total += n
+        mean = math.fsum(row[1] * row[2] for row in self.points) / total
+        if not math.isclose(mean, self.center, abs_tol=tolerance):
+            raise ValueError("Inconsistent predictor mean")
+        a = (self.lower_x - self.center) / self.scale
+        b = (self.upper_x - self.center) / self.scale
+        fit = self.fits[self.selected - 1]
+        delta = sum(v * (b**k - a**k) for k, v in enumerate(fit.coefficients))
+        if total != self.used or not math.isclose(delta, self.change, abs_tol=1e-8, rel_tol=1e-6):
+            raise ValueError("Inconsistent estimate")
+        return self
+
+
 class Result(Contract):
+    pipeline: PipelineResult | None = None
     plan: Plan
     discovery: Discovery | None = None
     fields: list[Column] = Field(max_length=64)
@@ -1270,6 +1351,35 @@ class Result(Contract):
 
     def verify(self, plan):
         if plan != self.plan or len({c.name for c in self.fields}) != len(self.fields):
+            raise ValueError
+        if plan.method == "pipeline":
+            p = self.pipeline
+            if (
+                not p
+                or self.discovery
+                or self.fit
+                or self.stats
+                or p.source != plan.sha256
+                or p.outcome != plan.field
+                or [p.predictor] != plan.predictors
+                or [c.name for c in self.fields] != [p.outcome, p.predictor]
+                or any(c.kind != "numeric" or c.shape != [p.used + p.missing] for c in self.fields)
+                or p.program
+                != hashlib.sha256(
+                    b"\0".join(
+                        (BUNDLE / name).read_bytes()
+                        for name in (
+                            "library.py",
+                            "stored.py",
+                            "storage_pipeline.py",
+                            "trajectory_check.R",
+                        )
+                    )
+                ).hexdigest()
+            ):
+                raise ValueError("Unexpected pipeline output")
+            return
+        if self.pipeline:
             raise ValueError
         if plan.discover:
             if not self.discovery or self.fields or self.stats or self.fit:

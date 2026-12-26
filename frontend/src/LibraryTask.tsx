@@ -107,7 +107,7 @@ export function LibraryTask({
     const controller = new AbortController()
     let worker: Worker | undefined
     async function inspect() {
-      if ((task.storage?.method === 'investigation' && !partner) || task.storage?.objective) {
+      if (task.storage?.method === 'pipeline' || (task.storage?.method === 'investigation' && !partner) || task.storage?.objective) {
         // Explicitly referenced tables stay on the private runner.
         // Defer until the effect is committed, including in React strict mode.
         await Promise.resolve()
@@ -508,6 +508,14 @@ export function LibraryTask({
             <p role="status">Inspecting fields and study design…</p>
           )}
         </div>
+      ) : task.storage?.method === 'pipeline' ? (
+        error ? (
+          <button className="subtle" type="button" onClick={() => run()} disabled={pending}>
+            Retry analysis
+          </button>
+        ) : (
+          <p role="status">Reading from storage and checking the fit in R and Python…</p>
+        )
       ) : task.storage ? (
         <>
           {partner && (

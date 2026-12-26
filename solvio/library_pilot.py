@@ -101,7 +101,7 @@ async def summary(request, pk):
         if selection.additional and not selection.other:
             raise ValueError
         pins = [source, selection.other, *selection.additional] if selection.other else [source]
-        if lab and not (selection.discover or selection.method == "investigation"):
+        if lab and not (selection.discover or selection.method in ("investigation", "pipeline")):
             return error("This lab runner only accepts investigations and column discovery.", 400)
         versions = [await runner_source(request, pin, investigation=True) for pin in pins]
         if (

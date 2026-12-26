@@ -2329,3 +2329,16 @@ A live methods search retained 18 PubMed records and reproduced the evidence rep
 ### Repeat the checks
 
 Use the [R-enabled test environment](lab-compute.md#enable-a-lab), a built frontend and Chromium. Set `SOLVIO_TEST_R_CHECK=1` and `SOLVIO_TEST_REPLAY=1`. For the public case point `SOLVIO_TEST_HEART_ARCHIVE` at the original UCI archive. Run `uv run --group website pytest benchmarks/chat_journey.py -k 'test_cohort_planning and (confounded or sites)'`. Live planning and PubMed screening require both `SOLVIO_TEST_LIVE_COMPUTATION=1` and `SOLVIO_TEST_LIVE_METHODS=1` with the configured cloud test route. The default test uses a controlled planner and exercises literature fixtures only in the constructed case.
+## Adaptive curves from storage
+
+The [chat journeys](../benchmarks/chat_journey.py) exercise [the storage pipeline](data-library.md#fit-an-adaptive-curve-from-storage) with a local R-enabled Podman reader. Build the frontend first, set `SOLVIO_TEST_BOOTSTRAP_IMAGE` to the immutable image ID and `SOLVIO_TEST_PODMAN_CONNECTION` to the rootless connection. With Rscript, Chromium and a cached NumPy environment for uv, run `SOLVIO_TEST_REPLAY=1 uv run --group website pytest benchmarks/chat_journey.py -k test_storage_pipeline`.
+
+| File and question | Check |
+| --- | --- |
+| R’s `datasets::trees` with 31 observations. How does Volume vary with Girth? | Chat selected a quadratic. Leave-one-out RMSE fell from 4.5349 to 3.4545. The predicted upper-minus-lower quartile difference was 19.3292. A separate R calculation refitting each model 31 times on the original scale reproduced the errors and a full-data fit reproduced the contrast. |
+| Personal CSV with 500,000 synthetic observations and a turning point | The pipeline recovered the minimum near 60, tried the quadratic and kept it. The plot survived reload. |
+| Project CSV with 10,010 synthetic observations and a linear trend | The screen stopped after one fit. The chart and replay package reflected that single step. |
+
+Both synthetic cases checked that the browser made no file-version download during analysis, that unused notes stayed out of the result and export, and that replay reproduced the result and rejected changed source bytes. [Reader tests](../deploy/analysis/test_storage_pipeline.py) also check the weaker curve that receives a second fit but fails the improvement threshold, corrupted intermediates, sparse groups, HDF5, Parquet and gzip CSV.
+
+These checks cover computation and routing. They do not validate the selection thresholds for general scientific use, establish independent predictive performance or demonstrate maximum throughput for every file format.

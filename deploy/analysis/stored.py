@@ -757,6 +757,22 @@ def analyze(plan, files):
         require(all(names is not None for names, _ in tables), "sheet")
         if len(tables) == 1:
             require(all(c in names for c in columns), "field")
+        if method == "pipeline":
+            if __package__:
+                from .storage_pipeline import investigate as pipeline
+            else:
+                from storage_pipeline import investigate as pipeline
+            require(len(tables) == 1 and len(columns) == 2)
+
+            def projection():
+                yield from read(columns)
+                # Release the input memfd before the R subprocess needs its workspace.
+                stack.close()
+                files[0].close()
+
+            result = pipeline(projection(), plan)
+            fields = [describe(c, [result["used"] + result["missing"]], "numeric") for c in columns]
+            return dict(plan=plan, fields=fields, stats=None, pipeline=result)
         if not method:
 
             def blocks():

@@ -268,7 +268,10 @@ def test_panel_contract_binds_roles_and_coverage():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_lab_storage_investigation_rechecks_grants(settings, client, tmp_path, monkeypatch):
+@pytest.mark.parametrize("pipeline", [False, True])
+def test_lab_storage_investigation_rechecks_grants(
+    settings, client, tmp_path, monkeypatch, pipeline
+):
     from solvio.models import Lab, Membership, Project, ProjectRestriction
 
     settings.LIBRARY_ROOT = tmp_path
@@ -290,6 +293,13 @@ def test_lab_storage_investigation_rechecks_grants(settings, client, tmp_path, m
     source = {"name": item["name"], **{k: version[k] for k in ("id", "number", "sha256")}}
 
     def send(**changes):
+        if pipeline and not changes:
+            changes = {
+                "field": "value",
+                "predictors": ["age"],
+                "method": "pipeline",
+                "discover": False,
+            }
         return client.post(
             "/api/files/versions/" + version["id"] + "/summary",
             {"source": source, "field": None, "discover": True, **changes},
@@ -325,3 +335,74 @@ def test_lab_storage_investigation_rechecks_grants(settings, client, tmp_path, m
     monkeypatch.setattr(library_storage, "verified_copy", revoke)
     assert send() == 404
     assert len(copies) == 1 and copies[0].closed
+
+
+def test_pipeline_verifies_provenance_decisions_and_curve():
+    plan = Plan(
+        format="csv",
+        field="response",
+        predictors=["age"],
+        method="pipeline",
+        size=1900,
+        sha256="a" * 64,
+    )
+    program = hashlib.sha256(
+        b"\0".join(
+            (BUNDLE / name).read_bytes()
+            for name in ("library.py", "stored.py", "storage_pipeline.py", "trajectory_check.R")
+        )
+    ).hexdigest()
+    p = dict(
+        source=plan.sha256,
+        program=program,
+        pairs="b" * 64,
+        outcome="response",
+        predictor="age",
+        used=100,
+        missing=2,
+        minimum=0,
+        maximum=10,
+        center=5,
+        scale=2,
+        signal=0.25,
+        fits=[
+            dict(degree=1, coefficients=[2, 1], rmse=1, diagnostics="c" * 64, r="4.4.1"),
+            dict(degree=2, coefficients=[2, 1, 0.2], rmse=0.98, diagnostics="d" * 64, r="4.4.1"),
+        ],
+        selected=1,
+        lower_x=3,
+        upper_x=7,
+        change=2,
+        se=0.15,
+        points=[[0, 50, 3, 1], [1, 50, 7, 3]],
+    )
+    fields = [dict(name=name, shape=[102], kind="numeric") for name in ["response", "age"]]
+
+    def check(**overrides):
+        Result.model_validate(
+            dict(plan=plan.model_dump(), fields=fields, stats=None, pipeline=dict(p, **overrides))
+        ).verify(plan)
+
+    check()
+    for bad in [
+        dict(source="0" * 64),
+        dict(program="0" * 64),
+        dict(predictor="other"),
+        dict(selected=2),
+        dict(signal=0.04),
+        dict(change=-2),
+        dict(missing=1),
+        dict(points=[[0, 1, 3, 1], [1, 99, 7, 3]]),
+        dict(points=[[0, 100, 4, 3]]),
+    ]:
+        with pytest.raises(ValueError):
+            check(**bad)
+    for bad in [
+        dict(format="xlsx"),
+        dict(predictors=["age", "second"]),
+        dict(field="age"),
+        dict(family="logistic"),
+        dict(other=plan.model_dump(), key="ID"),
+    ]:
+        with pytest.raises(ValueError):
+            Plan.model_validate(dict(plan.model_dump(), **bad))
