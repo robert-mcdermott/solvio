@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('solvio', '0045_study_reuse'),
+        ("solvio", "0045_study_reuse"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='studywatch',
-            name='schedule',
+            model_name="studywatch",
+            name="schedule",
             field=models.JSONField(null=True),
         ),
     ]

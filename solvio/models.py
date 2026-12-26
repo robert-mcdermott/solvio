@@ -632,6 +632,7 @@ class LibraryFile(models.Model):
 
 class StudyWatch(models.Model):
     """One opt-in investigation per private chat, anchored to a saved linked result."""
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     thread = models.OneToOneField(Conversation, on_delete=models.CASCADE)
     baseline = models.ForeignKey(Turn, on_delete=models.CASCADE)
