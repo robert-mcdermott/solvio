@@ -9880,6 +9880,8 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         "auto_binary",
         "auto_choose",
         "auto_timing",
+        "auto_dictionary",
+        "auto_bad_units",
     ],
 )
 def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
@@ -9887,7 +9889,11 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     automatic = case.startswith("auto_")
     choose_files = case == "auto_choose"
     choose_timing = case == "auto_timing"
-    if choose_files:
+    bad_units = case == "auto_bad_units"
+    mapped = case == "auto_dictionary" or bad_units
+    if mapped:
+        case = "irregular"
+    elif choose_files:
         case = "trend"
     elif choose_timing:
         case = "updated"
@@ -9955,6 +9961,14 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         c$bilirubin[gap(c$participant_id,c$day)]=NA
         write.csv(b[nrow(b):1,],"early.csv",row.names=FALSE)
         write.csv(c,"irregular.csv",row.names=FALSE)
+        # A second export describes the same records with unrelated headings,
+        # elapsed hours, and two laboratory scales mixed in one column.
+        encoded=with(b,data.frame(rid=participant_id,t1=24*day,
+            x17=ifelse(participant_id%%2==0,albumin*10,albumin),
+            scale=ifelse(participant_id%%2==0,"g/L","g/dL")))
+        write.csv(encoded[nrow(encoded):1,],"encoded.csv",row.names=FALSE)
+        write.csv(with(c,data.frame(pid=participant_id,vday=day,z22=bilirubin*10)),
+                  "assessments.csv",row.names=FALSE)
         d$bili[gap(d$id,d$day)]=NA
         m=lm(bili~albumin+age+day,d)
         v=vcovCL(m,cluster=~id,type="HC1")
@@ -10000,6 +10014,22 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
             "Use the latest lab within 7 days. Fit a mixed-effects model. "
             "Check whether missing visits change the conclusion."
         )
+        if mapped:
+            names = ["assessments.csv", "people.csv", "encoded.csv"]
+            goal = (
+                goal.replace("albumin", "albumin in g/dL")
+                .replace("bilirubin", "bilirubin in mg/dL")
+                .replace("7 days", "one week")
+            )
+            (tmp_path / "dictionary.csv").write_text(
+                "table,variable,label,unit,unit_column\n"
+                "encoded,rid,Participant identifier,,\n"
+                "encoded,t1,Collection time,hours,\n"
+                "encoded,x17,Albumin,g/dL,scale\n"
+                "assessments,pid,Subject ID,,\n"
+                "assessments,vday,Visit day,days,\n"
+                "assessments,z22,Bilirubin,mg/L,\n"
+            )
         expected = values[18:22]
     elif case == "labs_first":
         names = ["early.csv", "irregular.csv"]
@@ -10043,6 +10073,8 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     if automatic:
         (tmp_path / "unused.csv").write_text("participant_id,unrelated\n1,71\n")
         uploads = [*names, "unused.csv"]
+        if mapped:
+            uploads.append("dictionary.csv")
         if choose_files:
             (tmp_path / "alternative.csv").write_text("participant_id,day,bilirubin\n1,0,10\n")
             uploads.append("alternative.csv")
@@ -10057,7 +10089,7 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     )
     if automatic:
         page.get_by_role("button", name="Close library").click()
-        refs = "my data"
+        refs = "my data and dictionary" if mapped else "my data"
     else:
         page.locator("article").filter(has_text=names[-1]).get_by_role(
             "button", name="Use in chat"
@@ -10071,8 +10103,27 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         )
     if automatic and case == "visits":
         question = "Using my data, how does bilirubin vary with albumin across visits after adjusting for age and day?"
+    if bad_units:
+        question = question.replace("bilirubin in mg/dL", "bilirubin in mmol/L")
     box.fill(question)
     box.press("Enter")
+    if bad_units:
+        page.get_by_text("Cannot convert z22 from mg/L to mmol/L", exact=False).first.wait_for(
+            timeout=8000
+        )
+        assert not posts and len(transfers) == 1 and "/api/files/versions/" in transfers[0]
+        return
+    if mapped:
+        try:
+            page.get_by_text("Check that the mapped IDs", exact=False).wait_for(timeout=9000)
+        except Exception:
+            print(page.locator("body").inner_text()[-1500:])
+            raise
+        assert not posts and len(transfers) == 1 and "/api/files/versions/" in transfers[0]
+        assert "units from scale" in page.locator("body").inner_text()
+        transfers.clear()
+        box.fill("Run it")
+        box.press("Enter")
     if choose_files:
         page.get_by_text("Which files belong to this study?", exact=False).wait_for(timeout=15000)
         options = page.locator("article").filter(has_text="Check and run plan")
@@ -10107,6 +10158,9 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     if automatic:
         assert "unused.csv" not in str(posts) and "alternative.csv" not in str(posts)
         assert all(n + "#v1" in posts[0]["question"] for n in names)
+    if mapped:
+        assert "dictionary.csv#v1" in posts[0]["question"]
+        assert len(plan["bindings"]) == 6
     if case == "binary":
         assert plan["family"] == "logistic"
     term = fit["terms"][0]
@@ -10195,6 +10249,9 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         assert revised["additionalSources"] == result["additionalSources"]
         assert revised["storedFit"]["investigation"]["comparison"]["shared"] == fit["used"]
         assert revised["storedPlan"].get("window") == plan.get("window")
+        if mapped:
+            assert "Column mappings and units" in html and "units from scale" in html
+            assert revised["storedPlan"]["bindings"] == plan["bindings"]
 
 
 @pytest.mark.django_db(transaction=True)

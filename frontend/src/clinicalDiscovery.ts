@@ -13,6 +13,7 @@ const duration =
   /^(?:survival|follow up|followup|time to event|time)(?: time| days| weeks| months| years)?$/i
 export type ClinicalGoal = {
   terms: string[]
+  requireDictionary?: boolean
   event: boolean
   trend: boolean
   baseline: boolean
@@ -26,6 +27,7 @@ export type ClinicalLink = {
   visit: string
   many: number[]
   fields: string[]
+  bindings?: import('./clinicalMapping').FieldBinding[]
   unit: 'visit' | 'baseline' | 'updated'
   duration?: string
   baseline: boolean
@@ -62,6 +64,14 @@ export function clinicalQuestion(q: string, local: string): ClinicalGoal | undef
       'does $2 predict $1',
     )
   const ask = directed
+    .replace(
+      /\b(within|in the (?:past|previous)) (an?|one|\d+) (days?|weeks?)\b/gi,
+      (_, prefix, count, unit) =>
+        prefix +
+        ' ' +
+        (/^\d+$/.test(count) ? Number(count) : 1) * (/^week/i.test(unit) ? 7 : 1) +
+        ' days',
+    )
     .replace(/\btime[- ]to[- ]event\b/gi, 'time to event')
     .replace(/\b(?:over time|across (?:repeated )?visits|at each visit)\b/i, (s) =>
       /^how does .+ change /i.test(local) ? 'over time' : '',
@@ -262,7 +272,9 @@ export function studyAlternatives(clinical: StudyOption[], other: StudyOption[])
   if (!clinical.length) return other
   const signature = (o: StudyOption) => JSON.stringify([o.files.map((f) => f.id).sort(), o.fields])
   const panels = new Set(clinical.map(signature))
-  return [...clinical, ...other.filter((o) => !panels.has(signature(o)))]
+  const files = (o: StudyOption) => JSON.stringify(o.files.map((f) => f.id).sort())
+  const mapped = new Set(clinical.filter((o) => o.clinical?.bindings?.length).map(files))
+  return [...clinical, ...other.filter((o) => !panels.has(signature(o)) && !mapped.has(files(o)))]
 }
 
 export function clinicalPlan(option: StudyOption, question: string) {
@@ -282,6 +294,7 @@ export function clinicalPlan(option: StudyOption, question: string) {
     discover: 'resolve',
     objective,
     clinicalLink: link,
+    bindings: link.bindings,
     ...(link.mixed ? { longitudinal: true } : {}),
     ...(link.unit === 'updated' ? { unit: 'updated' } : {}),
     ...(link.days ? { window: { exposure: x, days: link.days } } : {}),
@@ -289,7 +302,13 @@ export function clinicalPlan(option: StudyOption, question: string) {
   return {
     storage,
     inputs: option.files,
-    question: question + '\n' + option.files.map(pinned).join(' + '),
+    question:
+      question +
+      '\n' +
+      option.files.map(pinned).join(' + ') +
+      (option.dictionaries?.length
+        ? '\nDictionary · ' + option.dictionaries.map(pinned).join(' + ')
+        : ''),
   }
 }
 

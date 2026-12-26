@@ -146,9 +146,18 @@ export function libraryIntent(input: string, prior = false): LibraryIntent | und
   const linked = objective.match(
     /^(?:link|combine|join|use) (?:my|our|the project|this project) ((?:(?:saved|uploaded|participant|patient|clinical|records?|data|tables?|files?|datasets?|and|repeated|visits?|laboratory|labs?|measurements?|outcomes?|baseline|follow-up|library)\b[ ,]*)+) (?:to |and )?((?:check|find out|determine|test|investigate|assess|does|is|how)\b.+)$/i,
   )
-  const clinical = clinicalQuestion(objective, linked?.[2] ?? local)
-  if (clinical && (linked || clinical.event || clinical.repeated || clinical.updated))
-    return { kind: 'clinicalStudy', goal: clinical }
+  const withDictionary = objective.match(
+    /^(?:using|with|from) (?:my|our|the project|this project) (?:data|files|datasets) and (?:the |my |our )?(?:data )?(?:dictionar(?:y|ies)|codebooks?),? (.+)$/i,
+  )
+  const clinical = clinicalQuestion(objective, withDictionary?.[1] ?? linked?.[2] ?? local)
+  if (
+    clinical &&
+    (withDictionary || linked || clinical.event || clinical.repeated || clinical.updated)
+  )
+    return {
+      kind: 'clinicalStudy',
+      goal: withDictionary ? { ...clinical, requireDictionary: true } : clinical,
+    }
   const study = studyIntent(objective, local)
   if (
     study?.kind === 'study' &&

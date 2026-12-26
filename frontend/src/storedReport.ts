@@ -1,3 +1,4 @@
+import { bindingText } from './clinicalMapping'
 import { siteProfiles } from './siteProfiles'
 import { investigationSections, effectScale, limitations } from './storedInvestigation'
 import type { Fit, Source, StorageReport } from './storageSummary'
@@ -63,6 +64,10 @@ export function storedReport(
   add('h2', 'Data and methods')
   sources.forEach((s, i) => add('p', 'File ' + (i + 1) + ' · ' + s.name + ' · version ' + s.number))
   add('p', note.split(' · ').slice(2).join(' · '))
+  if (plan?.bindings?.length) {
+    add('h3', 'Column mappings and units')
+    for (const b of plan.bindings) add('p', bindingText(b))
+  }
   add('h2', 'Results')
   if (fit.investigation?.longitudinal)
     add(

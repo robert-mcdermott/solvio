@@ -8,9 +8,9 @@ import { queryText, type StudyGoal, type StudyOption } from './libraryStudy.ts'
 
 export type Link = { files: Entry[]; key?: string; dictionaries: Entry[] }
 export const pinned = (f: Entry) => versionEntry(f, f.versions[0]).mention
-const stem = (name: string) => name.replace(/\.(csv|tsv)$/i, '').toLowerCase()
+export const stem = (name: string) => name.replace(/\.(csv|tsv)$/i, '').toLowerCase()
 const bookSuffix = /(?:^|[._ -])(?:code[ _-]?book|(?:data[ _-]?)?dict(?:ionary)?)$/i
-const owner = (book: Entry) => stem(book.name).replace(bookSuffix, '')
+export const owner = (book: Entry) => stem(book.name).replace(bookSuffix, '')
 export const isBook = (f: Entry) => bookSuffix.test(stem(f.name))
 const id = /^(?:(?:participant|patient|subject|person|donor)[_ -]?)?id$/i
 

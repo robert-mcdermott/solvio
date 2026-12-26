@@ -490,6 +490,7 @@ export function objectiveReview(
     direct: true,
     key: link?.key,
     window: request.window,
+    bindings: request.bindings,
     longitudinal: request.longitudinal,
     unit: updateExposure ? 'updated' : request.unit,
     ...(parsed.time_to_event ? { family: 'cox', event: y.name } : {}),

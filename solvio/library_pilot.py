@@ -14,6 +14,7 @@ from .access import FileInspection, body, error, limited, scope
 from .library_contract import (
     ERRORS,
     Family,
+    FieldBinding,
     Input,
     LabWindow,
     Method,
@@ -28,6 +29,7 @@ from .visit_contract import Contract
 
 
 class Selection(Contract):
+    bindings: list[FieldBinding] = Field(default_factory=list, max_length=20)
     window: LabWindow | None = None
     unit: Unit | None = None
     visit: Name | None = None
@@ -110,7 +112,10 @@ async def summary(request, pk):
                 {
                     v.file.project_id
                     for v in versions
-                    if v.file.project_id or selection.additional or selection.unit
+                    if v.file.project_id
+                    or selection.additional
+                    or selection.unit
+                    or selection.bindings
                 }
             )
             > 1
@@ -125,6 +130,7 @@ async def summary(request, pk):
             inputs[1] = describe(selection.other, versions[1], selection.otherSheet)
         plan = Plan(
             discover=selection.discover,
+            bindings=selection.bindings,
             unit=selection.unit,
             window=selection.window,
             visit=selection.visit,

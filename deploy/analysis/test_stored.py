@@ -478,3 +478,54 @@ def test_missing_histories_can_reverse_the_exposure_estimate():
     assert results["gaps"] == results["trailing"] == 60
     assert results["intact"] == 80
     assert results["effect"]["low"] > 0 and results["complete"]["high"] < 0
+
+
+def test_mapped_clock_preserves_identifiers_and_rejects_future_and_stale_labs():
+    # 01 and 1 must stay distinct. The 8-day visit can use the result from
+    # day 1 but neither a future draw nor an observation over a week old.
+    lab = b"who,h,raw,u\n01,24,10,g/L\n01,216,2,g/dL\n1,0,3,g/dL\n1,240,4,g/dL\n"
+    visits = b"participant_id,day,y\n1,8,5\n01,8,7\n1,10,6\n01,10,8\n"
+    bindings = [
+        dict(source=0, column="who", field="participant_id"),
+        dict(source=0, column="h", field="day", unit="hours", target="days"),
+        dict(source=0, column="raw", field="albumin", unitColumn="u", target="g/dL"),
+    ]
+    plan = dict(
+        format="csv",
+        other=dict(format="csv"),
+        bindings=bindings,
+        discover=True,
+        field=None,
+        window=dict(days=7, exposure="albumin"),
+    )
+    report = analyze(plan, [io.BytesIO(lab), io.BytesIO(visits)])
+    panel = report["discovery"]["panel"]
+    assert panel["matched"] == 3 and panel["participants"] == 2
+    assert panel["timing"] == dict(lab=0, anchor=1, days=7, prior=2, oldest=7, distinct=3)
+    for bad in (b"mmol/L", b"", b"not-known"):
+        with pytest.raises(Unsupported, match="mapping"):
+            analyze(plan, [io.BytesIO(lab.replace(b"g/L", bad)), io.BytesIO(visits)])
+
+
+def test_mapped_lab_conversions_keep_original_rows_and_reject_unsafe_rules():
+    from deploy.analysis.stored import mapped_reader, mapped_value
+
+    rows = [["01", "15", "g/L"], ["02", "1.5", "g/dL"], ["03", "NA", ""]]
+    spec = dict(column="raw", field="albumin", unitColumn="u", target="g/dL")
+    names = ["pid", "raw", "u"]
+    view, read = mapped_reader(names, lambda: iter(rows), [spec])
+    assert view == ["pid", "albumin", "u"]
+    assert list(read(["pid", "albumin"])) == [("01", "1.5"), ("02", "1.5"), ("03", "NA")]
+    assert rows[0] == ["01", "15", "g/L"]
+    assert mapped_value("1.5", "weeks", "days") == "10.5"
+    assert float(mapped_value("1.1", "mmol/L", "µmol/L")) == 1100
+    for source, target in [("months", "days"), ("mg/L", "mmol/L"), ("days", "mg/L")]:
+        with pytest.raises(Unsupported, match="mapping"):
+            mapped_value("1", source, target)
+    for bad in [
+        dict(spec, field="pid"),
+        dict(spec, unitColumn="missing"),
+        dict(spec, column="other"),
+    ]:
+        with pytest.raises(Unsupported, match="mapping"):
+            mapped_reader(names, lambda: iter(rows), [bad])

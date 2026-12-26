@@ -47,6 +47,7 @@ export async function submitStorage(
     additional: partner?.additional?.map((p) => p.source),
     unit: plan.unit,
     window: plan.window,
+    bindings: plan.bindings,
     visit: plan.visit,
     field: plan.field,
     previous: plan.previous,
@@ -235,6 +236,7 @@ export function LibraryTask({
             field: null,
             key: request.key,
             window: request.window,
+            bindings: request.bindings,
           }
           const response = await submitStorage(pin, partner, query, true)
           if (!alive.current) return

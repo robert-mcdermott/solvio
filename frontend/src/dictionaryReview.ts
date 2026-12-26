@@ -138,7 +138,7 @@ export function dictionary(table: Dataset, indices: number[]) {
 }
 
 // Exact, case-sensitive scales only. Never derive a conversion from the sample distributions.
-function scale(unit: string): [string, number] | undefined {
+export function scale(unit: string): [string, number] | undefined {
   const u = unit.replaceAll('μ', 'µ')
   const concentration =
     /^(kg|g|mg|µg|ug|ng|pg|mol|mmol|µmol|umol|nmol)(?:\/(L|dL|mL|µL|uL))?$/.exec(u)

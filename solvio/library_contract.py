@@ -26,6 +26,7 @@ ERRORS = {
     "pipeline_limit": "Use up to 500,000 rows for the R and Python pipeline. No rows were sampled.",
     "verification": "The independent numerical check failed. No interpretation was saved. Check measurement scales and model stability.",
     "updated": "Use a numeric exposure measured at zero and during follow-up, fixed adjustments, and matching elapsed time units. Only changes before the event or censoring can contribute.",
+    "mapping": "Check mapped columns and units. Use distinct fields, numeric values and compatible units on every observed row.",
     "window": "Use two repeated tables with a shared day offset, one with the named exposure and one with the outcome. Check the lookback window and matching participants.",
     "panel": "Check participant IDs and the shared visit column. Use one record per participant and visit, with an explicit zero time for baseline.",
     "site_id": "Use a nonempty site code for every matched row. Check missing codes and whitespace.",
@@ -85,7 +86,31 @@ class LabWindow(Contract):
     days: int = Field(ge=1, le=365)
 
 
+class FieldBinding(Contract):
+    """A bounded rename and optional unit pair. Never accept expressions or scale factors."""
+
+    source: int = Field(ge=0, le=3)
+    column: Name
+    field: Name
+    unit: str = Field(default="", pattern=r"^[a-zA-Zµμ%/0-9 ._-]{0,24}$")
+    target: str = Field(default="", pattern=r"^[a-zA-Zµμ%/0-9 ._-]{0,24}$")
+    unitColumn: Name | None = None
+
+    @model_validator(mode="after")
+    def compatible(self):
+        if (
+            bool(self.unit or self.unitColumn) != bool(self.target)
+            or self.unitColumn
+            and (self.unit or self.unitColumn in (self.column, self.field))
+            or re.fullmatch(r"(?:person|subject|patient|participant)[ ._-]?id", self.field, re.I)
+            and self.target
+        ):
+            raise ValueError("Invalid unit source")
+        return self
+
+
 class Plan(Input):
+    bindings: list[FieldBinding] = Field(default_factory=list, max_length=20)
     window: LabWindow | None = None
     unit: Unit | None = None
     visit: Name | None = None
@@ -114,6 +139,15 @@ class Plan(Input):
 
     @model_validator(mode="after")
     def compatible(self):
+        if self.bindings and (
+            not self.other
+            or not (self.discover or self.unit)
+            or any(f.format not in ("csv", "tsv") for f in self.inputs)
+            or any(b.source >= len(self.inputs) for b in self.bindings)
+            or len({(b.source, b.column) for b in self.bindings}) != len(self.bindings)
+            or len({(b.source, b.field) for b in self.bindings}) != len(self.bindings)
+        ):
+            raise ValueError("Invalid linked table mappings")
         if self.unit == "updated" and (
             self.family != "cox"
             or self.previous

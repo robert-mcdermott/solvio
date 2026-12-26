@@ -15,6 +15,7 @@ export type StoragePlan = {
   // Browser-only constraint during discovery. Never part of a submitted fit.
   clinicalLink?: import('./clinicalDiscovery').ClinicalLink
   reviewed?: { key: string; fields: string[]; labels: string[] }
+  bindings?: import('./clinicalMapping').FieldBinding[]
   window?: { exposure: string; days: number }
   longitudinal?: boolean
   unit?: 'visit' | 'baseline' | 'updated'
@@ -158,6 +159,20 @@ function samePrior(a?: PreviousModel, b?: PreviousModel) {
   )
 }
 
+function sameBindings(a: StoragePlan['bindings'] = [], b: StoragePlan['bindings'] = []) {
+  return (
+    a.length === b.length &&
+    a.every((v, i) =>
+      v.source === b[i].source &&
+      v.column === b[i].column &&
+      v.field === b[i].field &&
+      v.unit === b[i].unit &&
+      v.target === b[i].target &&
+      v.unitColumn === b[i].unitColumn
+    )
+  )
+}
+
 export function verifyStorage(
   report: StorageReport,
   source: Source,
@@ -194,6 +209,7 @@ export function verifyStorage(
     (plan.key ?? undefined) !== target.key ||
     (plan.sheet ?? undefined) !== (target.format === 'xlsx' ? target.sheet : undefined) ||
     JSON.stringify(plan.predictors ?? []) !== JSON.stringify(target.predictors ?? []) ||
+    !sameBindings(plan.bindings, target.bindings) ||
     plan.window?.days !== target.window?.days ||
     plan.window?.exposure !== target.window?.exposure ||
     (plan.unit ?? undefined) !== target.unit ||
@@ -351,10 +367,14 @@ export function storageSnapshot(
                     .join(' · ') +
                   '.'
                 : 'Pearson r with a Fisher z interval for independent pairs. Association alone does not establish causation.'
+    const withUnit = (field: string) => {
+      const unit = target.bindings?.find(b => b.field === field)?.target
+      return unit ? field + ' (' + unit + ')' : field
+    }
     const note =
-      (labels?.[1] ?? target.field) +
+      (labels?.[1] ?? withUnit(target.field!)) +
       ' · ' +
-      (labels ? [labels[0], ...labels.slice(2)] : target.predictors).join(', ') +
+      (labels ? [labels[0], ...labels.slice(2)] : target.predictors.map(withUnit)).join(', ') +
       ' · ' +
       counts +
       ' ' +

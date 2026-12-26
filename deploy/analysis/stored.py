@@ -140,6 +140,91 @@ def sheet_table(ws):
     return names, records
 
 
+def unit_scale(unit):
+    # Duration ratios are exact for elapsed offsets only. Months and years
+    # cannot be assigned a fixed number of days.
+    unit = unit.replace("μ", "u").replace("µ", "u")
+    times = {"minutes": 1, "hours": 60, "days": 1440, "weeks": 10080}
+    if unit in times:
+        return "elapsed", Decimal(times[unit])
+    match = re.fullmatch(r"(kg|g|mg|ug|ng|pg|mol|mmol|umol|nmol)/(L|dL|mL|uL)", unit)
+    require(match, "mapping")
+    amount, volume = match.groups()
+    base = "mol" if amount.endswith("mol") else "g"
+    powers = {"k": 3, "": 0, "d": -1, "m": -3, "u": -6, "n": -9, "p": -12}
+    return base, Decimal(10) ** (powers[amount.removesuffix(base)] - powers[volume[:-1]])
+
+
+def mapped_value(value, unit, target):
+    if missing(value) or not target:
+        return value
+    require(not missing(unit), "mapping")
+    if unit == target:
+        return value
+    dimension, scale = unit_scale(unit)
+    other, result = unit_scale(target)
+    require(dimension == other, "mapping")
+    text = value.strip()
+    require(len(text) <= 48 and NUMBER.fullmatch(text), "mapping")
+    numeric = Decimal(text)
+    require(numeric.is_finite() and -100 <= numeric.adjusted() <= 16, "mapping")
+    return format(numeric * scale / result, "f")
+
+
+def mapped_reader(names, reader, bindings):
+    # Expose the same virtual columns to discovery, matching and every fit.
+    # Never parse participant identifiers as numbers or change the source bytes.
+    mapping = {b["column"]: b for b in bindings}
+    require(len(mapping) == len(bindings) and mapping.keys() <= set(names), "mapping")
+    index = {name: i for i, name in enumerate(names)}
+    aliases = {}
+    for name in names:
+        b = mapping.get(name)
+        alias = b["field"] if b else name
+        require(alias not in aliases and (alias == name or alias not in names), "mapping")
+        if b:
+            units = b.get("unitColumn")
+            require(not units or (units in index and units not in mapping), "mapping")
+            if PERSON.fullmatch(name) or PERSON.fullmatch(alias):
+                require(PERSON.fullmatch(alias) and not b.get("target"), "mapping")
+            if units:
+                unit_scale(b["target"])
+            if b.get("target") and not units:
+                mapped_value("1", b["unit"], b["target"])
+        aliases[alias] = name
+
+    def records(columns):
+        selected = []
+        for column in columns:
+            require(column in aliases, "field")
+            name = aliases[column]
+            b = mapping.get(name, {})
+            selected.append(
+                (index[name], b.get("unit"), index.get(b.get("unitColumn")), b.get("target"))
+            )
+        for row in reader():
+            yield tuple(
+                mapped_value(row[i], row[j] if j is not None else unit, target)
+                if target
+                else row[i]
+                for i, unit, j, target in selected
+            )
+
+    return list(aliases), records
+
+
+def input_specs(plan):
+    specs = [plan, plan["other"], *plan.get("additional", [])] if plan.get("other") else [plan]
+    bindings = plan.get("bindings")
+    if not bindings:
+        return specs
+    require(all(0 <= b["source"] < len(specs) for b in bindings), "mapping")
+    return [
+        dict(spec, _bindings=[b for b in bindings if b["source"] == i])
+        for i, spec in enumerate(specs)
+    ]
+
+
 @contextmanager
 def table(file, spec, selected):
     fmt = spec["format"]
@@ -194,6 +279,9 @@ def table(file, spec, selected):
             yield selected, records
     else:
         names, reader = delimited_rows(file, fmt)
+        if spec.get("_bindings"):
+            yield mapped_reader(names, reader, spec["_bindings"])
+            return
 
         def records(columns):
             ix = [names.index(c) for c in columns]
@@ -660,7 +748,7 @@ def align_panel(tables, plan, columns, schedule=None):
 
 
 def discover(plan, files):
-    specs = [plan, plan["other"], *plan.get("additional", [])] if plan.get("other") else [plan]
+    specs = input_specs(plan)
     budget = dict(columns=128, cells=4000000, ids=400000)
     tables, keys = [], []
     for index, (spec, file) in enumerate(zip(specs, files, strict=True)):
@@ -737,7 +825,7 @@ def analyze(plan, files):
         columns.extend(c for c in plan["previous"]["predictors"] if c not in columns)
     if plan.get("event") or plan.get("participant"):
         columns.append(plan.get("event") or plan["participant"])
-    specs = [plan, plan["other"], *plan.get("additional", [])] if plan.get("other") else [plan]
+    specs = input_specs(plan)
     if plan.get("site"):
         columns.append(plan["site"])
     with ExitStack() as stack:

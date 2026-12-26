@@ -1,4 +1,5 @@
-import { clinicalPlan, discoverClinical, studyAlternatives } from './clinicalDiscovery'
+import { mappedClinical, clinicalBooks, bindingText } from './clinicalMapping'
+import { clinicalPlan, studyAlternatives } from './clinicalDiscovery'
 import { useEffect, useState, useRef } from 'react'
 import {
   currentStudy,
@@ -262,14 +263,34 @@ export function useLibraryChat(
               files.filter((f) => !isBook(f)),
             )
           : undefined
-      const clinical =
+      const goal =
         command.kind === 'clinicalStudy'
-          ? discoverClinical(command.goal, files)
-          : command.kind === 'study' && command.clinical && discovery
-            ? discoverClinical(command.clinical, files)
+          ? command.goal
+          : command.kind === 'study' && discovery
+            ? command.clinical
             : undefined
-      if (command.kind === 'clinicalStudy' && !clinical?.choices.length) {
-        show({ ...result, files: [], message: clinical!.gap })
+      let clinical
+      if (goal) {
+        const scoped = files.filter((f) => f.project === (project ?? null))
+        const books =
+          command.kind === 'clinicalStudy' || !discovery?.choices.length
+            ? clinicalBooks(scoped, project)
+            : []
+        if (books.length > 4 || books.some((b) => !tableFile(b)))
+          throw Error(
+            'For automatic linking use up to four CSV or TSV dictionaries of at most 1 MiB each in this folder.',
+          )
+        const loaded = await Promise.all(
+          books.map(async (file) => ({
+            file,
+            table: await readDataset(await libraryFile(file.versions[0], file.name)),
+          })),
+        )
+        if (!valid()) return
+        clinical = mappedClinical(goal, scoped, loaded)
+      }
+      if (command.kind === 'clinicalStudy' && clinical && !clinical.choices.length) {
+        show({ ...result, files: [], message: clinical.gap })
         return
       }
       const options = selected
@@ -373,7 +394,11 @@ export function useLibraryChat(
           : !entry.project || entry.project === project)
       if (
         !selected &&
-        (!unique || (!local && !option.clinical) || option.proxy || clinical?.limited)
+        (!unique ||
+          (!local && !option.clinical) ||
+          option.proxy ||
+          option.clinical?.bindings?.length ||
+          clinical?.limited)
       ) {
         show({
           ...result,
@@ -382,7 +407,9 @@ export function useLibraryChat(
           message: option.clinical
             ? clinical?.limited
               ? clinical.gap
-              : 'Which files belong to this study? Choose the matching analysis to check the records.'
+              : unique && option.clinical.bindings?.length
+                ? 'Check that the mapped IDs refer to the same people, the clocks start together and the units match. Reply “Run it” to analyze these versions.'
+                : 'Which files belong to this study? Choose the matching analysis to check the records.'
             : options.some((o) => o.proxy)
               ? 'Which measure should I use? These headings suggest possible matches. Choose a plan to check the rows and test the association.'
               : 'Choose the files to check and analyze. These matches use headings only.',
@@ -685,20 +712,28 @@ export function useLibraryChat(
                 .map((f, i) => (option.mapping?.details ? (i ? 'B · ' : 'A · ') : '') + pinned(f))
                 .join(' + ')}
             </small>
-            {option.mapping && (
+            {option.mapping || option.dictionaries?.length ? (
               <div>
-                <small>Proposed by {option.mapping.model}</small>
+                {option.mapping && <small>Proposed by {option.mapping.model}</small>}
                 {option.dictionaries?.map((b) => (
                   <small key={b.id}>Dictionary · {pinned(b)}</small>
                 ))}
               </div>
-            )}
+            ) : null}
             {option.mapping?.phrases.map((phrase, j) => (
               <span key={j}>
                 {j === 0 ? 'Predictor' : j === 1 ? 'Outcome' : 'Adjustment'} · {phrase} →{' '}
                 <strong>{option.mapping?.details?.[j] ?? option.fields[j]}</strong>
               </span>
             ))}
+            {option.clinical?.bindings?.map((b, j) => (
+              <small key={j}>{bindingText(b)}</small>
+            ))}
+            {option.clinical?.days && (
+              <small>
+                Latest measurement on or before each visit within {option.clinical.days} days
+              </small>
+            )}
             {option.clinical ? (
               <small>
                 Match on {option.key} and {option.clinical.visit} ·{' '}

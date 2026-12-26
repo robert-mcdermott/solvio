@@ -168,6 +168,7 @@ export function suggestions(data: Discovery, request: StoragePlan) {
       'Use an exposure from the laboratory table and an outcome from a separate visit table. Restate the exposure and time window together.',
     )
   if (timing) plan.window = { exposure: plan.predictors![0], days: timing.days }
+  if (request.bindings) plan.bindings = request.bindings
   Object.assign(plan, { unit, visit: p.visit, key: p.key })
   choice.panel = p
   choice.origins = origins

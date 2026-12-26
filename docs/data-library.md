@@ -675,7 +675,7 @@ Solvio looks for indexed CSV or TSV headings and supported measurement aliases i
 
 A unique match in the current workspace goes to the runner for verification. If several file sets fit, check the filenames and versions and reply “Run plan 2” to choose the second. If timing is unclear for a participant outcome, Solvio asks before using time zero. For a time-to-event question with one numeric repeated exposure and compatible time units, you can also choose **Use time-varying exposure** in the chat. The runner checks the actual keys, repeated observations and overlap. Solvio checks the selected variables, visit alignment and unit of analysis before fitting. Results and a downloadable report appear in the conversation. This path uses no language model and keeps the raw files out of the browser.
 
-For automatic linking, use simple measurement headings with letters, digits and underscores, one shared participant key, and one common visit field in the repeated tables. Ask for up to four adjustments. Avoid combining independently numbered studies in one folder. Matching IDs cannot establish that two people are the same. Solvio limits discovery to 500 candidate sets and 20 options. If it cannot narrow the choice, name the files explicitly. Interpret coded variables with their dictionary before relying on the estimates.
+For direct automatic linking, use simple measurement headings with letters, digits and underscores, one shared participant key, and one common visit field in the repeated tables. For coded exports or different units, [check the mapping in chat](#link-coded-files-and-align-lab-units). Ask for up to four adjustments. Avoid combining independently numbered studies in one folder. Matching IDs cannot establish that two people are the same. Solvio limits discovery to 500 candidate sets and 20 options. If it cannot narrow the choice, name the files explicitly. Check the dictionary for coded variables before relying on the estimates.
 
 **Choose files yourself.** Group the references in one message. To check linkage first, ask “Can you link @me/people.csv and @me/labs.csv?”
 
@@ -694,6 +694,33 @@ For automatic linking, use simple measurement headings with letters, digits and 
 Solvio shows partial overlap for review. The report separates participants present in every file, matching visits, eligible baseline records and complete observations. Review these counts before interpreting the estimates. Ask “Also adjust for sex” to compare fits using the same file versions. Download the HTML report with the figure, model settings, field sources and file hashes. [See the independent checks against R](investigation-evaluation.md#participant-and-visit-units-in-chat).
 
 Use CSV, TSV, gzip-compressed CSV or TSV, Parquet or a workbook with one visible values-only worksheet. The limits are 100,000 rows per file, 128 columns and four million cells across files, 32 MiB per workbook and 256 MiB total.
+
+### Link coded files and align lab units
+
+Suppose the lab system exports albumin in a column called `x17`. Some rows use g/L and others use g/dL. The lab clock counts hours from enrollment and the visit clock counts days from the same date. You also have a participant table with `participant_id` and `age`. Save all three tables and a dictionary in the same folder. Try this question in chat.
+
+> Using my data and dictionary, does time-varying albumin in g/dL predict bilirubin in mg/dL after adjusting for age and day? Use the latest lab within one week. Fit a mixed-effects model. Check whether missing visits change the conclusion.
+
+For this example, save the following as `dictionary.csv`. The `table` column identifies the source file. The `variable` column must match its heading exactly.
+
+```csv
+table,variable,label,unit,unit_column
+encoded,rid,Participant identifier,,
+encoded,t1,Collection time,hours,
+encoded,x17,Albumin,g/dL,scale
+assessments,pid,Subject ID,,
+assessments,vday,Visit day,days,
+assessments,z22,Bilirubin,mg/L,
+```
+
+1. **Review the proposed link.** Check the files and versions, whether `rid` and `pid` identify the same people and whether both clocks start at enrollment. Solvio can compare declared origins but cannot verify the identity of participants or infer a shared start date from their values.
+2. **Check the units.** For `x17`, `unit_column` names the column containing the unit for each observation. The dictionary’s `unit` supplies the default target in that case. For a fixed unit, leave `unit_column` empty and put the original unit in `unit`. You can specify the desired concentration in the question. In this example 35 g/L becomes 3.5 g/dL and 12 mg/L becomes 1.2 mg/dL.
+3. **Reply “Run it”** if the mapping is appropriate. The runner applies it while reading the pinned files. It leaves the originals unchanged. A seven-day window uses the most recent draw on or before each visit, including a draw exactly seven days earlier. A later result never fills an earlier visit. Choose a window that fits the assay and study protocol.
+4. **Check the result.** Expand **Data selection and methods** or download the HTML report to see the column mappings and units. Review the matching counts, repeated use of lab draws and sensitivity to missing visits. Ask “Also adjust for sex” if that field is available. The refit retains the same mapping and lookback window.
+
+**Scope and limits.** Solvio recognizes common identifiers and headings such as `subject_id`, `draw_hours` and `visit_day`. For unfamiliar codes, provide short labels or definitions using the requested measurement names. Use a combined dictionary or a file-specific name such as `encoded_dictionary.csv`. Automatic clinical discovery reads up to four CSV or TSV dictionaries in the current folder, each up to 1 MiB and 100 rows. Dictionary data are read locally in the browser. The original study rows stay on the storage runner. This matching step uses no language model. If the label is unclear or a transformation or missing code needs interpretation, prepare or clarify the data before fitting.
+
+Conversion supports elapsed minutes, hours, days and weeks and selected mass or molar concentrations with case-sensitive unit symbols. It cannot infer calendar dates, convert months to fixed day counts or convert mass to molar concentrations. Resolve conflicting definitions, unsupported units or missing units on observed values at the source. The [browser evaluation](investigation-evaluation.md#participant-and-visit-units-in-chat) describes the controlled changes made to public data for testing.
 
 ### Investigate time-varying exposure
 

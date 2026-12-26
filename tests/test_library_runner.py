@@ -406,3 +406,22 @@ def test_pipeline_verifies_provenance_decisions_and_curve():
     ]:
         with pytest.raises(ValueError):
             Plan.model_validate(dict(plan.model_dump(), **bad))
+
+
+def test_linked_reader_accepts_only_bounded_column_mappings():
+    source = dict(format="csv", sha256="a" * 64, size=100)
+    binding = dict(source=1, column="h", field="day", unit="hours", target="days")
+    plan = dict(**source, other=source, field=None, discover=True, bindings=[binding])
+    assert Plan.model_validate(plan).bindings[0].column == "h"
+    for invalid in [
+        dict(bindings=[binding, binding]),
+        dict(bindings=[dict(binding, source=2)]),
+        dict(bindings=[dict(binding, unitColumn="h")]),
+        dict(bindings=[dict(binding, field="participant_id")]),
+        dict(bindings=[dict(binding, scale=123)]),
+        dict(bindings=[dict(binding, unit="")]),
+        dict(other=None),
+        dict(other={**source, "format": "xlsx"}),
+    ]:
+        with pytest.raises(ValueError):
+            Plan.model_validate({**plan, **invalid})

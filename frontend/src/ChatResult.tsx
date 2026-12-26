@@ -1,3 +1,4 @@
+import { bindingText } from './clinicalMapping'
 import { ReviewedColumns } from './WorkflowColumnReview'
 import { PairedCoverage } from './PairedCoverage'
 import { ExplanationCard } from './ExplanationCard'
@@ -180,7 +181,9 @@ export function ResultCard({
       <h3>{chart.title}</h3>
       {result.storedFit?.investigation ? <>
         <p>{text.split('\n')[0].split(' · ').slice(0, 3).join(' · ')}</p>
-        <details><summary>Data selection and methods</summary><p>{text.split('\n')[0]}</p></details>
+        <details><summary>Data selection and methods</summary><p>{text.split('\n')[0]}</p>
+          {result.storedPlan?.bindings?.map((binding,i) => <p key={i}>{bindingText(binding)}</p>)}
+        </details>
       </> : <p>{text.split('\n')[0]}</p>}
       {chart.axis==='Histogram · records' && <LibraryHistogram chart={chart} />}
       {result.joinedSource && <details><summary>Second input · {result.joinedSource.name} v{result.joinedSource.number}</summary>SHA-256 <code>{result.joinedSource.sha256}</code></details>}

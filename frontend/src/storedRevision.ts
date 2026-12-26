@@ -256,6 +256,7 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     visit: old.visit ?? undefined,
     unit: old.unit ?? undefined,
     window: old.window ?? undefined,
+    bindings: old.bindings,
     family: old.family ?? undefined,
     event: old.event ?? undefined,
     participant: old.participant ?? undefined,
@@ -322,6 +323,7 @@ export async function refitStored(
     field: null,
     key: old.key ?? undefined,
     window: old.window ?? undefined,
+    bindings: old.bindings,
   }
   const inventory = await submit(pin, partner, query, true)
   if (!active()) return
