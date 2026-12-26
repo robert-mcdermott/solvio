@@ -118,6 +118,24 @@ test('routes dictionary, validation, audit and pinned recipe requests in chat', 
 
 import { studyInputs, studyUpdateRequest } from '../src/studyCheck.ts'
 
+test('questions about missed visits keep the roster, visits and schedule together', () => {
+  for (const ask of [
+    'Were any visits missed in',
+    'Did we miss any scheduled visits across',
+    'Which visits are missing for',
+    'Check visit windows in',
+  ]) {
+    assert.deepEqual(
+      libraryIntent(ask + ' @me/roster.csv and @me/visits.csv using the schedule @me/plan.tsv?'),
+      {
+        kind: 'studyCheck',
+        names: ['@me/roster.csv', '@me/visits.csv'],
+        protocol: '@me/plan.tsv',
+      },
+    )
+  }
+})
+
 test('distinguishes checks, scoped automatic updates and one-time refits', () => {
   assert.deepEqual(
     libraryIntent(

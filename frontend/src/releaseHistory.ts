@@ -54,12 +54,23 @@ export function scaleSummary(row: Pick<Entry, 'scaleCheck'>) {
   )
 }
 
+export function visitHistoryRequest(text: string) {
+  const q = text
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
+  return /^(?:(?:check|review|compare|show(?: me)?) (?:the )?(?:visit coverage|missed visits|missing visits|visit schedules?)|(?:which|how many|what) (?:scheduled )?visits (?:were missed|were missing|are missing)|were (?:there )?any (?:scheduled )?visits (?:missed|missing)|how (?:did|has) visit coverage changed?)(?: (?:across|between|in|for) (?:the |our |these )?(?:study )?releases)?$/i.test(
+    q,
+  )
+}
+
 export function historyRequest(text: string) {
   const q = text
     .trim()
     .replace(/[.!?]+$/, '')
     .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
   return (
+    visitHistoryRequest(text) ||
     scaleRequest(text) ||
     /^(?:how (?:did|have) |did |have )?(?:missing (?:data|measurements|values|results)|changes in (?:missingness|completeness)) (?:affect(?:ed)?|changed?|alter(?:ed)?|explain(?:ed)?) (?:the |our |my )?(?:results|findings|estimates|shift)(?: (?:across|between) (?:study )?releases)?$/i.test(
       q,
@@ -93,6 +104,12 @@ type Attempt = {
   sources: Source[]
   reuse?: ReleaseRecord['reuse']
   validation?: string
+  visits?: {
+    name: string
+    visit: string | null
+    coverage?: StudyCheck['tables'][number]['coverage']
+    schedule: Omit<StudyCheck['tables'][number]['schedule'][number], 'records'>[]
+  }[]
   protocol?: Source | null
   settings?: Pick<
     StorageReport['result']['plan'],
@@ -230,6 +247,39 @@ export function describeHistory(group: Group) {
   )
 }
 
+export function visitSummary(a: Attempt) {
+  if (!a.visits?.length)
+    return a.validation ? 'No scheduled visits declared.' : 'No validation report available.'
+  return a.visits
+    .map(({ name, visit, coverage, schedule }) => {
+      const due = schedule.reduce((sum, s) => sum + s.expected, 0)
+      const missing = schedule.reduce((sum, s) => sum + s.missing, 0)
+      const details = schedule.map((s) => {
+        const counts = [
+          s.expected ? s.missing + ' missing of ' + s.expected : 'none known to be due',
+        ]
+        if (s.outside) counts.push(s.outside + ' outside follow-up')
+        if (s.shifted) counts.push(s.shifted + ' off target within window')
+        if (s.ambiguous) counts.push(s.ambiguous + ' with multiple observations')
+        return visit + ' ' + s.time + ' · ' + counts.join(', ')
+      })
+      return (
+        name +
+        ' · ' +
+        missing +
+        ' missing of ' +
+        due +
+        ' visits due. ' +
+        (coverage?.unknown
+          ? 'Eligibility unresolved for ' + coverage.unknown + ' participants. '
+          : '') +
+        details.join('. ') +
+        '.'
+      )
+    })
+    .join(' ')
+}
+
 export function releaseHistory(turns: Turn[]) {
   const attempts: Attempt[] = []
   const groups = new Map<string, Group>()
@@ -251,6 +301,14 @@ export function releaseHistory(turns: Turn[]) {
       reuse: r.reuse,
       sources: r.sources ?? check?.sources ?? [],
       validation: check?.digest,
+      visits: check?.tables
+        ?.filter((t) => t.schedule.length)
+        .map(({ name, visit, coverage, schedule }) => ({
+          name,
+          visit,
+          coverage,
+          schedule: schedule.map(({ records: _, ...counts }) => counts),
+        })),
       protocol: check?.protocol,
     }
     attempts.push(attempt)

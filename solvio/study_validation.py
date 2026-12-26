@@ -5,8 +5,10 @@ import hashlib
 import json
 import operator
 import re
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import localcontext
 from itertools import combinations
 
 from django.db import transaction
@@ -42,7 +44,19 @@ PAIRS = (
     ("min", "max"),
 )
 ROSTERS = {"participants", "patients", "subjects", "roster"}
-FIELDS = {"table", "key", "visit", "role", "expected", "left", "operator", "right_table", "right"}
+SCHEDULE = ("eligible_from", "eligible_through", "window")
+FIELDS = {
+    "table",
+    "key",
+    "visit",
+    "role",
+    "expected",
+    *SCHEDULE,
+    "left",
+    "operator",
+    "right_table",
+    "right",
+}
 
 
 class Request(BaseModel):
@@ -74,7 +88,7 @@ def read_protocol(version, names):
         keys = next(rows)
         if "table" not in keys or set(keys) - FIELDS:
             raise InvalidRule(
-                "Use table, key, visit, role, expected, left, operator, right_table and right as study protocol headings."
+                "Use table, key, visit, role, expected, eligible_from, eligible_through, window, left, operator, right_table and right as study protocol headings."
             )
         n = 0
         for n, row in enumerate(rows, 1):
@@ -86,7 +100,7 @@ def read_protocol(version, names):
             name = data.get("table")
             if name not in names or len(data) < 2:
                 raise InvalidRule(f"Specify a study filename and a rule in protocol record {n}.")
-            for key in ("key", "visit", "role", "expected"):
+            for key in ("key", "visit", "role", "expected", *SCHEDULE):
                 if key in data:
                     if data[key] != config[name].setdefault(key, data[key]):
                         raise InvalidRule(f"Conflicting table settings in protocol record {n}.")
@@ -122,6 +136,8 @@ class Table:
     total: int = 0
     clock: type | None = None
     schedule: list = field(default_factory=list)
+    schedule_options: dict = field(default_factory=dict)
+    coverage: dict = field(default_factory=dict)
 
     def flag(self, message, position=None, *, count=1):
         item = self.issues.setdefault(message, dict(message=message, count=0, records=[]))
@@ -165,6 +181,7 @@ class Table:
             roster=self.roster,
             expected=len(self.expected),
             schedule=self.schedule,
+            **({"coverage": self.coverage} if self.coverage else {}),
             issues=list(self.issues.values()),
         )
 
@@ -208,6 +225,9 @@ def table_for(name, columns, settings):
             raise InvalidRule(
                 f"Use up to 32 distinct numeric offsets or ISO dates separated by | for {name}."
             )
+    options = {field: settings[field] for field in SCHEDULE if field in settings}
+    if options and not expected:
+        raise InvalidRule(f"Declare expected visits for the schedule in {name}.")
     return Table(
         name,
         columns,
@@ -216,6 +236,7 @@ def table_for(name, columns, settings):
         roster,
         set(expected),
         clock=type(expected[0]) if expected else None,
+        schedule_options=options,
     )
 
 
@@ -291,6 +312,126 @@ def check_calendar(table):
             previous[index[0]] = value
 
 
+def visit_windows(table, times):
+    """Closed disjoint windows in the visit clock. Calendar widths are in days."""
+    width = number(table.schedule_options.get("window", "0"))
+    calendar = table.clock is date
+    if width is None or width < 0 or (calendar and width != width.to_integral_value()):
+        raise InvalidRule("Use a nonnegative visit window, in whole days for calendar dates.")
+    centers = [t.toordinal() for t in times] if calendar else times
+    if not width:
+        return centers, centers
+    # Keep the edges exact, including fractional visit clocks. Bound exponents
+    # before doing arithmetic on protocol-supplied decimals.
+    if any(
+        v.adjusted() > 30 or v.as_tuple().exponent < -30
+        for v in ([width] if calendar else [width, *times])
+    ):
+        raise InvalidRule("Use ordinary numeric visit times and window widths.")
+    with localcontext() as context:
+        context.prec = 64
+        left = [t - width for t in centers]
+        right = [t + width for t in centers]
+    if any(a <= b for a, b in zip(left[1:], right[:-1], strict=True)):
+        raise InvalidRule(f"Visit windows overlap in {table.name}. Use a narrower window.")
+    return left, right
+
+
+def eligibility(table, roster):
+    """A missing or conflicted limit makes eligibility unknown, never silently exempt."""
+    fields = [table.schedule_options.get(k) for k in ("eligible_from", "eligible_through")]
+    if not any(fields):
+        return {}
+    if not roster or any(f and (f not in roster.columns or f == roster.key) for f in fields):
+        raise InvalidRule(
+            f"Specify exact roster columns for the eligibility limits of {table.name}."
+        )
+    indices = [roster.columns.index(f) if f else None for f in fields]
+    limits = {}
+    for idx, (n, row) in roster.rows.items():
+        start, end = bounds = [ordered(row[i]) if i is not None else None for i in indices]
+        if (
+            idx in roster.conflicts
+            or any(
+                i is not None and type(v) is not table.clock
+                for i, v in zip(indices, bounds, strict=True)
+            )
+            or (start is not None and end is not None and start > end)
+        ):
+            roster.flag(f"Unverifiable follow-up limits for {table.name}", n)
+        else:
+            limits[idx[0]] = bounds
+    return limits
+
+
+def in_followup(time, start, end):
+    return (start is None or start <= time) and (end is None or time <= end)
+
+
+def check_schedule(table, roster):
+    base = roster or table
+    times = sorted(table.expected)
+    left, right = visit_windows(table, times)
+    limits = eligibility(table, roster)
+    options = table.schedule_options
+    bounded = "eligible_from" in options or "eligible_through" in options
+    eligible = limits if bounded else base.people
+    if options:
+        table.coverage = dict(
+            **options, calendar=table.clock is date, unknown=len(base.people) - len(eligible)
+        )
+
+    # Count one occupied slot per person. Multiple candidates are a review
+    # finding, never a reason to select one measurement for the model.
+    slots = [{} for _ in times]
+    for (person, time), (n, _) in table.rows.items():
+        if person not in eligible:
+            continue
+        if bounded and not in_followup(time, *limits[person]):
+            table.flag("Observation outside declared follow-up", n)
+            continue
+        value = time.toordinal() if table.clock is date else time
+        i = bisect_left(right, value)
+        if (
+            i == len(times)
+            or value < left[i]
+            or (bounded and not in_followup(times[i], *limits[person]))
+        ):
+            continue
+        slot = slots[i]
+        if person in slot:
+            table.flag("Additional observation in the same visit window", n)
+            slot[person] = None
+        else:
+            slot[person] = time
+
+    missing = 0
+    entirely = set()
+    for time, slot in zip(times, slots, strict=True):
+        due = [p for p in eligible if not bounded or in_followup(time, *limits[p])]
+        absent_people = [p for p in due if p not in slot]
+        entirely.update(p for p in absent_people if p not in table.people)
+        missing += len(absent_people)
+        item = dict(
+            time=str(time),
+            expected=len(due),
+            missing=len(absent_people),
+            reference=base.name,
+            records=[base.people[p] for p in absent_people[:5]],
+        )
+        if options:
+            item.update(
+                outside=len(eligible) - len(due),
+                shifted=sum(t is not None and t != time for t in slot.values()),
+                ambiguous=sum(t is None for t in slot.values()),
+            )
+        table.schedule.append(item)
+    if missing:
+        table.flag("Missing scheduled visits", count=missing)
+    if entirely:
+        table.flag("Participants with no visit records", count=len(entirely))
+
+
 def investigate(tables, rules):
     rosters = [t for t in tables.values() if t.roster]
     if len(rosters) > 1:
@@ -308,27 +449,7 @@ def investigate(tables, rules):
                     continue
                 t.flag("Participant absent from roster", t.people[key])
         if t.expected:
-            base = roster or t
-            missing = 0
-            for time in sorted(t.expected):
-                absent_rows = [
-                    n for person, n in base.people.items() if (person, time) not in t.rows
-                ]
-                missing += len(absent_rows)
-                t.schedule.append(
-                    dict(
-                        time=str(time),
-                        expected=len(base.people),
-                        missing=len(absent_rows),
-                        reference=base.name,
-                        records=absent_rows[:5],
-                    )
-                )
-            if missing:
-                t.flag("Missing scheduled visits", count=missing)
-            entirely = base.people.keys() - t.people.keys()
-            if entirely:
-                t.flag("Participants with no visit records", count=len(entirely))
+            check_schedule(t, roster)
         for left, right in PAIRS:
             if left in t.columns and right in t.columns:
                 checks.append((t.name, left, "<=", t.name, right))
@@ -391,7 +512,10 @@ def validate(spec, versions, protocol):
                 table.add(row)
             tables[pin.name] = table
     report = investigate(tables, rules)
-    report.update(engine="study-check-1", **spec.model_dump())
+    engine = (
+        "study-check-2" if any(t.schedule_options for t in tables.values()) else "study-check-1"
+    )
+    report.update(engine=engine, **spec.model_dump())
     report["digest"] = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()
     return report
 

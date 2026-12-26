@@ -28,14 +28,40 @@ export function StudyCheckReport({ report }: { report: StudyCheck }) {
             {t.rows} rows · {t.participants} participants · {t.roster ? 'Roster · ' : ''}
             {t.key}
             {t.visit ? ' + ' + t.visit : ''}
-            {t.expected ? ' · ' + t.expected + ' scheduled visits per participant' : ''}
+            {t.expected ? ' · ' + t.expected + ' scheduled time points' : ''}
           </small>
+          {t.coverage && (
+            <p>
+              {t.schedule.reduce((n, s) => n + s.missing, 0)} missing of{' '}
+              {t.schedule.reduce((n, s) => n + s.expected, 0)} visits due
+              {t.coverage.eligible_from && ' · From ' + t.coverage.eligible_from}
+              {t.coverage.eligible_through && ' · Through ' + t.coverage.eligible_through}
+              {t.coverage.window &&
+                ' · ±' +
+                  t.coverage.window +
+                  (t.coverage.calendar ? ' days' : ' on the ' + t.visit + ' scale')}
+              {!!t.coverage.unknown && (
+                <small>
+                  Eligibility unknown for {t.coverage.unknown} participants. Check the roster before
+                  interpreting coverage.
+                </small>
+              )}
+              <small>
+                These rules check attendance. They leave recorded times and analysis inputs
+                unchanged.
+              </small>
+            </p>
+          )}
           {!!t.schedule.length && (
-            <details open={t.schedule.some((s) => s.missing)}>
+            <details open={!!t.coverage || t.schedule.some((s) => s.missing)}>
               <summary>Scheduled visit coverage</summary>
               {t.schedule.map((s) => (
                 <p key={s.time}>
-                  {t.visit} {s.time} · {s.missing} missing of {s.expected}
+                  {t.visit} {s.time} ·{' '}
+                  {s.expected ? s.missing + ' missing of ' + s.expected : 'None known to be due'}
+                  {!!s.outside && ' · ' + s.outside + ' outside follow-up'}
+                  {!!s.shifted && ' · ' + s.shifted + ' off target within window'}
+                  {!!s.ambiguous && ' · ' + s.ambiguous + ' with multiple observations'}
                   {!!s.records.length && (
                     <small>
                       Check {s.reference} records {s.records.join(', ')}

@@ -10,6 +10,7 @@ import {
   gapSummary,
   versionSummary,
   scaleSummary,
+  visitSummary,
 } from './releaseHistory'
 
 const caution =
@@ -45,6 +46,7 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
     add('h3', a.label + ' · ' + a.status)
     add('p', a.created + ' · ' + a.detail)
     add('small', versionSummary(a))
+    if (a.visits?.length) add('p', visitSummary(a))
   }
   const audit = add('details', '')
   add('summary', 'File versions, validation digests, model settings and runner details', audit)
@@ -52,7 +54,7 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
   download('study-history.html', '<!doctype html>\n' + doc.documentElement.outerHTML, 'text/html')
 }
 
-export type HistorySection = 'replay' | 'scales' | 'completeness' | 'history'
+export type HistorySection = 'visits' | 'replay' | 'scales' | 'completeness' | 'history'
 export function ReleaseHistory({
   turns,
   jump,
@@ -73,6 +75,8 @@ export function ReleaseHistory({
         const panel = ref.current
         if (!panel) return
         const target =
+          (section === 'visits' &&
+            panel.querySelector<HTMLDetailsElement>('details[data-visits]')) ||
           (section === 'replay' &&
             panel.querySelector<HTMLDetailsElement>('details[data-study-replay]')) ||
           (section === 'scales' &&
@@ -182,6 +186,26 @@ export function ReleaseHistory({
           >
             Download history report
           </button>
+          <details data-visits="" tabIndex={-1}>
+            <summary>Which scheduled visits were missed?</summary>
+            <p>
+              Each attempt uses its own roster and study protocol. A recorded visit can still have
+              missing measurements.
+            </p>
+            {data.attempts.map((a) => (
+              <p key={a.turn}>
+                <button type="button" className="link" onClick={() => jump(a.turn)}>
+                  {a.label}
+                </button>
+                {a.status === 'failed' && ' · Failed'} · {visitSummary(a)}
+                {a.protocol && (
+                  <small>
+                    {a.protocol.name} v{a.protocol.number}
+                  </small>
+                )}
+              </p>
+            ))}
+          </details>
           <h4>Recorded attempts</h4>
           <ol>
             {data.attempts.map((a) => (

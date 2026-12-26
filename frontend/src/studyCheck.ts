@@ -18,7 +18,17 @@ export type StudyCheck = {
     visit: string | null
     roster: boolean
     expected: number
+    coverage?: {
+      eligible_from?: string
+      eligible_through?: string
+      window?: string
+      calendar: boolean
+      unknown: number
+    }
     schedule: {
+      outside?: number
+      shifted?: number
+      ambiguous?: number
       time: string
       expected: number
       missing: number
@@ -38,12 +48,16 @@ export type StudyCheck = {
 }
 
 export function studyCheckRequest(q: string) {
-  const start = q.match(
-    /^(?:validate|check|audit|review) (?:(?:my |this |the )?(?:study(?: data| files)?|linked (?:data|files)|study-level (?:data|quality)|visit schedules?|missing visits|for (?:conflicts|missing visits|temporal inconsistencies))(?: (?:across|in|for))? )?(@.+)$/i,
+  const request = q.replace(
+    /^(?:were (?:any |there any )?(?:scheduled )?visits (?:missed|missing)|(?:which|what|how many) (?:scheduled )?visits (?:were missed|are missing|were missing)|did (?:we|anyone|any participants) miss (?:any )?(?:scheduled )?visits) (?:in|across|for) (?=@)/i,
+    'Check missing visits in ',
+  )
+  const start = request.match(
+    /^(?:validate|check|audit|review) (?:(?:my |this |the )?(?:study(?: data| files)?|linked (?:data|files)|study-level (?:data|quality)|visit (?:schedules?|windows?|coverage)|(?:missing|missed) visits|for (?:conflicts|missing visits|temporal inconsistencies))(?: (?:across|in|for))? )?(@.+)$/i,
   )
   if (!start) return
   const [list, protocol, ...extra] = start[1].split(
-    /\s+(?:using|against|with)(?: the)?(?: study)?(?: protocol)?\s+/i,
+    /\s+(?:using|against|with)(?: the)?(?: study)?(?: protocol| schedule)?\s+/i,
   )
   const names = list.split(/(?:,\s*(?:and )?|\s+(?:and )?)/i)
   if (

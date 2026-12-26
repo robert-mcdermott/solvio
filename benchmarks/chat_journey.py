@@ -14549,6 +14549,157 @@ def test_preparation_recipe_chat(chat, tmp_path):
 
 
 @pytest.mark.django_db(transaction=True)
+def test_orthodont_study_releases(isolated_inventory, chat, tmp_path):
+    """Controlled early exits on public repeated measurements, with an independent R fit."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Independent reference requires R")
+    expected = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+        library(nlme)
+        library(sandwich)
+        options(digits=16)
+        data(Orthodont)
+        obs=with(Orthodont,data.frame(participant_id=as.character(Subject),month=12*(age-8),distance))
+        people=unique(with(Orthodont,data.frame(participant_id=as.character(Subject),sex=as.integer(Sex=="Male"))))
+        people$final_month=72
+        write.csv(people,"roster.csv",row.names=FALSE)
+        write.csv(obs,"visits.csv",row.names=FALSE)
+        people$final_month[1:5]=48
+        obs=subset(obs,month<72 | !participant_id %in% people$participant_id[1:5])
+        obs$month[obs$month==24]=23
+        write.csv(people,"new-roster.csv",row.names=FALSE)
+        write.csv(obs,"new-visits.csv",row.names=FALSE)
+        write.csv(obs[-2,],"gap-visits.csv",row.names=FALSE)
+        d=merge(obs,people)
+        fit=lm(distance~month+sex,d)
+        v=vcovCL(fit,cluster=~participant_id,type="HC1")
+        cat(nobs(fit),coef(fit)[2],coef(fit)[2]+qt(c(.025,.975),26)*sqrt(v[2,2]))
+        """,
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    (tmp_path / "calendar.csv").write_text(
+        "table,visit,expected,window,eligible_through\nvisits.csv,month,0|24|48|72,1,final_month\n"
+    )
+
+    def source(name, prefix=""):
+        return dict(
+            name=name, mimeType="text/csv", buffer=(tmp_path / (prefix + name)).read_bytes()
+        )
+
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+
+    def ask(prompt):
+        box.fill(prompt)
+        box.press("Enter")
+
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        [source(name) for name in ("visits.csv", "roster.csv", "calendar.csv")]
+    )
+    page.get_by_text("3 of 3 uploads confirmed.", exact=False).wait_for()
+    page.locator("article").filter(has_text="roster.csv").get_by_role(
+        "button", name="Use in chat"
+    ).click()
+    try:
+        ask(
+            "Using @me/visits.csv and @me/roster.csv, how does distance change over time after adjusting for sex? Include a report."
+        )
+        saved = page.get_by_text("Saved in chat · No model call", exact=True)
+        saved.first.wait_for(timeout=25000)
+        panel = page.get_by_role("region", name="Background study")
+        ask(
+            "Monitor study releases using @me/calendar.csv, alert me on a change of at least 0.00001"
+        )
+        panel.locator("summary").click(timeout=8000)
+        for label, prefix in [("gap", "gap-"), ("revised", "new-")]:
+            panel.get_by_label("Release label").fill(label)
+            panel.get_by_label("Add release files").set_input_files(
+                [source("visits.csv", prefix), source("roster.csv", "new-")]
+            )
+            if label == "gap":
+                page.get_by_text("Missing scheduled visits · 1", exact=False).first.wait_for(
+                    timeout=35000
+                )
+                assert saved.count() == 1
+                if not panel.get_by_label("Release label").is_visible():
+                    panel.locator("summary").click()
+        saved.nth(1).wait_for(timeout=50000)
+        page.reload()
+        saved.nth(1).wait_for()
+        ask("Which scheduled visits were missed across study releases?")
+        history = page.locator("details[data-study-history]")
+        checks = history.locator("details[data-visits]")
+        checks.locator("p").last.wait_for(timeout=7000)
+        text = checks.inner_text()
+        assert "1 missing of 103 visits due" in text and "0 missing of 103 visits due" in text
+        assert "5 outside follow-up" in text and "27 off target within window" in text
+        with page.expect_download() as audit:
+            history.get_by_role("button", name="Download history JSON").click()
+        records = json.loads(audit.value.path().read_text())
+        assert [a["status"] for a in records["attempts"]] == ["failed", "complete"]
+        row = records["groups"][0]["entries"][0]
+        term = row["term"]
+        assert [row["n"], term["value"], term["low"], term["high"]] == pytest.approx(
+            list(map(float, expected.split())), rel=1e-6
+        )
+        with page.expect_download() as report:
+            history.get_by_role("button", name="Download history report").click()
+        report.value.save_as(tmp_path / "scheduled-release-history.html")
+        html = (tmp_path / "scheduled-release-history.html").read_text()
+        assert "0 missing of 103 visits due" in html and "1 missing of 103 visits due" in html
+        assert "calendar.csv" in html and "M01" not in html and len(posts) == 1
+    except Exception:
+        print(page.locator("body").inner_text()[-1700:])
+        raise
+
+
+@pytest.mark.django_db(transaction=True)
+def test_study_visit_coverage_chat(chat, tmp_path):
+    page, posts = chat
+    files = {
+        "roster.csv": b"id,final_day\nprivate-1,14\nprivate-2,4\nprivate-3,8",
+        "visits.csv": b"id,day,score\nprivate-1,0,8\nprivate-1,6,9\nprivate-1,14,7\nprivate-2,0,4\nprivate-3,0,3\nprivate-3,8,5",
+        "schedule.csv": b"table,expected,window,eligible_through\nvisits.csv,0|7|14,1,final_day",
+    }
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        [dict(name=name, mimeType="text/csv", buffer=data) for name, data in files.items()]
+    )
+    page.get_by_text("3 of 3 uploads confirmed.", exact=False).wait_for()
+    page.locator("article").filter(has_text="roster.csv").get_by_role(
+        "button", name="Use in chat"
+    ).click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Were any scheduled visits missed in @me/roster.csv and @me/visits.csv using @me/schedule.csv?"
+    )
+    box.press("Enter")
+    report = page.get_by_role("region", name="Study validation")
+    report.wait_for(timeout=10000)
+    text = report.inner_text()
+    assert "Study checks passed" in text and "0 missing of 6 visits due" in text
+    assert "day 7 · 0 missing of 2 · 1 outside follow-up · 2 off target within window" in text
+    with page.expect_download() as audit:
+        report.get_by_role("button", name="Download study checks").click()
+    audit.value.save_as(tmp_path / "visit-coverage.json")
+    raw = (tmp_path / "visit-coverage.json").read_text()
+    table = json.loads(raw)["tables"][1]
+    assert table["coverage"]["eligible_through"] == "final_day"
+    assert [s["expected"] for s in table["schedule"]] == [3, 2, 1]
+    assert "private-" not in raw and not posts
+
+
+@pytest.mark.django_db(transaction=True)
 def test_study_validation_chat(chat, tmp_path):
     page, posts = chat
     files = {

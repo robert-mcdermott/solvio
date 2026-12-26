@@ -6,6 +6,7 @@ import {
   describeHistory,
   gapSummary,
   scaleSummary,
+  visitSummary,
 } from '../src/releaseHistory.ts'
 
 const term = (value, low, high) => ({ label: 'group', value, low, high })
@@ -48,6 +49,47 @@ test('release history reads natural follow-ups without claiming other tasks', ()
   ])
     assert.equal(historyRequest(q), false, q)
 })
+test('preserves scheduled visit denominators for failed release checks without exporting roster positions', () => {
+  assert.ok(historyRequest('Which scheduled visits were missed across study releases?'))
+  assert.ok(historyRequest('Compare visit coverage between releases'))
+  assert.ok(!historyRequest('Compare visit coverage between clinics'))
+  const failed = run('missing', term(0.6, 0.2, 1))
+  failed.status = 'failed'
+  failed.plan.studyRelease.validation = {
+    passed: false,
+    digest: 'abc',
+    tables: [
+      {
+        name: 'a.csv',
+        visit: 'day',
+        coverage: { unknown: 2 },
+        schedule: [
+          {
+            time: '14',
+            expected: 20,
+            missing: 3,
+            shifted: 6,
+            ambiguous: 1,
+            outside: 4,
+            records: [4, 6, 8],
+          },
+        ],
+      },
+    ],
+  }
+  const { attempts } = releaseHistory([failed])
+  const text = visitSummary(attempts[0])
+  assert.match(text, /3 missing of 20 visits due/)
+  assert.match(text, /Eligibility unresolved for 2 participants/)
+  assert.match(
+    text,
+    /4 outside follow-up, 6 off target within window, 1 with multiple observations/,
+  )
+  assert.ok(!JSON.stringify(attempts).includes('records'))
+  assert.match(visitSummary({ validation: 'a' }), /No scheduled visits declared/)
+  assert.match(visitSummary({}), /No validation report/)
+})
+
 test('uses the paired control and the odds ratio null across verified estimates', () => {
   const changed = run('December', term(0.75, 0.5, 1))
   const same = run('November', term(1.6, 1.1, 1.9))

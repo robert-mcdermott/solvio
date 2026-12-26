@@ -881,6 +881,151 @@ def test_study_calendar_order_is_independent_of_row_order(store, owner, client):
     ]
 
 
+def test_schedule_matches_exhaustive_enumeration():
+    import random
+    from datetime import date, timedelta
+
+    from solvio.study_validation import investigate, table_for
+
+    rng = random.Random(256)
+    targets = [-15, -5, 5, 15, 25, 35]
+    for trial in range(300):
+        calendar = trial % 2
+
+        def encode(t, calendar=calendar):
+            return str(date(2024, 2, 29) + timedelta(days=t)) if calendar else str(t / 2)
+
+        width = rng.randrange(4)
+        roster = table_for("roster.csv", ["id", "entry", "exit"], {})
+        visits = table_for(
+            "visits.csv",
+            ["id", "visit"],
+            dict(
+                eligible_from="entry",
+                eligible_through="exit",
+                expected="|".join(map(encode, targets)),
+                window=str(width if calendar else width / 2),
+            ),
+        )
+        expected = [[0] * 5 for _ in targets]
+        for i in range(60):
+            start = rng.randint(-30, 20)
+            end = rng.randint(start, 45)
+            roster.add([str(i), encode(start), encode(end)])
+            observed = rng.sample(range(-30, 46), rng.randint(0, 20))
+            for v in observed:
+                visits.add([str(i), encode(v)])
+            for target, counts in zip(targets, expected, strict=True):
+                if start <= target <= end:
+                    candidates = [
+                        v for v in observed if start <= v <= end and abs(v - target) <= width
+                    ]
+                    counts[0] += 1
+                    counts[1] += not candidates
+                    counts[2] += len(candidates) == 1 and candidates[0] != target
+                    counts[3] += len(candidates) > 1
+                else:
+                    counts[4] += 1
+        report = investigate({"visits.csv": visits, "roster.csv": roster}, [])
+        fields = ("expected", "missing", "shifted", "ambiguous", "outside")
+        assert [[s[k] for k in fields] for s in report["tables"][0]["schedule"]] == expected
+
+
+def test_schedule_uses_roster_eligibility_and_closed_windows(store, owner, client):
+    people = new_file(
+        client, "roster.csv", b"id,first,last\n01,0,14\n1,0,6\n2,7,14\n3,17,25\n4,13,14"
+    )
+    visits = new_file(client, "visits.csv", b"id,week\n01,14\n01,0\n01,6.75\n1,0.25\n2,7\n2,13.75")
+    protocol = new_file(
+        client,
+        "schedule.csv",
+        b"table,expected,window,eligible_from,eligible_through\nvisits.csv,14|7|0,.25,first,last",
+    )
+    result = study_check(client, [people, visits], protocol).json()
+    assert result["engine"] == "study-check-2"
+    assert not result["passed"]
+    report = result["tables"][1]
+    assert report["coverage"]["unknown"] == 0
+    assert [(s["expected"], s["outside"], s["shifted"]) for s in report["schedule"]] == [
+        (2, 3, 1),
+        (2, 3, 1),
+        (3, 2, 1),
+    ]
+    assert report["schedule"][2]["records"] == [5]
+    assert report["issues"] == [
+        dict(message="Missing scheduled visits", count=1, records=[]),
+        dict(message="Participants with no visit records", count=1, records=[]),
+    ]
+
+
+def test_unknown_or_conflicting_eligibility_never_silently_censors(store, owner, client):
+    people = new_file(
+        client, "roster.csv", b"id,first,last\n1,0,7\n2,0,\n3,7,0\n4,0,2020-01-01\n5,0,7\n5,0,7"
+    )
+    visits = new_file(client, "visits.csv", b"id,day\n1,0\n1,6\n1,7\n1,8\n2,5")
+    protocol = new_file(
+        client,
+        "schedule.csv",
+        b"table,expected,window,eligible_from,eligible_through\nvisits.csv,0|7,1,first,last",
+    )
+    result = study_check(client, [people, visits], protocol).json()
+    assert not result["passed"]
+    roster, report = result["tables"]
+    assert report["coverage"]["unknown"] == 4
+    assert roster["issues"][-1]["records"] == [2, 3, 4, 5]
+    assert report["schedule"][1]["ambiguous"] == 1
+    assert report["schedule"][1]["missing"] == 0
+    assert report["schedule"][1]["expected"] == 1
+    assert report["issues"] == [
+        dict(message="Additional observation in the same visit window", count=1, records=[3]),
+        dict(message="Observation outside declared follow-up", count=1, records=[4]),
+    ]
+
+
+def test_calendar_schedule_uses_whole_days_and_clips_window_at_exit(store, owner, client):
+    people = new_file(
+        client, "participants.csv", b"id,exit\n1,2024-02-29\n2,2024-03-01\n3,2024-02-27"
+    )
+    visits = new_file(client, "visits.csv", b"id,visit_date\n1,2024-03-01\n2,2024-02-29")
+    protocol = new_file(
+        client,
+        "schedule.csv",
+        b"table,expected,window,eligible_through\nvisits.csv,2024-02-29|2024-03-04,1,exit",
+    )
+    result = study_check(client, [people, visits], protocol).json()
+    assert not result["passed"]
+    table = result["tables"][1]
+    assert table["coverage"]["calendar"]
+    assert table["schedule"][0]["records"] == [1]
+    assert table["schedule"][1]["expected"] == 0
+    assert table["schedule"][0]["outside"] == 1
+    assert table["issues"][0]["records"] == [1]
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "0|7,3.5,",
+        "0|7,-1,",
+        "0|7,1e999,",
+        "0|7,daily,",
+        "2024-03-01,.5,",
+        ",,last",
+        "0,,unknown",
+        "0,,id",
+    ],
+)
+def test_ambiguous_or_invalid_schedule_refused(store, owner, client, rule):
+    people = new_file(client, "roster.csv", b"id,last\n1,7")
+    visits = new_file(client, "visits.csv", b"id,day\n1,7")
+    protocol = new_file(
+        client,
+        "schedule.csv",
+        ("table,expected,window,eligible_through\nvisits.csv," + rule).encode(),
+    )
+    assert study_check(client, [people, visits], protocol).status_code == 409
+
+
 def test_study_reports_wholly_absent_visits(store, owner, client):
     participants = new_file(client, "roster.csv", b"id\n1\n2")
     visits = new_file(client, "visits.csv", b"id,day,measurement\n")

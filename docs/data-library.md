@@ -760,9 +760,28 @@ visits.csv,,,,,visit_date,>=,participants.csv,enrollment_date
 ```
 
 - Use exact filenames including extensions in `table` and `right_table`. Use one row per comparison. Omit unused headings. The optional roles are `roster`, `participant` (one row per person) and `visits`. Only one roster is allowed.
-- Use `expected` to specify up to 32 exact numeric offsets or YYYY-MM-DD dates separated by `|`. The denominator is the roster, or the people present in that visit file if no roster is given. Missing counts include participants with no visits at all when a roster exists. Review the indicated roster records for each time point. A duplicate can occupy a time point while still failing the uniqueness check. Solvio does not infer a schedule from irregular measurements. This check assumes the same schedule applies to everyone. It cannot account for individual censoring, visit windows or conditional eligibility.
+- Use `expected` to specify up to 32 numeric offsets or YYYY-MM-DD dates separated by `|`. The denominator is the roster, or the people present in that visit file if no roster is given. Missing counts include participants with no visits at all when a roster exists. Review the indicated roster records for each time point. A duplicate can occupy a time point while still failing the uniqueness check. Solvio does not infer a schedule from irregular measurements. The default checks exact times for everyone. You can declare follow-up limits and a visit window below.
 - Ordered comparisons (`<`, `<=`, `>`, `>=`) require two numbers or two ISO dates. Equality (`=`) and inequality (`!=`) compare exact text. Leave `right_table` blank to compare fields on one row. Put the repeated file on the left when comparing with participant records. Two repeated files must use the same visit heading and clock. A missing or ambiguous match blocks a declared comparison. Use a [study dictionary](#validate-against-a-study-dictionary) for single-field limits and coding.
 - Use plain UTF-8 tables up to 16 MiB and 500,000 data cells combined, at most 100 columns and 100,000 rows per file. The optional protocol accepts up to 48 records and 1 MiB.
+
+#### Did anyone miss a visit before follow-up ended?
+
+> Were any scheduled visits missed in @me/participants.csv and @me/visits.csv using @me/schedule.csv?
+
+Suppose visits are due on days 0, 7 and 14, with a one-day allowance. The roster gives the first and last days each participant was under follow-up. Put these two rows in the schedule file.
+
+```csv
+table,expected,window,eligible_from,eligible_through
+visits.csv,0|7|14,1,first_day,final_day
+```
+
+The day-seven denominator includes people whose follow-up covers day 7. An observation on day 6 or 8 counts if that person was also under follow-up on the recorded day. A person who left on day 4 owes no day-seven visit. An observation after departure is flagged for review. The chat report separates missing visits, time points outside follow-up, visits away from the target within the window and windows with multiple observations.
+
+- Use either or both roster fields. Omit a heading to leave that side open for everyone. When supplied, each bound must be present and use the same clock as the visit. Invalid or reversed bounds and duplicate roster keys leave eligibility unresolved, block validation and appear separately from missed visits.
+- `window` is the maximum distance on either side of the scheduled time, in the visit clock’s units or whole days for ISO dates. The default is zero. Windows cannot touch or overlap. Multiple observations in a window block validation. Extra unscheduled observations within follow-up do not fill a missing slot elsewhere.
+- Use protocol-defined limits. Deriving an exit from the last observation could hide missing follow-up. The checks leave the analysis inputs and actual visit times intact. They do not reschedule observations, fill missing measurements, adjust for dropout or relax the background worker’s requirement for matching participant sets.
+
+For a monitored study, ask “Which scheduled visits were missed across study releases?” The history includes failed checks as well as completed refits. Compare counts using each attempt’s protocol and denominator. Download the history for the aggregate audit or open a release to find the roster record numbers.
 
 ### Analyze new versions automatically
 
