@@ -4,7 +4,8 @@ import csv
 import io
 import json
 import re
-from uuid import UUID
+from types import SimpleNamespace
+from uuid import UUID, uuid4
 
 import httpx
 from django.conf import settings
@@ -15,12 +16,21 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import compute_service as service
-from . import library_storage, model_trials
+from . import library_storage, model_forecast, model_trials
 from .access import body, error, projects, visible_threads
 from .analysis_records import AdjustedCohorts, AnalysisRecord, Workflow, WorkflowComparison
 from .audit import record
 from .catalog import routes
-from .compute_checks import EXPERIMENT_SHA, FOLLOWUP, ITERATION, MODEL_RULE, POLICY, replay_sources
+from .compute_checks import (
+    EXPERIMENT_SHA,
+    FOLLOWUP,
+    FORECAST_RULE,
+    ITERATION,
+    MODEL_RULE,
+    POLICY,
+    replay_sources,
+    verify_models,
+)
 from .compute_checks import selection as checked_selection
 from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
 from .labs import permits
@@ -147,8 +157,8 @@ def workspace(request, project, write=False):
 def history(project):
     return (
         LabComputation.objects.filter(source__file__project_id=project)
-        .select_related("source__file", "author")
-        .defer("inputs")
+        .select_related("source__file", "author", "discovery_run")
+        .defer("inputs", "discovery_run__inputs")
     )
 
 
@@ -159,7 +169,7 @@ def describe(run, user):
         updated=run.updated,
         author=run.author.username,
         own=run.author_id == user.pk,
-        origin=run.origin if run.author_id == user.pk else None,
+        origin=(run.discovery_run or run).origin if run.author_id == user.pk else None,
         name=run.source.file.name,
         version=run.source.number,
         state=run.state,
@@ -209,12 +219,12 @@ def proposal(request, project, lab, origin):
     return sources, selection
 
 
-def adjusted_steps(sources, plan):
+def adjusted_steps(sources, plan, *, frozen=None):
     stages, inputs = [], []
-    coding = None
+    coding = frozen["coding"] if frozen else None
     for i, version in enumerate(sources):
         columns = [int(key[1:]) - 1 for key in (plan.first, plan.second)[i]]
-        header, rows = load_table(version)
+        header, rows = load_table(version) if not frozen else plan.table
         labels = [header[j] for j in columns]
         levels = []
         for j in columns:
@@ -222,7 +232,12 @@ def adjusted_steps(sources, plan):
             if len(values) < 2:
                 raise ValueError
             levels.append(values if len(values) == 2 else [])
-        if not i:
+        if frozen:
+            if labels != frozen["labels"] or any(
+                set(a) != set(b) for a, b in zip(coding, levels, strict=True)
+            ):
+                raise ValueError
+        elif not i:
             coding = levels
             if bool(coding[0]) != plan.binary:
                 raise ValueError
@@ -489,6 +504,10 @@ def detail(request, project, pk):
     lab = workspace(request, project, True)
     run = get_object_or_404(history(project), pk=pk)
     if request.method == "DELETE":
+        if run.discovery_run_id:
+            return error("Remove the original investigation to delete both linked runs.", 409)
+        if LabComputation.objects.filter(discovery_run=run, state__in=service.ACTIVE).exists():
+            return error("Pause the linked validation before removing both runs.", 409)
         if lab.role != "owner" or run.state not in ("complete", "failed", "unknown"):
             return error("Only the lab owner can remove finished runs.", 403)
         run.delete()
@@ -620,3 +639,249 @@ def register_models(plan, inputs, alternatives):
     if not candidates:
         raise ValueError
     plan["sequence"] = dict(sha256=MODEL_RULE, candidates=candidates, checks=checks)
+
+
+def independent_rows(parent, table, payload):
+    """Refuse common participant IDs and copied complete projections even after reordering."""
+
+    def identifiers(data):
+        header, rows = data
+        out = {}
+        for i, label in enumerate(header):
+            name = re.sub(r"[ _-]", "", label.lower())
+            if re.fullmatch(
+                r"id|identifier|(?:participant|subject|patient|person|donor|animal|sample)(?:id|identifier|number|code|key)?",
+                name,
+            ):
+                out.setdefault(name, set()).update(
+                    r[i].casefold() for r in rows if r[i].casefold() not in MISSING
+                )
+        return out
+
+    target = identifiers(table)
+    rows = [tuple(r) for r in json.loads(payload) if None not in r]
+    if len(rows) < 20:
+        raise ValueError
+    for version, prior in zip(
+        (parent.source, parent.comparison_source), parent.inputs[:2], strict=True
+    ):
+        existing = identifiers(load_table(version))
+        if any(values & existing.get(key, set()) for key, values in target.items()):
+            raise ValueError
+        original = [tuple(r) for r in json.loads(prior) if None not in r]
+        if sorted(rows) == sorted(original) or (
+            len(set(rows)) == len(rows) and set(rows) <= set(original)
+        ):
+            raise ValueError
+
+
+def validation_steps(parent, version, refs):
+    protocol = parent.plan["predictions"]
+    terms = model_forecast.terms(protocol)
+    follow = model_forecast.followups(protocol)
+    if not isinstance(refs, dict) or set(refs) != {"model", "crude", *follow}:
+        raise ValueError
+
+    def reference(name, ids):
+        rows = refs[name]
+        if (
+            not isinstance(rows, list)
+            or any(
+                not isinstance(r, list)
+                or len(r) != 5
+                or any(type(v) not in (float, int) for v in r)
+                for r in rows
+            )
+            or [r[0] for r in rows] != ids
+        ):
+            raise ValueError
+        return rows
+
+    model = reference("model", terms)
+    if "crude" not in follow and refs["crude"] is not None:
+        raise ValueError
+    table = load_table(version)
+    columns = ["c" + str(table[0].index(label) + 1) for label in protocol["labels"]]
+    plan = SimpleNamespace(
+        first=columns, second=[], binary=protocol["binary"], table=table, checks=[model]
+    )
+    steps, inputs = adjusted_steps([version], plan, frozen=protocol)
+    base = steps[0]
+    del base["cohort"]
+    independent_rows(parent, table, inputs[0])
+    for name in follow:
+        ids = [0] if name == "crude" else terms
+        fit = dict(
+            reference=reference(name, ids),
+            script=digest(r_check.adjusted_program(protocol["binary"], ids, 2417)),
+        )
+        child, data = model_trials.projection(dict(base, cohort="A"), inputs[0], name, fit, 1)
+        del child["cohort"], child["parent"]
+        checked_selection(child).rows(data)
+        steps.append(child)
+        inputs.append(data)
+    return steps, inputs
+
+
+@transaction.atomic
+def register_validation(request, project, origin, version):
+    lab = workspace(request, project, True)
+    parent = get_object_or_404(
+        history(project), origin=origin, author=request.user, state="complete"
+    )
+    proposal(request, project, lab, origin)
+    if (
+        str(lab.pk) not in settings.COMPUTE_LABS
+        or not service.eligible(parent, lab)
+        or not parent.plan.get("predictions", {}).get("hypotheses")
+    ):
+        raise ValueError
+    verify_models(parent)
+    protocol = model_forecast.protocol(parent.plan, parent.results)
+    if protocol != parent.plan["predictions"]:
+        raise ValueError
+    target = get_object_or_404(
+        LibraryVersion,
+        pk=version,
+        file__project_id=project,
+        store=library_storage.store_id(),
+        suffix__in=[".csv", ".tsv"],
+        size__lte=1024**2,
+    )
+    if parent.plan.get("heldout") and parent.plan["heldout"] != str(version):
+        raise ValueError
+    prior = history(project).filter(discovery_run=parent).first()
+    if prior:
+        return prior
+    if (
+        parent.plan.get("heldout")
+        or history(project).count() >= 50
+        or target.file_id in (parent.source.file_id, parent.comparison_source.file_id)
+        or target.sha256 in protocol["sources"]
+        or history(project).filter(source__sha256=target.sha256).exists()
+        or history(project).filter(comparison_source__sha256=target.sha256).exists()
+    ):
+        raise ValueError
+    # Pin once, before either the browser or the coordinator reads C for this task.
+    parent.plan["heldout"] = str(version)
+    parent.save(update_fields=["plan"])
+    child = LabComputation.objects.create(
+        source=target,
+        discovery_run=parent,
+        author=request.user,
+        origin=uuid4(),
+        state="registered",
+        inputs=[],
+        note="Predictions locked. Ask to test the same file to resume.",
+        plan=dict(
+            project=str(project),
+            lab=str(lab.pk),
+            source=target.sha256,
+            version=str(version),
+            adjusted=True,
+            steps=[],
+            environment=parent.plan["environment"],
+            validation=dict(
+                protocol=protocol, digest=model_forecast.fingerprint(protocol), rule=FORECAST_RULE
+            ),
+        ),
+    )
+    record(lab, request.user, "compute.registered", run=str(child.pk), project=str(project))
+    return child
+
+
+@require_http_methods(["POST"])
+def validate_cohort(request, project):
+    data = body(request)
+    if (
+        not isinstance(data, dict)
+        or set(data) - {"origin", "version", "references", "approval"}
+        or not all(isinstance(data.get(k), str) for k in ("origin", "version"))
+    ):
+        return error("Select an adjusted investigation and one fresh project file.")
+    try:
+        origin, version = UUID(data["origin"]), UUID(data["version"])
+        if "references" not in data:
+            if "approval" in data:
+                raise ValueError
+            run = register_validation(request, project, origin, version)
+            return JsonResponse({"run": describe(run, request.user)}, headers=PRIVATE)
+        with transaction.atomic():
+            lab = workspace(request, project, True)
+            run = get_object_or_404(
+                history(project),
+                discovery_run__origin=origin,
+                source_id=version,
+                author=request.user,
+            )
+            if run.state != "registered":
+                return JsonResponse({"run": describe(run, request.user)}, headers=PRIVATE)
+            if str(lab.pk) not in settings.COMPUTE_LABS or not service.eligible(run, lab):
+                raise ValueError
+        parent = run.discovery_run
+        if (
+            run.plan["validation"]["rule"] != FORECAST_RULE
+            or service.environment() != run.plan["environment"]
+        ):
+            raise ValueError
+        steps, inputs = validation_steps(parent, run.source, data["references"])
+        plan = dict(run.plan, steps=steps)
+        ticket = [
+            request.user.pk,
+            str(run.pk),
+            run.source.file.name,
+            model_forecast.fingerprint(plan),
+        ]
+        if "approval" not in data:
+            return JsonResponse(
+                dict(
+                    plan=plan,
+                    name=run.source.file.name,
+                    version=run.source.number,
+                    codes=[checked_selection(s).program() for s in steps],
+                    approval=signing.dumps(ticket, salt=SALT + ".validation"),
+                ),
+                headers=PRIVATE,
+            )
+        if (
+            not isinstance(data["approval"], str)
+            or signing.loads(data["approval"], salt=SALT + ".validation", max_age=600) != ticket
+        ):
+            raise ValueError
+        with transaction.atomic():
+            lab = workspace(request, project, True)
+            current = get_object_or_404(
+                history(project), pk=run.pk, author=request.user, source_id=version
+            )
+            if current.state != "registered":
+                return JsonResponse({"run": describe(current, request.user)}, headers=PRIVATE)
+            if (
+                str(lab.pk) not in settings.COMPUTE_LABS
+                or current.plan != run.plan
+                or not service.eligible(current, lab)
+                or current.source.file.name != ticket[2]
+                or full(lab)
+            ):
+                raise ValueError
+            current.plan, current.inputs = plan, inputs
+            current.save(update_fields=["plan", "inputs"])
+            service.change(current, "queued", "Approved and queued for independent verification.")
+            record(lab, request.user, "compute.approved", run=str(run.pk), project=str(project))
+            return JsonResponse(
+                {"run": describe(current, request.user)}, status=202, headers=PRIVATE
+            )
+    except (
+        ValueError,
+        TypeError,
+        IndexError,
+        KeyError,
+        csv.Error,
+        signing.BadSignature,
+        OverflowError,
+    ):
+        return error(
+            "Check the registered cohort, common columns, independent observations, verified discovery run and available R runner. No new test started.",
+            409,
+        )
+    except (httpx.HTTPError, *library_storage.ERRORS):
+        return error("The original files or runner are unavailable. Retry the same cohort.", 503)

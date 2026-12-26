@@ -1321,6 +1321,13 @@ def chat(request):
                 except (OSError, EOFError, KeyError):
                     return error("Check the installed genome and pathway references.", 409)
                 except (ValueError, IndexError):
+                    if (finding.replication and finding.index == 1) or (
+                        finding.quantitative and finding.index == 2
+                    ):
+                        return error(
+                            "Complete the independent cohort test in this project chat first. For a quantitative comparison, name the exposure and outcome in your question.",
+                            409,
+                        )
                     if finding.cohort:
                         return error(
                             "Check the selected cohort results, cutoffs and reference. Reopen the comparison to verify both inputs.",

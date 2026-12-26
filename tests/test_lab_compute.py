@@ -593,6 +593,100 @@ def test_adjusted_investigation_is_separately_approved_and_rechecked(shared, cli
     accept()
     run.state = "complete"
     assert replay_sources(run)["models"]
+    run.save()
+    exercise_validation(s, client, run)
     run.results[2]["output"]["series"] = [[0, 16, 0.33, 0.2, 0.4]]
     with pytest.raises(ValueError):
         replay_sources(run)
+
+
+def exercise_validation(s, client, run):
+    from solvio import compute_checks, estimate_evidence, finding_evidence, replication_evidence
+    from solvio.sources import PUBMED
+
+    def validate(version, **extra):
+        return client.post(
+            s.path + "/validate",
+            dict(origin=str(s.turn.pk), version=str(version), **extra),
+            content_type="application/json",
+            **s.headers,
+        )
+
+    def upload(name, offset):
+        data = b"arm,age,outcome\n" + b"".join(
+            f"{i % 2},{i + 30},{offset + i * 2 + i % 5}\n".encode() for i in range(30)
+        )
+        files = client.post(
+            "/api/files",
+            {"file": SimpleUploadedFile(name, data), "project": s.project.pk},
+            **s.headers,
+        ).json()["files"]
+        return next(f["versions"][0]["id"] for f in files if f["name"] == name)
+
+    assert validate(run.source_id).status_code == 409
+    third = upload("third.csv", 3)
+    other = upload("fourth.csv", 5)
+    client.force_login(s.owner)
+    assert validate(third).status_code == 404
+    client.force_login(s.editor)
+    registered = validate(third).json()["run"]
+    assert registered["state"] == "registered"
+    assert not registered["plan"]["steps"] and not registered["results"]
+    assert validate(other).status_code == 409
+    model = [[0, 30, 2, 1.75, 2.25]]
+    refs = dict(model=model, crude=None)
+    assert (
+        validate(third, references=dict(model=[[1, *model[0][1:]]], crude=None)).status_code == 409
+    )
+    ticket = validate(third, references=refs).json()["approval"]
+    model[0][2] = 2.1
+    assert validate(third, references=refs, approval=ticket).status_code == 409
+    model[0][2] = 2
+    assert validate(third, references=refs, approval=ticket).status_code == 202
+    assert validate(third, references=refs, approval=ticket).json()["run"]["id"] == registered["id"]
+    assert LabComputation.objects.count() == 2
+    child = LabComputation.objects.get(discovery_run=run)
+    child.discovery_run.plan["heldout"] = other
+    with pytest.raises(ValueError):
+        worker.verify_branch(child, 0)
+    child.discovery_run.plan["heldout"] = third
+    worker.verify_branch(child, 0)
+    compute_checks.checkpoint(
+        child, dict(output=dict(n=30, series=model, metrics=[], r_values=model[0]))
+    )
+    child.state = "complete"
+    child.save()
+    assert compute_checks.replay_sources(child)["forecast"]
+    s.turn.attachment["chart"] = dict(synthetic=False)
+    s.turn.mode = "chat"
+    s.turn.save()
+    args = (s.chat, s.project.pk, s.turn.pk)
+    methods = finding_evidence.resolve(*args, 1, replication=True)
+    assert "age" not in json.dumps(methods)
+    assert replication_evidence.seed_terms(methods["replication"]) == [
+        "regression analysis",
+        "sensitivity analysis",
+    ]
+    with pytest.raises(ValueError):
+        finding_evidence.resolve(
+            *args, 2, quantitative=["age", "outcome"], question="Use private labels"
+        )
+    link = finding_evidence.resolve(
+        *args,
+        2,
+        quantitative=["age", "outcome"],
+        question="Compare cohort C with published studies on age and outcome.",
+    )
+    assert link["quantitative"]["estimate"] == 2 and link["quantitative"]["bounds"] == [1.75, 2.25]
+    paper = dict(
+        kind=PUBMED,
+        key="PMID 42",
+        title="Regression",
+        excerpt="Age was associated with outcome (beta = -2.0, 95% CI -3.0 to -1.0) after adjustment for arm.",
+    )
+    comparisons = estimate_evidence.compare(link, link["publicTerms"], [paper], [])
+    assert comparisons[0]["relation"] == estimate_evidence.OPPOSITE
+    child.plan["validation"]["findings"][0]["status"] = "Reversed"
+    child.save()
+    with pytest.raises(ValueError):
+        finding_evidence.resolve(*args, 1, replication=True)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, download, request, type Lab } from './api'
-import { ModelInvestigation } from './ModelTrialReport'
+import { ModelInvestigation, Predictions, type Forecast, type Finding } from './ModelTrialReport'
 import { trialLabel } from './modelTrials'
 import { tests, type ModelChoice, type Trial, type Experiment } from './experiment'
 import {
@@ -48,6 +48,9 @@ type Info = {
       candidates: Record<string, (object | null)[]>
       checks: number[][][]
     }
+    predictions?: Forecast
+    heldout?: string
+    validation?: { protocol: Forecast; rule: string; digest: string; findings?: Finding[] }
     adjusted?: boolean
     planner?: { rule: string; sha256: string }
     adaptive?: { rule: string; sha256: string; cutoff: number }
@@ -78,9 +81,16 @@ export type Run = Info & {
   }[]
   events: { at: string; step: number; attempt: number; note: string }[]
 }
-export type LabReview = { origin: string; project: string; thread: string } & (
-  { run: Run } | (Info & { approval: string; codes: string[]; alternatives?: unknown })
-)
+export type LabReview = {
+  validationInput?: {
+    origin: string
+    version: string
+    references: ReturnType<typeof import('./adjustedCohorts').validationReferences>
+  }
+  origin: string
+  project: string
+  thread: string
+} & ({ run: Run } | (Info & { approval: string; codes: string[]; alternatives?: unknown }))
 
 export async function reviewLab(
   project: string,
@@ -230,7 +240,10 @@ function StepView({
     return (
       <div>
         <strong>
-          {labels[0]} by {labels[1]} · adjusted for {labels.slice(2).join(', ')}
+          {labels[0]} by {labels[1]} ·{' '}
+          {labels.length > 2
+            ? 'adjusted for ' + labels.slice(2).join(', ')
+            : 'unadjusted on complete rows'}
         </strong>
         <p>
           {included} observed pairs · {excluded} excluded · {step.selection.reference?.[0][1]}{' '}
@@ -249,7 +262,9 @@ function StepView({
           {step.selection.reference
             ?.map(([term]) =>
               term === 0
-                ? 'adjusted model'
+                ? step.test === 'crude'
+                  ? 'unadjusted model'
+                  : 'adjusted model'
                 : term === 1
                   ? 'curvature'
                   : term === 6
@@ -453,6 +468,9 @@ export function LabCompute({
               original analysis remains primary.
             </p>
           )}
+          {draft.plan.validation && (
+            <Predictions forecast={draft.plan.validation.protocol} locked />
+          )}
           {draft.plan.sequence && (
             <p>
               <strong>Test competing explanations</strong> · One approval covers up to{' '}
@@ -532,19 +550,24 @@ export function LabCompute({
             disabled={busy}
             onClick={() =>
               perform(async () => {
-                const { run } = await api<{ run: Run }>(path, 'POST', {
-                  origin: draft.origin,
-                  approval: draft.approval,
-                  alternatives: draft.alternatives,
-                  adaptive: !!draft.plan.adaptive,
-                  investigate: !!draft.plan.planner,
-                  experiment: draft.plan.experiment && {
-                    route: draft.plan.experiment.route,
-                    version: draft.plan.experiment.version,
-                    reasoning: draft.plan.experiment.reasoning,
-                    ...(draft.plan.iteration ? { iterate: true } : {}),
-                  },
-                })
+                const { run } = draft.validationInput
+                  ? await api<{ run: Run }>(path + '/validate', 'POST', {
+                      ...draft.validationInput,
+                      approval: draft.approval,
+                    })
+                  : await api<{ run: Run }>(path, 'POST', {
+                      origin: draft.origin,
+                      approval: draft.approval,
+                      alternatives: draft.alternatives,
+                      adaptive: !!draft.plan.adaptive,
+                      investigate: !!draft.plan.planner,
+                      experiment: draft.plan.experiment && {
+                        route: draft.plan.experiment.route,
+                        version: draft.plan.experiment.version,
+                        reasoning: draft.plan.experiment.reasoning,
+                        ...(draft.plan.iteration ? { iterate: true } : {}),
+                      },
+                    })
                 select(run.id)
                 setRuns((old) => [run, ...old.filter((r) => r.id !== run.id)])
                 clear()
@@ -564,7 +587,12 @@ export function LabCompute({
             {current.name} · v{current.version} · {current.state}
           </strong>
           <p role="status">
-            {current.note} {current.results.length} of {current.plan.steps.length} steps verified.
+            {current.note}{' '}
+            {current.plan.steps.length > 0 && (
+              <>
+                {current.results.length} of {current.plan.steps.length} steps verified.
+              </>
+            )}
           </p>
           {active(current) && Date.now() - Date.parse(current.updated) > 60000 && (
             <p role="alert">
@@ -657,14 +685,17 @@ export function LabCompute({
             >
               Download run record
             </button>
-            {lab.role === 'owner' && ['complete', 'failed', 'unknown'].includes(current.state) && (
-              <details>
-                <summary>Remove project run</summary>
-                <button disabled={busy} onClick={() => change('remove')}>
-                  Permanently delete results and numeric inputs
-                </button>
-              </details>
-            )}
+            {!current.plan.validation &&
+              lab.role === 'owner' &&
+              ['complete', 'failed', 'unknown'].includes(current.state) && (
+                <details>
+                  <summary>Remove project run</summary>
+                  <button disabled={busy} onClick={() => change('remove')}>
+                    Permanently delete results and numeric inputs
+                    {current.plan.heldout ? ' for both this investigation and its linked test' : ''}
+                  </button>
+                </details>
+              )}
           </details>
         </>
       )}

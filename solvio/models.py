@@ -672,6 +672,9 @@ class LabComputation(models.Model):
     )
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     origin = models.UUIDField(unique=True)
+    discovery_run = models.OneToOneField(
+        "self", null=True, on_delete=models.CASCADE, related_name="validation_run"
+    )
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
     state = models.CharField(max_length=20, default="queued", db_index=True)

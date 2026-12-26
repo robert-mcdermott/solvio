@@ -314,7 +314,9 @@ def render(ref, sources, selected, searches, cite, escape, *, excluded=()):
     if domain:
         concerns = [domain_evidence.TOPICS[h["kind"]][0] for h in rows if h["priority"] == 0]
         lines = [
-            "## How robust are these results?",
+            "## Which predictions held up in cohort C?"
+            if domain == "adjustment"
+            else "## How robust are these results?",
             ref["observation"]["detail"],
             ("Review first · " + ", ".join(concerns) + ". " if concerns else "")
             + "These exploratory checks use the saved analysis. Published methods cannot independently confirm this result.",

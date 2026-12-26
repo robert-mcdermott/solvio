@@ -3,10 +3,19 @@
 import json
 from pathlib import Path
 
-from . import experiment_rule, followup_rule, hypothesis_rule, model_trials, sensitivity_rule
+from . import (
+    experiment_rule,
+    followup_rule,
+    hypothesis_rule,
+    model_forecast,
+    model_trials,
+    sensitivity_rule,
+)
 from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
 from .visit_contract import digest
 
+FORECAST = Path(model_forecast.__file__).read_text()
+FORECAST_RULE = digest(FORECAST)
 MODELS = Path(model_trials.__file__).read_text()
 MODEL_RULE = digest(MODELS)
 HYPOTHESES = Path(hypothesis_rule.__file__).read_text()
@@ -60,6 +69,12 @@ def checkpoint(run, result):
             selection(child).rows(payload)
             run.plan["steps"].append(child)
             run.inputs.append(payload)
+        if len(run.results) == len(run.inputs):
+            run.plan["predictions"] = model_forecast.protocol(run.plan, run.results)
+    if "validation" in run.plan and len(run.results) == len(run.inputs):
+        test = run.plan["validation"]
+        test["findings"] = model_forecast.evaluate(test["protocol"], run.results)
+        model_forecast.verify(run.plan, run.inputs, run.results)
     if "planner" in run.plan and "follow" not in step and len(run.results) == len(run.inputs):
         decisions, jobs = followup_rule.plan(run.plan["steps"], run.inputs, run.results)
         for k, decision in decisions.items():
@@ -185,11 +200,42 @@ def verify_models(run):
     )
 
 
+def check_validation(run):
+    test = run.plan["validation"]
+    parent = run.discovery_run
+    if not parent or parent.state != "complete" or test["rule"] != FORECAST_RULE:
+        raise ValueError("Discovery unavailable")
+    verify_models(parent)
+    protocol = model_forecast.protocol(parent.plan, parent.results)
+    if (
+        parent.plan.get("heldout") != str(run.source_id)
+        or run.plan["version"] != str(run.source_id)
+        or run.plan["source"] != run.source.sha256
+        or protocol != test["protocol"]
+        or protocol != parent.plan.get("predictions")
+        or test["digest"] != model_forecast.fingerprint(protocol)
+    ):
+        raise ValueError("Different discovery results")
+    jobs = [None, *model_forecast.followups(protocol)]
+    if [s.get("test") for s in run.plan["steps"]] != jobs or len(run.inputs) != len(jobs):
+        raise ValueError("Different validation steps")
+    for step in run.plan["steps"]:
+        expected = [0] if step.get("test") == "crude" else model_forecast.terms(protocol)
+        if selection(step).terms != expected:
+            raise ValueError("Different validation terms")
+    for k in range(len(run.results)):
+        verified_program(run, k)
+    if run.state == "complete":
+        model_forecast.verify(run.plan, run.inputs, run.results)
+
+
 def verify_branch(run, index):
     """Recheck a pending refit against its primary checkpoint after restarts."""
     steps = run.plan["steps"]
     if steps[index]["selection"]["table"] != source_digest(run, index):
         raise ValueError
+    if "validation" in run.plan:
+        return check_validation(run)
     if "sequence" in run.plan:
         return verify_models(run)
     if run.plan.get("adaptive", POLICY) != POLICY:
@@ -228,6 +274,8 @@ def replay_sources(run):
     steps = run.plan["steps"]
     if not steps or not len(steps) == len(run.inputs) == len(run.results):
         raise ValueError
+    if "validation" in run.plan:
+        check_validation(run)
     if "sequence" in run.plan:
         verify_models(run)
     if "planner" in run.plan:
@@ -272,6 +320,8 @@ def replay_sources(run):
         steps=steps,
         results=run.results,
     )
+    if "validation" in run.plan:
+        manifest["validation"] = run.plan["validation"]
     if "sequence" in run.plan:
         manifest["sequence"] = run.plan["sequence"]
     if "planner" in run.plan:
@@ -290,6 +340,7 @@ def replay_sources(run):
         )
     return dict(
         programs=scripts,
+        forecast=FORECAST if "validation" in run.plan else None,
         models=MODELS if "sequence" in run.plan else None,
         hypotheses=HYPOTHESES if "iteration" in run.plan else None,
         experiment=EXPERIMENT if "experiment" in run.plan else None,

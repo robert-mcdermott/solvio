@@ -96,6 +96,17 @@ def main():
                 del rows[decision["row"] - 1]
                 follow[i] = rows, spec["script"]
         print(name, "verified")
+    if "validation" in plan:
+        checked("model_forecast.py", plan["validation"]["rule"])
+        import model_forecast
+
+        model_forecast.verify(plan, inputs, plan["results"])
+        # Estimates were compared with tolerance above. Recompute every
+        # threshold decision independently without rounding near the null.
+        test = plan["validation"]
+        outcomes = model_forecast.evaluate(test["protocol"], reproduced)
+        if [f["status"] for f in outcomes] != [f["status"] for f in test["findings"]]:
+            raise ValueError("Different validation outcome")
     if "sequence" in plan:
         checked("model_trials.py", plan["sequence"]["sha256"])
         import model_trials

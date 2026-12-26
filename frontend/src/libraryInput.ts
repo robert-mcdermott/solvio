@@ -85,6 +85,10 @@ export async function libraryFile(
   }
 }
 
+export function validationRequest(goal: string) {
+  return /^(?:please )?(?:(?:test|check|validate|replicate) (?:the |our |these |those |my )?(?:locked |registered )?(?:hypotheses|predictions|findings)|do (?:these|the|those|our) (?:findings|predictions|results) (?:replicate|hold up|recur)) (?:in|on|using|against|with) this table[?!.]?$/i.test(goal.trim())
+}
+
 export function resolveFiles(
   text: string,
   inventory: Inventory,
@@ -156,6 +160,7 @@ export function resolveFiles(
       )
     return { goal, inputs }
   }
+  if (inputs.length === 1 && tableFile(inputs[0]) && validationRequest(goal)) return { goal, inputs }
   if (inputs.length === 1 && tableFile(inputs[0]) && !hasMention(goal) && asksPlanner(goal))
     return { goal, inputs }
   if (inputs.length===2 && !hasMention(goal) && !comparisonGoal(goal) && cohortGoal(goal)) {

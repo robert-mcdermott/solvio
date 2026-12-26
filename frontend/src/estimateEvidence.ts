@@ -37,13 +37,23 @@ export function estimateRequest(
   if (
     !literature.test(q) ||
     !compare.test(q) ||
-    (!local.test(q) && !/^(?:please )?(?:compare|contrast|check) (?:with|against|to)\b/i.test(q))
+    (!local.test(q) &&
+      !(data.run?.settings.kind === 'adjustedCohorts' && /\bcohort c\b/i.test(q)) &&
+      !/^(?:please )?(?:compare|contrast|check) (?:with|against|to)\b/i.test(q))
   )
     return
   let labels: string[]
   const fig = data.figure
   let index = 0
-  if (data.storedPlan?.method === 'investigation' && data.storedFit?.investigation) {
+  if (
+    data.run?.settings.kind === 'adjustedCohorts' &&
+    /\b(?:cohort c|held[- ]out (?:estimate|cohort)|independent cohort|these hypotheses|these predictions)\b/i.test(
+      q,
+    )
+  ) {
+    index = 2
+    labels = ['', '']
+  } else if (data.storedPlan?.method === 'investigation' && data.storedFit?.investigation) {
     // Keep the existing manuscript workflow for ordinary storage requests.
     if (
       !/\b(?:comparab\w*|support\w*|challeng\w*|quantitative\w*|conflict\w*|contradict\w*|disagree\w*|published estimates?|effect sizes?|intervals?)\b/i.test(

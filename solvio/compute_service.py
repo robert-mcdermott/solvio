@@ -77,6 +77,18 @@ def change(run, state, note):
 
 def eligible(run, lab):
     user = run.author
+    if bool(run.plan.get("validation")) != bool(run.discovery_run_id):
+        return False
+    if run.discovery_run_id:
+        parent = run.discovery_run
+        if (
+            parent.author_id != run.author_id
+            or parent.source.file.project_id != run.source.file.project_id
+            or parent.discovery_run_id
+            or parent.state != "complete"
+            or not eligible(parent, lab)
+        ):
+            return False
     comparison = run.plan.get("comparison")
     if bool(comparison) != bool(run.comparison_source_id):
         return False
@@ -165,7 +177,7 @@ def advance(run):
         output = validated_output(job.selection, item["output"], rows)
         before = len(run.inputs)
         checkpoint(run, dict(job=job.key, finished=item["finished"], output=output.model_dump()))
-        if len(run.inputs) != before:
+        if len(run.inputs) != before or "predictions" in run.plan or "validation" in run.plan:
             # tick holds the lab lock and commits the branch with the primary result.
             run.save(update_fields=["plan", "inputs"])
         run.dispatched = None
@@ -183,7 +195,9 @@ def advance(run):
             return change(
                 run,
                 "complete",
-                "Independent R fits matched both browser analyses."
+                "R verified the registered checks in cohort C."
+                if "validation" in run.plan
+                else "Independent R fits matched both browser analyses."
                 if run.plan.get("adjusted")
                 else "All steps verified in Python and R.",
             )

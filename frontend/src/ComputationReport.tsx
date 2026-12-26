@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, download, request } from './api'
 import { hash } from './visits'
-import { ModelInvestigation } from './ModelTrialReport'
+import { ModelInvestigation, ValidationReport, ForecastFigure } from './ModelTrialReport'
 import { trialLabel } from './modelTrials'
 import { AdjustedPlot } from './AdjustedPlot'
 import { HypothesisReport } from './HypothesisReport'
@@ -624,7 +624,7 @@ function VerifiedPlot({ run, index }: { run: Run; index: number }) {
         rows: values.map(([term, , value]) => ({
           value,
           label:
-            step.cohort +
+            (step.cohort ?? 'C') +
             ' · ' +
             (step.test && term === 0
               ? trialLabel(step.test, run.plan.steps[0].labels).slice(0, 19)
@@ -644,6 +644,7 @@ function VerifiedPlot({ run, index }: { run: Run; index: number }) {
 
 function Summary({ run }: { run: Run }) {
   const { plan } = run
+  if (plan.validation) return <ValidationReport run={run} />
   if (plan.sequence) return <ModelInvestigation run={run} />
   if (plan.adjusted)
     return (
@@ -803,6 +804,10 @@ async function illustrated(run: Run) {
           </section>,
         ),
   )
+  const predictions =
+    run.plan.validation?.findings?.map((f) =>
+      render(<ForecastFigure finding={f} protocol={run.plan.validation!.protocol} />),
+    ) ?? []
   const html =
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Solvio investigation</title>
 <style>body{font:16px/1.55 system-ui;color:#173348;margin:3% auto;max-width:850px;padding:1em;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #cddddd;padding:.5em;text-align:left}h3,caption{color:#006859;text-align:left;font-weight:bold}svg,tr{break-inside:avoid}h3,h4{break-after:avoid}</style>
@@ -810,10 +815,11 @@ async function illustrated(run: Run) {
     render(<Summary run={run} />) +
     (run.plan.adjusted ? '' : plots.join('')) +
     '</body></html>'
-  return { html, plots }
+  return { html, plots, predictions }
 }
 
 type Sources = {
+  forecast?: string | null
   models?: string | null
   hypotheses?: string | null
   experiment?: string | null
@@ -826,7 +832,7 @@ type Sources = {
 
 async function packageRun(path: string, run: Run, sources: Sources) {
   const { strToU8, zipSync } = await import('fflate')
-  const { html, plots } = await illustrated(run)
+  const { html, plots, predictions } = await illustrated(run)
   const files: Record<string, string> = {
     'report.html': html,
     'manifest.json': sources.manifest,
@@ -842,6 +848,10 @@ async function packageRun(path: string, run: Run, sources: Sources) {
       'Replay starts at the saved numeric projections. It checks estimates and conditional decisions. It does not recreate column selection or validate scientific assumptions.',
     ].join('\n'),
   }
+  predictions.forEach((svg, i) => {
+    files['prediction-' + (i + 1) + '.svg'] = svg
+  })
+  if (sources.forecast) files['model_forecast.py'] = sources.forecast
   if (sources.models) files['model_trials.py'] = sources.models
   if (sources.hypotheses) files['hypothesis_rule.py'] = sources.hypotheses
   if (sources.experiment) files['experiment_rule.py'] = sources.experiment
@@ -903,6 +913,11 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
         (!sources.models || (await hash(sources.models)) !== run.plan.sequence.sha256)
       )
         throw Error('The model comparison rule changed.')
+      if (
+        run.plan.validation &&
+        (!sources.forecast || (await hash(sources.forecast)) !== run.plan.validation.rule)
+      )
+        throw Error('The independent test rule changed.')
       if (kind === 'code') show(sources)
       else download('investigation.zip', await packageRun(path, run, sources))
     } catch (e) {
@@ -936,6 +951,12 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
               <pre>{p}</pre>
             </details>
           ))}
+          {code.forecast && (
+            <details>
+              <summary>Prediction and independent test rules</summary>
+              <pre>{code.forecast}</pre>
+            </details>
+          )}
           {code.models && (
             <details>
               <summary>Model comparison rules</summary>

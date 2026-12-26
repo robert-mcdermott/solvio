@@ -97,6 +97,7 @@ def chat(client, settings, tmp_path, request):
                     "test_explanation_registration",
                     "test_adjusted_cohort_chat",
                     "test_domain_investigation",
+                    "test_cohort_planning",
                 )
 
                 def local_only(route):
@@ -113,7 +114,11 @@ def chat(client, settings, tmp_path, request):
                             (data.get("attachment") or {}).get("chart")
                             or (
                                 replication_case
-                                and (data.get("findingRef") or {}).get("replication")
+                                and (
+                                    (data.get("findingRef") or {}).get("replication")
+                                    or (data.get("findingRef") or {}).get("quantitative")
+                                    and data["findingRef"]["index"] == 2
+                                )
                             )
                             or data.get("expressionResult")
                             or (
@@ -11195,6 +11200,13 @@ def test_computation_planner(chat, family, request, monkeypatch, settings):
         "models",
         "logit",
         "confounded",
+        pytest.param(
+            "sites",
+            marks=pytest.mark.skipif(
+                not os.getenv("SOLVIO_TEST_HEART_ARCHIVE"),
+                reason="Requires public UCI Heart Disease archive",
+            ),
+        ),
     ],
 )
 def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch, settings):
@@ -11210,11 +11222,12 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     from solvio.models import LabComputation
 
     page, posts = chat
+    sites = verify == "sites"
     confounded = verify == "confounded"
-    sequence = verify in ("models", "logit", "confounded")
+    sequence = sites or verify in ("models", "logit", "confounded")
     binary = verify in ("binary", "logit")
     trend = verify in ("curve", "reversal")
-    adjusted = confounded or binary or verify in ("adjusted", "models")
+    adjusted = sites or confounded or binary or verify in ("adjusted", "models")
     if os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1":
         route = routes()["default"]
         assert route.cloud and route.provider == "anthropic" and route.model == "claude-haiku-5-5"
@@ -11248,7 +11261,19 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
 
     page.get_by_role("button", name="Data library").click()
     page.get_by_label("Save files to").select_option(label="Shared project · Project2")
-    for i, name in enumerate(("first.csv", "second.csv")):
+    files = ["first.csv", "second.csv"]
+    if sites or confounded:
+        files.append("third.csv")
+    if sites:
+        import hashlib
+        from pathlib import Path
+
+        archive = Path(os.environ["SOLVIO_TEST_HEART_ARCHIVE"])
+        assert (
+            hashlib.sha256(archive.read_bytes()).hexdigest()
+            == "b17cd273da9ce1caa4710fce80227ea454d4dbf9fcbc8e6a9121672751563adc"
+        )
+    for i, name in enumerate(files):
         code = (
             f"d <- trees[seq({i + 1},31,2),c(3,1)];"
             if trend
@@ -11276,6 +11301,14 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
                 "score=.7*dose-2.8*age+.8*dose^2+sex+rnorm(n,sd=.5);"
                 "d=round(data.frame(score,dose,age,sex),6);"
             )
+        if sites:
+            # Fix site roles before fitting. Write only the three requested variables.
+            site = ("cleveland", "hungarian", "switzerland")[i]
+            code = (
+                f'con=unz({json.dumps(str(archive))},"processed.{site}.data");open(con,"r");'
+                'x=read.csv(con,header=FALSE,na.strings="?");close(con);'
+                "d=data.frame(maximum_heart_rate=x$V8,age=x$V1,sex=x$V2);"
+            )
         if i:
             if verify in ("discordant", "matched", "successive"):
                 code += "d[1,1] <- 85.1;"
@@ -11292,7 +11325,9 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
-        "Does score track dose across @project2/first.csv and @project2/second.csv after adjusting for age and sex? Test competing explanations and revise the report."
+        "Does maximum heart rate vary with age across @project2/first.csv and @project2/second.csv after adjusting for sex? Test competing explanations and revise the report."
+        if sites
+        else "Does score track dose across @project2/first.csv and @project2/second.csv after adjusting for age and sex? Test competing explanations and revise the report."
         if confounded
         else "Does ozone track temperature across @project2/first.csv and @project2/second.csv after adjusting for sunlight? Test competing explanations and revise the report."
         if verify == "models"
@@ -11338,7 +11373,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     ) in posts[0]["attachment"]["text"]
     panel = page.get_by_role("region", name="Project computations")
     panel.get_by_text("Cohort B", exact=True).first.wait_for()
-    if not (verify == "models" or confounded):
+    if not (verify == "models" or confounded or sites):
         panel.get_by_role("button", name="Cancel").click()
         page.reload()
         page.get_by_text(
@@ -11368,7 +11403,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
         try:
             for _ in range(260):
                 call_command("lab_compute", "--once", skip_checks=True)
-                run = LabComputation.objects.get()
+                run = LabComputation.objects.order_by("-created").first()
                 if run.state not in ("queued", "running", "waiting"):
                     assert run.state == "complete", run.note
                     return run
@@ -11394,7 +11429,9 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     if sequence:
         checks = [s.get("test") for s in run.plan["steps"]]
         print("Verified branches", checks)
-        if confounded:
+        if sites:
+            assert run.plan["predictions"]["hypotheses"][0]["test"] == "adjusted"
+        elif confounded:
             assert set(checks) == {None, "crude", "omit2", "omit3", "curve", "interaction", "joint"}
             assert "Direction depends on the analysis" in html
             assert "removing age reversed the estimate on the same records" in html
@@ -11499,6 +11536,114 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
                 assert retry.returncode and "R and browser estimates disagree" in retry.stderr
             finally:
                 manifest.write_text(original)
+    if confounded or sites:
+        panel.get_by_text("Predictions for a fresh cohort", exact=True).first.wait_for()
+        box.fill("Test these hypotheses in @project2/third.csv")
+        with page.expect_response("**/validate") as registered:
+            box.press("Enter")
+        assert registered.value.ok, registered.value.text()[:200]
+        locked = registered.value.json()["run"]
+        assert locked["state"] == "registered" and not locked["results"]
+        assert locked["plan"]["validation"]["protocol"] == run.plan["predictions"]
+        panel.get_by_role("button", name="Approve and run in project").click()
+        panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+        page.goto("about:blank")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            child = pool.submit(worker).result()
+        assert child.discovery_run_id == run.pk
+        outcomes = child.plan["validation"]["findings"]
+        if sites:
+            print("Site test", outcomes)
+            # Independent base R lm, HC3 sandwich and residual-df t critical value.
+            assert outcomes[0]["sign"] == -1 and outcomes[0]["status"] == "Recurred"
+            assert outcomes[0]["observed"] == pytest.approx(
+                [0, 122, -0.84942219277873, -1.29699291353049, -0.401851472026965]
+            )
+        else:
+            assert [(f["test"], f["status"]) for f in outcomes] == [
+                ("adjusted", "Inconclusive"),
+                ("curve", "Recurred"),
+                ("crude", "Inconclusive"),
+            ]
+        page.goto(url)
+        panel.get_by_text("Independent cohort test", exact=True).first.wait_for()
+        html = download(page, "Download illustrated report")
+        assert "Independent cohort test" in html and child.plan["validation"]["digest"] in html
+        with page.expect_download() as exported:
+            panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()
+        exported.value.save_as(tmp_path / "validation.zip")
+        with zipfile.ZipFile(tmp_path / "validation.zip") as archive:
+            assert b"C" in archive.read("prediction-1.svg") and html.count("<svg") == len(outcomes)
+            archive.extractall(tmp_path / "validation")
+        if os.getenv("SOLVIO_TEST_REPLAY"):
+            output = subprocess.check_output(
+                [
+                    "uv",
+                    "run",
+                    "--offline",
+                    "--no-project",
+                    "--with",
+                    "numpy",
+                    "--with",
+                    "scipy",
+                    "replay.py",
+                ],
+                cwd=tmp_path / "validation",
+                text=True,
+            )
+            assert "All steps reproduced" in output
+        from solvio.management.commands.replay_investigation import verified_replay
+
+        live = (
+            os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1"
+            and os.getenv("SOLVIO_TEST_LIVE_METHODS") == "1"
+        )
+        if sites and not live:
+            return
+        if not live:
+            calls, screens = mock_prediction_literature(
+                monkeypatch,
+                "The nonlinear association remained after covariate adjustment in both cohorts.",
+            )
+        box.fill(
+            "Compare cohort C with published studies on age and maximum heart rate. Use abstracts only."
+            if sites
+            else "Compare these hypotheses with published evidence"
+        )
+        with page.expect_response("**/api/chat") as submitted:
+            box.press("Enter")
+        assert submitted.value.ok, submitted.value.text()[:350]
+        if sites:
+            assert posts[-1]["findingRef"]["quantitative"] and posts[-1]["initialTerms"] == [
+                "age",
+                "maximum heart rate",
+            ]
+        else:
+            assert posts[-1]["findingRef"]["replication"] and posts[-1]["findingRef"]["index"] == 1
+        page.get_by_text(
+            "How does the estimate compare with published studies?"
+            if sites
+            else "Which predictions held up in cohort C?",
+            exact=False,
+        ).first.wait_for(timeout=240000 if live else 16000)
+        if not live:
+            assert len(calls) == 3 and calls[0] == ["regression analysis", "sensitivity analysis"]
+            assert "dose" not in str((calls, screens)) and "third.csv" not in str((calls, screens))
+        page.reload()
+        page.get_by_role("button", name="Integrated research report", exact=True).last.click()
+        page.get_by_text("Snapshot SHA-256", exact=False).first.wait_for()
+        with page.expect_download() as event:
+            page.get_by_role("button", name="Replay JSON", exact=True).last.click()
+        path = tmp_path / "report.json"
+        event.value.save_as(path)
+        replay = verified_replay(path)
+        report = replay["markdown"]
+        if sites:
+            assert "Cohort C" in report
+        else:
+            assert "1 of 3 predictions" in report and "Published context [E" in report
+        assert "third.csv" not in path.read_text()
+        print("Retained PubMed records", replay["counts"]["records"])
 
 
 @pytest.mark.django_db(transaction=True)

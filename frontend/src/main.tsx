@@ -1,6 +1,8 @@
 import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './cohortPlanning'
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
-import { LabCompute, reviewLab, type LabReview } from './LabCompute'
+import { validationReferences } from './adjustedCohorts'
+import { validationRequest } from './libraryInput'
+import { LabCompute, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
 import { adjustedTrialGoal, experimentGoal, iterativeRequest, type ModelChoice } from './experiment'
@@ -1963,7 +1965,13 @@ function App() {
 
   const mappingParent = resultId ? turns.find(t => t.id === resultId) : turns.at(-1)
   const cohortResult = mappingParent?.attachment?.run?.settings
-  const compareSpline = cohortResult?.kind==='adjustedCohorts' && !!cohortResult.plan.probes &&
+  const forecastSource = latest?.plan.findingRef ? turns.find(t => t.id === latest.plan.findingRef?.turn) : mappingParent
+  const compareForecast = forecastSource?.attachment?.run?.settings.kind === 'adjustedCohorts' &&
+    !memory && !selection && !file && !sources.length && (automatic || mode === 'chat') && skipDataset !== text && !noLookup(text) &&
+    /^(?:please )?(?:compare|check|investigate|test|validate) (?:these|our|the) (?:hypotheses|predictions|held[- ]out findings) (?:against|with|using|in) (?:the )?(?:published evidence|literature|published studies|pubmed)[.?!]?$/i.test(text.trim())
+  const forecastEstimate = !compareForecast && forecastSource?.attachment?.run?.settings.kind === 'adjustedCohorts'
+    ? estimateRequest(forecastSource, project?.id, text) : undefined
+  const compareSpline = !forecastEstimate && !compareForecast && cohortResult?.kind==='adjustedCohorts' && !!cohortResult.plan.probes &&
     !memory && !selection && !file && !sources.length && (automatic || mode==='chat') &&
     skipDataset !== text && !noLookup(text) && replicationRequest(text)
   const methodSource = resultId
@@ -2056,7 +2064,7 @@ function App() {
     }
   }
   const localMethods = localMethodsRequest(text)
-  const compareMethods = !memory && !selection && !sources.length && (!file || (file.chart && resultId)) &&
+  const compareMethods = !compareForecast && !memory && !selection && !sources.length && (!file || (file.chart && resultId)) &&
     (automatic || mode === 'chat') && skipDataset !== text && (localMethods || (!noLookup(text) && methodsRequest(text)))
     ? methodsTerms(methodSource, project?.id) : undefined
   async function checkMethods(source: Turn | undefined, question: string) {
@@ -2087,14 +2095,14 @@ function App() {
       setText('')
     }
   }
-  const compareEstimate = !compareMethods && !compareSpline && !memory && !selection && (!file || (file.chart && resultId)) &&
+  const compareEstimate = !compareForecast && !compareMethods && !compareSpline && !memory && !selection && (!file || (file.chart && resultId)) &&
     (automatic || mode === 'chat') && skipDataset !== text && !noLookup(text)
-    ? estimateRequest(resultId ? mappingParent : linkedResult, project?.id, text)
+    ? forecastEstimate ?? estimateRequest(resultId ? mappingParent : linkedResult, project?.id, text)
     : undefined
   const applyReview = skipDataset !== text && mappingParent?.attachment?.dictionaryReview && applyIntent(text)
   const locked = mappingParent?.attachment?.mappingTest
   const explanationPlan = locked?.followup
-  const investigateChecks = compareSpline || !!locked?.evaluation?.exploration && (!explanationPlan || explanationPlan.result) &&
+  const investigateChecks = compareForecast || compareSpline || !!locked?.evaluation?.exploration && (!explanationPlan || explanationPlan.result) &&
     !file && !sources.length && (mode === 'research' || mode === 'chat') &&
     skipDataset !== text && !noLookup(text) && replicationRequest(text)
   const runFollowup = skipDataset !== text && ((!!locked && runExplanations(text)) || (!!explanationPlan && testIntent(text, true)))
@@ -2258,7 +2266,7 @@ function App() {
     if (!batch && compareMethods) return checkMethods(methodSource, text.trim())
     if (!batch && (investigateChecks || compareEstimate)) {
       if (compareEstimate?.error) return report(compareEstimate.error)
-      const source = compareEstimate ? turns.find(t => t.id === compareEstimate.id) : mappingParent
+      const source = compareEstimate ? turns.find(t => t.id === compareEstimate.id) : compareForecast ? forecastSource : mappingParent
       if (!source || source.status !== 'complete' ||
           (source.project_origin ?? undefined) !== project?.id || blockTable)
         return report('Select a completed analysis from this chat first.')
@@ -2273,8 +2281,8 @@ function App() {
             && !/\b(?:abstracts? only|only (?:use )?abstracts?|no full[ -]?text)\b/i.test(text)
             ? { estimateFullText: true } : {}),
         },
-        initialTerms: compareEstimate?.terms ?? ['prediction model', 'external validation'],
-        findingRef: { turn: source.id, index: compareEstimate?.index ?? 0, version: target.version,
+        initialTerms: compareForecast ? ['regression analysis', 'sensitivity analysis'] : compareEstimate?.terms ?? ['prediction model', 'external validation'],
+        findingRef: { turn: source.id, index: compareForecast ? 1 : compareEstimate?.index ?? 0, version: target.version,
           ...(compareEstimate ? { quantitative: true } : { replication: true }) },
       })
       if (sent) {
@@ -2815,6 +2823,44 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
+    if (validationRequest(goal)) {
+      const parent = turns.at(-1)
+      const saved = parent?.attachment?.run
+      const pins = saved?.files
+      if (!destination || destination !== project?.id || !thread || !ws.labCompute ||
+        !parent || saved?.settings.kind !== 'adjustedCohorts' || pins?.length !== 2)
+        throw Error('Start from a completed two-cohort adjusted investigation in this project chat. Choose one fresh project table.')
+      const version = entry.versions[0]
+      if (previouslyAnalyzed(turns, version.sha256) || pins.some(p => entry.versions.some(v => v.id === p.id)))
+        throw Error('Use a fresh cohort from a different project file.')
+      const origin = parent.id
+      const path = 'compute/' + destination + '/validate'
+      const request = { origin, version: version.id }
+      const context = { origin, project: destination, thread }
+      setCalculating(true)
+      try {
+        const {run} = await api<{run:ComputeRun}>(path,'POST',request)
+        if (serial !== generation.current) return
+        if (run.state === 'registered') {
+          const protocol = run.plan.validation!.protocol
+          const [a,b,c] = await Promise.all([...pins.map(p => libraryFile(p).then(readDataset)),
+            libraryFile(version,entry.name).then(readDataset)])
+          if (serial !== generation.current) return
+          if (a.sha256 !== protocol.sources[0] || b.sha256 !== protocol.sources[1] ||
+              c.sha256 !== run.plan.source || c.sha256 !== version.sha256)
+            throw Error('A file changed. Check the registered project versions.')
+          const references = validationReferences(a,b,c,saved.settings.plan,protocol.hypotheses)
+          const validationInput = {...request,references}
+          const preview = await api<LabReview>(path,'POST',validationInput)
+          if (serial !== generation.current) return
+          setLabReview({...preview,...context,validationInput})
+        } else setLabReview({run,...context})
+        setText('')
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     if (inspect && templateName(entry.name) && previewGoal(goal)) {
       const { id, number, sha256 } = entry.versions[0]
       setCalculating(true)

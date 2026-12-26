@@ -148,35 +148,16 @@ export function modelReferences(
     if (c.levels && c.levels[0] !== right.selected[i].levels?.[0])
       right.values[i] = right.values[i].map((x) => 1 - x)
   }
-  function row(term: number, m: { n: number; estimate: number; lower: number; upper: number }) {
-    return [term, m.n, m.estimate, m.lower, m.upper]
-  }
   const reference = (m: Fit | null) => (m ? [row(0, m)] : null)
   return [report.A, report.B].map((r, i) => {
     const input = i ? right : left
     const terms = plan.checks![i].map((v) => v[0])
     const interactions = terms.filter((t) => t > 1 && t < 6)
-    function joint() {
-      if (!terms.includes(1) || !interactions.length || input.values.length >= 6) return null
-      const x = input.values[1]
-      const mean = x.reduce((v, t) => v + t, 0) / x.length
-      const square = x.map((v) => (v - mean) * (v - mean))
-      if (square.some((v) => v > 1e12)) return null
-      const values = [...input.values, square]
-      try {
-        return [
-          row(0, fit(values, plan.binary)),
-          ...interactions.map((t) => row(t, expanded({ ...input, values }, t, plan.binary))),
-        ]
-      } catch {
-        return null
-      }
-    }
     return {
       crude: reference(r.crude),
       available: r.pairs > r.adjusted.n ? reference(r.available) : null,
       omissions: r.omitted.map((o) => reference(o.fit)),
-      joint: joint(),
+      joint: terms.includes(1) ? joint(input, interactions,plan.binary) : null,
     }
   })
 }
@@ -535,4 +516,52 @@ export function adjustedCohorts(
       ...(extension ? { checks: extension.checks } : {}),
     },
   }
+}
+
+function row(term: number, m: { n: number; estimate: number; lower: number; upper: number }) {
+  return [term, m.n, m.estimate, m.lower, m.upper]
+}
+function joint(input: ReturnType<typeof design>, interactions: number[], binary: boolean) {
+  if (!interactions.length || input.values.length >= 6) return null
+  const x = input.values[1]
+  const mean = x.reduce((v, t) => v + t, 0) / x.length
+  const square = x.map((v) => (v - mean) * (v - mean))
+  if (square.some((v) => v > 1e12)) return null
+  const values = [...input.values, square]
+  try {
+    return [
+      row(0, fit(values, binary)),
+      ...interactions.map((t) => row(t, expanded({ ...input, values }, t, binary))),
+    ]
+  } catch {
+    return null
+  }
+}
+
+export function validationReferences(
+  a: Dataset,
+  b: Dataset,
+  c: Dataset,
+  plan: AdjustedPlan,
+  hypotheses: { term: number; test: string }[],
+) {
+  const left = design(a, plan.first, plan.binary)
+  const right = design(b, plan.second, plan.binary)
+  const held = validationInput(a, c, left, 'Independent')
+  validationInput(b, c, right, 'Independent')
+  const input = { ...left, ...held }
+  const terms = [...new Set([0, ...hypotheses.map((h) => h.term)])].sort((x, y) => x - y)
+  const model = terms.map((t) =>
+    row(t, t ? expanded(input, t, plan.binary) : fit(held.values, plan.binary)),
+  )
+  const crude = hypotheses.some((h) => h.test === 'crude')
+    ? [row(0, fit(held.values.slice(0, 2), plan.binary))]
+    : null
+  const interactions = terms.filter((t) => t > 1)
+  const combined = joint(input, interactions, plan.binary)
+  if (interactions.length && !combined)
+    throw Error(
+      'The interaction could not be checked alongside curvature. The test remains unresolved.',
+    )
+  return { model, crude, ...(combined ? { joint: combined } : {}) }
 }

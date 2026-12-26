@@ -151,6 +151,35 @@ People who can read the project can see who submitted a run, inspect its results
 
 Run records and intermediate numeric inputs are stored in the application database, separately from chat retention and file quotas. Deleting a chat leaves project computations in place. Deleting the original library file, project or submitter removes dependent records. The lab owner can remove finished runs from execution history. Separate CSV copies count against the project library quota and remain until deleted there. The private runner spool has a separate 24-hour lifetime. See [architecture](architecture.md) for service boundaries.
 
+### Test predictions in a third cohort
+
+Start with a new two-cohort adjusted investigation in an enabled lab project. Name the outcome, exposure and adjustments. Ask to test competing explanations. After the R checks finish, read **Predictions for a fresh cohort**. If no direction meets the rules, Solvio stops there.
+
+> Does score track dose across @project2/first.csv and @project2/second.csv after adjusting for age and sex? Test competing explanations and revise the report.
+
+> Test these hypotheses in @project2/third.csv
+
+Use an independent CSV or TSV version in the same project with the original column names, coding, units and timing. Use at least 20 complete observations. The project table limits apply. Solvio pins the first eligible test version **before reading it for this comparison**. A canceled review, an incompatible file or an inconclusive result cannot be used to switch cohorts. Repeat the same request to recover the review or existing run. Approval authorizes the bounded project computation. The approved numeric inputs and results are shared with project members.
+
+Solvio checks file fingerprints, common identifier fields and repeated numeric projections. It cannot establish that a cohort has never been examined elsewhere or that similarly named measurements mean the same thing. Confirm provenance and participant independence before requesting a test. This internal prediction record does not constitute public preregistration.
+
+| Finding in A and B | Test in C |
+| --- | --- |
+| Adjusted estimates have 95% intervals on the same side of the null | Refit the adjusted linear or logistic model on complete observations. |
+| A quadratic term has consistent interval direction | Test the centered square of the exposure with the original adjustments. This takes precedence over an interaction. |
+| An interaction retains its interval direction with and without curvature | Test the first eligible interaction in adjustment order. Require both specifications to agree again. |
+| Both crude point estimates oppose the shared adjusted direction | Refit without adjustments on the identical complete rows. Require both intervals to clear the null in the predicted directions. |
+
+A required interval touching the null leaves the test inconclusive. The null is zero for slopes and one for odds ratios. The 95% intervals are pointwise. Multiple tests, selection, missingness and measurement differences limit interpretation. A recurring direction cannot establish causality. The illustrated report compares A, B and C. Keep both computation archives to reproduce the discovery fits and the independent check. The second archive starts with aggregate discovery evidence and the numeric inputs for C.
+
+> Compare these hypotheses with published evidence.
+
+This follows up with three bounded PubMed searches using public methods terms. Solvio prioritizes gaps and unresolved checks. These passages inform interpretation. They do not count as independent observations in C.
+
+> Compare cohort C with published studies on dose and score.
+
+Supply two explicit, non-sensitive public terms, exposure first. This compares the primary adjusted estimate in C with published estimates and intervals, subject to comparability checks. It cannot directly validate a quadratic term, an interaction or a sign reversal. Search access and the workspace review policy still apply. The evidence report and the numerical replay are separate exports.
+
 ## Enable a lab
 
 Apply migrations with `uv run manage.py migrate` and build the UI with `npm run build --prefix frontend`. Copy the lab UUID following `?lab=` in a lab workspace URL. Set `SOLVIO_COMPUTE_LABS` on the web process and coordinator to that UUID or a comma-separated list of lab UUIDs. The default is empty. Use the same allowlist on all processes.
@@ -175,7 +204,7 @@ These synchronous requests use the isolated Python reader and have a 90-second c
 
 ### Persistent services
 
-For a dedicated single-host installation, supervise the private runner and the coordinator independently of the web service. Use the same checkout, a private persistent `.solvio` directory, and a single coordinator and spool per deployment. The coordinator needs application database access. Keep provider and storage credentials out of the runner environment. The runner needs the rootless Podman runtime and the pinned image. On Linux with a rootless default engine, an example setup is
+For a dedicated single-host installation, supervise the private runner and the coordinator independently of the web service. Use the same checkout, a private persistent `.solvio` directory, and a single coordinator and spool per deployment. The coordinator needs application database access. Keep provider and storage credentials out of the runner environment. The tested setup uses rootless Podman and a pinned image. See the [Docker preview](execution-portability.md#rootless-docker) for Linux requirements and verification limits. On Linux with a rootless default engine, an example setup is
 
 ```sh
 podman build --http-proxy=false --build-arg WITH_R=1 --iidfile .solvio/compute-image deploy/analysis

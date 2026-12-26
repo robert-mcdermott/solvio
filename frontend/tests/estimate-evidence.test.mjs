@@ -86,3 +86,16 @@ test('select only supported estimates and preserve other investigations', () => 
     'relapse',
   ])
 })
+
+test('held-out comparisons require public terms from the question', () => {
+  const data = { run: { settings: { kind: 'adjustedCohorts' } } }
+  const match = ask('Compare cohort C with published studies on exercise and blood pressure.', data)
+  assert.equal(match.index, 2)
+  assert.deepEqual(match.terms, ['exercise', 'blood pressure'])
+  assert.equal(match.error, '')
+  assert.ok(ask('Compare cohort C with published studies.', data).error)
+  assert.equal(
+    ask('Do not compare cohort C with published studies on exercise and blood pressure.', data),
+    undefined,
+  )
+})

@@ -2301,3 +2301,31 @@ A subsequent scripted browser run asked “Could missing data or confounding exp
 **Known competing explanations.** In R with seeds 27 and 28, each file used 180 observations with a simulated baseline variable called age, dose equal to age plus independent noise, and an independent binary variable called sex. Score was generated from `0.7 × dose − 2.8 × age + 0.8 × dose² + sex + noise` with no interaction. Crude slopes were −0.466 and −0.837. Dropping age reversed both adjusted point estimates, while dropping sex retained their positive signs. The initial dose-by-age coefficients were 1.304 and 1.032. With the quadratic exposure term included, these became 0.025 [−0.067, 0.117] and −0.023 [−0.111, 0.064]. The revised report flagged the interaction as unresolved in both cohorts. The generating equation gives a known check on this interpretation. With observational data, a similar change would require further investigation.
 
 These are selected functional and numerical tests. The comparisons reuse the same records. The pointwise intervals omit multiplicity and adaptive selection. Independent computation can confirm agreement between implementations without validating variable choice or identifying a causal explanation.
+
+## Held-out predictions and published evidence
+
+The `test_cohort_planning` journeys in `benchmarks/chat_journey.py` start in Chromium. They upload project files, request an adjusted investigation in chat, approve the project computation and close the page while the coordinator runs. After reopening the conversation, the researcher identifies a third file. The test checks the prediction record before any third-file calculation, verifies the browser results against R in Podman, reloads the conversation and replays the computation archive and the integrated evidence report.
+
+### Separate public sites
+
+The `sites` case uses the processed [UCI Heart Disease files](https://archive.ics.uci.edu/dataset/45/heart+disease). The file digest and site order are fixed in the test. The question asks whether maximum heart rate varies with age after adjusting for sex. The linear model uses one record per row and HC3 standard errors. A separate base R calculation using `lm`, the design matrix, leverage-adjusted residuals and a residual-degrees-of-freedom t interval matched the following output.
+
+| File and role | Complete rows | Adjusted slope | Pointwise 95% interval |
+| --- | ---: | ---: | ---: |
+| Cleveland, discovery | 303 | −1.018 | −1.275 to −0.762 |
+| Hungarian, discovery | 293 | −1.381 | −1.660 to −1.101 |
+| Switzerland, held out | 122 | −0.849 | −1.297 to −0.402 |
+
+The first two intervals led to one prediction of a negative adjusted slope. The third estimate met the directional rule. This does not test equal effect sizes, establish participant independence across the archives or validate a prediction equation. These public sites have appeared in other benchmarks. The holdout applies to this investigation.
+
+The live run used Claude Haiku 5.5 for planning and a separate follow-up prompt naming age and maximum heart rate. Three abstract searches retained 12 PubMed records. No retained passage met the quantitative comparison criteria. The literature question remained open. The test asserts the saved estimate and successful report replay. Live retrieval counts can change.
+
+### Constructed counterexample
+
+The `confounded` case generates 180 independent rows per file using R seeds 27, 28 and 29. The data include a quadratic exposure term and an adjustment correlated with exposure. A candidate interaction became inconclusive after fitting curvature. It was excluded from the predictions. The held-out quadratic estimate was 0.785 (95% interval 0.760 to 0.810). The adjusted linear slope interval crossed zero, leaving both the linear direction and the proposed crude reversal inconclusive.
+
+A live methods search retained 18 PubMed records and reproduced the evidence report. Those records provide context for interpreting adjustments and curvature. They cannot validate a constructed effect. The offline case supplies controlled passages to check routing and exclusion of private search terms.
+
+### Repeat the checks
+
+Use the [R-enabled test environment](lab-compute.md#enable-a-lab), a built frontend and Chromium. Set `SOLVIO_TEST_R_CHECK=1` and `SOLVIO_TEST_REPLAY=1`. For the public case point `SOLVIO_TEST_HEART_ARCHIVE` at the original UCI archive. Run `uv run --group website pytest benchmarks/chat_journey.py -k 'test_cohort_planning and (confounded or sites)'`. Live planning and PubMed screening require both `SOLVIO_TEST_LIVE_COMPUTATION=1` and `SOLVIO_TEST_LIVE_METHODS=1` with the configured cloud test route. The default test uses a controlled planner and exercises literature fixtures only in the constructed case.

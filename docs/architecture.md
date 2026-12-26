@@ -116,3 +116,22 @@ Local accounts work with either database, including in production. [Optional Ent
 5. **Add reviewed capabilities.** Allow only centrally registered, typed MCP tools with per-lab credentials and bounded egress. Follow the [chat analysis design](chat-analysis.md) for generated Python. Keep execution in isolated, disposable compute with resource limits, denied network by default and project-scoped artifacts. Add tenant-filtered pgvector only after measured retrieval gains over curated keyword baselines. Evaluate self-hosted inference behind the same provider contract.
 
 The lab preview enforces application access rules on both databases. The optional [PostgreSQL profile](postgres.md) adds forced row policies for projects, papers, bookmarks, conversations, turns and lab events. The web service rebinds each stream snapshot to the session workspace. Workers claim individual runs with four-minute database leases, then recheck access before generating. Login, membership and grant administration still rely on application checks. Keep the initial pilot limited to public questions and evidence.
+
+## Proposed remote compute pools
+
+Today the [lab coordinator](lab-compute.md) talks to one private runner. The managed launcher uses rootless Podman. A separately started numerical runner has a [rootless Docker adapter for Linux](execution-portability.md#rootless-docker). Verification on a live Docker daemon is pending. The [Slurm and Nextflow test environment](hpc-testing.md) exercises a development cluster. Remote pool registration and institutional Slurm submission remain future work.
+
+Keep the single-host setup as the default. An optional execution adapter could route a verified step to a pool operated by the lab or institution. The researcher would see the proposed destination, data transfer, resource limit and expected outputs in the same chat review. No eligible destination means the job stays local or blocked.
+
+| Responsibility | Proposed boundary |
+| --- | --- |
+| Solvio | Own project access, scientific plan, approval, evidence, durable step identity, result verification and reporting. Match the requested runtime, data location and resource limits against administrator-approved pools. |
+| Pool manager | Admit a job under a lab quota. Choose a matching worker and issue a time-limited assignment. Record status, logs, cancellation and accounting. Evaluate an optional CompuFab adapter here before building a separate scheduler. |
+| Worker | Enroll with a single-use invitation. Connect outward with a revocable identity and mutual TLS. Advertise available CPU, memory, storage, accelerators and supported image digests. Enforce local ceilings, isolation and network policy. Support draining without abandoning accepted work. |
+| Slurm gateway | Run at a site-approved submission point. Map submissions to an authorized account, partition, wall time, storage and approved environment. Keep site credentials there. Let Slurm allocate nodes. |
+
+Start with a single bounded R or Python job using a pinned image on a trusted single-organization pool. Send only a versioned job description and the approved numeric projection. Use short-lived, job-scoped access for larger inputs and outputs, verify hashes before use and delete scratch copies on expiry. Keep container sockets, database credentials, model keys and chat history private to their respective services. Recheck access at dispatch and collection. Never switch pools or transfer data across a different trust boundary silently.
+
+Persist the Solvio step ID before dispatch. Require idempotent submission or lookup by that ID, durable external IDs, and an attempt number that rejects stale results. If acknowledgement is lost, reconcile the existing job first. If its state cannot be established, pause for review. A lost heartbeat alone never justifies duplicate execution. Check cancellation, worker revocation, coordinator restarts, wrong-project artifacts and mismatched image or result hashes before enabling real workloads.
+
+For Nextflow, keep one durable workflow session and work directory on the site. The gateway tracks that session and its scheduler job IDs while Nextflow submits tasks through the site's Slurm executor. Reconnect to a running session first. Resume an interrupted workflow only after checking its state, configuration, cached inputs and authorization. Return verified artifacts, trace data and resource usage to the parent chat.

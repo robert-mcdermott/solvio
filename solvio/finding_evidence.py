@@ -115,6 +115,10 @@ def resolve(
             or trait
         ):
             raise ValueError
+        if index == 2:
+            from .forecast_evidence import comparison
+
+            return comparison(thread, project, saved, quantitative, question)
         return {
             "turn": str(saved.pk),
             "publicTerms": quantitative,
@@ -122,7 +126,7 @@ def resolve(
         }
     if replication:
         if (
-            index
+            index not in (0, 1)
             or stored
             or statistic
             or pathway
@@ -133,6 +137,10 @@ def resolve(
             or trait
         ):
             raise ValueError
+        if index == 1:
+            from .forecast_evidence import methods
+
+            return methods(thread, project, saved)
         figure = saved.attachment.get("figure")
         if figure and figure["kind"] in domain_evidence.SEEDS:
             return {"turn": str(saved.pk), **domain_evidence.resolve(figure)}

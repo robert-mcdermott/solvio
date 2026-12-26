@@ -10,6 +10,7 @@ from .outcome_review import checked_curve
 # The search vocabulary is closed. Labels, participant data, identifiers and
 # values from the saved figure cannot become terms or screening instructions.
 SEEDS = {
+    "adjustment": ("regression analysis", "sensitivity analysis"),
     "survival": ("survival analysis", "sensitivity analysis"),
     "mixed": ("longitudinal studies", "sensitivity analysis"),
     "trajectory": ("longitudinal studies", "model selection"),
@@ -18,6 +19,30 @@ SEEDS = {
 }
 # Search phrase, evidence cues, and the next discriminating check.
 TOPICS = {
+    "selection": (
+        "model selection", r"model selection|overfitt\w*|external validation|post[- ]selection",
+        "Check whether the validation data influenced the choice of analysis, thresholds or subgroups.",
+    ),
+    "covariates": (
+        "covariate adjustment",
+        r"adjust(?:ed|ment)|multivariable|covariates?",
+        "Check which variables were measured before exposure and whether adjustment changed the estimand.",
+    ),
+    "reversal": (
+        "confounding",
+        r"confound\w*|direction (?:changed|reversed)|sign reversal|unadjusted",
+        "Check whether the same participants contributed to the two estimates and review the causal assumptions.",
+    ),
+    "curvature": (
+        "nonlinear association",
+        r"non[- ]?linear\w*|splines?|quadratic|u[- ]shaped",
+        "Compare exposure ranges and units. A quadratic coefficient alone cannot locate a turning point within the observed range.",
+    ),
+    "modification": (
+        "effect modification",
+        r"effect modif\w*|interaction\w*",
+        "Check the scale of the interaction and fit curvature jointly before attributing a difference to a subgroup.",
+    ),
     "horizon": (
         "restricted mean survival time",
         r"restricted mean|RMST|follow[- ]up duration|time horizon",
@@ -85,6 +110,7 @@ TOPICS = {
     ),
 }
 CONTEXT = {
+    "adjustment": r"regression|confound\w*|adjusted|covariates?|multivariable|nonlinear|effect modification",
     "survival": r"survival|hazards?|censor\w*|competing risk\w*|time.to.event|cumulative incidence",
     "mixed": r"longitudinal|repeated measures?|mixed.effects?|trajector\w*|follow.up visits?",
     "volcano": r"gene expression|differential expression|transcriptom\w*|RNA.seq\w*",
