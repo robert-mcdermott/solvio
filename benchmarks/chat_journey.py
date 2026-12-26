@@ -12629,12 +12629,12 @@ def test_storage_pipeline_public_trees(isolated_inventory, chat, tmp_path):
     page.locator(".result-card").last.screenshot(path=tmp_path / "trees.png")
 
 
-def synthetic_panel(binary):
+def synthetic_panel(binary, count=260):
     import math
 
     rng = random.Random(809)
     rows = ["score,dose,age,baseline,notes"]
-    for i in range(260):
+    for i in range(count):
         age = rng.randrange(20, 76)
         dose = round(age / 30 + rng.random() * 2, 3)
         base = rng.randrange(2, 15)
@@ -12650,7 +12650,9 @@ def synthetic_panel(binary):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
-@pytest.mark.parametrize("example", ["continuous", "binary", "airquality"])
+@pytest.mark.parametrize(
+    "example", ["continuous", "binary", "airquality", "stored", "stored-logit"]
+)
 def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, request, example):
     """One request, one review, then leave chat and reopen the verified run."""
     import subprocess
@@ -12664,6 +12666,15 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
 
     page, posts = chat
     public = example == "airquality"
+    stored = example.startswith("stored")
+    count = 50000 if example == "stored" else 12050 if stored else 260
+    downloads = []
+    page.on(
+        "request",
+        lambda req: (
+            downloads.append(req.url) if re.search(r"/api/files/versions/[^/]+$", req.url) else None
+        ),
+    )
     if public:
         import shutil
 
@@ -12673,33 +12684,37 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
             ["Rscript", "--vanilla", "-e", "write.csv(datasets::airquality,row.names=FALSE)"]
         )
     else:
-        data = synthetic_panel(example == "binary")
+        data = synthetic_panel(example in ("binary", "stored-logit"), count)
     external = os.getenv("SOLVIO_TEST_AGENTS")
     if external:
         configure_test_pool(settings, tmp_path, request, [data])
     target = "a remote agent" if external else "the local runner"
     question = f"Does dose predict score after adjusting for age and baseline in @project2/panel.csv? Check robustness on {target}."
+    if example == "stored":
+        question = question.split(" Check robustness")[0]
+    if example == "stored-logit":
+        question = question.replace("panel.csv?", "panel.csv directly from storage?")
     if public:
         question = "Is Ozone associated with Temp after adjusting for Wind and Solar.R in @project2/panel.csv? Check robustness."
     library_question(page, "panel.csv", data, question)
     panel = page.get_by_role("region", name="Project computations")
     try:
-        panel.get_by_text("Investigate the adjusted estimate", exact=True).wait_for(timeout=13000)
+        panel.get_by_text("Investigate the adjusted estimate", exact=True).wait_for(timeout=45000)
     except Exception:
         print(page.locator("body").inner_text()[-1600:])
         raise
     assert "hidden_field" not in str(posts)
     assert len(posts) == 1
-    if example == "binary":
+    if example in ("binary", "stored-logit"):
         panel.get_by_role("button", name="Cancel", exact=True).click()
         page.reload()
         box = page.get_by_role("textbox", name="Ask Solvio")
         box.fill(f"Check robustness on {target}.")
         box.press("Enter")
-        panel.get_by_text("Investigate the adjusted estimate", exact=True).wait_for(timeout=12000)
+        panel.get_by_text("Investigate the adjusted estimate", exact=True).wait_for(timeout=45000)
         assert len(posts) == 1
     panel.get_by_role("button", name="Approve and run in project").click()
-    panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+    panel.get_by_text("Approved and queued", exact=False).first.wait_for(timeout=45000)
     url = page.url
     page.goto("about:blank")
 
@@ -12721,6 +12736,15 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
     assert len(saved.results) == len(saved.inputs) >= 4
     assert saved.plan["steps"][1]["test"] == "crude"
     assert "hidden_field" not in str(saved.inputs)
+    if stored:
+        assert saved.plan["storage"] and not downloads
+        assert saved.plan["steps"][0]["selection"]["included"] == count
+        assert saved.results[0]["output"]["series"][0][1] == count - (count + 10) // 11
+        assert len({r["job"] for r in saved.results}) == len(saved.results)
+        if external and os.getenv("SOLVIO_TEST_RECOVERY"):
+            assert len({r["usage"]["alias"] for r in saved.results}) >= 2
+            assert any("disconnected" in event["note"] for event in saved.events), saved.events
+            assert all(event["attempt"] == 1 for event in saved.events)
     if external:
         assert all(result["usage"]["alias"] for result in saved.results)
     page.goto(url)
@@ -12741,6 +12765,8 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
             list(map(float, expected.split()))
         )
         assert any(s.get("test") == "available" for s in saved.plan["steps"])
+    if stored:
+        assert not downloads
     if example == "continuous":
         panel.get_by_text("Treat that pattern as unresolved.", exact=False).first.wait_for()
     page.set_viewport_size({"width": 1450, "height": 1800})
@@ -12756,6 +12782,8 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
     with zipfile.ZipFile(archive.value.path()) as zipped:
         zipped.extractall(folder)
     assert "Crude" in (folder / "exposure-estimates.svg").read_text()
+    if stored:
+        assert (folder / "storage_regression.py").is_file()
     if os.getenv("SOLVIO_TEST_REPLAY"):
         cmd = [
             "uv",

@@ -54,7 +54,7 @@ export function revisionSource(
     (t) =>
       t.id === id &&
       t.plan.savedAnalysis &&
-      (t.attachment?.run || (includeViewOnly && t.attachment?.figure?.kind === 'volcano')) &&
+      (t.attachment?.run || t.attachment?.storageRoles || (includeViewOnly && t.attachment?.figure?.kind === 'volcano')) &&
       t.attachment?.chart &&
       t.status === 'complete' &&
       (t.project_origin ?? undefined) === project,

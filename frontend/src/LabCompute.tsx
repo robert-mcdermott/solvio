@@ -53,6 +53,8 @@ type Info = {
     trial?: Trial
     iteration?: { limit: number; sha256: string }
     rounds?: Trial[]
+    storage?: string
+    oversized?: string[]
     single?: { rule: string; models: string; candidates: Record<string, unknown> }
     sequence?: {
       sha256: string
@@ -136,6 +138,29 @@ export type LabReview = {
   project: string
   thread: string
 } & ({ run: Run } | (Info & { approval: string; codes: string[]; alternatives?: unknown }))
+
+export async function reviewStorage(
+  project: string,
+  thread: string,
+  origin: string,
+  source: string,
+  roles: string[],
+  execution: import('./libraryWorkflow').Execution,
+): Promise<LabReview> {
+  const preview = await api<LabReview>('compute/' + project, 'POST', { origin, execution })
+  const { plan } = 'run' in preview ? preview.run : preview
+  if (
+    !plan.storage ||
+    !plan.single ||
+    plan.source !== source ||
+    (execution === 'remote' && plan.environment.backend !== 'solvio') ||
+    (execution === 'local' && plan.environment.backend) ||
+    plan.steps[0].labels.length !== roles.length ||
+    roles.some((label, i) => label.toLowerCase() !== plan.steps[0].labels[i].toLowerCase())
+  )
+    throw Error('The saved data, column selection or runner changed. Check the original request.')
+  return { ...preview, project, thread, origin }
+}
 
 export async function reviewSingle(
   project: string,
@@ -547,17 +572,19 @@ export function LabCompute({
               ' and ' + draft.plan.comparison.name + ' · v' + draft.plan.comparison.number}
           </strong>
           <p>
-            {draft.plan.single
-              ? 'R ' +
-                draft.plan.environment.r_version +
-                ' will check estimates and intervals against the browser calculations.'
-              : draft.plan.adjusted
+            {draft.plan.storage
+              ? 'Solvio read the pinned version from project storage. R will independently check the server’s Python estimates and intervals. If adjustments are missing, eligible checks compare complete and available pairs. This path skips imputation.'
+              : draft.plan.single
                 ? 'R ' +
                   draft.plan.environment.r_version +
-                  ' will check the listed estimates and 95% intervals. For spline predictions and validation, use Reproduce in R in the chat report.'
-                : 'Python and R ' +
-                  draft.plan.environment.r_version +
-                  ' will check each step.'}{' '}
+                  ' will check estimates and intervals against the browser calculations.'
+                : draft.plan.adjusted
+                  ? 'R ' +
+                    draft.plan.environment.r_version +
+                    ' will check the listed estimates and 95% intervals. For spline predictions and validation, use Reproduce in R in the chat report.'
+                  : 'Python and R ' +
+                    draft.plan.environment.r_version +
+                    ' will check each step.'}{' '}
             Project members can see your account name, results and numeric inputs. This shares no
             chat messages.
           </p>
@@ -634,6 +661,14 @@ export function LabCompute({
           )}
           {draft.plan.validation && (
             <Predictions forecast={draft.plan.validation.protocol} locked />
+          )}
+          {draft.plan.oversized?.length && (
+            <p>
+              Excluded from this plan because the numeric input exceeds 1.8 MB ·{' '}
+              {draft.plan.oversized
+                .map((k) => trialLabel(k, draft.plan.steps[0].labels))
+                .join(', ')}
+            </p>
           )}
           {draft.plan.single && (
             <p>

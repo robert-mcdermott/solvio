@@ -68,9 +68,10 @@ class BootstrapJob(Review):
     @model_validator(mode="after")
     def check_input_size(self):
         if len(self.data) > 240000 and not (
-            isinstance(self.selection, ExploreSettings) and self.selection.verify_r
+            isinstance(self.selection, ExploreSettings | AdjustedSettings)
+            and self.selection.verify_r
         ):
-            raise ValueError("Large inputs require a verified group or curve analysis.")
+            raise ValueError("Large inputs require a verified analysis.")
         return self
 
     def rows(self):

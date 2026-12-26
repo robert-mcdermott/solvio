@@ -492,6 +492,9 @@ class Attachment(BaseModel):
     dictionaryReview: DictionaryReview | None = None
     objectivePlanner: Literal[True] | None = None
     inspection: FileInspection | None = None
+    storageRoles: list[Annotated[str, Field(strict=True, min_length=1, max_length=60)]] | None = (
+        Field(default=None, min_length=3, max_length=6)
+    )
     joinedSource: FileInspection | None = None
     additionalSources: list[FileInspection] = Field(default_factory=list, max_length=2)
     storedFit: Fit | None = None
@@ -536,6 +539,11 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.storageRoles and (
+            not self.inspection
+            or self.model_fields_set - {"name", "text", "inspection", "storageRoles", "chart"}
+        ):
+            raise ValueError("A stored model requires one file inspection.")
         if test := self.mappingTest:
             if self.model_fields_set - {
                 "name",

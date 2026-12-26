@@ -85,3 +85,21 @@ test('revises a logistic interaction signal only when the same contrast is verif
   rows[3].values = [2, 90, 1.4, 1.2, 1.5]
   assert.equal(shapeSummary(run, rows), undefined)
 })
+
+test('a large project table needs no runner keywords and a direct storage request preserves the target', () => {
+  const roles = ['score', 'dose', 'age', 'baseline']
+  const prompt = 'Does dose predict score after adjusting for age and baseline in this table'
+  assert.deepEqual(projectRegression(prompt + '?', 30000), { roles, execution: 'auto' })
+  assert.deepEqual(
+    projectRegression(prompt + ' directly from storage? Check robustness on a remote agent.'),
+    { roles, execution: 'remote', storage: true },
+  )
+  for (const restriction of [
+    'in the browser only',
+    'among adults',
+    'without age',
+    "don't run on a remote agent",
+  ]) {
+    assert.equal(projectRegression(prompt + ' ' + restriction, 1500000), undefined)
+  }
+})

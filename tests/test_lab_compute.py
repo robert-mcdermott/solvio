@@ -1375,6 +1375,12 @@ def test_single_local_recovers_current_fit_only(shared, monkeypatch):
     assert run.state == "complete" and run.inputs[1] == check
     assert len(keys) == len(set(keys)) == 3
     assert [item["job"] for item in run.results] == [keys[0], keys[2]]
+    path = f"{shared.path}/{run.pk}/programs"
+    assert "inputs" not in shared.client.get(path, **shared.headers).json()
+    assert shared.client.get(path + "?inputs=1", **shared.headers).json()["inputs"] == run.inputs
+    run.inputs[1] = "[]"
+    run.save(update_fields=["inputs"])
+    assert shared.client.get(path + "?inputs=1", **shared.headers).status_code == 409
 
 
 def test_single_worker_reconnect_and_finish(native_pool):
@@ -1488,3 +1494,85 @@ def test_single_followups_depend_on_verified_shift_and_interval(monkeypatch, bin
     assert next_fit() is None
     results[-2] = fit(1.5, [1, 60, 0.9 + null, null + 0.1, 2 + null])
     assert next_fit() == "joint"
+
+
+def test_project_storage_adjustment_and_pinned_coverage(shared, settings):
+    s = shared
+    data = (
+        b"notes\tage\tdose\tscore\n"
+        + b"".join(
+            f"hidden_{i}\t{i % 29 if i % 10 else 'NA'}\t{i % 23}\t{2 * (i % 23) + 8 * (i % 29) + i % 5}\n".encode()
+            for i in range(10037)
+        )
+        + b"skip\t42\t5\tNA\n"
+    )
+    source = s.client.post(
+        "/api/files",
+        {"file": SimpleUploadedFile("panel.tsv", data), "project": s.project.pk},
+        **s.headers,
+    ).json()["files"][0]["versions"][0]
+    pin = dict(id=source["id"], name="panel.tsv", number=1, sha256=source["sha256"])
+    roles = ["Score", "dose", "age"]
+
+    def coverage(keys=roles, **extra):
+        return s.client.post(
+            s.path + "/coverage",
+            dict(inspection={**pin, **extra}, roles=keys),
+            content_type="application/json",
+            **s.headers,
+        )
+
+    assert coverage().json() == dict(total=10038, pairs=10037, complete=9033)
+    assert coverage(["dose", "Dose", "age"]).status_code == 409
+    assert coverage(["dose", "score", "wrong"]).status_code == 409
+    assert coverage(sha256="a" * 64).status_code == 404
+    assert coverage(number=2).status_code == 404
+    s.turn.attachment = {"storageRoles": roles, "inspection": pin}
+    s.turn.save()
+    assert s.post(single={"checks": [], "alternatives": {}}).status_code == 409
+    preview = s.post(execution="local").json()
+    assert not LabComputation.objects.exists()
+    assert "hidden_" not in str(preview)
+    plan = preview["plan"]
+    spec = plan["steps"][0]["selection"]
+    assert spec["columns"] == [3, 2, 1]
+    assert (spec["included"], spec["excluded"]) == (10037, 1)
+    assert spec["reference"][0][1:3] == pytest.approx([9033, 2], abs=0.001)
+    assert plan["single"]["candidates"]["available"]["reference"][0][1] == 10037
+    assert "impute" not in plan["single"]["candidates"]
+    assert s.post(preview["approval"], execution="local").status_code == 202
+    run = LabComputation.objects.get()
+    assert "hidden_" not in run.inputs[0]
+    assert json.loads(run.inputs[0])[:2] == [[0, 0, None], [11, 1, 1]]
+    worker.verify_branch(run, 0)
+    run.plan["storage"] = "0" * 64
+    with pytest.raises(ValueError):
+        worker.verify_branch(run, 0)
+    settings.COMPUTE_LABS = set()
+    assert coverage().status_code == 404
+
+
+def test_storage_reference_limits_and_independent_r_estimates():
+    import math
+
+    from solvio.generated_contract import AdjustedRows
+    from solvio.storage_regression import critical, fit
+
+    # R qt(.975, df) at low, transition and high residual degrees of freedom.
+    assert [critical(df) for df in (1, 2, 17, 30, 100, 50000)] == pytest.approx(
+        [12.706204736, 4.302652730, 2.109815578, 2.042272456, 1.983971519, 1.960011431], abs=1e-7
+    )
+    # glm(y ~ x + z, family=binomial()) and exponentiated confint.default.
+    x = [i % 17 for i in range(1, 401)]
+    z = [i % 23 for i in range(1, 401)]
+    y = [int(i % 71 < 18 + i % 17 + i % 23) for i in range(1, 401)]
+    assert fit([y, x, z], True) == pytest.approx(
+        [0, 400, math.exp(0.05901171745208), 1.01677013789, 1.10671078912], rel=1e-6
+    )
+    for invalid in ([y, x, x], [[int(a > 7) for a in x], x, z], [[1] * 400, x, z]):
+        with pytest.raises(ValueError):
+            fit(invalid, True)
+    rows = [[1, 2, None]] * 50000
+    assert len(AdjustedRows.validate_json(json.dumps(rows), strict=True)) == 50000
+    with pytest.raises(ValueError):
+        AdjustedRows.validate_json(json.dumps(rows + [[1, 2, None]]), strict=True)

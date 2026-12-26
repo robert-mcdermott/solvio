@@ -56,6 +56,12 @@ export function SingleModelReport({ run }: { run: Run }) {
         </p>
       )}
       {shape && <p>{shape}</p>}
+      {run.plan.oversized?.length && (
+        <p>
+          Unavailable because the numeric input exceeds 1.8 MB ·{' '}
+          {run.plan.oversized.map((k) => trialLabel(k, base.labels)).join(', ')}
+        </p>
+      )}
       <AdjustedPlot
         chart={{
           title: 'Exposure estimates',
@@ -110,8 +116,11 @@ export function SingleModelReport({ run }: { run: Run }) {
         <summary>Methods and limitations</summary>
         <p>
           {base.selection.excluded} rows lacked the outcome or exposure. The primary model also
-          excluded incomplete adjustments. R {run.plan.environment.r_version} independently checked
-          the browser estimates and intervals.{' '}
+          excluded incomplete adjustments.{' '}
+          {run.plan.storage &&
+            'The server read this version directly from project storage. Missing adjustments were not imputed. '}{' '}
+          R {run.plan.environment.r_version} independently checked the{' '}
+          {run.plan.storage ? 'Python' : 'browser'} estimates and intervals.{' '}
           {rows.some((r) => r.key === 'impute') &&
             'The sensitivity check pools 20 imputations of missing adjustments with seed 2417. It assumes the observed variables explain missingness. '}
           {binary

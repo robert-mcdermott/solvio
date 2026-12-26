@@ -147,6 +147,7 @@ urlpatterns = [
     path("api/bookmarks", views.bookmark),
     path("api/analysis/datasets/review", datasets.review),
     path("api/analysis/datasets/import", datasets.retrieve),
+    path("api/compute/<uuid:project>/coverage", lab_compute.coverage),
     path("api/compute/<uuid:project>", lab_compute.collection),
     path("api/compute/<uuid:project>/validate", lab_compute.validate_cohort),
     path("api/compute/<uuid:project>/<uuid:pk>", lab_compute.detail),

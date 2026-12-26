@@ -4,7 +4,7 @@ import { projectRegression, projectRoles, regressionFollowup } from './projectRe
 import { validationReferences } from './adjustedCohorts'
 import { executionRequest, validationRequest, verifySurvival } from './libraryInput'
 import { prepareSurvival } from './ProjectSurvival'
-import { LabCompute, reviewSingle, reviewSurvival, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
+import { LabCompute, reviewStorage, reviewSingle, reviewSurvival, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
 import { adjustedTrialGoal, experimentGoal, iterativeRequest, type ModelChoice } from './experiment'
@@ -77,7 +77,7 @@ import { modelSummary, type Focus } from './chatFigures'
 import { recoveredDraft } from './RecoveredResult'
 import type { RecoveredRef, PipelineRequest, PipelineReview } from './api'
 import { ResultBridge, ResultDock } from './ChatResult'
-import type { Snapshot as ChartSnapshot } from './resultSummary'
+import { snapshot as coverageSnapshot, type Snapshot as ChartSnapshot } from './resultSummary'
 import { ContextPanel } from './ContextPanel'
 import { historyFor, estimateInput, type MemoryChange } from './contextWindow'
 import {
@@ -329,6 +329,7 @@ function App() {
   const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
   const refitPicker = useRef<HTMLInputElement>(null)
   const requestedRefit = useRef<{id:string; question:string; serial:number} | undefined>(undefined)
+  const pendingStorageReview = useRef<{ id:string; thread:string; project:string; source:string; roles:string[]; execution:Execution } | undefined>(undefined)
   const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; second?: Dataset; snapshot: ChartSnapshot; alternatives?: boolean; execution?: Execution; experiment?: ModelChoice }) | undefined>(undefined)
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
@@ -485,6 +486,8 @@ function App() {
   }
   const runnerAlternatives = editRun?.settings.kind !== 'adjustedCohorts' && runnerAlternativeRequest(text)
   const modelTrials = editRun?.settings.kind === 'adjustedCohorts' && adjustedTrialGoal(text) === ''
+  const storedFollowup = project && editSource?.attachment?.storageRoles && editSource.attachment.inspection
+    ? regressionFollowup(text) : undefined
   const singleFollowup =
     editPin &&
     project &&
@@ -496,7 +499,7 @@ function App() {
       ? regressionFollowup(text)
       : undefined
   const pipelineFollowup =
-    !!singleFollowup ||
+    !!storedFollowup || !!singleFollowup ||
     ((cohortFollowup ||
       (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&
       (runnerAlternatives ||
@@ -517,6 +520,32 @@ function App() {
   const latest = turns.at(-1)
   // The coordinator only accepts a completed, persisted turn. Never start a job here.
   useEffect(() => {
+    const storage = pendingStorageReview.current
+    if (storage) {
+      if (latest?.id !== storage.id || thread !== storage.thread) {
+        pendingStorageReview.current = undefined
+        return
+      }
+      if (!project || latest.status === 'running') return
+      pendingStorageReview.current = undefined
+      if (project.id !== storage.project || latest.status !== 'complete') return
+      const serial = generation.current
+      reviewStorage(
+        storage.project,
+        storage.thread,
+        storage.id,
+        storage.source,
+        storage.roles,
+        storage.execution,
+      )
+        .then((review) => {
+          if (serial === generation.current) setLabReview(review)
+        })
+        .catch((e) => {
+          if (serial === generation.current) report(e)
+        })
+      return
+    }
     const intent = pendingLabReview.current
     if (!intent) return
     if (latest?.id !== intent.id || thread !== intent.thread) {
@@ -2133,6 +2162,38 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if (
+      !batch &&
+      storedFollowup &&
+      project &&
+      thread &&
+      editSource?.attachment?.storageRoles &&
+      editSource.attachment.inspection
+    ) {
+      if (blockTable || !editable || !ws.labCompute)
+        return report('Use an editable project with a shared runner.')
+      const serial = generation.current
+      setCalculating(true)
+      try {
+        const review = await reviewStorage(
+          project.id,
+          thread,
+          editSource.id,
+          editSource.attachment.inspection.sha256,
+          editSource.attachment.storageRoles,
+          storedFollowup,
+        )
+        if (serial === generation.current) {
+          setLabReview(review)
+          setText((current) => (current === text ? '' : current))
+        }
+      } catch (e) {
+        if (serial === generation.current) report(e)
+      } finally {
+        if (serial === generation.current) setCalculating(false)
+      }
+      return
+    }
     if (!batch && !singleFollowup && tryAlternative) return runAlternative(methodSource, text.trim())
     if (!batch && pipelineFollowup) {
       const saved = editSource?.attachment
@@ -2871,10 +2932,73 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
-    const adjusted = entry.project && inputs.length === 1 && projectRegression(goal)
+    const adjusted = entry.project && inputs.length === 1 && projectRegression(goal, entry.versions[0].size)
     if (adjusted) {
       const unavailable = !ws.labCompute || !ws.lab || ws.lab.role === 'reader' || !destination
-      const { id, number, sha256 } = entry.versions[0]
+      const { id, number, sha256, size } = entry.versions[0]
+      if ((adjusted.storage || size > 1024 ** 2) && unavailable)
+        throw Error(
+          'Direct storage checks need an editable project with an enabled runner. No file was downloaded.',
+        )
+      if (destination && !unavailable) {
+        const inspection = { id, number, sha256, name: entry.name }
+        const { roles, execution } = adjusted
+        setCalculating(true)
+        try {
+          const coverage = await api<{ total: number; pairs: number; complete: number }>(
+            'compute/' + destination + '/coverage',
+            'POST',
+            { inspection, roles },
+          )
+          if (serial !== generation.current) return
+          if (adjusted.storage || coverage.total > 10000 || size > 240000) {
+            const result: ChartSnapshot = {
+              ...coverageSnapshot(
+                'Adjusted model · row coverage',
+                'Records',
+                [
+                  { label: 'Complete for this model', value: coverage.complete },
+                  { label: 'Missing adjustments only', value: coverage.pairs - coverage.complete },
+                  { label: 'Missing outcome or exposure', value: coverage.total - coverage.pairs },
+                ],
+                [
+                  entry.name +
+                    ' · v' +
+                    number +
+                    ' · ' +
+                    coverage.total +
+                    ' rows read from storage.',
+                  roles[0] + ' by ' + roles[1] + ' adjusted for ' + roles.slice(2).join(', ') + '.',
+                ],
+                false,
+              ),
+              inspection,
+              storageRoles: roles,
+            }
+            return await persistResult(
+              result,
+              question,
+              '',
+              undefined,
+              undefined,
+              undefined,
+              destination,
+              (saved) => {
+                pendingStorageReview.current = {
+                  id: saved.id,
+                  thread: saved.thread,
+                  project: destination,
+                  source: sha256,
+                  roles,
+                  execution,
+                }
+              },
+            )
+          }
+        } finally {
+          if (serial === generation.current) setCalculating(false)
+        }
+      }
       const pin = {
         id,
         number,
@@ -2888,7 +3012,7 @@ function App() {
           const table = await readDataset(source, true)
           if (table.sha256 !== sha256 || table.rows.length > 10000)
             throw Error(
-              'Check the file version and use up to 10,000 rows for adjusted project models.',
+              'Browser checks support 10,000 rows. Larger adjusted models need an enabled project runner.',
             )
           const settings = {
             kind: 'regression' as const,

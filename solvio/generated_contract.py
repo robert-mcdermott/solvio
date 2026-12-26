@@ -353,6 +353,14 @@ class ExploreResult(Contract):
             raise ValueError("Independent R group checks disagree")
 
 
+AdjustedRows = TypeAdapter(
+    Annotated[
+        list[Annotated[list[Numeric | None], Field(min_length=2, max_length=6)]],
+        Field(min_length=6, max_length=50000),
+    ]
+)
+
+
 class AdjustedSettings(Contract):
     """Two independent implementations. The container receives no browser estimates."""
 
@@ -362,8 +370,8 @@ class AdjustedSettings(Contract):
     # Two columns are the crude sensitivity fit on the registered cohort.
     columns: list[Column] = Field(min_length=2, max_length=6)
     transforms: list[Literal["category", "raw"]] = Field(min_length=2, max_length=6)
-    included: int = Field(ge=6, le=10000)
-    excluded: int = Field(ge=0, le=9994)
+    included: int = Field(ge=6, le=50000)
+    excluded: int = Field(ge=0, le=49994)
     reference: list[Annotated[list[Number], Field(min_length=5, max_length=5)]] = Field(
         min_length=1, max_length=7
     )
@@ -382,7 +390,7 @@ class AdjustedSettings(Contract):
         if (
             len(self.columns) != len(set(self.columns))
             or len(self.transforms) != len(self.columns)
-            or self.included + self.excluded > 10000
+            or self.included + self.excluded > 50000
             or (len(self.columns) == 2 and self.terms != [0])
             or self.terms[0] != 0
             or self.terms != sorted(set(self.terms))
@@ -396,7 +404,7 @@ class AdjustedSettings(Contract):
         return self
 
     def rows(self, data):
-        rows = Projection.validate_json(data, strict=True)
+        rows = AdjustedRows.validate_json(data, strict=True)
         if len(rows) != self.included or any(
             len(r) != len(self.columns) or None in r[:2] for r in rows
         ):

@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import re
+from dataclasses import dataclass
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -16,8 +17,8 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import compute_service as service
-from . import library_storage, model_forecast, model_trials, single_trials
-from .access import body, error, projects, visible_threads
+from . import library_storage, model_forecast, model_trials, single_trials, storage_regression
+from .access import FileInspection, body, error, projects, visible_threads
 from .analysis_records import (
     AdjustedCohorts,
     AnalysisRecord,
@@ -37,6 +38,7 @@ from .compute_checks import (
     MODEL_RULE,
     POLICY,
     SINGLE_RULE,
+    STORAGE_RULE,
     replay_sources,
     verify_models,
     verify_single,
@@ -65,30 +67,32 @@ def number(text):
     return value
 
 
-def load_table(version, *, large=False):
+def load_table(version, *, large=False, roles=None):
+    """Stream the verified copy and retain only requested columns when roles are known."""
     if version.size > (16 if large else 1) * 1024**2 or version.suffix not in (".csv", ".tsv"):
         raise ValueError
-    with library_storage.verified_copy(version) as data:
-        text = data.read().decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
-    reader = csv.reader(
-        io.StringIO(text), delimiter="," if version.suffix == ".csv" else "\t", strict=True
-    )
-    header = [x.strip() for x in next(reader, [])]
-    if (
-        not 2 <= len(header) <= 100
-        or len(set(header)) != len(header)
-        or any(not x or len(x) > 120 for x in header)
+    with (
+        library_storage.verified_copy(version) as data,
+        io.TextIOWrapper(data, encoding="utf-8-sig") as text,
     ):
-        raise ValueError
-    rows = []
-    for row in reader:
+        reader = csv.reader(text, delimiter="," if version.suffix == ".csv" else "\t", strict=True)
+        header = [x.strip() for x in next(reader, [])]
         if (
-            len(row) != len(header)
-            or len(rows) >= (50000 if large else 10000)
-            or (len(rows) + 1) * len(header) > (1000000 if large else 100000)
+            not 2 <= len(header) <= 100
+            or len(set(header)) != len(header)
+            or any(not x or len(x) > 120 for x in header)
         ):
             raise ValueError
-        rows.append([x.strip() for x in row])
+        columns = resolve_roles(header, roles) if roles is not None else range(len(header))
+        rows = []
+        for row in reader:
+            if (
+                len(row) != len(header)
+                or len(rows) >= (50000 if large else 10000)
+                or (len(rows) + 1) * len(header) > (1000000 if large else 100000)
+            ):
+                raise ValueError
+            rows.append([row[j].strip() for j in columns])
     return header, rows
 
 
@@ -197,6 +201,73 @@ def describe(run, user):
     )
 
 
+@dataclass(frozen=True)
+class StoredModel:
+    roles: tuple[str, ...]
+
+
+def storage_source(project, pin):
+    return get_object_or_404(
+        LibraryVersion.objects.select_related("file"),
+        pk=pin.id,
+        number=pin.number,
+        sha256=pin.sha256,
+        file__name=pin.name,
+        file__project_id=project,
+        store=library_storage.store_id(),
+        suffix__in=(".csv", ".tsv"),
+    )
+
+
+def resolve_roles(header, roles):
+    if not isinstance(roles, (tuple, list)) or not 3 <= len(roles) <= 6:
+        raise ValueError
+    names = [label.casefold() for label in header]
+    keys = []
+    for role in roles:
+        if (
+            not isinstance(role, str)
+            or not re.fullmatch(r"[\w. ()%-]{1,60}", role)
+            or names.count(role.casefold()) != 1
+        ):
+            raise ValueError
+        keys.append(names.index(role.casefold()))
+    if len(set(keys)) != len(keys):
+        raise ValueError
+    return keys
+
+
+@require_http_methods(["POST"])
+def coverage(request, project):
+    """Decide whether a browser fit is small enough before any browser file transfer."""
+    data = body(request)
+    try:
+        pin = FileInspection.model_validate(data.get("inspection"))
+        with transaction.atomic():
+            lab = workspace(request, project, True)
+            if str(lab.pk) not in settings.COMPUTE_LABS:
+                raise Http404
+            source = storage_source(project, pin)
+        _, rows = load_table(source, large=True, roles=data.get("roles") or ())
+        pairs = complete = 0
+        for row in rows:
+            if all(v.lower() not in MISSING for v in row[:2]):
+                pairs += 1
+                complete += int(all(v.lower() not in MISSING for v in row[2:]))
+        with transaction.atomic():
+            workspace(request, project, True)
+            storage_source(project, pin)
+            record(lab, request.user, "compute.coverage", version=str(source.pk))
+        return JsonResponse(dict(total=len(rows), pairs=pairs, complete=complete), headers=PRIVATE)
+    except (ValueError, TypeError, csv.Error):
+        return error(
+            "Check the exact outcome, exposure and adjustment headings. Use a CSV or TSV up to 50,000 rows, 100 columns, one million cells and 16 MiB.",
+            409,
+        )
+    except library_storage.ERRORS:
+        return error("The saved file could not be verified. No job started.", 409)
+
+
 def proposal(request, project, lab, origin):
     turn = get_object_or_404(
         Turn,
@@ -206,6 +277,9 @@ def proposal(request, project, lab, origin):
         status="complete",
         plan__savedAnalysis=True,
     )
+    if roles := (turn.attachment or {}).get("storageRoles"):
+        pin = FileInspection.model_validate(turn.attachment.get("inspection"))
+        return [storage_source(project, pin)], StoredModel(tuple(roles))
     analysis = AnalysisRecord.model_validate((turn.attachment or {}).get("run"))
     selection = analysis.settings
     digests = [analysis.input]
@@ -244,19 +318,36 @@ def adjusted_steps(sources, plan, *, frozen=None):
     stages, inputs = [], []
     coding = frozen["coding"] if frozen else None
     for i, version in enumerate(sources):
-        columns = [int(key[1:]) - 1 for key in (plan.first if not i else plan.second)]
+        storage = isinstance(plan, StoredModel)
         header, rows = (
-            load_table(version, large=getattr(plan, "single", False)) if not frozen else plan.table
+            load_table(
+                version,
+                large=storage or getattr(plan, "single", False),
+                roles=plan.roles if storage else None,
+            )
+            if not frozen
+            else plan.table
         )
-        if len(rows) > 10000:
+        if len(rows) > 10000 and not storage:
             raise ValueError
-        labels = [header[j] for j in columns]
+        source_columns = (
+            resolve_roles(header, plan.roles)
+            if storage
+            else [int(key[1:]) - 1 for key in (plan.first if not i else plan.second)]
+        )
+        labels = [header[j] for j in source_columns]
+        columns = list(range(len(labels))) if storage else source_columns
         levels = []
         for j in columns:
             values = list(dict.fromkeys(r[j] for r in rows if r[j].lower() not in MISSING))
-            if len(values) < 2:
+            if len(values) < 2 or (
+                storage
+                and len(values) == 2
+                and any(len(v) > 40 or not v.isprintable() for v in values)
+            ):
                 raise ValueError
             levels.append(values if len(values) == 2 else [])
+        binary = bool(levels[0]) if storage else plan.binary
         if frozen:
             if labels != frozen["labels"] or any(
                 set(a) != set(b) for a, b in zip(coding, levels, strict=True)
@@ -264,9 +355,9 @@ def adjusted_steps(sources, plan, *, frozen=None):
                 raise ValueError
         elif not i:
             coding = levels
-            if bool(coding[0]) != plan.binary:
+            if bool(coding[0]) != binary:
                 raise ValueError
-            if plan.binary:
+            if binary:
                 labels_y = [v.lower() for v in coding[0]]
                 if tuple(sorted(labels_y)) not in (
                     ("0", "1"),
@@ -296,10 +387,13 @@ def adjusted_steps(sources, plan, *, frozen=None):
                 ]
             )
         payload = json.dumps(matrix, separators=(",", ":"), allow_nan=False)
-        if len(payload) > 240000:
+        if len(payload) > (1800000 if storage else 240000):
             raise ValueError
         seed = (2417, 9767)[i]
-        reference = plan.checks[i]
+        if storage:
+            reference, alternatives = storage_regression.references(matrix, binary)
+        else:
+            reference = plan.checks[i]
         if (
             not isinstance(reference, list)
             or not 1 <= len(reference) <= 7
@@ -308,19 +402,19 @@ def adjusted_steps(sources, plan, *, frozen=None):
                 or len(row) != 5
                 or any(type(v) not in (float, int) or not -1e100 < v < 1e100 for v in row)
                 or row[0] not in range(7)
-                or (plan.binary and row[3] <= 0)
+                or (binary and row[3] <= 0)
                 for row in reference
             )
         ):
             raise ValueError
-        code = r_check.adjusted_program(plan.binary, [int(r[0]) for r in reference], seed)
+        code = r_check.adjusted_program(binary, [int(r[0]) for r in reference], seed)
         spec = AdjustedSettings(
             method="adjusted",
             verify_r=True,
             seed=seed,
             reference=reference,
             table=version.sha256,
-            columns=columns,
+            columns=source_columns,
             transforms=transforms,
             included=len(matrix),
             excluded=len(rows) - len(matrix),
@@ -338,6 +432,8 @@ def adjusted_steps(sources, plan, *, frozen=None):
             )
         )
         inputs.append(payload)
+    if isinstance(plan, StoredModel):
+        return stages, inputs, alternatives
     return stages, inputs
 
 
@@ -364,6 +460,10 @@ def assemble(
             MISSING,
             workflow.time,
         )
+    elif isinstance(workflow, StoredModel):
+        if backend.name not in ("local", "solvio") or single is not None:
+            raise ValueError
+        stages, inputs, alternatives = adjusted_steps(sources, workflow)
     elif isinstance(workflow, Regression):
         if backend.name not in ("local", "solvio"):
             raise PolicyError("This investigation needs a local runner or Solvio worker.")
@@ -411,8 +511,11 @@ def assemble(
         source_bytes=sum(item.size for item in sources),
         steps=stages,
     )
-    if isinstance(workflow, (AdjustedCohorts, Regression)):
+    if isinstance(workflow, (AdjustedCohorts, Regression, StoredModel)):
         plan["adjusted"] = True
+    if isinstance(workflow, StoredModel):
+        plan["storage"] = STORAGE_RULE
+        register_models(plan, inputs, [alternatives])
     if isinstance(workflow, Regression):
         register_models(plan, inputs, [single["alternatives"]])
     if len(sources) == 2:
@@ -480,7 +583,7 @@ def collection(request, project):
                 return error(
                     "Review this workflow again. The approval expired or the inputs changed.", 409
                 )
-        if isinstance(workflow, Regression):
+        if isinstance(workflow, (Regression, StoredModel)):
             if data.get("adaptive") or set(data) - {
                 "execution",
                 "origin",
@@ -519,7 +622,12 @@ def collection(request, project):
         return publish(request, project, origin, sources, workflow, plan, inputs, data)
     except PolicyError as exc:
         return error(str(exc), 409)
-    except (ValueError, TypeError, csv.Error, IndexError):
+    except (ValueError, TypeError, csv.Error, IndexError, ArithmeticError):
+        if isinstance(workflow, StoredModel):
+            return error(
+                "Cannot verify the stored model. Check coding, variation, complete observations and event counts. Each numeric step must fit 1.8 MB. No job started.",
+                409,
+            )
         if isinstance(workflow, Regression):
             return error(
                 "Check the project table, numeric columns and event coding. Use up to 10,000 rows and 240,000 characters per numeric step. No job started.",
@@ -708,10 +816,17 @@ def intermediate(request, project, pk, index):
 @require_GET
 @transaction.atomic
 def programs(request, project, pk):
-    workspace(request, project)
+    lab = workspace(request, project)
     run = get_object_or_404(LabComputation, pk=pk, source__file__project_id=project)
     try:
-        return JsonResponse(replay_sources(run), headers=PRIVATE)
+        sources = replay_sources(run)
+        # A requested ZIP can use the already verified, bounded snapshot. Never
+        # include observations when the researcher only wants to inspect code.
+        if request.GET.get("inputs") == "1" and "single" in run.plan:
+            sources["inputs"] = run.inputs
+            for index in range(len(run.inputs)):
+                record(lab, request.user, "compute.input", run=str(pk), step=index + 1)
+        return JsonResponse(sources, headers=PRIVATE)
     except (KeyError, IndexError, TypeError, ValueError, OverflowError):
         return error(
             "Cannot reproduce this run with the current programs and saved checkpoints.", 409
@@ -784,7 +899,9 @@ def register_models(plan, inputs, alternatives):
                     raise ValueError
             fit = configure(ref)
             child, payload = model_trials.projection(step, inputs[k], key, fit, 1)
-            if len(payload) > 240000:
+            if len(payload) > (1800000 if plan.get("storage") else 240000):
+                if plan.get("storage"):
+                    plan.setdefault("oversized", []).append(key)
                 continue
             checked_selection(child).rows(payload)
             candidates.setdefault(key, [None] * len(primaries))[k] = fit

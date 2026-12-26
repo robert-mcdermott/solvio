@@ -913,7 +913,9 @@ async function illustrated(run: Run) {
 }
 
 type Sources = {
+  inputs?: string[]
   forecast?: string | null
+  storage?: string | null
   single?: string | null
   models?: string | null
   hypotheses?: string | null
@@ -949,6 +951,7 @@ async function packageRun(path: string, run: Run, sources: Sources) {
   if (run.plan.single)
     files['exposure-estimates.svg'] = html.slice(html.indexOf('<svg'), html.indexOf('</svg>') + 6)
   if (sources.forecast) files['model_forecast.py'] = sources.forecast
+  if (sources.storage) files['storage_regression.py'] = sources.storage
   if (sources.single) files['single_trials.py'] = sources.single
   if (sources.models) files['model_trials.py'] = sources.models
   if (sources.hypotheses) files['hypothesis_rule.py'] = sources.hypotheses
@@ -957,7 +960,10 @@ async function packageRun(path: string, run: Run, sources: Sources) {
   if (sources.rule) files['sensitivity_rule.py'] = sources.rule
   for (const [i, step] of run.plan.steps.entries()) {
     const name = 'step-' + (i + 1)
-    const raw = await (await request(path + '/inputs/' + i)).text()
+    const raw = run.plan.single
+      ? sources.inputs?.[i]
+      : await (await request(path + '/inputs/' + i)).text()
+    if (!raw) throw Error('The verified input is missing. Export stopped.')
     if ((await hash(raw)) !== step.sha256) throw Error('Numeric input changed. Export stopped.')
     files[name + '.json'] = raw
     files[name + '.py'] = sources.programs[i]
@@ -982,7 +988,8 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
     try {
       if (kind === 'html')
         return download('investigation.html', (await illustrated(run)).html, 'text/html')
-      const sources = await api<Sources>(path + '/programs')
+      const includeInputs = kind === 'zip' && run.plan.single
+      const sources = await api<Sources>(path + '/programs' + (includeInputs ? '?inputs=1' : ''))
       for (const [i, s] of run.plan.steps.entries())
         if ((await hash(sources.programs[i])) !== s.selection.script)
           throw Error('The program changed. Reopen this computation.')
@@ -1006,6 +1013,11 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
         (!sources.hypotheses || (await hash(sources.hypotheses)) !== run.plan.iteration.sha256)
       )
         throw Error('The investigation rule changed.')
+      if (
+        run.plan.storage &&
+        (!sources.storage || (await hash(sources.storage)) !== run.plan.storage)
+      )
+        throw Error('The independent Python model checks changed.')
       if (
         run.plan.single &&
         (!sources.single ||
@@ -1057,6 +1069,12 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
               <pre>{p}</pre>
             </details>
           ))}
+          {code.storage && (
+            <details>
+              <summary>Independent Python reference models</summary>
+              <pre>{code.storage}</pre>
+            </details>
+          )}
           {code.forecast && (
             <details>
               <summary>Prediction and independent test rules</summary>

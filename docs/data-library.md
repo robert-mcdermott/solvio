@@ -459,7 +459,7 @@ The web service verifies the complete object against its recorded length and SHA
 
 ### Investigate one project regression
 
-Ask “Does dose predict score after adjusting for age and baseline in @project2/panel.csv? Check robustness.” The [multivariable project workflow](lab-compute.md#investigate-one-adjusted-model) checks the browser model in R and selects follow-ups from verified results. To use the numeric inputs in another investigation, expand **Steps and numeric inputs**, save the desired step as a project CSV and use the versioned `@` reference shown in chat. Keep the labels and category codes from the run record.
+Ask “Does dose predict score after adjusting for age and baseline in @project2/panel.csv? Check robustness.” The [multivariable project workflow](lab-compute.md#investigate-one-adjusted-model) selects follow-ups from verified results. With an enabled project runner, larger files go directly from storage to a row coverage summary in chat. For a smaller table, include “directly from storage” in the question to use the same path. This supports a single public CSV or TSV up to 50,000 rows, 16 MiB and one million cells, subject to the numeric input limit. Check the selected columns and destination before approving the investigation. To use the numeric inputs in another investigation, expand **Steps and numeric inputs**, save the desired step as a project CSV and use the versioned `@` reference shown in chat. Keep the labels and category codes from the run record.
 
 ### Fit an adaptive curve from storage
 

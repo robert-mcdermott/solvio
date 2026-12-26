@@ -28,6 +28,9 @@ def compare(actual, expected, tolerance=1e-12):
 
 def main():
     plan = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+    if plan.get("storage"):
+        checked("storage_regression.py", plan["storage"])
+        import storage_regression
     if plan["adaptive"]:
         checked("sensitivity_rule.py", plan["adaptive"]["sha256"])
         from sensitivity_rule import decide
@@ -74,12 +77,19 @@ def main():
             elif key in output or key in result["output"]:
                 raise ValueError("Unexpected alternative")
         if spec["method"] == "adjusted":
+            if plan.get("storage"):
+                cols = list(zip(*(r for r in rows if None not in r), strict=True))
+                binary = spec["transforms"][0] == "category"
+                for reference in spec["reference"]:
+                    compare(
+                        storage_regression.fit(cols, binary, int(reference[0])), reference, 1e-10
+                    )
             for row, reference in zip(output["series"], spec["reference"], strict=True):
                 if row[:2] != reference[:2] or any(
                     not math.isclose(x, y, rel_tol=1e-6, abs_tol=1e-10)
                     for x, y in zip(row[2:], reference[2:], strict=True)
                 ):
-                    raise ValueError("R and browser estimates disagree")
+                    raise ValueError("R and reference estimates disagree")
         if spec["method"] == "groups":
             # Absolute tolerances for estimates would hide changes to small p-values.
             for a, b in zip(output["metrics"], result["output"]["metrics"], strict=True):

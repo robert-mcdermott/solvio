@@ -16,11 +16,14 @@ export function regressionFollowup(text: string): Execution | undefined {
   if (match) return destination(match[1]?.toLowerCase())
 }
 
-// Recognize explicit requests for the project runner before generic R requests.
+// Three columns require at least two delimiters and a newline per row.
+// Check coverage before downloading any project file that could exceed 10,000 rows.
 // Require every requested column to resolve. Never silently drop a modifier.
-export function projectRegression(goal: string) {
+export function projectRegression(goal: string, bytes = 0) {
+  if (goal.length > 1500) return
+  const storage = /\b(?:directly )?from storage\b/i.test(goal)
+  if (storage) goal = goal.replace(/ (?:directly )?from storage\b/i, '')
   if (
-    goal.length > 1500 ||
     /\b(?:only|private|not|never|without|don't|don’t|avoid|exclude|filter|browser|local only|paired|repeated|survival|subgroup|within|among|where|weighted|except|offline|slurm|from storage)\b/i.test(
       goal,
     )
@@ -35,7 +38,8 @@ export function projectRegression(goal: string) {
     /[.?,]?\s+(?:and )?(?:(?:verify|check|run|investigate)(?: it| the results?)? )?(?:with|in|using) (?:R and Python|Python and R)[.!?]?$/i
   const follow =
     /[.?,]?\s+(?:and )?(?:test competing explanations|check robustness|run follow[ -]up analyses)[.!?]?$/i
-  if (!choice && !engine.test(question) && !follow.test(question)) return
+  if (bytes < 30000 && !storage && !choice && !engine.test(question) && !follow.test(question))
+    return
   const body = question
     .replace(engine, '')
     .replace(follow, '')
@@ -62,7 +66,7 @@ export function projectRegression(goal: string) {
     )
   )
     return
-  return { roles, execution }
+  return { roles, execution, ...(storage ? { storage: true } : {}) }
 }
 
 export function projectRoles(table: Dataset, roles: string[]) {

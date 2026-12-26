@@ -11,6 +11,7 @@ from . import (
     model_trials,
     sensitivity_rule,
     single_trials,
+    storage_regression,
 )
 from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
 from .project_survival import SurvivalResult, SurvivalSettings
@@ -22,6 +23,8 @@ MODELS = Path(model_trials.__file__).read_text()
 MODEL_RULE = digest(MODELS)
 SINGLE = Path(single_trials.__file__).read_text()
 SINGLE_RULE = digest(SINGLE)
+STORAGE = Path(storage_regression.__file__).read_text()
+STORAGE_RULE = digest(STORAGE)
 HYPOTHESES = Path(hypothesis_rule.__file__).read_text()
 ITERATION = dict(sha256=digest(HYPOTHESES), limit=hypothesis_rule.LIMIT)
 EXPERIMENT = Path(experiment_rule.__file__).read_text()
@@ -250,6 +253,7 @@ def verify_single(run, *, complete):
     policy = run.plan["single"]
     if (
         policy["rule"] != SINGLE_RULE
+        or ("storage" in run.plan and run.plan["storage"] != STORAGE_RULE)
         or policy["models"] != MODEL_RULE
         or run.plan["version"] != str(run.source_id)
         or run.plan["source"] != run.source.sha256
@@ -261,9 +265,9 @@ def verify_single(run, *, complete):
         )
     ):
         raise ValueError("The approved investigation changed")
-    for i in range(len(run.results)):
-        verified_program(run, i)
+    scripts = [verified_program(run, i) for i in range(len(run.results))]
     single_trials.verify(policy, run.plan["steps"], run.inputs, run.results, complete=complete)
+    return scripts
 
 
 def verify_branch(run, index):
@@ -313,8 +317,7 @@ def replay_sources(run):
     steps = run.plan["steps"]
     if not steps or not len(steps) == len(run.inputs) == len(run.results):
         raise ValueError
-    if "single" in run.plan:
-        verify_single(run, complete=True)
+    scripts = verify_single(run, complete=True) if "single" in run.plan else []
     if "validation" in run.plan:
         check_validation(run)
     if "sequence" in run.plan:
@@ -322,11 +325,11 @@ def replay_sources(run):
     if "planner" in run.plan:
         verify_round(run)
     expected = []
-    scripts = []
     for index, (step, payload, result) in enumerate(
         zip(steps, run.inputs, run.results, strict=True)
     ):
-        scripts.append(verified_program(run, index))
+        if "single" not in run.plan:
+            scripts.append(verified_program(run, index))
         if "follow" in step:
             if "planner" not in run.plan:
                 raise ValueError
@@ -361,6 +364,9 @@ def replay_sources(run):
         steps=steps,
         results=run.results,
     )
+    if run.plan.get("storage"):
+        manifest["storage"] = STORAGE_RULE
+        manifest["oversized"] = run.plan.get("oversized", [])
     if "single" in run.plan:
         manifest["single"] = run.plan["single"]
     if "validation" in run.plan:
@@ -385,6 +391,7 @@ def replay_sources(run):
         programs=scripts,
         forecast=FORECAST if "validation" in run.plan else None,
         models=MODELS if "sequence" in run.plan or "single" in run.plan else None,
+        storage=STORAGE if run.plan.get("storage") else None,
         single=SINGLE if "single" in run.plan else None,
         hypotheses=HYPOTHESES if "iteration" in run.plan else None,
         experiment=EXPERIMENT if "experiment" in run.plan else None,
