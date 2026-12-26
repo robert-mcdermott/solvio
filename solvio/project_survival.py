@@ -6,18 +6,20 @@ from collections import Counter
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, TypeAdapter, model_validator
 
-from deploy.compufab import km
+from deploy.worker import km
 
-from .generated_contract import Number, Projection
+from .generated_contract import Number, Numeric
 from .visit_contract import Column, Contract, Hex, RunKey, digest
+
+Projection = TypeAdapter(list[list[Numeric]])
 
 
 class SurvivalSettings(Contract):
     method: Literal["survival"]
     table: Hex
-    included: int = Field(ge=6, le=10000)
+    included: int = Field(ge=6, le=50000)
     excluded: Literal[0] = 0
     verify_r: Literal[True] = True
     script: Hex
@@ -40,6 +42,8 @@ class SurvivalSettings(Contract):
 
     def rows(self, data):
         rows = Projection.validate_json(data, strict=True)
+        if len({(row[0], row[2]) for row in rows if len(row) == 3}) > 10000:
+            raise ValueError("Too many distinct group times")
         if len(rows) != self.included or any(
             len(row) != 3 or None in row or row[0] < 0 or row[1] not in (0, 1) for row in rows
         ):
@@ -55,7 +59,7 @@ class SurvivalJob(Contract):
     profile: Hex
     sha256: Hex
     selection: SurvivalSettings
-    data: str = Field(max_length=240000)
+    data: str = Field(max_length=1800000)
 
     def rows(self):
         if digest(self.data) != self.sha256:

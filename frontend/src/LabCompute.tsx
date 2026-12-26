@@ -8,6 +8,7 @@ import {
   ComputationReport,
   FollowupProgress,
   RankFigure,
+  WorkerUsage,
 } from './ComputationReport'
 import { ProjectSurvival } from './ProjectSurvival'
 import { ExplorePlot } from './ExplorePlot'
@@ -58,13 +59,22 @@ type Info = {
     planner?: { rule: string; sha256: string }
     adaptive?: { rule: string; sha256: string; cutoff: number }
     source: string
-    comparison?: { name: string; number: number; source: string; version: string }
+    comparison?: {
+      name: string
+      number: number
+      source: string
+      version: string
+    }
     steps: Step[]
+    worker?: { alias: string; image: string; gpu: boolean }
+    cancel_requested?: boolean
     remote_run?: string
     environment: {
       image: string
       r_version: string
-      backend?: 'compufab'
+      backend?: 'compufab' | 'solvio'
+      images?: string[]
+      gpu_min_rows?: number | null
       resources?: {
         cpus: number
         memory: string
@@ -87,6 +97,16 @@ export type Run = Info & {
   note: string
   results: {
     remote_run?: string
+    usage?: {
+      alias: string
+      image: string
+      gpu: boolean
+      seconds: number
+      cpu_seconds: number
+      max_process_kib: number
+      bytes: number
+      compressed: number
+    }
     output: ExploreOutput & { checks?: number[]; independent?: number[] }
     finding?: import('./followupFindings').Finding
     decision?: {
@@ -191,7 +211,7 @@ export async function reviewLab(
   return { ...preview, project, thread, origin, alternatives }
 }
 
-const active = (run: Run) => ['queued', 'running', 'waiting'].includes(run.state)
+const active = (run: Run) => ['queued', 'running', 'waiting', 'cancelling'].includes(run.state)
 function CopyInput({
   path,
   project,
@@ -475,6 +495,17 @@ export function LabCompute({
             Project members can see your account name, results and numeric inputs. This shares no
             chat messages.
           </p>
+          {draft.plan.environment.backend === 'solvio' && (
+            <p>
+              <strong>Solvio workers · Public data only</strong> · The next available approved
+              worker receives compressed numeric rows. The job excludes chat text, file names and
+              column names. Each step can use one CPU and 768 MiB for up to two minutes.{' '}
+              {draft.plan.steps[0].survival &&
+                draft.plan.environment.gpu_min_rows &&
+                draft.plan.steps[0].selection.included >= draft.plan.environment.gpu_min_rows &&
+                'Solvio will use an available GPU for event counts or proceed on CPU.'}
+            </p>
+          )}
           {draft.plan.environment.backend === 'compufab' && (
             <p>
               <strong>CompuFab · Public data only</strong> · {draft.plan.environment.server} ·
@@ -592,9 +623,10 @@ export function LabCompute({
             {draft.plan.adjusted
               ? 'Inputs contain observed outcome and exposure pairs, including missing adjustment values.'
               : 'Each step uses its own complete rows.'}{' '}
-            {draft.plan.environment.backend === 'compufab'
+            {draft.plan.environment.backend
               ? 'The pool waits if a worker disconnects.'
-              : 'The worker can retry interrupted steps twice.'} Use public, non-sensitive data only.
+              : 'The worker can retry interrupted steps twice.'}{' '}
+            Use public, non-sensitive data only.
           </p>
           <button
             disabled={busy}
@@ -637,7 +669,13 @@ export function LabCompute({
             {current.name} · v{current.version} · {current.state}
           </strong>
           <p role="status">
-            {current.plan.remote_run && <>CompuFab run {current.plan.remote_run} · </>}
+            {current.plan.worker ? (
+              <>
+                {current.plan.worker.alias} · {current.plan.worker.gpu ? 'GPU' : 'CPU'} ·{' '}
+              </>
+            ) : (
+              current.plan.remote_run && <>CompuFab run {current.plan.remote_run} · </>
+            )}
             {current.note}{' '}
             {current.plan.steps.length > 0 && (
               <>
@@ -652,7 +690,7 @@ export function LabCompute({
             </p>
           )}
           {((current.own && lab.role !== 'reader') || lab.role === 'owner') &&
-            (active(current) ? (
+            (active(current) && current.state !== 'cancelling' ? (
               <button disabled={busy} className="link" onClick={() => change('pause')}>
                 Pause pipeline
               </button>
@@ -663,6 +701,14 @@ export function LabCompute({
                 </button>
               )
             ))}
+          {current.plan.environment.backend === 'solvio' &&
+            !current.plan.cancel_requested &&
+            ((current.own && lab.role !== 'reader') || lab.role === 'owner') &&
+            (active(current) || ['paused', 'blocked'].includes(current.state)) && (
+              <button disabled={busy} className="link" onClick={() => change('cancel')}>
+                Cancel computation
+              </button>
+            )}
           {current.plan.sequence && current.state !== 'complete' && (
             <ModelInvestigation run={current} />
           )}
@@ -714,6 +760,7 @@ export function LabCompute({
             ))}
           </StepInputs>
 
+          {current.results.some((r) => r.usage) && <WorkerUsage run={current} />}
           <details>
             <summary>Execution history · {current.author}</summary>
             <ol>
@@ -738,7 +785,7 @@ export function LabCompute({
             </button>
             {!current.plan.validation &&
               lab.role === 'owner' &&
-              ['complete', 'failed', 'unknown'].includes(current.state) && (
+              ['complete', 'failed', 'unknown', 'cancelled'].includes(current.state) && (
                 <details>
                   <summary>Remove project run</summary>
                   <button disabled={busy} onClick={() => change('remove')}>

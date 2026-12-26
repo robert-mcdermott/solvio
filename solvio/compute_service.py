@@ -26,7 +26,7 @@ from .project_survival import SurvivalJob
 from .providers import ProviderError, structured_route
 from .tool_registry import PLANNERS, unique_object
 
-ACTIVE = ("queued", "running", "waiting")
+ACTIVE = ("queued", "running", "waiting", "cancelling")
 MAX_ATTEMPT = 2
 
 
@@ -127,6 +127,12 @@ def advance(run):
         raise PolicyError(
             "The execution destination or policy changed. Restore the reviewed backend."
         )
+    if backend.name == "solvio" and run.dispatched is None:
+        if run.plan.get("cancel_requested"):
+            return change(run, "cancelled", "Remaining steps cancelled before dispatch.")
+        if not backend.reserve(run, job):
+            return change(run, "waiting", "Waiting for an available Solvio worker.")
+        return change(run, "running", "Reserved a worker for this step.")
     if run.dispatched is None:
         if backend.environment() != reviewed:
             return change(
@@ -138,7 +144,39 @@ def advance(run):
         run.dispatched = timezone.now()
         return change(run, "running", "Prepared the verified numeric input.")
     handle = run.plan.get("remote_run")
-    item = backend.lookup(job, handle)
+    if backend.name == "solvio":
+        item = backend.collect(run, job)
+        state = item["state"]
+        if state == "unassigned":
+            return change(
+                run, "waiting", "Worker went offline before delivery. Selecting another worker."
+            )
+        if state in ("offline", "running"):
+            if run.plan.get("cancel_requested"):
+                return change(
+                    run, "cancelling", "Waiting for the assigned worker to confirm cancellation."
+                )
+            if state == "offline":
+                return change(run, "waiting", "Worker disconnected. Reconnecting to the same job.")
+            return change(
+                run, "running", "Waiting for the assigned worker to return verified results."
+            )
+        if state == "missing":
+            return change(
+                run, "unknown", "Worker status cannot be verified. No replacement was submitted."
+            )
+        if state == "cancelled":
+            return change(
+                run, "cancelled", "Worker confirmed cancellation. Earlier results are preserved."
+            )
+        if state == "failed":
+            return change(
+                run,
+                "failed",
+                "The worker could not complete this step. Earlier results are preserved.",
+            )
+    else:
+        item = backend.lookup(job, handle)
     if item is None:
         if (
             handle
@@ -173,6 +211,9 @@ def advance(run):
         result = dict(job=job.key, finished=item["finished"], output=output.model_dump())
         if handle:
             result["remote_run"] = run.plan.pop("remote_run")
+        if "usage" in item:
+            result["usage"] = item["usage"]
+            run.plan.pop("worker")
         checkpoint(run, result)
         if (
             handle
@@ -185,6 +226,14 @@ def advance(run):
         run.dispatched = None
         run.acknowledged = False
         run.attempt = 0
+        if run.plan.get("cancel_requested") and (
+            len(run.results) < len(run.plan["steps"]) or needs_decision(run.plan)
+        ):
+            return change(
+                run,
+                "cancelled",
+                "The last step finished before cancellation. Remaining steps stopped.",
+            )
         if len(run.results) == len(run.plan["steps"]):
             if needs_decision(run.plan):
                 return change(

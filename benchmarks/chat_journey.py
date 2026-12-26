@@ -74,7 +74,21 @@ def chat(client, settings, tmp_path, request):
             settings.COMPUTE_LABS = {str(lab.pk)}
     session = client.session.session_key
     with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
+        port = 0
+        if request.node.originalname in (
+            "test_cohort_planning",
+            "test_pool_survival",
+        ) and os.getenv("SOLVIO_TEST_AGENTS"):
+            from pathlib import Path
+
+            from solvio.models import ComputeAgent
+
+            fixture = json.loads(Path(os.environ["SOLVIO_TEST_AGENTS"]).read_text())
+            for agent in fixture["agents"]:
+                ComputeAgent.objects.create(lab=lab, **agent)
+            port = fixture["port"]
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", port))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}"
         server = uvicorn.Server(
             uvicorn.Config(application, log_level="warning", proxy_headers=False)
@@ -1845,6 +1859,21 @@ def configure_test_pool(settings, tmp_path, request, files):
     import hashlib
     from pathlib import Path
 
+    if path := os.getenv("SOLVIO_TEST_AGENTS"):
+        data = json.loads(Path(path).read_text())
+        lab = next(iter(settings.COMPUTE_LABS))
+        config = dict(
+            lab=lab,
+            images=[a["image"] for a in data["agents"]],
+            public_sources=[hashlib.sha256(f).hexdigest() for f in files],
+            r_version=data["r_version"],
+            gpu_min_rows=data["gpu_min_rows"],
+        )
+        policy = tmp_path / "workers.json"
+        policy.touch(mode=0o600)
+        policy.write_text(json.dumps(config))
+        settings.WORKER_CONFIG = str(policy)
+        return config
     config = json.loads(Path(os.environ["SOLVIO_TEST_COMPUFAB_CONFIG"]).read_text())
     config.update(
         lab=next(iter(settings.COMPUTE_LABS)),
@@ -1868,6 +1897,9 @@ def isolated_bootstrap(settings, monkeypatch, request):
     from solvio.podman_runner import BootstrapRunner
     from solvio.visit_jobs import service
 
+    if request.node.originalname == "test_cohort_planning" and os.getenv("SOLVIO_TEST_AGENTS"):
+        yield
+        return
     if request.node.originalname in ("test_lab_compute", "test_cohort_planning") and os.getenv(
         "SOLVIO_TEST_COMPUFAB_CONFIG"
     ):
@@ -11380,7 +11412,7 @@ def test_cohort_planning(
             dict(name=name, mimeType="text/csv", buffer=data)
         )
         page.get_by_text(name, exact=True).first.wait_for()
-    if os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"):
+    if os.getenv("SOLVIO_TEST_AGENTS") or os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"):
         configure_test_pool(settings, tmp_path, request, public_files)
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
@@ -11474,6 +11506,8 @@ def test_cohort_planning(
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         run = pool.submit(worker).result()
+    if os.getenv("SOLVIO_TEST_AGENTS"):
+        print("Verified workers", [r["usage"]["alias"] for r in run.results])
     if os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"):
         print("Verified cohort runs", [r["remote_run"] for r in run.results])
     if verify in ("discordant", "matched"):
@@ -12251,9 +12285,10 @@ def check_alternative_reference(result):
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 @pytest.mark.parametrize("large", [False, True])
 @pytest.mark.skipif(
-    not os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"), reason="Requires a dedicated public test pool"
+    not (os.getenv("SOLVIO_TEST_AGENTS") or os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG")),
+    reason="Requires a dedicated public test pool",
 )
-def test_pool_survival(chat, settings, tmp_path, request, large):
+def test_pool_survival(chat, settings, tmp_path, request, large, monkeypatch):
     """Check remote KM curves against survfit, including ties and a multi-part input."""
     import subprocess
     import zipfile
@@ -12270,6 +12305,9 @@ def test_pool_survival(chat, settings, tmp_path, request, large):
         if large
         else "x=survival::lung; d=data.frame(ID=seq_len(nrow(x)),Days=x$time,Event=x$status-1,Group=x$sex)"
     )
+    native = os.getenv("SOLVIO_TEST_AGENTS")
+    if native and large:
+        generate = generate.replace("1:10000", "1:50000")
     data = subprocess.check_output(
         ["Rscript", "--vanilla", "-e", generate + "; write.csv(d,row.names=FALSE)"]
     )
@@ -12288,22 +12326,51 @@ def test_pool_survival(chat, settings, tmp_path, request, large):
     box.press("Enter")
     panel = page.get_by_role("region", name="Project computations")
     try:
-        panel.get_by_text("CompuFab · Public data only").wait_for(timeout=5200)
+        panel.get_by_text(
+            "Solvio workers · Public data only" if native else "CompuFab · Public data only"
+        ).wait_for(timeout=5200)
         panel.get_by_role("button", name="Approve and run in project").click()
         panel.get_by_text("Approved and queued", exact=False).first.wait_for()
     except Exception:
         print(page.locator("body").inner_text()[-1400:])
         raise
     url = page.url
-    page.goto("about:blank")
+    cancel = native and large and os.getenv("SOLVIO_TEST_CANCEL")
+    lost = []
+    if native and not cancel:
+        from solvio import worker_pool
+
+        respond = worker_pool.reply
+
+        def interrupt(action, *args, **kwargs):
+            # Lose the first offer after the database commits. Re-delivery must
+            # retain the job identity, and the agent must recover automatically.
+            response = respond(action, *args, **kwargs)
+            if action == "submit":
+                lost.append(response["X-Solvio-Key"])
+                if len(lost) == 1:
+                    return worker_pool.HttpResponse(status=503)
+            return response
+
+        monkeypatch.setattr(worker_pool, "reply", interrupt)
+    if not cancel:
+        page.goto("about:blank")
+
+    from threading import Event
+
+    from solvio.models import ComputeAgent
+
+    offered = Event()
 
     def worker():
         try:
-            for _ in range(160):
+            for _ in range(200):
                 call_command("lab_compute", "--once", skip_checks=True)
                 run = LabComputation.objects.get()
-                if run.state not in ("queued", "running", "waiting"):
-                    assert run.state == "complete", run.note
+                if cancel and ComputeAgent.objects.filter(run=run, phase="offered").exists():
+                    offered.set()
+                if run.state not in ("queued", "running", "waiting", "cancelling"):
+                    assert run.state == ("cancelled" if cancel else "complete"), run.note
                     return run
                 time.sleep(0.25)
             pytest.fail("Runner did not complete survival analysis")
@@ -12311,7 +12378,26 @@ def test_pool_survival(chat, settings, tmp_path, request, large):
             connections.close_all()
 
     with ThreadPoolExecutor(max_workers=1) as pool:
-        run = pool.submit(worker).result()
+        task = pool.submit(worker)
+        if cancel:
+            assert offered.wait(timeout=40)
+            panel.get_by_role("button", name="Cancel computation").click()
+        run = task.result()
+    if cancel:
+        assert not run.results
+        page.reload()
+        panel.get_by_role("status").filter(has_text="Worker confirmed cancellation.").wait_for()
+        print("Verified cancellation", run.plan["worker"]["alias"])
+        return
+    if native:
+        assert len(lost) >= 2 and set(lost) == {run.results[0]["remote_run"]}
+        usage = run.results[0]["usage"]
+        print("Verified agent", usage["alias"], usage["gpu"], usage["bytes"], usage["compressed"])
+        assert usage["cpu_seconds"] > 0 and usage["max_process_kib"] > 0
+        if large:
+            if os.getenv("SOLVIO_TEST_REQUIRE_GPU"):
+                assert usage["gpu"]
+            assert usage["compressed"] < usage["bytes"] and usage["bytes"] > 1000000
     if large:
         assert len(run.inputs[0]) > 180000
     output = run.results[0]["output"]

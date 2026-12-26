@@ -1015,3 +1015,188 @@ def test_pool_regression_hides_browser_estimates(shared, pool, binary):
     assert body == backend.projection(spec, data)
     with pytest.raises(compute_backend.PolicyError):
         backend.projection(spec, data.ljust(240001))
+
+
+@pytest.fixture
+def native_pool(shared, settings, tmp_path):
+    import io
+
+    from django.core.management import call_command
+    from django.test import Client
+
+    from solvio.models import ComputeAgent
+    from solvio.visit_contract import digest
+
+    cfg = tmp_path / "worker-policy.json"
+    image = "sha256:" + "f" * 64
+    cfg.touch(mode=0o600)
+    cfg.write_text(
+        json.dumps(
+            dict(
+                lab=str(shared.lab.pk),
+                public_sources=[shared.source["sha256"]],
+                images=[image],
+                r_version="4.2.2",
+            )
+        )
+    )
+    settings.WORKER_CONFIG = str(cfg)
+    settings.COMPUFAB_CONFIG = ""
+    out = tmp_path / "enroll.json"
+    log = io.StringIO()
+    call_command(
+        "compute_agent",
+        "register",
+        "--name",
+        "first",
+        "--server",
+        "https://example.org",
+        "--image",
+        image,
+        "--output",
+        str(out),
+        stdout=log,
+    )
+    token = json.loads(out.read_text())["token"]
+    agent = ComputeAgent.objects.get()
+    assert agent.token_hash == digest(token) and token not in log.getvalue()
+    assert out.stat().st_mode & 0o777 == 0o600
+    headers = dict(
+        HTTP_AUTHORIZATION="Bearer " + token,
+        HTTP_X_SOLVIO_INSTALLATION="a" * 64,
+        HTTP_X_SOLVIO_IMAGE=image,
+    )
+
+    def poll(key=None, state=None, data=b"", **extra):
+        if key:
+            extra.update(HTTP_X_SOLVIO_KEY=key, HTTP_X_SOLVIO_STATE=state)
+        return Client().post(
+            "/api/worker", data, content_type="application/octet-stream", **{**headers, **extra}
+        )
+
+    def cancel(run):
+        return shared.client.post(
+            f"{shared.path}/{run.pk}",
+            {"action": "cancel"},
+            content_type="application/json",
+            **shared.headers,
+        )
+
+    return SimpleNamespace(**locals())
+
+
+def test_worker_enrollment_and_revocation(native_pool, settings):
+    from django.core.management import call_command
+
+    from solvio.worker_pool import PolicyError, load
+
+    p = native_pool
+    assert p.poll(HTTP_AUTHORIZATION="Bearer " + "7" * 64).status_code == 403
+    assert p.poll(HTTP_X_SOLVIO_IMAGE="sha256:" + "b" * 64).status_code == 403
+    assert p.poll(HTTP_COOKIE="sessionid=fake").status_code == 403
+    assert p.poll()["X-Solvio-Action"] == "idle"
+    assert p.poll(HTTP_X_SOLVIO_INSTALLATION="b" * 64).status_code == 403
+    settings.PRODUCTION = True
+    assert p.poll().status_code == 403
+    settings.PRODUCTION = False
+    call_command("compute_agent", "revoke", "--name", "first")
+    assert p.poll().status_code == 403
+    p.cfg.chmod(0o644)
+    with pytest.raises(PolicyError):
+        load(p.cfg)
+
+
+def test_worker_recovers_same_step_then_cancels(native_pool):
+    import gzip
+
+    from solvio.models import ComputeAgent
+    from solvio.visit_contract import digest
+
+    p = native_pool
+    run = submit(p.shared)
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "waiting" and not run.dispatched
+    p.poll()
+    worker.cycle()
+    offer = p.poll()
+    assert offer["X-Solvio-Action"] == "submit"
+    key = offer["X-Solvio-Key"]
+    data = gzip.decompress(offer.content)
+    assert digest(data.decode()) == offer["X-Solvio-Checksum"]
+    assert not any(
+        s in data for s in (b"private", b"notes", b"age", b"study.csv", p.token.encode())
+    )
+    assert p.poll().content == offer.content
+    assert p.poll(key, "running")["X-Solvio-Action"] == "lookup"
+    ComputeAgent.objects.update(seen=timezone.now() - timedelta(minutes=1))
+    ComputeAgent.objects.create(
+        lab=p.shared.lab, alias="second", token_hash="0" * 64, image=p.image, seen=timezone.now()
+    )
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "waiting" and run.plan["worker"]["alias"] == "first"
+    assert p.poll()["X-Solvio-Key"] == key
+    assert p.cancel(run).status_code == 200
+    worker.cycle()
+    assert p.poll(key, "running")["X-Solvio-Action"] == "cancel"
+    assert p.poll(key, "cancelled")["X-Solvio-Action"] == "ack"
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "cancelled" and not run.results
+    assert p.poll(key, "cancelled")["X-Solvio-Action"] == "ack"
+    assert not ComputeAgent.objects.filter(run=run).exists()
+
+
+@pytest.mark.parametrize("phase", ["queued", "pending", "tamper", "restricted"])
+def test_worker_never_releases_unapproved_jobs(native_pool, phase):
+    p = native_pool
+    p.poll()
+    run = submit(p.shared)
+    if phase != "queued":
+        worker.cycle()
+    if phase == "restricted":
+        p.shared.member.delete()
+        assert p.poll()["X-Solvio-Action"] == "idle"
+        worker.cycle()
+        run.refresh_from_db()
+        assert run.state == "blocked"
+        return
+    if phase == "tamper":
+        key = p.poll()["X-Solvio-Key"]
+        assert p.poll(key, "complete", b'{"request":"invalid"}')["X-Solvio-Action"] == "ack"
+    else:
+        assert p.cancel(run).status_code == 200
+        assert p.poll()["X-Solvio-Action"] == "idle"
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == ("failed" if phase == "tamper" else "cancelled")
+    assert not run.results
+
+
+@pytest.mark.parametrize("offered", [False, True])
+def test_worker_can_only_be_replaced_before_delivery(native_pool, offered):
+    from django.core.management import call_command
+
+    from solvio.models import ComputeAgent
+
+    p = native_pool
+    p.poll()
+    run = submit(p.shared)
+    worker.cycle()
+    if offered:
+        assert p.poll()["X-Solvio-Action"] == "submit"
+    call_command("compute_agent", "revoke", "--name", "first")
+    other = ComputeAgent.objects.create(
+        lab=p.shared.lab, alias="second", token_hash="d" * 64, image=p.image, seen=timezone.now()
+    )
+    worker.cycle()
+    worker.cycle()
+    run.refresh_from_db()
+    other.refresh_from_db()
+    if offered:
+        assert run.state == "unknown" and not other.run_id
+    else:
+        assert run.state == "running" and other.run_id == run.pk
+        assert run.plan["worker"]["alias"] == "second"
+    assert p.poll().status_code == 403

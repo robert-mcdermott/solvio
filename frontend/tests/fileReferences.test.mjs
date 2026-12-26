@@ -95,11 +95,16 @@ test('chat resolves old versions before method selection and keeps project restr
       assert.throws(() => resolve(phrase), /full @folder/)
     }
     const verify = 'Verify survival by group with R and Python using ' + path + '#v1'
+    assert.equal(
+      resolve('Check survival on the remote worker using ' + path).inputs[0].versions[0].id,
+      'v2',
+    )
     assert.equal(resolve(verify).inputs[0].versions[0].id, 'v1')
-    assert.throws(() => resolve(verify.replace('#v1', '')), /1 MiB/)
+    assert.equal(resolve(verify.replace('#v1', '')).inputs[0].versions[0].id, 'v2')
     assert.throws(() => resolve(verify, 'other'), /project/)
     assert.throws(() => resolve('Do not share. ' + verify), /No file/)
-    const robust = 'Investigate CRP in ' + path + '#v1 and test alternative analyses with R and Python.'
+    const robust =
+      'Investigate CRP in ' + path + '#v1 and test alternative analyses with R and Python.'
     assert.equal(resolve(robust).inputs[0].versions[0].id, 'v1')
     assert.throws(() => resolve(robust, 'unrelated'), /project/)
     assert.throws(() => resolve(robust.replace('#v1', '')), /1 MiB/)

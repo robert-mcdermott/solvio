@@ -1,6 +1,6 @@
 """Execution boundary for approved lab jobs. The caller owns the durable state machine."""
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import httpx
 from django.conf import settings
@@ -11,6 +11,9 @@ from .generated_contract import supports_alternatives, supports_r
 from .project_survival import SurvivalJob
 from .visit_contract import digest
 from .visit_jobs import KEEP
+
+if TYPE_CHECKING:
+    from .worker_pool import Pool
 
 
 class PolicyError(Exception):
@@ -58,9 +61,7 @@ class Local:
 
     def review(self, steps, inputs):
         if any(s["selection"]["method"] == "survival" for s in steps):
-            raise PolicyError(
-                "Project survival verification requires a configured CompuFab worker."
-            )
+            raise PolicyError("Project survival verification requires a configured project worker.")
 
     def lookup(self, job, handle):
         if handle is not None:
@@ -76,7 +77,14 @@ class Local:
         return rpc(self.owner, job.model_dump(exclude_none=True))
 
 
-def backend_for(lab) -> Backend:
+def backend_for(lab) -> "Backend | Pool":
+    if settings.WORKER_CONFIG:
+        from .worker_pool import Pool
+        from .worker_pool import load as load_pool
+
+        pool = load_pool(settings.WORKER_CONFIG)
+        if pool.lab == lab:
+            return Pool(pool)
     if settings.COMPUFAB_CONFIG:
         from .compufab import CompuFab, load
 

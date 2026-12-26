@@ -1,4 +1,4 @@
 ARG BASE
 FROM ${BASE}
-COPY pilot.py km.py /analysis/
+COPY compufab/pilot.py worker/km.py /analysis/
 ENTRYPOINT ["uv", "run", "--frozen", "--no-sync", "pilot.py"]

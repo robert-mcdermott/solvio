@@ -90,9 +90,13 @@ export function validationRequest(goal: string) {
 }
 
 export const verifySurvival = (q: string) =>
-  /\b(?:compufab|project runner|verify (?:with|in) r|r and python|python and r|(?:with|in|using) r)\b/i.test(q) &&
+  /\b(?:compufab|(?:remote|solvio|project|shared) (?:workers?|agents?|runner|nodes?)|verify (?:with|in) r|r and python|python and r|(?:with|in|using) r)\b/i.test(
+    q,
+  ) &&
   /\b(?:survival|kaplan[ –-]?meier)\b/i.test(q) &&
-  !/\b(?:private|without|avoid|skip|don['’]t|do not|no|never|only locally|from storage|on the server|slurm|nextflow|docker|podman)\b/i.test(q)
+  !/\b(?:private|without|avoid|skip|don['’]t|do not|no|never|only locally|from storage|on the server|slurm|nextflow|docker|podman)\b/i.test(
+    q,
+  )
 
 export function resolveFiles(
   text: string,
@@ -166,17 +170,28 @@ export function resolveFiles(
     return { goal, inputs }
   }
   if (verifySurvival(goal)) {
-    if (inputs.length !== 1 || hasMention(goal) || !tableFile(inputs[0]) || !inputs[0].project)
-      throw Error('Verify survival with one shared project CSV or TSV up to 1 MiB.')
+    if (
+      inputs.length !== 1 ||
+      hasMention(goal) ||
+      !/\.(csv|tsv)$/i.test(inputs[0].name) ||
+      inputs[0].versions[0].size > 16 * 1024 ** 2 ||
+      !inputs[0].project
+    )
+      throw Error('Verify survival with one shared project CSV or TSV up to 16 MiB.')
     return { goal, inputs }
   }
-  if (inputs.length === 1 && tableFile(inputs[0]) && validationRequest(goal)) return { goal, inputs }
+  if (inputs.length === 1 && tableFile(inputs[0]) && validationRequest(goal))
+    return { goal, inputs }
   if (inputs.length === 1 && tableFile(inputs[0]) && !hasMention(goal) && asksPlanner(goal))
     return { goal, inputs }
-  if (inputs.length===2 && !hasMention(goal) && !comparisonGoal(goal) && cohortGoal(goal)) {
-    if(inputs[0].id===inputs[1].id || inputs[0].project!==inputs[1].project || !inputs.every(tableFile))
+  if (inputs.length === 2 && !hasMention(goal) && !comparisonGoal(goal) && cohortGoal(goal)) {
+    if (
+      inputs[0].id === inputs[1].id ||
+      inputs[0].project !== inputs[1].project ||
+      !inputs.every(tableFile)
+    )
       throw Error('Choose two different CSV or TSV files up to 1 MiB each in the same workspace.')
-    return {goal,inputs}
+    return { goal, inputs }
   }
   const workflow = inputs.length === 1 && !hasMention(goal) ? librarySteps(goal) : undefined
   if (workflow && 'alternatives' in workflow && workflow.alternatives) {

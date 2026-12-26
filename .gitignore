@@ -9,6 +9,10 @@ __pycache__/
 *.py[cod]
 *.sqlite3*
 .solvio/
+/deploy/worker/agent.json
+/deploy/worker/state/
+/deploy/worker/solvio-agent
+/deploy/worker/agent
 node_modules/
 dist/
 .playwright-cli/

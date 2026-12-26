@@ -39,6 +39,7 @@ from . import (
     views,
     visit_pilot,
     watches,
+    worker_pool,
 )
 
 
@@ -97,6 +98,7 @@ def python_asset(request, digest, name):
 
 
 urlpatterns = [
+    path("api/worker", worker_pool.poll),
     path("", index),
     path("assets/<str:name>", asset),
     re_path(r"^assets/python-(?P<digest>[a-f0-9]{64})/(?P<name>[A-Za-z0-9_.-]+)$", python_asset),

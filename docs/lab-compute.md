@@ -1,6 +1,6 @@
 # Shared R and Python pipelines
 
-A lab can opt into background computation for its projects. Use public, non-sensitive tables with one independent observation per row. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. A [CompuFab lab](#compufab-pilot) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
+A lab can opt into background computation for its projects. Use public, non-sensitive tables with one independent observation per row. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. Labs with [Solvio remote workers](#solvio-remote-workers) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
 
 For adjusted regression, survival or repeated measurements on stored files, see [library investigations](#enable-library-investigations). These run while the chat is open and can use repeated records.
 
@@ -184,7 +184,7 @@ Supply two explicit, non-sensitive public terms, exposure first. This compares t
 
 Apply migrations with `uv run manage.py migrate` and build the UI with `npm run build --prefix frontend`. Copy the lab UUID following `?lab=` in a lab workspace URL. Set `SOLVIO_COMPUTE_LABS` on the web process and coordinator to that UUID or a comma-separated list of lab UUIDs. The default is empty. Use the same allowlist on all processes.
 
-The default backend uses a private numerical runner. A dedicated lab can instead pilot [CompuFab](#compufab-pilot) for allowlisted public data projections.
+The default backend uses a private numerical runner. To distribute approved public data across machines, [enroll Solvio remote workers](#solvio-remote-workers). A separate [optional adapter](#compufab-pilot) is available for existing external pools.
 
 For the [managed preview](bootstrap-pilot.md#managed-local-startup), set the allowlist in `.env` and start the launcher with a rootless Podman connection. On a machine with a rootless default, omit the connection argument.
 
@@ -236,12 +236,6 @@ The tests exercise these failure cases through project chat.
 
 The two-file tests supply a fixed planner response by default. The generated analyses run in the container. These checks exercise computation and reporting on controlled data. They do not measure how well a live model chooses a method or establish replication across institutions.
 
-## CompuFab pilot
-
-A dedicated lab can delegate group comparisons, linear versus quadratic fits, [adjusted linear or logistic regression](#verify-adjusted-models-in-r) across two cohorts, and Kaplan–Meier survival curves to a trusted CompuFab pool. Researchers use the [same project conversation](#in-project-chat). Before approval they see the server, project, resource request and disclosure about numeric inputs. The project run shows the external ID. The illustrated report includes the IDs of verified steps under **Reproduction details**.
-
-**Public data only.** The pool receives the values in the job environment. Administrators, the execution host and anyone with access to the job specification may see them, including after Solvio deletes a run. The pool has its own retention policy. The pilot image runs as a non-root user, but the pool can provide network access and a writable filesystem. Keep private data on an appropriately governed service.
-
 ### Check survival in project chat
 
 Upload a public CSV or TSV to the shared project and ask “Verify Kaplan–Meier survival at 60 days by group in @project/followup.csv with R and Python.” Use the file reference shown in **Files**. The browser computes the initial result. Review the definitions and destination in chat before choosing **Approve and run in project**. The project retains the numeric inputs and the verified result even if you close the chat.
@@ -249,6 +243,82 @@ Upload a public CSV or TSV to the shared project and ask “Verify Kaplan–Meie
 Use one row per participant with a unique ID, elapsed time from a common baseline in a column named Hours, Days, Weeks, Months or Years, and Event or Death coded 1 for an event and 0 for censoring. Both codes must occur. The time requested must use the same units. For separate curves use a Group column with up to four levels and ask for results by group. Omit the grouping request for an overall curve. Resolve missing values and duplicate participants first.
 
 The job receives elapsed time, event indicator and a numeric group code. Participant IDs and group names stay out of the job. Python and base R compute risk sets, event counts, censor counts and survival probabilities at each distinct time. The coordinator independently checks each step and the summary. The median is the first time estimated survival reaches 50% or less. Events at tied times precede censoring. The remote check covers point estimates and counts. The initial browser intervals are outside its scope. Check the censoring assumptions and the common time origin. Competing risks, delayed entry, recurrent events and Cox models require a different analysis.
+
+## Solvio remote workers
+
+Use a dedicated lab with **public, non-sensitive files**. Solvio includes the scheduler, agent, container recipe and verification programs. One Linux node is enough. A second node can take another project job or the next step of an investigation. Each agent connects outward to Solvio. The server needs no SSH login or access to a remote container socket.
+
+Researchers use [project chat](#in-project-chat). For example, ask “Verify survival at 60 days by group on the remote worker using @project2/followup.csv.” Review the data, endpoint and program in chat. **Approve and run in project** shares the calculation with the project. See [required columns](#check-survival-in-project-chat). The same workers handle group comparisons, curves and adjusted linear and logistic models. No worker name or device flag is needed.
+
+### Build on each node
+
+Use the same Solvio revision as the web service. Use a dedicated account with Bash, flock, gzip, coreutils, Go 1.22 or later and a working Linux Docker or Podman CLI. Anyone with access to the container engine may see job inputs. Keep that access restricted. These instructions use Docker.
+
+```sh
+docker build -f deploy/analysis/Containerfile --build-arg WITH_R=1 \
+  -t localhost/solvio-base:local deploy/analysis
+docker build -f deploy/worker/Containerfile --network=none \
+  --build-arg BASE=localhost/solvio-base:local -t localhost/solvio-worker:local deploy/worker
+docker image inspect localhost/solvio-worker:local --format '{{.Id}}'
+docker run --rm --network none --entrypoint Rscript localhost/solvio-worker:local \
+  --vanilla -e 'cat(as.character(getRversion()))'
+install -d -m 700 "$HOME/.config/solvio" "$HOME/.local/bin"
+(cd deploy/worker && CGO_ENABLED=0 go build -o "$HOME/.local/bin/solvio-agent" .)
+```
+
+Record the full image ID for each architecture and the common R version. For Podman, substitute `podman` and include the `sha256:` prefix on the image ID. The agent needs the preloaded image and its private enrollment file at runtime. It does not need a source checkout, database password or model credentials.
+
+### Enroll on the Solvio server
+
+1. [Enable the lab](#enable-a-lab) and set `SOLVIO_WORKER_CONFIG=/etc/solvio/workers.json` for the web service, management commands and coordinator. The policy covers one lab. Use a private file with permissions 0600. Replace each placeholder below. Include the SHA-256 of the exact public CSV or TSV bytes before upload. Use the R version reported by the image.
+2. Use an HTTPS origin that reaches Solvio's `/api/worker` endpoint. Forward Authorization and the X-Solvio headers, allow binary requests and responses up to 2 MB and disable caching. Solvio must see a secure request in production. HTTP is restricted by the agent to loopback development.
+3. Register each node separately. Use an alias suitable for project reports. The command writes a new private file and stores only a hash of the bearer token on the server.
+
+```json
+{
+  "lab": "<lab UUID>",
+  "public_sources": ["<64 hex digits>"],
+  "images": ["sha256:<64 hex digits>"],
+  "r_version": "4.2.2"
+}
+```
+
+```sh
+uv run manage.py compute_agent register --name worker-a \
+  --server https://solvio.example.org --engine docker \
+  --image 'sha256:<64 hex digits>' --output /private/path/worker-a.json
+uv run manage.py compute_agent list
+```
+
+Transfer the file securely to `~/.config/solvio/agent.json` on that node. Remove the transfer copy. Keep the file private, with mode 0600. Never reuse an enrollment file or copy an installation identity between nodes. The first authenticated poll binds the credential to the installation in the state directory.
+
+On the node, run the following command as the worker account. Use a private persistent state directory on the host with a simple path containing no spaces. The agent embeds the local driver.
+
+```sh
+"$HOME/.local/bin/solvio-agent" -config "$HOME/.config/solvio/agent.json" \
+  -state "$HOME/.local/state/solvio-agent"
+```
+
+For a persistent systemd user service, stop the foreground agent, install [solvio-agent.service](../deploy/worker/solvio-agent.service) in `~/.config/systemd/user/`, then run `systemctl --user daemon-reload` and `systemctl --user enable --now solvio-agent`. Ensure the user manager stays active after logout and can reach the intended container engine. On the server, run a single `uv run manage.py lab_compute` coordinator alongside the web service. The development launcher starts this coordinator automatically for an enabled pool unless the runner is explicitly disabled.
+
+### Scheduling, recovery and limits
+
+- Each agent handles one step at a time. Solvio selects a recently connected, eligible worker by least recent assignment. It can release a reservation if no offer has been issued. Once offered, a step stays tied to its worker and job ID. A lost response can repeat delivery. The driver checks the existing container or cached result before launching. Keep the state directory intact across restarts.
+- **Pause pipeline** holds further work. **Cancel computation** requests a stop and waits for the worker’s acknowledgement. A completed step can win that race. A disconnection alone cannot confirm cancellation. Resume or cancel paused runs to release their slots. To retire a worker, finish or cancel assigned work first and run `uv run manage.py compute_agent revoke --name worker-a`. Immediate revocation prevents further polling and may leave an accepted job running locally with an unknown outcome. Inspect the node before resubmitting. Drain jobs before changing the approved images or policy.
+- Jobs receive compressed numeric projections, a job identifier and program settings. They exclude chat messages, filenames, participant IDs from survival inputs and column labels. Numeric observations can still be identifying. Keep the host and state volume private. Clean up abandoned job directories and stopped containers after confirming they have no outstanding work.
+- Survival input allows up to 16 MiB, 50,000 rows, one million cells, 10,000 group/time combinations and 1.8 MB of serialized numeric observations. Other project steps retain the 1 MiB and 10,000-row limits. The worker request must fit in 2 MB before compression. Interrupted requests resend the compressed projection in full.
+- The approved container uses one CPU, 768 MiB memory, 128 MiB temporary storage, a read-only root filesystem and no network. The analysis program sets a 120-second alarm. **Verified compute** reports elapsed time inside the calculation, CPU seconds, peak memory per process and compressed input size for successful steps. These figures exclude queueing, container startup and failed attempts. They are unsuitable for billing.
+- GPU use is optional. Set `"gpu_min_rows": 12000` in the server policy and add `--gpu 0` at enrollment for an available NVIDIA device. The host needs `nvidia-smi` and container device access. Only the tied event and censor counts in a qualifying Kaplan–Meier calculation use CUDA. If no eligible agent advertises a free device, Solvio can use CPU. Device availability is checked again before launch. R and the coordinator verify the curve independently. GPU initialization can take longer than the computation.
+
+### Validation scope
+
+The browser tests used two temporary Linux agents with Docker on arm64 and amd64. They exercised shared project files, adjusted linear and logistic models, a public 228-row survival dataset and a constructed 50,000-row stress case. Both GPU paths matched R’s `survival::survfit` at all 202 group/time points of the stress case. The tests also covered a lost offer, cancellation, chat reload, HTML export and offline replay. The server ran locally behind temporary loopback tunnels. Production TLS deployment, long-term service operation, Podman on remote nodes and institutional scheduling still need field testing.
+
+## CompuFab pilot
+
+A dedicated lab can delegate group comparisons, linear versus quadratic fits, [adjusted linear or logistic regression](#verify-adjusted-models-in-r) across two cohorts, and Kaplan–Meier survival curves to a trusted CompuFab pool. Researchers use the [same project conversation](#in-project-chat). Before approval they see the server, project, resource request and disclosure about numeric inputs. The project run shows the external ID. The illustrated report includes the IDs of verified steps under **Reproduction details**.
+
+**Public data only.** The pool receives the values in the job environment. Administrators, the execution host and anyone with access to the job specification may see them, including after Solvio deletes a run. The pool has its own retention policy. The pilot image runs as a non-root user, but the pool can provide network access and a writable filesystem. Keep private data on an appropriately governed service.
 
 ### Configure a dedicated lab
 
@@ -258,7 +328,7 @@ The job receives elapsed time, event indicator and a numeric group code. Partici
 ```sh
 podman build --build-arg WITH_R=1 -t localhost/solvio-analysis:pilot-base deploy/analysis
 podman build --network=none --pull=never --build-arg BASE=localhost/solvio-analysis:pilot-base \
-  -t localhost/solvio-compufab:pilot -f deploy/compufab/Containerfile deploy/compufab
+  -t localhost/solvio-compufab:pilot -f deploy/compufab/Containerfile deploy
 podman image inspect localhost/solvio-compufab:pilot --format '{{.Id}}'
 podman run --rm --network=none --entrypoint Rscript localhost/solvio-compufab:pilot \
   --vanilla -e 'cat(as.character(getRversion()))'

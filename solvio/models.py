@@ -687,3 +687,25 @@ class LabComputation(models.Model):
     attempt = models.PositiveSmallIntegerField(default=0)
     dispatched = models.DateTimeField(null=True)
     acknowledged = models.BooleanField(default=False)
+
+
+class ComputeAgent(models.Model):
+    """One enrolled installation and its durable single-job inbox."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.CASCADE)
+    alias = models.SlugField(max_length=48)
+    token_hash = models.CharField(max_length=64, unique=True)
+    installation = models.CharField(max_length=64, blank=True)
+    image = models.CharField(max_length=71)
+    gpu = models.BooleanField(default=False)
+    enabled = models.BooleanField(default=True)
+    seen = models.DateTimeField(null=True)
+    gpu_free = models.BooleanField(default=False)
+    last_assigned = models.DateTimeField(null=True)
+    run = models.OneToOneField(LabComputation, null=True, on_delete=models.SET_NULL)
+    key = models.CharField(max_length=32, blank=True)
+    phase = models.CharField(max_length=16, blank=True)
+    output = models.BinaryField(default=bytes)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("lab", "alias"), name="unique_lab_agent")]

@@ -1,0 +1,348 @@
+"""Durable, lab-scoped pull queue for standalone Solvio agents."""
+
+import gzip
+import json
+import os
+import re
+import time
+from datetime import timedelta
+from pathlib import Path
+from typing import Annotated
+from uuid import UUID
+
+from django.conf import settings
+from django.db import models, transaction
+from django.http import HttpResponse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+from pydantic import Field
+
+from deploy.analysis import robust
+
+from .compute_backend import PolicyError
+from .compute_checks import selection
+from .db_scope import bind_workspace
+from .generated_contract import AdjustedSettings, ExploreSettings
+from .models import ComputeAgent, Lab, LabComputation
+from .project_survival import SurvivalSettings
+from .visit_contract import Contract, Hex, digest
+
+CUDA = digest((Path(__file__).resolve().parents[1] / "deploy/worker/accelerator.py").read_text())
+RESOURCES = dict(cpus=1, memory="768 MiB", disk="128 MiB tmpfs", time_limit="120 seconds")
+
+
+class Config(Contract):
+    lab: str
+    public_sources: list[Hex] = Field(min_length=1)
+    r_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    images: list[Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]] = Field(
+        min_length=1, max_length=32
+    )
+    gpu_min_rows: int | None = Field(default=None, ge=6, le=50000)
+
+
+class Usage(Contract):
+    seconds: float = Field(ge=0, le=180, allow_inf_nan=False)
+    cpu_seconds: float = Field(ge=0, le=360, allow_inf_nan=False)
+    max_process_kib: int = Field(ge=0, le=1024**2)
+
+
+def load(path):
+    try:
+        with Path(path).open("rb") as f:
+            if os.fstat(f.fileno()).st_mode & 0o077:
+                raise ValueError
+            c = Config.model_validate_json(f.read())
+        if str(UUID(c.lab)) != c.lab:
+            raise ValueError
+        return c
+    except (ValueError, OSError):
+        raise PolicyError(
+            "Check the private Solvio worker configuration and permissions."
+        ) from None
+
+
+class Pool:
+    name = "solvio"
+
+    def __init__(self, config):
+        self.config = config
+        self.profile = digest(
+            json.dumps([config.model_dump(), RESOURCES, CUDA, "worker-v1"], sort_keys=True)
+        )
+
+    def environment(self):
+        return dict(
+            backend=self.name,
+            profile=self.profile,
+            r_version=self.config.r_version,
+            resources=RESOURCES,
+            robust=digest(Path(robust.__file__).read_text()),
+            gpu_min_rows=self.config.gpu_min_rows,
+            images=self.config.images,
+        )
+
+    def projection(self, spec, data):
+        if spec.table not in self.config.public_sources or not spec.verify_r:
+            raise PolicyError("Only approved public file versions can run on this worker pool.")
+        rows = spec.rows(data)
+        if len(rows) < 6:
+            raise PolicyError("Project workers require at least six rows.")
+        body = dict(
+            method=spec.method,
+            transforms=spec.transforms,
+            script=spec.script,
+            robust=isinstance(spec, ExploreSettings) and spec.robust,
+            rows=rows,
+        )
+        if isinstance(spec, AdjustedSettings):
+            body.update(seed=spec.seed, terms=spec.terms)
+        return body
+
+    def review(self, steps, inputs):
+        for step, data in zip(steps, inputs, strict=True):
+            spec = selection(step)
+            if isinstance(spec, SurvivalSettings) and len(data) > 1_800_000:
+                raise PolicyError("Reduce the survival inputs to fit the 1.8 MB numeric limit.")
+            body = self.projection(spec, data)
+            if len(json.dumps(body, separators=(",", ":"))) > 1_999_500:
+                raise PolicyError("Reduce the numeric input to fit the 2 MB worker request limit.")
+
+    def request(self, job, target):
+        if (
+            job.profile != self.profile
+            or digest(job.data) != job.sha256
+            or target["image"] not in self.config.images
+        ):
+            raise ValueError
+        body = self.projection(job.selection, job.data)
+        body["key"] = job.key
+        if target["gpu"]:
+            if (
+                not isinstance(job.selection, SurvivalSettings)
+                or not self.config.gpu_min_rows
+                or job.selection.included < self.config.gpu_min_rows
+            ):
+                raise ValueError
+            body["cuda"] = CUDA
+        request = json.dumps(body, allow_nan=False, separators=(",", ":"))
+        if len(request) > 2_000_000:
+            raise ValueError
+        return digest(request), gzip.compress(request.encode(), mtime=0), len(request)
+
+    def reserve(self, run, job):
+        now = timezone.now()
+        agents = (
+            ComputeAgent.objects.select_for_update()
+            .filter(
+                lab_id=self.config.lab,
+                image__in=self.config.images,
+                enabled=True,
+                run=None,
+                seen__gte=now - timedelta(seconds=20),
+            )
+            .order_by(models.F("last_assigned").asc(nulls_first=True), "pk")
+        )
+        threshold = self.config.gpu_min_rows
+        prefer = (
+            threshold
+            and isinstance(job.selection, SurvivalSettings)
+            and job.selection.included >= threshold
+        )
+        agent = agents.filter(gpu=True, gpu_free=True).first() if prefer else None
+        gpu = agent is not None
+        if not agent:
+            agent = agents.first()
+        if not agent:
+            return False
+        target = dict(alias=agent.alias, image=agent.image, gpu=gpu)
+        target["checksum"] = self.request(job, target)[0]
+        run.plan["worker"] = target
+        run.plan["remote_run"] = job.key
+        run.dispatched = now
+        run.save(update_fields=["plan", "dispatched"])
+        agent.run = run
+        agent.key = job.key
+        agent.phase = "pending"
+        agent.output = b""
+        agent.last_assigned = now
+        agent.save()
+        return True
+
+    def collect(self, run, job):
+        agent = ComputeAgent.objects.select_for_update().filter(run=run, key=job.key).first()
+        target = run.plan["worker"]
+        if (
+            not agent
+            or agent.alias != target["alias"]
+            or agent.image != target["image"]
+            or str(agent.lab_id) != self.config.lab
+            or run.plan["remote_run"] != job.key
+        ):
+            raise PolicyError("Worker assignment missing or changed. No replacement was submitted.")
+        online = (
+            agent.enabled and agent.seen and agent.seen >= timezone.now() - timedelta(seconds=20)
+        )
+        if agent.phase == "pending" and not online and not run.plan.get("cancel_requested"):
+            # No offer was committed. Both poll and reserve take the lab lock,
+            # so a reconnect cannot read this payload after we release it.
+            agent.run = None
+            agent.phase = agent.key = ""
+            agent.save(update_fields=["run", "phase", "key"])
+            run.plan.pop("worker")
+            run.plan.pop("remote_run")
+            run.dispatched = None
+            run.save(update_fields=["plan", "dispatched"])
+            return dict(state="unassigned")
+        if agent.phase not in TERMINAL:
+            if not agent.enabled and agent.phase != "pending":
+                # Revocation cannot acknowledge a cancellation or stop an
+                # already launched computation. Never assign a second copy.
+                agent.phase = "missing"
+            elif run.plan.get("cancel_requested"):
+                if agent.phase == "pending":
+                    agent.phase = "cancelled"
+                else:
+                    agent.phase = "stopping"
+                    agent.save(update_fields=["phase"])
+            if agent.phase not in TERMINAL:
+                if not online:
+                    return dict(state="offline")
+                return dict(state="running")
+        raw = bytes(agent.output)
+        agent.run = None
+        agent.key = ""
+        agent.output = b""
+        agent.save(update_fields=["run", "key", "output", "phase"])
+        if agent.phase != "complete":
+            return dict(state=agent.phase)
+        checksum, packed, size = self.request(job, target)
+        result = json.loads(raw)
+        if (
+            result["request"] != checksum
+            or result["run"] != job.key
+            or result["r_version"] != self.config.r_version
+            or result["cuda"] != (CUDA if target["gpu"] else None)
+        ):
+            raise ValueError
+        usage = Usage.model_validate(result["usage"]).model_dump()
+        usage.update(target, bytes=size, compressed=len(packed), request=checksum)
+        if target["gpu"]:
+            usage["kernel"] = CUDA
+        return dict(
+            key=job.key,
+            table=job.selection.table,
+            state="completed",
+            profile=self.environment(),
+            selection=job.selection.model_dump(),
+            sha256=job.sha256,
+            output=result["output"],
+            finished=int(time.time()),
+            usage=usage,
+        )
+
+
+TERMINAL = ("complete", "failed", "cancelled", "missing")
+
+
+def reply(action, agent=None, payload=b"", checksum="", gpu=False):
+    headers = {"Cache-Control": "no-store", "X-Solvio-Action": action}
+    if agent:
+        headers.update(
+            {
+                "X-Solvio-Key": agent.key,
+                "X-Solvio-Checksum": checksum,
+                "X-Solvio-Device": "gpu" if gpu else "cpu",
+            }
+        )
+    return HttpResponse(payload, headers=headers, content_type="application/octet-stream")
+
+
+@csrf_exempt
+@require_POST
+@transaction.atomic
+def poll(request):
+    """Only bearer credentials, never a browser session. Serialize with lab edits."""
+    from .compute_service import eligible, job_for
+
+    token = request.headers.get("Authorization", "")
+    install = request.headers.get("X-Solvio-Installation", "")
+    if (
+        not re.fullmatch(r"Bearer [0-9a-f]{64}", token)
+        or not re.fullmatch("[0-9a-f]{64}", install)
+        or request.COOKIES
+        or (settings.PRODUCTION and not request.is_secure())
+    ):
+        return HttpResponse(status=403)
+    query = ComputeAgent.objects.filter(enabled=True, token_hash=digest(token[7:]))
+    lab_id = query.values_list("lab_id", flat=True).first()
+    if not lab_id or str(lab_id) not in settings.COMPUTE_LABS or not settings.WORKER_CONFIG:
+        return HttpResponse(status=403)
+    lab = Lab.objects.select_for_update().filter(pk=lab_id).first()
+    if not lab:
+        return HttpResponse(status=403)
+    agent = query.select_for_update().filter(lab=lab).first()
+    if (
+        not agent
+        or agent.installation not in ("", install)
+        or agent.image != request.headers.get("X-Solvio-Image")
+    ):
+        return HttpResponse(status=403)
+    agent.installation = install
+    agent.seen = timezone.now()
+    agent.gpu_free = request.headers.get("X-Solvio-Free") == "yes" and agent.gpu
+    agent.save(update_fields=["installation", "seen", "gpu_free"])
+    key = request.headers.get("X-Solvio-Key")
+    if key:
+        if not agent.run_id or agent.key != key or agent.phase in TERMINAL:
+            return reply("ack")
+        phase = request.headers.get("X-Solvio-State")
+        if phase not in (*TERMINAL, "running") or agent.phase == "pending":
+            return HttpResponse(status=409)
+        if phase == "complete":
+            data = request.read(2_000_001)
+            if len(data) > 2_000_000:
+                return HttpResponse(status=413)
+            agent.output = data
+        if phase != "running" or agent.phase != "stopping":
+            agent.phase = phase
+        agent.save(update_fields=["phase", "output"])
+        if phase in TERMINAL:
+            return reply("ack")
+    if not agent.run_id or agent.phase in TERMINAL:
+        return reply("idle")
+    run = LabComputation.objects.select_related("author", "source__file").get(pk=agent.run_id)
+    target = run.plan["worker"]
+    gpu = target["gpu"]
+    if agent.phase == "stopping" or run.plan.get("cancel_requested"):
+        if agent.phase == "pending":
+            agent.phase = "cancelled"
+            agent.save(update_fields=["phase"])
+            return reply("idle")
+        return reply("cancel", agent, checksum=target["checksum"], gpu=gpu)
+    if agent.phase == "running":
+        return reply("lookup", agent, checksum=target["checksum"], gpu=gpu)
+    if run.state not in ("running", "waiting"):
+        return reply("idle")
+    bind_workspace(run.author_id, lab.pk)
+    try:
+        pool = Pool(load(settings.WORKER_CONFIG))
+    except PolicyError:
+        return HttpResponse(status=503)
+    if (
+        not eligible(run, lab)
+        or pool.config.lab != str(lab.pk)
+        or pool.environment() != run.plan["environment"]
+        or agent.image != target["image"]
+        or target["alias"] != agent.alias
+        or (gpu and not agent.gpu)
+    ):
+        return reply("idle")
+    job = job_for(run, len(run.results))
+    checksum, payload, _ = pool.request(job, target)
+    if agent.key != job.key or checksum != target["checksum"]:
+        return HttpResponse(status=409)
+    agent.phase = "offered"
+    agent.save(update_fields=["phase"])
+    return reply("submit", agent, payload, checksum, gpu)

@@ -1,0 +1,7 @@
+ARG BASE
+FROM ${BASE}
+COPY execute.py accelerator.py km.py /analysis/
+USER 0
+RUN chmod a+rx /analysis && chmod a+r /analysis/*.py /analysis/adjusted.R /analysis/pyproject.toml /analysis/uv.lock
+USER 65532:65532
+ENTRYPOINT ["uv", "run", "--frozen", "--no-sync", "execute.py"]

@@ -2828,12 +2828,12 @@ function App() {
     const question = text.trim()
     if (verifySurvival(goal)) {
       if (!ws.labCompute || !ws.lab || ws.lab.role === 'reader' || !destination || inputs.length !== 1 || !/\.(csv|tsv)$/i.test(entry.name))
-        throw Error('Use one CSV or TSV from an editable shared project with CompuFab enabled.')
+        throw Error('Use one CSV or TSV from an editable shared project with remote computation enabled.')
       const {id, number, sha256} = entry.versions[0]
       const pin = {id, number, format: /\.tsv$/i.test(entry.name) ? 'tsv' as const : 'csv' as const}
       return saveWorkflow(false, question, async () => {
         const source = await libraryFile(pin, entry.name)
-        const table = await readDataset(source)
+        const table = await readDataset(source, true)
         if (table.sha256 !== sha256) throw Error('The source changed. Review the project file again.')
         const result = await prepareSurvival(table, pin, goal)
         return { source, result, investigate:table }

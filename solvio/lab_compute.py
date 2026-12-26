@@ -62,8 +62,8 @@ def number(text):
     return value
 
 
-def load_table(version):
-    if version.size > 1024**2 or version.suffix not in (".csv", ".tsv"):
+def load_table(version, *, large=False):
+    if version.size > (16 if large else 1) * 1024**2 or version.suffix not in (".csv", ".tsv"):
         raise ValueError
     with library_storage.verified_copy(version) as data:
         text = data.read().decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
@@ -79,7 +79,11 @@ def load_table(version):
         raise ValueError
     rows = []
     for row in reader:
-        if len(row) != len(header) or len(rows) >= 10000 or (len(rows) + 1) * len(header) > 100000:
+        if (
+            len(row) != len(header)
+            or len(rows) >= (50000 if large else 10000)
+            or (len(rows) + 1) * len(header) > (1000000 if large else 100000)
+        ):
             raise ValueError
         rows.append([x.strip() for x in row])
     return header, rows
@@ -317,7 +321,12 @@ def assemble(sources, workflow, project, lab, adaptive=False):
         if adaptive:
             raise ValueError
         stages, inputs = prepare_survival(
-            source, workflow.plan, load_table(source), number, MISSING, workflow.time
+            source,
+            workflow.plan,
+            load_table(source, large=backend.name == "solvio"),
+            number,
+            MISSING,
+            workflow.time,
         )
     elif isinstance(workflow, AdjustedCohorts):
         stages, inputs = adjusted_steps(sources, workflow.plan)
@@ -531,7 +540,7 @@ def detail(request, project, pk):
             return error("Remove the original investigation to delete both linked runs.", 409)
         if LabComputation.objects.filter(discovery_run=run, state__in=service.ACTIVE).exists():
             return error("Pause the linked validation before removing both runs.", 409)
-        if lab.role != "owner" or run.state not in ("complete", "failed", "unknown"):
+        if lab.role != "owner" or run.state not in ("complete", "failed", "unknown", "cancelled"):
             return error("Only the lab owner can remove finished runs.", 403)
         run.delete()
         record(lab, request.user, "compute.removed", run=str(pk))
@@ -539,7 +548,21 @@ def detail(request, project, pk):
     if run.author_id != request.user.pk and lab.role != "owner":
         raise Http404
     action = body(request).get("action")
-    if action == "pause" and run.state in service.ACTIVE:
+    if (
+        action == "cancel"
+        and run.plan["environment"].get("backend") == "solvio"
+        and run.state in (*service.ACTIVE, "paused", "blocked")
+        and not run.plan.get("cancel_requested")
+    ):
+        if run.plan.get("worker"):
+            run.plan["cancel_requested"] = True
+            run.save(update_fields=["plan"])
+            service.change(
+                run, "cancelling", "Cancellation requested. Waiting for worker confirmation."
+            )
+        else:
+            service.change(run, "cancelled", "Remaining steps cancelled before dispatch.")
+    elif action == "pause" and run.state in service.ACTIVE and run.state != "cancelling":
         service.change(run, "paused", "Paused. An accepted step may finish on the runner.")
     elif action == "resume" and run.state in ("paused", "blocked"):
         if str(lab.pk) not in settings.COMPUTE_LABS or not service.eligible(run, lab):

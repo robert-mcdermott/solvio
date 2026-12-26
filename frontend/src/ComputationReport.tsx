@@ -643,6 +643,31 @@ function VerifiedPlot({ run, index }: { run: Run; index: number }) {
   )
 }
 
+export function WorkerUsage({ run }: { run: Run }) {
+  const completed = run.results.flatMap((r) => (r.usage ? [r.usage] : []))
+  if (!completed.length) return null
+  return (
+    <details>
+      <summary>
+        Verified compute · {completed.length} steps ·{' '}
+        {completed.reduce((n, s) => n + s.cpu_seconds, 0).toFixed(2)} CPU seconds
+      </summary>
+      {completed.map((s, i) => (
+        <p key={i}>
+          Step {i + 1} · {s.alias} · {s.gpu ? 'CUDA event counts' : 'CPU'} · {s.seconds.toFixed(2)}{' '}
+          s elapsed · {s.cpu_seconds.toFixed(2)} CPU s · {(s.max_process_kib / 1024).toFixed(1)} MiB
+          peak per process · {s.compressed.toLocaleString()} bytes sent for{' '}
+          {s.bytes.toLocaleString()} input bytes
+        </p>
+      ))}
+      <p>
+        Successful worker calculations only. Excludes queue time, container startup and transfer
+        time.
+      </p>
+    </details>
+  )
+}
+
 function Reproduction({ run }: { run: Run }) {
   const { plan } = run
   return (
@@ -658,13 +683,31 @@ function Reproduction({ run }: { run: Run }) {
         )}
       </p>
       <p>
-        R {plan.environment.r_version} · Runner image · <code>{plan.environment.image}</code>
+        R {plan.environment.r_version}{' '}
+        {plan.environment.image && (
+          <>
+            · Runner image · <code>{plan.environment.image}</code>
+          </>
+        )}
       </p>
+      <WorkerUsage run={run} />
       {plan.steps.map((s, i) => (
         <p key={i}>
           Step {i + 1} · Input SHA-256 <code>{s.sha256}</code> · Program SHA-256{' '}
           <code>{s.selection.script}</code>
-          {run.results[i]?.remote_run && <> · CompuFab run {run.results[i].remote_run}</>}
+          {run.results[i]?.usage && (
+            <>
+              {' '}
+              · Runner image <code>{run.results[i].usage!.image}</code>
+            </>
+          )}
+          {run.results[i]?.remote_run && (
+            <>
+              {' '}
+              · {plan.environment.backend === 'solvio' ? 'Solvio' : 'CompuFab'} run{' '}
+              {run.results[i].remote_run}
+            </>
+          )}
         </p>
       ))}
     </details>

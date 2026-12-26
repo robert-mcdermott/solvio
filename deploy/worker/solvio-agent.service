@@ -1,0 +1,13 @@
+[Unit]
+Description=Solvio computational worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/solvio-agent -config %h/.config/solvio/agent.json -state %h/.local/state/solvio-agent
+UMask=0077
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

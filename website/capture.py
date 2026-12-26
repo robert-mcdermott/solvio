@@ -304,6 +304,7 @@ def sources():
                 "--",
                 "solvio",
                 "deploy/analysis",
+                "deploy/worker",
                 "docs/examples/synthetic-*.csv",
                 "LICENSE",
                 "manage.py",

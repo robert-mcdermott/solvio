@@ -18,6 +18,7 @@ DIST = ROOT / "frontend" / "dist"
 LOCAL = ROOT / ".solvio"
 LOCAL.mkdir(mode=0o700, exist_ok=True)
 PRODUCTION = os.getenv("SOLVIO_PRODUCTION") == "1"
+WORKER_CONFIG = os.getenv("SOLVIO_WORKER_CONFIG", "")
 COMPUFAB_CONFIG = os.getenv("SOLVIO_COMPUFAB_CONFIG", "")
 COMPUTE_LABS = frozenset(
     item.strip() for item in os.getenv("SOLVIO_COMPUTE_LABS", "").split(",") if item.strip()

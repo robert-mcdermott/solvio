@@ -25,7 +25,7 @@ def test_managed_preview():
     # Short path for Unix sockets. Do not copy the parent .env or .solvio directory.
     with TemporaryDirectory(dir="/tmp") as work:
         root = Path(work)
-        for name in ("deploy/analysis", "solvio", "frontend/dist"):
+        for name in ("deploy/analysis", "deploy/worker", "solvio", "frontend/dist"):
             shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(ROOT / "manage.py", root)
         env = runner_env()

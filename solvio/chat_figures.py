@@ -398,9 +398,9 @@ class Incidence(Data):
 class Step(Data):
     incidence: Incidence | None = None
     time: Annotated[Number, Field(ge=0)]
-    risk: Count
-    events: Count
-    censored: Count
+    risk: MatrixCount
+    events: MatrixCount
+    censored: MatrixCount
     survival: Probability
     lower: Probability | None
     upper: Probability | None
@@ -408,8 +408,8 @@ class Step(Data):
 
 class Curve(Data):
     name: Label
-    n: Count
-    events: Count
+    n: MatrixCount
+    events: MatrixCount
     median: Number | None
     steps: list[Step] = Field(min_length=1, max_length=1200)
 
