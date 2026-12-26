@@ -105,6 +105,53 @@ export function librarySteps(request: string) {
   return { action: 'compose', goal, python } as const
 }
 
+export type Execution = 'auto' | 'local' | 'remote'
+
+// Only extract an explicit execution instruction at the edge of a request.
+// All remaining clauses must still bind to real columns before anything runs.
+export function projectWorkflow(request: string) {
+  if (
+    request.length > 2000 ||
+    /\b(?:without|except|never|avoid|not|don['’]t|sensitive|confidential|private|no download|from storage|offline)\b/i.test(
+      request,
+    )
+  )
+    return
+  const target =
+    /(?:[,;.] *| +)(?:(?:and then|and|then) )?(?:(?:run|verify|check)(?: it| this| the results?)? )?(?:on|in|using|with) (?:a |the |this )?(local (?:container|runner)|remote (?:worker|runner|agent|node)|shared runner|browser(?: only)?)[.!?]?$/i
+  const engine =
+    /(?:[,;.] *| +)(?:(?:then|and then|and) )?(?:(?:run|verify|check|cross-check|reproduce)(?: it| this| the results?| these steps)? )?(?:in|using|with) (?:R and Python|Python and R|R)[.!?]?$/i
+  const prefix =
+    /^(?:(?:please )?use (?:R and Python|Python and R) to |(?:please )?run (?:an? )?(?:R and Python|Python and R) pipeline (?:on|using) this table[:,]? +)/i
+  const choice = request.match(target)?.[1].toLowerCase()
+  const body = request.replace(target, '')
+  const verify = engine.test(body) || prefix.test(body)
+  if (verify && choice?.startsWith('browser'))
+    throw Error(
+      'R verification needs a project runner. Remove the R check to keep the workflow in the browser.',
+    )
+  const execution: Execution = choice?.startsWith('remote')
+    ? 'remote'
+    : choice?.startsWith('local')
+      ? 'local'
+      : 'auto'
+  let goal = body.replace(prefix, '').replace(engine, '').trim()
+  if (verify) goal = goal.replace(/^use python to /i, '')
+  if (/\b(?:remote|runner|container|browser|only|python|slurm|nextflow)\b/i.test(goal)) return
+  if (choice || verify) {
+    const compare = /^(?:please )?compare ([\p{L}\d _.-]+?) by /iu.exec(goal)
+    if (compare) goal = 'Summarize ' + compare[1] + ', ' + goal.replace(/^please /i, '')
+  }
+  const steps = librarySteps(goal)
+  if (steps?.action !== 'compose' || steps.python) return
+  return {
+    steps,
+    execution,
+    browserOnly: !!choice?.startsWith('browser'),
+    verify: verify || (!!choice && !choice.startsWith('browser')),
+  }
+}
+
 export function comparisonGoal(raw: string) {
   if (raw.length > 2000) return
   const { goal: text, python } = workflowRequest(raw)

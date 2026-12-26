@@ -250,7 +250,7 @@ export type ReopenedRun = { source: string; table: Dataset; calculation: Recalcu
 
 export async function matchInput(file: File, run: AnalysisRecord) {
   if (run.version !== 'solvio.chat-run.v1') throw Error('Unsupported run version.')
-  const input = await readDataset(file, run.settings.kind === 'expression' || run.settings.kind === 'survival')
+  const input = await readDataset(file, run.settings.kind === 'expression' || run.settings.kind === 'survival' || run.settings.kind === 'workflow')
   if (!input.sha256 || input.sha256 !== run.input)
     throw Error('File fingerprint differs or is unavailable. Choose the unchanged original file.')
   return input

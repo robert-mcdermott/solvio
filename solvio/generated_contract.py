@@ -154,15 +154,15 @@ class ExplorePlan(Contract):
     table: Hex
     columns: list[Column] = Field(min_length=1, max_length=30)
     transforms: list[Literal["raw", "category"]] = Field(min_length=1, max_length=30)
-    included: int = Field(ge=1, le=10000)
-    excluded: int = Field(ge=0, le=9999)
+    included: int = Field(ge=1, le=50000)
+    excluded: int = Field(ge=0, le=49999)
 
     @model_validator(mode="after")
     def aligned(self):
         if (
             len(set(self.columns)) != len(self.columns)
             or len(self.transforms) != len(self.columns)
-            or self.included + self.excluded > 10000
+            or self.included + self.excluded > (50000 if self.verify_r else 10000)
             or (self.robust and not self.verify_r)
             or (self.verify_r and self.method == "profile")
             or (self.method == "profile" and self.excluded)
@@ -191,6 +191,15 @@ Projection = TypeAdapter(
 )
 
 
+# Larger jobs must be verified two-column projections, never arbitrary wide matrices.
+LargePairs = TypeAdapter(
+    Annotated[
+        list[Annotated[list[Numeric], Field(min_length=2, max_length=2)]],
+        Field(min_length=1, max_length=50000),
+    ]
+)
+
+
 class ExploreSettings(ExplorePlan):
     script: Hex
 
@@ -201,7 +210,8 @@ class ExploreSettings(ExplorePlan):
         return self
 
     def rows(self, data):
-        rows = Projection.validate_json(data, strict=True)
+        projection = LargePairs if self.verify_r and self.included > 10000 else Projection
+        rows = projection.validate_json(data, strict=True)
         if len(rows) != self.included or any(len(row) != len(self.columns) for row in rows):
             raise ValueError("Wrong dimensions")
         for col, op in zip(zip(*rows, strict=True), self.transforms, strict=True):
@@ -233,7 +243,7 @@ class ExploreResult(Contract):
     r_values: list[Number] | None = Field(
         default=None, min_length=16, max_length=181, exclude_if=lambda value: value is None
     )
-    n: int = Field(ge=1, le=10000)
+    n: int = Field(ge=1, le=50000)
     attempts: Literal[1, 2] = 1
     series: list[Annotated[list[Number], Field(min_length=2, max_length=8)]] = Field(
         min_length=1, max_length=30

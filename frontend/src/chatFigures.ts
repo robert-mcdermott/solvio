@@ -290,7 +290,7 @@ export function disclosure(fig: ChatFigure) {
       return (
         'All ' +
         fig.pairs.length +
-        ' individual X and Y pairs and axis labels. Pairs may identify individuals even without IDs.'
+        ' X and Y pairs from the figure and axis labels. Pairs may identify individuals even without IDs.'
       )
   }
 }

@@ -131,19 +131,18 @@ class Pool:
             raise ValueError
         return digest(request), gzip.compress(request.encode(), mtime=0), len(request)
 
+    def available(self):
+        return ComputeAgent.objects.filter(
+            lab_id=self.config.lab,
+            image__in=self.config.images,
+            enabled=True,
+            run=None,
+            seen__gte=timezone.now() - timedelta(seconds=20),
+        ).order_by(models.F("last_assigned").asc(nulls_first=True), "pk")
+
     def reserve(self, run, job):
         now = timezone.now()
-        agents = (
-            ComputeAgent.objects.select_for_update()
-            .filter(
-                lab_id=self.config.lab,
-                image__in=self.config.images,
-                enabled=True,
-                run=None,
-                seen__gte=now - timedelta(seconds=20),
-            )
-            .order_by(models.F("last_assigned").asc(nulls_first=True), "pk")
-        )
+        agents = self.available().select_for_update()
         threshold = self.config.gpu_min_rows
         prefer = (
             threshold

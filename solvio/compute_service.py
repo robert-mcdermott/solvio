@@ -16,7 +16,7 @@ from .accounting import record_calls
 from .bootstrap_contract import BootstrapJob
 from .budget import settle
 from .catalog import routes
-from .compute_backend import PolicyError, backend_for
+from .compute_backend import PolicyError, reviewed_backend
 from .compute_checks import checkpoint, selection, validated_output, verify_branch, verify_round
 from .db_scope import bind_workspace
 from .labs import permits, reserve_request
@@ -119,8 +119,8 @@ def advance(run):
     verify_branch(run, index)
     job = job_for(run, index)
     rows = job.rows()
-    backend = backend_for(run.plan["lab"])
     reviewed = run.plan["environment"]
+    backend = reviewed_backend(run.plan["lab"], reviewed)
     if backend.name != reviewed.get("backend", "local") or (
         backend.name != "local" and backend.environment() != reviewed
     ):

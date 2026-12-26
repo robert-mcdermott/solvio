@@ -5,7 +5,8 @@ import { isMissing } from './descriptive.ts'
 import type { Dataset } from './dataset.ts'
 import { index, schema } from './dataPlans.ts'
 import { reproduce } from './chatReplay.ts'
-import { prepareAnalysis, type GeneratedGoal } from './generatedAnalysis.ts'
+import type { GeneratedGoal } from './generatedAnalysis.ts'
+import { localExploration } from './exploration.ts'
 
 export type Stage = {
   label: string
@@ -151,7 +152,7 @@ function stagesFor(table: Dataset, steps: import('./tableWorkflow').WorkflowPlan
     if (stages.some((s) => s.label === label))
       throw Error('Remove duplicate comparisons before fitting models.')
     try {
-      const fit = prepareAnalysis(analysis, fields, table)
+      const fit = localExploration(analysis.explore!, fields, table, true)
       if (fit.labels[0] !== outcome || fit.labels[1] !== other)
         throw Error('The column mapping changed.')
       stages.push({ label, analysis, rows: fit.selection.included })

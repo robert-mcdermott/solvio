@@ -116,6 +116,10 @@ test('chat resolves old versions before method selection and keeps project restr
     assert.equal(tableFile(inputs[0]), true)
     assert.equal(tableFile(file), false)
     assert.ok(!inspect)
+    const composed = 'Summarize CRP, compare CRP by arm, then plot CRP versus age in ' + path + '. Verify in R and Python.'
+    assert.equal(resolve(composed).inputs[0].versions[0].id, 'v2')
+    assert.throws(() => resolve(composed, 'unrelated'), /project/)
+    assert.throws(() => resolve('Do not share. ' + composed), /No file/)
     const workflow = 'Count arm and summarize CRP in ' + path + '#v1. Verify with Python.'
     assert.equal(
       resolve(workflow).goal,

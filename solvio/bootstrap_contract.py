@@ -63,7 +63,15 @@ class BootstrapJob(Review):
     key: RunKey
     retry_of: RunKey | None = None
     profile: Hex
-    data: str = Field(max_length=240000)
+    data: str = Field(max_length=1800000)
+
+    @model_validator(mode="after")
+    def check_input_size(self):
+        if len(self.data) > 240000 and not (
+            isinstance(self.selection, ExploreSettings) and self.selection.verify_r
+        ):
+            raise ValueError("Large inputs require a verified group or curve analysis.")
+        return self
 
     def rows(self):
         if digest(self.data) != self.sha256:

@@ -36,7 +36,7 @@ def main():
         "category" if method == "groups" else "raw",
     ]:
         raise ValueError
-    if not 6 <= len(rows) <= (50000 if method == "survival" else 10000):
+    if not 6 <= len(rows) <= (10000 if method == "adjusted" else 50000):
         raise ValueError
     for row in rows:
         if len(row) != len(transforms):

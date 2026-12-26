@@ -27,7 +27,7 @@ from .analysis_records import (
 )
 from .audit import record
 from .catalog import routes
-from .compute_backend import PolicyError, backend_for
+from .compute_backend import PolicyError, choose_backend, reviewed_backend
 from .compute_checks import (
     EXPERIMENT_SHA,
     FOLLOWUP,
@@ -89,8 +89,8 @@ def load_table(version, *, large=False):
     return header, rows
 
 
-def prepare(version, workflow, *, robust=False):
-    header, rows = load_table(version)
+def prepare(version, workflow, *, robust=False, large=False):
+    header, rows = load_table(version, large=large)
     steps = workflow.plan.steps
     if (
         steps[0].operation != "summary"
@@ -129,8 +129,10 @@ def prepare(version, workflow, *, robust=False):
             raise ValueError
         matrix = [[number(a), levels.index(b) if grouped else number(b)] for a, b in pairs]
         payload = json.dumps(matrix, separators=(",", ":"), allow_nan=False)
-        if len(payload) > 240000:
-            raise ValueError
+        if len(payload) > (1800000 if large else 240000):
+            raise PolicyError(
+                "The numeric input exceeds the per-step size limit. No records were sampled."
+            )
         plan = ExplorePlan(
             robust=robust,
             method="groups" if grouped else "curve",
@@ -312,10 +314,15 @@ def adjusted_steps(sources, plan, *, frozen=None):
     return stages, inputs
 
 
-def assemble(sources, workflow, project, lab, adaptive=False):
+def assemble(sources, workflow, project, lab, adaptive=False, *, preference="auto", pinned=None):
     source = sources[0]
-    backend = backend_for(str(lab.pk))
-    environment = backend.environment()
+    backend, environment = choose_backend(
+        str(lab.pk),
+        sources,
+        survival=isinstance(workflow, Survival),
+        preference=preference,
+        pinned=pinned,
+    )
     robust = adaptive and "robust" in environment
     if isinstance(workflow, Survival):
         if adaptive:
@@ -347,7 +354,9 @@ def assemble(sources, workflow, project, lab, adaptive=False):
         if any(stages[0][key] != stages[1][key] for key in ("labels", "levels")):
             raise ValueError("Incompatible measurements or group levels.")
     else:
-        stages, inputs = prepare(source, workflow, robust=robust)
+        stages, inputs = prepare(
+            source, workflow, robust=robust, large=backend.name in ("local", "solvio")
+        )
     backend.review(stages, inputs)
     plan = dict(
         project=str(project),
@@ -355,6 +364,8 @@ def assemble(sources, workflow, project, lab, adaptive=False):
         source=source.sha256,
         version=str(source.pk),
         environment=environment,
+        execution=preference,
+        source_bytes=sum(item.size for item in sources),
         steps=stages,
     )
     if isinstance(workflow, AdjustedCohorts):
@@ -378,7 +389,17 @@ def collection(request, project):
             )
     data = body(request)
     if (
-        set(data) - {"origin", "approval", "adaptive", "investigate", "experiment", "alternatives"}
+        set(data)
+        - {
+            "origin",
+            "approval",
+            "adaptive",
+            "investigate",
+            "experiment",
+            "alternatives",
+            "execution",
+        }
+        or data.get("execution", "auto") not in ("auto", "local", "remote")
         or not isinstance(data.get("investigate", False), bool)
         or (data.get("investigate") and not data.get("adaptive"))
         or not isinstance(data.get("adaptive", False), bool)
@@ -401,7 +422,27 @@ def collection(request, project):
                 return JsonResponse({"run": describe(prior, request.user)}, headers=PRIVATE)
             sources, workflow = proposal(request, project, lab, origin)
         # Never hold project or database locks across a storage transfer.
-        plan, inputs = assemble(sources, workflow, project, lab, data.get("adaptive", False))
+        pinned = None
+        if "approval" in data:
+            try:
+                if not isinstance(data["approval"], str):
+                    raise signing.BadSignature
+                pinned = signing.loads(data["approval"], salt=SALT, max_age=600)[-1]
+                if pinned not in ("local", "solvio", "compufab"):
+                    raise signing.BadSignature
+            except signing.BadSignature:
+                return error(
+                    "Review this workflow again. The approval expired or the inputs changed.", 409
+                )
+        plan, inputs = assemble(
+            sources,
+            workflow,
+            project,
+            lab,
+            data.get("adaptive", False),
+            preference=data.get("execution", "auto"),
+            pinned=pinned,
+        )
         if "alternatives" in data:
             if (
                 not isinstance(workflow, AdjustedCohorts)
@@ -494,6 +535,7 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
         str(origin),
         source.file.name,
         digest(json.dumps(plan, sort_keys=True)),
+        plan["environment"].get("backend", "local"),
     ]
     if "approval" not in data:
         codes = [checked_selection(s).program() for s in plan["steps"]]
@@ -865,12 +907,14 @@ def validate_cohort(request, project):
             if str(lab.pk) not in settings.COMPUTE_LABS or not service.eligible(run, lab):
                 raise ValueError
         parent = run.discovery_run
+        backend = reviewed_backend(str(lab.pk), run.plan["environment"])
         if (
             run.plan["validation"]["rule"] != FORECAST_RULE
-            or backend_for(str(lab.pk)).environment() != run.plan["environment"]
+            or backend.environment() != run.plan["environment"]
         ):
             raise ValueError
         steps, inputs = validation_steps(parent, run.source, data["references"])
+        backend.review(steps, inputs)
         plan = dict(run.plan, steps=steps)
         ticket = [
             request.user.pk,

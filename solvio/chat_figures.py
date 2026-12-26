@@ -801,13 +801,13 @@ class BoxStats(Data):
 
 
 class FollowupGroup(Data):
-    count: Count
-    observed: Count
+    count: MatrixCount
+    observed: MatrixCount
     statistics: BoxStats | None
 
 
-def validate_box_groups(groups: list[FollowupGroup]):
-    if sum(g.count for g in groups) > 10000 or not any(g.observed for g in groups):
+def validate_box_groups(groups: list[FollowupGroup], limit=10000):
+    if sum(g.count for g in groups) > limit or not any(g.observed for g in groups):
         raise ValueError("Invalid box plot totals.")
     for group in groups:
         stats = group.statistics
@@ -861,7 +861,7 @@ class GroupedFigure(Data):
 
     @model_validator(mode="after")
     def validate_groups(self):
-        validate_box_groups(self.groups)
+        validate_box_groups(self.groups, limit=50000)
         if self.welch:
             self.welch.check([g for g in self.groups if g.value is not None])
         labels = {group.value for group in self.groups}

@@ -43,6 +43,8 @@ type Info = {
   name: string
   version: number
   plan: {
+    execution?: import('./libraryWorkflow').Execution
+    source_bytes?: number
     experiment?: ModelChoice & { model: string; provider: string; sha256: string }
     trial?: Trial
     iteration?: { limit: number; sha256: string }
@@ -137,7 +139,11 @@ export async function reviewSurvival(
 ): Promise<LabReview> {
   const review = await api<LabReview>('compute/' + project, 'POST', { origin })
   const plan = 'run' in review ? review.run.plan : review.plan
-  if (plan.source !== source || plan.steps.length !== 1 || plan.steps[0].selection.method !== 'survival')
+  if (
+    plan.source !== source ||
+    plan.steps.length !== 1 ||
+    plan.steps[0].selection.method !== 'survival'
+  )
     throw Error('The project survival plan changed. Review the original file.')
   return { ...review, project, thread, origin }
 }
@@ -151,10 +157,12 @@ export async function reviewLab(
   second?: string,
   requireAlternatives = false,
   experiment?: ModelChoice,
+  execution: import('./libraryWorkflow').Execution = 'auto',
 ): Promise<LabReview> {
   const alternatives = requireAlternatives ? pipeline.models?.() : undefined
   const preview = await api<LabReview>('compute/' + project, 'POST', {
     origin,
+    execution,
     adaptive: true,
     investigate: !pipeline.stages[0].adjusted,
     alternatives,
@@ -174,6 +182,13 @@ export async function reviewLab(
   if (alternatives && !plan.sequence)
     throw Error(
       'This result already has a project run. Start a new comparison to investigate competing explanations.',
+    )
+  if (
+    (execution === 'local' && plan.environment.backend) ||
+    (execution === 'remote' && plan.environment.backend !== 'solvio')
+  )
+    throw Error(
+      'This check uses a different destination. Start a new workflow for the requested runner.',
     )
   const primary = plan.steps.filter((s) => s.parent === undefined)
   if (
@@ -495,11 +510,30 @@ export function LabCompute({
             Project members can see your account name, results and numeric inputs. This shares no
             chat messages.
           </p>
+          {!draft.plan.environment.backend && (
+            <p>
+              <strong>Local project container</strong> ·{' '}
+              {draft.plan.execution === 'local'
+                ? 'You requested local verification.'
+                : (draft.plan.source_bytes ?? 0) > 1024 ** 2
+                  ? 'No eligible remote slot was available for this input.'
+                  : 'Small inputs stay on the project server when its runner is ready.'}{' '}
+              No remote agent receives the data.
+            </p>
+          )}
           {draft.plan.environment.backend === 'solvio' && (
             <p>
-              <strong>Solvio workers · Public data only</strong> · The next available approved
-              worker receives compressed numeric rows. The job excludes chat text, file names and
-              column names. Each step can use one CPU and 768 MiB for up to two minutes.{' '}
+              <strong>Solvio workers · Public data only</strong> ·{' '}
+              {draft.plan.execution === 'remote'
+                ? 'You requested remote verification.'
+                : draft.plan.steps[0].survival
+                  ? 'Survival verification requires a remote worker.'
+                  : (draft.plan.source_bytes ?? 0) > 1024 ** 2
+                    ? 'These approved inputs exceed 1 MiB.'
+                    : 'Local verification was unavailable for this project.'}{' '}
+              The next available approved worker receives compressed numeric rows. The job excludes
+              chat text, file names and column names. Each step can use one CPU and 768 MiB for up
+              to two minutes.{' '}
               {draft.plan.steps[0].survival &&
                 draft.plan.environment.gpu_min_rows &&
                 draft.plan.steps[0].selection.included >= draft.plan.environment.gpu_min_rows &&
@@ -640,6 +674,7 @@ export function LabCompute({
                   : await api<{ run: Run }>(path, 'POST', {
                       origin: draft.origin,
                       approval: draft.approval,
+                      execution: draft.plan.execution,
                       alternatives: draft.alternatives,
                       adaptive: !!draft.plan.adaptive,
                       investigate: !!draft.plan.planner,
@@ -750,7 +785,8 @@ export function LabCompute({
                 >
                   Download numeric input · Step {i + 1}
                 </button>{' '}
-                {!current.plan.adjusted && !step.survival &&
+                {!current.plan.adjusted &&
+                  !step.survival &&
                   step.follow !== 'ranks' &&
                   !step.experiment &&
                   lab.role !== 'reader' && (

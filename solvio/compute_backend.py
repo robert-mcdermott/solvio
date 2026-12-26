@@ -92,3 +92,66 @@ def backend_for(lab) -> "Backend | Pool":
         if config.lab == lab:
             return CompuFab(config)
     return Local(lab)
+
+
+def reviewed_backend(lab, reviewed):
+    """A heartbeat can influence a proposal, never change an approved destination."""
+    configured = backend_for(lab)
+    if (
+        reviewed.get("backend", "local") == "local"
+        and configured.name == "solvio"
+        and settings.BOOTSTRAP_PILOT
+    ):
+        return Local(lab)
+    return configured
+
+
+def choose_backend(lab, sources, *, survival, preference, pinned=None):
+    """Choose one destination for the whole run, including conditional steps."""
+    configured = backend_for(lab)
+    remote = configured.name == "solvio"
+    if preference == "remote" and not remote:
+        raise PolicyError("This project has no Solvio remote workers configured. No job started.")
+    if preference == "local" and (
+        survival or (configured.name != "local" and not (remote and settings.BOOTSTRAP_PILOT))
+    ):
+        raise PolicyError(
+            "The requested local runner cannot run this project check. No data was dispatched."
+        )
+    if (
+        not remote
+        or survival
+        or preference == "remote"
+        or not settings.BOOTSTRAP_PILOT
+        or pinned == "solvio"
+    ):
+        backend = configured
+        env = backend.environment()
+    else:
+        # With both services enabled, prefer a free remote slot for larger approved
+        # files. Small and unlisted files stay on the local R/Python service.
+        eligible = all(s.sha256 in configured.config.public_sources for s in sources)
+        large = sum(s.size for s in sources) > 1024**2
+        if (
+            not pinned
+            and preference == "auto"
+            and eligible
+            and large
+            and configured.available().exists()
+        ):
+            backend = configured
+            env = backend.environment()
+        else:
+            backend = Local(lab)
+            try:
+                env = backend.environment()
+            except (httpx.HTTPError, ValueError, OSError):
+                if pinned or preference == "local" or not eligible:
+                    raise PolicyError(
+                        "Local verification is unavailable. No file was sent to another worker."
+                    ) from None
+                backend = configured
+                env = backend.environment()
+    if pinned and backend.name != pinned:
+        raise PolicyError("The reviewed destination changed. Review the project check again.")
+    return backend, env

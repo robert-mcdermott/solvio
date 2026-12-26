@@ -215,6 +215,7 @@ export function workflowSummary(
 ): Snapshot {
   const sample = isSample(table)
   const selected = tableSummary(results[focus], sample)
+  const plot = results[focus]
   const summaries = results.map((r, i) => {
     if (i === focus) return selected.text
     const report = r.report
@@ -231,6 +232,9 @@ export function workflowSummary(
     rowCoverage
       ? workflowCoverage(table, results)
       : 'Steps use the original table independently. Denominators can differ.',
+    ...('points' in plot && plot.points.length > 3000
+      ? ['The chart shows mean X and Y per occupied interval across 40 equal-width X bins. Correlations use every complete pair.']
+      : []),
     ...(library ? groupCodeNote(results) : []),
     ...summaries.map((s, i) => 'Step ' + (i + 1) + ' · ' + s),
     ...checkNotes(results, checks),
@@ -248,5 +252,20 @@ export function workflowSummary(
 }
 
 export function workflowFigure(results: WorkflowResults, focus: number) {
-  return tableFigure(results[focus])
+  const figure = tableFigure(results[focus])
+  if (figure?.kind !== 'scatter' || figure.pairs.length <= 3000) return figure
+  // Keep ties together and never recompute estimates on the display points.
+  const bins = Array.from({ length: 40 }, () => ({ x: 0, y: 0, n: 0 }))
+  const xs = figure.pairs.map((p) => p[0])
+  const min = Math.min(...xs),
+    span = Math.max(...xs) - min
+  for (const [x, y] of figure.pairs) {
+    const bin = bins[span ? Math.min(39, Math.floor(40 * ((x - min) / span))) : 0]
+    bin.x += x
+    bin.y += y
+    bin.n++
+  }
+  const pairs = bins.filter((b) => b.n).map((b): [number, number] => [b.x / b.n, b.y / b.n])
+  if (pairs.length < 2) return
+  return { ...figure, x: 'Bin mean · ' + figure.x, y: 'Bin mean · ' + figure.y, pairs }
 }

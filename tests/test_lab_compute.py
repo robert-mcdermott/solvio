@@ -1200,3 +1200,105 @@ def test_worker_can_only_be_replaced_before_delivery(native_pool, offered):
         assert run.state == "running" and other.run_id == run.pk
         assert run.plan["worker"]["alias"] == "second"
     assert p.poll().status_code == 403
+
+
+def test_mixed_pool_chooses_once_and_respects_explicit_scope(native_pool, settings):
+    p = native_pool
+    settings.BOOTSTRAP_PILOT = True
+    source = SimpleNamespace(sha256=p.shared.source["sha256"], size=1024**2 + 1)
+
+    def choose(preference="auto", **kwargs):
+        return compute_backend.choose_backend(
+            str(p.shared.lab.pk), [source], survival=False, preference=preference, **kwargs
+        )[0].name
+
+    assert choose() == "local"
+    p.poll()
+    assert choose() == "solvio"
+    assert choose("local") == choose(pinned="local") == "local"
+    source.size = 1024
+    assert choose() == "local"
+    assert choose("remote") == "solvio"
+    source.sha256 = "b" * 64
+    source.size = 2 * 1024**2
+    assert choose() == "local"
+
+    draft = p.shared.post(execution="remote").json()
+    assert draft["plan"]["environment"]["backend"] == "solvio"
+    assert p.shared.post(draft["approval"], execution="local").status_code == 409
+    assert p.shared.post(draft["approval"]).status_code == 409
+    assert not LabComputation.objects.exists()
+    assert p.shared.post(draft["approval"], execution="remote").status_code == 202
+    worker.cycle()
+    assert p.poll()["X-Solvio-Action"] == "submit"
+
+
+def test_mixed_pool_no_silent_dispatch_on_runner_loss(native_pool, settings, monkeypatch):
+    p = native_pool
+    settings.BOOTSTRAP_PILOT = True
+    p.poll()
+    draft = p.shared.post().json()
+    assert "backend" not in draft["plan"]["environment"]
+
+    def down():
+        raise httpx.ConnectError("test outage")
+
+    monkeypatch.setattr(compute_backend, "environment", down)
+    assert p.shared.post(draft["approval"]).status_code == 409
+    assert p.shared.post(execution="local").status_code == 409
+    assert p.shared.post().json()["plan"]["environment"]["backend"] == "solvio"
+    config = json.loads(p.cfg.read_text())
+    config["public_sources"] = ["b" * 64]
+    p.cfg.write_text(json.dumps(config))
+    for preference in ("remote", "auto"):
+        assert p.shared.post(execution=preference).status_code == 409
+    assert not LabComputation.objects.exists()
+
+
+def test_explicit_remote_requires_agents(shared):
+    assert shared.post(execution="remote").status_code == 409
+    assert not LabComputation.objects.exists()
+
+
+def test_large_public_file_stays_remote_after_worker_goes_offline(native_pool, settings):
+    """Review a real file, lose the heartbeat, approve and reconnect to retrieve the projection."""
+    import gzip
+
+    from solvio.models import ComputeAgent
+
+    p = native_pool
+    s = p.shared
+    settings.BOOTSTRAP_PILOT = True
+    data = b"outcome,arm,age,notes\n" + b"".join(
+        f"{i % 991}.125,{i % 2},{i % 61 + 22},not-for-transfer\n".encode() for i in range(50000)
+    )
+    version = s.client.post(
+        "/api/files",
+        {"file": SimpleUploadedFile("large.csv", data), "project": s.project.pk},
+        **s.headers,
+    ).json()["files"][0]["versions"][0]
+    assert version["size"] > 1024**2
+    s.run["input"] = version["sha256"]
+    s.run["files"][0]["id"] = version["id"]
+    s.turn.attachment = {"run": s.run}
+    s.turn.save()
+    p.poll()
+    assert "backend" not in s.post().json()["plan"]["environment"]
+    config = json.loads(p.cfg.read_text())
+    config["public_sources"] = [version["sha256"]]
+    p.cfg.write_text(json.dumps(config))
+    p.poll()
+    proposal = s.post().json()
+    assert proposal["plan"]["environment"]["backend"] == "solvio"
+    assert proposal["plan"]["steps"][0]["selection"]["included"] == 50000
+    ComputeAgent.objects.update(seen=timezone.now() - timedelta(minutes=1))
+    assert s.post(proposal["approval"]).status_code == 202
+    worker.cycle()
+    assert LabComputation.objects.get().state == "waiting"
+    p.poll()
+    worker.cycle()
+    offer = p.poll()
+    assert offer["X-Solvio-Action"] == "submit"
+    payload = gzip.decompress(offer.content)
+    assert b"not-for-transfer" not in payload and b"large.csv" not in payload
+    assert len(json.loads(payload)["rows"]) == 50000

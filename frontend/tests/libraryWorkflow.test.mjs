@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { parseTable } from '../src/dataset.ts'
 import {
   librarySteps,
+  projectWorkflow,
   runLibrarySteps,
   workflowEdit,
   workflowDownloadIntent,
@@ -282,4 +283,55 @@ test('workflow edits never silently apply subsets, use a newer input or save sta
   await assert.rejects(reviseWorkflow(table, four, edit('Add a summary of age')), /four steps/)
   const two = await reviseWorkflow(table, saved, edit('Remove step 3'))
   await assert.rejects(reviseWorkflow(table, two, edit('Remove step 2')), /two workflow steps/)
+})
+
+test('one request can specify a project verification destination or stay in the browser', async () => {
+  for (const [request, execution] of [
+    [query + ' Verify in R and Python.', 'auto'],
+    [query + ' Verify in R and Python on a remote agent.', 'remote'],
+    [
+      'Run an R and Python pipeline on this table: summarize CRP, compare CRP by arm, then plot CRP versus age',
+      'auto',
+    ],
+    [
+      'Use Python to summarize CRP, compare CRP by arm, then plot CRP versus age in this table then verify in R.',
+      'auto',
+    ],
+    ['Compare CRP by arm in this table in a local container', 'local'],
+  ]) {
+    const instruction = projectWorkflow(request)
+    assert.equal(instruction?.execution, execution, request)
+    assert.equal(instruction.verify, true)
+    const result = await runLibrarySteps(table, instruction.steps.goal)
+    assert.equal(result.run.settings.plan.steps[0].operation, 'summary')
+    assert.equal(result.run.settings.plan.steps[1].operation, 'groups')
+  }
+  assert.equal(projectWorkflow(query).verify, false)
+  assert.equal(projectWorkflow(query + ' Run in the browser only.').browserOnly, true)
+  assert.throws(() => projectWorkflow(query + ' Verify in R in the browser.'), /project runner/)
+  assert.equal(projectWorkflow(query + ' Avoid sending data to a remote worker.'), undefined)
+  assert.equal(projectWorkflow(query + ' Verify in Python.'), undefined)
+  await assert.rejects(
+    runLibrarySteps(table, projectWorkflow(query + ' Exclude women. Verify in R.').steps.goal),
+    /every step/,
+  )
+})
+
+test('large workflow display bins do not replace individual observations in either verification step', async () => {
+  const { planPipeline } = await import('../src/workflowPipeline.ts')
+  const rows = Array.from({ length: 10001 }, (_, i) => [
+    i % 2 ? 'A' : 'B',
+    String(1 + (i % 17)),
+    i === 1 ? 'NA' : String((i % 70) + 20),
+  ])
+  const large = { ...table, rows }
+  const saved = await runLibrarySteps(large, query)
+  saved.run.files = [pin]
+  assert.equal(saved.figure.pairs.length, 40)
+  assert.match(saved.text, /40 equal-width/)
+  const { stages } = await planPipeline(large, saved)
+  assert.deepEqual(
+    stages.map((s) => s.rows),
+    [10001, 10000],
+  )
 })

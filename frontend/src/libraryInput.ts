@@ -1,7 +1,7 @@
 import { cohortGoal } from './cohortPlanning'
 import { asksPlanner, planningGoal } from './computationalPlan'
 import { previewFollowup, previewGoal, templateRequest, templateLimit, templateName } from './workflowTemplate'
-import { comparisonGoal, librarySteps } from './libraryWorkflow'
+import { comparisonGoal, librarySteps, projectWorkflow } from './libraryWorkflow'
 import { reference, versionEntry } from './fileReferences'
 import { lockIntent } from './mappingTest'
 import { reviewRequest } from './dictionaryReview'
@@ -98,6 +98,19 @@ export const verifySurvival = (q: string) =>
     q,
   )
 
+// Preserve supported personal R checks on the private container route.
+export function executionRequest(goal: string, inputs: Entry[]) {
+  if (inputs.length !== 1 || hasMention(goal)) return
+  if (
+    !inputs[0].project &&
+    tableFile(inputs[0]) &&
+    requestsR(goal) &&
+    generatedGoal(goal, true)?.verifyR
+  )
+    return
+  return projectWorkflow(goal)
+}
+
 export function resolveFiles(
   text: string,
   inventory: Inventory,
@@ -178,6 +191,11 @@ export function resolveFiles(
       !inputs[0].project
     )
       throw Error('Verify survival with one shared project CSV or TSV up to 16 MiB.')
+    return { goal, inputs }
+  }
+  if (executionRequest(goal, inputs)) {
+    if (!/\.(csv|tsv)$/i.test(inputs[0].name) || inputs[0].versions[0].size > 16 * 1024 ** 2)
+      throw Error('Choose one CSV or TSV up to 16 MiB for a descriptive workflow.')
     return { goal, inputs }
   }
   if (inputs.length === 1 && tableFile(inputs[0]) && validationRequest(goal))

@@ -155,7 +155,13 @@ export function curveChecks(y: number[], x: number[]) {
   return { series, metrics, cooks: q.cooks, slope: l.terms[0].hc3 }
 }
 
-export function localExploration(goal: ExploreGoal, fields: Field[], table: Dataset) {
+export function localExploration(
+  goal: ExploreGoal,
+  fields: Field[],
+  table: Dataset,
+  projectPairs = false,
+) {
+  const maxRows = projectPairs ? 50000 : 10000
   if (!table.sha256) throw Error('Reattach the original table to check its fingerprint.')
   const all = goal.method === 'profile'
   const selected = all
@@ -235,7 +241,7 @@ export function localExploration(goal: ExploreGoal, fields: Field[], table: Data
       (fields.length - selected.length) +
       ' potential identifier fields omitted. Categories are coded locally.'
   } else {
-    const y = numericColumn(table, labels[0], 10000),
+    const y = numericColumn(table, labels[0], maxRows),
       x = raw(1)
     const keep = y.flatMap((v, i) => (v === null || x[i] === null ? [] : [i]))
     const outcome = keep.map((i) => y[i]!)
@@ -287,7 +293,7 @@ export function localExploration(goal: ExploreGoal, fields: Field[], table: Data
     } else {
       if (selected[1].kind !== 'number')
         throw Error('A curve requires a numeric predictor. Ask for a group comparison instead.')
-      const values = numericColumn(table, labels[1], 10000)
+      const values = numericColumn(table, labels[1], maxRows)
       predictor = keep.map((i) => values[i]!)
       results = curveChecks(outcome, predictor)
       transforms = ['raw', 'raw']
@@ -300,7 +306,8 @@ export function localExploration(goal: ExploreGoal, fields: Field[], table: Data
     }
     matrix = outcome.map((v, i) => [v, predictor[i]])
   }
-  if (matrix.length > 10000) throw Error('Use up to 10,000 rows. No rows were sampled.')
+  if (matrix.length > maxRows)
+    throw Error('Use up to ' + maxRows.toLocaleString('en-US') + ' rows. No rows were sampled.')
   const included = matrix.length,
     excluded = table.rows.length - included
   const expected: ExploreOutput = { n: included, series: results.series, metrics: results.metrics }

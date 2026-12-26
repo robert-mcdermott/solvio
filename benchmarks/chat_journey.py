@@ -7896,12 +7896,13 @@ def test_library_outcome_shared(chat):
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 @pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
-@pytest.mark.parametrize("direct", [True, False, "experiment", "followup", "iterate", "trees"])
+@pytest.mark.parametrize(
+    "direct",
+    [True, False, "experiment", "followup", "iterate", "trees", "composed", "automatic", "browser"],
+)
 def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, settings, request):
     """Approve in project chat, leave, recover the report and reproduce the adaptive path."""
-    import hashlib
     import subprocess
-    import zipfile
     from concurrent.futures import ThreadPoolExecutor
 
     from django.core.management import call_command
@@ -7914,7 +7915,11 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
     trees = direct == "trees"
     iterate = direct == "iterate" or trees
     initial = direct == "experiment" or iterate
-    direct = direct is True
+    mode = direct
+    composed = direct in ("composed", "automatic", "browser")
+    if composed and os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"):
+        pytest.skip("Large workflow test requires the local project service")
+    direct = direct is True or composed
     live = os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1"
     if (experiment or iterate) and live:
         from solvio.catalog import routes
@@ -7952,6 +7957,12 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
     perturb = "" if direct or trees else "iris$Sepal.Length[1] <- 85.1; "
     name = "trees.csv" if trees else "flowers.csv"
     source = "trees[c('Volume','Girth')]" if trees else "iris"
+    if composed:
+        perturb = "set.seed(19); i=1:50000; age=sample(20:85,50000,replace=TRUE); "
+        source = (
+            "data.frame(Marker=round(3+0.03*age+rnorm(50000)+i%%2,6),"
+            'Arm=ifelse(i%%2==0,"Control","Active"),Age=age,Site=sample(1:8,50000,replace=TRUE))'
+        )
     data = subprocess.check_output(
         ["Rscript", "--vanilla", "-e", perturb + f"write.csv({source},row.names=FALSE)"]
     )
@@ -7981,8 +7992,24 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
     page.get_by_text(name, exact=True).first.wait_for()
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
+    compute_posts = []
+    page.on(
+        "request",
+        lambda req: (
+            compute_posts.append(req.url)
+            if req.method == "POST" and "/api/compute/" in req.url
+            else None
+        ),
+    )
     box.fill(
-        "Investigate volume in @project2/trees.csv. Test competing hypotheses and update the conclusions."
+        "Summarize Marker, compare Marker by Arm, then plot Marker versus Age in @project2/flowers.csv. "
+        + {
+            "automatic": "",
+            "composed": "Verify in R and Python in a local container.",
+            "browser": "Run in the browser only.",
+        }[mode]
+        if composed
+        else "Investigate volume in @project2/trees.csv. Test competing hypotheses and update the conclusions."
         if trees
         else "Investigate sepal length in @project2/flowers.csv. Follow up on unexpected findings and revise the report."
         if direct
@@ -8003,6 +8030,14 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
         page.get_by_title("Plan R and Python follow-ups").wait_for()
         box.press("Enter")
     panel = page.get_by_role("region", name="Project computations")
+    if mode == "browser":
+        assert len(posts) == 1 and "Bin mean" in posts[0]["attachment"]["figure"]["x"]
+        assert not panel.get_by_role("button", name="Approve and run in project").count()
+        assert not compute_posts
+        return
+    if composed:
+        panel.get_by_text("Local project container", exact=True).wait_for()
+        assert len(compute_posts) == 1
     panel.get_by_text("Solvio will check how much", exact=False).wait_for()
     panel.get_by_text("Follow up unexpected findings", exact=True).wait_for()
     if iterate:
@@ -8057,6 +8092,28 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
         pool.submit(worker).result()
     page.goto(url)
     panel.get_by_text("All steps verified", exact=False).first.wait_for()
+    if composed:
+        html = download(page, "Download illustrated report")
+        panel.get_by_text("Execution history · journey").click()
+        record = json.loads(download(page, "Download run record"))
+        plan = record["plan"]
+        assert plan["execution"] == ("auto" if mode == "automatic" else "local")
+        assert "backend" not in plan["environment"]
+        assert [s["selection"]["method"] for s in plan["steps"][:2]] == ["groups", "curve"]
+        assert all(s["selection"]["included"] == 50000 for s in plan["steps"][:2])
+        assert len(data) > 1024**2
+        assert all(
+            r["output"]["checks"] == pytest.approx(r["output"]["independent"])
+            for r in record["results"]
+        )
+        assert html.count("<svg") == len(record["results"])
+        assert len(posts) == 1
+        assert "Bin mean" in posts[0]["attachment"]["figure"]["x"]
+        assert len(posts[0]["attachment"]["figure"]["pairs"]) == 40
+        verify_project_export(page, panel, tmp_path, record, html, False, False)
+        assert "Marker" in html and "Arm" in html and "Age" in html
+        print("Verified project pipeline", len(data), len(plan["steps"]), len(html))
+        return
     if trees:
         html = download(page, "Download illustrated report")
         (tmp_path / "trees.html").write_text(html)
@@ -8223,6 +8280,28 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
         assert record["results"][2]["output"]["series"][0][1] == pytest.approx(
             (5.006 * 50 - 5.1) / 49
         )
+    verify_project_export(page, panel, tmp_path, record, html, iterate, experiment)
+    # Continue the chat with a verified intermediate dataset.
+    assert "inputs" not in record
+    assert [r[1] for r in record["results"][0]["output"]["series"]] == pytest.approx(
+        [5.006 if direct else 6.606, 5.936, 6.588]
+    )
+    ref = panel.locator("code").filter(has_text="@project2/analysis-").first
+    mention = ref.inner_text()
+    box.fill(f"Count group_code, compare measurement by group_code in {mention}")
+    with page.expect_response("**/api/chat", timeout=20000) as submitted:
+        box.press("Enter")
+    assert submitted.value.ok
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
+    assert len(posts) == 2 and posts[1]["project"] == posts[0]["project"]
+    assert posts[1]["attachment"]["run"]["input"] != record["plan"]["source"]
+
+
+def verify_project_export(page, panel, tmp_path, record, html, iterate, experiment):
+    import hashlib
+    import subprocess
+    import zipfile
+
     with page.expect_download() as exported:
         panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()
     exported.value.save_as(tmp_path / "investigation.zip")
@@ -8281,19 +8360,6 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
         (folder / "step-1.json").write_text("[]")
         bad = subprocess.run(replay, cwd=folder, capture_output=True, text=True)
         assert bad.returncode and "Fingerprint mismatch" in bad.stderr
-    assert "inputs" not in record
-    assert [r[1] for r in record["results"][0]["output"]["series"]] == pytest.approx(
-        [5.006 if direct else 6.606, 5.936, 6.588]
-    )
-    ref = panel.locator("code").filter(has_text="@project2/analysis-").first
-    mention = ref.inner_text()
-    box.fill(f"Count group_code, compare measurement by group_code in {mention}")
-    with page.expect_response("**/api/chat", timeout=20000) as submitted:
-        box.press("Enter")
-    assert submitted.value.ok
-    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
-    assert len(posts) == 2 and posts[1]["project"] == posts[0]["project"]
-    assert posts[1]["attachment"]["run"]["input"] != record["plan"]["source"]
 
 
 def held_out_errors(r, dataset, outcome, predictor):

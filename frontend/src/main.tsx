@@ -1,7 +1,7 @@
 import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './cohortPlanning'
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
 import { validationReferences } from './adjustedCohorts'
-import { validationRequest, verifySurvival } from './libraryInput'
+import { executionRequest, validationRequest, verifySurvival } from './libraryInput'
 import { prepareSurvival } from './ProjectSurvival'
 import { LabCompute, reviewSurvival, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
@@ -14,7 +14,7 @@ import { missingColumns, type Alias, type MissingColumn } from './workflowColumn
 import { recheckWorkflow, workflowProgram } from './workflowDownload'
 import { checkWorkflow } from './workflowVerification'
 import { previewFollowup, previewGoal, previewSource, readTemplate, templateName, templatePreview, templateRequest } from './workflowTemplate'
-import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, runLibrarySteps, reviseWorkflow, workflowEdit, workflowDownloadIntent } from './libraryWorkflow'
+import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, type Execution, runLibrarySteps, reviseWorkflow, workflowEdit, workflowDownloadIntent } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { refitStored, storedRevision } from './storedRevision'
@@ -328,7 +328,7 @@ function App() {
   const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
   const refitPicker = useRef<HTMLInputElement>(null)
   const requestedRefit = useRef<{id:string; question:string; serial:number} | undefined>(undefined)
-  const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; second?: Dataset; snapshot: ChartSnapshot; alternatives?: boolean; experiment?: ModelChoice }) | undefined>(undefined)
+  const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; second?: Dataset; snapshot: ChartSnapshot; alternatives?: boolean; execution?: Execution; experiment?: ModelChoice }) | undefined>(undefined)
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
   const [computeOffer, offerComputation] = useState<{
@@ -512,7 +512,7 @@ function App() {
     const check = intent.snapshot.run?.settings.kind === 'survival'
       ? reviewSurvival(intent.project, intent.thread, intent.id, intent.snapshot.run.input)
       : planPipeline(intent.table, intent.snapshot, intent.second)
-      .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p, intent.second?.sha256 ?? undefined, intent.alternatives, intent.experiment))
+      .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p, intent.second?.sha256 ?? undefined, intent.alternatives, intent.experiment, intent.execution))
     check.then(review => { if (serial === generation.current) setLabReview(review) })
       .catch(e => { if (serial === generation.current) report(e) })
   }, [latest?.id, latest?.status, thread, project?.id])
@@ -2779,7 +2779,7 @@ function App() {
   async function saveWorkflow(
     python: boolean,
     question: string,
-    prepare: (signal?: AbortSignal) => Promise<{ source: File; second?: File; result: ChartSnapshot; investigate?: Dataset; alternatives?: boolean } | undefined>,
+    prepare: (signal?: AbortSignal) => Promise<{ source: File; second?: File; result: ChartSnapshot; investigate?: Dataset; alternatives?: boolean; execution?: Execution; unavailable?: boolean } | undefined>,
     destination?: string,
     replayOf?: string,
   ) {
@@ -2804,8 +2804,10 @@ function App() {
       }
       saving = true
       await persistResult(result, question, '', replayOf, undefined, undefined, destination, saved => {
+        if (prepared.unavailable)
+          setError('Saved the browser analysis. R and Python verification needs an editable shared project file and an enabled project runner. No job started.')
         if (prepared.investigate && destination)
-          pendingLabReview.current = { id: saved.id, thread: saved.thread, project: destination, table: prepared.investigate, snapshot: result, alternatives: prepared.alternatives, experiment: experimentModel(question) }
+          pendingLabReview.current = { id: saved.id, thread: saved.thread, project: destination, table: prepared.investigate, snapshot: result, alternatives: prepared.alternatives, execution: prepared.execution, experiment: experimentModel(question) }
       })
     } catch (e) {
       if (serial !== generation.current) return
@@ -2997,7 +2999,8 @@ function App() {
       setFileTask({ entry, question, goal, anndata: ann && !!ws.anndataPilot })
       return
     }
-    const steps = inputs.length === 1 && (experimentGoal(goal) !== undefined || !asksPlanner(goal)) ? librarySteps(goal) : undefined
+    const instruction = executionRequest(goal, inputs)
+    const steps = instruction?.steps ?? (inputs.length === 1 && (experimentGoal(goal) !== undefined || !asksPlanner(goal)) ? librarySteps(goal) : undefined)
     const both = inputs.length === 2 ? comparisonGoal(goal) : undefined
     const pair = !both && inputs.length === 2 && cohortGoal(goal)
     if (pair) {
@@ -3062,14 +3065,23 @@ function App() {
           previous = {table:original, saved:{...saved,chart:saved.chart}}
         }
         const source = await libraryFile(pins[0], entry.name, signal)
-        const table = await readDataset(source)
+        const table = await readDataset(source, !!instruction)
         if (serial !== generation.current) return
         if (table.sha256 !== entry.versions[0].sha256) throw Error('File fingerprint changed. No workflow was saved.')
         const result = await runLibrarySteps(table, steps.goal, previous)
         if (serial !== generation.current || !result.run) return
         result.run.files = pins
-        const investigate = steps.action === 'explore' && steps.investigate && ws.labCompute && ws.lab && ws.lab.role !== 'reader' ? table : undefined
-        return { source, result, investigate, alternatives }
+        const plan = result.run.settings.kind === 'workflow' && result.run.settings.plan
+        const large = source.size > 1024 ** 2 || table.rows.length > 10000
+        const propose = instruction?.verify || (steps.action === 'explore' && steps.investigate) ||
+          (instruction && !instruction.browserOnly && large && plan && plan.steps[0].operation === 'summary' &&
+            plan.steps.some(step => step.operation === 'groups' || step.operation === 'scatter'))
+        const investigate = propose && destination && entry.project === destination && ws.labCompute && ws.lab && ws.lab.role !== 'reader' ? table : undefined
+        return {
+          source, result, investigate, alternatives,
+          execution: instruction?.execution,
+          unavailable: instruction?.verify && !investigate,
+        }
       }, destination)
     }
     const correction = correctionFollowup(goal)
