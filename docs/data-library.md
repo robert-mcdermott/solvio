@@ -24,6 +24,26 @@ Search results and management prompts are temporary in the composer. They clear 
 
 Solvio indexes UTF-8 CSV and TSV column names and first-record JSON Lines keys at upload, including gzip variants. Indexing uses a bounded prefix of 64 KiB and accepts at most 100 distinct printable names of up to 120 characters each and 4,096 characters in total. Use files with header rows. Headings and keys become visible to authorized readers. Files without a usable index, including Excel and HDF5, are still searchable by name, folder, extension and description. Use **Files** to filter by metadata or type `@` and a field name to find matching references.
 
+## Start with a question about saved data
+
+You can ask about the library without knowing a filename. To check feasibility first, ask “Do we have enough data to study whether baseline C-reactive protein predicts treatment response, adjusting for age?” For a single clear match in a small table, the answer shows the proposed method, complete rows, missing measurements and event count for a binary outcome. Review timing, units and whether the rows represent independent observations. The check cannot establish statistical power, study validity or predictive performance.
+
+To run an analysis directly, ask “Using my data, does smoking predict low birth weight after adjusting for maternal age?” A single unambiguous match in the current workspace can produce a figure, estimates, methods and a reproducible analysis in chat. For an adjusted model, compare adjusted and unadjusted estimates on the same records. Treat these as exploratory associations. The estimates do not establish causality or prediction accuracy in new participants.
+
+| What Solvio finds | What you can do |
+| --- | --- |
+| More than one measure or file | Check the proposed predictor, outcome, adjustments and file versions. Reply “Use CRP” when that identifies one plan, or “Run plan 2”. For a single proposed plan, “Run it” works. |
+| A missing variable or ambiguous outcome | Check the suggested headings. Name the exact outcome or add the missing data, then ask again. Solvio keeps requested adjustments in the plan. |
+| An unknown binary event | Recode the event as 1 and its complement as 0. The browser also recognizes yes/no, true/false and case/control pairs. |
+| Two complementary tables | Check that the files describe the same study before selecting the plan. An enabled [storage runner](#investigate-two-linked-files) checks linkage and coverage before fitting. A shared column name alone cannot establish a valid join. |
+| A file changed after planning | Ask the original question again. Completed results remain tied to their source versions while those versions are accessible. |
+
+Discovery uses a limited vocabulary of aliases and related measurements over authorized metadata. For example, CRP and C-reactive protein are equivalent search terms. Inflammation can suggest several measurements, including CRP and IL-6. Solvio asks you to choose a proxy. An explicit baseline request requires a baseline or pretreatment heading. Unit suffixes can help match fields, but Solvio makes no unit conversions here. A description can help find a file. Only indexed headings supply analysis fields.
+
+Automatic browser execution supports one CSV or TSV up to 1 MiB, 10,000 rows and 100,000 cells. The browser checks the file fingerprint, column eligibility, repeated IDs, missingness and variation. It uses logistic regression for a binary outcome, adjusted linear regression for a continuous outcome with adjustments, and group comparisons or linear and quadratic fits for an unadjusted continuous outcome. Specify up to four adjustment fields. The browser recalculates the result before saving it. The discovery and calculation steps use no language model.
+
+When no single table supplies all fields, Solvio checks the closest 20 candidate files for complementary pairs in the same folder with one shared ID heading. Storage plans require supported CSV or TSV files, simple field names and an enabled runner. Use explicit file references for other formats, repeated visits, survival outcomes or more complex designs.
+
 ## Ask about a file
 
 1. In a personal workspace, save to **Personal files** or choose a private project. In a lab, check the shared project name before uploading. Everyone authorized to read that project can download its files, including prior versions.

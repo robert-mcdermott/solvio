@@ -1,7 +1,17 @@
 import { useEffect, useState, useRef } from 'react'
+import {
+  currentStudy,
+  studyChoice,
+  discoverStudy,
+  chooseStudy,
+  studyLabel,
+  type StudyOption,
+} from './libraryStudy'
+import { assessStudy, fitStudy } from './libraryAssessment'
+import { readDataset } from './dataset'
 import { api, download } from './api'
 import { reference, versionEntry } from './fileReferences'
-import { libraryFile, type Inventory, type Entry } from './libraryInput'
+import { libraryFile, tableFile, type Inventory, type Entry } from './libraryInput'
 import {
   exactColumns,
   libraryIntent,
@@ -9,11 +19,22 @@ import {
   type LibraryIntent,
 } from './libraryDiscovery'
 
+function storageBlock(option: StudyOption, enabled: boolean) {
+  if (option.files.some((f) => !/\.(csv|tsv)(\.gz)?$/i.test(f.name)))
+    return 'Provide these fields as a CSV or TSV to fit this association.'
+  if (!enabled) return 'Needs a storage runner. Alternatively supply one CSV or TSV up to 1 MiB.'
+  if (option.fields.some((name) => !/^\w+$/.test(name)))
+    return 'For storage analysis use column names with letters, digits and underscores.'
+  if (option.files.reduce((size, f) => size + f.versions[0].size, 0) > 256 * 1024 ** 2)
+    return 'Linked files must total 256 MiB or less.'
+}
+
 type Result = {
   context: string
   question: string
   files: Entry[]
   message: string
+  options?: StudyOption[]
   versions?: boolean
   draft?: string
   action?: { kind: 'rename' | 'delete' | 'describe'; value?: string }
@@ -28,6 +49,7 @@ export function useLibraryChat(
   upload: () => void,
   update: (data: Inventory) => void,
   project?: string,
+  storageRunner = false,
 ) {
   const active = useRef(context)
   active.current = context
@@ -36,7 +58,9 @@ export function useLibraryChat(
   const [saving, setSaving] = useState(false)
   const [error, fail] = useState('')
   const current = reply?.context === context ? reply : undefined
-  const intent = libraryIntent(text, !!current?.files.length)
+  const intent =
+    (current?.options?.length ? studyChoice(text) : undefined) ??
+    libraryIntent(text, !!current?.files.length)
   useEffect(() => {
     setReply(undefined)
     fail('')
@@ -72,6 +96,89 @@ export function useLibraryChat(
   ) {
     if (saving) throw Error('Wait for the library update to finish.')
     const result = { question: text.trim(), context }
+    if (command.kind === 'study' || command.kind === 'chooseStudy') {
+      const selected = command.kind === 'chooseStudy'
+      const discovery = command.kind === 'study' ? discoverStudy(command.goal, files) : undefined
+      const options = discovery?.choices ?? current?.options ?? []
+      if (!options.length) {
+        show({
+          ...result,
+          files: discovery?.nearest ?? [],
+          message: discovery?.gap ?? 'Ask the study question again.',
+        })
+        return
+      }
+      const option =
+        command.kind === 'chooseStudy' ? chooseStudy(options, command.choice) : options[0]
+      const [entry] = option.files
+      const question = selected ? current!.question : result.question
+      const pins = option.files.map((f) => versionEntry(f, f.versions[0]).mention).join(' and ')
+      const local = option.files.length === 1 && tableFile(entry)
+      if (selected && !currentStudy(option, files))
+        throw Error('This study plan changed or access ended. Ask the original question again.')
+      const unique = options.length === 1 && (!entry.project || entry.project === project)
+      if (!selected && (!unique || !local || option.proxy)) {
+        show({
+          ...result,
+          files: [],
+          options,
+          message: options.some((o) => o.proxy)
+            ? 'Which measure should I use? These headings suggest possible matches. Choose a plan to check the rows and test the association.'
+            : 'Choose the files to check and analyze. These matches use headings only.',
+        })
+        return
+      }
+      if (!local) {
+        const issue = storageBlock(option, storageRunner)
+        if (issue) throw Error(issue)
+        const [x, y, ...adjust] = option.fields
+        return (
+          'Determine whether ' +
+          x +
+          ' predicts ' +
+          y +
+          (adjust.length ? ', adjusting for ' + adjust.join(' and ') : '') +
+          ' using ' +
+          pins
+        )
+      }
+      try {
+        const table = await readDataset(await libraryFile(entry.versions[0], entry.name))
+        if (!valid()) return
+        if (command.kind === 'study' && command.goal.assess) {
+          const assessment = assessStudy(table, option)
+          show({
+            ...result,
+            files: [],
+            options,
+            message:
+              assessment.summary +
+              '. Check units, independent observations and timing. This assesses feasibility, not statistical power.',
+          })
+          return
+        }
+        const snapshot = await fitStudy(table, option)
+        return {
+          snapshot,
+          entry,
+          question:
+            question +
+            '\n' +
+            studyLabel(option) +
+            ' · ' +
+            pins +
+            ' · Exploratory association, without predictive validation.',
+        }
+      } catch (error) {
+        if (!valid()) return
+        show({
+          ...result,
+          files: [entry],
+          message: (error as Error).message + ' No analysis was saved.',
+        })
+        return
+      }
+    }
     if (command.kind === 'upload') {
       if (!inventory.write) throw Error('This workspace is read only.')
       edit('')
@@ -236,6 +343,45 @@ export function useLibraryChat(
         </button>
       </header>
       <div role="status">{current.message}</div>
+      {current.options?.slice(0, limit).map((option, i) => {
+        const storage = option.files.length > 1 || !tableFile(option.files[0])
+        const issue = storage && storageBlock(option, storageRunner)
+        return (
+          <article key={i}>
+            <strong>
+              {i + 1}. {studyLabel(option)}
+            </strong>
+            <small>
+              {option.files.map((f) => versionEntry(f, f.versions[0]).mention).join(' + ')}
+            </small>
+            {option.key && (
+              <small>
+                Confirm both tables describe the same participants. The runner must check overlap
+                and repeated IDs for {option.key} before fitting.
+              </small>
+            )}
+            {issue ? (
+              <small>{issue}</small>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  className="link"
+                  disabled={disabled || !!text.trim()}
+                  onClick={() => insert('Run plan ' + (i + 1))}
+                >
+                  {storage ? 'Prepare storage analysis' : 'Use plan ' + (i + 1)}
+                </button>
+              </div>
+            )}
+          </article>
+        )
+      })}
+      {current.options && current.options.length > limit && (
+        <button type="button" className="link" onClick={() => setLimit(limit + 6)}>
+          More plans
+        </button>
+      )}
       {current.files.slice(0, limit).map((f) => {
         const v = f.versions[0]
         const pin = versionEntry(f, v).mention

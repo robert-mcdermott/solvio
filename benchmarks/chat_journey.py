@@ -9695,7 +9695,9 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("case", ["public", "reversal", "ambiguous", "duplicate", "discover"])
+@pytest.mark.parametrize(
+    "case", ["public", "reversal", "ambiguous", "duplicate", "discover", "semantic"]
+)
 def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
     """One question, two files, no local downloads or hidden model submissions."""
     import shutil
@@ -9764,6 +9766,13 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             "button", name="Use in chat"
         ).click(timeout=25000)
         box.fill("")
+    if case == "semantic":
+        box.fill("Using my data, does dose predict score after adjusting for age and weight?")
+        box.press("Enter")
+        reply = page.get_by_role("region", name="Library results")
+        reply.get_by_text("Confirm both tables", exact=False).wait_for()
+        assert not posts and not transfers
+        question = "Run plan 1"
     if case == "discover":
         question = "Can you link @me/outcomes.csv and @me/measures.csv?"
     box.fill(question)
@@ -13327,3 +13336,105 @@ def test_library_discover_plot(chat):
     assert len(posts) == 1 and len(opened) == 1
     assert posts[0]["attachment"]["figure"]["kind"] == "grouped"
     assert "@me/first.csv#v1" in posts[0]["question"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_semantic(chat, tmp_path):
+    page, posts = chat
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    data = ["participant_id,baseline_crp_mg_L,baseline_IL6,treatment_response,age"]
+    rng = random.Random(621)
+    for i in range(120):
+        data.append(
+            f"{i},{rng.randrange(20)},{rng.randrange(50)},{rng.randrange(2)},{30 + i % 30 if i else ''}"
+        )
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        [{"name": "cohort.csv", "mimeType": "text/csv", "buffer": "\n".join(data).encode()}]
+    )
+    page.get_by_role("button", name="Use in chat", exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    opened = []
+    page.on("request", lambda r: opened.append(r.url) if "/api/files/versions/" in r.url else None)
+
+    def ask(question):
+        box.fill(question)
+        box.press("Enter")
+
+    reply = page.get_by_role("region", name="Library results")
+    ask("Using my data, does baseline CRP predict treatment response after adjusting for smoking?")
+    reply.get_by_text("lacks smoking", exact=False).wait_for()
+    ask(
+        "Do we have sufficient data to investigate whether baseline inflammation predicts treatment response, adjusting for age?"
+    )
+    reply.get_by_text("2. baseline_IL6", exact=False).wait_for()
+    assert not posts and not opened
+    reply.screenshot(path=tmp_path / "options.png")
+    ask("Use CRP")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert len(posts) == len(opened) == 1
+    assert "@me/cohort.csv#v1" in posts[0]["question"]
+    result = posts[0]["attachment"]
+    assert result["figure"]["kind"] == "regression" and result["figure"]["n"] == 119
+    assert result["run"]["settings"]["plan"]["exposure"] == "c2"
+    assert result["run"]["files"][0]["number"] == 1
+    page.screenshot(path=tmp_path / "result.png")
+    ask(
+        "Do we have enough data to test if baseline C-reactive protein predicts treatment response, adjusting for age?"
+    )
+    reply.get_by_text("119 of 120 complete rows", exact=False).wait_for()
+    assert len(posts) == 1
+    ask("Run it")
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(1).wait_for()
+    assert posts[1]["attachment"]["run"] == result["run"]
+    ask("Using my data, does baseline IL-6 predict treatment response?")
+    page.get_by_text("Saved in chat · No model call", exact=True).nth(2).wait_for()
+    assert posts[2]["attachment"]["run"]["settings"]["plan"]["exposure"] == "c3"
+    ask("Do we have data to test whether baseline CRP predicts treatment response?")
+    reply.get_by_text("120 of 120 complete rows", exact=False).wait_for()
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_text("@me/cohort.csv · Versions", exact=False).click()
+    page.get_by_label("New version of cohort.csv").set_input_files(
+        {"name": "cohort.csv", "mimeType": "text/csv", "buffer": "\n".join(data[:-1]).encode()}
+    )
+    page.get_by_role("button", name="Download v2").wait_for()
+    page.get_by_role("button", name="Close library").click()
+    before = len(opened)
+    ask("Run it")
+    page.get_by_text("This study plan changed", exact=False).wait_for()
+    assert len(posts) == 3 and len(opened) == before
+    page.reload()
+    page.get_by_role("button", name="Reproduce analysis").first.click()
+    page.get_by_role("button", name="Recalculate in browser").first.click()
+    page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("case", ["air", "births"])
+def test_library_semantic_public(chat, tmp_path, case):
+    """Discover a saved dataset from its fields and compare the chat result with R."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Independent reference requires R")
+    subprocess.run(
+        ["Rscript", "--vanilla", "benchmarks/stored_public.R", str(tmp_path)], check=True
+    )
+    page, posts = chat
+    question = (
+        "Using my data, does temp predict ozone after adjusting for wind speed?"
+        if case == "air"
+        else "Is smoking associated with low birth weight, adjusting for maternal age in my data?"
+    )
+    library_question(page, case + ".csv", (tmp_path / (case + ".csv")).read_bytes(), question)
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert len(posts) == 1
+    with (tmp_path / (case + "-reference.csv")).open() as stream:
+        expected = next(csv.DictReader(stream))
+    figure = posts[0]["attachment"]["figure"]
+    assert figure["n"] == int(expected["used"])
+    term = figure["intervals"][0]
+    assert [term[k] for k in ("estimate", "lower", "upper")] == pytest.approx(
+        [float(expected[k]) for k in ("value", "low", "high")], rel=1e-5
+    )

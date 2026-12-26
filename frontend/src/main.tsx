@@ -3786,7 +3786,17 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
-        library={ws.name && !ws.guest ? { session: JSON.stringify([ws.name, ws.lab?.id, project?.id, thread, turns.length]), project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations, preview: previewSource(latest, project?.id), run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved) } : undefined}
+        library={ws.name && !ws.guest ? {
+          session: JSON.stringify([ws.name, ws.lab?.id, project?.id, thread, turns.length]),
+          project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name,
+          storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations,
+          preview: previewSource(latest, project?.id),
+          saveStudy: async (snapshot, question, destination) => {
+            if (blockTable) throw Error('Finish the active task or clear attached context first.')
+            await persistResult(snapshot, question, '', undefined, undefined, undefined, destination)
+          },
+          run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved),
+        } : undefined}
         suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan

@@ -1,6 +1,8 @@
+import { discoveryText, queryText, studyIntent, type StudyIntent } from './libraryStudy.ts'
 import type { Entry } from './libraryInput'
 
 export type LibraryIntent =
+  | StudyIntent
   | { kind: 'search'; query: string; refine: boolean; recent: boolean }
   | {
       kind: 'versions' | 'download' | 'delete' | 'details' | 'rename' | 'describe'
@@ -43,10 +45,10 @@ export function matchesMetadata(file: Entry, query: string, natural = false) {
     ...(file.columns ?? []),
     decodeURIComponent(file.mention.split('/')[0]),
   ]
-  const terms = words(query).filter((w) => !natural || !skip.has(w))
+  const terms = words(queryText(query)).filter((w) => !natural || !skip.has(w))
   if (!natural && fields.some((f) => f.toLowerCase().includes(query.trim().toLowerCase())))
     return true
-  const tokens = fields.flatMap(words)
+  const tokens = fields.flatMap((f) => words(discoveryText(f)))
   return terms.every((term) =>
     tokens.some((t) => t === term || (term.length >= 4 && t.includes(term))),
   )
@@ -90,16 +92,22 @@ export function libraryIntent(input: string, prior = false): LibraryIntent | und
   }
   if (q.includes('@')) return
   // Only a request explicitly about saved data may choose a file by column names.
-  const local = q
+  const objective = q.replace(
+    /(?:[.?!,]? (?:and )?(?:show|include|give me|make|prepare|write|produce|create)) (?:a |an )?(?:reproducible |research )?(?:report|figure|plot)(?: and (?:a )?(?:report|figure|plot))?$/i,
+    '',
+  )
+  const local = objective
     .replace(
-      /^(?:from|using|in) (?:my|our|the project) (?:saved |uploaded |library )?(?:data|files|datasets|library),? /i,
+      /^(?:from|using|in|with) (?:my|our|the project|this project) (?:saved |uploaded |library )?(?:data|files?|datasets?|library),? /i,
       '',
     )
     .replace(
-      / (?:from|using|in) (?:my|our|the project) (?:saved |uploaded |library )?(?:data|files|datasets|library)$/i,
+      / (?:from|using|in|with) (?:my|our|the project|this project) (?:saved |uploaded |library )?(?:data|files?|datasets?|library)$/i,
       '',
     )
-  if (local !== q) {
+  const study = studyIntent(objective, local)
+  if (study) return study
+  if (local !== objective) {
     const plot = local.match(
       /^(?:plot|chart|graph) ([a-z][\w.-]*) (by|vs\.?|versus|against) ([a-z][\w.-]*)$/i,
     )

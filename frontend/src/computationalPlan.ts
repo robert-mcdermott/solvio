@@ -231,7 +231,7 @@ function diagnosticsFor(table: Dataset, plan: RegressionPlan, question: string) 
   return { diagnostics, options }
 }
 
-async function calculate(table: Dataset, settings: Settings) {
+export async function calculate(table: Dataset, settings: Settings) {
   const { snapshot, figure, report } = recalculate(table, settings, true)
   if (!figure || !fitsChat(figure))
     throw Error('This figure cannot be saved in chat. Try fewer variables.')
