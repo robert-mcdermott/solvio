@@ -2926,12 +2926,12 @@ function App() {
     }
   }
 
-  async function runLibrary(goal: string, inputs: LibraryEntry[], inspect?: boolean, model?: StoragePlan, aliases?: Alias[]) {
+  async function runLibrary(goal: string, inputs: LibraryEntry[], inspect?: boolean, model?: StoragePlan, aliases?: Alias[], resolved?:string) {
     if (!target) throw Error('Saving results in chat requires an enabled model route, even for a browser calculation. Check workspace model access. No model call was made.')
     if (blockTable) throw Error('Finish the active task or clear attached context first.')
     const serial = generation.current
     const destination = inputs.find(f => f.project)?.project ?? undefined
-    const question = text.trim()
+    const question = resolved ?? text.trim()
     let streamLock: string|undefined
     let prior: {kind:'trajectory'|'trajectoryAuto';roles:string[]}|undefined
     if(inputs.length===1 && trajectoryFollowup(goal)){
@@ -3438,7 +3438,7 @@ function App() {
     }
     const files = await Promise.all(inputs.map((entry, i) => libraryFile(pins[i], entry.name)))
     if (serial !== generation.current) return
-    await runTable(files[0], files[1], { goal, pins, project: destination, test:files[2] })
+    await runTable(files[0], files[1], { goal, pins, question, project: destination, test:files[2] })
   }
 
   function checkSplineMappings(table:Dataset,plan:import('./adjustedCohorts').AdjustedPlan) {
@@ -3500,7 +3500,7 @@ function App() {
   }
 
   async function runTable(source: File, validation?: File,
-    library?: { goal: string; test?: File; project?: string; pins: import('./chatReplay').FilePin[] }) {
+    library?: { goal: string; question?:string; test?: File; project?: string; pins: import('./chatReplay').FilePin[] }) {
     if (busy || pending || !text.trim()) return
     const goal = library?.goal ?? text.trim()
     const direct = chatCalculationGoal(goal)
@@ -3515,7 +3515,7 @@ function App() {
       function offer() {
         if (!target?.version || !table.sha256) throw Error('Choose an available model and a secure browser to plan this analysis.')
         if (library && library.pins.length !== 1) throw Error('Select a single CSV or TSV for planning.')
-        offerComputation({ goal, question: text.trim(), source, table, fields: planningFields(table),
+        offerComputation({ goal, question: library?.question ?? text.trim(), source, table, fields: planningFields(table),
           pins: library?.pins, project: library?.project ?? project?.id })
       }
       if (canPlan && (!direct || asksPlanner(goal))) return offer()
@@ -3536,7 +3536,7 @@ function App() {
         if (!result.run) throw Error('Use a secure browser context to verify library files.')
         result.run.files = library.pins
       }
-      await persistResult(result, text.trim(), '', undefined, undefined, undefined, library?.project)
+      await persistResult(result, library?.question ?? text.trim(), '', undefined, undefined, undefined, library?.project)
       if (serial !== generation.current) return
       localInput.current = result.run && !library ? { hash: result.run.input, file: source, validation, direct: true } : undefined
       setTableDraft(undefined)
@@ -3786,7 +3786,7 @@ function App() {
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
       <Composer
-        library={ws.name && !ws.guest ? { project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations, preview: previewSource(latest, project?.id), run: runLibrary } : undefined}
+        library={ws.name && !ws.guest ? { session: JSON.stringify([ws.name, ws.lab?.id, project?.id, thread, turns.length]), project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name, storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations, preview: previewSource(latest, project?.id), run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved) } : undefined}
         suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan

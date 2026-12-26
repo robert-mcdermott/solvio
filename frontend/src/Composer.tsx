@@ -435,6 +435,8 @@ export function Composer({
     }
   }
   return (
+    <>
+    {files.reply}
     <form
       className="composer"
       onSubmit={(e) => {
@@ -887,7 +889,7 @@ export function Composer({
             className="send"
             type="submit"
             title={
-              files.mentioned ? 'Calculate with library files' :
+              files.mentioned ? 'Use the data library' :
               inventoryPreview
                 ? (inventoryReview ? 'Preview ' : 'Search ') + inventoryPreview.source
                 : (localAction ??
@@ -1193,5 +1195,6 @@ export function Composer({
           </p>
         )}
     </form>
+    </>
   )
 }

@@ -30,6 +30,8 @@ export type Entry = {
   project: string | null
   name: string
   mention: string
+  columns?: string[] | null
+  description?: string
   versions: Version[]
 }
 export type Inventory = {
@@ -188,10 +190,10 @@ export function resolveFiles(
     return { goal, inputs }
   }
   if (inputs.length===1 && trajectoryFollowup(goal)) return {goal,inputs}
-  if (inputs[0]?.project && !hasMention(goal) && (clinicalStream(goal, inputs.map((v) => v.versions[0].size)) || streamingRoles(goal, inputs.map((v) => v.versions[0].size)))) {
+  if (inputs[0]?.project && inputs.every(f => /\.(csv|tsv)$/i.test(f.name)) && !hasMention(goal) && (clinicalStream(goal, inputs.map((v) => v.versions[0].size)) || streamingRoles(goal, inputs.map((v) => v.versions[0].size)))) {
     if (inputs.some((f) => f.versions[0].size > 256 * 1024 ** 2))
       throw Error('Streaming supports up to 256 MiB per file.')
-    if (!inputs.every((f) => f.project === inputs[0].project && /\.(csv|tsv)$/i.test(f.name)) ||
+    if (!inputs.every((f) => f.project === inputs[0].project) ||
         new Set(inputs.map((f) => f.id)).size !== inputs.length)
       throw Error('Use distinct CSV or TSV files in one shared project.')
     return { goal, inputs }
@@ -231,6 +233,18 @@ export function resolveFiles(
   if (inputs.length === 1 && tableFile(inputs[0]) && !hasMention(goal) && asksPlanner(goal))
     return { goal, inputs }
   if (inputs.length === 2 && !hasMention(goal) && !comparisonGoal(goal) && cohortGoal(goal)) {
+    // "Across two files" can describe complementary worksheets. The browser
+    // comparison accepts only small tables with independent observations.
+    if (
+      inputs[0].id !== inputs[1].id &&
+      inputs[0].project === inputs[1].project &&
+      !inputs.every(tableFile) &&
+      !/\b(?:cohorts?|independent|separately|replicat\w*|validation|external|each|populations?|institutions?|sites?)\b/i.test(goal) &&
+      cohortGoal(goal) === 'auto'
+    ) {
+      const model = modelPlan(inputs.map((f) => f.name), goal)
+      if (model) return { goal, inputs, inspect: true, model }
+    }
     if (
       inputs[0].id === inputs[1].id ||
       inputs[0].project !== inputs[1].project ||

@@ -44,6 +44,10 @@ def chat(client, settings, tmp_path, request):
     settings.LOCAL = tmp_path
     settings.LIBRARY_ROOT = tmp_path / "test-files"
     settings.LIBRARY_BUCKET = ""
+    if os.getenv("SOLVIO_TEST_VERSITYGW"):
+        from benchmarks.live_storage import start_gateway
+
+        start_gateway(request, settings, tmp_path, request.getfixturevalue("monkeypatch"))
     settings.CLOUD_ONLY = True
     if getattr(request, "param", None) != "live" and not (
         request.node.originalname in ("test_cohort_planning", "test_lab_compute")
@@ -13224,3 +13228,102 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
         assert checked["report"]["confirmation"]["protocol"] == info["report"]["proposal"]
         page.reload()
         panel.get_by_text("Independent test · third.csv", exact=False).first.wait_for(timeout=12500)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_library_discovery(chat, tmp_path):
+    page, posts = chat
+    page.set_viewport_size({"width": 1280, "height": 940})
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    result = page.get_by_role("region", name="Library results")
+    opened = []
+    page.on(
+        "request", lambda req: opened.append(req.url) if "/api/files/versions/" in req.url else None
+    )
+
+    def ask(text):
+        box.fill(text)
+        box.press("Enter")
+
+    ask("Upload my files")
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    data = b"id,arm,CRP,age\n1001,A,2,52\n1002,A,4,63\n1003,A,5,41\n1004,B,6,30\n1005,B,9,50\n1006,B,11,60\n"
+    page.get_by_label("Upload library file").set_input_files(
+        [
+            {"name": "study.csv", "mimeType": "text/csv", "buffer": data},
+            {"name": "archive.csv", "mimeType": "text/csv", "buffer": b"id,arm,stage\n1,A,5\n"},
+        ]
+    )
+    page.get_by_text("2 of 2 uploads confirmed", exact=False).wait_for()
+    page.get_by_role("button", name="Close library").click()
+    ask("What datasets do we have?")
+    result.get_by_text("2 matching files", exact=False).wait_for()
+    ask("Which ones contain age and CRP?")
+    result.get_by_text("1 matching file", exact=False).wait_for()
+    assert "archive.csv" not in result.inner_text()
+    ask("Describe that file as Prevention cohort at baseline")
+    result.get_by_role("button", name="Save description").click()
+    result.get_by_text("Description saved.").wait_for()
+    page.reload()
+    ask("Search my library for prevention")
+    result.get_by_text("@project2/study.csv").wait_for()
+    assert not opened and not posts
+    ask("Rename it to baseline.csv")
+    result.get_by_role("button", name="Confirm rename").click()
+    result.get_by_text("@project2/baseline.csv").wait_for()
+    ask("Show versions of @project2/baseline.csv")
+    result.get_by_role("button", name="Use v1").wait_for()
+    with page.expect_download() as dl:
+        ask("Download @project2/baseline.csv#v1")
+    assert dl.value.path().read_bytes() == data
+    ask("Delete @project2/archive.csv")
+    result.get_by_role("button", name="Cancel").click()
+    ask("List my files")
+    result.get_by_text("2 matching files", exact=False).wait_for()
+    ask("Delete @project2/archive.csv")
+    result.get_by_role("button", name="Delete all versions").click()
+    result.get_by_text("Deleted archive.csv", exact=False).wait_for()
+    ask("Which datasets contain CRP and arm?")
+    result.get_by_text("1 matching file", exact=False).wait_for()
+    page.screenshot(path=tmp_path / "discovery.png")
+    assert not posts
+    ask("Plot CRP by arm using that file")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert len(posts) == 1 and posts[0]["attachment"]["figure"]["kind"] == "grouped"
+    assert "Prevention cohort" not in json.dumps(posts)
+    page.screenshot(path=tmp_path / "result.png")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_library_discover_plot(chat):
+    page, posts = chat
+    page.set_viewport_size({"width": 390, "height": 844})
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    data = b"id,arm,CRP,age\n1,A,2,52\n2,A,4,63\n3,A,5,41\n4,B,6,30\n5,B,9,50\n6,B,11,60\n"
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        [
+            {"name": "first.csv", "mimeType": "text/csv", "buffer": data},
+            {"name": "other.csv", "mimeType": "text/csv", "buffer": data.replace(b"CRP", b"score")},
+        ]
+    )
+    page.get_by_text("2 of 2 uploads confirmed", exact=False).wait_for()
+    page.get_by_label("Find a file").fill("CRP")
+    assert page.get_by_role("button", name="Use in chat", exact=True).count() == 1
+    page.get_by_role("button", name="Close library").click()
+    opened = []
+    page.on("request", lambda r: opened.append(r.url) if "/api/files/versions/" in r.url else None)
+    box.fill("Plot age by arm using my data")
+    box.press("Enter")
+    result = page.get_by_role("region", name="Library results")
+    result.get_by_text("Choose the file for this plot", exact=False).wait_for()
+    assert not posts and not opened
+    assert result.get_by_role("button", name="Use for plot").count() == 2
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    box.fill("Using my data, plot CRP by arm")
+    box.press("Enter")
+    page.get_by_text("Saved in chat · No model call", exact=True).first.wait_for()
+    assert len(posts) == 1 and len(opened) == 1
+    assert posts[0]["attachment"]["figure"]["kind"] == "grouped"
+    assert "@me/first.csv#v1" in posts[0]["question"]

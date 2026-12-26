@@ -1,3 +1,5 @@
+import { useLibraryChat } from './LibraryChat'
+import { matchesMetadata } from './libraryDiscovery'
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpen, X, Download } from 'lucide-react'
 import { api, download, type Project } from './api'
@@ -17,6 +19,7 @@ import { uploadLibraryFiles } from './libraryUpload'
 import './research-files.css'
 
 export type LibraryContext = {
+  session: string
   project?: Project
   projects: Project[]
   fresh: boolean
@@ -29,6 +32,7 @@ export type LibraryContext = {
     inputs: Entry[],
     inspect?: boolean,
     model?: import('./storageSummary').StoragePlan,
+    resolved?: string,
   ) => Promise<void>
 }
 
@@ -112,7 +116,17 @@ export function useResearchFiles(
   const current = files.filter((f) => f.project === folder)
   const workflow = scope?.preview && workflowChoices(text, files, project?.id)
   const choosingInput = workflow?.add === false
-  const mentioned = referenced || choosingInput
+  const chat = useLibraryChat(
+    scope?.session ?? '',
+    text,
+    edit,
+    focus,
+    disabled || working,
+    () => show(true),
+    set,
+    project?.id,
+  )
+  const mentioned = referenced || choosingInput || !!chat.intent
   const matches =
     token && !disabled && !open ? referenceChoices(files, token, workflow?.accept) : []
   const choices = matches.map((f) => [
@@ -164,10 +178,10 @@ export function useResearchFiles(
     return () => {
       serial.current++
     }
-  }, [project?.id, scope?.lab, enabled])
+  }, [scope?.session, enabled])
   useEffect(() => {
     if (enabled && active) void refresh()
-  }, [enabled, active, project?.id, scope?.lab])
+  }, [enabled, active, scope?.session])
   async function submit() {
     if (choosingInput && !text.trimEnd().split(/\s+/).at(-1)?.includes('/'))
       throw Error(
@@ -179,8 +193,21 @@ export function useResearchFiles(
     const id = serial.current
     const next = await api<Inventory>('files')
     if (id !== serial.current) return
+    let request = text
+    if (chat.intent) {
+      set(next)
+      show(false)
+      const analysis = await chat.answer(
+        chat.intent,
+        next,
+        next.files.filter(here),
+        () => id === serial.current,
+      )
+      if (!analysis || id !== serial.current) return
+      request = analysis
+    }
     const { goal, inputs, inspect, model } = resolveFiles(
-      text,
+      request,
       next,
       project?.id,
       scope.fresh,
@@ -195,7 +222,8 @@ export function useResearchFiles(
       }
     }
     show(false)
-    await scope.run(goal, inputs, inspect, model)
+    await scope.run(goal, inputs, inspect, model, request !== text ? request : undefined)
+    chat.clear()
   }
   async function upload(files: File[], previous?: Entry) {
     if (working || !data?.write || folder === undefined || !files.length) return
@@ -396,7 +424,7 @@ export function useResearchFiles(
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') e.preventDefault()
                 }}
-                placeholder="Find a file"
+                placeholder="Name, column or description"
                 value={search}
                 onChange={(e) => filter(e.target.value)}
               />
@@ -440,7 +468,7 @@ export function useResearchFiles(
                 <small>For a multi-file question, check up to four files in analysis order.</small>
               ))}
             {current
-              .filter((f) => f.name.toLowerCase().includes(search.toLowerCase()))
+              .filter((f) => matchesMetadata(f, search))
               .map((f) => (
                 <article key={f.id}>
                   <div>
@@ -503,6 +531,8 @@ export function useResearchFiles(
                   </div>
                   <details>
                     <summary>{f.mention} · Versions and details</summary>
+                    {f.description && <div>{f.description}</div>}
+                    {!!f.columns?.length && <small>Latest fields · {f.columns.join(' · ')}</small>}
                     {f.versions.map((v) => (
                       <div key={v.id}>
                         <button
@@ -613,6 +643,10 @@ export function useResearchFiles(
               ? 'Choose a table for this workflow. Type part of the filename to filter.'
               : 'No matching table. Use Files to add a CSV or TSV up to 1 MiB in the same folder.')}
       </small>
+    ) : chat.intent?.kind === 'plot' ? (
+      <small>Match saved column names · Plot a unique small table in this workspace</small>
+    ) : chat.intent ? (
+      <small>Search or manage files here · No model call</small>
     ) : mentioned && !disabled ? (
       <small role="status">
         {refs.length === 1
@@ -635,5 +669,14 @@ export function useResearchFiles(
         )}
       </small>
     ) : null
-  return { button, panel, choices, choose, mentioned, submit, choosingInput }
+  return {
+    button,
+    panel,
+    reply: !open && chat.panel,
+    choices,
+    choose,
+    mentioned,
+    submit,
+    choosingInput,
+  }
 }

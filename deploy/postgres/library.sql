@@ -1,10 +1,10 @@
--- Optional restricted profile, after migration 0035 and workspace.sql.
+-- Optional restricted profile, after migration 0042 and workspace.sql.
 BEGIN;
 SET LOCAL search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON solvio_libraryfile, solvio_libraryversion, solvio_libraryremoval
   FROM PUBLIC, solvio_web, solvio_worker;
 GRANT SELECT, INSERT, DELETE ON solvio_libraryfile, solvio_libraryversion, solvio_libraryremoval TO solvio_web;
-GRANT UPDATE (name) ON solvio_libraryfile TO solvio_web;
+GRANT UPDATE (name, description) ON solvio_libraryfile TO solvio_web;
 
 CREATE FUNCTION public.solvio_file_role(target uuid, creator integer)
 RETURNS text LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, public AS $$

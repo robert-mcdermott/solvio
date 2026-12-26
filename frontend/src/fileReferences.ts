@@ -39,7 +39,7 @@ export function referenceChoices(
   const scoped = token.includes('/')
   // Keep explicit folder prefixes first. Search human-readable names before
   // limiting results, but insert the full authorized path only on selection.
-  const ranked = [[], [], [], []] as Entry[][]
+  const ranked = [[], [], [], [], []] as Entry[][]
   for (const f of files) {
     const name = f.name.toLowerCase()
     const path = f.mention.toLowerCase()
@@ -48,6 +48,12 @@ export function referenceChoices(
     else if (!scoped && name === fragment) ranked[1].push(f)
     else if (!scoped && name.startsWith(fragment)) ranked[2].push(f)
     else if (!scoped && name.includes(fragment)) ranked[3].push(f)
+    else if (
+      !scoped &&
+      fragment.length >= 2 &&
+      [f.description, ...(f.columns ?? [])].some((s) => s?.toLowerCase().includes(fragment))
+    )
+      ranked[4].push(f)
   }
   return ranked.flat().slice(0, 6)
 }

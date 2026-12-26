@@ -1,4 +1,5 @@
 import hashlib
+import os
 import uuid
 from io import BytesIO
 from types import SimpleNamespace
@@ -46,6 +47,10 @@ def store(request, tmp_path, settings, monkeypatch):
     settings.LIBRARY_BUCKET = ""
     settings.LIBRARY_QUOTA = 1024**2
     if request.param == "s3":
+        if os.getenv("SOLVIO_TEST_VERSITYGW"):
+            from benchmarks.live_storage import start_gateway
+
+            return start_gateway(request, settings, tmp_path, monkeypatch)
         bucket = Bucket()
         settings.LIBRARY_BUCKET = "test-research"
         monkeypatch.setattr(storage, "client", lambda: bucket)
@@ -484,3 +489,72 @@ def test_streamed_project_reads_only_selected_columns(store, owner, client, monk
             [6, 3, 45],
             [8, 2, None],
         ]
+
+
+def test_discovery_metadata_is_current_and_scoped(store, owner, client, monkeypatch):
+    import gzip
+
+    item = upload(client).json()["files"][0]
+    v = item["versions"][0]
+    assert item["columns"] == ["arm", "CRP"]
+    url = "/api/files/" + item["id"]
+    params = {
+        "previous": v["id"],
+        "expectedName": item["name"],
+        "description": "Baseline cohort",
+        "previousDescription": "",
+    }
+    assert client.patch(url, params, content_type="application/json").status_code == 200
+    assert client.patch(url, params, content_type="application/json").status_code == 409
+    params["previousDescription"] = "Baseline cohort"
+    params["description"] = "x" * 401
+    assert client.patch(url, params, content_type="application/json").status_code == 400
+    result = upload(client, previous=v["id"], data=b"age,weight\n70,65\n").json()["files"][0]
+    assert result["columns"] == ["age", "weight"] and result["description"] == "Baseline cohort"
+    assert (
+        client.delete(
+            url,
+            {"previous": result["versions"][0]["id"], "expectedName": "other.csv"},
+            content_type="application/json",
+        ).status_code
+        == 409
+    )
+    version = LibraryVersion.objects.get(pk=result["versions"][0]["id"])
+    LibraryVersion.objects.filter(file=version.file).update(columns=None)
+    call_command("index_library")
+    version.refresh_from_db()
+    assert version.columns == ["age", "weight"]
+    assert LibraryVersion.objects.get(pk=v["id"]).columns is None
+    payload = gzip.compress(b'{"group":"protectedValue","weight":3}\n')
+    upload(client, "sample.jsonl.gz", payload)
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "open_source", lambda *_: pytest.fail("listing read storage"))
+        response = client.get("/api/files")
+        assert response.json()["files"][1]["columns"] == ["group", "weight"]
+        assert b"protectedValue" not in response.content
+        client.force_login(User.objects.create_user("outsider"))
+        assert not client.get("/api/files").json()["files"]
+        assert client.patch(url, params, content_type="application/json").status_code == 404
+
+
+def test_bounded_headers_preserve_input():
+    import gzip
+
+    from solvio.library_metadata import column_names
+
+    for name, payload, expected in [
+        ("x.tsv", b"arm\ttime\n1\t3", ["arm", "time"]),
+        ("x.csv.gz", gzip.compress(DATA), ["arm", "CRP"]),
+        ("x.tsv.gz", gzip.compress(b"X" * 200000), []),
+        ("x.csv", b"invalid,\xff", []),
+        ("x.csv", b'a,"b,c"\n1,2', ["a", "b,c"]),
+        ("x.csv", b"x,X\n1,2", []),
+        ("x.csv", b"a,\x00", []),
+        ("x.jsonl", b'{"x":2,"group":"A"}\n', ["x", "group"]),
+        ("x.jsonl", b'{"escape\\ud800":1}', []),
+        ("x.vcf", b"#CHROM\tprivateID", []),
+        ("x.csv.gz", b"corrupt", []),
+    ]:
+        f = BytesIO(payload)
+        assert column_names(name, f) == expected
+        assert f.read() == payload

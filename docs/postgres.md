@@ -34,7 +34,7 @@ The launcher uses a disposable cluster and runs the probes with the project's uv
 
 ## Upgrade for research files
 
-Back up the database and stored objects, drain work and stop services. Apply Django migration 0035. On the restricted profile, apply [library.sql](../deploy/postgres/library.sql) once as the migration owner after workspace.sql. Check both service roles before restarting. The web login uses the active account or authorized project. The worker has no file access. See [native file storage and cleanup](data-library.md#configure-storage).
+Back up the database and stored objects, drain work and stop services. Apply Django migrations through 0042. On the restricted profile, apply [library.sql](../deploy/postgres/library.sql) once as the migration owner after workspace.sql. For an existing installation with the library policies already applied, grant the additional permission with `GRANT UPDATE (description) ON public.solvio_libraryfile TO solvio_web` as migration owner. Run the optional metadata backfill with a maintenance role that can see and update library versions. Check both service roles before restarting. The web login uses the active account or authorized project. The worker has no file access. See [native file storage and cleanup](data-library.md#configure-storage).
 
 ## Upgrade for runner controls
 

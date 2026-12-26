@@ -83,6 +83,36 @@ test('chat resolves old versions before method selection and keeps project restr
   try {
     const { resolveFiles, tableFile, workflowChoices, hasMention } =
       await vite.ssrLoadModule('/src/libraryInput.ts')
+    const books = ['outcomes.xlsx', 'design.xlsx'].map((name) => ({
+      ...file,
+      project: null,
+      name,
+      id: name,
+      mention: '@me/' + name,
+    }))
+    const askBooks = (phrase) =>
+      resolveFiles(
+        'Is CRP associated with arm across ' +
+          phrase +
+          '@me/outcomes.xlsx and @me/design.xlsx? Include a report.',
+        { files: books },
+        undefined,
+        false,
+        true,
+      )
+    assert.equal(askBooks('').model.discover, 'association')
+    assert.throws(() => askBooks('independent cohorts '), /CSV or TSV/)
+    const shared = books.map((b) => ({ ...b, project: 'lab', mention: '@lab/' + b.name }))
+    assert.equal(
+      resolveFiles(
+        'Is CRP associated with arm across @lab/outcomes.xlsx and @lab/design.xlsx?',
+        { files: shared },
+        'lab',
+        false,
+        true,
+      ).model.discover,
+      'association',
+    )
     const resolve = (text, project = 'lab') => resolveFiles(text, { files }, project)
     assert.equal(hasMention('Contact someone@example.csv'), false)
     assert.equal(hasMention('Please use @result'), false)
@@ -126,7 +156,10 @@ test('chat resolves old versions before method selection and keeps project restr
     assert.equal(tableFile(inputs[0]), true)
     assert.equal(tableFile(file), false)
     assert.ok(!inspect)
-    const composed = 'Summarize CRP, compare CRP by arm, then plot CRP versus age in ' + path + '. Verify in R and Python.'
+    const composed =
+      'Summarize CRP, compare CRP by arm, then plot CRP versus age in ' +
+      path +
+      '. Verify in R and Python.'
     assert.equal(resolve(composed).inputs[0].versions[0].id, 'v2')
     assert.throws(() => resolve(composed, 'unrelated'), /project/)
     assert.throws(() => resolve('Do not share. ' + composed), /No file/)
@@ -147,7 +180,9 @@ test('chat resolves old versions before method selection and keeps project restr
       versions: [version(1)],
     }
     const trend = resolveFiles(
-      'Using ' + path + '#v1 and @lab/other.csv, how does score change over time after adjusting for age? Include a report.',
+      'Using ' +
+        path +
+        '#v1 and @lab/other.csv, how does score change over time after adjusting for age? Include a report.',
       { files: [file, follow] },
       'lab',
       false,

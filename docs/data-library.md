@@ -2,6 +2,28 @@
 
 **Research preview for public, non-sensitive files.** Sign in and choose **Files** beside the message box. A regular attachment stays separate from the library. Use **Upload files** to save one or more reusable copies on the server.
 
+## Find and manage datasets in chat
+
+Start with “What datasets do we have?” in a new chat. You can search the current workspace before choosing a project. In an existing chat, Solvio limits results to the files usable there. Lab access follows project permissions. Personal files remain separate from the lab.
+
+| Ask Solvio | What happens |
+| --- | --- |
+| Which datasets contain CRP and arm? | Search names, folder names, formats, descriptions and indexed fields for both terms. |
+| Which ones also have age? | Narrow the previous results. |
+| Plot CRP by arm using that file. | Use a single result or specify “the second file”. A changed version requires a new search. |
+| Using my data, plot CRP by arm. | Match both exact column names, ignoring case. Solvio can plot a unique CSV or TSV up to 1 MiB in the current scope directly. Multiple matches or a different project prompt a choice. |
+| Upload my files. | Open the upload controls in the composer and select a destination. |
+| Describe @me/study.csv as Baseline prevention cohort | Review a searchable description shared with everyone who can read the file. The description applies across versions. |
+| Search my library for prevention | Find the file again using the description. |
+| Show versions of @me/study.csv | Choose a version to insert in chat. |
+| Download @me/study.csv#v1 | Download the verified original bytes for version 1. |
+| Rename @me/study.csv to baseline.csv | Check the proposed filename and confirm in chat. |
+| Delete @me/baseline.csv | Confirm deletion of all versions and dependent project computations. Lab deletion requires an owner. |
+
+Search results and management prompts are temporary in the composer. They clear when you change chats or reload. The saved file description and names persist. Completed analyses keep their pinned versions in chat. The library uses local matching over authorized metadata, with no model call or file download for a search. A keyword match in a filename or description does not establish which variables are present. Inspect headings, units and coding before interpreting results.
+
+Solvio indexes UTF-8 CSV and TSV column names and first-record JSON Lines keys at upload, including gzip variants. Indexing uses a bounded prefix of 64 KiB and accepts at most 100 distinct printable names of up to 120 characters each and 4,096 characters in total. Use files with header rows. Headings and keys become visible to authorized readers. Files without a usable index, including Excel and HDF5, are still searchable by name, folder, extension and description. Use **Files** to filter by metadata or type `@` and a field name to find matching references.
+
 ## Ask about a file
 
 1. In a personal workspace, save to **Personal files** or choose a private project. In a lab, check the shared project name before uploading. Everyone authorized to read that project can download its files, including prior versions.
@@ -810,10 +832,29 @@ Lab readers can list and download, editors can also upload, version and rename, 
 
 ## Configure storage
 
-Back up the database and existing storage before upgrading. Apply all pending migrations (including `0035_research_library` and `0041_trajectory_confirmation`) with `uv run manage.py migrate`, rebuild using `npm run build --prefix frontend`, and restart Solvio. The [restricted PostgreSQL profile](postgres.md#upgrade-for-research-files) also needs its SQL policy update.
+Back up the database and existing storage before upgrading. Apply all pending migrations (including `0035_research_library` and `0042_library_discovery`) with `uv run manage.py migrate`, rebuild using `npm run build --prefix frontend`, and restart Solvio. The [restricted PostgreSQL profile](postgres.md#upgrade-for-research-files) also needs its SQL policy update.
+
+For files uploaded before migration 0042, an operator with database maintenance and object access can run `uv run manage.py index_library`. It verifies current objects in the configured store and fills missing column metadata. This optional backfill reads full objects and can incur transfer charges. The command skips previously indexed versions and can retry failures.
 
 - **Local development** uses `.solvio/library` by default. Set `SOLVIO_LIBRARY_ROOT` to a private, persistent directory outside any static or public document root. Only Solvio should manage that directory. Objects use opaque IDs and extensions. Copying files into it does not register them.
 - **S3-compatible storage** uses a private bucket selected by `SOLVIO_LIBRARY_BUCKET`. Set `SOLVIO_LIBRARY_REGION` as needed. For a compatible service, set `SOLVIO_LIBRARY_ENDPOINT` to its HTTPS service URL. With no custom endpoint, boto3 uses its normal AWS endpoint. Custom endpoints use path-style addressing. Configure credentials through the runtime's boto3 credential chain. Limit access to reading, writing and deleting objects under `solvio/files/`. Keep credentials out of chat, the browser and source control.
 - **Capacity** defaults to 512 MiB per personal library or project, including previous versions. Override with `SOLVIO_LIBRARY_QUOTA_MIB`. Each library accepts 200 files with up to 50 versions each. Uploads use a single multipart request. Set a reverse proxy limit that allows for multipart overhead. Allow private temporary disk space for concurrent uploads and downloads. Solvio verifies length and SHA-256 in a temporary copy before serving download bytes.
 
 Use consistent storage settings across web instances and the cleanup job. Changing the configured location does not migrate data. Restore the matching settings to read old objects. Back up the database and objects together. If object removal fails, restore access and run `uv run manage.py clean_library` to retry pending deletions. Check bucket versioning, lifecycle and backups separately for physical retention. Before deploying, exercise upload, download, replacement, replay, revocation and deletion using public fixtures against the intended bucket.
+
+### Repeat the live S3 check
+
+The opt-in [S3 test harness](../benchmarks/live_storage.py) starts a real Versity gateway on a loopback port with a temporary directory, generated keys and a new bucket for each case. The gateway runs only during the test. Use a test checkout with Go, Chromium for Playwright and a filesystem supporting extended attributes.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+test_bin=$(mktemp -d)
+CGO_ENABLED=0 GOBIN="$test_bin" go install github.com/versity/versitygw/cmd/versitygw@v1.12.0
+export SOLVIO_TEST_VERSITYGW="$test_bin/versitygw"
+uv run pytest -q tests/test_research_files.py -k s3
+npm run build --prefix frontend
+uv run --group website pytest -q benchmarks/chat_journey.py -k 'test_library_discovery or test_library_discover_plot or test_library_chart or test_library_lab_file or test_library_lab_batch'
+unset SOLVIO_TEST_VERSITYGW
+```
+
+The storage cases cover uploads, replacements, renames, checksum failures, authorization, revocation, large downloads and deferred cleanup. Browser cases exercise a search followed by a chart, ambiguous matches, management, shared files and replay. For Excel, keep the gateway variable set, configure the [rootless analysis image](system.md#build-with-rootless-podman) via `SOLVIO_TEST_BOOTSTRAP_IMAGE` and `SOLVIO_TEST_PODMAN_CONNECTION`, then run `uv run --group website --with openpyxl pytest -q benchmarks/chat_journey.py -k test_library_discover_and_report`. These tests leave the workspace storage configuration in place. Validate the production provider, transport and access policy separately.

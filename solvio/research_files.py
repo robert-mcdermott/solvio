@@ -22,6 +22,7 @@ from .access import allowed, body, error, is_guest, projects, scope, writable
 from .audit import record
 from .db_scope import bind_workspace
 from .library_contract import MAX_SIZE
+from .library_metadata import column_names
 from .models import LibraryFile, LibraryVersion
 
 MAX_FILES = 200
@@ -64,12 +65,15 @@ def listing(request, lab):
     folders = aliases(request, lab)
     items = []
     for file in accessible(request, lab).order_by("name").prefetch_related("versions"):
+        versions = file.versions.all()
         items.append(
             {
                 "id": file.pk,
                 "name": file.name,
                 "project": file.project_id,
                 "mention": mention(file, folders),
+                "description": file.description,
+                "columns": versions[0].columns if versions else None,
                 "versions": [
                     {
                         "id": v.pk,
@@ -78,7 +82,7 @@ def listing(request, lab):
                         "sha256": v.sha256,
                         "created": v.created,
                     }
-                    for v in file.versions.all()
+                    for v in versions
                 ],
             }
         )
@@ -286,6 +290,7 @@ def publish_file(request, project_id, name, previous, version, stream, validate=
             if isinstance(pending, JsonResponse):
                 return pending
         # Never hold the SQLite write lock or a lab lock across an S3 transfer.
+        version.columns = column_names(name, stream)
         cleanup = True
         storage.put(version, stream)
         with transaction.atomic():
@@ -320,6 +325,18 @@ def manage(request, pk):
     data = body(request)
     if data.get("previous") != str(latest.pk):
         return error("File changed. Refresh before continuing.", 409)
+    if data.get("expectedName", file.name) != file.name:
+        return error("File renamed. Refresh before continuing.", 409)
+    if request.method == "PATCH" and "description" in data:
+        note = data["description"]
+        if not isinstance(note, str) or len(note) > 400 or "name" in data:
+            return error("Use a file description of up to 400 characters.")
+        if data.get("previousDescription") != file.description:
+            return error("Description changed. Refresh before continuing.", 409)
+        file.description = " ".join(note.split())
+        file.save(update_fields=["description"])
+        log(lab, request.user, "describe", file, latest)
+        return listing(request, lab)
     if request.method == "DELETE":
         log(lab, request.user, "delete", file, latest)
         file.delete()

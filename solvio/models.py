@@ -612,6 +612,7 @@ class RunnerEvent(models.Model):
 
 
 class LibraryFile(models.Model):
+    description = models.CharField(max_length=400, blank=True, default="")
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
     project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
@@ -630,6 +631,7 @@ class LibraryFile(models.Model):
 
 
 class LibraryVersion(models.Model):
+    columns = models.JSONField(null=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     file = models.ForeignKey(LibraryFile, related_name="versions", on_delete=models.CASCADE)
     number = models.PositiveIntegerField()
