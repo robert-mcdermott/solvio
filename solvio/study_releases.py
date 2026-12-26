@@ -28,7 +28,7 @@ from . import (
     study_validation,
 )
 from .access import Attachment, FileInspection, body, error, limited, owned
-from .library_contract import Plan
+from .library_contract import Plan, Term
 from .library_preparation import pinned
 from .models import LibraryVersion, StudyWatch, Turn
 from .preparation_rules import InvalidRule
@@ -521,6 +521,45 @@ def refit_plan(old, versions):
     )
 
 
+def change_rules(family, a, b, threshold, *, review_scale=False):
+    """Apply the same deterministic rules to primary and sensitivity estimates."""
+    null = 1 if family in ("cox", "logistic") else 0
+    reasons = {}
+    if review_scale:
+        reasons["scale"] = "Check the measurement scale before interpreting the raw comparison."
+    if a.value < null < b.value or b.value < null < a.value:
+        reasons["direction"] = "The estimate reversed direction."
+    if (a.low <= null <= a.high) != (b.low <= null <= b.high):
+        reasons["interval"] = f"Whether the 95% interval includes {null} changed."
+    if threshold is not None and abs(Decimal(str(a.value)) - Decimal(str(b.value))) >= Decimal(
+        str(threshold)
+    ):
+        reasons["threshold"] = f"The absolute shift reached the selected threshold of {threshold}."
+    return reasons
+
+
+def timing_decision(recorded, timing, threshold):
+    """Describe hypothetical alerts without changing what was sent for the recorded data."""
+    if not timing.get("rows"):
+        return None, "The effect of visit timing on the alert rules could not be verified."
+    a, b = [Term.model_validate(row["term"]) for row in timing["rows"]]
+    scheduled = change_rules("repeated", a, b, threshold)
+    if not recorded and not scheduled:
+        note = "Neither set of visit times triggers an alert."
+    elif recorded and not scheduled:
+        note = "The alert depends on visit timing. No rule would trigger at scheduled times."
+    elif not recorded:
+        note = "Only scheduled times would trigger an alert. Recorded times remain primary."
+    elif set(scheduled) == set(recorded):
+        note = "The same alert rules hold at scheduled times."
+    else:
+        note = "Both sets of times trigger an alert, but the reasons differ."
+    if scheduled and set(scheduled) != set(recorded):
+        detail = " ".join(scheduled.values())
+        note += " At scheduled times, " + detail[0].lower() + detail[1:]
+    return list(scheduled), note
+
+
 def comparison(family, before, after, threshold, *, review_scale=False):
     a, b = before.terms[0], after.terms[0]
     if a.label != b.label or before.investigation.coding != after.investigation.coding:
@@ -530,18 +569,7 @@ def comparison(family, before, after, threshold, *, review_scale=False):
         "logistic": "odds ratio",
         "repeated": "marginal coefficient",
     }.get(family, "coefficient")
-    null = 1 if family in ("cox", "logistic") else 0
-    reasons = []
-    if review_scale:
-        reasons.append("Check the measurement scale before interpreting the raw comparison.")
-    if (a.value - null) * (b.value - null) < 0:
-        reasons.append("The estimate reversed direction.")
-    if (a.low <= null <= a.high) != (b.low <= null <= b.high):
-        reasons.append(f"Whether the 95% interval includes {null} changed.")
-    if threshold is not None and abs(Decimal(str(a.value)) - Decimal(str(b.value))) >= Decimal(
-        str(threshold)
-    ):
-        reasons.append(f"The absolute shift reached the selected threshold of {threshold:g}.")
+    reasons = change_rules(family, a, b, threshold, review_scale=review_scale)
 
     def stats(t, fit):
         sample = f"n = {fit.used}"
@@ -551,8 +579,8 @@ def comparison(family, before, after, threshold, *, review_scale=False):
             )
         return f"{t.value:.6g} (95% CI {t.low:.6g} to {t.high:.6g}, {sample})"
 
-    detail = " ".join(reasons) or "No configured alert condition was met."
-    return bool(reasons), (
+    detail = " ".join(reasons.values()) or "No configured alert condition was met."
+    return dict(recorded=list(reasons), detail=detail), (
         f"{a.label} ({metric}). Original {stats(a, before)}. "
         f"Release {stats(b, after)}. {detail} This comparison does not test the difference between estimates."
     )
@@ -563,13 +591,19 @@ def result(job, report, before, after, plan, sensitivity):
         raise InvalidRule("The execution environment changed between fits.")
     fit = after.result.fit
     scale = (sensitivity or {}).get("scaleCheck", {})
-    alert, summary = comparison(
+    review, summary = comparison(
         plan.family,
         before.result.fit,
         fit,
         job.watch.threshold,
         review_scale=bool(scale.get("patterns")),
     )
+    timing = (sensitivity or {}).get("timing")
+    if timing:
+        scheduled, note = timing_decision(review["recorded"], timing, job.watch.threshold)
+        review["scheduled"] = scheduled
+        review["timingNote"] = note
+        sensitivity["explanation"] = note + " " + sensitivity["explanation"]
     if scale.get("note"):
         summary += " " + scale["note"]
     if sensitivity:
@@ -619,7 +653,7 @@ def result(job, report, before, after, plan, sensitivity):
             ),
         )
     return (
-        alert,
+        review,
         summary,
         attachment.model_dump(mode="json", exclude_unset=True),
         sensitivity,
@@ -643,13 +677,14 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
         )
         return
     baseline = watch.baseline
-    alert, summary, attachment, sensitivity, reference = outcome or (
-        True,
+    review, summary, attachment, sensitivity, reference = outcome or (
+        None,
         problem,
         None,
         None,
         None,
     )
+    alert = bool(problem or (review and review["recorded"]))
     message = "Check study data" if problem else "Study change" if alert else "Study update"
     if (sensitivity or {}).get("scaleCheck", {}).get("patterns"):
         message = "Check measurement scale"
@@ -683,6 +718,7 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
                 sources=snapshot(job.latest),
                 reuse=watch.reuse.get(job.label),
                 alert=alert,
+                alertReview=review,
             ),
         },
     )

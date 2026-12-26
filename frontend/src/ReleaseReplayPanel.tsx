@@ -39,6 +39,11 @@ export function ReleaseReplayPanel({ plan }: { plan: ReplayPlan }) {
             ]
           : []),
         'The check covers the first model term, its interval and the shift from the reference, including shared-case models when recorded. It checks reported scale transformations against the paired measurements. It cannot identify the actual units. Tolerance is 1e-8 absolute plus 1e-6 relative. It does not repeat study protocol validation or verify the scientific interpretation.',
+        ...(plan.releases.some((r) => r.alertReview)
+          ? [
+              'R checks saved alert criteria against the refitted estimates, including alternative visit times when available. A mismatch stops replay even if an estimate is near a decision boundary.',
+            ]
+          : []),
         'File map in execution order. Index 0 holds the original inputs.',
         replayFiles(plan)
           .map(

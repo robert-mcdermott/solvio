@@ -100,7 +100,8 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
   download('study-history.html', '<!doctype html>\n' + doc.documentElement.outerHTML, 'text/html')
 }
 
-export type HistorySection = 'timing' | 'visits' | 'replay' | 'scales' | 'completeness' | 'history'
+export type HistorySection =
+  'alerts' | 'timing' | 'visits' | 'replay' | 'scales' | 'completeness' | 'history'
 export function ReleaseHistory({
   turns,
   jump,
@@ -121,6 +122,8 @@ export function ReleaseHistory({
         const panel = ref.current
         if (!panel) return
         const target =
+          (section === 'alerts' &&
+            panel.querySelector<HTMLDetailsElement>('details[data-alerts]')) ||
           (section === 'timing' &&
             panel.querySelector<HTMLDetailsElement>('details[data-timing]')) ||
           (section === 'visits' &&
@@ -296,21 +299,23 @@ export function ReleaseHistory({
               </p>
             ))}
           </details>
-          <h4>Recorded attempts</h4>
-          <ol>
-            {data.attempts.map((a) => (
-              <li key={a.turn}>
-                <button type="button" className="link" onClick={() => jump(a.turn)}>
-                  {a.label}
-                </button>
-                {' · '}
-                {new Date(a.created).toLocaleString()}
-                {a.status === 'failed' ? ' · Failed' : ''} · {a.detail}
-                <br />
-                <small>{versionSummary(a)}</small>
-              </li>
-            ))}
-          </ol>
+          <details open data-alerts="" tabIndex={-1}>
+            <summary>Release checks and alert reasons</summary>
+            <ol>
+              {data.attempts.map((a) => (
+                <li key={a.turn}>
+                  <button type="button" className="link" onClick={() => jump(a.turn)}>
+                    {a.label}
+                  </button>
+                  {' · '}
+                  {new Date(a.created).toLocaleString()}
+                  {a.status === 'failed' ? ' · Failed' : ''} · {a.detail}
+                  <br />
+                  <small>{versionSummary(a)}</small>
+                </li>
+              ))}
+            </ol>
+          </details>
           <button
             type="button"
             className="link"

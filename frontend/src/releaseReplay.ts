@@ -80,6 +80,8 @@ export function replayPlan(history: History, group: Group) {
   if (!settings) return
   return {
     version: ref.repeated ? 2 : 1,
+    threshold: group.threshold ?? null,
+    alertChecks: releases.map((r) => !!r.alertReview),
     settings,
     coding,
     original,

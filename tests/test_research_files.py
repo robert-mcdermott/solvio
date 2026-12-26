@@ -1465,15 +1465,40 @@ def test_primary_estimate_alert_rules():
 
     original = fit(1.5, 1.2, 2)
     shifted = fit(1.75, 1.3, 2)
-    assert not comparison("logistic", original, shifted, None)[0]
-    assert comparison("logistic", original, shifted, 0.25)[0]
-    alert, message = comparison("logistic", original, shifted, None, review_scale=True)
-    assert alert and "Check the measurement scale" in message
-    assert comparison("cox", original, fit(1.2, 1, 2), None)[0]
-    assert comparison("cox", original, fit(0.8, 0.6, 0.9), None)[0]
-    assert not comparison(None, original, fit(0.8, 0.6, 0.9), None)[0]
+    assert comparison("logistic", original, shifted, None)[0]["recorded"] == []
+    assert comparison("logistic", original, shifted, 0.25)[0]["recorded"] == ["threshold"]
+    review, message = comparison("logistic", original, shifted, None, review_scale=True)
+    assert review["recorded"] == ["scale"] and "Check the measurement scale" in message
+    assert comparison("cox", original, fit(1.2, 1, 2), None)[0]["recorded"] == ["interval"]
+    assert comparison("cox", original, fit(0.8, 0.6, 0.9), None)[0]["recorded"] == ["direction"]
+    assert comparison(None, original, fit(0.8, 0.6, 0.9), None)[0]["recorded"] == []
     with pytest.raises(InvalidRule):
         comparison("logistic", original, fit(1.6, 1, 2, "changed"), None)
+
+
+@pytest.mark.parametrize(
+    "recorded,value,expected,note",
+    [
+        ([], 1.1, [], "Neither set"),
+        (["threshold"], 1.1, [], "depends on visit timing"),
+        (["threshold"], 1.2, ["threshold"], "same alert rules"),
+        ([], -0.05, ["direction", "interval", "threshold"], "Only scheduled times"),
+        (["threshold"], -0.5, ["direction", "threshold"], "reasons differ"),
+    ],
+)
+def test_scheduled_alert_reasons_preserve_the_recorded_decision(recorded, value, expected, note):
+    from solvio.study_releases import timing_decision
+
+    def term(x):
+        return {"term": dict(label="week", value=x, low=x - 0.1, high=x + 0.1)}
+
+    original = recorded.copy()
+    scheduled, detail = timing_decision(recorded, {"rows": [term(1.0), term(value)]}, 0.2)
+    assert scheduled == expected and note in detail
+    if "direction" in scheduled:
+        assert "reversed direction" in detail
+    assert timing_decision(recorded, {}, 0.2)[0] is None
+    assert original == recorded
 
 
 def test_release_retry_requires_current_failure_and_pins(monitored, client, monkeypatch):

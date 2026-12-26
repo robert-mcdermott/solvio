@@ -6,6 +6,7 @@ import json
 import random
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -63,8 +64,6 @@ def test_release_replay(tmp_path, family, engine, rescale):
 
     original, coding = record(0, rows[:120])
     if rescale:
-        from types import SimpleNamespace
-
         from solvio.release_sensitivity import original_scale
 
         latest, _ = record(
@@ -101,6 +100,27 @@ def test_release_replay(tmp_path, family, engine, rescale):
         aligned["low"] += 0.1
         assert "Reproduction mismatch" in verify().stderr
         aligned["low"] -= 0.1
+    # Check the rule engine with the independent R fits, including odds and hazard ratios.
+    from solvio.study_releases import change_rules
+
+    threshold = abs(latest["delta"]) / 2 if rescale else None
+    triggered = list(
+        change_rules(
+            family,
+            SimpleNamespace(**original["term"]),
+            SimpleNamespace(**latest["term"]),
+            threshold,
+            review_scale=rescale,
+        )
+    )
+    plan.update(threshold=threshold, alertChecks=[True])
+    latest.update(alert=bool(triggered), alertReview={"recorded": triggered})
+    reviewed = verify()
+    assert reviewed.returncode == 0, reviewed.stderr
+    assert "Verified recorded alert rules for second" in reviewed.stdout
+    latest["alertReview"]["recorded"] = [] if triggered else ["threshold"]
+    assert "Alert decision mismatch" in verify().stderr
+    latest["alertReview"]["recorded"] = triggered
     latest["term"]["high"] *= 1.1
     failed = verify()
     assert failed.returncode and "Reproduction mismatch" in failed.stderr

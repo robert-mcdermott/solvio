@@ -14623,7 +14623,7 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         saved.first.wait_for(timeout=25000)
         panel = page.get_by_role("region", name="Background study")
         ask(
-            "Monitor study releases with visits at months 0, 24, 48 and 72 within 1 month through final_month, alert me on a change of at least 0.00001"
+            "Monitor study releases with visits at months 0, 24, 48 and 72 within 1 month through final_month, alert me on a change of at least 0.0019"
             if inline
             else "Monitor study releases using @me/calendar.csv, alert me on a change of at least 0.00001"
         )
@@ -14661,6 +14661,10 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         assert [a["status"] for a in records["attempts"]] == ["failed", "complete"]
         row = records["groups"][0]["entries"][0]
         timing = row["timing"]
+        assert row["alert"] and row["alertReview"]["recorded"] == ["threshold"]
+        assert row["alertReview"]["scheduled"] == ([] if inline else ["threshold"])
+        note = "The alert depends on visit timing" if inline else "The same alert rules hold"
+        assert note in row["alertReview"]["timingNote"]
         assert timing["shifted"] == [0, 27]
         assert timing["targets"] == ["0", "24", "48", "72"]
         numeric = []
@@ -14670,9 +14674,20 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         assert numeric == pytest.approx(list(map(float, expected.split())), rel=1e-6)
         assert timing["contrast"] == pytest.approx(numeric[5] - numeric[1])
         history.locator("summary").first.click()
-        ask("Could visit timing explain the shift across study releases?")
+        ask("What triggered the release alert?")
+        reasons = history.locator("details[data-alerts]")
+        reasons.locator("ol").wait_for(timeout=5000)
+        assert note in reasons.inner_text()
+        assert "The absolute shift reached the selected threshold" in reasons.inner_text()
+        history.locator("summary").first.click()
+        ask(
+            "Would the alert still trigger at scheduled visit times?"
+            if inline
+            else "Could visit timing explain the shift across study releases?"
+        )
         timing_check = history.locator("details[data-timing]")
         timing_check.locator("svg").wait_for(timeout=5000)
+        assert note in timing_check.inner_text()
         assert "Shift using scheduled times" in timing_check.inner_text()
         assert "Release · target" in timing_check.inner_text()
         with page.expect_download() as report:
@@ -14688,7 +14703,7 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         else:
             assert "calendar.csv" in html
         assert "M01" not in html and len(posts) == 1
-        assert "Shift using scheduled times" in html and "Release · target" in html
+        assert "Shift using scheduled times" in html and "Release · target" in html and note in html
         assert html.count("<svg") == 2
         assert "103 visits from 27 participants" in html
         assert "108 visits from 27 participants" in html
@@ -14724,6 +14739,15 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         assert "Verified 103 visits from 27 participants" in check.stdout
         assert "Verified 108 visits from 27 participants" in check.stdout
         assert "Verified visit timing sensitivity for revised" in check.stdout
+        assert "Verified scheduled-time alert rules for revised" in check.stdout
+        assert "Verified recorded alert rules for revised" in check.stdout
+        tampered = json.loads(manifest)
+        tampered["releases"][0]["alertReview"]["scheduled"] = ["threshold"] if inline else []
+        (replay / "study.json").write_text(json.dumps(tampered))
+        rejected = subprocess.run(
+            ["Rscript", "--vanilla", "verify.R"], cwd=replay, text=True, capture_output=True
+        )
+        assert rejected.returncode and "Alert decision mismatch" in rejected.stderr
         tampered = json.loads(manifest)
         tampered["releases"][0]["timing"]["rows"][1]["term"]["value"] += 0.01
         (replay / "study.json").write_text(json.dumps(tampered))

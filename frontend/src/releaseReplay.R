@@ -117,7 +117,7 @@ check <- function(got, want, what) {
       any(abs(got - want) > 1e-8 + 1e-6 * abs(want))) stop("Reproduction mismatch for ", what)
 }
 
-fit <- function(d, expected, label, ids = NULL) {
+fit <- function(d, expected, label, ids = NULL, interval = FALSE) {
   if (nrow(d) != expected$n || !identical(expected$term$label, predictors[[1]]))
     stop("Sample size or predictor mismatch for ", label)
   model <- switch(family,
@@ -148,7 +148,7 @@ fit <- function(d, expected, label, ids = NULL) {
   term <- expected$term
   check(values, c(term$value, term$low, term$high), label)
   cat(sprintf("%s   n = %d   %.9g [%.9g, %.9g]\n", label, nrow(d), values[1], values[2], values[3]))
-  values[1]
+  if (interval) values else values[1]
 }
 
 # Check the recorded mapping against every common complete record, in ID order.
@@ -194,6 +194,26 @@ verify_scale <- function(release, original, latest, common) {
   if (length(mapped)) cat("Verified paired measurement scales for", release$label, "\n")
 }
 
+# Evaluate the alert boundaries on the independently refitted intervals.
+# A decision disagreement is worth reviewing even inside numerical fit tolerance.
+verify_rules <- function(a, b, expected, scale = FALSE) {
+  null <- if (family %in% c("logistic", "cox")) 1 else 0
+  includes <- function(term) term[2] <= null && null <= term[3]
+  rules <- list()
+  if (scale) rules <- c(rules, list("scale"))
+  if ((a[1] < null && b[1] > null) || (a[1] > null && b[1] < null))
+    rules <- c(rules, list("direction"))
+  if (includes(a) != includes(b)) rules <- c(rules, list("interval"))
+  if (!is.null(spec$threshold)) {
+    stopifnot(is.numeric(spec$threshold), length(spec$threshold) == 1,
+              is.finite(spec$threshold), spec$threshold > 0)
+    if (abs(b[1] - a[1]) >= spec$threshold) rules <- c(rules, list("threshold"))
+  }
+  if (!identical(rules, expected))
+    stop("Alert decision mismatch. Check the recorded rules and numerical boundaries.")
+  length(rules) > 0
+}
+
 # Keep the original complete cases and vary only the numeric time variable.
 verify_timing <- function(audit, original, latest, reference, release) {
   if (is.null(audit$rows)) return()
@@ -214,17 +234,22 @@ verify_timing <- function(audit, original, latest, reference, release) {
     d$data$x1 <- targets[d$complete]
     expected <- audit$rows[[index]]
     expected$repeated <- recorded$repeated
-    fit(d$data, expected, paste("Target times", index), d$id)
+    fit(d$data, expected, paste("Target times", index), d$id, interval = TRUE)
   }
   a <- target_fit(original, reference, 1)
   b <- target_fit(latest, release, 2)
-  check(b - a, audit$delta, "target-time shift")
-  check((b - a) - release$delta, audit$contrast, "visit timing contrast")
+  check(b[1] - a[1], audit$delta, "target-time shift")
+  check((b[1] - a[1]) - release$delta, audit$contrast, "visit timing contrast")
+  if (!is.null(release$alertReview)) {
+    verify_rules(a, b, release$alertReview$scheduled)
+    cat("Verified scheduled-time alert rules for", release$label, "\n")
+  }
   cat("Verified visit timing sensitivity for", release$label, "\n")
 }
 
 original <- linked(spec$original, 0)
-base <- fit(original$data, spec$original, "Reference", original$id)
+base <- fit(original$data, spec$original, "Reference", original$id, interval = TRUE)
+if (!is.null(spec$alertChecks)) stopifnot(length(spec$alertChecks) == length(spec$releases))
 for (i in seq_along(spec$releases)) {
   release <- spec$releases[[i]]
   if (!is.null(release$reuse)) {
@@ -236,8 +261,15 @@ for (i in seq_along(spec$releases)) {
     cat("Verified reused original versions for", release$label, "\n")
   }
   latest <- linked(release, i)
-  value <- fit(latest$data, release, release$label, latest$id)
-  check(value - base, release$delta, "change from reference")
+  value <- fit(latest$data, release, release$label, latest$id, interval = TRUE)
+  check(value[1] - base[1], release$delta, "change from reference")
+  review <- release$alertReview
+  if (!is.null(spec$alertChecks)) stopifnot(identical(spec$alertChecks[[i]], !is.null(review)))
+  if (!is.null(review)) {
+    triggered <- verify_rules(base, value, review$recorded, length(release$scaleCheck$patterns) > 0)
+    stopifnot(identical(triggered, release$alert), is.null(review$scheduled) == is.null(release$timing$rows))
+    cat("Verified recorded alert rules for", release$label, "\n")
+  }
   if (repeated) {
     stopifnot(is.null(release$sharedDelta), is.null(release$scaleCheck))
     verify_timing(release$timing, original, latest, spec$original, release)

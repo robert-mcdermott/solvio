@@ -32,6 +32,10 @@ function run(label, estimate, family = 'logistic') {
 }
 test('release history reads natural follow-ups without claiming other tasks', () => {
   for (const q of [
+    'What triggered the release alert?',
+    'Why did I get this alert?',
+    'Explain our study release alerts.',
+    'Would the alert still trigger at scheduled visit times?',
     'Show me our study release history',
     'Plot release estimates',
     'Compare study releases',
@@ -41,6 +45,8 @@ test('release history reads natural follow-ups without claiming other tasks', ()
   ])
     assert.ok(historyRequest(q), q)
   for (const q of [
+    'What triggered the safety alert?',
+    'Explain our trial alert settings',
     'Stop background monitoring',
     'How did the results change across sites?',
     'Summarise the latest software release',

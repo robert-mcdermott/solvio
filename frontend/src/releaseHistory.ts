@@ -10,7 +10,15 @@ type RepeatedAudit = {
   largest: number
 }
 
+type AlertRule = 'direction' | 'interval' | 'threshold' | 'scale'
+type AlertReview = {
+  recorded: AlertRule[]
+  detail: string
+  scheduled?: AlertRule[] | null
+  timingNote?: string
+}
 export type ReleaseRecord = {
+  alertReview?: AlertReview | null
   label: string
   watch?: string
   baseline: string
@@ -63,11 +71,27 @@ export function scaleSummary(row: Pick<Entry, 'scaleCheck'>) {
   )
 }
 
+export function alertRequest(text: string) {
+  const q = text
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
+  return /^(?:(?:why did (?:i|we) (?:get|receive)|what (?:triggered|caused)|explain|show(?: me)?) (?:a |an |the |this |my |our |these )?(?:study )?(?:release )?(?:change )?alerts?|why did (?:the |this |my |our )?(?:study )?release (?:trigger an alert|alert me)|which (?:study )?releases triggered alerts)$/i.test(
+    q,
+  )
+}
+
 export function timingRequest(text: string) {
   const q = text
     .trim()
     .replace(/[.!?]+$/, '')
     .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
+  if (
+    /^would (?:the |this |our |my )?(?:study )?(?:release )?alert (?:still )?(?:trigger|fire|hold|apply) (?:at|with|using) (?:the )?(?:target|scheduled) (?:visit )?times$/i.test(
+      q,
+    )
+  )
+    return true
   return /^(?:(?:how )?(?:did|can|could|does|would) (?:changes in |the |different )?(?:visit timing|timing of visits|visit times|off[- ]schedule visits|off[- ]target visits) (?:affect|explain|alter|change) (?:the |our |my )?(?:results?|findings?|estimates?|shift|change|difference)|(?:check|compare|review|show(?: me)?) (?:the )?(?:visit timing(?: sensitivity)?|recorded (?:vs\.?|and|versus) scheduled (?:visit )?times))(?: (?:across|between|in|for) (?:the |our |these )?(?:study )?releases)?$/i.test(
     q,
   )
@@ -89,6 +113,7 @@ export function historyRequest(text: string) {
     .replace(/[.!?]+$/, '')
     .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
   return (
+    alertRequest(text) ||
     timingRequest(text) ||
     visitHistoryRequest(text) ||
     scaleRequest(text) ||
@@ -151,6 +176,7 @@ type Attempt = {
   >
 }
 type Entry = {
+  alertReview?: AlertReview | null
   timing?: Sensitivity['timing']
   repeated?: RepeatedAudit
   turn: string
@@ -424,6 +450,10 @@ export function releaseHistory(turns: Turn[]) {
     attempt.detail = r.sensitivity?.scaleCheck?.patterns.length
       ? 'Review measurement scale · raw shift ' + fmt(delta)
       : (r.alert ? 'Change alert' : 'No change alert') + ' · shift ' + fmt(delta)
+    if (r.alertReview) {
+      attempt.detail += '. ' + r.alertReview.detail
+      if (r.alertReview.timingNote) attempt.detail += ' ' + r.alertReview.timingNote
+    }
     const d = fit.investigation.diagnostics
     group.entries.push({
       repeated:
@@ -441,6 +471,7 @@ export function releaseHistory(turns: Turn[]) {
       term,
       digests: attempt.sources.map((s) => s.sha256),
       alert: r.alert,
+      alertReview: r.alertReview,
       delta,
       timing: r.sensitivity?.timing,
       scaleCheck: r.sensitivity?.scaleCheck,
