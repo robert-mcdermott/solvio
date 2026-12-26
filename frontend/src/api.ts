@@ -506,6 +506,7 @@ export type RecoveredRef = { artifact: string; manifest: string; kind?: 'express
 export type Attachment = {
   streamKind?: 'binary' | 'survival' | 'longitudinal' | 'cox' | 'mixed' | 'outcomes' | 'trajectory' | 'trajectoryAuto'
   streamRoles?: string[]
+  streamLock?: string
   storageRoles?: string[]
   mappingTest?: import('./mappingTest').MappingTest
   mappingRun?: import('./mappingRun').MappingRun

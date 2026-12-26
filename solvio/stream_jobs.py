@@ -24,6 +24,7 @@ SCANNER = digest(
     + Path(stream_clinical.__file__).read_text()
     + Path(endpoint_scan.__file__).read_text()
 )
+STUDY_SCANNER = "20327c4e06690647322f69125ffe1ca93be8d5405c71d51768533fe578ef27a1"
 TRAJECTORY_SCANNER = "56ad9bb9032a7ca3460b0f84640185899c8dea86721bf3ac0073070dd7323ce0"
 PREVIOUS_SCANNER = "34998906b439f6d6d26288d8d2d4ed6095ae97847f305dba4a34d061353bd7d3"
 LEGACY_SCANNER = "8604e56082949df157a50e5c92a09045e9474c31cff893d45536c3e56a92bae7"
@@ -35,6 +36,7 @@ NUMERIC = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 class Stream:
     roles: tuple[str, ...]
     kind: str | None = None
+    locked: str | None = None
 
 
 def plan_for(sources, workflow):
@@ -57,7 +59,12 @@ def plan_for(sources, workflow):
         sources
     ):
         raise PolicyError("Select distinct cohorts with independent observations.")
-    for source in sources:
+    if not 1 <= len(sources) <= 2 and not (
+        len(sources) == 3 and workflow.kind in endpoint_scan.TRAJECTORIES
+    ):
+        raise PolicyError("Three files require a longitudinal trajectory comparison.")
+    # Do not read even a prefix of the confirmation file before registration.
+    for source in sources[:2]:
         # Preview needs only the headings. Verify all bytes before computation.
         with library_storage.open_source(source) as stream:
             data = io.BytesIO(stream.read(MAX_LINE + 1))
@@ -90,6 +97,10 @@ def plan_for(sources, workflow):
                 for specs in endpoints:
                     specs[0]["study"] = True
                 plan.update(study=True, rule=endpoint_scan.STUDY_RULE)
+                if len(sources) >= 2:
+                    plan.update(calibrate=True, rule=endpoint_scan.TRANSFER_RULE)
+                if len(sources) == 3:
+                    plan.update(confirm=True, expectedLock=workflow.locked)
         plan["stageCount"] = len(stream_clinical.steps(plan))
     return plan
 
@@ -180,6 +191,7 @@ def verify(run):
     if (
         info.get("kind")
         and info.get("scanner") != SCANNER
+        and (info.get("calibrate") or info.get("scanner") != STUDY_SCANNER)
         and (info.get("study") or info.get("scanner") != TRAJECTORY_SCANNER)
         and (
             info.get("kind") in endpoint_scan.TRAJECTORIES
@@ -189,7 +201,9 @@ def verify(run):
     ):
         raise ValueError("Streaming reader changed")
     rule = (
-        endpoint_scan.STUDY_RULE
+        endpoint_scan.TRANSFER_RULE
+        if info.get("calibrate")
+        else endpoint_scan.STUDY_RULE
         if info.get("study")
         else endpoint_scan.rule(info["kind"])
         if info.get("endpoints")
@@ -264,12 +278,24 @@ def advance(run, save):
         verify(run)
         info = run.plan["stream"]
         index = info["index"]
-        source = run.source if index == 0 else run.comparison_source
+        if index == 2:
+            if (
+                not info.get("confirm")
+                or not info.get("protocol")
+                or len(info["verified"]) != info["stageCount"] - 1
+            ):
+                raise ValueError("No locked trajectory protocol.")
+            source = run.confirmation_source
+        else:
+            source = run.source if index == 0 else run.comparison_source
         kind = info.get("kind")
         previous = run.inputs[index]
         center = json.loads(previous[-1]).get("center") if previous else None
         with library_storage.verified_copy(source) as data:
             plans = info.get("endpoints")
+            if index == 2:
+                # Only observed schedules are needed for frozen external scoring.
+                plans = [*plans, [dict(plans[0][0], study=False)]]
             width, indices = header(
                 data, source, endpoint_scan.columns(plans[index]) if plans else info["roles"]
             )

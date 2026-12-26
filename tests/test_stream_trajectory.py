@@ -327,3 +327,71 @@ def test_single_extreme_time_is_never_used_for_extrapolation():
     assert cv["omitted"] == 1 and cv["visits"] == 941
     assert cv["people"] == 200 and not cv["excluded"]
     assert sum(f["omitted"] for f in cv["folds"]) == 1
+
+
+def test_third_cohort_never_changes_decision_or_threshold():
+    import math
+
+    from deploy.worker import trajectory_transfer as transfer
+
+    a = reviewed(list(data(16)))
+    b = reviewed(
+        [[y + 4 + 0.4 * t if y is not None else y, t, pid, arm] for y, t, pid, arm in data(17)]
+    )
+    discovery = scan.study.report([a, b], [REVIEW, REVIEW])
+    locked = transfer.choose(discovery, b["endpoints"][0])
+    assert locked["selected"] == "drift"
+    assert locked["threshold"] == 0.05
+    rows = [[y + 4 + 0.4 * t if y is not None else y, t, pid, arm] for y, t, pid, arm in data(18)]
+    c = scan_rows(rows)
+    third = transfer.report([a, b, c], [REVIEW, REVIEW], locked=locked)["confirmation"]
+    assert third["verdict"] == "supported"
+    check = third["check"]
+    # Independently recalculate paired losses and their participant sandwich
+    # variance directly from visits with unequal numbers of measurements.
+    beta = locked["model"]["beta"]
+    assert locked["model"]["kind"] == "quadratic"
+    intercept, slope = locked["coefficients"]
+    pairs = {}
+    for y, t, pid, arm in rows:
+        if y is None:
+            continue
+        z = (t - 3.5) / 3.5
+        original = y - math.sumprod(beta, [1, z, z * z, arm, z * arm, z * z * arm])
+        adjusted = original - intercept - slope * z
+        pairs.setdefault(pid, []).append(original**2 - adjusted**2)
+    n = sum(map(len, pairs.values()))
+    mean = sum(map(sum, pairs.values())) / n
+    se = (
+        math.sqrt(
+            sum((sum(p) - len(p) * mean) ** 2 for p in pairs.values())
+            * len(pairs)
+            / (len(pairs) - 1)
+        )
+        / n
+    )
+    assert check["reduction"]["estimate"] == pytest.approx(mean)
+    assert check["reduction"]["high"] == pytest.approx(mean + model.clinical.Z * se)
+    reversed_c = scan_rows(list(data(18, -4)))
+    negative = transfer.report([a, b, reversed_c], [REVIEW, REVIEW], locked=locked)["confirmation"]
+    assert negative["verdict"] == "worse"
+    assert negative["protocol"] == third["protocol"]
+    with pytest.raises(ValueError, match="registered"):
+        transfer.report([a, b, c], [REVIEW, REVIEW], locked=dict(locked, threshold=0))
+    small = scan_rows(rows[:145])
+    assert (
+        transfer.confirm(locked, small["endpoints"][0], discovery["cohorts"][0]["endpoints"][0])[
+            "verdict"
+        ]
+        == "withheld"
+    )
+
+
+def test_no_recalibration_without_deterioration():
+    a = reviewed(list(data(16)))
+    b = reviewed(list(data(17)))
+    c = scan_rows(list(data(18, 6)))
+    result = scan.transfer.report([a, b, c], [REVIEW, REVIEW])["confirmation"]
+    assert result["verdict"] == "unchanged"
+    assert result["check"]["gain"] == 0
+    assert result["protocol"]["strategies"] == {}

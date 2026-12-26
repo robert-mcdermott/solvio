@@ -492,6 +492,7 @@ class Attachment(BaseModel):
     dictionaryReview: DictionaryReview | None = None
     objectivePlanner: Literal[True] | None = None
     inspection: FileInspection | None = None
+    streamLock: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     streamKind: (
         Literal[
             "binary",
@@ -555,15 +556,27 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.streamLock and not (self.streamRoles and self.additionalSources):
+            raise ValueError("A registered correction requires the third file.")
         if self.streamKind and not self.streamRoles:
             raise ValueError("Missing clinical columns.")
         if self.streamRoles and (
             (self.streamKind not in ("outcomes", "trajectoryAuto") and len(self.streamRoles) < 2)
             or not self.inspection
             or self.model_fields_set
-            - {"name", "text", "chart", "streamRoles", "streamKind", "inspection", "joinedSource"}
+            - {
+                "name",
+                "text",
+                "chart",
+                "streamRoles",
+                "streamKind",
+                "streamLock",
+                "inspection",
+                "joinedSource",
+                "additionalSources",
+            }
         ):
-            raise ValueError("A streaming investigation requires one or two file versions.")
+            raise ValueError("Check the pinned file versions for this investigation.")
         if self.storageRoles and (
             not self.inspection
             or self.model_fields_set - {"name", "text", "inspection", "storageRoles", "chart"}
@@ -628,7 +641,14 @@ class Attachment(BaseModel):
         if self.objectivePlanner and not self.storedPlan:
             raise ValueError("Question planning requires a stored investigation.")
         if self.additionalSources and (
-            not self.storedPlan
+            not (
+                self.storedPlan
+                or (
+                    self.streamRoles
+                    and self.streamKind in ("trajectory", "trajectoryAuto")
+                    and len(self.additionalSources) == 1
+                )
+            )
             or len(
                 {p.id for p in (self.inspection, self.joinedSource, *self.additionalSources) if p}
             )

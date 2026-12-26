@@ -1936,3 +1936,91 @@ def test_clinical_two_file_restart_inside_participant(shared, monkeypatch):
         ).status_code
         == 200
     )
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_trajectory_third_source_read_only_after_lock(shared, monkeypatch, mismatch):
+    import random
+    import uuid
+
+    from solvio import library_storage, stream_jobs
+
+    s = shared
+
+    def pin(i):
+        rng = random.Random(i)
+        records = ["id,time,score"]
+        for p in range(100):
+            base = rng.gauss(10, 3) + (4 if i else 0)
+            slope = rng.gauss(0.2, 0.3)
+            for t in (0, 1, 3, 4, 7):
+                records.append(f"{p},{t},{base + slope * t + rng.gauss(0, 1)}")
+        name = f"test{i}.csv"
+        files = s.client.post(
+            "/api/files",
+            {
+                "project": s.project.pk,
+                "file": SimpleUploadedFile(name, "\n".join(records).encode()),
+            },
+            **s.headers,
+        ).json()["files"]
+        version = next(f for f in files if f["name"] == name)["versions"][0]
+        return dict(id=version["id"], name=name, sha256=version["sha256"], number=1)
+
+    a, b, c = map(pin, range(3))
+    s.turn.attachment = dict(
+        inspection=a,
+        joinedSource=b,
+        additionalSources=[c],
+        streamRoles=["score"],
+        streamKind="trajectoryAuto",
+    )
+    if mismatch:
+        s.turn.attachment["streamLock"] = "f" * 64
+    s.turn.save()
+    opened = []
+    original = library_storage.open_source
+
+    def watch(version):
+        if str(version.pk) == c["id"]:
+            run = LabComputation.objects.get()
+            stream_jobs.verify(run)
+            assert run.plan["stream"]["protocol"]["selected"] in ("offset", "drift")
+            assert run.plan["stream"]["verified"][-1]["protocol"]
+            opened.append(version.pk)
+        return original(version)
+
+    monkeypatch.setattr(library_storage, "open_source", watch)
+    draft = s.post().json()
+    assert s.post(draft["approval"]).status_code == 202
+    run = LabComputation.objects.get()
+    for _ in range(14):
+        worker.cycle()
+    run.refresh_from_db()
+    assert not opened and run.inputs[2] == []
+    if mismatch:
+        assert run.state == "failed" and "not opened" in run.note
+        return
+    assert run.plan["stream"]["counts"] == [500, 500, 0]
+    assert len(run.plan["stream"]["verified"]) == 12
+    locked = run.plan["stream"]["protocol"]
+    assert locked["threshold"] == 0.05
+    worker.cycle()
+    assert len(opened) == 1
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "complete"
+    assert run.plan["stream"]["report"]["confirmation"]["protocol"] == locked
+    assert run.confirmation_source_id
+    other = Turn.objects.get(pk=s.turn.pk)
+
+    other.pk = uuid.uuid4()
+    other.save(force_insert=True)
+    assert (
+        s.client.post(
+            s.path, {"origin": str(other.pk)}, content_type="application/json", **s.headers
+        ).status_code
+        == 409
+    )
+    run.confirmation_source.delete()
+    assert not LabComputation.objects.filter(pk=run.pk).exists()

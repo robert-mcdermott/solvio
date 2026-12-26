@@ -87,6 +87,9 @@ export async function libraryFile(
   }
 }
 
+export function trajectoryFollowup(goal: string) {
+  return /^(?:please )?(?:test|validate|check|evaluate|try) (?:the |this |that |our |your )?(?:proposed |locked |trajectory )?(?:correction|recalibration|corrected model) (?:in|on|using|against|with) this table[.?!]?$/i.test(goal.trim())
+}
 export function validationRequest(goal: string) {
   return /^(?:please )?(?:(?:test|check|validate|replicate) (?:the |our |these |those |my )?(?:locked |registered )?(?:hypotheses|predictions|findings)|do (?:these|the|those|our) (?:findings|predictions|results) (?:replicate|hold up|recur)) (?:in|on|using|against|with) this table[?!.]?$/i.test(goal.trim())
 }
@@ -184,6 +187,7 @@ export function resolveFiles(
       )
     return { goal, inputs }
   }
+  if (inputs.length===1 && trajectoryFollowup(goal)) return {goal,inputs}
   if (inputs[0]?.project && !hasMention(goal) && (clinicalStream(goal, inputs.map((v) => v.versions[0].size)) || streamingRoles(goal, inputs.map((v) => v.versions[0].size)))) {
     if (inputs.some((f) => f.versions[0].size > 256 * 1024 ** 2))
       throw Error('Streaming supports up to 256 MiB per file.')

@@ -44,6 +44,30 @@ type Transfer = {
   shifts: { role: string; source: number; target: number; standardized: number | null }[]
   findings: string[]
 }
+type Confirmation = {
+  verdict: 'unchanged' | 'supported' | 'worse' | 'unconfirmed' | 'withheld'
+  reason: string
+  protocol:
+    | Warning
+    | {
+        model: { kind: string; scale: number[] }
+        threshold: number
+        selected: 'unchanged' | 'offset' | 'drift'
+        reason?: string
+        strategies: Record<string, number>
+        coefficients: number[]
+      }
+  check?: {
+    people: number
+    visits: number
+    total: number
+    original: number
+    adjusted: number
+    gain: number
+    reduction: Interval
+  }
+  change?: { source: Interval; third: Interval; difference: Interval }
+}
 type Result = {
   spline?: Spline | Warning
   cv?: Validation | Warning
@@ -57,10 +81,13 @@ type Result = {
 }
 export type TrajectoryInfo = {
   kind: 'trajectory' | 'trajectoryAuto'
+  decision?: string
   endpoints: { family: 'trajectory'; roles: string[] }[][]
   report?: {
     cohorts: { total: number; complete: number; endpoints: Result[] }[]
     transfer?: Transfer | Warning
+    confirmation?: Confirmation
+    proposal?: Confirmation['protocol']
     validation?:
       { warning: string } | { used: number; total: number; linear: number; quadratic: number }
   }
@@ -303,7 +330,7 @@ function CohortComparison({
 }
 
 export function StreamTrajectory({ info, names }: { info: TrajectoryInfo; names: string[] }) {
-  const { cohorts, validation, transfer } = info.report!
+  const { cohorts, validation, transfer, confirmation, proposal } = info.report!
   const roles = info.endpoints[0][0].roles
   return (
     <>
@@ -313,9 +340,33 @@ export function StreamTrajectory({ info, names }: { info: TrajectoryInfo; names:
         {roles[3] ? ' by ' + roles[3] + ' (1 versus 0)' : ''}
         {roles.length > 4 ? ', adjusted for ' + roles.slice(4).join(', ') : ''}.
       </p>
+      {proposal && !('warning' in proposal) && (
+        <p>
+          <strong>
+            {proposal.selected === 'unchanged'
+              ? 'Keep the original model.'
+              : proposal.selected === 'offset'
+                ? 'Proposed correction · constant offset.'
+                : 'Proposed correction · offset and time trend.'}
+          </strong>{' '}
+          {proposal.selected === 'unchanged'
+            ? proposal.reason
+            : 'The correction reduced second-cohort error by at least 5% in participant folds. Its benefit still needs independent testing.'}{' '}
+          To check the saved decision, ask “Test the correction on @” and select a fresh project
+          file. Solvio will reproduce the decision from the pinned versions before opening that
+          file.
+        </p>
+      )}
+      {confirmation && (
+        <ConfirmationCheck result={confirmation} names={names} grouped={!!roles[3]} />
+      )}
       {validation && (
         <section>
-          <h4>Cross-cohort validation</h4>
+          <h4>
+            {confirmation
+              ? 'Why the model was tested · first two cohorts'
+              : 'Cross-cohort validation'}
+          </h4>
           {transfer ? (
             <TransferCheck result={transfer} names={names} />
           ) : 'warning' in validation ? (
@@ -524,5 +575,133 @@ function TransferCheck({ result: r, names }: { result: Transfer | Warning; names
         .
       </p>
     </>
+  )
+}
+
+function ConfirmationCheck({
+  result,
+  names,
+  grouped,
+}: {
+  result: Confirmation
+  names: string[]
+  grouped: boolean
+}) {
+  const { protocol: p, check: c, change, verdict } = result
+  const rule = 'warning' in p ? undefined : p
+  const applied = rule && rule.selected !== 'unchanged'
+  const labels: Record<string, string> = {
+    offset: 'Constant offset',
+    drift: 'Offset and time trend',
+    unchanged: 'Original model',
+  }
+  return (
+    <section>
+      <h4>Independent test · {names[2]}</h4>
+      <p>
+        <strong>{result.reason}</strong>
+      </p>
+      {c && (
+        <>
+          <p>
+            {c.people.toLocaleString()} people · {c.visits.toLocaleString()} of{' '}
+            {c.total.toLocaleString()} complete visits scored.{' '}
+            {applied ? (
+              <>
+                RMSE {c.original > c.adjusted ? 'fell' : 'rose'} by {fmt(Math.abs(c.gain) * 100)}%.
+                Paired reduction in mean squared error · {ci(c.reduction)}.
+              </>
+            ) : (
+              <>Original model RMSE · {fmt(c.original)}.</>
+            )}
+          </p>
+          {applied && (
+            <svg
+              viewBox="0 0 680 118"
+              role="img"
+              aria-label="Third cohort prediction error before and after correction"
+              width="680"
+              style={{ maxWidth: '100%', height: 'auto' }}
+              fontSize="16"
+              fill="#183654"
+            >
+              <rect width="680" height="118" rx="8" fill="white" />
+              <text x="14" y="23" fontWeight="bold">
+                Prediction error · lower RMSE is better
+              </text>
+              {[c.original, c.adjusted].map((value, i) => (
+                <g key={i} transform={'translate(14 ' + (39 + 37 * i) + ')'}>
+                  <text y="16">{i ? 'Corrected' : 'Original'}</text>
+                  <rect
+                    x="105"
+                    width={(432 * value) / Math.max(c.original, c.adjusted)}
+                    height="20"
+                    rx="3"
+                    fill={i ? '#156c73' : '#596598'}
+                  />
+                  <text x="648" y="16" textAnchor="end">
+                    {fmt(value)}
+                  </text>
+                </g>
+              ))}
+            </svg>
+          )}
+        </>
+      )}
+      {change ? (
+        <p>
+          <strong>{grouped ? 'Group difference in change' : 'Mean change'}</strong> ·{' '}
+          {ci(change.source)} in the first file and {ci(change.third)} in the third. Third minus
+          first · {ci(change.difference)}.{' '}
+          {uncertain(change.difference)
+            ? 'The difference remains uncertain.'
+            : 'The change estimates differ beyond their nominal 95% uncertainty.'}{' '}
+          The prediction correction leaves these independent estimates unchanged.
+        </p>
+      ) : (
+        verdict !== 'withheld' && (
+          <p>
+            The original and third cohort need matching observation windows and stable fits to
+            compare end-of-window changes.
+          </p>
+        )
+      )}
+      {rule && (
+        <details>
+          <summary>Locked decision · {labels[rule.selected]}</summary>
+          <p>
+            Selected {rule.model.kind} on {names[0]}.{' '}
+            {Object.keys(rule.strategies).length > 0 &&
+              'Held-out RMSE in ' +
+                names[1] +
+                ' · ' +
+                Object.entries(rule.strategies)
+                  .map(([name, v]) => labels[name] + ' ' + fmt(v))
+                  .join(' · ') +
+                '. '}
+            {applied && (
+              <>
+                Add {fmt(rule.coefficients[0])}
+                {rule.selected === 'drift' &&
+                  ' plus ' +
+                    fmt(rule.coefficients[1]) +
+                    ' × standardized time (center ' +
+                    fmt(rule.model.scale[0]) +
+                    ', scale ' +
+                    fmt(rule.model.scale[1]) +
+                    ')'}{' '}
+                to the original prediction.{' '}
+              </>
+            )}
+            Solvio locked the decision before reading the third file. The rule requires at least{' '}
+            {fmt(rule.threshold * 100)}% lower RMSE in held-out participants in the second cohort
+            and again in the third cohort. The third cohort must also have at least 30 participants,
+            full time coverage and a positive lower bound for the paired mean squared error
+            reduction. The normal interval clusters visits by participant and treats the predictions
+            as fixed. Independence and common units require researcher verification.
+          </p>
+        </details>
+      )}
+    </section>
   )
 }

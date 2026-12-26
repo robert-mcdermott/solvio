@@ -52,7 +52,7 @@ export function StreamReport({
     return (
       <p>
         Rows processed ·{' '}
-        {counts.map((n, i) => (i ? 'B' : 'A') + ' ' + n.toLocaleString()).join(' · ')}
+        {counts.map((n, i) => (['A','B','C'][i]) + ' ' + n.toLocaleString()).join(' · ')}
         {info.kind && ' · ' + info.verified.length + ' of ' + info.stageCount + ' stages verified'}
       </p>
     )
@@ -62,6 +62,7 @@ export function StreamReport({
   const names = [
     run.name + ' · v' + run.version,
     run.plan.comparison?.name + ' · v' + run.plan.comparison?.number,
+    run.plan.confirmation?.name + ' · v' + run.plan.confirmation?.number,
   ]
   const label = (key: string) =>
     (
@@ -268,16 +269,18 @@ export function StreamReport({
         disabled={busy}
         onClick={() =>
           action(async () => {
-            const { program, moments, support, trajectory } = await api<{
+            const { program, moments, support, trajectory, study } = await api<{
               program: string
               moments: unknown
               support?: string
               trajectory?: string
+              study?: string
             }>(path + '/programs')
             const { zipSync, strToU8 } = await import('fflate')
             const files = {
               'report.html': html(),
               'replay.py': program,
+              ...(study ? { 'trajectory_study.py': study } : {}),
               ...(trajectory ? { 'trajectory.py': trajectory } : {}),
               ...(support ? { 'clinical.py': support } : {}),
               'moments.json': JSON.stringify(moments),

@@ -314,3 +314,23 @@ test('researchers can ask about rates, curvature, missing visits and separate po
   ])
     assert.equal(clinicalStream(q, [2300]), undefined)
 })
+
+test('longitudinal correction uses a third file only for an independent check', () => {
+  const files = [10, 20, 30]
+  for (const q of [
+    'Do score trajectories differ by arm across this table, this table and this table? Test the correction in the third cohort.',
+    'How does score change over time by arm in this table and this table? Validate the corrected model on this table.',
+    'Compare score trajectories by arm across this table, this table, and this table.',
+  ])
+    assert.deepEqual(
+      clinicalStream(q, files),
+      { kind: 'trajectoryAuto', roles: ['score', 'arm'] },
+      q,
+    )
+  for (const q of [
+    'Compare binary response by arm',
+    'Compare score trajectories by arm with subgroup analysis',
+    'Model score over time by arm and train on the last file',
+  ])
+    assert.equal(clinicalStream(q, files), undefined)
+})

@@ -120,7 +120,7 @@ def groups(run):
 
 def steps(info):
     if info.get("endpoints"):
-        return endpoint_scan.run_order(info)
+        return endpoint_scan.run_order(info) + ([(2, "0:confirm")] if info.get("confirm") else [])
     return [
         (i, s)
         for i in range(len(info["counts"]))
@@ -191,6 +191,18 @@ def destination(lab, sources, pinned, *, kind=None):
     return dict(backend="stream")
 
 
+def lock_digest(plan, protocol):
+    # Bind the decision to both file contents, ordered column roles and the analysis code.
+    key = [
+        plan["source"],
+        plan["comparison"]["source"],
+        plan["stream"]["endpoints"],
+        plan["stream"]["rule"],
+        protocol,
+    ]
+    return digest(json.dumps(key, sort_keys=True, allow_nan=False))
+
+
 def advance(run, change, seal):
     """One durable, verified stage per turn, including when working without a pool."""
     plan = run.plan
@@ -201,6 +213,17 @@ def advance(run, change, seal):
     receipt = dict(cohort=i, stage=stage)
     output = None
     review = info.get("study") and stage.split(":")[1] in endpoint_scan.study.STAGES
+    if i == 2 and info.get("confirm"):
+        info["report"] = endpoint_scan.transfer.report(
+            groups(run), info["endpoints"], saved=True, locked=info["protocol"]
+        )
+        receipt["result"] = digest(
+            json.dumps(info["report"]["confirmation"], sort_keys=True, allow_nan=False)
+        )
+        info["verified"].append(receipt)
+        seal(run)
+        run.save(update_fields=["plan"])
+        return change(run, "complete", "Third cohort evaluated against the registered protocol.")
     if plan["environment"]["backend"] == "solvio" and not review:
         from .compute_backend import reviewed_backend
 
@@ -260,10 +283,33 @@ def advance(run, change, seal):
     info["verified"].append(receipt)
     run.inputs[i] = [json.dumps(state, allow_nan=False, separators=(",", ":"))]
     done = len(info["verified"]) == len(order)
+    if info.get("confirm") and len(info["verified"]) == len(order) - 1:
+        discovery = [json.loads(g[0]) for g in run.inputs[:2]]
+        result = endpoint_scan.study.report(discovery, info["endpoints"], saved=True)
+        info["protocol"] = endpoint_scan.transfer.choose(result, discovery[1]["endpoints"][0])
+        if "warning" in info["protocol"]:
+            return change(
+                run,
+                "failed",
+                "No stable source model to confirm. The third file was not opened. "
+                + info["protocol"]["warning"][:140],
+            )
+        receipt["protocol"] = lock_digest(plan, info["protocol"])
+        if info.get("expectedLock") and receipt["protocol"] != info["expectedLock"]:
+            return change(
+                run,
+                "failed",
+                "The earlier decision could not be reproduced. The third file was not opened.",
+            )
+        seal(run)
+        run.save(update_fields=["plan", "inputs"])
+        return change(run, "running", "Correction decision locked before opening the third cohort.")
     if done and model:
         if info.get("study"):
-            program = endpoint_scan.study
+            program = endpoint_scan.transfer if info.get("calibrate") else endpoint_scan.study
         info["report"] = program.report(groups(run), info["endpoints"], saved=True)
+        if info.get("calibrate"):
+            info["decision"] = lock_digest(plan, info["report"]["proposal"])
     elif done:
         data = groups(run)
         outputs = [g.pop("outputs") for g in data]

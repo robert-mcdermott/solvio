@@ -12970,6 +12970,7 @@ def test_streaming_cohorts(chat, tmp_path, monkeypatch):
             "Random intercept",
         ),
         ("trajectory", "Do score trajectories differ by arm", "Longitudinal investigation"),
+        ("confirmation", "Do score trajectories differ by arm", "Longitudinal investigation"),
         ("binary", "Compare response rates by arm after adjusting for age", "Binary outcome"),
         ("survival", "Compare survival by arm using days and event", "Kaplan–Meier survival"),
         (
@@ -12994,12 +12995,14 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
     file = tmp_path / "outcomes.csv"
     size = 3000 if kind in ("mixed", "cox") else 1_000_000
     files = [file]
-    if kind == "trajectory":
+    if kind in ("trajectory", "confirmation"):
         import random
 
         size = 100_000
         file = tmp_path / "first.csv"
         files = [file, tmp_path / "second.csv"]
+        if kind == "confirmation" or not os.getenv("SOLVIO_TEST_AGENTS"):
+            files.append(tmp_path / "third.csv")
         for i, path in enumerate(files):
             rng = random.Random(99 + i)
             with path.open("w") as f:
@@ -13008,7 +13011,12 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
                     a = pid % 2
                     age = 40 + pid % 31
                     slope = rng.gauss(0.5, 0.35)
-                    base = rng.gauss(10, 2) + slope + age * 0.04 + i
+                    base = (
+                        rng.gauss(10, 2)
+                        + slope
+                        + age * 0.04
+                        + (3 if kind == "confirmation" and i else i)
+                    )
                     for t in (0, 1, 3, 4, 7):
                         y = base + t * (slope + 0.25 * a) - a * 0.12 * t * t + rng.gauss(0, 1)
                         score = "" if t >= 4 and slope > 0.8 else round(y, 4)
@@ -13024,7 +13032,7 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
                 arm = pid % 2
                 score = 15 + pid % 7 + t * (1 + arm) + i % 5 if i % 43 else ""
                 f.write(f"{pid},{t},{score},{arm},{20 + pid % 53}\n")
-    if kind != "trajectory":
+    if kind not in ("trajectory", "confirmation"):
         with file.open("w") as f:
             if kind in ("longitudinal", "mixed"):
                 f.write("id,week,score\n")
@@ -13049,7 +13057,7 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
         try:
             for _ in range(400):
                 compute_service.cycle()
-                run = LabComputation.objects.get()
+                run = LabComputation.objects.latest("created")
                 if run.state not in compute_service.ACTIVE:
                     assert run.state == "complete", run.note
                     return run.plan["stream"]
@@ -13082,7 +13090,9 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
         box.fill(
             question
             + (
-                " across @project2/first.csv and @project2/second.csv? Try natural cubic splines, multiple imputation and participant-level cross-validation. Investigate why findings fail to generalize across cohorts."
+                " across @project2/first.csv, @project2/second.csv and @project2/third.csv? Test the correction in the third cohort."
+                if kind == "confirmation"
+                else " across @project2/first.csv and @project2/second.csv? Try natural cubic splines, multiple imputation and participant-level cross-validation. Investigate why findings fail to generalize across cohorts."
                 if kind == "trajectory"
                 else " across @project2/outcomes.csv and @project2/visits.csv and write a unified report."
                 if kind == "outcomes"
@@ -13100,6 +13110,8 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
         url = page.url
         page.goto("about:blank")
         info = pool.submit(process).result()
+    if kind == "trajectory" and not external:
+        files.pop()
     assert len(posts) == 1 and info["counts"] == [size] * len(files)
     assert (
         info["batches"] == ((size + 49999) // 50000) * len(files)
@@ -13124,7 +13136,17 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
             panel.get_by_role("article").first.get_by_text(axis, exact=False).first.wait_for(
                 timeout=3000
             )
-    if kind == "trajectory":
+    if kind == "confirmation":
+        assert info["stageCount"] == 13
+        confirmation = info["report"]["confirmation"]
+        assert confirmation["protocol"] == info["protocol"]
+        assert confirmation["verdict"] == "supported"
+        assert confirmation["check"]["people"] == 20000
+        panel.get_by_role(
+            "img", name="Third cohort prediction error before and after correction"
+        ).first.wait_for()
+        page.set_viewport_size({"width": 1440, "height": 5100})
+    elif kind == "trajectory":
         assert info["stageCount"] == 12
         transfer = info["report"]["transfer"]
         import math
@@ -13184,3 +13206,21 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
     assert "All estimates reproduced" in subprocess.check_output(
         ["uv", "run", "--offline", "--no-project", "replay.py"], cwd=replay, text=True
     )
+
+    if kind == "trajectory" and not external:
+        assert info["decision"] and info["report"]["proposal"]["selected"] != "unchanged"
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill("Test the correction on @project2/third.csv")
+        box.press("Enter")
+        try:
+            panel.get_by_role("button", name="Approve and run in project").click(timeout=7500)
+            panel.get_by_text("Approved and queued", exact=False).first.wait_for(timeout=7500)
+        except Exception:
+            print(page.locator("body").inner_text()[-1500:])
+            raise
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            checked = pool.submit(process).result()
+        assert checked["expectedLock"] == info["decision"]
+        assert checked["report"]["confirmation"]["protocol"] == info["report"]["proposal"]
+        page.reload()
+        panel.get_by_text("Independent test · third.csv", exact=False).first.wait_for(timeout=12500)

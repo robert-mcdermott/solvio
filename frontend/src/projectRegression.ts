@@ -139,7 +139,7 @@ export function streamingRoles(goal: string, sizes: number[], force = false) {
 // Require explicit endpoint roles. A column with two observed values could also be
 // an arm or a censoring indicator, so never infer its meaning from cardinality.
 export function clinicalStream(goal: string, sizes: number[]) {
-  if (goal.length > 1000 || !sizes.length || sizes.length > 2) return
+  if (goal.length > 1000 || !sizes.length || sizes.length > 3) return
   goal = goal.replace(
     /\b(?:multiply )?impute missing (?:scores|outcomes)\b/i,
     'use multiple imputation',
@@ -150,6 +150,20 @@ export function clinicalStream(goal: string, sizes: number[]) {
     )
   )
     return
+  if (sizes.length === 3) {
+    // File order defines training, calibration and confirmation. Never silently
+    // drop an unrelated third input, or accept a requested alternative order.
+    goal = goal
+      .replace(/\bthis table\s*,\s*this table(?:\s*,\s*(?:and )?| and )this table\b/i, 'this table')
+      .replace(
+        /[,.;? ]+(?:and |then )?(?:test|validate|check|evaluate) (?:the |a |any )?(?:proposed |locked )?(?:corrections?|recalibration|corrected model)(?: on| in| against) (?:this table|the third cohort)[.?!]?$/i,
+        '',
+      )
+      .replace(
+        /[,.;? ]+(?:and |then )?(?:try|test|propose|validate|evaluate) (?:a |the |any )?(?:corrections?|recalibration)[.?!]?$/i,
+        '',
+      )
+  }
   const explicit = /\b(?:in batches|streaming|stream)\b/i.test(goal)
   const body = goal
     .replace(/(?:using )?\b(?:in batches|streaming(?: analysis)?|stream)\b[,:]?/i, '')
@@ -162,7 +176,7 @@ export function clinicalStream(goal: string, sizes: number[]) {
     .replace(/^(?:please |can you |could you )/i, '')
     .trim()
   const trajectory = trajectoryRequest(body, sizes.length)
-  if (trajectory) return trajectory
+  if (trajectory || sizes.length === 3) return trajectory
   const model = endpointModel(body)
   if (model) return model
   if (!explicit && Math.max(...sizes) <= 1024 ** 2) return
@@ -259,7 +273,7 @@ function trajectoryRequest(body: string, files: number) {
   const validating = /\b(?:validat\w*|replicat\w*|holds? up|generali[sz]e[s]?)\b/.test(
     query.replace(/cross[- ]validat\w*/g, ''),
   )
-  if (validating && files !== 2) return
+  if (validating && files < 2) return
   if (
     !validating &&
     /\b(?:within|for each|per) (?:participant |patient |subject )?[\w.%-]+$/i.test(query) &&
@@ -345,7 +359,7 @@ function trajectoryRequest(body: string, files: number) {
   if (
     t &&
     idOrGroup &&
-    (explicit || validating || files === 2) &&
+    (explicit || validating || files >= 2) &&
     ((t !== 'time' && !/^(?:arm|group|treatment|sex|condition)$/.test(idOrGroup)) ||
       /^(id|pid|patient_id|participant_id|subject_id)$/.test(idOrGroup) ||
       group ||

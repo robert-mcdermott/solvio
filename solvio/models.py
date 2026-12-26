@@ -670,6 +670,9 @@ class LabComputation(models.Model):
     comparison_source = models.ForeignKey(
         LibraryVersion, on_delete=models.CASCADE, null=True, related_name="+"
     )
+    confirmation_source = models.ForeignKey(
+        LibraryVersion, on_delete=models.CASCADE, null=True, related_name="+"
+    )
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     origin = models.UUIDField(unique=True)
     discovery_run = models.OneToOneField(

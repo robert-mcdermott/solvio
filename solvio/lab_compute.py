@@ -12,6 +12,7 @@ import httpx
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
@@ -308,9 +309,15 @@ def proposal(request, project, lab, origin):
             for k in ("inspection", "joinedSource")
             if turn.attachment.get(k)
         ]
+        files.extend(
+            storage_source(project, FileInspection.model_validate(v))
+            for v in turn.attachment.get("additionalSources", [])
+        )
         if not files:
             raise ValueError
-        return files, stream_jobs.Stream(tuple(roles), turn.attachment.get("streamKind"))
+        return files, stream_jobs.Stream(
+            tuple(roles), turn.attachment.get("streamKind"), turn.attachment.get("streamLock")
+        )
     if roles := (turn.attachment or {}).get("storageRoles"):
         pin = FileInspection.model_validate(turn.attachment.get("inspection"))
         return [storage_source(project, pin)], StoredModel(tuple(roles))
@@ -643,13 +650,18 @@ def collection(request, project):
                 steps=[],
                 stream=stream_jobs.plan_for(sources, workflow),
             )
-            if len(sources) == 2:
+            if len(sources) >= 2:
                 other = sources[1]
                 plan["comparison"] = dict(
                     version=str(other.pk),
                     number=other.number,
                     name=other.file.name,
                     source=other.sha256,
+                )
+            if len(sources) == 3:
+                c = sources[2]
+                plan["confirmation"] = dict(
+                    version=str(c.pk), number=c.number, name=c.file.name, source=c.sha256
                 )
             return publish(
                 request, project, origin, sources, workflow, plan, [[] for _ in sources], data
@@ -751,6 +763,17 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
         or str(lab.pk) not in settings.COMPUTE_LABS
     ):
         raise Http404
+    if plan.get("confirmation"):
+        # Check under the lab lock again on approval, before any held-out read.
+        c = sources[2]
+        used = Q()
+        for field in ("source", "comparison_source", "confirmation_source"):
+            used |= Q(**{field + "__sha256": c.sha256}) | Q(**{field + "__file_id": c.file_id})
+        if history(project).filter(used).exists():
+            return error(
+                "Use a fresh third file. This file or its contents already appear in project computation history.",
+                409,
+            )
     if "experiment" in data:
         choice = data["experiment"]
         if not isinstance(choice, dict) or not isinstance(choice.get("route"), str):
@@ -809,7 +832,8 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
     run = LabComputation(
         origin=origin,
         source=source,
-        comparison_source=sources[1] if len(sources) == 2 else None,
+        comparison_source=sources[1] if len(sources) >= 2 else None,
+        confirmation_source=sources[2] if plan.get("confirmation") else None,
         author=request.user,
         plan=plan,
         inputs=inputs,
@@ -910,7 +934,10 @@ def programs(request, project, pk):
                 dict(
                     support=stream_clinical.PROGRAM if info.get("endpoints") else None,
                     trajectory=endpoint_scan.TRAJECTORY_PROGRAM if info.get("study") else None,
-                    program=endpoint_scan.STUDY_PROGRAM
+                    study=endpoint_scan.STUDY_PROGRAM if info.get("calibrate") else None,
+                    program=endpoint_scan.TRANSFER_PROGRAM
+                    if info.get("calibrate")
+                    else endpoint_scan.STUDY_PROGRAM
                     if info.get("study")
                     else endpoint_scan.TRAJECTORY_PROGRAM
                     if info.get("kind") in endpoint_scan.TRAJECTORIES
@@ -928,7 +955,12 @@ def programs(request, project, pk):
                         scanner=info.get("scanner"),
                         report=info["report"],
                         sources=[run.plan["source"]]
-                        + ([run.plan["comparison"]["source"]] if run.comparison_source_id else []),
+                        + ([run.plan["comparison"]["source"]] if run.comparison_source_id else [])
+                        + (
+                            [run.plan["confirmation"]["source"]]
+                            if run.confirmation_source_id
+                            else []
+                        ),
                         rule=info["rule"],
                     ),
                 ),
@@ -1158,6 +1190,7 @@ def register_validation(request, project, origin, version):
         or target.sha256 in protocol["sources"]
         or history(project).filter(source__sha256=target.sha256).exists()
         or history(project).filter(comparison_source__sha256=target.sha256).exists()
+        or history(project).filter(confirmation_source__sha256=target.sha256).exists()
     ):
         raise ValueError
     # Pin once, before either the browser or the coordinator reads C for this task.

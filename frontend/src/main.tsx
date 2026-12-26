@@ -2,7 +2,7 @@ import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './coh
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
 import { clinicalStream, projectRegression, projectRoles, regressionFollowup, streamingRoles } from './projectRegression'
 import { validationReferences } from './adjustedCohorts'
-import { executionRequest, validationRequest, verifySurvival } from './libraryInput'
+import { executionRequest, validationRequest, verifySurvival, trajectoryFollowup } from './libraryInput'
 import { prepareSurvival } from './ProjectSurvival'
 import { LabCompute, reviewStorage, reviewSingle, reviewSurvival, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
@@ -2931,10 +2931,35 @@ function App() {
     if (blockTable) throw Error('Finish the active task or clear attached context first.')
     const serial = generation.current
     const destination = inputs.find(f => f.project)?.project ?? undefined
-    const entry = inputs[0]
     const question = text.trim()
+    let streamLock: string|undefined
+    let prior: {kind:'trajectory'|'trajectoryAuto';roles:string[]}|undefined
+    if(inputs.length===1 && trajectoryFollowup(goal)){
+      const parent=turns.at(-1)
+      const pin=parent?.attachment
+      if(!destination || destination!==project?.id || !ws.labCompute || !parent ||
+        !pin?.inspection || !pin.joinedSource || pin.additionalSources?.length ||
+        !pin.streamRoles || (pin.streamKind!=='trajectoryAuto' && pin.streamKind!=='trajectory'))
+        throw Error('Start from a two-file trajectory investigation in this project chat and name a fresh third CSV or TSV.')
+      if(!/\.(csv|tsv)$/i.test(inputs[0].name) || inputs[0].versions[0].size>256*1024**2 || previouslyAnalyzed(turns,inputs[0].versions[0].sha256))
+        throw Error('Use an unused third CSV or TSV up to 256 MiB.')
+      const [{runs},{files}]=await Promise.all([api<{runs:ComputeRun[]}>('compute/'+destination),api<{files:LibraryEntry[]}>('files')])
+      if (serial!==generation.current) return
+      const discovery=runs.find(r=>r.origin===parent.id && r.state==='complete')?.plan.stream
+      if(!discovery || !('decision' in discovery) || !discovery.decision) throw Error('Complete a two-cohort trajectory analysis with a saved correction decision first.')
+      streamLock=discovery.decision
+      prior={kind:pin.streamKind,roles:pin.streamRoles}
+      const saved=[pin.inspection,pin.joinedSource].map(p=>{
+        const file=files.find(f=>f.project===destination && f.versions.some(v=>v.id===p.id))
+        const v=file?.versions.find(v=>v.id===p.id && v.number===p.number && v.sha256===p.sha256)
+        if(!file || !v || file.id===inputs[0].id)throw Error('Check the original file versions and choose a different third file.')
+        return versionEntry(file,v)
+      })
+      inputs=[...saved,...inputs]
+    }
+    const entry = inputs[0]
     const sizes = inputs.map((f) => f.versions[0].size)
-    const clinical = clinicalStream(goal, sizes)
+    const clinical = prior ?? clinicalStream(goal, sizes)
     const stream = async (roles: string[]) => {
       if (!destination || !ws.labCompute || !ws.lab || ws.lab.role === 'reader')
         throw Error('Streaming needs an editable project with the lab coordinator enabled.')
@@ -2958,7 +2983,9 @@ function App() {
         ),
         inspection: pins[0],
         joinedSource: pins[1],
+        additionalSources: pins.length===3 ? pins.slice(2) : undefined,
         streamKind: clinical?.kind,
+        streamLock,
         streamRoles: roles,
       }
       return persistResult(

@@ -77,6 +77,7 @@ type Info = {
     planner?: { rule: string; sha256: string }
     adaptive?: { rule: string; sha256: string; cutoff: number }
     source: string
+    confirmation?: {name:string;number:number;source:string;version:string}
     comparison?: {
       name: string
       number: number
@@ -164,9 +165,10 @@ export async function reviewStorage(
       !plan.stream ||
       plan.source !== source ||
       plan.comparison?.source !== stream[1] ||
+      plan.confirmation?.source !== stream[2] ||
       JSON.stringify(plan.stream.roles) !== JSON.stringify(roles)
     )
-      throw Error('The streaming plan changed. Check both file versions and columns.')
+      throw Error('The streaming plan changed. Check the file versions and columns.')
     return { ...preview, project, thread, origin }
   }
   if (
@@ -590,6 +592,7 @@ export function LabCompute({
             Run in this project · {draft.name} · v{draft.version}
             {draft.plan.comparison &&
               ' and ' + draft.plan.comparison.name + ' · v' + draft.plan.comparison.number}
+            {draft.plan.confirmation && ' · Independent test on '+draft.plan.confirmation.name+' · v'+draft.plan.confirmation.number}
           </strong>
           {draft.plan.stream ? (
             <p>
@@ -620,6 +623,7 @@ export function LabCompute({
                   {draft.plan.stream.kind==='trajectory'||draft.plan.stream.kind==='trajectoryAuto'?<>
                     Solvio will compare linear, quadratic and natural spline trajectories with participant cross-validation. The coordinator will check sensitivity to missing visits using retained participants and multiple imputation of recorded outcomes. Fold summaries in the replay download may identify individuals.{' '}
                     {draft.plan.comparison && 'Confirm independent cohorts with matching units and coding. Models trained on the first file will predict the second. '}
+                    {draft.plan.confirmation && <>If error rises, compare a constant offset and a time trend in the second file. Lock one correction before opening <strong>{draft.plan.confirmation.name}</strong>. Use the same headings and confirm separate participants. Require a 5% RMSE reduction and a paired 95% interval favoring improvement. </>}
                   </>:draft.plan.comparison && 'Files are analyzed separately. '}
                   {draft.plan.environment.backend === 'solvio'
                     ? 'Approved Solvio agents receive grouped counts or summary statistics. Small groups may identify individuals.'

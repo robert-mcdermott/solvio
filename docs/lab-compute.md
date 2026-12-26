@@ -1,6 +1,6 @@
 # Shared R and Python pipelines
 
-A lab can opt into background computation for its projects. Use public, non-sensitive tables with one independent observation per row. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. Labs with [Solvio remote workers](#solvio-remote-workers) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
+A lab can opt into background computation for its projects. Use public, non-sensitive tables. For repeated observations, use the [longitudinal workflows](#compare-trajectories-across-project-files) with one to three visit files. Other comparisons assume independent observations. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. Labs with [Solvio remote workers](#solvio-remote-workers) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
 
 For adjusted regression, survival or repeated measurements on stored files, see [library investigations](#enable-library-investigations). These run while the chat is open and can use repeated records.
 
@@ -261,6 +261,27 @@ Use public, non-sensitive CSV or TSV visit files in an [enabled project](#enable
 The coordinator checkpoints the unfinished participant and aggregates cross-products by schedule. These summaries can reveal rare records. Treat exports as research data. The coordinator works without external agents. The spline, participant folds and imputation run on the coordinator. To distribute the linear, quadratic and retained stages per cohort, add the digest of a rebuilt worker containing `trajectory.py` to both `images` and `trajectory_images`, and list both public file hashes in `public_sources`. Use **Reproduce from batch statistics** in chat to download the report and replay files. Run `uv run --no-project --python 3.13 replay.py` in the extracted directory.
 
 **Validation.** A Chromium chat test used two synthetic files of 100,000 visits each. The 12 stages ran first on the coordinator alone, then with two Go agents on a single local Podman VM sharing six stages. Both runs returned identical statistical reports and the exported results replayed offline. Independent checks against R’s nlme and splines packages cover the spline contrast, standard error, random slope variability and all five held-out errors on synthetic visits. The public Milk dataset supplied 1,337 visits from 79 subjects for a separate check of endpoint change against R. An analytic test also checks the joint distribution of two imputed measurements in a random-intercept model. A separate test recalculates prediction errors directly from individual visits. These checks concern statistical implementation and workflow behavior. They do not establish clinical validity.
+
+### Test a trajectory correction in a third cohort
+
+> Do score trajectories differ by arm across @project2/first.csv, @project2/second.csv and @project2/third.csv? Test the correction in the third cohort.
+
+Or start with two files and follow up in the same chat after the report appears.
+
+> Test the correction on @project2/third.csv
+
+Use three public, non-sensitive visit files in one [enabled project](#enable-a-lab). Follow the [trajectory requirements](#compare-trajectories-across-project-files) above. Verify that the participants are independent and that the outcome, units, group codes and time origin agree. Reserve the third file before exploring the data. Solvio rejects duplicate files and checks the third file and its content hash against retained project computation history. This cannot detect overlapping participants or prior analysis elsewhere.
+
+Check the file order in chat before choosing **Approve and run in project**.
+
+1. **Train on the first file.** Participant-level cross-validation selects the population trajectory. Solvio freezes its time scale and coefficients.
+2. **Investigate the second file.** If prediction error increased relative to the first file’s internal estimate, Solvio tests two explanations. Predictions may be off by a constant amount or the discrepancy may change linearly over time. Each correction applies equally to both groups. With full time overlap, Solvio compares five-fold errors on held-out participants, fits the best correction on the second file if it reduces RMSE by at least 5%, and otherwise keeps the original predictions.
+3. **Lock the decision.** The coordinator saves the rule before opening the third file. A follow-up reproduces the decision from the pinned earlier versions and checks its fingerprint against the saved result. A mismatch stops the test.
+4. **Read the independent test in chat.** Solvio scores the same complete visits with both fixed predictions. At least 30 participants are required and all complete visits must fall within the training window. Support requires at least 5% lower RMSE and a positive lower bound on the paired reduction in mean squared error. The normal 95% interval weights visits equally, clusters by participant and excludes uncertainty in fitting the two models. The 5% threshold is a software default. Decide separately whether an improvement matters scientifically.
+
+The report identifies insufficient evidence, increased error or a supported correction. Check whether corrected error still exceeds the original internal estimate. If the observation windows match and fits are stable, a separate analysis compares mean change or group differences in change across the first and third cohorts. Better predictions alone cannot establish that the scientific effect replicated. The third file never tunes the correction.
+
+The shared coordinator handles the independent test without remote workers. **Reproduce from batch statistics** exports the calculations and grouped summaries. A browser test exercised both prompts using three synthetic cohorts of 100,000 visits each. Separate numerical checks include a reversed shift that makes the proposed correction harmful.
 
 ### Investigate one adjusted model
 

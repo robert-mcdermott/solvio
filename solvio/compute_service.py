@@ -78,6 +78,20 @@ def eligible(run, lab):
             or not eligible(parent, lab)
         ):
             return False
+    confirmation = run.plan.get("confirmation")
+    if bool(confirmation) != bool(run.confirmation_source_id) or bool(confirmation) != bool(
+        run.plan.get("stream", {}).get("confirm")
+    ):
+        return False
+    if confirmation:
+        target = run.confirmation_source
+        if (
+            target.file.project_id != run.source.file.project_id
+            or target.store != library_storage.store_id()
+            or str(target.pk) != confirmation.get("version")
+            or target.sha256 != confirmation.get("source")
+        ):
+            return False
     comparison = run.plan.get("comparison")
     if bool(comparison) != bool(run.comparison_source_id):
         return False
@@ -456,7 +470,10 @@ def locked_tick(pk, lab_id, reply=None, usage=None, trial=None, stream=None):
             if stream is not None:
                 return stream_jobs.commit(run, stream, change)
             info = run.plan["stream"]
-            if info.get("kind") and info["index"] == len(run.inputs):
+            if info.get("kind") and (
+                info["index"] == len(run.inputs)
+                or (info.get("confirm") and info["index"] == 2 and "protocol" not in info)
+            ):
                 stream_jobs.verify(run)
                 return stream_clinical.advance(run, change, stream_jobs.seal)
             if run.state != "running":

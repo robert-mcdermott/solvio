@@ -7,6 +7,7 @@ from pathlib import Path
 from deploy.worker import clinical_models as models
 from deploy.worker import trajectory
 from deploy.worker import trajectory_study as study
+from deploy.worker import trajectory_transfer as transfer
 
 from .compute_backend import PolicyError
 from .visit_contract import digest
@@ -21,6 +22,8 @@ TRAJECTORY_RULE = digest(TRAJECTORY_PROGRAM + Path(models.clinical.__file__).rea
 
 STUDY_PROGRAM = Path(study.__file__).read_text()
 STUDY_RULE = digest(STUDY_PROGRAM + TRAJECTORY_RULE)
+TRANSFER_PROGRAM = Path(transfer.__file__).read_text()
+TRANSFER_RULE = digest(TRANSFER_PROGRAM + STUDY_RULE)
 
 
 def rule(kind):
