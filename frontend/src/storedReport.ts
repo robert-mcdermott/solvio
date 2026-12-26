@@ -1,3 +1,4 @@
+import {gapSummary} from './releaseHistory'
 import type { Sensitivity } from './ReleaseComparison'
 import { bindingText } from './clinicalMapping'
 import { siteProfiles } from './siteProfiles'
@@ -63,6 +64,7 @@ export function storedReport(
     figure.setAttribute('color','#1b3247')
     doc.body.append(figure)
     add('p','Shared rows use exact participant IDs with complete model fields in both releases. Intervals describe individual estimates. They do not test the shift.')
+    if(sensitivity.gaps?.length) add('p',gapSummary(sensitivity))
     if(sensitivity.changed) add('p','Changed fields among shared complete cases · '+Object.entries(sensitivity.changed).map(([name,n])=>name+' ('+n+')').join(', '))
     const audit=add('details','')
     add('summary','Release comparison and input digests',audit)

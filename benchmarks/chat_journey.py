@@ -9711,6 +9711,7 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
         "public_updates",
         "background",
         "background_retry",
+        "background_missing",
         "prepare",
     ],
 )
@@ -9732,7 +9733,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             else None
         ),
     )
-    if case in ("public_updates", "background", "background_retry"):
+    if case in ("public_updates", "background", "background_retry", "background_missing"):
         if not shutil.which("Rscript"):
             pytest.skip("Independent reference requires R")
         refs = subprocess.check_output(
@@ -9745,19 +9746,25 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
         options(digits=16)
         for (n in c(200,312,350)){
             d=head(pbc,n)
+            if (n == 350 && commandArgs(trailingOnly=TRUE)[1] == "background_missing"){
+                d$age[1:10]=NA
+                d$albumin[6:10]=NA
+            }
             prefix=if(n==200) "" else if(n==312) "new-" else "last-"
             write.csv(with(d,data.frame(participant_id=id,bilirubin=bili)),paste0(prefix,"outcomes.csv"),row.names=FALSE)
             write.csv(with(d,data.frame(participant_id=id,albumin=albumin,age=age))[n:1,],paste0(prefix,"measures.csv"),row.names=FALSE)
             fit=lm(bili~albumin+age,data=d)
             cat(nobs(fit),coef(fit)[2],confint(fit)[2,]," ")
         }
+        cat(coef(lm(bili~albumin+age,data=pbc[11:200,]))[2])
         """,
+                case,
             ],
             cwd=tmp_path,
             text=True,
         )
         values = [float(x) for x in refs.split()]
-        expected, final = values[:8], values[8:]
+        expected, final, roster_reference = values[:8], values[8:12], values[12]
         question = "Using @me/outcomes.csv and @me/measures.csv, does albumin predict bilirubin after adjusting for age? Include a report."
     elif case == "public":
         if not shutil.which("Rscript"):
@@ -9895,7 +9902,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
         plan["key"] == "participant_id"
         and plan["other"]["sha256"] == result["joinedSource"]["sha256"]
     )
-    if case in ("background", "background_retry"):
+    if case in ("background", "background_retry", "background_missing"):
         panel = page.get_by_role("region", name="Background study")
         url = page.url
         origin = url.split("#")[0].rstrip("/")
@@ -9999,7 +10006,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             report.value.save_as(tmp_path / "background.html")
             html = (tmp_path / "background.html").read_text()
             assert "threshold of 0.5" in html and "data-release" in html and "sharedDelta" in html
-            if case == "background":
+            if case in ("background", "background_missing"):
                 panel.locator("summary").click()
                 panel.get_by_label("Release label").fill("followup-02")
                 panel.get_by_label("Add release files").set_input_files(
@@ -10013,6 +10020,19 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
                     ]
                 )
                 saved.nth(2).wait_for(timeout=55000)
+                if case == "background_missing":
+                    figure = page.get_by_role("region", name="Study release comparison").last
+                    figure.get_by_text("Release · roster", exact=True).wait_for()
+                    assert figure.locator("svg g").count() == 6
+                    with page.expect_download() as detailed:
+                        page.get_by_role(
+                            "button", name="Download research report", exact=True
+                        ).last.click()
+                    detailed.value.save_as(tmp_path / "missing-report.html")
+                    exported = (tmp_path / "missing-report.html").read_text()
+                    assert (
+                        "10 lost complete records" in exported and "Original · roster" in exported
+                    )
             box.fill("Stop background monitoring")
             box.press("Enter")
             panel.wait_for(state="detached")
@@ -10039,10 +10059,34 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             assert group["entries"][0]["delta"] == pytest.approx(
                 expected[5] - expected[1], rel=1e-6
             )
-            if case == "background":
+            if case in ("background", "background_missing"):
                 assert len(group["entries"]) == 2
                 last = group["entries"][-1]
                 assert last["label"] == "followup-02"
+                if case == "background_missing":
+                    assert last["rosterSize"] == 200 and last["common"] == 190
+                    assert {gap["field"]: gap["lost"] for gap in last["gaps"]} == {
+                        "age": 10,
+                        "albumin": 5,
+                    }
+                    assert [r["n"] for r in last["availability"]["rows"]] == [200, 190]
+                    assert abs(last["sharedDelta"]) < 1e-9
+                    assert last["availability"]["delta"] == pytest.approx(
+                        roster_reference - expected[1], rel=1e-6
+                    )
+                    assert "roster shift disappears" in document
+                    assert "10 newly missing" in document and "5 newly missing" in document
+                    assert "10 lost complete records" in document
+                    box.fill(
+                        "How did missing measurements affect the estimates across study releases?"
+                    )
+                    box.press("Enter")
+                    history.locator("details[data-completeness] p").last.wait_for()
+                    assert (
+                        "roster shift disappears"
+                        in history.locator("details[data-completeness]").inner_text()
+                    )
+                    assert len(posts) == 1 and not transfers
                 t = last["term"]
                 assert [last["n"], t["value"], t["low"], t["high"]] == pytest.approx(
                     final, rel=1e-6
@@ -10086,8 +10130,10 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             assert check.returncode == 0, check.stderr
             assert "Verified input hashes" in check.stdout
             assert check.stdout.count("Update on shared participants") == len(group["entries"])
-            if case == "background":
+            if case in ("background", "background_missing"):
                 assert "followup-02" in check.stdout
+                if case == "background_missing":
+                    assert "Update within linked roster" in check.stdout
                 (replay / "inputs/1-2.csv").write_bytes(b"changed")
                 mismatch = subprocess.run(
                     ["Rscript", "--vanilla", "verify.R"], cwd=replay, text=True, capture_output=True

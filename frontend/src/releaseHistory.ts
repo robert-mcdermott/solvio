@@ -27,6 +27,9 @@ export function historyRequest(text: string) {
     .replace(/[.!?]+$/, '')
     .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
   return (
+    /^(?:how (?:did|have) |did |have )?(?:missing (?:data|measurements|values|results)|changes in (?:missingness|completeness)) (?:affect(?:ed)?|changed?|alter(?:ed)?|explain(?:ed)?) (?:the |our |my )?(?:results|findings|estimates|shift)(?: (?:across|between) (?:study )?releases)?$/i.test(
+      q,
+    ) ||
     /^(?:download|export|get|give me|show me) (?:the )?r (?:script|code|replay) (?:for|to (?:verify|reproduce)) (?:the |my |our )?(?:study )?release (?:history|estimates|results)$/i.test(
       q,
     ) ||
@@ -83,6 +86,11 @@ type Entry = {
   delta: number
   common?: number
   shared?: Pick<Sensitivity['rows'][number], 'n' | 'term'>[]
+  rosterSize?: number
+  missingBefore?: number
+  missingNow?: number
+  gaps?: Sensitivity['gaps']
+  availability?: Sensitivity['availability']
   sharedDelta?: number
   explanation?: string
 }
@@ -99,6 +107,32 @@ type Group = {
   entries: Entry[]
 }
 const fmt = (x: number) => (x > 0 ? '+' : '') + String(+x.toPrecision(5))
+
+export function gapSummary(
+  data: Pick<Sensitivity, 'gaps' | 'rosterSize' | 'missingBefore' | 'missingNow'>,
+) {
+  if (!data.gaps?.length)
+    return data.rosterSize === undefined
+      ? ''
+      : 'No one linked in both releases entered or left the analysis because of missing model fields.'
+  const fields = data.gaps
+    .map((g) => g.field + ' (' + g.recovered + ' restored, ' + g.lost + ' newly missing)')
+    .join(', ')
+  return (
+    'The roster includes ' +
+    data.rosterSize +
+    ' people linked in both releases. ' +
+    (data.missingBefore != null && data.missingNow != null
+      ? data.missingBefore +
+        ' gained complete records and ' +
+        data.missingNow +
+        ' lost complete records. '
+      : '') +
+    'Field changes for those participants · ' +
+    fields +
+    '. One person can contribute to several fields. Roster fits use each release’s complete cases within that roster. Shared fits require complete records both times.'
+  )
+}
 
 export function describeHistory(group: Group) {
   const rows = group.entries
@@ -256,6 +290,11 @@ export function releaseHistory(turns: Turn[]) {
         r.sensitivity?.rows.length === 4
           ? r.sensitivity.rows.slice(1, 3).map(({ n, term }) => ({ n, term }))
           : undefined,
+      rosterSize: r.sensitivity?.rosterSize,
+      missingBefore: r.sensitivity?.missingBefore,
+      missingNow: r.sensitivity?.missingNow,
+      gaps: r.sensitivity?.gaps,
+      availability: r.sensitivity?.availability,
       sharedDelta: r.sensitivity?.sharedDelta,
       explanation: r.sensitivity?.explanation,
     })

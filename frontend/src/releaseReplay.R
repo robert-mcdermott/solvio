@@ -68,7 +68,8 @@ linked <- function(item, index) {
   d <- as.data.frame(setNames(columns, c("y", paste0("x", seq_along(predictors)),
                                         if (family == "cox") "event")))
   ok <- complete.cases(d)
-  list(id = left[[plan$key]][keep][ok], data = d[ok, , drop = FALSE])
+  roster <- left[[plan$key]][keep]
+  list(id = roster[ok], data = d[ok, , drop = FALSE], roster = roster, gaps = is.na(d))
 }
 
 check <- function(got, want, what) {
@@ -104,6 +105,17 @@ for (i in seq_along(spec$releases)) {
   value <- fit(latest$data, release, release$label)
   check(value - base, release$delta, "change from reference")
   common <- intersect(original$id, latest$id)
+  roster <- intersect(original$roster, latest$roster)
+  if (!is.null(release$rosterSize)) {
+    stopifnot(length(roster) == release$rosterSize)
+    recovered <- colSums(original$gaps[original$roster %in% latest$id, , drop = FALSE])
+    lost <- colSums(latest$gaps[latest$roster %in% original$id, , drop = FALSE])
+    stopifnot(length(release$gaps) == sum(recovered + lost > 0))
+    for (gap in release$gaps) {
+      j <- match(gap$field, fields)
+      stopifnot(recovered[[j]] == gap$recovered, lost[[j]] == gap$lost)
+    }
+  }
   if (!is.null(release$common)) stopifnot(length(common) == release$common)
   if (!is.null(release$sharedDelta)) {
     stopifnot(length(release$shared) == 2)
@@ -112,6 +124,15 @@ for (i in seq_along(spec$releases)) {
     after <- fit(latest$data[latest$id %in% common, , drop = FALSE],
                  release$shared[[2]], "  Update on shared participants")
     check(after - before, release$sharedDelta, "shared-participant change")
+    if (!is.null(release$availability$rows)) {
+      stopifnot(length(release$availability$rows) == 2)
+      a <- fit(original$data[original$id %in% roster, , drop = FALSE],
+               release$availability$rows[[1]], "  Reference within linked roster")
+      b <- fit(latest$data[latest$id %in% roster, , drop = FALSE],
+               release$availability$rows[[2]], "  Update within linked roster")
+      check(b - a, release$availability$delta, "linked roster shift")
+      check((b - a) - (after - before), release$availability$contrast, "completeness contrast")
+    }
   }
 }
 cat("Verified input hashes, sample sizes, first-term estimates, 95% intervals and recorded shifts.\n")

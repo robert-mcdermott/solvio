@@ -302,14 +302,15 @@ def pin(v):
 
 
 def checked(token, job):
+    """Renew the lease at each verified stage. Six sequential fits can exceed ten minutes."""
     watch, plan, original, guide = authorized(token)
     if (
         job.plan != plan
         or job.guide != guide
         or job.original != original
-        or not StudyWatch.objects.select_for_update()
-        .filter(pk=watch.pk, lease=watch.lease)
-        .exists()
+        or not StudyWatch.objects.filter(pk=watch.pk, lease=watch.lease).update(
+            due=timezone.now() + timedelta(minutes=10)
+        )
     ):
         raise Http404
     for v, old in zip(job.latest, original, strict=True):

@@ -998,6 +998,29 @@ def test_complete_labels_and_recovery(monitored, client):
     assert client.get(m.url).json()["watch"]["pending"] == {"release-B": ["outcomes.csv"]}
 
 
+def test_active_release_renews_lease_between_fits(monitored):
+    from asgiref.sync import async_to_sync
+    from django.db import transaction
+    from django.http import Http404
+
+    m = monitored
+    m.upload(0, "long")
+    m.upload(1, "long")
+    m.due()
+    token = async_to_sync(m.studies.claim)()
+    job = async_to_sync(m.studies.pick)(token)
+    m.due()
+    with transaction.atomic():
+        m.studies.checked(token, job)
+    assert async_to_sync(m.studies.claim)() is None
+    m.due()
+    successor = async_to_sync(m.studies.claim)()
+    assert successor and successor != token
+    with pytest.raises(Http404), transaction.atomic():
+        m.studies.checked(token, job)
+    assert m.watch.get().lease == successor[1]
+
+
 def test_release_retry_and_stop(monitored, client, monkeypatch):
     from asgiref.sync import async_to_sync
     from django.http import Http404

@@ -19,7 +19,7 @@ import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compare
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { useBackgroundStudy } from './BackgroundStudy'
-import { ReleaseHistory } from './ReleaseHistoryView'
+import { ReleaseHistory, type HistorySection } from './ReleaseHistoryView'
 import { historyRequest } from './releaseHistory'
 import { useStudyUpdates } from './StudyUpdates'
 import { preparationInputs } from './dataPreparation'
@@ -2176,10 +2176,12 @@ function App() {
   const runLocked = skipDataset !== text && (runFollowup || testIntent(text, !!locked && !locked.evaluation))
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
-  const openReleaseHistory = useRef<((replay: boolean) => void) | null>(null)
+  const openReleaseHistory = useRef<((section: HistorySection) => void) | null>(null)
   async function send(batch?: ReviewSelection) {
-    if (!batch && openReleaseHistory.current && historyRequest(text)) {
-      openReleaseHistory.current(/\b(?:verify|reproduce|r)\b/i.test(text))
+    if (!batch && openReleaseHistory.current && historyRequest(text) &&
+        (/\breleases?\b/i.test(text) || turns.at(-1)?.plan.studyRelease)) {
+      openReleaseHistory.current(/\b(?:verify|reproduce|r)\b/i.test(text) ? 'replay'
+        : /missing|completeness/i.test(text) ? 'completeness' : 'history')
       setText('')
       return
     }

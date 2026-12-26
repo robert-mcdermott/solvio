@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { download } from './api'
+import { gapSummary } from './releaseHistory'
 
 export type Sensitivity = {
   rows: {
@@ -9,6 +10,9 @@ export type Sensitivity = {
     digests: string[]
   }[]
   common?: number
+  rosterSize?: number
+  gaps?: { field: string; recovered: number; lost: number }[]
+  availability?: { note: string; rows?: Sensitivity['rows']; delta?: number; contrast?: number }
   left?: number
   entered?: number
   missingNow?: number
@@ -57,7 +61,23 @@ export function ReleaseComparison({
     <section aria-label="Study release comparison">
       <h4>Did the estimate change for the same participants?</h4>
       <p>{membershipNote(data)}</p>
-      <EstimateIntervals rows={rows} ratio={ratio} scale={scale} />
+      {!!data.gaps?.length && <p>{gapSummary(data)}</p>}
+      <EstimateIntervals
+        rows={
+          data.availability?.rows && rows.length === 4
+            ? [
+                rows[0],
+                data.availability.rows[0],
+                rows[1],
+                rows[2],
+                data.availability.rows[1],
+                rows[3],
+              ]
+            : rows
+        }
+        ratio={ratio}
+        scale={scale}
+      />
 
       <p>{data.explanation}</p>
       <button

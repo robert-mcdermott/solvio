@@ -4,7 +4,7 @@ import { reportDocument } from './storedReport'
 import { EstimateIntervals } from './ReleaseComparison'
 import { replayPlan } from './releaseReplay'
 import { ReleaseReplayPanel } from './ReleaseReplayPanel'
-import { describeHistory, releaseHistory } from './releaseHistory'
+import { describeHistory, releaseHistory, gapSummary } from './releaseHistory'
 
 const caution =
   'Each release uses the original files as a fixed reference. Results appear in execution order. The same people can contribute repeatedly. Intervals describe individual estimates and cannot establish a difference or independent replication.'
@@ -29,7 +29,8 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
     )
     add('p', describeHistory(g))
     if (plots[i]) doc.body.append(doc.importNode(plots[i], true))
-    for (const r of g.entries) if (r.explanation) add('p', r.label + ' · ' + r.explanation)
+    for (const r of g.entries)
+      if (r.explanation) add('p', r.label + ' · ' + r.explanation + ' ' + gapSummary(r))
   })
   add('h2', 'Recorded attempts')
   for (const a of data.attempts) {
@@ -43,6 +44,7 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
   download('study-history.html', '<!doctype html>\n' + doc.documentElement.outerHTML, 'text/html')
 }
 
+export type HistorySection = 'replay' | 'completeness' | 'history'
 export function ReleaseHistory({
   turns,
   jump,
@@ -50,20 +52,24 @@ export function ReleaseHistory({
 }: {
   turns: Turn[]
   jump: (id: string) => void
-  openHistory: Ref<(replay: boolean) => void>
+  openHistory: Ref<(section: HistorySection) => void>
 }) {
   const ref = useRef<HTMLDetailsElement>(null)
   const [open, setOpen] = useState(false)
   useImperativeHandle(
     openHistory,
-    () => (replay: boolean) => {
+    () => (section: HistorySection) => {
       setOpen(true)
       if (ref.current) ref.current.open = true
       requestAnimationFrame(() => {
         const panel = ref.current
         if (!panel) return
         const target =
-          (replay && panel.querySelector<HTMLDetailsElement>('details[data-study-replay]')) || panel
+          (section === 'replay' &&
+            panel.querySelector<HTMLDetailsElement>('details[data-study-replay]')) ||
+          (section === 'completeness' &&
+            panel.querySelector<HTMLDetailsElement>('details[data-completeness]')) ||
+          panel
         target.open = true
         target.focus({ preventScroll: true })
         target.scrollIntoView({ block: 'start' })
@@ -128,13 +134,15 @@ export function ReleaseHistory({
                 </p>
               )}
               {g.entries.some((r) => r.explanation) && (
-                <details>
-                  <summary>What changed among shared participants?</summary>
+                <details data-completeness="" tabIndex={-1}>
+                  <summary>
+                    How did missing data and participant changes affect the estimates?
+                  </summary>
                   {g.entries
                     .filter((r) => r.explanation)
                     .map((r) => (
                       <p key={r.turn}>
-                        <strong>{r.label}</strong> · {r.explanation}
+                        <strong>{r.label}</strong> · {r.explanation} {gapSummary(r)}
                       </p>
                     ))}
                 </details>

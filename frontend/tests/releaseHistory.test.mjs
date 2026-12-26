@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { releaseHistory, historyRequest, describeHistory } from '../src/releaseHistory.ts'
+import {
+  releaseHistory,
+  historyRequest,
+  describeHistory,
+  gapSummary,
+} from '../src/releaseHistory.ts'
 
 const term = (value, low, high) => ({ label: 'group', value, low, high })
 function run(label, estimate, family = 'logistic') {
@@ -80,4 +85,28 @@ test('does not infer reversal when an estimate is exactly at the linear null', (
   const text = describeHistory(releaseHistory([row]).groups[0])
   assert.match(text, /equaled the null of 0/)
   assert.doesNotMatch(text, /reversed/)
+})
+test('reports overlapping incomplete fields separately from changes in roster', () => {
+  const q = 'How did missing measurements affect the estimates across study releases?'
+  assert.equal(historyRequest(q), true)
+  assert.equal(
+    historyRequest('How did missing measurements affect the estimates across sites?'),
+    false,
+  )
+  assert.equal(gapSummary({}), '')
+  const row = run('follow-up', term(0.9, 0.7, 1.2))
+  row.plan.studyRelease.sensitivity = {
+    rows: [],
+    rosterSize: 80,
+    gaps: [
+      { field: 'age', recovered: 2, lost: 4 },
+      { field: 'dose', recovered: 2, lost: 0 },
+    ],
+    availability: { note: 'Fit unavailable' },
+  }
+  const e = releaseHistory([row]).groups[0].entries[0]
+  assert.match(gapSummary(e), /80 people/)
+  assert.match(gapSummary(e), /age \(2 restored, 4 newly missing\)/)
+  assert.match(gapSummary(e), /One person can contribute to several fields/)
+  assert.equal(e.availability.note, 'Fit unavailable')
 })
