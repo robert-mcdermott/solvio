@@ -1,9 +1,11 @@
-"""Separate membership changes from shifts in measurements on common complete cases."""
+"""Check sensitivity to membership, measurement changes and visit timing across releases."""
 
 import csv
 import io
 import math
-from decimal import Decimal, InvalidOperation
+import re
+from bisect import bisect_left
+from decimal import Decimal, InvalidOperation, localcontext
 
 from asgiref.sync import sync_to_async
 from django.http import JsonResponse
@@ -388,3 +390,175 @@ async def investigate(job, fits, recheck):
             details,
             explanation="A comparable shared-participant refit could not be verified. Treat the reasons for the change as unresolved.",
         )
+
+
+def scheduled_inputs(versions, plan, side, times, width):
+    """Change only the clock in a temporary copy. Never drop or invent visits."""
+    with localcontext() as ctx:
+        ctx.prec = 64
+        left = [t - width for t in times]
+        right = [t + width for t in times]
+    if any(a <= b for a, b in zip(left[1:], right[:-1], strict=True)):
+        raise ValueError
+    payloads = []
+    changed = 0
+    for index, version in enumerate(versions):
+        with library_storage.verified_copy(version) as handle:
+            if index != side:
+                payloads.append(handle.read())
+                continue
+            sep = delimiter_for(version.file)
+            source = records(handle, sep)
+            header = next(source)
+            clock, key = header.index(plan.visit), header.index(plan.key)
+            target = io.StringIO(newline="")
+            writer = csv.writer(target, delimiter=sep)
+            writer.writerow(header)
+            seen = set()
+            for record in source:
+                actual = Decimal(record[clock])
+                slot = bisect_left(right, actual)
+                pair = (record[key], slot)
+                if slot == len(times) or actual < left[slot] or pair in seen:
+                    raise ValueError
+                seen.add(pair)
+                changed += actual != times[slot]
+                record[clock] = format(times[slot], "f")
+                writer.writerow(record)
+            payloads.append(target.getvalue().encode())
+    if sum(map(len, payloads)) > LIMIT:
+        raise ValueError
+    specs = [
+        dict(format=spec.format, size=len(data), sha256=library_storage.digest(data))
+        for spec, data in zip(plan.inputs, payloads, strict=True)
+    ]
+    derived = Plan.model_validate({**plan.model_dump(), **specs[0], "other": specs[1]})
+    return changed, derived, payloads
+
+
+async def target_fit(versions, primary, table, label, recheck):
+    plan = primary.result.plan
+    fit = primary.result.fit
+    side = fit.panel.many[0]
+    schedule = table["schedule"]
+    times = [Decimal(s["time"]) for s in schedule]
+    width = Decimal(table["coverage"]["window"])
+    if (
+        any(s["missing"] or s["ambiguous"] for s in schedule)
+        or sum(s["expected"] for s in schedule) != table["rows"]
+        or table["rows"] != fit.used + fit.missing
+    ):
+        raise ValueError
+    shifted = sum(s["shifted"] for s in schedule)
+    if not shifted:
+        return row(label, fit, plan.inputs), 0
+    await recheck()
+    count, derived, payloads = await sync_to_async(scheduled_inputs, thread_sensitive=False)(
+        versions, plan, side, times, width
+    )
+    if count != shifted:
+        raise ValueError
+    check = await library_pilot.execute(derived, versions, recheck, subset=payloads)
+    if isinstance(check, JsonResponse):
+        raise ValueError
+    adjusted = check.result.fit
+    if (
+        check.image != primary.image
+        or check.environment != primary.environment
+        or adjusted.used != fit.used
+        or adjusted.missing != fit.missing
+        or adjusted.terms[0].label != fit.terms[0].label
+        or adjusted.investigation.coding != fit.investigation.coding
+        or adjusted.investigation.diagnostics != fit.investigation.diagnostics
+    ):
+        raise ValueError
+    return row(label, adjusted, derived.inputs), shifted
+
+
+def timing_finding(actual, scheduled):
+    tol = 1e-9 * max(1, abs(actual), abs(scheduled))
+    if abs(actual - scheduled) <= tol:
+        return "Using target times leaves the shift unchanged at numerical precision."
+    if abs(actual) <= tol:
+        return "A shift appears only at target times."
+    if abs(scheduled) <= tol:
+        return "The shift disappears at target times."
+    if actual * scheduled < 0:
+        return "The shift reverses at target times."
+    size = "smaller" if abs(scheduled) < abs(actual) else "larger"
+    return f"The shift is {size} in magnitude at target times."
+
+
+async def investigate_timing(job, fits, report, validate_original, recheck):
+    """Hold outcomes and membership fixed within each release while varying the clock."""
+    plan = job.plan
+    if (
+        len(job.latest) != 2
+        or plan.unit != "visit"
+        or plan.window
+        or plan.bindings
+        or plan.site
+        or plan.predictors[:1] != [plan.visit]
+        or plan.visit in plan.categorical
+        or not re.fullmatch(r"(?:visit[ ._-]?)?(?:days?|weeks?|months?|years?)", plan.visit, re.I)
+    ):
+        return None
+    panels = [f.result.fit.panel for f in fits]
+    if any(not p or len(p.many) != 1 for p in panels) or panels[0].origins != panels[1].origins:
+        return None
+    side = panels[1].many[0]
+    latest = report["tables"][side]
+    window = latest.get("coverage", {}).get("window")
+    if not window or not Decimal(window) or latest["visit"] != plan.visit:
+        return None
+    rows = [
+        row(label, f.result.fit, f.result.plan.inputs)
+        for label, f in zip(("Original", "Release"), fits, strict=True)
+    ]
+    details = dict(
+        rows=rows,
+        timing=dict(
+            clock=plan.visit, window=window, targets=[s["time"] for s in latest["schedule"]]
+        ),
+    )
+    try:
+        await recheck()
+        original = await sync_to_async(validate_original, thread_sensitive=False)()
+        first = original["tables"][side]
+        if (
+            not original["passed"]
+            or any(t["participants"] != original["shared"] for t in original["tables"])
+            or first["visit"] != plan.visit
+            or first.get("coverage", {}).get("window") != window
+            or [s["time"] for s in first["schedule"]] != details["timing"]["targets"]
+        ):
+            raise ValueError
+        targets, shifted = [], []
+        for versions, primary, table, label in zip(
+            (job.original, job.latest),
+            fits,
+            (first, latest),
+            ("Original · target", "Release · target"),
+            strict=True,
+        ):
+            adjusted, count = await target_fit(versions, primary, table, label, recheck)
+            targets.append(adjusted)
+            shifted.append(count)
+        actual = rows[1]["term"]["value"] - rows[0]["term"]["value"]
+        scheduled = targets[1]["term"]["value"] - targets[0]["term"]["value"]
+        details["timing"].update(
+            rows=targets, shifted=shifted, delta=scheduled, contrast=scheduled - actual
+        )
+        details["explanation"] = (
+            f"Off-target visits within the window · original {shifted[0]}, release {shifted[1]}. "
+            f"Shift using recorded times {actual:+.6g}. Shift using scheduled times {scheduled:+.6g}. "
+            f"{timing_finding(actual, scheduled)} "
+            "The target fits vary only the visit clock. Keep recorded times for the primary analysis. "
+            "This check cannot establish a cause or rule out dropout bias."
+        )
+    except (ValueError, InvalidOperation, csv.Error, *library_storage.ERRORS):
+        details["explanation"] = (
+            "Visit timing sensitivity is unresolved. Both releases need complete, unambiguous schedules "
+            "with every observation in a visit window and verified refits. The recorded-time estimates remain available."
+        )
+    return details

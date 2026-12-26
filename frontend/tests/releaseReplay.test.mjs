@@ -28,6 +28,9 @@ function plan() {
 }
 test('selects compatible two-table model replays and avoids interpreting unsupported histories', () => {
   for (const q of [
+    'Did visit timing affect the shift?',
+    'Could changes in visit timing explain our results across study releases?',
+    'Compare recorded vs. scheduled visit times',
     'Reproduce our release results in R',
     'Give me R code to reproduce our study release results',
     'Download study release history',

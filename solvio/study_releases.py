@@ -483,14 +483,15 @@ def checked(token, job):
     return watch
 
 
-def validate(job):
-    study_validation.check_scope(job.latest, job.guide)
+def validate(job, *, original=False):
+    versions = job.original if original else job.latest
+    study_validation.check_scope(versions, job.guide)
     spec = study_validation.Request(
-        sources=[pin(v) for v in job.latest],
+        sources=[pin(v) for v in versions],
         protocol=pin(job.guide) if job.guide else None,
         schedule=job.watch.schedule["rule"] if job.watch.schedule else None,
     )
-    report = study_validation.validate(spec, job.latest, job.guide)
+    report = study_validation.validate(spec, versions, job.guide)
     if job.watch.schedule and report["binding"] != job.watch.schedule["binding"]:
         raise InvalidRule(
             "The roster or visit columns changed. Review the release against the original schedule."
@@ -726,7 +727,12 @@ async def process(token, job):
                     retry=fit.status_code in (429, 502, 503),
                 )
             fits.append(fit)
-        sensitivity = await release_sensitivity.investigate(job, fits, recheck)
+        if plan.family == "repeated":
+            sensitivity = await release_sensitivity.investigate_timing(
+                job, fits, report, lambda: validate(job, original=True), recheck
+            )
+        else:
+            sensitivity = await release_sensitivity.investigate(job, fits, recheck)
         outcome = result(job, report, *fits, plan, sensitivity)
     except InvalidRule as exc:
         return await finish(token, job, report, problem=str(exc))

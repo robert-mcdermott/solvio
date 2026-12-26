@@ -108,7 +108,8 @@ linked <- function(item, index) {
     check(c(length(roster), n, n, baseline),
           c(panel$matched, panel$common, panel$participants, panel$baseline), "linked visits")
   }
-  list(id = roster[ok], data = d[ok, , drop = FALSE], roster = roster, gaps = is.na(d))
+  list(id = roster[ok], data = d[ok, , drop = FALSE], roster = roster, gaps = is.na(d),
+       clock = if (repeated) clock[keep], complete = ok)
 }
 
 check <- function(got, want, what) {
@@ -193,6 +194,35 @@ verify_scale <- function(release, original, latest, common) {
   if (length(mapped)) cat("Verified paired measurement scales for", release$label, "\n")
 }
 
+# Keep the original complete cases and vary only the numeric time variable.
+verify_timing <- function(audit, original, latest, reference, release) {
+  if (is.null(audit$rows)) return()
+  times <- as.numeric(unlist(audit$targets))
+  width <- as.numeric(audit$window)
+  stopifnot(identical(audit$clock, plan$visit), identical(plan$visit, predictors[[1]]),
+            length(times) >= 1, length(times) <= 32, all(is.finite(times)),
+            length(width) == 1, is.finite(width), width > 0, all(diff(times) > 2 * width),
+            length(audit$rows) == 2, length(audit$shifted) == 2)
+  target_fit <- function(d, recorded, index) {
+    stopifnot(is.numeric(d$clock), length(d$clock) == recorded$repeated$panel$rows[[recorded$repeated$panel$many[[1]]+1]])
+    slot <- findInterval(d$clock, times - width)
+    stopifnot(all(slot >= 1), all(d$clock <= times[slot] + width),
+              !anyDuplicated(data.frame(person = d$roster, visit = slot)))
+    targets <- times[slot]
+    check(sum(targets != d$clock), audit$shifted[[index]], "visits away from target")
+    check(d$data$x1, d$clock[d$complete], "recorded visit times")
+    d$data$x1 <- targets[d$complete]
+    expected <- audit$rows[[index]]
+    expected$repeated <- recorded$repeated
+    fit(d$data, expected, paste("Target times", index), d$id)
+  }
+  a <- target_fit(original, reference, 1)
+  b <- target_fit(latest, release, 2)
+  check(b - a, audit$delta, "target-time shift")
+  check((b - a) - release$delta, audit$contrast, "visit timing contrast")
+  cat("Verified visit timing sensitivity for", release$label, "\n")
+}
+
 original <- linked(spec$original, 0)
 base <- fit(original$data, spec$original, "Reference", original$id)
 for (i in seq_along(spec$releases)) {
@@ -210,6 +240,7 @@ for (i in seq_along(spec$releases)) {
   check(value - base, release$delta, "change from reference")
   if (repeated) {
     stopifnot(is.null(release$sharedDelta), is.null(release$scaleCheck))
+    verify_timing(release$timing, original, latest, spec$original, release)
     next
   }
   common <- intersect(original$id, latest$id)

@@ -20,7 +20,7 @@ import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { useBackgroundStudy } from './BackgroundStudy'
 import { ReleaseHistory, type HistorySection } from './ReleaseHistoryView'
-import { historyRequest, scaleRequest, visitHistoryRequest } from './releaseHistory'
+import { historyRequest, scaleRequest, timingRequest, visitHistoryRequest } from './releaseHistory'
 import { useStudyUpdates } from './StudyUpdates'
 import { preparationInputs } from './dataPreparation'
 import { refitStored, storedRevision } from './storedRevision'
@@ -2186,6 +2186,7 @@ function App() {
     if (!batch && openReleaseHistory.current && historyRequest(text) &&
         (/\breleases?\b/i.test(text) || turns.at(-1)?.plan.studyRelease)) {
       openReleaseHistory.current(/\b(?:verify|reproduce|r)\b/i.test(text) ? 'replay'
+        : timingRequest(text) ? 'timing'
         : visitHistoryRequest(text) ? 'visits'
         : scaleRequest(text) ? 'scales'
         : /missing|completeness/i.test(text) ? 'completeness' : 'history')

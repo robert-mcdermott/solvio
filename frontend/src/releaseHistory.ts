@@ -63,6 +63,16 @@ export function scaleSummary(row: Pick<Entry, 'scaleCheck'>) {
   )
 }
 
+export function timingRequest(text: string) {
+  const q = text
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
+  return /^(?:(?:how )?(?:did|can|could|does|would) (?:changes in |the |different )?(?:visit timing|timing of visits|visit times|off[- ]schedule visits|off[- ]target visits) (?:affect|explain|alter|change) (?:the |our |my )?(?:results?|findings?|estimates?|shift|change|difference)|(?:check|compare|review|show(?: me)?) (?:the )?(?:visit timing(?: sensitivity)?|recorded (?:vs\.?|and|versus) scheduled (?:visit )?times))(?: (?:across|between|in|for) (?:the |our |these )?(?:study )?releases)?$/i.test(
+    q,
+  )
+}
+
 export function visitHistoryRequest(text: string) {
   const q = text
     .trim()
@@ -79,6 +89,7 @@ export function historyRequest(text: string) {
     .replace(/[.!?]+$/, '')
     .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
   return (
+    timingRequest(text) ||
     visitHistoryRequest(text) ||
     scaleRequest(text) ||
     /^(?:how (?:did|have) |did |have )?(?:missing (?:data|measurements|values|results)|changes in (?:missingness|completeness)) (?:affect(?:ed)?|changed?|alter(?:ed)?|explain(?:ed)?) (?:the |our |my )?(?:results|findings|estimates|shift)(?: (?:across|between) (?:study )?releases)?$/i.test(
@@ -140,6 +151,7 @@ type Attempt = {
   >
 }
 type Entry = {
+  timing?: Sensitivity['timing']
   repeated?: RepeatedAudit
   turn: string
   label: string
@@ -430,6 +442,7 @@ export function releaseHistory(turns: Turn[]) {
       digests: attempt.sources.map((s) => s.sha256),
       alert: r.alert,
       delta,
+      timing: r.sensitivity?.timing,
       scaleCheck: r.sensitivity?.scaleCheck,
       common: r.sensitivity?.common,
       shared:

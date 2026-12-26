@@ -17,6 +17,23 @@ import {
 const caution =
   'Each release uses the original files as a fixed reference. Results appear in execution order. The same people can contribute repeatedly. Intervals describe individual estimates and cannot establish a difference or independent replication.'
 
+function alertText(group: ReturnType<typeof releaseHistory>['groups'][number]) {
+  return (
+    'Model predictors · ' +
+    group.predictors.join(', ') +
+    '. Alerts use the first model term. ' +
+    (group.method === 'Marginal coefficient'
+      ? 'They use recorded visit times. '
+      : 'Uniform measurement changes trigger an alert when detected. ') +
+    'Solvio flags a direction reversal or a change in whether the 95% interval includes ' +
+    (group.ratio ? 1 : 0) +
+    (group.threshold != null
+      ? '. It also flags an absolute shift of at least ' + group.threshold
+      : '') +
+    '.'
+  )
+}
+
 function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetailsElement) {
   const title = 'Study release history'
   const { doc, add } = reportDocument(title)
@@ -24,20 +41,47 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
   add('h1', title)
   if (data.groups.length) add('p', caution)
   const plots = panel.querySelectorAll('section > svg')
+  const timingPlots = new Map(
+    Array.from(
+      panel.querySelectorAll<HTMLElement>('[data-timing-turn]'),
+      (element) => [element.dataset.timingTurn, element.querySelector('svg')] as const,
+    ),
+  )
   data.groups.forEach((g, i) => {
     add('h2', g.outcome + ' · ' + g.method + ' for ' + g.reference.term.label)
-    add(
-      'p',
-      'Model predictors · ' +
-        g.predictors.join(', ') +
-        '. Changes use the first model term. Alerts flag uniform measurement changes, direction reversals, changes in whether the 95% interval includes ' +
-        (g.ratio ? 1 : 0) +
-        (g.threshold != null ? ' or an absolute shift of at least ' + g.threshold : '') +
-        '.',
-    )
+    add('p', alertText(g))
     add('p', describeHistory(g))
     if (plots[i]) doc.body.append(doc.importNode(plots[i], true))
     for (const r of g.entries) {
+      if (r.timing?.rows) {
+        add('h3', r.label + ' · Sensitivity to visit timing')
+        const timing = timingPlots.get(r.turn)
+        if (timing) doc.body.append(doc.importNode(timing, true))
+        add(
+          'p',
+          r.label +
+            ' · Scheduled ' +
+            r.timing.clock +
+            ' targets ' +
+            r.timing.targets.join(', ') +
+            ' ± ' +
+            r.timing.window +
+            '. ' +
+            r.timing.rows
+              .map(
+                ({ label, term }) =>
+                  label +
+                  ' ' +
+                  term.value.toPrecision(6) +
+                  ' (95% CI ' +
+                  term.low.toPrecision(6) +
+                  ' to ' +
+                  term.high.toPrecision(6) +
+                  ')',
+              )
+              .join('. '),
+        )
+      }
       if (r.scaleCheck) add('p', r.label + ' · ' + scaleSummary(r))
       if (r.explanation) add('p', r.label + ' · ' + r.explanation + ' ' + gapSummary(r))
     }
@@ -56,7 +100,7 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
   download('study-history.html', '<!doctype html>\n' + doc.documentElement.outerHTML, 'text/html')
 }
 
-export type HistorySection = 'visits' | 'replay' | 'scales' | 'completeness' | 'history'
+export type HistorySection = 'timing' | 'visits' | 'replay' | 'scales' | 'completeness' | 'history'
 export function ReleaseHistory({
   turns,
   jump,
@@ -77,6 +121,8 @@ export function ReleaseHistory({
         const panel = ref.current
         if (!panel) return
         const target =
+          (section === 'timing' &&
+            panel.querySelector<HTMLDetailsElement>('details[data-timing]')) ||
           (section === 'visits' &&
             panel.querySelector<HTMLDetailsElement>('details[data-visits]')) ||
           (section === 'replay' &&
@@ -119,12 +165,7 @@ export function ReleaseHistory({
                 {g.outcome} · {g.method} for {g.reference.term.label}
               </h4>
               <p>{describeHistory(g)}</p>
-              <small>
-                Model predictors · {g.predictors.join(', ')}. Alerts flag uniform measurement
-                changes, a reversal or a change in whether the 95% interval includes{' '}
-                {g.ratio ? 1 : 0}
-                {g.threshold != null ? ' or a shift of at least ' + g.threshold : ''}.
-              </small>
+              <small>{alertText(g)}</small>
               <EstimateIntervals
                 history
                 warnScale={g.entries.some((r) => !!r.scaleCheck?.patterns.length)}
@@ -140,18 +181,20 @@ export function ReleaseHistory({
                   ...g.entries,
                 ]}
               />
-              <details
-                data-scales=""
-                tabIndex={-1}
-                open={g.entries.some((r) => !!r.scaleCheck?.patterns.length)}
-              >
-                <summary>Did the measurement scale change?</summary>
-                {g.entries.map((r) => (
-                  <p key={r.turn}>
-                    <strong>{r.label}</strong> · {scaleSummary(r)}
-                  </p>
-                ))}
-              </details>
+              {g.method !== 'Marginal coefficient' && (
+                <details
+                  data-scales=""
+                  tabIndex={-1}
+                  open={g.entries.some((r) => !!r.scaleCheck?.patterns.length)}
+                >
+                  <summary>Did the measurement scale change?</summary>
+                  {g.entries.map((r) => (
+                    <p key={r.turn}>
+                      <strong>{r.label}</strong> · {scaleSummary(r)}
+                    </p>
+                  ))}
+                </details>
+              )}
               <button type="button" className="link" onClick={() => jump(g.baseline)}>
                 View baseline
               </button>
@@ -164,13 +207,13 @@ export function ReleaseHistory({
                   saved participant counts for both fits.
                 </p>
               )}
-              {g.entries.some((r) => r.explanation) && (
+              {g.entries.some((r) => r.explanation && !r.timing) && (
                 <details data-completeness="" tabIndex={-1}>
                   <summary>
                     How did missing data and participant changes affect the estimates?
                   </summary>
                   {g.entries
-                    .filter((r) => r.explanation)
+                    .filter((r) => r.explanation && !r.timing)
                     .map((r) => (
                       <p key={r.turn}>
                         <strong>{r.label}</strong> · {r.explanation} {gapSummary(r)}
@@ -189,6 +232,49 @@ export function ReleaseHistory({
           >
             Download history report
           </button>
+          {data.groups.some((g) => g.method === 'Marginal coefficient') && (
+            <details data-timing="" tabIndex={-1}>
+              <summary>Did visit timing affect the shift?</summary>
+              {!data.groups.some((g) => g.entries.some((r) => r.timing)) && (
+                <p>
+                  No visit timing comparison was recorded. Monitor a repeated outcome with elapsed
+                  time as the first predictor, one roster, one visit table and a schedule with a
+                  nonzero window.
+                </p>
+              )}
+              {data.groups.map((g) =>
+                g.entries
+                  .filter((r) => r.timing)
+                  .map((r) => (
+                    <div key={r.turn} data-timing-turn={r.turn}>
+                      <p>
+                        <button type="button" className="link" onClick={() => jump(r.turn)}>
+                          {r.label}
+                        </button>{' '}
+                        · {g.outcome} by {r.timing?.clock}. {r.explanation}
+                      </p>
+                      {r.timing?.rows && (
+                        <EstimateIntervals
+                          rows={[
+                            {
+                              label: 'Original',
+                              n: g.reference.used,
+                              term: g.reference.term,
+                              digests: [],
+                            },
+                            r.timing.rows[0],
+                            { ...r, label: 'Release' },
+                            r.timing.rows[1],
+                          ]}
+                          ratio={false}
+                          scale={g.method}
+                        />
+                      )}
+                    </div>
+                  )),
+              )}
+            </details>
+          )}
           <details data-visits="" tabIndex={-1}>
             <summary>Which scheduled visits were missed?</summary>
             <p>

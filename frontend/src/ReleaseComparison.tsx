@@ -15,6 +15,15 @@ export type Sensitivity = {
     onOriginalScale?: { value: number; low: number; high: number }
     note?: string
   }
+  timing?: {
+    clock: string
+    targets: string[]
+    window: string
+    shifted?: number[]
+    rows?: Sensitivity['rows']
+    delta?: number
+    contrast?: number
+  }
   common?: number
   rosterSize?: number
   gaps?: { field: string; recovered: number; lost: number }[]
@@ -65,7 +74,18 @@ export function ReleaseComparison({
   const { rows } = data
   return (
     <section aria-label="Study release comparison">
-      <h4>Did the estimate change for the same participants?</h4>
+      <h4>
+        {data.timing
+          ? 'Did visit timing affect the shift?'
+          : 'Did the estimate change for the same participants?'}
+      </h4>
+      {data.timing && (
+        <p>
+          Targets for {data.timing.clock} · {data.timing.targets.join(', ')} ± {data.timing.window}.
+          Sample sizes count visits. Target fits keep all other fields and the same observations
+          within each release.
+        </p>
+      )}
       {data.scaleCheck?.note && (
         <p className="notice">
           <strong>Check the measurement scale. </strong>
@@ -77,16 +97,18 @@ export function ReleaseComparison({
       <EstimateIntervals
         warnScale={!!data.scaleCheck?.patterns.length}
         rows={
-          data.availability?.rows && rows.length === 4
-            ? [
-                rows[0],
-                data.availability.rows[0],
-                rows[1],
-                rows[2],
-                data.availability.rows[1],
-                rows[3],
-              ]
-            : rows
+          data.timing?.rows
+            ? [rows[0], data.timing.rows[0], rows[1], data.timing.rows[1]]
+            : data.availability?.rows && rows.length === 4
+              ? [
+                  rows[0],
+                  data.availability.rows[0],
+                  rows[1],
+                  rows[2],
+                  data.availability.rows[1],
+                  rows[3],
+                ]
+              : rows
         }
         ratio={ratio}
         scale={scale}

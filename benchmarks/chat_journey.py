@@ -14582,7 +14582,11 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         d=merge(obs,people)
         fit=lm(distance~month+sex,d)
         v=vcovCL(fit,cluster=~participant_id,type="HC1")
-        cat(nobs(fit),coef(fit)[2],coef(fit)[2]+qt(c(.025,.975),26)*sqrt(v[2,2]))
+        cat(nobs(fit),coef(fit)[2],coef(fit)[2]+qt(c(.025,.975),26)*sqrt(v[2,2])," ")
+        d$month[d$month==23]=24
+        target=lm(distance~month+sex,d)
+        v=vcovCL(target,cluster=~participant_id,type="HC1")
+        cat(nobs(target),coef(target)[2],coef(target)[2]+qt(c(.025,.975),26)*sqrt(v[2,2]))
         """,
         ],
         cwd=tmp_path,
@@ -14656,10 +14660,21 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         records = json.loads(audit.value.path().read_text())
         assert [a["status"] for a in records["attempts"]] == ["failed", "complete"]
         row = records["groups"][0]["entries"][0]
-        term = row["term"]
-        assert [row["n"], term["value"], term["low"], term["high"]] == pytest.approx(
-            list(map(float, expected.split())), rel=1e-6
-        )
+        timing = row["timing"]
+        assert timing["shifted"] == [0, 27]
+        assert timing["targets"] == ["0", "24", "48", "72"]
+        numeric = []
+        for fit in (row, timing["rows"][1]):
+            term = fit["term"]
+            numeric.extend([fit["n"], term["value"], term["low"], term["high"]])
+        assert numeric == pytest.approx(list(map(float, expected.split())), rel=1e-6)
+        assert timing["contrast"] == pytest.approx(numeric[5] - numeric[1])
+        history.locator("summary").first.click()
+        ask("Could visit timing explain the shift across study releases?")
+        timing_check = history.locator("details[data-timing]")
+        timing_check.locator("svg").wait_for(timeout=5000)
+        assert "Shift using scheduled times" in timing_check.inner_text()
+        assert "Release · target" in timing_check.inner_text()
         with page.expect_download() as report:
             history.get_by_role("button", name="Download history report").click()
         report.value.save_as(tmp_path / "scheduled-release-history.html")
@@ -14673,6 +14688,8 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         else:
             assert "calendar.csv" in html
         assert "M01" not in html and len(posts) == 1
+        assert "Shift using scheduled times" in html and "Release · target" in html
+        assert html.count("<svg") == 2
         assert "103 visits from 27 participants" in html
         assert "108 visits from 27 participants" in html
         history.locator("summary").first.click()
@@ -14706,6 +14723,14 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         assert check.returncode == 0, check.stderr
         assert "Verified 103 visits from 27 participants" in check.stdout
         assert "Verified 108 visits from 27 participants" in check.stdout
+        assert "Verified visit timing sensitivity for revised" in check.stdout
+        tampered = json.loads(manifest)
+        tampered["releases"][0]["timing"]["rows"][1]["term"]["value"] += 0.01
+        (replay / "study.json").write_text(json.dumps(tampered))
+        rejected = subprocess.run(
+            ["Rscript", "--vanilla", "verify.R"], cwd=replay, text=True, capture_output=True
+        )
+        assert rejected.returncode and "Reproduction mismatch" in rejected.stderr
         assert "Verified input hashes" in check.stdout and len(posts) == 1
     except Exception:
         print(page.locator("body").inner_text()[-1700:])

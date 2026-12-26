@@ -2,6 +2,7 @@ from io import BytesIO
 from types import SimpleNamespace as NS
 
 import pytest
+from django.http import Http404
 
 from solvio import release_sensitivity as checks
 from solvio.library_contract import Plan, Term
@@ -253,3 +254,117 @@ def test_original_scale_comparison_only_uses_available_matched_fits():
     checks.explain_scales(plan, details, pair)
     assert "who contributed" in details["scaleCheck"]["note"]
     assert details["scaleCheck"]["onOriginalScale"] == pair[0]["term"]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "ok",
+        "duplicate",
+        "outside",
+        "roster",
+        "cluster",
+        "runner",
+        "access",
+        "extra",
+        "eligibility",
+        "both",
+    ],
+)
+async def test_visit_sensitivity_changes_only_the_clock_and_keeps_primary_fits(
+    example, monkeypatch, case
+):
+    def inputs(at):
+        roster = NS(file=NS(name="people.csv"), data=b"id,arm\n01,0\n1,1\n")
+        visits = NS(
+            file=NS(name="labs.tsv"),
+            data=(f"id\tday\tscore\n01\t0\t42\n1\t{at}\t44\n1\t0\tNA\n01\t2.5\t43\n").encode(),
+        )
+        return [roster, visits]
+
+    def primary(files, value):
+        output = report(files, 3, value, 1)
+        output.result.plan = Plan.model_validate(
+            {
+                **output.result.plan.model_dump(),
+                "predictors": ["day", "arm"],
+                "unit": "visit",
+                "visit": "day",
+                "family": "repeated",
+                "participant": "id",
+            }
+        )
+        fit = output.result.fit
+        fit.terms = [Term(label="day", value=value, low=value - 0.5, high=value + 0.5)]
+        fit.panel = NS(many=[1], origins=[1, 1, 0])
+        fit.investigation.diagnostics = dict(participants=2, singletons=1, largest=2)
+        return output
+
+    def validation(shifted):
+        schedule = [
+            dict(time=t, expected=2, missing=0, ambiguous=0, shifted=n)
+            for t, n in [("0", 0), ("2.5", shifted)]
+        ]
+        return dict(
+            passed=True,
+            shared=2,
+            tables=[
+                dict(participants=2),
+                dict(
+                    visit="day",
+                    schedule=schedule,
+                    rows=4,
+                    coverage={"window": "0.25"},
+                    participants=2,
+                ),
+            ],
+        )
+
+    old = inputs("2.25" if case == "both" else "2.5")
+    latest = inputs({"duplicate": "0.25", "outside": "2.7501"}.get(case, "2.75"))
+    fits = [primary(old, 1.0), primary(latest, 2.0)]
+    job = NS(plan=fits[0].result.plan, original=old, latest=latest)
+    original = validation(1 if case == "both" else 0)
+    if case == "extra":
+        original["tables"][1]["schedule"][0]["expected"] = 1
+    if case == "eligibility":
+        original["passed"] = False
+    if case == "roster":
+        original["tables"][0]["participants"] += 1
+    calls = []
+
+    async def authorize():
+        if case == "access":
+            raise Http404
+
+    async def execute(plan, versions, recheck, *, subset):
+        calls.append(plan)
+        assert versions is (old if case == "both" and len(calls) == 1 else latest)
+        assert subset[0] == latest[0].data
+        assert subset[1].replace(b"\r\n", b"\n") == inputs("2.5")[1].data
+        assert plan.inputs[1].sha256 == checks.library_storage.digest(subset[1])
+        if case == "runner":
+            raise ValueError
+        adjusted = primary(versions, 1.0)
+        if case == "cluster":
+            adjusted.result.fit.investigation.diagnostics["participants"] = 1
+        return adjusted
+
+    monkeypatch.setattr(checks.library_pilot, "execute", execute)
+    task = checks.investigate_timing(job, fits, validation(1), lambda: original, authorize)
+    if case == "access":
+        with pytest.raises(Http404):
+            await task
+        return
+    result = await task
+    assert [r["term"]["value"] for r in result["rows"]] == [1, 2]
+    assert len(calls) == (2 if case == "both" else int(case in ("ok", "runner", "cluster")))
+    if case in ("ok", "both"):
+        assert result["timing"]["shifted"] == [int(case == "both"), 1]
+        assert result["timing"]["delta"] == 0
+        assert result["timing"]["contrast"] == -1
+        assert "disappears" in result["explanation"]
+        assert b"2.75" in latest[1].data
+    else:
+        assert "rows" not in result["timing"]
+        assert "unresolved" in result["explanation"]
