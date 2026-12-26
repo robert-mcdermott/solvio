@@ -471,8 +471,8 @@ function ReleasePanel({
           {watch.inputs.map((i) => i.name + ' v' + i.number).join(', ')}.
           {watch.protocol &&
             ' Protocol ' + watch.protocol.name + ' v' + watch.protocol.number + '.'}{' '}
-          Alerts cover failed checks, a reversal or a change in whether the 95% interval includes
-          the null
+          Alerts cover failed checks, uniform measurement changes, a reversal or a change in whether
+          the 95% interval includes the null
           {watch.threshold ? ' or an absolute change of at least ' + watch.threshold : ''} for the
           first estimate.
         </small>

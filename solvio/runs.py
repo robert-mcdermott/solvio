@@ -169,12 +169,15 @@ def notifications(request):
             "unread_since",
             title=F("thread__title"),
             release=KT("plan__studyRelease__label"),
+            scale=KT("plan__studyRelease__sensitivity__scaleCheck__note"),
             total=Window(Count("pk")),
         )[:PAGE_SIZE]
     )
     total = rows[0]["total"] if rows else 0
     for row in rows:
         del row["total"]
+        if row.pop("scale"):
+            row["scaleReview"] = True
         if not row["release"]:
             del row["release"]
     digests, n = watch_reads.alerts(request, PAGE_SIZE)

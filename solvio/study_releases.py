@@ -491,7 +491,7 @@ def refit_plan(old, versions):
     )
 
 
-def comparison(family, before, after, threshold):
+def comparison(family, before, after, threshold, *, review_scale=False):
     a, b = before.terms[0], after.terms[0]
     if a.label != b.label or before.investigation.coding != after.investigation.coding:
         raise InvalidRule("The model contrast or category coding changed. Review both versions.")
@@ -502,6 +502,8 @@ def comparison(family, before, after, threshold):
     }.get(family, "coefficient")
     null = 1 if family in ("cox", "logistic") else 0
     reasons = []
+    if review_scale:
+        reasons.append("Check the measurement scale before interpreting the raw comparison.")
     if (a.value - null) * (b.value - null) < 0:
         reasons.append("The estimate reversed direction.")
     if (a.low <= null <= a.high) != (b.low <= null <= b.high):
@@ -525,7 +527,16 @@ def result(job, report, before, after, plan, sensitivity):
     if before.environment != after.environment or before.image != after.image:
         raise InvalidRule("The execution environment changed between fits.")
     fit = after.result.fit
-    alert, summary = comparison(plan.family, before.result.fit, fit, job.watch.threshold)
+    scale = (sensitivity or {}).get("scaleCheck", {})
+    alert, summary = comparison(
+        plan.family,
+        before.result.fit,
+        fit,
+        job.watch.threshold,
+        review_scale=bool(scale.get("patterns")),
+    )
+    if scale.get("note"):
+        summary += " " + scale["note"]
     if sensitivity:
         counts = ""
         if "common" in sensitivity:
@@ -598,6 +609,8 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
         None,
     )
     message = "Check study data" if problem else "Study change" if alert else "Study update"
+    if (sensitivity or {}).get("scaleCheck", {}).get("patterns"):
+        message = "Check measurement scale"
     question = f"{message} · {job.label}"
     turn = Turn.objects.create(
         thread=watch.thread,

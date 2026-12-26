@@ -97,6 +97,49 @@ fit <- function(d, expected, label) {
   values[1]
 }
 
+# Check the recorded mapping against every common complete record, in ID order.
+# Keep raw fits unchanged. Restrict per-unit comparisons to the matched sample.
+verify_scale <- function(release, original, latest, common) {
+  audit <- release$scaleCheck
+  if (is.null(audit)) return()
+  stopifnot(length(common) == audit$n, audit$n >= 12)
+  x <- original$data[match(common, original$id), , drop = FALSE]
+  y <- latest$data[match(common, latest$id), , drop = FALSE]
+  names(x) <- names(y) <- fields
+  eligible <- setdiff(c(if (family == "linear") plan$field, predictors), unlist(plan$categorical))
+  factors <- setNames(rep(1, length(fields)), fields)
+  mapped <- character()
+  for (p in audit$patterns) {
+    name <- p$field
+    stopifnot(name %in% eligible, !name %in% mapped, is.finite(p$multiplier),
+              p$multiplier != 0, is.finite(p$offset))
+    a <- x[[name]]
+    b <- y[[name]]
+    tolerance <- diff(range(b)) * 1.01e-9
+    if (length(unique(a)) < 5 || length(unique(b)) < 5 ||
+        all(abs(b-a) <= tolerance) ||
+        any(abs(b - (p$multiplier*a + p$offset)) > tolerance))
+      stop("Measurement scale mismatch for ", name)
+    factors[[name]] <- p$multiplier
+    mapped <- c(mapped, name)
+  }
+  aligned <- audit$onOriginalScale
+  if (!is.null(aligned)) {
+    stopifnot(length(mapped) > 0)
+    for (name in setdiff(fields, mapped)) stopifnot(all(x[[name]] == y[[name]]))
+    pair <- if (!is.null(release$sharedDelta)) release$shared else list(spec$original, release)
+    stopifnot(length(pair) == 2, all(vapply(pair, function(row) row$n == audit$n, logical(1))))
+    numbers <- function(t) c(t$value, t$low, t$high)
+    factor <- factors[[predictors[[1]]]] / factors[[plan$field]]
+    raw <- numbers(pair[[2]]$term)
+    adjusted <- if (family == "linear") raw*factor else exp(log(raw)*factor)
+    if (factor < 0) adjusted <- adjusted[c(1,3,2)]
+    check(adjusted, numbers(aligned), "original scale")
+    check(adjusted, numbers(pair[[1]]$term), "paired original estimate")
+  }
+  if (length(mapped)) cat("Verified paired measurement scales for", release$label, "\n")
+}
+
 original <- linked(spec$original, 0)
 base <- fit(original$data, spec$original, "Reference")
 for (i in seq_along(spec$releases)) {
@@ -113,6 +156,7 @@ for (i in seq_along(spec$releases)) {
   value <- fit(latest$data, release, release$label)
   check(value - base, release$delta, "change from reference")
   common <- intersect(original$id, latest$id)
+  verify_scale(release, original, latest, common)
   roster <- intersect(original$roster, latest$roster)
   if (!is.null(release$rosterSize)) {
     stopifnot(length(roster) == release$rosterSize)

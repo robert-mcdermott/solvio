@@ -10067,6 +10067,16 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
                         timeout=55000
                     )
                 saved.nth(2).wait_for(timeout=55000)
+                if case == "background_reuse":
+                    figure = page.get_by_role("region", name="Study release comparison").last
+                    figure.get_by_text("bilirubin × 1.2", exact=False).wait_for(timeout=5000)
+                    assert "Raw estimates · Check measurement scales" in figure.inner_text()
+                    with page.expect_download() as checked:
+                        page.get_by_role(
+                            "button", name="Download research report", exact=True
+                        ).last.click()
+                    checked.value.save_as(tmp_path / "rescaled-report.html")
+                    assert "bilirubin × 1.2" in (tmp_path / "rescaled-report.html").read_text()
                 if case == "background_missing":
                     figure = page.get_by_role("region", name="Study release comparison").last
                     figure.get_by_text("Release · roster", exact=True).wait_for()
@@ -10116,6 +10126,18 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
                     assert reuse["sources"] == records["attempts"][-1]["sources"]
                     assert "measures.csv v1 (reused original)" in document
                     assert last["n"] == last["common"] == 200
+                    scale = last["scaleCheck"]
+                    assert scale["patterns"][0]["field"] == "bilirubin"
+                    assert scale["patterns"][0]["multiplier"] == pytest.approx(1.2)
+                    assert scale["onOriginalScale"]["value"] == pytest.approx(expected[1], rel=1e-6)
+                    assert "Check measurement scales for followup-02" in document
+                    assert "The largest shift" not in document
+                    history.locator("details[data-scales] summary").click()
+                    box.fill("Could a change in units explain the shift across study releases?")
+                    box.press("Enter")
+                    history.locator("details[data-scales] p").last.wait_for(timeout=5000)
+                    assert "bilirubin × 1.2" in history.locator("details[data-scales]").inner_text()
+                    assert len(posts) == 1 and not transfers
                 if case == "background_missing":
                     assert last["rosterSize"] == 200 and last["common"] == 190
                     assert {gap["field"]: gap["lost"] for gap in last["gaps"]} == {
@@ -10184,6 +10206,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             assert "Verified input hashes" in check.stdout
             if case == "background_reuse":
                 assert "Verified reused original versions for followup-02" in check.stdout
+                assert "Verified paired measurement scales for followup-02" in check.stdout
                 assert check.stdout.count("Update on shared participants") == 1
                 tampered = json.loads(manifest)
                 tampered["releases"][-1]["reuse"]["originals"][0]["number"] = 2

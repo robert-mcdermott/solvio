@@ -33,7 +33,7 @@ export function ReleaseReplayPanel({ plan }: { plan: ReplayPlan }) {
           : 'This archive contains summaries and file metadata. Supply the original files at the paths below, without editing or re-saving them.',
         'Extract the ZIP. From the extracted folder, run Rscript --vanilla verify.R with digest and jsonlite installed. Cox regression also requires survival.',
         'R matches rows by exact participant ID and uses complete cases and the saved binary coding. Linear models use t intervals. Logistic and Cox models use Wald intervals on the log scale. Cox models use Breslow ties.',
-        'The check covers the first model term, its interval and the shift from the reference, including shared-case models when recorded. Tolerance is 1e-8 absolute plus 1e-6 relative. It does not repeat study protocol validation or verify the scientific interpretation.',
+        'The check covers the first model term, its interval and the shift from the reference, including shared-case models when recorded. It checks reported scale transformations against the paired measurements. It cannot identify the actual units. Tolerance is 1e-8 absolute plus 1e-6 relative. It does not repeat study protocol validation or verify the scientific interpretation.',
         'File map in execution order. Index 0 holds the original inputs.',
         replayFiles(plan)
           .map(

@@ -5,6 +5,7 @@ import {
   historyRequest,
   describeHistory,
   gapSummary,
+  scaleSummary,
 } from '../src/releaseHistory.ts'
 
 const term = (value, low, high) => ({ label: 'group', value, low, high })
@@ -109,4 +110,27 @@ test('reports overlapping incomplete fields separately from changes in roster', 
   assert.match(gapSummary(e), /age \(2 restored, 4 newly missing\)/)
   assert.match(gapSummary(e), /One person can contribute to several fields/)
   assert.equal(e.availability.note, 'Fit unavailable')
+})
+
+test('scale review precedes ranking raw changes and distinguishes unavailable checks', () => {
+  for (const q of [
+    'Did the measurement units change across study releases?',
+    'Could a change in units explain the shift?',
+    'Compare the scales between releases',
+  ])
+    assert.equal(historyRequest(q), true, q)
+  assert.equal(historyRequest('Check the units of the dose column'), false)
+  const row = run('new', term(0.82, 0.7, 0.9))
+  const audit = {
+    n: 72,
+    patterns: [{ field: 'group', multiplier: -1, offset: 100 }],
+    note: 'Check the direction of the scale.',
+  }
+  row.plan.studyRelease.sensitivity = { rows: [], scaleCheck: audit }
+  const group = releaseHistory([row]).groups[0]
+  assert.equal(scaleSummary(group.entries[0]), audit.note)
+  assert.match(describeHistory(group), /Check measurement scales for new/)
+  assert.doesNotMatch(describeHistory(group), /reversed|largest shift/)
+  assert.match(scaleSummary({}), /No measurement scale check/)
+  assert.match(scaleSummary({ scaleCheck: { n: 64, patterns: [] } }), /64 shared complete/)
 })

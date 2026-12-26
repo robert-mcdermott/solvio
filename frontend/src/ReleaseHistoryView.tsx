@@ -4,7 +4,13 @@ import { reportDocument } from './storedReport'
 import { EstimateIntervals } from './ReleaseComparison'
 import { replayPlan } from './releaseReplay'
 import { ReleaseReplayPanel } from './ReleaseReplayPanel'
-import { describeHistory, releaseHistory, gapSummary, versionSummary } from './releaseHistory'
+import {
+  describeHistory,
+  releaseHistory,
+  gapSummary,
+  versionSummary,
+  scaleSummary,
+} from './releaseHistory'
 
 const caution =
   'Each release uses the original files as a fixed reference. Results appear in execution order. The same people can contribute repeatedly. Intervals describe individual estimates and cannot establish a difference or independent replication.'
@@ -22,15 +28,17 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
       'p',
       'Model predictors · ' +
         g.predictors.join(', ') +
-        '. Changes use the first model term. Alerts flag direction reversals, changes in whether the 95% interval includes ' +
+        '. Changes use the first model term. Alerts flag uniform measurement changes, direction reversals, changes in whether the 95% interval includes ' +
         (g.ratio ? 1 : 0) +
         (g.threshold != null ? ' or an absolute shift of at least ' + g.threshold : '') +
         '.',
     )
     add('p', describeHistory(g))
     if (plots[i]) doc.body.append(doc.importNode(plots[i], true))
-    for (const r of g.entries)
+    for (const r of g.entries) {
+      if (r.scaleCheck) add('p', r.label + ' · ' + scaleSummary(r))
       if (r.explanation) add('p', r.label + ' · ' + r.explanation + ' ' + gapSummary(r))
+    }
   })
   add('h2', 'Recorded attempts')
   for (const a of data.attempts) {
@@ -44,7 +52,7 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
   download('study-history.html', '<!doctype html>\n' + doc.documentElement.outerHTML, 'text/html')
 }
 
-export type HistorySection = 'replay' | 'completeness' | 'history'
+export type HistorySection = 'replay' | 'scales' | 'completeness' | 'history'
 export function ReleaseHistory({
   turns,
   jump,
@@ -67,6 +75,8 @@ export function ReleaseHistory({
         const target =
           (section === 'replay' &&
             panel.querySelector<HTMLDetailsElement>('details[data-study-replay]')) ||
+          (section === 'scales' &&
+            panel.querySelector<HTMLDetailsElement>('details[data-scales]')) ||
           (section === 'completeness' &&
             panel.querySelector<HTMLDetailsElement>('details[data-completeness]')) ||
           panel
@@ -104,12 +114,14 @@ export function ReleaseHistory({
               </h4>
               <p>{describeHistory(g)}</p>
               <small>
-                Model predictors · {g.predictors.join(', ')}. Alerts flag a reversal or a change in
-                whether the 95% interval includes {g.ratio ? 1 : 0}
+                Model predictors · {g.predictors.join(', ')}. Alerts flag uniform measurement
+                changes, a reversal or a change in whether the 95% interval includes{' '}
+                {g.ratio ? 1 : 0}
                 {g.threshold != null ? ' or a shift of at least ' + g.threshold : ''}.
               </small>
               <EstimateIntervals
                 history
+                warnScale={g.entries.some((r) => !!r.scaleCheck?.patterns.length)}
                 ratio={g.ratio}
                 scale={g.method}
                 rows={[
@@ -122,6 +134,18 @@ export function ReleaseHistory({
                   ...g.entries,
                 ]}
               />
+              <details
+                data-scales=""
+                tabIndex={-1}
+                open={g.entries.some((r) => !!r.scaleCheck?.patterns.length)}
+              >
+                <summary>Did the measurement scale change?</summary>
+                {g.entries.map((r) => (
+                  <p key={r.turn}>
+                    <strong>{r.label}</strong> · {scaleSummary(r)}
+                  </p>
+                ))}
+              </details>
               <button type="button" className="link" onClick={() => jump(g.baseline)}>
                 View baseline
               </button>

@@ -2,6 +2,7 @@
 
 import csv
 import io
+import math
 from decimal import Decimal, InvalidOperation
 
 from asgiref.sync import sync_to_async
@@ -87,6 +88,100 @@ def equal(x, y, categorical, event=False):
         return False
 
 
+def uniform_change(first, last, common):
+    """Look for an affine mapping on every paired value, without guessing units."""
+    try:
+        pairs = [(float(first[i]), float(last[i])) for i in common]
+    except (ValueError, OverflowError):
+        return None
+    if len(pairs) < 12 or not all(math.isfinite(x) and math.isfinite(y) for x, y in pairs):
+        return None
+    if len({x for x, _ in pairs}) < 5 or len({y for _, y in pairs}) < 5:
+        return None
+    low, high = min(pairs), max(pairs)
+    span = high[0] - low[0]
+    width = high[1] - low[1]
+    if not math.isfinite(span) or not math.isfinite(width) or not width:
+        return None
+    factor = width / span
+    shift = low[1] - factor * low[0]
+    tolerance = abs(width) * 1e-9
+    if not factor or not math.isfinite(factor) or not math.isfinite(shift):
+        return None
+    # Ignore representation noise and refuse poorly resolved high-offset values.
+    if any(math.ulp(x) > span * 1e-9 or math.ulp(y) > tolerance for x, y in pairs):
+        return None
+    if all(abs(x - y) <= tolerance for x, y in pairs):
+        return None
+    if abs(shift) <= tolerance:
+        shift = 0.0
+    if not all(abs(factor * x + shift - y) <= tolerance for x, y in pairs):
+        return None
+    return dict(multiplier=factor, offset=shift)
+
+
+def original_scale(plan, patterns, original, release):
+    """Compare estimates and both bounds on the same people in reference units."""
+    factors = {p["field"]: p["multiplier"] for p in patterns}
+    multiplier = factors.get(plan.predictors[0], 1.0) / factors.get(plan.field, 1.0)
+    ratio = plan.family in ("logistic", "cox")
+    if not multiplier or not math.isfinite(multiplier):
+        return None
+    mapped = {}
+    for key in ("value", "low", "high"):
+        value = release[key]
+        try:
+            result = math.exp(math.log(value) * multiplier) if ratio else value * multiplier
+        except (ValueError, OverflowError):
+            return None
+        if not math.isfinite(result) or (ratio and not result):
+            return None
+        mapped[key] = result
+    if multiplier < 0:
+        mapped["low"], mapped["high"] = mapped["high"], mapped["low"]
+    if not all(
+        math.isclose(original[k], v, rel_tol=1e-6, abs_tol=0 if ratio else 1e-9)
+        for k, v in mapped.items()
+    ):
+        return None
+    return mapped
+
+
+def explain_scales(plan, details, matched):
+    scale = details.get("scaleCheck")
+    if not scale or not scale["patterns"]:
+        return
+    patterns = scale["patterns"]
+    transformations = []
+    for p in patterns:
+        shift = f" {p['offset']:+.6g}" if p["offset"] else ""
+        transformations.append(f"{p['field']} × {p['multiplier']:.7g}{shift}")
+    note = (
+        f"Across {scale['n']} shared complete cases, updated values follow "
+        + ", ".join(transformations)
+        + ". "
+    )
+    other = {k for k, v in details["changed"].items() if v} - {p["field"] for p in patterns}
+    mapped = None
+    if matched and not other:
+        mapped = original_scale(plan, patterns, matched[0]["term"], matched[1]["term"])
+    if mapped:
+        scale["onOriginalScale"] = mapped
+        note += (
+            f"On the original scale the updated estimate for these people would be {mapped['value']:.6g} "
+            f"(95% CI {mapped['low']:.6g} to {mapped['high']:.6g}). "
+            "The estimate and interval match the original fit on the same people at numerical precision. "
+        )
+        if details["entered"] or details["left"]:
+            note += "This check does not account for changes in who contributed to the full fits. "
+    else:
+        note += "The contribution of scaling to the estimate shift remains unresolved. "
+    scale["note"] = (
+        note
+        + "Check units, coding and measurement timing before comparing raw estimates. The pattern alone cannot establish why values changed."
+    )
+
+
 def analyze_membership(job, fits):
     baseline, release = fits
     old, prior_ids, first = complete_rows(job.original, baseline.result.plan, baseline.result.fit)
@@ -102,6 +197,16 @@ def analyze_membership(job, fits):
         )
         for field in first
     }
+    extra = {}
+    if len(common) >= 12:
+        eligible = set(job.plan.predictors) - set(job.plan.categorical)
+        if job.plan.family is None:
+            eligible.add(job.plan.field)
+        patterns = []
+        for name in sorted(eligible):
+            if changes[name] and (transform := uniform_change(first[name], last[name], common)):
+                patterns.append(dict(field=name, **transform))
+        extra["scaleCheck"] = dict(n=len(common), patterns=patterns)
     roster = prior_ids & latest_ids
     recovered = (new - old) & roster
     lost = (old - new) & roster
@@ -125,6 +230,7 @@ def analyze_membership(job, fits):
             missingNow=len(lost),
             missingBefore=len(recovered),
             changed=changes,
+            **extra,
         ),
     )
 
@@ -219,6 +325,7 @@ async def investigate(job, fits, recheck):
                 explanation="Fewer than 12 common complete cases. No matched refit was attempted.",
             )
         if not (counts["left"] or counts["entered"]):
+            explain_scales(plan, details, full)
             return dict(
                 details,
                 explanation="Both primary fits already use the same participants. Changes in complete-case membership cannot account for an estimate shift.",
@@ -228,10 +335,14 @@ async def investigate(job, fits, recheck):
             (job.original, job.latest), fits, ("Original", "Release"), strict=True
         ):
             matched.append(await refit(label + " · shared", versions, primary, common, recheck))
+        explain_scales(plan, details, matched)
         delta = full[1]["term"]["value"] - full[0]["term"]["value"]
         shared = matched[1]["term"]["value"] - matched[0]["term"]["value"]
         tol = 1e-9 * max(1, *(abs(r["term"]["value"]) for r in full + matched))
-        if abs(delta) <= tol:
+        scale_warning = bool(details.get("scaleCheck", {}).get("patterns"))
+        if scale_warning:
+            finding = "Check that the measurement scales are comparable before attributing raw shifts to membership changes."
+        elif abs(delta) <= tol:
             finding = "There was no appreciable shift in the full estimates at numerical precision."
         elif abs(shared) <= tol:
             finding = "The shift disappears at numerical precision on shared complete cases. The difference is consistent with changed membership."
@@ -255,6 +366,11 @@ async def investigate(job, fits, recheck):
             # Report the three shifts together, avoiding a duplicate interpretation
             # of the shared-case contrast in the full and fixed-roster comparisons.
             if "rows" in details["availability"]:
+                if scale_warning:
+                    details["availability"]["note"] = (
+                        f"Raw shift on the shared roster {details['availability']['delta']:+.5g}. "
+                        "Check measurement scales before interpreting sensitivity to missing data."
+                    )
                 finding = details["availability"]["note"]
                 caveat = "This comparison cannot establish missing-data bias."
             else:
@@ -267,6 +383,7 @@ async def investigate(job, fits, recheck):
             explanation=f"Full shift {delta:+.5g}. Shared-case shift {shared:+.5g}. {finding} {caveat}",
         )
     except (ValueError, csv.Error, *library_storage.ERRORS):
+        explain_scales(plan, details, None)
         return dict(
             details,
             explanation="A comparable shared-participant refit could not be verified. Treat the reasons for the change as unresolved.",

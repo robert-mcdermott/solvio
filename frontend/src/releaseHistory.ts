@@ -34,12 +34,33 @@ export function versionSummary(attempt: Pick<Attempt, 'sources' | 'reuse'>) {
     .join(', ')
 }
 
+export function scaleRequest(text: string) {
+  const q = text
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
+  return /^(?:(?:did|have) (?:the |our )?(?:measurement )?(?:units|scales) change[d]?|(?:check|compare|review) (?:the )?(?:measurement )?(?:units|scales)|(?:could|did|can) (?:a change in (?:measurement )?units|rescaling|different units|(?:a )?(?:unit|scale) change) explain (?:the |our )?(?:shift|change|difference|results?))(?: (?:across|between|in) (?:the |our |these )?(?:study )?releases)?$/i.test(
+    q,
+  )
+}
+
+export function scaleSummary(row: Pick<Entry, 'scaleCheck'>) {
+  if (!row.scaleCheck) return 'No measurement scale check was recorded for this comparison.'
+  return (
+    row.scaleCheck.note ??
+    'No uniform rescaling or offset was flagged among ' +
+      row.scaleCheck.n +
+      ' shared complete cases. Rounded, partial or inconsistent changes may go undetected.'
+  )
+}
+
 export function historyRequest(text: string) {
   const q = text
     .trim()
     .replace(/[.!?]+$/, '')
     .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
   return (
+    scaleRequest(text) ||
     /^(?:how (?:did|have) |did |have )?(?:missing (?:data|measurements|values|results)|changes in (?:missingness|completeness)) (?:affect(?:ed)?|changed?|alter(?:ed)?|explain(?:ed)?) (?:the |our |my )?(?:results|findings|estimates|shift)(?: (?:across|between) (?:study )?releases)?$/i.test(
       q,
     ) ||
@@ -98,6 +119,7 @@ type Entry = {
   digests: string[]
   alert: boolean
   delta: number
+  scaleCheck?: Sensitivity['scaleCheck']
   common?: number
   shared?: Pick<Sensitivity['rows'][number], 'n' | 'term'>[]
   rosterSize?: number
@@ -150,6 +172,16 @@ export function gapSummary(
 
 export function describeHistory(group: Group) {
   const rows = group.entries
+  const flagged = rows.filter((r) => r.scaleCheck?.patterns.length)
+  if (flagged.length)
+    return (
+      rows.length +
+      ' verified ' +
+      (rows.length === 1 ? 'release' : 'releases') +
+      '. Check measurement scales for ' +
+      flagged.map((r) => r.label).join(', ') +
+      '. Raw shifts and alert thresholds may compare different scales. Review the paired measurements before interpreting a change.'
+    )
   const largest = rows.reduce((a, b) => (Math.abs(b.delta) > Math.abs(a.delta) ? b : a))
   const alerts = rows.filter((r) => r.alert).length
   const base = group.ratio ? 1 : 0
@@ -291,7 +323,9 @@ export function releaseHistory(turns: Turn[]) {
     const key = JSON.stringify(meta)
     const group = groups.get(key) ?? { ...meta, entries: [] as Entry[] }
     const delta = term.value - ref.term.value
-    attempt.detail = (r.alert ? 'Change alert' : 'No change alert') + ' · shift ' + fmt(delta)
+    attempt.detail = r.sensitivity?.scaleCheck?.patterns.length
+      ? 'Review measurement scale · raw shift ' + fmt(delta)
+      : (r.alert ? 'Change alert' : 'No change alert') + ' · shift ' + fmt(delta)
     group.entries.push({
       turn: t.id,
       label: r.label,
@@ -300,6 +334,7 @@ export function releaseHistory(turns: Turn[]) {
       digests: attempt.sources.map((s) => s.sha256),
       alert: r.alert,
       delta,
+      scaleCheck: r.sensitivity?.scaleCheck,
       common: r.sensitivity?.common,
       shared:
         r.sensitivity?.rows.length === 4

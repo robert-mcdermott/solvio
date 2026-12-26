@@ -43,6 +43,23 @@ def inbox(client):
     return response.json()
 
 
+def test_measurement_alert_omits_private_details(client):
+    job = send(client)
+    finish(job, "complete")
+    Turn.objects.filter(pk=job.pk).update(
+        plan={
+            "studyRelease": {
+                "label": "wave-03",
+                "sensitivity": {"scaleCheck": {"note": "private field name × 2"}},
+            }
+        }
+    )
+    page = inbox(client)
+    assert page["items"][0]["scaleReview"] is True
+    assert page["items"][0]["release"] == "wave-03"
+    assert "private field name" not in str(page)
+
+
 def test_sync_across_sessions_and_isolation(client, settings):
     author = User.objects.create_user("author")
     client.force_login(author)

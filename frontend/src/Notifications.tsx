@@ -15,6 +15,7 @@ import './notifications.css'
 export type Receipt = { id: string; status: string; delivered?: number }
 type Alert = Receipt & {
   release?: string
+  scaleReview?: boolean
   unread_since: string
   title: string
 } & (
@@ -189,7 +190,7 @@ export function Notifications({
                     </span>
                     <span>
                       <strong>
-                        {item.release ? (item.status === 'failed' ? 'Study release needs attention' : 'Study estimate changed') + ' · ' + item.release : label}
+                        {item.release ? (item.status === 'failed' ? 'Study release needs attention' : item.scaleReview ? 'Check measurement scale' : 'Study estimate changed') + ' · ' + item.release : label}
                         {item.status === 'watch' &&
                           ' · ' +
                             item.matches +

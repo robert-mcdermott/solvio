@@ -9,6 +9,12 @@ export type Sensitivity = {
     term: { label: string; value: number; low: number; high: number }
     digests: string[]
   }[]
+  scaleCheck?: {
+    n: number
+    patterns: { field: string; multiplier: number; offset: number }[]
+    onOriginalScale?: { value: number; low: number; high: number }
+    note?: string
+  }
   common?: number
   rosterSize?: number
   gaps?: { field: string; recovered: number; lost: number }[]
@@ -60,9 +66,16 @@ export function ReleaseComparison({
   return (
     <section aria-label="Study release comparison">
       <h4>Did the estimate change for the same participants?</h4>
+      {data.scaleCheck?.note && (
+        <p className="notice">
+          <strong>Check the measurement scale. </strong>
+          {data.scaleCheck.note}
+        </p>
+      )}
       <p>{membershipNote(data)}</p>
       {!!data.gaps?.length && <p>{gapSummary(data)}</p>}
       <EstimateIntervals
+        warnScale={!!data.scaleCheck?.patterns.length}
         rows={
           data.availability?.rows && rows.length === 4
             ? [
@@ -98,11 +111,13 @@ export function EstimateIntervals({
   ratio,
   scale,
   history = false,
+  warnScale = false,
 }: {
   rows: Sensitivity['rows']
   ratio: boolean
   scale: string
   history?: boolean
+  warnScale?: boolean
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const filename = history ? 'study-history.svg' : 'release-comparison.svg'
@@ -125,7 +140,7 @@ export function EstimateIntervals({
       <svg
         data-release={history ? undefined : ''}
         ref={ref}
-        viewBox={'0 0 640 ' + (bottom + 4)}
+        viewBox={'0 0 640 ' + (bottom + (warnScale ? 29 : 4))}
         role="img"
         aria-label="Primary estimates by release with 95% confidence intervals"
         fontSize={13}
@@ -154,6 +169,11 @@ export function EstimateIntervals({
         <text x={x(base)} y={bottom} textAnchor="middle">
           {base}
         </text>
+        {warnScale && (
+          <text x="5" y={bottom + 22} fontWeight="bold" fontSize={12}>
+            Raw estimates · Check measurement scales before comparing releases.
+          </text>
+        )}
         {rows.map(({ label, n, term }, i) => {
           const y = 47 + i * 46
           const color = (history ? i === 0 : label.startsWith('Original')) ? '#158c88' : '#cc7036'

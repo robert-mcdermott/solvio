@@ -71,6 +71,7 @@ def test_count_membership_separately_from_record_changes(example):
         missingNow=1,
         missingBefore=1,
         changed=dict(score=1, x=0),
+        scaleCheck=dict(n=13, patterns=[]),
         rosterSize=15,
         gaps=[dict(field="x", recovered=1, lost=1)],
     )
@@ -130,10 +131,11 @@ async def test_refit_checks_each_derived_input_and_withholds_failed_matches(
         assert "unresolved" in result["explanation"]
 
 
-async def test_multiple_missing_fields_do_not_duplicate_people(example, monkeypatch):
+@pytest.mark.parametrize("rescaled", [True, False])
+async def test_multiple_missing_fields_do_not_duplicate_people(example, monkeypatch, rescaled):
     job, _ = example
     job.original = dataset([(i, "NA" if not i else i, "." if not i else i) for i in range(16)])
-    job.latest = dataset([(i, i, i) for i in range(16)])
+    job.latest = dataset([(i, i + int(rescaled), i) for i in range(16)])
     fits = [report(job.original, 15, 2, 1), report(job.latest, 16, 3)]
     calls = []
 
@@ -156,4 +158,98 @@ async def test_multiple_missing_fields_do_not_duplicate_people(example, monkeypa
     assert data["missingBefore"] == 1 and data["missingNow"] == 0
     assert data["availability"]["delta"] == data["delta"] == 1
     assert [row["n"] for row in data["availability"]["rows"]] == [15, 16]
-    assert "roster shift disappears" in data["explanation"]
+    if rescaled:
+        assert "Check measurement scales" in data["explanation"]
+        assert "roster shift disappears" not in str(data)
+    else:
+        assert "roster shift disappears" in data["explanation"]
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["small", "few_values", "nonfinite", "rounded", "identity", "perturbed", "ill_conditioned"],
+)
+def test_scale_detection_abstains_without_consistent_pairs(kind):
+    idx = list(range(11 if kind == "small" else 24))
+    before = {i: i % 4 if kind == "few_values" else i for i in idx}
+    after = {i: 1.28 * before[i] + 2 for i in idx}
+    if kind == "nonfinite":
+        after[0] = float("inf")
+    if kind == "rounded":
+        after = {i: round(y, 1) for i, y in after.items()}
+    if kind == "identity":
+        after = {i: str(float(x)) for i, x in before.items()}
+    if kind == "perturbed":
+        after[9] += 0.001
+    if kind == "ill_conditioned":
+        after = {i: 1e15 + i for i in idx}
+    assert checks.uniform_change(before, after, idx) is None
+
+
+@pytest.mark.parametrize(
+    "scenario", ["aligned", "changed", "different_interval", "shifted", "opposite"]
+)
+async def test_paired_measurement_patterns_require_agreement_in_fields_and_intervals(
+    example, scenario
+):
+    job, _ = example
+    job.original = dataset([(i, 5 * i + i % 3, i) for i in range(24)])
+    job.latest = dataset(
+        [
+            (
+                i,
+                2 * (5 * i + i % 3) + 32,
+                (-i if scenario == "opposite" else i)
+                + (1 if i == 9 and scenario == "changed" else 0),
+            )
+            for i in range(24)
+        ]
+    )
+    fits = [
+        report(job.original, 24, 5),
+        report(job.latest, 24, -10 if scenario == "opposite" else 10),
+    ]
+    changed = fits[1].result.fit
+    if scenario != "different_interval":
+        changed.terms[0].low -= 0.5
+        changed.terms[0].high += 0.5
+    if scenario == "shifted":
+        changed.terms[0].value += 0.1
+
+    async def authorize():
+        pass
+
+    details = await checks.investigate(job, fits, authorize)
+    scale = details["scaleCheck"]
+    assert scale["patterns"][0] == dict(field="score", multiplier=2, offset=32)
+    assert "score × 2 +32" in scale["note"] and "case-" not in str(scale)
+    if scenario in ("aligned", "opposite"):
+        assert scale["onOriginalScale"] == dict(value=5, low=4.5, high=5.5)
+    else:
+        assert "onOriginalScale" not in scale and "unresolved" in scale["note"]
+
+
+def test_binary_outcome_and_categorical_fields_never_receive_scale_mappings(example):
+    job, _ = example
+    job.original = dataset([(i, i, i) for i in range(20)])
+    job.latest = dataset([(i, 2 * i, 2 * i) for i in range(20)])
+    fits = [report(job.original, 20, 1), report(job.latest, 20, 1)]
+    job.plan = job.plan.model_copy(update={"family": "logistic", "categorical": ["x"]})
+    _, _, counts = checks.analyze_membership(job, fits)
+    assert not counts["scaleCheck"]["patterns"]
+
+
+def test_original_scale_comparison_only_uses_available_matched_fits():
+    plan = NS(family=None, predictors=["x"], field="score")
+    details = dict(
+        entered=12,
+        left=0,
+        changed={"x": 25},
+        scaleCheck=dict(n=25, patterns=[dict(field="x", multiplier=2, offset=0)]),
+    )
+    checks.explain_scales(plan, details, None)
+    assert "unresolved" in details["scaleCheck"]["note"]
+    pair = [dict(term=dict(value=2, low=1, high=3)), dict(term=dict(value=1, low=0.5, high=1.5))]
+    checks.explain_scales(plan, details, pair)
+    assert "who contributed" in details["scaleCheck"]["note"]
+    assert details["scaleCheck"]["onOriginalScale"] == pair[0]["term"]

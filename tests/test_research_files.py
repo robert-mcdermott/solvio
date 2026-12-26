@@ -1209,6 +1209,8 @@ def test_primary_estimate_alert_rules():
     shifted = fit(1.75, 1.3, 2)
     assert not comparison("logistic", original, shifted, None)[0]
     assert comparison("logistic", original, shifted, 0.25)[0]
+    alert, message = comparison("logistic", original, shifted, None, review_scale=True)
+    assert alert and "Check the measurement scale" in message
     assert comparison("cox", original, fit(1.2, 1, 2), None)[0]
     assert comparison("cox", original, fit(0.8, 0.6, 0.9), None)[0]
     assert not comparison(None, original, fit(0.8, 0.6, 0.9), None)[0]
