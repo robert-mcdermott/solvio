@@ -1,4 +1,4 @@
-"""Advance durable, reviewed project pipelines via the private numeric job spool."""
+"""Advance durable project pipelines through the reviewed execution backend."""
 
 import json
 import uuid
@@ -10,43 +10,23 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import analysis_plans, bootstrap_pilot, experiment_rule, hypothesis_rule, library_storage
+from . import analysis_plans, experiment_rule, hypothesis_rule, library_storage
 from .access import is_guest, projects_for, role_for
 from .accounting import record_calls
 from .bootstrap_contract import BootstrapJob
 from .budget import settle
 from .catalog import routes
+from .compute_backend import PolicyError, backend_for
 from .compute_checks import checkpoint, selection, validated_output, verify_branch, verify_round
 from .db_scope import bind_workspace
-from .generated_contract import supports_alternatives, supports_r
 from .labs import permits, reserve_request
 from .meter import collect_calls
 from .models import Lab, LabComputation
 from .providers import ProviderError, structured_route
 from .tool_registry import PLANNERS, unique_object
-from .visit_contract import digest
-from .visit_jobs import KEEP
 
 ACTIVE = ("queued", "running", "waiting")
 MAX_ATTEMPT = 2
-
-
-def rpc(path, payload=None):
-    transport = httpx.HTTPTransport(uds=str(bootstrap_pilot.BOOTSTRAP_SOCKET))
-    with httpx.Client(transport=transport, trust_env=False, timeout=3) as client:
-        url = "http://runner/" + path
-        response = client.get(url) if payload is None else client.post(url, json=payload)
-        return response.raise_for_status().json()
-
-
-def environment():
-    profile = rpc("")
-    if profile.get("mode") != "bootstrap" or not supports_r(profile):
-        raise ValueError("Start the current standard analysis runner with R and Python.")
-    env = {k: profile[k] for k in ("image", "profile", "r_version")}
-    if supports_alternatives(profile):
-        env["robust"] = profile["robust"]
-    return env
 
 
 def change(run, state, note):
@@ -137,8 +117,16 @@ def advance(run):
     verify_branch(run, index)
     job = job_for(run, index)
     rows = job.rows()
+    backend = backend_for(run.plan["lab"])
+    reviewed = run.plan["environment"]
+    if backend.name != reviewed.get("backend", "local") or (
+        backend.name != "local" and backend.environment() != reviewed
+    ):
+        raise PolicyError(
+            "The execution destination or policy changed. Restore the reviewed backend."
+        )
     if run.dispatched is None:
-        if environment() != run.plan["environment"]:
+        if backend.environment() != reviewed:
             return change(
                 run,
                 "blocked",
@@ -147,21 +135,25 @@ def advance(run):
         # Commit intent before any submission. A lost reply uses this same key.
         run.dispatched = timezone.now()
         return change(run, "running", "Prepared the verified numeric input.")
-    owner = digest("solvio.lab-compute.v1/" + run.plan["lab"])
-    try:
-        item = rpc(owner + "/" + job.key)
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code != 404:
-            raise
-        if run.acknowledged or timezone.now() - run.dispatched >= timedelta(seconds=KEEP - 300):
+    handle = run.plan.get("remote_run")
+    item = backend.lookup(job, handle)
+    if item is None:
+        if (
+            handle
+            or run.acknowledged
+            or timezone.now() - run.dispatched >= timedelta(seconds=backend.replay_seconds)
+        ):
             return change(
                 run,
                 "unknown",
                 "The runner lost its job record. Check the runner before starting a new investigation.",
             )
-        if environment() != run.plan["environment"]:
+        if backend.environment() != reviewed:
             return change(run, "blocked", "Restore the reviewed runner image before resuming.")
-        item = rpc(owner, job.model_dump(exclude_none=True))
+        item = backend.submit(job)
+        if "handle" in item:
+            run.plan["remote_run"] = item["handle"]
+            run.save(update_fields=["plan"])
     if item["key"] != job.key or item["table"] != job.selection.table:
         raise ValueError
     run.acknowledged = True
@@ -176,8 +168,16 @@ def advance(run):
             raise ValueError
         output = validated_output(job.selection, item["output"], rows)
         before = len(run.inputs)
-        checkpoint(run, dict(job=job.key, finished=item["finished"], output=output.model_dump()))
-        if len(run.inputs) != before or "predictions" in run.plan or "validation" in run.plan:
+        result = dict(job=job.key, finished=item["finished"], output=output.model_dump())
+        if handle:
+            result["remote_run"] = run.plan.pop("remote_run")
+        checkpoint(run, result)
+        if (
+            handle
+            or len(run.inputs) != before
+            or "predictions" in run.plan
+            or "validation" in run.plan
+        ):
             # tick holds the lab lock and commits the branch with the primary result.
             run.save(update_fields=["plan", "inputs"])
         run.dispatched = None
@@ -362,13 +362,15 @@ def locked_tick(pk, lab_id, reply=None, usage=None):
         if needs_decision(run.plan) and len(run.results) == len(run.plan["steps"]):
             return experiment(run, lab, reply)
         advance(run)
+    except PolicyError as exc:
+        change(run, "blocked", str(exc))
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in (429, 502, 503, 504):
             return change(run, "waiting", "Runner busy or unavailable. Retrying automatically.")
         change(run, "blocked", "Runner rejected the job. Check the image and configuration.")
     except httpx.TransportError:
         change(run, "waiting", "Runner unavailable. Reconnecting automatically.")
-    except (KeyError, TypeError, IndexError, ValueError, OverflowError):
+    except (KeyError, TypeError, IndexError, ValueError, OverflowError, RecursionError):
         change(
             run,
             "failed",

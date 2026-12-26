@@ -707,6 +707,11 @@ function Summary({ run }: { run: Run }) {
       <p>
         {run.name} · version {run.version} · {run.updated.slice(0, 10)} UTC
       </p>
+      {plan.environment.backend === 'compufab' && (
+        <p>
+          Executed on CompuFab · {plan.environment.server} · project {plan.environment.project}
+        </p>
+      )}
       <RevisedConclusions run={run} />
       {plan.planner && <FollowupProgress run={run} />}
       {plan.comparison ? <CohortFindings run={run} /> : <Overview run={run} />}
@@ -769,6 +774,7 @@ function Summary({ run }: { run: Run }) {
           <p key={i}>
             Step {i + 1} · Input SHA-256 <code>{s.sha256}</code> · Program SHA-256{' '}
             <code>{s.selection.script}</code>
+            {run.results[i]?.remote_run && <> · CompuFab run {run.results[i].remote_run}</>}
           </p>
         ))}
       </details>

@@ -8,6 +8,7 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
+from solvio import compute_backend
 from solvio import compute_service as worker
 from solvio.models import (
     Conversation,
@@ -68,7 +69,7 @@ def shared(client, settings, tmp_path, monkeypatch):
         plan={"savedAnalysis": True},
     )
     env = dict(image="a" * 64, profile="b" * 64, r_version="4.2.2")
-    monkeypatch.setattr(worker, "environment", lambda: env.copy())
+    monkeypatch.setattr(compute_backend, "environment", lambda: env.copy())
     path = f"/api/compute/{project.id}"
 
     def post(approval=None, **extra):
@@ -147,7 +148,7 @@ def test_reattach_after_lost_reply_and_interruption(shared, monkeypatch):
         key = path.split("/")[-1]
         return jobs[key] if key in jobs else missing()
 
-    monkeypatch.setattr(worker, "rpc", rpc)
+    monkeypatch.setattr(compute_backend, "rpc", rpc)
 
     def advance(expected):
         worker.cycle()
@@ -175,7 +176,7 @@ def test_expired_intent_does_not_submit(shared, monkeypatch):
     run = submit(shared)
     run.dispatched = timezone.now() - timedelta(days=1)
     run.save()
-    monkeypatch.setattr(worker, "rpc", lambda path: missing())
+    monkeypatch.setattr(compute_backend, "rpc", lambda path: missing())
     worker.cycle()
     run.refresh_from_db()
     assert run.state == "unknown"
@@ -213,7 +214,7 @@ def test_interruptions_are_bounded(shared, monkeypatch):
     def rpc(path):
         return dict(table=run.plan["source"], key=path.split("/")[-1], state="expired")
 
-    monkeypatch.setattr(worker, "rpc", rpc)
+    monkeypatch.setattr(compute_backend, "rpc", rpc)
     for _ in range(8):
         worker.cycle()
     run.refresh_from_db()
@@ -232,7 +233,7 @@ def test_recovery_never_resubmits_a_checkpointed_step(shared, monkeypatch):
         seen.append(path.split("/")[-1])
         return dict(table=run.plan["source"], key=seen[-1], state="interrupted")
 
-    monkeypatch.setattr(worker, "rpc", interrupted)
+    monkeypatch.setattr(compute_backend, "rpc", interrupted)
     for _ in range(4):
         worker.cycle()
     run.refresh_from_db()
@@ -248,7 +249,7 @@ def test_bad_output_stops_the_sequence(shared, monkeypatch):
     run = submit(shared)
     job = worker.job_for(run, 0)
     monkeypatch.setattr(
-        worker,
+        compute_backend,
         "rpc",
         lambda path: dict(
             table=run.plan["source"],
@@ -690,3 +691,218 @@ def exercise_validation(s, client, run):
     child.save()
     with pytest.raises(ValueError):
         finding_evidence.resolve(*args, 1, replication=True)
+
+
+@pytest.fixture
+def pool(shared, settings, tmp_path, monkeypatch):
+    import certifi
+
+    from solvio.compufab import CompuFab
+    from solvio.visit_contract import digest
+
+    file = tmp_path / "pool.json"
+    file.touch(mode=0o600)
+    settings.COMPUFAB_CONFIG = str(file)
+    config = dict(
+        lab=str(shared.lab.pk),
+        server="https://pool.example.org",
+        user="research",
+        project="one",
+        image="sha256:" + "f" * 64,
+        r_version="4.2.2",
+        ca=certifi.where(),
+        public_sources=[shared.source["sha256"]],
+        token="fake-test-token",
+    )
+
+    def configure(**changes):
+        file.write_text(json.dumps({**config, **changes}))
+
+    configure()
+    state = SimpleNamespace(
+        requests=[],
+        account=dict(name="research", role="member", projects=["one"]),
+        run=None,
+        artifact=None,
+        lose=False,
+        gone=False,
+    )
+
+    def handle(request):
+        assert request.headers["Authorization"] == "Bearer fake-test-token"
+        path = request.url.path
+        state.requests.append(request)
+        if path == "/api/v1/whoami":
+            return httpx.Response(200, json=state.account)
+        if request.method == "POST":
+            assert path == "/api/v1/projects/one/runs"
+            spec = json.loads(request.content)
+            assert request.headers["Idempotency-Key"] == spec["name"]
+            assert spec["image"] == config["image"] and spec["on_node_loss"] == "wait"
+            payload = spec["env"]["SOLVIO_REQUEST"]
+            assert set(json.loads(payload)) == {
+                "method",
+                "transforms",
+                "script",
+                "robust",
+                "rows",
+                "key",
+                "profile",
+                "sha256",
+            }
+            assert all(
+                secret not in payload
+                for secret in (
+                    "private",
+                    "notes",
+                    "age",
+                    "study.csv",
+                    "fake-test-token",
+                    shared.source["sha256"],
+                )
+            )
+            if state.run:
+                assert spec == state.run["spec"]
+            state.run = dict(
+                id="run-1",
+                project="one",
+                user="research",
+                spec=spec,
+                state="queued",
+                attempt=1,
+                finished_at="2026-01-01T00:00:00Z",
+                exit_code=0,
+            )
+            state.artifact = dict(
+                run="run-1", request=digest(payload), r_version="4.2.2", output={}
+            )
+            if state.lose:
+                state.lose = False
+                raise httpx.ReadTimeout("lost acknowledgement")
+            return httpx.Response(201, json=state.run)
+        if path == "/api/v1/runs/run-1/outputs/result.json":
+            return httpx.Response(200, json=state.artifact)
+        assert path == "/api/v1/runs/run-1"
+        return httpx.Response(404 if state.gone else 200, json=state.run)
+
+    monkeypatch.setattr(
+        CompuFab,
+        "client",
+        lambda self: httpx.Client(
+            base_url=config["server"] + "/api/v1/",
+            headers={"Authorization": "Bearer " + config["token"]},
+            transport=httpx.MockTransport(handle),
+        ),
+    )
+    monkeypatch.setattr(
+        compute_backend, "rpc", lambda *args: pytest.fail("Unexpected local submission")
+    )
+    state.configure = configure
+    return state
+
+
+def test_external_review_requires_public_source_and_binds_destination(shared, pool, settings):
+    pool.configure(public_sources=["0" * 64])
+    assert shared.post().status_code == 409
+    pool.configure(server="http://pool.example.org")
+    assert shared.post().status_code == 409
+    pool.configure()
+    preview = shared.post().json()
+    assert "fake-test-token" not in json.dumps(preview)
+    assert preview["plan"]["environment"]["backend"] == "compufab"
+    pool.configure(project="other")
+    assert shared.post(preview["approval"]).status_code == 409
+    assert not LabComputation.objects.exists()
+    pool.configure()
+    run = submit(shared)
+    worker.cycle()
+    settings.COMPUFAB_CONFIG = ""
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "blocked" and not pool.requests
+
+
+def test_external_lost_reply_then_missing_record_never_relaunches(shared, pool):
+    run = submit(shared)
+    pool.lose = True
+    for expected in ["running", "waiting", "running"]:
+        worker.cycle()
+        run.refresh_from_db()
+        assert run.state == expected
+    assert run.acknowledged and run.plan["remote_run"] == "run-1"
+    assert "fake-test-token" not in json.dumps(run.plan)
+    pool.gone = True
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "unknown"
+    assert sum(req.method == "POST" for req in pool.requests) == 2
+
+
+def test_external_wrong_account_does_not_receive_pairs(shared, pool):
+    run = submit(shared)
+    pool.account["role"] = "admin"
+    worker.cycle()
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "blocked"
+    assert [req.method for req in pool.requests] == ["GET"]
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    ["project", "user", "image", "attempt", "run", "request", "r_version", "numbers", "policy"],
+)
+def test_external_rejects_misbound_artifacts(shared, pool, wrong, monkeypatch):
+    run = submit(shared)
+    worker.cycle()
+    worker.cycle()
+    pool.run["state"] = "succeeded"
+    if wrong in ("project", "user", "attempt"):
+        pool.run[wrong] = "other"
+    elif wrong == "image":
+        pool.run["spec"]["image"] = "other"
+    elif wrong == "policy":
+        pool.configure(server="https://other.example.org")
+    elif wrong != "numbers":
+        pool.artifact[wrong] = "other"
+    if wrong != "numbers":
+        monkeypatch.setattr(
+            worker, "validated_output", lambda *args: pytest.fail("Invalid attribution accepted")
+        )
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == ("blocked" if wrong == "policy" else "failed")
+    assert run.results == []
+    if wrong == "policy":
+        assert len(pool.requests) == 2
+
+
+def test_external_expired_acknowledgement_window(shared, pool):
+    run = submit(shared)
+    pool.lose = True
+    worker.cycle()
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "waiting"
+    run.dispatched = timezone.now() - timedelta(minutes=6)
+    run.save(update_fields=["dispatched"])
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "unknown" and not run.results
+    assert sum(req.method == "POST" for req in pool.requests) == 1
+
+
+def test_external_node_loss_waits_for_same_job(shared, pool):
+    run = submit(shared)
+    worker.cycle()
+    worker.cycle()
+    for state in ("unreachable", "preparing", "running"):
+        pool.run["state"] = state
+        worker.cycle()
+        run.refresh_from_db()
+        assert run.plan["remote_run"] == "run-1" and run.state == "running"
+    pool.run["state"] = "cancelled"
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "failed" and not run.results
+    assert sum(req.method == "POST" for req in pool.requests) == 1

@@ -1,0 +1,4 @@
+ARG BASE
+FROM ${BASE}
+COPY pilot.py /analysis/pilot.py
+ENTRYPOINT ["uv", "run", "--frozen", "--no-sync", "pilot.py"]

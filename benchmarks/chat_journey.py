@@ -1837,7 +1837,7 @@ def test_bootstrap_from_question_runs_real_browser_python(chat):
 
 
 @pytest.fixture
-def isolated_bootstrap(settings, monkeypatch):
+def isolated_bootstrap(settings, monkeypatch, request):
     """Only use an explicitly selected image and a disposable runner and spool."""
     import asyncio
 
@@ -1846,6 +1846,9 @@ def isolated_bootstrap(settings, monkeypatch):
     from solvio.podman_runner import BootstrapRunner
     from solvio.visit_jobs import service
 
+    if request.node.originalname == "test_lab_compute" and os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"):
+        yield
+        return
     image = os.getenv("SOLVIO_TEST_BOOTSTRAP_IMAGE")
     if not image:
         pytest.skip("Provide an immutable standard analysis image ID for the container journey")
@@ -7838,7 +7841,7 @@ def test_library_outcome_shared(chat):
 @pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
 @pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
 @pytest.mark.parametrize("direct", [True, False, "experiment", "followup", "iterate", "trees"])
-def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, settings):
+def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, settings, request):
     """Approve in project chat, leave, recover the report and reproduce the adaptive path."""
     import hashlib
     import subprocess
@@ -7896,6 +7899,34 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
     data = subprocess.check_output(
         ["Rscript", "--vanilla", "-e", perturb + f"write.csv({source},row.names=FALSE)"]
     )
+    external = os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG")
+    if external:
+        from pathlib import Path
+
+        import httpx
+
+        from solvio.compufab import CompuFab
+
+        config = json.loads(Path(external).read_text())
+        config.update(
+            lab=next(iter(settings.COMPUTE_LABS)), public_sources=[hashlib.sha256(data).hexdigest()]
+        )
+        path = tmp_path / "pool.json"
+        path.touch(mode=0o600)
+        path.write_text(json.dumps(config))
+        request.addfinalizer(path.unlink)
+        settings.COMPUFAB_CONFIG = str(path)
+        submitted = []
+        original = CompuFab.submit
+
+        def lose_first_reply(self, job):
+            item = original(self, job)
+            submitted.append(item["handle"])
+            if len(submitted) == 1:
+                raise httpx.ReadTimeout("Simulated lost acknowledgement")
+            return item
+
+        monkeypatch.setattr(CompuFab, "submit", lose_first_reply)
     page.get_by_role("button", name="Data library").click()
     page.get_by_label("Save files to").select_option(label="Shared project · Project2")
     page.get_by_label("Upload library file").set_input_files(
@@ -7932,6 +7963,8 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
         panel.get_by_text("Test competing explanations", exact=False).first.wait_for()
     if experiment:
         panel.get_by_text("Choose an additional experiment", exact=False).first.wait_for()
+    if external:
+        panel.get_by_text("CompuFab · Public data only").wait_for()
     assert panel.get_by_text("Project runs", exact=False).count() == 0
     panel.get_by_role("button", name="Approve and run in project").click()
     panel.get_by_text("Approved and queued", exact=False).first.wait_for()
@@ -8022,6 +8055,11 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
     panel.get_by_text("@project2/analysis-", exact=False).first.wait_for()
     panel.get_by_text("Execution history · journey").click()
     record = json.loads(download(page, "Download run record"))
+    if external:
+        ids = [r["remote_run"] for r in record["results"]]
+        assert submitted == [ids[0], *ids] and len(set(ids)) == len(ids)
+        assert config["token"] not in json.dumps(record)
+        print("Verified CompuFab runs", ids)
     assert len(record["results"]) >= 4 and len(posts) == 1
     assert len({r["job"] for r in record["results"]}) == len(record["results"])
     assert record["plan"]["planner"]["rule"] == "conflicts-v1"
@@ -8098,6 +8136,8 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
     panel.get_by_role("button", name="View Python and R code").click()
     panel.get_by_text("Step 1 · Python and R", exact=True).wait_for()
     html = download(page, "Download illustrated report")
+    if external:
+        assert all(r["remote_run"] in html for r in record["results"])
     assert html.count("<svg") == len(record["results"])
     assert "Which conclusions hold up?" in html
     assert "What changed after follow-up?" in html

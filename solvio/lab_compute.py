@@ -21,6 +21,7 @@ from .access import body, error, projects, visible_threads
 from .analysis_records import AdjustedCohorts, AnalysisRecord, Workflow, WorkflowComparison
 from .audit import record
 from .catalog import routes
+from .compute_backend import PolicyError, backend_for
 from .compute_checks import (
     EXPERIMENT_SHA,
     FOLLOWUP,
@@ -302,7 +303,8 @@ def adjusted_steps(sources, plan, *, frozen=None):
 
 def assemble(sources, workflow, project, lab, adaptive=False):
     source = sources[0]
-    environment = service.environment()
+    backend = backend_for(str(lab.pk))
+    environment = backend.environment()
     robust = adaptive and "robust" in environment
     if isinstance(workflow, AdjustedCohorts):
         stages, inputs = adjusted_steps(sources, workflow.plan)
@@ -324,6 +326,7 @@ def assemble(sources, workflow, project, lab, adaptive=False):
             raise ValueError("Incompatible measurements or group levels.")
     else:
         stages, inputs = prepare(source, workflow, robust=robust)
+    backend.review(stages, inputs)
     plan = dict(
         project=str(project),
         lab=str(lab.pk),
@@ -392,6 +395,8 @@ def collection(request, project):
             if data.get("investigate") and "robust" in plan["environment"]:
                 plan["planner"] = FOLLOWUP
         return publish(request, project, origin, sources, workflow, plan, inputs, data)
+    except PolicyError as exc:
+        return error(str(exc), 409)
     except (ValueError, TypeError, csv.Error, IndexError):
         if isinstance(workflow, AdjustedCohorts):
             return error(
@@ -821,7 +826,7 @@ def validate_cohort(request, project):
         parent = run.discovery_run
         if (
             run.plan["validation"]["rule"] != FORECAST_RULE
-            or service.environment() != run.plan["environment"]
+            or backend_for(str(lab.pk)).environment() != run.plan["environment"]
         ):
             raise ValueError
         steps, inputs = validation_steps(parent, run.source, data["references"])
@@ -870,6 +875,8 @@ def validate_cohort(request, project):
             return JsonResponse(
                 {"run": describe(current, request.user)}, status=202, headers=PRIVATE
             )
+    except PolicyError as exc:
+        return error(str(exc), 409)
     except (
         ValueError,
         TypeError,

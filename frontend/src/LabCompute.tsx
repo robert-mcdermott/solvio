@@ -57,7 +57,20 @@ type Info = {
     source: string
     comparison?: { name: string; number: number; source: string; version: string }
     steps: Step[]
-    environment: { image: string; r_version: string }
+    remote_run?: string
+    environment: {
+      image: string
+      r_version: string
+      backend?: 'compufab'
+      resources?: {
+        cpus: number
+        memory: string
+        time_limit: string
+        disk: string
+      }
+      server?: string
+      project?: string
+    }
   }
 }
 export type Run = Info & {
@@ -70,6 +83,7 @@ export type Run = Info & {
   updated: string
   note: string
   results: {
+    remote_run?: string
     output: ExploreOutput & { checks?: number[]; independent?: number[] }
     finding?: import('./followupFindings').Finding
     decision?: {
@@ -444,6 +458,23 @@ export function LabCompute({
             Project members can see your account name, results and numeric inputs. This shares no
             chat messages.
           </p>
+          {draft.plan.environment.backend === 'compufab' && (
+            <p>
+              <strong>CompuFab · Public data only</strong> · {draft.plan.environment.server} ·
+              project {draft.plan.environment.project}. Each step sends numeric pairs, including
+              follow-up analyses. The pool can retain these values in its job records. File names,
+              column labels and chat messages are excluded from the job.
+              {draft.plan.environment.resources && (
+                <>
+                  {' '}
+                  Each step requests {draft.plan.environment.resources.cpus} CPU,{' '}
+                  {draft.plan.environment.resources.memory} memory and{' '}
+                  {draft.plan.environment.resources.disk} disk with a{' '}
+                  {draft.plan.environment.resources.time_limit} time limit.
+                </>
+              )}
+            </p>
+          )}
           {draft.plan.steps.some((s) => s.selection.robust) && (
             <p>
               Solvio will compare the original results with{' '}
@@ -587,6 +618,7 @@ export function LabCompute({
             {current.name} · v{current.version} · {current.state}
           </strong>
           <p role="status">
+            {current.plan.remote_run && <>CompuFab run {current.plan.remote_run} · </>}
             {current.note}{' '}
             {current.plan.steps.length > 0 && (
               <>

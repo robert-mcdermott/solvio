@@ -184,6 +184,8 @@ Supply two explicit, non-sensitive public terms, exposure first. This compares t
 
 Apply migrations with `uv run manage.py migrate` and build the UI with `npm run build --prefix frontend`. Copy the lab UUID following `?lab=` in a lab workspace URL. Set `SOLVIO_COMPUTE_LABS` on the web process and coordinator to that UUID or a comma-separated list of lab UUIDs. The default is empty. Use the same allowlist on all processes.
 
+The default backend uses a private numerical runner. A dedicated lab can instead pilot [CompuFab](#compufab-pilot) for small public data projections.
+
 For the [managed preview](bootstrap-pilot.md#managed-local-startup), set the allowlist in `.env` and start the launcher with a rootless Podman connection. On a machine with a rootless default, omit the connection argument.
 
 ```sh
@@ -233,3 +235,56 @@ The tests exercise these failure cases through project chat.
 - Altering a saved alternative estimate, follow-up decision or numeric input makes offline replay fail.
 
 The two-file tests supply a fixed planner response by default. The generated analyses run in the container. These checks exercise computation and reporting on controlled data. They do not measure how well a live model chooses a method or establish replication across institutions.
+
+## CompuFab pilot
+
+A dedicated lab can delegate small group comparisons, linear versus quadratic fits and their follow-up checks to a trusted CompuFab pool. Researchers use the [same project conversation](#in-project-chat). Before approval they see the server, project, resource request and disclosure about numeric pairs. The project run shows the external ID. The illustrated report includes the IDs of verified steps under **Reproduction details**.
+
+**Public data only.** The pool receives the values in the job environment. Administrators, the execution host and anyone with access to the job specification may see them, including after Solvio deletes a run. The pool has its own retention policy. The pilot image runs as a non-root user, but the pool can provide network access and a writable filesystem. Keep private data on an appropriately governed service.
+
+### Configure a dedicated lab
+
+1. [Enable a lab](#enable-a-lab). Use a separate test lab with a dedicated CompuFab member assigned to exactly one project. Use a trusted HTTPS server with a certificate valid for its hostname. Save the public CA certificate separately from any signing key. Preload the same immutable pilot image on every eligible node. A single rootless Podman node is enough.
+2. Build from the Solvio repository root on the worker image platform. Use a rootless connection for all commands. Capture the image ID and R version from the last two commands.
+
+```sh
+podman build --build-arg WITH_R=1 -t localhost/solvio-analysis:pilot-base deploy/analysis
+podman build --network=none --pull=never --build-arg BASE=localhost/solvio-analysis:pilot-base \
+  -t localhost/solvio-compufab:pilot -f deploy/compufab/Containerfile deploy/compufab
+podman image inspect localhost/solvio-compufab:pilot --format '{{.Id}}'
+podman run --rm --network=none --entrypoint Rscript localhost/solvio-compufab:pilot \
+  --vanilla -e 'cat(as.character(getRversion()))'
+```
+
+3. Create a private JSON file outside the checkout with mode `0600`. Replace every placeholder. Use the SHA-256 of the original public CSV or TSV bytes, including the header and line endings. Verify the dataset is public before adding it. A hash alone cannot establish that.
+
+```json
+{
+  "lab": "<Solvio lab UUID>",
+  "public_sources": ["<64 lowercase hex digits>"],
+  "server": "https://pool.example.org:8443",
+  "project": "public-checks",
+  "user": "solvio-checks",
+  "token": "<dedicated member API token>",
+  "ca": "/etc/solvio/pool-ca.crt",
+  "image": "sha256:<64 lowercase hex digits>",
+  "r_version": "4.2.2"
+}
+```
+
+4. Set `SOLVIO_COMPUFAB_CONFIG` to the file's absolute path in the web and `uv run manage.py lab_compute` services. Restart both. For a managed preview with both environment settings, `uv run -m solvio.local` starts the coordinator without needing local Podman. Leave `SOLVIO_LOCAL_RUNNER` unset for a pool-only preview. An explicit `--no-runner` also suppresses managed coordinator startup. A private numerical runner is optional for this lab's delegated checks. Other labs still use the default backend. Personal analyses and whole-file library jobs keep their existing execution paths.
+
+Each job uses a fixed entry point that reconstructs and checks the approved program hash. The request contains numeric pairs, coded group levels and job metadata. Solvio omits column names, file names, chat text and credentials. The pilot requires at least six complete pairs, subject to each method's stricter limits, and reserves space for metadata within a 32,000-byte request. It requests one CPU, 512 MiB memory, 128 MiB disk and two minutes per step. Adjusted models and larger projections are blocked in this lab. A changed pool, project, CA, image or public file list blocks existing runs until the reviewed settings are restored.
+
+A lost acknowledgement can be retried with the same idempotency key for five minutes. Keep pool records available throughout that window. After acknowledgement Solvio polls the saved run ID. Missing jobs stop for review. The pool waits on node loss. Pausing the pipeline prevents new steps and leaves accepted work on the pool. A successful exit still requires matching ownership, specification, attempt, request hash and R version, followed by the standard numerical checks. Treat the pool as trusted infrastructure. These checks cannot attest to a worker's integrity.
+
+### Reproduce the pilot
+
+With a disposable pool, a built frontend, Chromium, R and the replay dependencies installed, set `SOLVIO_TEST_COMPUFAB_CONFIG` to the private configuration path. The test substitutes a temporary lab UUID and the exact hash of each public fixture in a private test copy. It creates real pool jobs.
+
+```sh
+SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_R_CHECK=1 SOLVIO_TEST_REPLAY=1 \
+  uv run --group website pytest benchmarks/chat_journey.py -k 'test_lab_compute and (True or False)' -rP
+```
+
+The single-host pilot used the public R iris table and a second copy with one deliberately altered measurement. The chat test approved each plan, navigated away, discarded the first submission reply and recovered the same job ID. Four steps completed for the original table and seven for the altered table. The latter triggered additional rank and predictor-range checks. Both reports included figures and replayed from the downloaded ZIP. This exercises execution, recovery and reporting on one host. Multi-host failure recovery, cancellation, access revocation at the pool and institutional Slurm submission remain unverified.

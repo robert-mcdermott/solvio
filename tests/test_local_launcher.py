@@ -16,6 +16,7 @@ def test_default_preview_and_managed_runner(monkeypatch):
     for key in (
         "SOLVIO_LOCAL_RUNNER",
         "SOLVIO_COMPUTE_LABS",
+        "SOLVIO_COMPUFAB_CONFIG",
         "SOLVIO_PODMAN_CONNECTION",
         "SOLVIO_PRODUCTION",
         "SOLVIO_BOOTSTRAP_PILOT",
@@ -54,6 +55,10 @@ def test_default_preview_and_managed_runner(monkeypatch):
     local.launch(options(False))
     assert coordinators == [["lab_compute"]]
     assert launches[-1]["SOLVIO_BOOTSTRAP_PILOT"] == "0"
+    config.update(SOLVIO_LOCAL_RUNNER="0", SOLVIO_COMPUFAB_CONFIG="/private/pool.json")
+    assert local.launch(options()) == 0
+    assert local.launch(options(False)) == 0
+    assert coordinators == [["lab_compute"], ["lab_compute"]]
     config["SOLVIO_PRODUCTION"] = "1"
     with pytest.raises(ValueError, match="preview"):
         local.launch(options(True))

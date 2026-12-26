@@ -147,10 +147,12 @@ def launch(args):
                 stack, args.connection or config.get("SOLVIO_PODMAN_CONNECTION")
             )
             env.update(SOLVIO_BOOTSTRAP_PILOT="1", SOLVIO_ANNDATA_PILOT="1")
-            if config.get("SOLVIO_COMPUTE_LABS"):
-                services.append(stack.enter_context(child("manage", ["lab_compute"], env)))
         elif args.runner is False:
             env.update(SOLVIO_BOOTSTRAP_PILOT="0", SOLVIO_ANNDATA_PILOT="0")
+        if config.get("SOLVIO_COMPUTE_LABS") and (
+            enabled or (args.runner is None and config.get("SOLVIO_COMPUFAB_CONFIG"))
+        ):
+            services.append(stack.enter_context(child("manage", ["lab_compute"], env)))
         web = stack.enter_context(
             child(
                 "uvicorn",
