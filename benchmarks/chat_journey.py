@@ -14554,6 +14554,7 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
     """Controlled early exits on public repeated measurements, with an independent R fit."""
     import shutil
     import subprocess
+    from zipfile import ZipFile
 
     if not shutil.which("Rscript"):
         pytest.skip("Independent reference requires R")
@@ -14672,6 +14673,40 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
         else:
             assert "calendar.csv" in html
         assert "M01" not in html and len(posts) == 1
+        assert "103 visits from 27 participants" in html
+        assert "108 visits from 27 participants" in html
+        history.locator("summary").first.click()
+        ask("Reproduce our release results in R")
+        history.get_by_role("button", name="Download R replay without data").wait_for(timeout=7000)
+        with page.expect_download() as code:
+            history.get_by_role("button", name="Download R replay without data").click()
+        with ZipFile(code.value.path()) as archive:
+            assert set(archive.namelist()) == {"study.json", "verify.R", "README.txt"}
+            manifest = archive.read("study.json")
+            assert b"M01" not in manifest
+            assert b"sandwich" in archive.read("README.txt")
+        with page.expect_download() as private:
+            history.get_by_role("button", name="Download private ZIP with study data").click()
+        replay = tmp_path / "replay"
+        with ZipFile(private.value.path()) as archive:
+            assert archive.read("study.json") == manifest
+            assert set(archive.namelist()) == {
+                "study.json",
+                "verify.R",
+                "README.txt",
+                "inputs/0-1.csv",
+                "inputs/0-2.csv",
+                "inputs/1-1.csv",
+                "inputs/1-2.csv",
+            }
+            archive.extractall(replay)
+        check = subprocess.run(
+            ["Rscript", "--vanilla", "verify.R"], cwd=replay, text=True, capture_output=True
+        )
+        assert check.returncode == 0, check.stderr
+        assert "Verified 103 visits from 27 participants" in check.stdout
+        assert "Verified 108 visits from 27 participants" in check.stdout
+        assert "Verified input hashes" in check.stdout and len(posts) == 1
     except Exception:
         print(page.locator("body").inner_text()[-1700:])
         raise

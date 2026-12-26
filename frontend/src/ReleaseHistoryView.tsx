@@ -159,8 +159,9 @@ export function ReleaseHistory({
                 <ReleaseReplayPanel plan={replays[i]} />
               ) : (
                 <p>
-                  R replay supports two participant-level CSV or TSV tables with direct column names
-                  and a linear, logistic or Cox model.
+                  R replay needs two CSV or TSV tables with direct column names and a linear,
+                  logistic or Cox model. Repeated measurements need one roster, one visit table and
+                  saved participant counts for both fits.
                 </p>
               )}
               {g.entries.some((r) => r.explanation) && (

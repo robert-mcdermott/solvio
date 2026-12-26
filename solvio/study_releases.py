@@ -542,13 +542,18 @@ def comparison(family, before, after, threshold, *, review_scale=False):
     ):
         reasons.append(f"The absolute shift reached the selected threshold of {threshold:g}.")
 
-    def stats(t, n):
-        return f"{t.value:.6g} (95% CI {t.low:.6g} to {t.high:.6g}, n = {n})"
+    def stats(t, fit):
+        sample = f"n = {fit.used}"
+        if family == "repeated":
+            sample = (
+                f"{fit.used} visits from {fit.investigation.diagnostics.participants} participants"
+            )
+        return f"{t.value:.6g} (95% CI {t.low:.6g} to {t.high:.6g}, {sample})"
 
     detail = " ".join(reasons) or "No configured alert condition was met."
     return bool(reasons), (
-        f"{a.label} ({metric}). Original {stats(a, before.used)}. "
-        f"Release {stats(b, after.used)}. {detail} This comparison does not test the difference between estimates."
+        f"{a.label} ({metric}). Original {stats(a, before)}. "
+        f"Release {stats(b, after)}. {detail} This comparison does not test the difference between estimates."
     )
 
 
@@ -605,6 +610,13 @@ def result(job, report, before, after, plan, sensitivity):
         image=before.image,
         environment=before.environment.model_dump(),
     )
+    if plan.family == "repeated" and original.panel:
+        reference["repeated"] = dict(
+            panel=original.panel.model_dump(),
+            **original.investigation.diagnostics.model_dump(
+                include={"participants", "singletons", "largest"}
+            ),
+        )
     return (
         alert,
         summary,

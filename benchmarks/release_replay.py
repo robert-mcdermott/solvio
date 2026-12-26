@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from deploy.analysis.investigate import Linear, matrix
-from deploy.analysis.outcomes import Cox, Logistic
+from deploy.analysis.outcomes import Cox, Logistic, Repeated
 
 SCRIPT = Path(__file__).parents[1] / "frontend/src/releaseReplay.R"
 
@@ -105,3 +105,100 @@ def test_release_replay(tmp_path, family, engine, rescale):
     failed = verify()
     assert failed.returncode and "Reproduction mismatch" in failed.stderr
     assert "Verified input hashes" not in failed.stdout
+
+
+@pytest.mark.parametrize("visit_side", [0, 1])
+def test_repeated_release_replay(tmp_path, visit_side):
+    """Preserve irregular visit times, text IDs, unequal cluster sizes and missing data."""
+    folder = tmp_path / "inputs"
+    folder.mkdir()
+    rng = random.Random(91)
+    settings = dict(
+        field="score",
+        predictors=["week", "arm"],
+        key="id",
+        participant="id",
+        categorical=["arm"],
+        family="repeated",
+        unit="visit",
+        visit="week",
+    )
+    names = ["01", *map(str, range(1, 25))]
+    roster = {name: ("A" if i % 2 else "B") for i, name in enumerate(names)}
+
+    def record(index):
+        visits = []
+        for i, name in enumerate(names):
+            for j in range(2 + i % 3):
+                time = j * (2 + i % 4)
+                score = (
+                    "NA"
+                    if i == 4 or (index and i == 6 and j == 1)
+                    else 0.2 * time + rng.gauss(0, 1)
+                )
+                visits.append([name, time, score])
+        rng.shuffle(visits)
+        pins = []
+        rows = []
+        for side in (0, 1):
+            payload = (
+                [["id", "week", "score"], *visits]
+                if side == visit_side
+                else [["id", "arm"], *reversed(list(roster.items()))]
+            )
+            path = folder / f"{index}-{side + 1}.tsv"
+            with path.open("w", newline="") as out:
+                csv.writer(out, delimiter="\t").writerows(payload)
+            pins.append(dict(name=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+            rows.append(len(payload) - 1)
+        records = [[y, t, roster[key], key] for key, t, y in visits]
+        data, coding = matrix(records, ["score", "week", "arm", "id"], ["arm"], "repeated")
+        complete = data[~np.isnan(data).any(axis=1)]
+        fit = Repeated(complete)
+        panel = dict(
+            key="id",
+            visit="week",
+            many=[visit_side],
+            rows=rows,
+            people=[25, 25],
+            matched=len(visits),
+            participants=25,
+            common=25,
+            baseline=25,
+            origins=[visit_side, visit_side, 1 - visit_side],
+        )
+        result = dict(
+            sources=pins,
+            n=len(complete),
+            term=fit.term("week"),
+            repeated=dict(panel=panel, **fit.diagnostics),
+        )
+        return result, coding
+
+    original, coding = record(0)
+    latest, _ = record(1)
+    latest.update(label="new", delta=latest["term"]["value"] - original["term"]["value"])
+    plan = dict(version=2, settings=settings, coding=coding, original=original, releases=[latest])
+
+    def verify():
+        (tmp_path / "study.json").write_text(json.dumps(plan))
+        return subprocess.run(
+            ["Rscript", "--vanilla", str(SCRIPT)], cwd=tmp_path, capture_output=True, text=True
+        )
+
+    result = verify()
+    assert result.returncode == 0, result.stderr
+    assert "from 24 participants (1 singletons)" in result.stdout
+    latest["repeated"]["singletons"] = 0
+    assert "participant clusters" in verify().stderr
+    latest["repeated"]["singletons"] = 1
+    latest["term"]["low"] += 0.02
+    assert "Reproduction mismatch" in verify().stderr
+    latest["term"]["low"] -= 0.02
+    pin = latest["sources"][visit_side]
+    path = folder / pin["name"]
+    text = path.read_text()
+    assert "01\t2\t" in text
+    path.write_text(text.replace("01\t2\t", "01\t0.00\t"))
+    pin["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert "Duplicate participant visit" in verify().stderr

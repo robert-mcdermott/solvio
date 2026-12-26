@@ -6,12 +6,19 @@ for (pkg in c("digest", "jsonlite")) {
 }
 spec <- jsonlite::fromJSON(paste(readLines("study.json", encoding = "UTF-8", warn = FALSE),
                                 collapse = "\n"), simplifyVector = FALSE)
-stopifnot(spec$version == 1, length(spec$releases) > 0)
+stopifnot(length(spec$releases) > 0)
 plan <- spec$settings
 family <- if (is.null(plan$family)) "linear" else plan$family
+repeated <- identical(family, "repeated")
+stopifnot(length(spec$version) == 1, spec$version == (if (repeated) 2 else 1))
+if (repeated) {
+  stopifnot(identical(plan$unit, "visit"), identical(plan$participant, plan$key),
+            length(plan$visit) == 1, is.null(plan$window), !length(plan$bindings))
+  if (!requireNamespace("sandwich", quietly = TRUE)) stop("Missing R package sandwich")
+}
 predictors <- unlist(plan$predictors)
 fields <- c(plan$field, predictors, plan$event)
-stopifnot(family %in% c("linear", "logistic", "cox"), length(predictors) >= 1,
+stopifnot(family %in% c("linear", "logistic", "cox", "repeated"), length(predictors) >= 1,
           !anyDuplicated(c(plan$key, fields)), (family == "cox") == !is.null(plan$event))
 if (family == "cox" && !requireNamespace("survival", quietly = TRUE)) stop("Missing R package survival")
 
@@ -31,7 +38,7 @@ read_input <- function(pin, index, side) {
                   na.strings = character(), row.names = NULL, fill = FALSE)
   names(d) <- trimws(names(d))
   ids <- d[[plan$key]]
-  stopifnot(!anyDuplicated(names(d)), !is.null(ids), !anyDuplicated(ids),
+  stopifnot(!anyDuplicated(names(d)), !is.null(ids), repeated || !anyDuplicated(ids),
             !anyNA(ids), all(nzchar(ids)), all(ids == trimws(ids)))
   d
 }
@@ -58,6 +65,32 @@ linked <- function(item, index) {
   stopifnot(length(item$sources) == 2)
   left <- read_input(item$sources[[1]], index, 1)
   right <- read_input(item$sources[[2]], index, 2)
+  if (repeated) {
+    panel <- item$repeated$panel
+    tables <- list(left, right)
+    rows <- vapply(tables, nrow, integer(1))
+    people <- vapply(tables, function(t) length(unique(t[[plan$key]])), integer(1))
+    many <- which(rows > people)
+    stopifnot(length(many) == 1, identical(plan$key, panel$key), identical(plan$visit, panel$visit))
+    check(c(rows, people, many - 1), unlist(c(panel$rows, panel$people, panel$many)), "input sizes")
+    left <- tables[[many]]
+    right <- tables[[3 - many]]
+    stopifnot(!anyDuplicated(right[[plan$key]]), !plan$visit %in% names(right),
+              plan$field %in% names(left), plan$visit %in% names(left))
+    origins <- ifelse(fields %in% names(left), many - 1, 2 - many)
+    check(origins, unlist(panel$origins), "column sources")
+    check(origins, unlist(spec$original$repeated$panel$origins), "consistent column sources")
+    clock <- left[[plan$visit]]
+    stopifnot(!anyNA(clock), all(nzchar(clock)), all(clock == trimws(clock)))
+    offset <- grepl("^(visit[ ._-]?)?(days?|weeks?|months?|years?)$", plan$visit, ignore.case = TRUE)
+    if (offset) {
+      stopifnot(all(grepl("^[+-]?[0-9]+([.][0-9]+)?$", clock)))
+      clock <- as.numeric(clock)
+      stopifnot(all(is.finite(clock)))
+    }
+    if (anyDuplicated(data.frame(person = left[[plan$key]], visit = clock)))
+      stop("Duplicate participant visit")
+  }
   right_row <- match(left[[plan$key]], right[[plan$key]])
   keep <- !is.na(right_row)
   columns <- lapply(fields, function(name) {
@@ -69,6 +102,12 @@ linked <- function(item, index) {
                                         if (family == "cox") "event")))
   ok <- complete.cases(d)
   roster <- left[[plan$key]][keep]
+  if (repeated) {
+    n <- length(unique(roster))
+    baseline <- if (offset) sum(clock[keep] == 0) else 0
+    check(c(length(roster), n, n, baseline),
+          c(panel$matched, panel$common, panel$participants, panel$baseline), "linked visits")
+  }
   list(id = roster[ok], data = d[ok, , drop = FALSE], roster = roster, gaps = is.na(d))
 }
 
@@ -77,20 +116,34 @@ check <- function(got, want, what) {
       any(abs(got - want) > 1e-8 + 1e-6 * abs(want))) stop("Reproduction mismatch for ", what)
 }
 
-fit <- function(d, expected, label) {
+fit <- function(d, expected, label, ids = NULL) {
   if (nrow(d) != expected$n || !identical(expected$term$label, predictors[[1]]))
     stop("Sample size or predictor mismatch for ", label)
   model <- switch(family,
+    repeated = ,
     linear = lm(y ~ ., data = d),
     logistic = glm(y ~ ., data = d, family = binomial(), control = glm.control(epsilon = 1e-12)),
     cox = survival::coxph(survival::Surv(y, event) ~ ., data = d, ties = "breslow",
                           control = survival::coxph.control(timefix = FALSE, eps = 1e-11)))
   if (family == "logistic" && !model$converged) stop("Logistic model did not converge")
   beta <- coef(model)[["x1"]]
-  se <- sqrt(vcov(model)["x1", "x1"])
-  critical <- if (family == "linear") qt(0.975, df.residual(model)) else qnorm(0.975)
+  if (repeated) {
+    sizes <- tabulate(match(ids, unique(ids)))
+    k <- length(sizes)
+    audit <- expected$repeated
+    stopifnot(length(ids) == nrow(d), k >= 12, sum(sizes >= 2) >= 5)
+    check(c(k, sum(sizes == 1), max(sizes)),
+          c(audit$participants, audit$singletons, audit$largest), "participant clusters")
+    variance <- sandwich::vcovCL(model, cluster = ids, type = "HC1", cadjust = TRUE)
+    se <- sqrt(variance["x1", "x1"])
+    critical <- qt(0.975, k - 1)
+    cat(sprintf("Verified %d visits from %d participants (%d singletons)\n", nrow(d), k, sum(sizes == 1)))
+  } else {
+    se <- sqrt(vcov(model)["x1", "x1"])
+    critical <- if (family == "linear") qt(0.975, df.residual(model)) else qnorm(0.975)
+  }
   values <- beta + c(0, -1, 1) * critical * se
-  if (family != "linear") values <- exp(values)
+  if (family %in% c("logistic", "cox")) values <- exp(values)
   term <- expected$term
   check(values, c(term$value, term$low, term$high), label)
   cat(sprintf("%s   n = %d   %.9g [%.9g, %.9g]\n", label, nrow(d), values[1], values[2], values[3]))
@@ -141,7 +194,7 @@ verify_scale <- function(release, original, latest, common) {
 }
 
 original <- linked(spec$original, 0)
-base <- fit(original$data, spec$original, "Reference")
+base <- fit(original$data, spec$original, "Reference", original$id)
 for (i in seq_along(spec$releases)) {
   release <- spec$releases[[i]]
   if (!is.null(release$reuse)) {
@@ -153,8 +206,12 @@ for (i in seq_along(spec$releases)) {
     cat("Verified reused original versions for", release$label, "\n")
   }
   latest <- linked(release, i)
-  value <- fit(latest$data, release, release$label)
+  value <- fit(latest$data, release, release$label, latest$id)
   check(value - base, release$delta, "change from reference")
+  if (repeated) {
+    stopifnot(is.null(release$sharedDelta), is.null(release$scaleCheck))
+    next
+  }
   common <- intersect(original$id, latest$id)
   verify_scale(release, original, latest, common)
   roster <- intersect(original$roster, latest$roster)

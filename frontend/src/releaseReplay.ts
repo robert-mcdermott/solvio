@@ -16,13 +16,39 @@ const validInputs = (files: Source[]) =>
 export function replayPlan(history: History, group: Group) {
   const { reference: ref, coding } = group
   if (!validInputs(ref.sources)) return
-  const original = { sources: ref.sources, n: ref.used, term: ref.term }
+  const original = { sources: ref.sources, n: ref.used, term: ref.term, repeated: ref.repeated }
   const releases = []
   let settings: History['attempts'][number]['settings']
   const attempts = new Map(history.attempts.map((a) => [a.turn, a]))
   for (const entry of group.entries) {
     const a = attempts.get(entry.turn)
     const s = a?.settings
+    const repeated = s?.family === 'repeated'
+    if (repeated) {
+      const before = ref.repeated?.panel
+      const after = entry.repeated?.panel
+      if (
+        !before ||
+        !after ||
+        s.unit !== 'visit' ||
+        !s.visit ||
+        s.participant !== s.key ||
+        entry.sharedDelta != null ||
+        entry.scaleCheck ||
+        [before, after].some(
+          (p) =>
+            p.key !== s.key ||
+            p.visit !== s.visit ||
+            p.timing ||
+            p.many.length !== 1 ||
+            ![0, 1].includes(p.many[0]) ||
+            p.origins[0] !== p.many[0] ||
+            p.origins.length !== 1 + (s.predictors?.length ?? 0),
+        ) ||
+        JSON.stringify(before.origins) !== JSON.stringify(after.origins)
+      )
+        return
+    } else if (s?.unit || s?.visit || s?.participant || ref.repeated || entry.repeated) return
     if (
       !a ||
       a.status !== 'complete' ||
@@ -33,13 +59,10 @@ export function replayPlan(history: History, group: Group) {
       !s.field ||
       s.method !== 'investigation' ||
       s.predictors?.[0] !== entry.term.label ||
-      s.unit ||
-      s.visit ||
-      s.participant ||
       s.site ||
       s.window ||
       s.bindings?.length ||
-      (s.family != null && s.family !== 'cox' && s.family !== 'logistic') ||
+      (!repeated && s.family != null && s.family !== 'cox' && s.family !== 'logistic') ||
       (s.family === 'cox') !== !!s.event ||
       (settings && JSON.stringify(settings) !== JSON.stringify(s)) ||
       (entry.sharedDelta != null && entry.shared?.length !== 2)
@@ -56,7 +79,7 @@ export function replayPlan(history: History, group: Group) {
   }
   if (!settings) return
   return {
-    version: 1,
+    version: ref.repeated ? 2 : 1,
     settings,
     coding,
     original,

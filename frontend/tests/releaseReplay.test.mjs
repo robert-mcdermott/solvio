@@ -86,3 +86,34 @@ test('uses fixed archive names, exact versions and matching bytes, aborting on l
     /64 MiB/,
   )
 })
+
+test('replays repeated visits only with both cluster audits and consistent table roles', () => {
+  const { attempt, group, build } = plan()
+  Object.assign(attempt.settings, {
+    family: 'repeated',
+    unit: 'visit',
+    visit: 'week',
+    participant: 'id',
+  })
+  const repeated = {
+    participants: 12,
+    largest: 2,
+    singletons: 0,
+    panel: { key: 'id', visit: 'week', many: [1], origins: [1, 0] },
+  }
+  group.entries[0].repeated = repeated
+  assert.equal(build(), undefined)
+  group.reference.repeated = structuredClone(repeated)
+  assert.equal(build().version, 2)
+  assert.equal(build().original.repeated.participants, 12)
+  for (const patch of [
+    { many: [0, 1] },
+    { many: [0], origins: [0, 1] },
+    { visit: 'day' },
+    { key: 'changed' },
+    { timing: {} },
+  ]) {
+    group.reference.repeated.panel = { ...repeated.panel, ...patch }
+    assert.equal(build(), undefined)
+  }
+})

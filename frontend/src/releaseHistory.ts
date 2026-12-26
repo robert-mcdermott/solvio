@@ -3,6 +3,13 @@ import type { Source, Fit, StorageReport } from './storageSummary'
 import type { StudyCheck } from './studyCheck'
 import type { Sensitivity } from './ReleaseComparison'
 
+type RepeatedAudit = {
+  panel: NonNullable<Fit['panel']>
+  participants: number
+  singletons: number
+  largest: number
+}
+
 export type ReleaseRecord = {
   label: string
   watch?: string
@@ -15,6 +22,7 @@ export type ReleaseRecord = {
   reuse?: { at: string; originals: Source[]; sources: Source[] } | null
   sources?: Source[]
   reference?: {
+    repeated?: RepeatedAudit
     term: Fit['terms'][number]
     used: number
     sources: Source[]
@@ -132,6 +140,7 @@ type Attempt = {
   >
 }
 type Entry = {
+  repeated?: RepeatedAudit
   turn: string
   label: string
   n: number
@@ -246,7 +255,21 @@ export function describeHistory(group: Group) {
     ' ' +
     intervals +
     ' ' +
-    shift
+    shift +
+    (group.reference.repeated
+      ? ' Visits used per fit · original ' +
+        group.reference.used +
+        ' visits from ' +
+        group.reference.repeated.participants +
+        ' participants. ' +
+        rows
+          .filter((r) => r.repeated)
+          .map(
+            (r) =>
+              r.label + ' · ' + r.n + ' visits from ' + r.repeated!.participants + ' participants.',
+          )
+          .join(' ')
+      : '')
   )
 }
 
@@ -389,7 +412,17 @@ export function releaseHistory(turns: Turn[]) {
     attempt.detail = r.sensitivity?.scaleCheck?.patterns.length
       ? 'Review measurement scale · raw shift ' + fmt(delta)
       : (r.alert ? 'Change alert' : 'No change alert') + ' · shift ' + fmt(delta)
+    const d = fit.investigation.diagnostics
     group.entries.push({
+      repeated:
+        fit.panel && d?.family === 'repeated'
+          ? {
+              panel: fit.panel,
+              participants: d.participants,
+              singletons: d.singletons,
+              largest: d.largest,
+            }
+          : undefined,
       turn: t.id,
       label: r.label,
       n: fit.used,
