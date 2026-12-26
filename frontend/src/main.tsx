@@ -18,6 +18,7 @@ import { previewFollowup, previewGoal, previewSource, readTemplate, templateName
 import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, type Execution, runLibrarySteps, reviseWorkflow, workflowEdit, workflowDownloadIntent } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
+import { useStudyUpdates } from './StudyUpdates'
 import { preparationInputs } from './dataPreparation'
 import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
@@ -836,6 +837,12 @@ function App() {
         : undefined
   const storedEdit = !busy && !pending && !selection && !memory && (!file || (file.chart && resultId))
     && skipDataset !== text && !noLookup(text) ? storedRevision(turns, project?.id, resultId, text) : undefined
+  const updates=useStudyUpdates(
+    JSON.stringify([ws.name,ws.lab?.id,project?.id,thread]),project?.id,
+    !!thread && !!planReady && !!editable && !text.trim() && !fileTask && !!(ws.anndataPilot||ws.labInvestigations),
+    setCalculating,
+    (snapshot,question)=>persistResult(snapshot,question,''),
+  )
   const savedRun = attached?.attachment?.run
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
@@ -2164,6 +2171,11 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if(!batch && updates.watching && /^(?:please )?stop (?:automatic (?:analysis|study updates)|watching(?: these files)?)[.!]?$/i.test(text.trim())){
+      updates.stop()
+      setText('')
+      return
+    }
     if (
       !batch &&
       storedFollowup &&
@@ -2462,6 +2474,14 @@ function App() {
       const {id, source, action}=storedEdit
       if (action.kind==='error') return report(action.label)
       setError('')
+      if (action.kind==='studyUpdate') {
+        if(!editable||!thread||(!ws.anndataPilot&&!ws.labInvestigations))return report('Open an editable investigation with a storage runner.')
+        try {
+          updates.start(source,text.trim(),action.automatic,action.protocol)
+          setText('')
+        } catch(e) {report(e)}
+        return
+      }
       if (action.kind==='show') {
         setText('')
         return jumpToResult(id)
@@ -3799,12 +3819,14 @@ function App() {
       {!busy && reviewMode && target && (
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
+      {updates.panel}
       <Composer
         library={ws.name && !ws.guest ? {
           session: JSON.stringify([ws.name, ws.lab?.id, project?.id, thread, turns.length]),
           project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name,
           storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations,
-          preparationFollowup: storedEdit?.action.kind==='prepare' && !!storedEdit.action.guide,
+          preparationFollowup: (storedEdit?.action.kind==='prepare' && !!storedEdit.action.guide) || storedEdit?.action.kind==='studyUpdate',
+          versionSaved: updates.versionSaved,
           preview: previewSource(latest, project?.id),
           schemaRoute: target ? { route, model: target.model, provider: target.provider, modelVersion: target.version, reasoning } : undefined,
           saveStudy: async (snapshot, question, destination) => {

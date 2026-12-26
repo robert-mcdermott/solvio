@@ -1,3 +1,5 @@
+import { StudyCheckReport } from './StudyCheckReport'
+import { checkedPin, type StudyCheck } from './studyCheck'
 import { AuditTrail } from './PreparationAudit'
 import type { PreparationAudit } from './dataPreparation'
 import { PrepareData } from './PrepareData'
@@ -60,6 +62,7 @@ type Result = {
   prepare?: Entry
   guide?: { kind: 'dictionary' | 'recipe'; file: Entry }
   audit?: PreparationAudit
+  studyCheck?: StudyCheck
   versions?: boolean
   draft?: string
   action?: { kind: 'rename' | 'delete' | 'describe'; value?: string }
@@ -243,6 +246,16 @@ export function useLibraryChat(
   ) {
     if (saving) throw Error('Wait for the library request to finish.')
     const result = { question: text.trim(), context }
+    if (command.kind === 'studyCheck') {
+      const sources = command.names.map((n) => checkedPin(files, n))
+      const protocol = command.protocol ? checkedPin(files, command.protocol) : undefined
+      const studyCheck = await api<StudyCheck>('files/validate-study', 'POST', {
+        sources,
+        protocol,
+      })
+      if (valid()) show({ ...result, files: [], message: '', studyCheck })
+      return
+    }
     if (command.kind === 'reviewLink') {
       if (!current) throw Error('Ask the original question again.')
       await reviewLink(current, command.index, inventory)
@@ -676,6 +689,7 @@ export function useLibraryChat(
         </button>
       </header>
       <div role="status">{current.message}</div>
+      {current.studyCheck && <StudyCheckReport report={current.studyCheck} />}
       {current.audit && <AuditTrail key={current.audit.output.id} audit={current.audit} />}
       {current.prepare && (
         <PrepareData

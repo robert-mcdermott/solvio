@@ -127,7 +127,7 @@ export function preparationInputs(data: Inventory, source: Attachment, project?:
   })
 }
 
-export function comparePreparation(before: Fit, after: Fit, plan: StoragePlan) {
+export function comparePreparation(before: Fit, after: Fit, plan: StoragePlan, updated = false) {
   const a = before.terms[0],
     b = after.terms[0]
   if (
@@ -188,13 +188,13 @@ export function comparePreparation(before: Fit, after: Fit, plan: StoragePlan) {
         ? 'Only the revised interval includes '
         : 'Only the original interval includes '
   return (
-    'Before and after preparation for ' +
+    (updated ? 'Earlier and latest study versions for ' : 'Before and after preparation for ') +
     a.label +
     ' (' +
     metric +
     '). Original ' +
     describe(a, before.used) +
-    '. Prepared ' +
+    (updated ? '. Latest ' : '. Prepared ') +
     describe(b, after.used) +
     '. ' +
     direction +
@@ -217,6 +217,7 @@ export async function compareCopies(
   reason: string,
   submit: typeof submitStorage,
   active: () => boolean,
+  refresh = false,
 ) {
   const old = attachment.storedPlan!
   const plan: StoragePlan = {
@@ -257,7 +258,7 @@ export async function compareCopies(
     original.report.environment.script !== updated.report.environment.script
   )
     throw Error('The analysis environment changed between fits. Retry the comparison.')
-  const summary = comparePreparation(original.fit, updated.fit, plan)
+  const summary = comparePreparation(original.fit, updated.fit, plan, refresh)
   return storageSnapshot(
     updated.report,
     updated.pin,

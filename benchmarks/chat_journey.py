@@ -9707,6 +9707,8 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
         "quality",
         "clean",
         "guided",
+        "updates",
+        "public_updates",
         "prepare",
     ],
 )
@@ -9728,7 +9730,33 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             else None
         ),
     )
-    if case == "public":
+    if case == "public_updates":
+        if not shutil.which("Rscript"):
+            pytest.skip("Independent reference requires R")
+        refs = subprocess.check_output(
+            [
+                "Rscript",
+                "--vanilla",
+                "-e",
+                """
+        library(survival)
+        options(digits=16)
+        for (n in c(200,312)){
+            d=head(pbc,n)
+            prefix=if(n==200) "" else "new-"
+            write.csv(with(d,data.frame(participant_id=id,bilirubin=bili)),paste0(prefix,"outcomes.csv"),row.names=FALSE)
+            write.csv(with(d,data.frame(participant_id=id,albumin=albumin,age=age))[n:1,],paste0(prefix,"measures.csv"),row.names=FALSE)
+            fit=lm(bili~albumin+age,data=d)
+            cat(nobs(fit),coef(fit)[2],confint(fit)[2,]," ")
+        }
+        """,
+            ],
+            cwd=tmp_path,
+            text=True,
+        )
+        expected = [float(x) for x in refs.split()]
+        question = "Using @me/outcomes.csv and @me/measures.csv, does albumin predict bilirubin after adjusting for age? Include a report."
+    elif case == "public":
         if not shutil.which("Rscript"):
             pytest.skip("Independent reference requires R")
         reference = subprocess.check_output(
@@ -9779,6 +9807,11 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         names.append("protocol.csv")
         (tmp_path / "protocol.csv").write_text(
             "table,variable,type,missing,min\nmeasures,dose,numeric,-999,0\noutcomes,score,numeric,,\n"
+        )
+    if case == "updates":
+        names.append("checks.csv")
+        (tmp_path / "checks.csv").write_text(
+            "table,left,operator,right\nmeasures.csv,age,<=,dose\n"
         )
     for filename in names:
         page.get_by_role("button", name="Data library").click()
@@ -9859,6 +9892,93 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         plan["key"] == "participant_id"
         and plan["other"]["sha256"] == result["joinedSource"]["sha256"]
     )
+    if case == "public_updates":
+        panel = page.get_by_role("region", name="Study updates")
+        try:
+            box.fill("Rerun this analysis when I upload new data")
+            box.press("Enter")
+            panel.get_by_text("No new data since", exact=False).wait_for(timeout=10000)
+            for filename in names:
+                page.get_by_role("button", name="Data library").click()
+                page.get_by_label("New version of " + filename).set_input_files(
+                    dict(
+                        name=filename,
+                        mimeType="text/csv",
+                        buffer=(tmp_path / ("new-" + filename)).read_bytes(),
+                    )
+                )
+                if filename == "outcomes.csv":
+                    panel.get_by_text("participant coverage differs", exact=False).wait_for(
+                        timeout=9000
+                    )
+                    assert len(posts) == 1
+            saved.nth(1).wait_for(timeout=40000)
+            assert len(posts) == 2 and not transfers
+            for post, start in zip(posts, [0, 4], strict=True):
+                model = post["attachment"]["storedFit"]
+                term = model["terms"][0]
+                assert term["label"] == "albumin"
+                assert [model["used"], term["value"], term["low"], term["high"]] == pytest.approx(
+                    expected[start : start + 4], rel=1e-6
+                )
+            with page.expect_download() as report:
+                page.get_by_role("button", name="Download research report", exact=True).last.click()
+            report.value.save_as(tmp_path / "public-update.html")
+        except Exception:
+            print(page.locator("body").inner_text()[-1300:])
+            raise
+        return
+    if case == "updates":
+
+        def ask(text):
+            box.fill(text)
+            box.press("Enter")
+
+        def version(bad=False):
+            page.get_by_role("button", name="Data library").click()
+            payload = []
+            for i, row in enumerate((tmp_path / "measures.csv").read_text().splitlines()):
+                fields = row.split(",")
+                if i:
+                    fields[1] = str(0 if bad and i == 1 else int(fields[1]) * 2)
+                payload.append(",".join(fields))
+            page.get_by_label("New version of measures.csv").set_input_files(
+                dict(name="measures.csv", mimeType="text/csv", buffer="\n".join(payload).encode())
+            )
+
+        try:
+            ask("Automatically analyze new versions using @me/checks.csv")
+            panel = page.get_by_role("region", name="Study updates")
+            panel.get_by_text("No new data since", exact=False).wait_for(timeout=8000)
+            version(True)
+            panel.get_by_text("Failed age <= dose", exact=False).wait_for(timeout=8000)
+            assert len(posts) == 1
+            version()
+            saved.nth(1).wait_for(timeout=35000)
+            assert len(posts) == 2 and not transfers
+            latest = posts[1]["attachment"]
+            assert latest["joinedSource"]["number"] == 3 and result["joinedSource"]["number"] == 1
+            assert latest["storedFit"]["terms"][0]["value"] == pytest.approx(
+                fit["terms"][0]["value"] / 2, rel=1e-6
+            )
+            panel.get_by_role("button", name="Check now").click()
+            panel.get_by_text("already been analyzed", exact=False).wait_for(timeout=8000)
+            assert len(posts) == 2
+            panel.get_by_role("button", name="Stop automatic analysis").click()
+            panel.wait_for(state="hidden")
+            page.reload()
+            page.get_by_text(
+                "Earlier and latest study versions for dose", exact=False
+            ).first.wait_for(timeout=12000)
+            with page.expect_download() as report:
+                page.get_by_role("button", name="Download research report", exact=True).last.click()
+            report.value.save_as(tmp_path / "updated.html")
+            html = (tmp_path / "updated.html").read_text()
+            assert "Study protocol checks.csv v1" in html and "Validation SHA-256" in html
+        except Exception:
+            print(page.locator("body").inner_text()[-1700:])
+            raise
+        return
     if case in ("clean", "guided"):
         assert fit["used"] == 120
         box.fill(
@@ -14087,3 +14207,36 @@ def test_preparation_recipe_chat(chat, tmp_path):
     except Exception:
         print(page.locator("body").inner_text()[-1000:])
         raise
+
+
+@pytest.mark.django_db(transaction=True)
+def test_study_validation_chat(chat, tmp_path):
+    page, posts = chat
+    files = {
+        "participants.csv": b"id,enrollment_date\nprivate-1,2024-01-01\nprivate-2,2024-02-01",
+        "visits.csv": b"id,day,visit_date,total,responders\nprivate-1,0,2023-12-31,4,6\nprivate-1,7,2024-01-08,5,3\nprivate-1,7.0,2024-01-08,6,3",
+        "schedule.csv": b"table,visit,expected,left,operator,right\nvisits.csv,day,0|7,responders,<=,total",
+    }
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        [dict(name=name, mimeType="text/csv", buffer=data) for name, data in files.items()]
+    )
+    page.get_by_text("3 of 3 uploads confirmed.", exact=False).wait_for()
+    page.locator("article").filter(has_text="participants.csv").get_by_role(
+        "button", name="Use in chat"
+    ).click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Can you validate my study across @me/participants.csv and @me/visits.csv using @me/schedule.csv?"
+    )
+    box.press("Enter")
+    report = page.get_by_role("region", name="Study validation")
+    report.wait_for(timeout=10000)
+    text = report.inner_text()
+    assert "Missing scheduled visits · 2" in text and "Conflicting observations" in text
+    assert "Failed visit_date >=" in text and "Failed responders <= total" in text
+    with page.expect_download() as audit:
+        report.get_by_role("button", name="Download study checks").click()
+    audit.value.save_as(tmp_path / "study-checks.json")
+    raw = (tmp_path / "study-checks.json").read_text()
+    assert not json.loads(raw)["passed"] and "private-" not in raw and not posts

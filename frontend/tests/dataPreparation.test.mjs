@@ -115,3 +115,54 @@ test('routes dictionary, validation, audit and pinned recipe requests in chat', 
   })
   assert.notEqual(libraryIntent('Do not clean @me/wave.csv using @me/guide.csv')?.kind, 'prepare')
 })
+
+import { studyInputs, studyUpdateRequest } from '../src/studyCheck.ts'
+
+test('distinguishes checks, scoped automatic updates and one-time refits', () => {
+  assert.deepEqual(
+    libraryIntent(
+      'Can you validate my study across @me/p.csv, @me/v.csv and @me/l.csv using @me/protocol.csv#v1?',
+    ),
+    {
+      kind: 'studyCheck',
+      names: ['@me/p.csv', '@me/v.csv', '@me/l.csv'],
+      protocol: '@me/protocol.csv#v1',
+    },
+  )
+  assert.equal(libraryIntent('Check @me/data.csv against @me/codebook.csv').kind, 'prepare')
+  assert.equal(
+    studyUpdateRequest('Automatically analyze new versions using @me/study.csv').protocol,
+    '@me/study.csv',
+  )
+  assert.equal(studyUpdateRequest('Rerun this analysis when I upload new data').automatic, true)
+  assert.equal(studyUpdateRequest('Rerun the analysis with the latest data').automatic, false)
+  for (const text of [
+    'Do not automatically analyze new data',
+    'Rerun this model',
+    'Analyze new data without checking it',
+    'Automatically analyze new data using @me/no.csv excluding patients',
+  ])
+    assert.equal(studyUpdateRequest(text), undefined)
+})
+
+test('updates bind to the same file identities and distinguish identical version contents', () => {
+  const partner = { ...pin, id: 'second', name: 'labs.csv' }
+  const table = { ...source, joinedSource: partner }
+  const data = {
+    write: true,
+    files: [pin, partner].map((p) => ({
+      project: null,
+      name: p.name,
+      id: p.id + 'file',
+      versions: [{ ...p, id: p.id + 'latest', number: 2 }, p],
+    })),
+  }
+  assert.equal(studyInputs(data, table).changed, false)
+  data.files[1].versions[0].sha256 = '2'.repeat(64)
+  const update = studyInputs(data, table)
+  assert.equal(update.changed, true)
+  assert.equal(update.original[1].versions[0].number, 1)
+  assert.equal(update.latest[1].versions[0].number, 2)
+  assert.throws(() => studyInputs({ ...data, files: data.files.slice(1) }, table))
+  assert.throws(() => studyInputs(data, table, 'different-project'))
+})

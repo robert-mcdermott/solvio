@@ -1604,6 +1604,20 @@ The marginal estimate stayed negative while its magnitude changed sharply. The i
 
 In a separate two-file synthetic check, treating one planted dose code as missing reverses the adjusted estimate from negative (120 records) to positive (119). The browser checks include reloading the conversation, downloading the HTML report and verifying that raw source files were never transferred to the browser for fitting. The tests exercise known errors and researcher-confirmed corrections. They do not validate automatic interpretation of unknown codebooks.
 
+## Study validation and staggered uploads
+
+The [browser journeys](../benchmarks/chat_journey.py) exercise the data library, composer, storage runner and saved reports. In the public example we split baseline records from R’s `survival::pbc` into outcomes and measurements, reverse the measurement rows and start with the first 200 records. The next upload expands outcomes to 312 records. Automatic analysis must pause until the matching measurements arrive. The researcher asks whether albumin predicts bilirubin after adjustment for age.
+
+| Data available | Expected and observed behavior |
+| --- | --- |
+| 200 records in each file | Albumin coefficient −4.6574 (95% CI −6.3109 to −3.0038) |
+| 312 outcomes and 200 measurements | Coverage warning and no additional saved fit |
+| 312 records in each file | Albumin coefficient −3.6691 (95% CI −4.8290 to −2.5091) |
+
+Both estimates and intervals matched separate R `lm` and `confint` calculations at relative tolerance `1e-6`. The samples overlap by design. The staged update tests computational agreement and handling of partial uploads. It provides no independent replication or clinical conclusion.
+
+A synthetic study includes a visit before enrollment, two conflicting records at the same scheduled time, a participant with no visits and a responder count exceeding the denominator. The JSON check reports the two missing visits without returning participant IDs. A separate synthetic upload violates a declared comparison and must produce no new analysis. A subsequent valid upload doubles the numeric predictor, halving its coefficient as expected. The browser checks that retrying the same inputs produces no duplicate result and that the comparison and validation digest survive export after reload.
+
 ## Dictionary validation and recipe replay
 
 The [chat tests](../benchmarks/chat_journey.py) use a synthetic two-arm study with a score bounded from 0 to 100. The first table has four records. Solvio converts two arm labels to codes and blanks one documented missing token. The browser reopens the audit after a reload, applies the same recipe to three follow-up records with reordered headings and checks that the recorded missing-code correction moved to the third input row. A third table includes a score of 105 and must block saving. The test checks that the browser receives no raw study file and sends no model request.

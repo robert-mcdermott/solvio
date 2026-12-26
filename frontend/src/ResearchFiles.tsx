@@ -21,6 +21,7 @@ import './research-files.css'
 export type LibraryContext = {
   session: string
   preparationFollowup?: boolean
+  versionSaved?: (id: string) => boolean
   project?: Project
   projects: Project[]
   fresh: boolean
@@ -303,6 +304,7 @@ export function useResearchFiles(
             ' uploads confirmed.' +
             (remaining ? ' ' + remaining + ' not attempted.' : ''),
         )
+      if (previous && saved && scope?.versionSaved?.(previous.id)) show(false)
       fail(failures.join('\n'))
     } catch (e) {
       if (id === serial.current) fail((e as Error).message)
@@ -701,6 +703,8 @@ export function useResearchFiles(
       </small>
     ) : chat.intent?.kind === 'study' || chat.intent?.kind === 'chooseStudy' ? (
       <small>Check saved measurements and fit supported associations · No model call</small>
+    ) : chat.intent?.kind === 'studyCheck' ? (
+      <small>Check linked records and study rules in storage · No model call</small>
     ) : chat.intent?.kind === 'plot' ? (
       <small>Match saved column names · Plot a unique small table in this workspace</small>
     ) : chat.intent ? (

@@ -740,6 +740,46 @@ Linked continuous-outcome analyses with a numeric visit clock automatically repe
 
 The [public cohort check](investigation-evaluation.md#linked-mixed-models-and-missing-visits) demonstrates the difference between a change in magnitude and a reversal in direction. Neither the screen nor the sensitivity analysis determines which measurements are valid.
 
+### Validate a study across files
+
+> Validate my study across @me/participants.csv and @me/visits.csv using @me/schedule.csv
+
+You can omit the protocol to start with automatic checks. Solvio reads two to four pinned CSV or TSV files in the same library folder. The check runs on the server without a model call or a container. It verifies the stored bytes and library permissions. The report in chat shows counts, headings and up to five example record numbers per finding, counted from 1 after the header. **Download study checks** saves JSON with the exact source versions, checksums, comparison counts, visit coverage and a report digest. Source records stay unchanged.
+
+**Automatic checks.** Solvio looks for a participant identifier such as `participant_id` or `id` and a numeric or ISO date visit clock. Keep leading zeros consistent. The participant ID and visit together identify a record. Day 7 and day 7.0 represent the same visit. Resolve duplicate rows and conflicting observations before analysis. The checker compares same-named fields on matched records at the same level using exact text, so inspect formatting differences before changing data. Use a protocol to clarify ambiguous identifiers or visit fields. Files named participants, patients, subjects or roster are treated as rosters by default.
+
+When the relevant headings are present, checks include start and end dates, birth and enrollment, enrollment and visits, death and visits, and lower and upper limits. Solvio orders observations by visit time before checking that `visit_date` does not move backward. A roster allows comparison of participant dates against visits in another file. An unavailable inferred comparison is reported separately. The check cannot establish that two measurements have equivalent definitions or units.
+
+**Declare the study rules.** Use a separate CSV or TSV protocol for requirements across files. For example, suppose each participant should have a baseline and a day-seven assessment and the number of responders must never exceed the number assessed.
+
+```csv
+table,role,key,visit,expected,left,operator,right_table,right
+participants.csv,roster,participant_id,,,,,,
+visits.csv,visits,participant_id,day,0|7,responders,<=,,total
+visits.csv,,,,,visit_date,>=,participants.csv,enrollment_date
+```
+
+- Use exact filenames including extensions in `table` and `right_table`. Use one row per comparison. Omit unused headings. The optional roles are `roster`, `participant` (one row per person) and `visits`. Only one roster is allowed.
+- Use `expected` to specify up to 32 exact numeric offsets or YYYY-MM-DD dates separated by `|`. The denominator is the roster, or the people present in that visit file if no roster is given. Missing counts include participants with no visits at all when a roster exists. Review the indicated roster records for each time point. A duplicate can occupy a time point while still failing the uniqueness check. Solvio does not infer a schedule from irregular measurements. This check assumes the same schedule applies to everyone. It cannot account for individual censoring, visit windows or conditional eligibility.
+- Ordered comparisons (`<`, `<=`, `>`, `>=`) require two numbers or two ISO dates. Equality (`=`) and inequality (`!=`) compare exact text. Leave `right_table` blank to compare fields on one row. Put the repeated file on the left when comparing with participant records. Two repeated files must use the same visit heading and clock. A missing or ambiguous match blocks a declared comparison. Use a [study dictionary](#validate-against-a-study-dictionary) for single-field limits and coding.
+- Use plain UTF-8 tables up to 16 MiB and 500,000 data cells combined, at most 100 columns and 100,000 rows per file. The optional protocol accepts up to 48 records and 1 MiB.
+
+### Analyze new versions automatically
+
+After a saved linked investigation, select its result or ask in the same chat immediately after it completes.
+
+> Rerun the analysis with the latest data using @me/schedule.csv
+
+> Automatically analyze new versions using @me/schedule.csv
+
+Both requests use the same model, predictor order and saved mapping on the original files and on the latest versions of those same library entries. The protocol is optional. When supplied, its version stays fixed for that watch. Upload a complete replacement using **New version**. Each version replaces the entire input for the calculation. Solvio does not append rows or substitute a newly created file that happens to share a name.
+
+Automatic updates check after a watched file upload and once a minute while the chat is visible and idle. Select **Check now** to retry. The watch ends when you stop it, leave the thread or reload the page. Use **Stop automatic analysis** or say “Stop automatic analysis.” No server process monitors the study when the chat is closed.
+
+Failed checks pause the refit. Automatic updates also wait if the participant sets differ. This protects against a partial update when a cohort grows. For an intentional subset, review the coverage and explicitly request a one-time rerun. Equal participant sets cannot establish that two uploads belong to the same release. If several files must change together, upload them all before requesting a one-time rerun.
+
+The comparison needs an enabled storage runner and write access. It checks the analysis environment and group coding, rechecks version IDs before saving and reports the two estimates, intervals and sample sizes. It uses the selected investigation as the fixed baseline for the watch. Changes in case mix can affect the estimates. The report does not test whether the difference between estimates is itself statistically significant. Time-updated Cox models and files outside the validation limits are excluded. See the [public cohort check](investigation-evaluation.md#study-validation-and-staggered-uploads).
+
 ### Prepare a separate copy
 
 > Clean @me/visits.csv

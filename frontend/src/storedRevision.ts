@@ -1,3 +1,4 @@
+import { studyUpdateRequest } from './studyCheck.ts'
 import { siteRequest } from './investigationQuestion.ts'
 import { conceptError } from './followup.ts'
 import type { Attachment, Turn } from './api'
@@ -6,6 +7,7 @@ import { storageSnapshot, verifyStorage } from './storageSummary.ts'
 import { suggestions, verifyMatch } from './storedDiscovery.ts'
 
 type Action =
+  | NonNullable<ReturnType<typeof studyUpdateRequest>>
   | { kind: 'literature'; label: string; terms: string[] }
   | { kind: 'siteReview'; label: string }
   | { kind: 'show'; label: string }
@@ -39,6 +41,7 @@ export function storedRevision(
   selected: string | undefined,
   text: string,
 ) {
+  const update = studyUpdateRequest(text)
   const guided = text
     .trim()
     .replace(/[.!?]+$/, '')
@@ -54,7 +57,7 @@ export function storedRevision(
   if (
     !id ||
     !text.trim() ||
-    (!guided && text.includes('@')) ||
+    (!guided && !update && text.includes('@')) ||
     /\b(?:do not|don't|never|without saving|local only|browser only)\b/i.test(text)
   )
     return
@@ -67,6 +70,7 @@ export function storedRevision(
   )
   const source = parent?.attachment
   if (!source?.inspection || !source.storedFit?.investigation) return
+  if (update && source.storedPlan?.method === 'investigation') return { id, source, action: update }
   const action = editModel(source, guided ? 'Clean the data and compare results' : text)
   if (guided && action?.kind === 'prepare')
     action.guide = { kind: guided[1] ? 'recipe' : 'dictionary', target: guided[2] }

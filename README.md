@@ -16,6 +16,8 @@ Solvio is an open-source, self-hosted AI assistant for biomedical research. Sear
 
 **[Check linked data before fitting](docs/data-library.md#check-data-quality-in-chat).** Ask “Check data quality across @me/visits.csv and @me/labs.csv.” Review missing fields, possible coding problems and extreme measurements. Linked mixed models show how estimates change when flagged visits are omitted or the lab lookback changes.
 
+**[Validate a study and analyze new versions](docs/data-library.md#validate-a-study-across-files).** Ask “Validate my study across @me/participants.csv and @me/visits.csv using @me/schedule.csv.” Check conflicts, chronology, scheduled visits and cross-field constraints. After a linked investigation, “Automatically analyze new versions” watches its inputs while the chat is open and compares valid updates against the selected model.
+
 **[Prepare a separate copy](docs/data-library.md#prepare-a-separate-copy).** Ask “Clean @me/visits.csv” to review possible corrections and affected counts. After a storage-based investigation, ask “Clean the data and compare results.” Solvio saves the selected changes in a new file, reruns both versions and reports how the estimate, uncertainty and sample size changed.
 
 **[Validate against a study dictionary](docs/data-library.md#validate-against-a-study-dictionary).** Ask “Clean @me/intake.csv using @me/dictionary.csv.” Review missing codes, category labels and violations before saving. Apply the saved recipe to another table, download the row-level audit or replay the preparation to check that it reproduces the saved file.

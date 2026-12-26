@@ -774,3 +774,117 @@ def test_audit_distinguishes_dropped_rows_from_rewritten_cells(store, owner, cli
         dict(field=None, kind="duplicates", matched=1, changed=1, sourceRows=[2]),
         dict(field="x", kind="missing", matched=2, changed=1, sourceRows=[1]),
     ]
+
+
+def study_check(client, items, protocol=None, **headers):
+    return client.post(
+        "/api/files/validate-study",
+        {
+            "sources": [pinned_item(f) for f in items],
+            "protocol": pinned_item(protocol) if protocol else None,
+        },
+        content_type="application/json",
+        **headers,
+    )
+
+
+def test_study_protocol_across_visits_and_enrollment(store, owner, client):
+    people = new_file(
+        client,
+        "participants.csv",
+        b"participant_id,enrollment_date,threshold\nprivate-1,2021-04-01,8\nprivate-2,2021-04-05,6\nprivate-3,2021-04-06,12",
+    )
+    visits = new_file(
+        client,
+        "visits.csv",
+        b"subject,day,visit_date,result\nprivate-1,0,2021-03-31,9\nprivate-1,7,2021-04-08,5\nprivate-1,7.0,2021-04-08,4\nprivate-2,0,2021-04-05,5\nprivate-4,7,2021-04-12,2",
+    )
+    book = new_file(
+        client,
+        "protocol.csv",
+        b"table,key,visit,expected,left,operator,right_table,right\nvisits.csv,subject,day,0|7,result,<=,participants.csv,threshold",
+    )
+    result = study_check(client, [people, visits], book)
+    assert result.status_code == 200 and b"private-" not in result.content
+    report = result.json()
+    assert report["digest"] == study_check(client, [people, visits], book).json()["digest"]
+    assert (
+        report["protocol"] == pinned_item(book) and report["shared"] == 2 and not report["passed"]
+    )
+    issues = {x["message"]: x for x in report["tables"][1]["issues"]}
+    assert issues["Conflicting observations for the same key"]["records"] == [3]
+    assert issues["Missing scheduled visits"]["count"] == 3
+    assert report["tables"][1]["schedule"] == [
+        dict(time="0", expected=3, missing=1, reference="participants.csv", records=[3]),
+        dict(time="7", expected=3, missing=2, reference="participants.csv", records=[2, 3]),
+    ]
+    assert issues["Participants with no visit records"]["count"] == 1
+    assert issues["Participant absent from roster"]["records"] == [5]
+    assert issues["Failed visit_date >= participants.csv / enrollment_date"]["records"] == [1]
+    assert issues["Failed result <= participants.csv / threshold"]["count"] == 1
+    assert report["comparisons"][0]["unavailable"] == 2
+    assert LibraryVersion.objects.count() == 3
+
+
+def test_study_conflicts_missing_and_invalid_clocks(store, owner, client):
+    a = new_file(
+        client,
+        "outcomes.csv",
+        b"id,visit_date,score,start_date,end_date\n01,2020-02-29,2,2020-03-01,2020-02-29\n01,2021-02-29,3,,",
+    )
+    b = new_file(
+        client,
+        "labs.tsv",
+        b"id\tvisit_date\tscore\n01\t2020-02-29\t4\n01\t2020-03-21\t1\n01\t2020-03-21\t1",
+    )
+    report = study_check(client, [a, b]).json()
+    assert not report["passed"]
+    assert "Failed score = labs.tsv / score" in str(report)
+    assert "Failed start_date <= end_date" in str(report)
+    assert "Missing, invalid or mixed visit clock" in str(report)
+    assert "Duplicate observation" in str(report)
+    assert "Missing scheduled visits" not in str(report)
+    assert study_check(client, [a, a]).status_code == 409
+    assert (
+        study_check(
+            client,
+            [a, b],
+            new_file(client, "bad.csv", b"table,visit,expected\nlabs.tsv,visit_date,0|0.0"),
+        ).status_code
+        == 409
+    )
+
+
+def test_study_check_access_and_exact_keys(store, owner, client):
+    a = new_file(client, "people.csv", b"id,arm\n001,A\n1,B")
+    b = new_file(client, "results.csv", b"id,day,value\n1,7,1\n001,0,3")
+    report = study_check(client, [a, b]).json()
+    assert report["passed"] and report["shared"] == 2
+    project = Project.objects.create(owner=owner, title="Other")
+    book = new_file(client, "protocol.csv", b"table,role\npeople.csv,roster", project=project)
+    assert study_check(client, [a, b], book).status_code == 409
+    client.force_login(User.objects.create_user("stranger"))
+    assert study_check(client, [a, b]).status_code == 404
+
+
+def test_study_calendar_order_is_independent_of_row_order(store, owner, client):
+    people = new_file(client, "participants.csv", b"id,arm\n1,A\n2,B")
+    visits = new_file(
+        client,
+        "visits.csv",
+        b"id,day,visit_date\n1,7,2020-03-08\n1,0,2020-03-01\n2,14,2020-02-15\n2,0,2020-03-05",
+    )
+    report = study_check(client, [people, visits]).json()
+    assert report["tables"][1]["visit"] == "day"
+    assert report["tables"][1]["issues"] == [
+        dict(message="Visit date precedes an earlier scheduled observation", count=1, records=[3])
+    ]
+
+
+def test_study_reports_wholly_absent_visits(store, owner, client):
+    participants = new_file(client, "roster.csv", b"id\n1\n2")
+    visits = new_file(client, "visits.csv", b"id,day,measurement\n")
+    schedule = new_file(client, "calendar.csv", b"table,expected\nvisits.csv,0|7")
+    result = study_check(client, [participants, visits], schedule).json()
+    assert not result["passed"] and result["shared"] == 0
+    assert [v["missing"] for v in result["tables"][1]["schedule"]] == [2, 2]

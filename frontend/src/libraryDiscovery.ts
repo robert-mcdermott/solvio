@@ -1,8 +1,10 @@
+import { studyCheckRequest } from './studyCheck.ts'
 import { clinicalQuestion, type ClinicalGoal } from './clinicalDiscovery.ts'
 import { discoveryText, queryText, studyIntent, type StudyIntent } from './libraryStudy.ts'
 import type { Entry } from './libraryInput'
 
 export type LibraryIntent =
+  | NonNullable<ReturnType<typeof studyCheckRequest>>
   | StudyIntent
   | { kind: 'clinicalStudy'; goal: ClinicalGoal }
   | { kind: 'prepare'; target: string; dictionary?: string; recipe?: string; reuse?: boolean }
@@ -72,6 +74,8 @@ export function libraryIntent(input: string, prior = false): LibraryIntent | und
     )
   )
     return { kind: 'upload' }
+  const studyCheck = studyCheckRequest(q)
+  if (studyCheck) return studyCheck
   const audit = q.match(
     /^(?:show|view|download|export)(?: me)? (?:the )?(?:preparation |cleaning |data )?(?:audit(?: trail)?|recipe|change log) (?:for|of|from) (@[^@\s]+\/[^@\s]+)$/i,
   )
