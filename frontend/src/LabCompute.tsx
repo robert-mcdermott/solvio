@@ -27,6 +27,7 @@ export type Step = {
   experiment?: boolean
   round?: number
   test?: string
+  range?: number[]
   sha256: string
   labels: string[]
   levels: string[]
@@ -55,7 +56,12 @@ type Info = {
     rounds?: Trial[]
     storage?: string
     oversized?: string[]
-    single?: { rule: string; models: string; candidates: Record<string, unknown> }
+    single?: {
+      rule: string
+      models: string
+      candidates: Record<string, unknown>
+      skipped?: Record<string, string>
+    }
     sequence?: {
       sha256: string
       candidates: Record<string, (object | null)[]>
@@ -75,7 +81,7 @@ type Info = {
       version: string
     }
     steps: Step[]
-    worker?: { alias: string; image: string; gpu: boolean }
+    worker?: { alias: string; image: string; gpu: boolean; total?: number; delivered?: number }
     cancel_requested?: boolean
     remote_run?: string
     environment: {
@@ -675,8 +681,11 @@ export function LabCompute({
               <strong>Investigate the adjusted estimate</strong> · At most{' '}
               {1 + Object.keys(draft.plan.single.candidates).length} steps on this file. Compare
               adjustment on identical rows. A 20% shift on the fitted scale can trigger individual
-              omissions. If a curvature or interaction interval excludes the null, check
-              interactions with curvature where estimable. Eligible checks include{' '}
+              omissions.{' '}
+              {!!draft.plan.single.candidates.central &&
+                'If adjustment shifts the estimate or curvature is detected, Python also checks sensitivity to excluding the outer 1% of exposures on either side, retaining ties. R verifies each new fit. '}
+              If a curvature or interaction interval excludes the null, check interactions with
+              curvature where estimable. Eligible checks include{' '}
               {Object.keys(draft.plan.single.candidates)
                 .map((k) => trialLabel(k, draft.plan.steps[0].labels))
                 .join(', ')}
@@ -811,6 +820,16 @@ export function LabCompute({
             ) : (
               current.plan.remote_run && <>CompuFab run {current.plan.remote_run} · </>
             )}
+            {current.plan.worker?.total &&
+              (current.plan.worker.delivered ?? 0) < current.plan.worker.total && (
+                <>
+                  Transferring numeric input ·{' '}
+                  {Math.floor(
+                    ((current.plan.worker.delivered ?? 0) * 100) / current.plan.worker.total,
+                  )}
+                  % · resumes after interruption ·{' '}
+                </>
+              )}
             {current.note}{' '}
             {current.plan.steps.length > 0 && (
               <>

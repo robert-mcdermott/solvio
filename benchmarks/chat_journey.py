@@ -12667,7 +12667,10 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
     page, posts = chat
     public = example == "airquality"
     stored = example.startswith("stored")
-    count = 50000 if example == "stored" else 12050 if stored else 260
+    external = os.getenv("SOLVIO_TEST_AGENTS")
+    count = 12050 if stored else 260
+    if example == "stored":
+        count = 125000 if external else 200000
     downloads = []
     page.on(
         "request",
@@ -12685,7 +12688,6 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
         )
     else:
         data = synthetic_panel(example in ("binary", "stored-logit"), count)
-    external = os.getenv("SOLVIO_TEST_AGENTS")
     if external:
         configure_test_pool(settings, tmp_path, request, [data])
     target = "a remote agent" if external else "the local runner"
@@ -12738,6 +12740,15 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
     assert "hidden_field" not in str(saved.inputs)
     if stored:
         assert saved.plan["storage"] and not downloads
+        assert any(s.get("test") == "central" for s in saved.plan["steps"])
+        assert any(s.get("test") == "joint" for s in saved.plan["steps"])
+        assert not saved.transfer
+        if external and count > 50000:
+            assert (
+                saved.results[0]["usage"]["delivered"]
+                == saved.results[0]["usage"]["total"]
+                > 262144
+            )
         assert saved.plan["steps"][0]["selection"]["included"] == count
         assert saved.results[0]["output"]["series"][0][1] == count - (count + 10) // 11
         assert len({r["job"] for r in saved.results}) == len(saved.results)
@@ -12776,7 +12787,7 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
     report.get_by_role("button", name="Crude · same rows", exact=False).click()
     report.get_by_text("Crude · same rows · n =", exact=False).wait_for()
     report.screenshot(path=tmp_path / "project-regression.png")
-    with page.expect_download() as archive:
+    with page.expect_download(timeout=30000) as archive:
         panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()
     folder = tmp_path / "replay"
     with zipfile.ZipFile(archive.value.path()) as zipped:

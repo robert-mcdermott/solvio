@@ -11,6 +11,7 @@ export function SingleModelReport({ run }: { run: Run }) {
   const { rows, observations } = modelEvidence(run, 0)
   const shape = shapeSummary(run, rows)
   const estimates = rows.filter((r) => r.exposure)
+  const central = run.plan.steps.find((s) => s.test === 'central')?.range
   const binary = base.selection.transforms?.[0] === 'category'
   const neutral = Number(binary)
   const primary = estimates[0].values
@@ -56,6 +57,17 @@ export function SingleModelReport({ run }: { run: Run }) {
         </p>
       )}
       {shape && <p>{shape}</p>}
+      {central && rows.some((r) => r.key === 'central') && (
+        <p>
+          Python restricted the exposure range to {central.join(' through ')} using the inner 98% of
+          complete records, retaining boundary ties. R checked the adjusted fit in this subset.
+        </p>
+      )}
+      {Object.entries(run.plan.single?.skipped ?? {}).map(([key, reason]) => (
+        <p key={key}>
+          {trialLabel(key, base.labels)} skipped · {reason}
+        </p>
+      ))}
       {run.plan.oversized?.length && (
         <p>
           Unavailable because the numeric input exceeds 1.8 MB ·{' '}

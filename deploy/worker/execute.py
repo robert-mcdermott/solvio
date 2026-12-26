@@ -19,7 +19,7 @@ def main():
     signal.alarm(120)
     started = time.monotonic()
     request = Path("/input.json").read_bytes()
-    if len(request) > 2000000:
+    if len(request) > 14_000_000:
         raise ValueError
     job = json.loads(request)
     method = job["method"]
@@ -36,7 +36,7 @@ def main():
         "category" if method == "groups" else "raw",
     ]:
         raise ValueError
-    if not 6 <= len(rows) <= 50000:
+    if not 6 <= len(rows) <= (200_000 if method == "adjusted" else 50_000):
         raise ValueError
     for row in rows:
         if len(row) != len(transforms):

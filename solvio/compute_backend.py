@@ -106,7 +106,7 @@ def reviewed_backend(lab, reviewed):
     return configured
 
 
-def choose_backend(lab, sources, *, survival, preference, pinned=None):
+def choose_backend(lab, sources, *, survival, preference, pinned=None, stored_model=False):
     """Choose one destination for the whole run, including conditional steps."""
     configured = backend_for(lab)
     remote = configured.name == "solvio"
@@ -132,13 +132,11 @@ def choose_backend(lab, sources, *, survival, preference, pinned=None):
         # files. Small and unlisted files stay on the local R/Python service.
         eligible = all(s.sha256 in configured.config.public_sources for s in sources)
         large = sum(s.size for s in sources) > 1024**2
-        if (
-            not pinned
-            and preference == "auto"
-            and eligible
-            and large
-            and configured.available().exists()
-        ):
+        agents = configured.available()
+        if stored_model:
+            # A later derived design can exceed the legacy single-request limit.
+            agents = agents.filter(multipart=True)
+        if not pinned and preference == "auto" and eligible and large and agents.exists():
             backend = configured
             env = backend.environment()
         else:

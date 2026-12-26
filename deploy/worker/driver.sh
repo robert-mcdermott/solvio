@@ -110,8 +110,8 @@ elif [[ "$action" == lookup ]]; then
 else
     if busy || ! check_gpu; then echo busy; exit 0; fi
     # Bounded gzip stream, checked before it is mounted into the fixed program.
-    gzip -dc | head -c 2000001 >"$job/part"
-    test "$(wc -c <"$job/part")" -le 2000000
+    gzip -dc | head -c 14000001 >"$job/part"
+    test "$(wc -c <"$job/part")" -le 14000000
     echo "$checksum  $job/part" | sha256sum -c --status -
     chmod 444 "$job/part"
     mv "$job/part" "$job/input"

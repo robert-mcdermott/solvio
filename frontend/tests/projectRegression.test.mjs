@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { shapeSummary } from '../src/modelTrials.ts'
+import { modelEvidence, shapeSummary } from '../src/modelTrials.ts'
 import { parseTable } from '../src/dataset.ts'
 import { projectRegression, projectRoles, regressionFollowup } from '../src/projectRegression.ts'
 import { singleReferences } from '../src/adjustedCohorts.ts'
@@ -102,4 +102,20 @@ test('a large project table needs no runner keywords and a direct storage reques
   ]) {
     assert.equal(projectRegression(prompt + ' ' + restriction, 1500000), undefined)
   }
+})
+
+test('a restricted exposure range can challenge the primary result without replacing it', () => {
+  const steps = [
+    { labels: ['outcome', 'dose', 'age'], selection: { transforms: ['raw'], included: 200 } },
+    { parent: 0, test: 'central', range: [1, 50] },
+  ]
+  const results = [
+    { output: { series: [[0, 200, 0.5, 0.4, 0.6]] } },
+    { output: { series: [[0, 196, -0.2, -0.6, 0.3]] } },
+  ]
+  const { rows, observations } = modelEvidence({ plan: { steps }, results }, 0)
+  assert.equal(rows[0].key, 'adjusted')
+  assert.equal(rows[1].label, 'Central exposure range')
+  assert.equal(rows[1].exposure, true)
+  assert.match(observations.at(-1), /crossed the null.*includes the null.*cannot diagnose bias/)
 })

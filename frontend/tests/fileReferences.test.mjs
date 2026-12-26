@@ -94,6 +94,15 @@ test('chat resolves old versions before method selection and keeps project restr
       assert.ok(hasMention(phrase))
       assert.throws(() => resolve(phrase), /full @folder/)
     }
+    const adjusted = (size) =>
+      resolveFiles(
+        'Does dose predict score after adjusting for age and baseline in ' + path + '?',
+        { files: [{ ...file, versions: [{ ...version(2), size }] }] },
+        'lab',
+      )
+    const maxBytes = 64 * 1024 ** 2
+    assert.equal(adjusted(maxBytes).inputs[0].versions[0].size, maxBytes)
+    assert.throws(() => adjusted(maxBytes + 1), /64 MiB/)
     const verify = 'Verify survival by group with R and Python using ' + path + '#v1'
     assert.equal(
       resolve('Check survival on the remote worker using ' + path).inputs[0].versions[0].id,

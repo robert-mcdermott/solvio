@@ -682,6 +682,7 @@ class LabComputation(models.Model):
     plan = models.JSONField()
     # Exact projected JSON strings, kept out of history responses.
     inputs = models.JSONField()
+    transfer = models.BinaryField(default=bytes, editable=False)
     results = models.JSONField(default=list)
     events = models.JSONField(default=list)
     attempt = models.PositiveSmallIntegerField(default=0)
@@ -701,6 +702,7 @@ class ComputeAgent(models.Model):
     enabled = models.BooleanField(default=True)
     seen = models.DateTimeField(null=True)
     gpu_free = models.BooleanField(default=False)
+    multipart = models.BooleanField(default=False)
     last_assigned = models.DateTimeField(null=True)
     run = models.OneToOneField(LabComputation, null=True, on_delete=models.SET_NULL)
     key = models.CharField(max_length=32, blank=True)

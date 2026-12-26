@@ -187,8 +187,8 @@ export function resolveFiles(
   if (inputs.length === 1 && !hasMention(goal)) {
     const file = inputs[0]
     if (file.project && projectRegression(goal, file.versions[0].size)) {
-      if (!/\.(csv|tsv)$/i.test(file.name) || file.versions[0].size > 16 * 1024 ** 2)
-        throw Error('Use a project CSV or TSV up to 16 MiB for this investigation.')
+      if (!/\.(csv|tsv)$/i.test(file.name) || file.versions[0].size > 64 * 1024 ** 2)
+        throw Error('Use a project CSV or TSV up to 64 MiB for this investigation.')
       return { goal, inputs }
     }
     const model = pipelineRequest(file.name, file.versions[0].size, goal)

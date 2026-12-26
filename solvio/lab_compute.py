@@ -17,7 +17,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import compute_service as service
-from . import library_storage, model_forecast, model_trials, single_trials, storage_regression
+from . import library_storage, model_forecast, model_trials, single_trials, storage_trials
 from .access import FileInspection, body, error, projects, visible_threads
 from .analysis_records import (
     AdjustedCohorts,
@@ -39,12 +39,14 @@ from .compute_checks import (
     POLICY,
     SINGLE_RULE,
     STORAGE_RULE,
+    STORAGE_TRIAL_RULE,
     replay_sources,
+    seal_trials,
     verify_models,
     verify_single,
 )
 from .compute_checks import selection as checked_selection
-from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
+from .generated_contract import MODEL_ROWS, AdjustedSettings, ExplorePlan, ExploreSettings, r_check
 from .labs import permits
 from .models import LabComputation, LibraryVersion, Turn
 from .project_survival import prepare_survival
@@ -69,7 +71,10 @@ def number(text):
 
 def load_table(version, *, large=False, roles=None):
     """Stream the verified copy and retain only requested columns when roles are known."""
-    if version.size > (16 if large else 1) * 1024**2 or version.suffix not in (".csv", ".tsv"):
+    maximum = 64 if roles is not None else 16 if large else 1
+    row_limit = MODEL_ROWS if roles is not None else 50000 if large else 10000
+    cell_limit = 5_000_000 if roles is not None else 1000000 if large else 100000
+    if version.size > maximum * 1024**2 or version.suffix not in (".csv", ".tsv"):
         raise ValueError
     with (
         library_storage.verified_copy(version) as data,
@@ -88,8 +93,8 @@ def load_table(version, *, large=False, roles=None):
         for row in reader:
             if (
                 len(row) != len(header)
-                or len(rows) >= (50000 if large else 10000)
-                or (len(rows) + 1) * len(header) > (1000000 if large else 100000)
+                or len(rows) >= row_limit
+                or (len(rows) + 1) * len(header) > cell_limit
             ):
                 raise ValueError
             rows.append([row[j].strip() for j in columns])
@@ -179,7 +184,7 @@ def history(project):
     return (
         LabComputation.objects.filter(source__file__project_id=project)
         .select_related("source__file", "author", "discovery_run")
-        .defer("inputs", "discovery_run__inputs")
+        .defer("inputs", "transfer", "discovery_run__inputs", "discovery_run__transfer")
     )
 
 
@@ -195,7 +200,7 @@ def describe(run, user):
         version=run.source.number,
         state=run.state,
         note=run.note,
-        plan=run.plan,
+        plan={k: v for k, v in run.plan.items() if k != "checkpoint"},
         events=run.events,
         results=run.results,
     )
@@ -261,7 +266,7 @@ def coverage(request, project):
         return JsonResponse(dict(total=len(rows), pairs=pairs, complete=complete), headers=PRIVATE)
     except (ValueError, TypeError, csv.Error):
         return error(
-            "Check the exact outcome, exposure and adjustment headings. Use a CSV or TSV up to 50,000 rows, 100 columns, one million cells and 16 MiB.",
+            "Check the exact outcome, exposure and adjustment headings. Use a CSV or TSV up to 200,000 rows, 100 columns, five million cells and 64 MiB.",
             409,
         )
     except library_storage.ERRORS:
@@ -387,11 +392,11 @@ def adjusted_steps(sources, plan, *, frozen=None):
                 ]
             )
         payload = json.dumps(matrix, separators=(",", ":"), allow_nan=False)
-        if len(payload) > (1800000 if storage else 240000):
+        if len(payload) > (storage_trials.MAX_BYTES if storage else 240000):
             raise ValueError
         seed = (2417, 9767)[i]
         if storage:
-            reference, alternatives = storage_regression.references(matrix, binary)
+            reference = [storage_trials.primary(matrix, binary)]
         else:
             reference = plan.checks[i]
         if (
@@ -432,8 +437,6 @@ def adjusted_steps(sources, plan, *, frozen=None):
             )
         )
         inputs.append(payload)
-    if isinstance(plan, StoredModel):
-        return stages, inputs, alternatives
     return stages, inputs
 
 
@@ -445,6 +448,7 @@ def assemble(
         str(lab.pk),
         sources,
         survival=isinstance(workflow, Survival),
+        stored_model=isinstance(workflow, StoredModel),
         preference=preference,
         pinned=pinned,
     )
@@ -463,7 +467,7 @@ def assemble(
     elif isinstance(workflow, StoredModel):
         if backend.name not in ("local", "solvio") or single is not None:
             raise ValueError
-        stages, inputs, alternatives = adjusted_steps(sources, workflow)
+        stages, inputs = adjusted_steps(sources, workflow)
     elif isinstance(workflow, Regression):
         if backend.name not in ("local", "solvio"):
             raise PolicyError("This investigation needs a local runner or Solvio worker.")
@@ -515,7 +519,12 @@ def assemble(
         plan["adjusted"] = True
     if isinstance(workflow, StoredModel):
         plan["storage"] = STORAGE_RULE
-        register_models(plan, inputs, [alternatives])
+        plan["single"] = dict(
+            rule=STORAGE_TRIAL_RULE,
+            models=MODEL_RULE,
+            candidates=storage_trials.menu(stages[0]),
+            skipped={},
+        )
     if isinstance(workflow, Regression):
         register_models(plan, inputs, [single["alternatives"]])
     if len(sources) == 2:
@@ -625,7 +634,7 @@ def collection(request, project):
     except (ValueError, TypeError, csv.Error, IndexError, ArithmeticError):
         if isinstance(workflow, StoredModel):
             return error(
-                "Cannot verify the stored model. Check coding, variation, complete observations and event counts. Each numeric step must fit 1.8 MB. No job started.",
+                "Cannot verify the stored model. Check coding, variation, complete observations and event counts. Each numeric step must fit 12 MB. No job started.",
                 409,
             )
         if isinstance(workflow, Regression):
@@ -739,6 +748,8 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
         plan=plan,
         inputs=inputs,
     )
+    if plan.get("storage"):
+        seal_trials(run)
     service.change(run, "queued", "Approved and queued for the lab worker.")
     record(lab, request.user, "compute.approved", run=str(run.pk), project=str(project))
     return JsonResponse({"run": describe(run, request.user)}, status=202, headers=PRIVATE)
@@ -799,7 +810,9 @@ def intermediate(request, project, pk, index):
         raise Http404
     if "single" in run.plan:
         try:
-            verify_single(run, complete=len(run.inputs) == len(run.results))
+            verify_single(
+                run, complete=not run.plan.get("decide") and len(run.inputs) == len(run.results)
+            )
         except (ValueError, TypeError, KeyError, IndexError):
             return error("Cannot reconstruct the saved analysis steps.", 409)
     payload = run.inputs[index]
@@ -899,9 +912,7 @@ def register_models(plan, inputs, alternatives):
                     raise ValueError
             fit = configure(ref)
             child, payload = model_trials.projection(step, inputs[k], key, fit, 1)
-            if len(payload) > (1800000 if plan.get("storage") else 240000):
-                if plan.get("storage"):
-                    plan.setdefault("oversized", []).append(key)
+            if len(payload) > 240000:
                 continue
             checked_selection(child).rows(payload)
             candidates.setdefault(key, [None] * len(primaries))[k] = fit

@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, field_validator, model_validator
 
-from .generated_contract import AdjustedSettings, ExploreSettings, GeneratedSettings
+from .generated_contract import MODEL_BYTES, AdjustedSettings, ExploreSettings, GeneratedSettings
 from .visit_contract import SOCKET, Column, Contract, Hex, RunKey, Value, digest
 
 BOOTSTRAP_SOCKET = SOCKET.with_name("bootstrap.sock")
@@ -63,10 +63,12 @@ class BootstrapJob(Review):
     key: RunKey
     retry_of: RunKey | None = None
     profile: Hex
-    data: str = Field(max_length=1800000)
+    data: str = Field(max_length=MODEL_BYTES)
 
     @model_validator(mode="after")
     def check_input_size(self):
+        if len(self.data) > 1_800_000 and not isinstance(self.selection, AdjustedSettings):
+            raise ValueError("Only adjusted project runs accept larger inputs.")
         if len(self.data) > 240000 and not (
             isinstance(self.selection, ExploreSettings | AdjustedSettings)
             and self.selection.verify_r

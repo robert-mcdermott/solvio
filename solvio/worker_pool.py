@@ -1,6 +1,7 @@
 """Durable, lab-scoped pull queue for standalone Solvio agents."""
 
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,8 @@ from .models import ComputeAgent, Lab, LabComputation
 from .project_survival import SurvivalSettings
 from .visit_contract import Contract, Hex, digest
 
+PART = 256 * 1024
+MAX_REQUEST = 14_000_000
 CUDA = digest((Path(__file__).resolve().parents[1] / "deploy/worker/accelerator.py").read_text())
 RESOURCES = dict(cpus=1, memory="768 MiB", disk="128 MiB tmpfs", time_limit="120 seconds")
 
@@ -106,8 +109,9 @@ class Pool:
             if isinstance(spec, SurvivalSettings) and len(data) > 1_800_000:
                 raise PolicyError("Reduce the survival inputs to fit the 1.8 MB numeric limit.")
             body = self.projection(spec, data)
-            if len(json.dumps(body, separators=(",", ":"))) > 1_999_500:
-                raise PolicyError("Reduce the numeric input to fit the 2 MB worker request limit.")
+            limit = MAX_REQUEST if isinstance(spec, AdjustedSettings) else 2_000_000
+            if len(json.dumps(body, separators=(",", ":"))) > limit - 500:
+                raise PolicyError("Reduce the numeric projection to fit the worker request limit.")
 
     def request(self, job, target):
         if (
@@ -127,9 +131,15 @@ class Pool:
                 raise ValueError
             body["cuda"] = CUDA
         request = json.dumps(body, allow_nan=False, separators=(",", ":"))
-        if len(request) > 2_000_000:
+        if len(request) > (
+            MAX_REQUEST if isinstance(job.selection, AdjustedSettings) else 2_000_000
+        ):
             raise ValueError
-        return digest(request), gzip.compress(request.encode(), mtime=0), len(request)
+        return (
+            digest(request),
+            gzip.compress(request.encode(), compresslevel=2, mtime=0),
+            len(request),
+        )
 
     def available(self):
         return ComputeAgent.objects.filter(
@@ -140,9 +150,18 @@ class Pool:
             seen__gte=timezone.now() - timedelta(seconds=20),
         ).order_by(models.F("last_assigned").asc(nulls_first=True), "pk")
 
+    @staticmethod
+    def requires_parts(job):
+        return isinstance(job.selection, AdjustedSettings) and (
+            job.selection.included > 50000 or len(job.data) > 1_800_000
+        )
+
     def reserve(self, run, job):
         now = timezone.now()
         agents = self.available().select_for_update()
+        large = self.requires_parts(job)
+        if large:
+            agents = agents.filter(multipart=True)
         threshold = self.config.gpu_min_rows
         prefer = (
             threshold
@@ -156,7 +175,16 @@ class Pool:
         if not agent:
             return False
         target = dict(alias=agent.alias, image=agent.image, gpu=gpu)
-        target["checksum"] = self.request(job, target)[0]
+        checksum, packed, size = self.request(job, target)
+        if size > 2_000_000 and not agent.multipart:
+            return False
+        target["checksum"] = checksum
+        if agent.multipart and (large or len(packed) > PART):
+            # One immutable compressed snapshot per active assignment. History,
+            # chat polling and the next worker never receive this blob.
+            run.transfer = packed
+            target.update(packed=hashlib.sha256(packed).hexdigest(), total=len(packed), delivered=0)
+            run.save(update_fields=["transfer"])
         run.plan["worker"] = target
         run.plan["remote_run"] = job.key
         run.dispatched = now
@@ -189,6 +217,8 @@ class Pool:
             agent.run = None
             agent.phase = agent.key = ""
             agent.save(update_fields=["run", "phase", "key"])
+            run.transfer = b""
+            run.save(update_fields=["transfer"])
             run.plan.pop("worker")
             run.plan.pop("remote_run")
             run.dispatched = None
@@ -209,6 +239,9 @@ class Pool:
                 if not online:
                     return dict(state="offline")
                 return dict(state="running")
+        if "packed" in target:
+            run.transfer = b""
+            run.save(update_fields=["transfer"])
         raw = bytes(agent.output)
         agent.run = None
         agent.key = ""
@@ -288,10 +321,11 @@ def poll(request):
         or agent.image != request.headers.get("X-Solvio-Image")
     ):
         return HttpResponse(status=403)
+    agent.multipart = request.headers.get("X-Solvio-Parts") == "1"
     agent.installation = install
     agent.seen = timezone.now()
     agent.gpu_free = request.headers.get("X-Solvio-Free") == "yes" and agent.gpu
-    agent.save(update_fields=["installation", "seen", "gpu_free"])
+    agent.save(update_fields=["installation", "seen", "gpu_free", "multipart"])
     key = request.headers.get("X-Solvio-Key")
     if key:
         if not agent.run_id or agent.key != key or agent.phase in TERMINAL:
@@ -311,7 +345,11 @@ def poll(request):
             return reply("ack")
     if not agent.run_id or agent.phase in TERMINAL:
         return reply("idle")
-    run = LabComputation.objects.select_related("author", "source__file").get(pk=agent.run_id)
+    run = (
+        LabComputation.objects.defer("transfer", "inputs")
+        .select_related("author", "source__file")
+        .get(pk=agent.run_id)
+    )
     target = run.plan["worker"]
     gpu = target["gpu"]
     if agent.phase == "stopping" or run.plan.get("cancel_requested"):
@@ -338,6 +376,8 @@ def poll(request):
         or (gpu and not agent.gpu)
     ):
         return reply("idle")
+    if "packed" in target:
+        return transfer_part(request, run, agent, target)
     if "single" in run.plan:
         from .compute_checks import verify_branch
 
@@ -352,3 +392,37 @@ def poll(request):
     agent.phase = "offered"
     agent.save(update_fields=["phase"])
     return reply("submit", agent, payload, checksum, gpu)
+
+
+def transfer_part(request, run, agent, target):
+    """Resume only an authenticated prefix of this installation's approved job."""
+    if not agent.multipart or agent.key != run.plan["remote_run"]:
+        return HttpResponse(status=409)
+    payload = bytes(run.transfer)
+    if len(payload) != target["total"] or hashlib.sha256(payload).hexdigest() != target["packed"]:
+        return HttpResponse(status=409)
+    offset = 0
+    resume = request.headers.get("X-Solvio-Resume", "")
+    if resume:
+        fields = resume.split(":")
+        if len(fields) != 3 or not re.fullmatch(r"[0-9]{1,8}", fields[1]):
+            return HttpResponse(status=400)
+        end = int(fields[1])
+        # A stale worker directory or a torn local write restarts at byte zero.
+        if (
+            fields[0] == agent.key
+            and end <= len(payload)
+            and hashlib.sha256(payload[:end]).hexdigest() == fields[2]
+        ):
+            offset = end
+    chunk = payload[offset : offset + PART]
+    agent.phase = "offered"
+    agent.save(update_fields=["phase"])
+    target["delivered"] = offset + len(chunk)
+    run.save(update_fields=["plan"])
+    response = reply("part", agent, chunk, target["checksum"], target["gpu"])
+    response["X-Solvio-Offset"] = str(offset)
+    response["X-Solvio-Total"] = str(len(payload))
+    response["X-Solvio-Packed"] = target["packed"]
+    response["X-Solvio-Part"] = hashlib.sha256(chunk).hexdigest()
+    return response

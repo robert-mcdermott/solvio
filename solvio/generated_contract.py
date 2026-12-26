@@ -353,10 +353,14 @@ class ExploreResult(Contract):
             raise ValueError("Independent R group checks disagree")
 
 
+# Only single-table project investigations can opt into larger inputs.
+MODEL_ROWS = 200_000
+MODEL_BYTES = 12_000_000
+
 AdjustedRows = TypeAdapter(
     Annotated[
         list[Annotated[list[Numeric | None], Field(min_length=2, max_length=6)]],
-        Field(min_length=6, max_length=50000),
+        Field(min_length=6, max_length=MODEL_ROWS),
     ]
 )
 
@@ -370,8 +374,8 @@ class AdjustedSettings(Contract):
     # Two columns are the crude sensitivity fit on the registered cohort.
     columns: list[Column] = Field(min_length=2, max_length=6)
     transforms: list[Literal["category", "raw"]] = Field(min_length=2, max_length=6)
-    included: int = Field(ge=6, le=50000)
-    excluded: int = Field(ge=0, le=49994)
+    included: int = Field(ge=6, le=MODEL_ROWS)
+    excluded: int = Field(ge=0, le=MODEL_ROWS - 6)
     reference: list[Annotated[list[Number], Field(min_length=5, max_length=5)]] = Field(
         min_length=1, max_length=7
     )
@@ -390,7 +394,7 @@ class AdjustedSettings(Contract):
         if (
             len(self.columns) != len(set(self.columns))
             or len(self.transforms) != len(self.columns)
-            or self.included + self.excluded > 50000
+            or self.included + self.excluded > MODEL_ROWS
             or (len(self.columns) == 2 and self.terms != [0])
             or self.terms[0] != 0
             or self.terms != sorted(set(self.terms))

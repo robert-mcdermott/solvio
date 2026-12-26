@@ -1,7 +1,12 @@
 """Bind adaptive decisions and replay artifacts to the approved numerical pipeline."""
 
+import hmac
 import json
 from pathlib import Path
+
+from django.core.signing import Signer
+
+from deploy.analysis import r_check
 
 from . import (
     experiment_rule,
@@ -12,6 +17,7 @@ from . import (
     sensitivity_rule,
     single_trials,
     storage_regression,
+    storage_trials,
 )
 from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
 from .project_survival import SurvivalResult, SurvivalSettings
@@ -25,6 +31,8 @@ SINGLE = Path(single_trials.__file__).read_text()
 SINGLE_RULE = digest(SINGLE)
 STORAGE = Path(storage_regression.__file__).read_text()
 STORAGE_RULE = digest(STORAGE)
+STORAGE_TRIALS = Path(storage_trials.__file__).read_text()
+STORAGE_TRIAL_RULE = digest(STORAGE_TRIALS)
 HYPOTHESES = Path(hypothesis_rule.__file__).read_text()
 ITERATION = dict(sha256=digest(HYPOTHESES), limit=hypothesis_rule.LIMIT)
 EXPERIMENT = Path(experiment_rule.__file__).read_text()
@@ -68,7 +76,9 @@ def checkpoint(run, result):
         followup_rule.verify_rank(
             json.loads(run.inputs[parent]), run.results[parent]["finding"]["pair"], result["output"]
         )
-    if "single" in run.plan:
+    if uses_trials(run):
+        run.plan["decide"] = True
+    elif "single" in run.plan:
         child = single_trials.following(
             run.plan["single"], run.plan["steps"], run.inputs, [*run.results, result]
         )
@@ -78,6 +88,8 @@ def checkpoint(run, result):
             run.plan["steps"].append(step)
             run.inputs.append(payload)
     run.results.append(result)
+    if uses_trials(run):
+        seal_trials(run)
     if "sequence" in run.plan and len(run.results) == len(run.inputs):
         for child, payload in model_trials.jobs(
             run.plan["sequence"]["candidates"], run.plan["steps"], run.inputs, run.results
@@ -249,10 +261,55 @@ def check_validation(run):
         model_forecast.verify(run.plan, run.inputs, run.results)
 
 
+def uses_trials(run):
+    return run.plan.get("single", {}).get("rule") == STORAGE_TRIAL_RULE
+
+
+def trial_signature(run):
+    # Sign the exact selected numeric inputs, rules and completed results. This
+    # keeps queue polling independent of the cost of refitting previous models.
+    parts = [
+        str(run.pk),
+        str(run.source_id),
+        run.plan["storage"],
+        run.plan["single"],
+        run.plan["steps"],
+        run.results,
+        run.plan.get("decide", False),
+        [digest(data) for data in run.inputs],
+    ]
+    return Signer(salt="solvio.stored-trials.v1").signature(
+        json.dumps(parts, allow_nan=False, sort_keys=True, separators=(",", ":"))
+    )
+
+
+def seal_trials(run):
+    run.plan["checkpoint"] = trial_signature(run)
+
+
+def prepare_trial(run):
+    verify_single(run, complete=False)
+    child, skipped = storage_trials.following(
+        run.plan["steps"][0], run.inputs[0], run.plan["steps"], run.results
+    )
+    if child:
+        step, payload = child
+        spec = step["selection"]
+        spec["script"] = digest(
+            r_check.adjusted_program(
+                spec["transforms"][0] == "category",
+                [int(r[0]) for r in spec["reference"]],
+                spec["seed"],
+            )
+        )
+        selection(step).rows(payload)
+    return run.plan["checkpoint"], child, skipped
+
+
 def verify_single(run, *, complete):
     policy = run.plan["single"]
     if (
-        policy["rule"] != SINGLE_RULE
+        policy["rule"] not in (SINGLE_RULE, STORAGE_TRIAL_RULE)
         or ("storage" in run.plan and run.plan["storage"] != STORAGE_RULE)
         or policy["models"] != MODEL_RULE
         or run.plan["version"] != str(run.source_id)
@@ -265,6 +322,18 @@ def verify_single(run, *, complete):
         )
     ):
         raise ValueError("The approved investigation changed")
+    if uses_trials(run):
+        if (
+            not hmac.compare_digest(run.plan["checkpoint"], trial_signature(run))
+            or len(run.inputs) != len(run.plan["steps"])
+            or len(run.results)
+            != len(run.inputs) - int(not complete and not run.plan.get("decide"))
+            or (complete and run.plan.get("decide"))
+        ):
+            raise ValueError("Changed model checkpoint")
+        if not complete:
+            return
+        return [verified_program(run, i) for i in range(len(run.results))]
     scripts = [verified_program(run, i) for i in range(len(run.results))]
     single_trials.verify(policy, run.plan["steps"], run.inputs, run.results, complete=complete)
     return scripts
@@ -392,7 +461,7 @@ def replay_sources(run):
         forecast=FORECAST if "validation" in run.plan else None,
         models=MODELS if "sequence" in run.plan or "single" in run.plan else None,
         storage=STORAGE if run.plan.get("storage") else None,
-        single=SINGLE if "single" in run.plan else None,
+        single=STORAGE_TRIALS if uses_trials(run) else SINGLE if "single" in run.plan else None,
         hypotheses=HYPOTHESES if "iteration" in run.plan else None,
         experiment=EXPERIMENT if "experiment" in run.plan else None,
         planner=PLANNER if "planner" in run.plan else None,

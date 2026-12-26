@@ -1215,6 +1215,9 @@ def test_mixed_pool_chooses_once_and_respects_explicit_scope(native_pool, settin
     assert choose() == "local"
     p.poll()
     assert choose() == "solvio"
+    assert choose(stored_model=True) == "local"
+    p.poll(HTTP_X_SOLVIO_PARTS="1")
+    assert choose(stored_model=True) == "solvio"
     assert choose("local") == choose(pinned="local") == "local"
     source.size = 1024
     assert choose() == "local"
@@ -1538,7 +1541,7 @@ def test_project_storage_adjustment_and_pinned_coverage(shared, settings):
     assert spec["columns"] == [3, 2, 1]
     assert (spec["included"], spec["excluded"]) == (10037, 1)
     assert spec["reference"][0][1:3] == pytest.approx([9033, 2], abs=0.001)
-    assert plan["single"]["candidates"]["available"]["reference"][0][1] == 10037
+    assert plan["single"]["candidates"]["available"] is True
     assert "impute" not in plan["single"]["candidates"]
     assert s.post(preview["approval"], execution="local").status_code == 202
     run = LabComputation.objects.get()
@@ -1548,6 +1551,29 @@ def test_project_storage_adjustment_and_pinned_coverage(shared, settings):
     run.plan["storage"] = "0" * 64
     with pytest.raises(ValueError):
         worker.verify_branch(run, 0)
+    from solvio import compute_checks
+
+    run.refresh_from_db()
+    compute_checks.checkpoint(run, dict(output=output_for_step(run)))
+    run.save()
+    path = f"{s.path}/{run.pk}/inputs/0"
+    assert s.client.get(path, **s.headers).status_code == 200
+    pending = worker.locked_tick(run.pk, s.lab.pk)
+    trial = compute_checks.prepare_trial(pending)
+    # A delayed Python fit cannot race pause, or publish a second refit.
+    worker.change(run, "paused", "Paused")
+    worker.locked_tick(run.pk, s.lab.pk, trial=trial)
+    run.refresh_from_db()
+    assert run.state == "paused" and len(run.inputs) == 1
+    worker.change(run, "queued", "Resumed")
+    worker.tick(run.pk, s.lab.pk)
+    worker.locked_tick(run.pk, s.lab.pk, trial=trial)
+    run.refresh_from_db()
+    assert len(run.inputs) == 2 and run.plan["steps"][1]["test"] == "crude"
+    worker.verify_branch(run, 1)
+    run.results[0]["output"]["series"][0][2] += 1
+    with pytest.raises(ValueError):
+        worker.verify_branch(run, 1)
     settings.COMPUTE_LABS = set()
     assert coverage().status_code == 404
 
@@ -1572,7 +1598,47 @@ def test_storage_reference_limits_and_independent_r_estimates():
     for invalid in ([y, x, x], [[int(a > 7) for a in x], x, z], [[1] * 400, x, z]):
         with pytest.raises(ValueError):
             fit(invalid, True)
-    rows = [[1, 2, None]] * 50000
-    assert len(AdjustedRows.validate_json(json.dumps(rows), strict=True)) == 50000
+    rows = [[1, 2, None]] * 200000
+    assert len(AdjustedRows.validate_json(json.dumps(rows), strict=True)) == 200000
     with pytest.raises(ValueError):
         AdjustedRows.validate_json(json.dumps(rows + [[1, 2, None]]), strict=True)
+
+
+def test_resumable_input_validates_assignment_prefix_and_cancellation(native_pool, monkeypatch):
+    import hashlib
+
+    from solvio import worker_pool
+
+    p = native_pool
+    monkeypatch.setattr(worker_pool, "PART", 64)
+    headers = dict(HTTP_X_SOLVIO_PARTS="1")
+    p.poll(**headers)
+    run = submit(p.shared)
+    worker.cycle()
+    one = p.poll(**headers)
+    key = one["X-Solvio-Key"]
+    assert one["X-Solvio-Action"] == "part" and one["X-Solvio-Offset"] == "0"
+    assert (
+        len(one.content) == 64 and one["X-Solvio-Part"] == hashlib.sha256(one.content).hexdigest()
+    )
+    resume = dict(headers, HTTP_X_SOLVIO_RESUME=f"{key}:64:{one['X-Solvio-Part']}")
+    assert p.poll(**resume, HTTP_X_SOLVIO_INSTALLATION="b" * 64).status_code == 403
+    assert p.poll().status_code == 409
+    two = p.poll(**resume)
+    assert two["X-Solvio-Offset"] == "64" and two.content == p.poll(**resume).content
+    assert two["X-Solvio-Packed"] == one["X-Solvio-Packed"]
+    for prefix in (f"{key}:64:damaged", f"old:64:{one['X-Solvio-Part']}"):
+        assert p.poll(**headers, HTTP_X_SOLVIO_RESUME=prefix).content == one.content
+    assert p.poll(**headers, HTTP_X_SOLVIO_RESUME="bad").status_code == 400
+    run.refresh_from_db()
+    assert one.content + two.content == bytes(run.transfer[:128])
+    assert hashlib.sha256(run.transfer).hexdigest() == one["X-Solvio-Packed"]
+    LabComputation.objects.filter(pk=run.pk).update(transfer=b"broken")
+    assert p.poll(**resume).status_code == 409
+    assert p.cancel(run).status_code == 200
+    worker.cycle()
+    assert p.poll(**resume)["X-Solvio-Action"] == "cancel"
+    assert p.poll(key, "cancelled", **headers)["X-Solvio-Action"] == "ack"
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "cancelled" and not run.transfer

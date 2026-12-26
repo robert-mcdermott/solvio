@@ -10,6 +10,7 @@ export function trialLabel(key: string, labels: string[]) {
       impute: 'Multiple imputation',
       interaction: 'Interaction',
       curve: 'Quadratic term',
+      central: 'Central exposure range',
       joint: 'Interaction with curvature',
     } as Record<string, string>
   )[key]
@@ -87,6 +88,12 @@ export function modelEvidence(run: Run, parent: number) {
       )
   } else observations.push('All observed pairs had complete adjustments.')
   for (const { key, label, values, term } of rows) {
+    if (key === 'central')
+      observations.push(
+        'Adjusted model within the central exposure range. ' +
+          changed(initial, values, binary) +
+          ' Restricting the range changes the population and cannot diagnose bias.',
+      )
     if (key.startsWith('omit'))
       observations.push(label + ' on the same records. ' + changed(initial, values, binary))
     if (key === 'joint') {

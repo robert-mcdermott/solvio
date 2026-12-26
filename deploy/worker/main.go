@@ -118,6 +118,12 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("X-Solvio-Installation", install)
 	req.Header.Set("X-Solvio-Image", c.Image)
+	req.Header.Set("X-Solvio-Parts", "1")
+	if last.key == "" {
+		if e := resume(req.Header); e != nil {
+			return last, e
+		}
+	}
 	if last.key != "" {
 		req.Header.Set("X-Solvio-Key", last.key)
 		req.Header.Set("X-Solvio-State", last.state)
@@ -139,6 +145,19 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	action := res.Header.Get("X-Solvio-Action")
 	if action == "idle" {
 		return message{}, nil
+	}
+	if action == "part" {
+		data, e = receive(res.Header, data)
+		if e != nil {
+			return last, e
+		}
+		if data == nil {
+			return message{state: "transferring"}, nil
+		}
+		action = "submit"
+	}
+	if action == "cancel" || action == "lookup" || action == "ack" {
+		os.Remove(incoming)
 	}
 	if action == "ack" {
 		if job.MatchString(last.key) && last.state != "running" {
@@ -204,7 +223,9 @@ func main() {
 			log.Print(err)
 			delay = min(15*time.Second, delay*2)
 		} else {
-			if next.state != last.state && next.state != "" {
+			if next.state == "transferring" && last.state != "transferring" {
+				log.Print("transferring verified input")
+			} else if next.state != last.state && next.state != "" {
 				log.Printf("step %s %s", next.key, next.state)
 			}
 			delay = time.Second

@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import analysis_plans, experiment_rule, hypothesis_rule, library_storage
+from . import analysis_plans, compute_checks, experiment_rule, hypothesis_rule, library_storage
 from .access import is_guest, projects_for, role_for
 from .accounting import record_calls
 from .bootstrap_contract import BootstrapJob
@@ -118,7 +118,9 @@ def advance(run):
     index = len(run.results)
     verify_branch(run, index)
     job = job_for(run, index)
-    rows = job.rows()
+    # Signed storage checkpoints already bind the exact inputs. Avoid reparsing
+    # the full matrix on every heartbeat, including while an agent is offline.
+    rows = None if run.dispatched and compute_checks.uses_trials(run) else job.rows()
     reviewed = run.plan["environment"]
     backend = reviewed_backend(run.plan["lab"], reviewed)
     if backend.name != reviewed.get("backend", "local") or (
@@ -131,6 +133,12 @@ def advance(run):
         if run.plan.get("cancel_requested"):
             return change(run, "cancelled", "Remaining steps cancelled before dispatch.")
         if not backend.reserve(run, job):
+            if backend.requires_parts(job):
+                return change(
+                    run,
+                    "waiting",
+                    "Waiting for an available Solvio worker with resumable transfers.",
+                )
             return change(run, "waiting", "Waiting for an available Solvio worker.")
         return change(run, "running", "Reserved a worker for this step.")
     if run.dispatched is None:
@@ -206,7 +214,9 @@ def advance(run):
             or item["sha256"] != job.sha256
         ):
             raise ValueError
-        output = validated_output(job.selection, item["output"], rows)
+        output = validated_output(
+            job.selection, item["output"], job.rows() if rows is None else rows
+        )
         before = len(run.inputs)
         result = dict(job=job.key, finished=item["finished"], output=output.model_dump())
         if handle:
@@ -217,17 +227,24 @@ def advance(run):
         checkpoint(run, result)
         if (
             handle
+            or run.plan.get("decide")
             or len(run.inputs) != before
             or "predictions" in run.plan
             or "validation" in run.plan
         ):
             # tick holds the lab lock and commits the branch with the primary result.
-            run.save(update_fields=["plan", "inputs"])
+            run.save(update_fields=["plan", "inputs"] if len(run.inputs) != before else ["plan"])
         run.dispatched = None
         run.acknowledged = False
         run.attempt = 0
+        if run.plan.get("decide") and not run.plan.get("cancel_requested"):
+            return change(
+                run, "queued", f"Verified step {index + 1}. Evaluating the next analysis in Python."
+            )
         if run.plan.get("cancel_requested") and (
-            len(run.results) < len(run.plan["steps"]) or needs_decision(run.plan)
+            run.plan.get("decide")
+            or len(run.results) < len(run.plan["steps"])
+            or needs_decision(run.plan)
         ):
             return change(
                 run,
@@ -378,6 +395,15 @@ def tick(pk, lab_id):
     pending = locked_tick(pk, lab_id)
     if not pending:
         return
+    if isinstance(pending, LabComputation):
+        # Expensive numerical work happens outside the lab lock. A competing
+        # planner, pause, cancellation or access change invalidates publication.
+        try:
+            proposed = compute_checks.prepare_trial(pending)
+        except (ArithmeticError, ValueError, IndexError, TypeError, KeyError):
+            proposed = (pending.plan.get("checkpoint"), False, {})
+        locked_tick(pk, lab_id, trial=proposed)
+        return
     stamp, route, level, options, holds, *prompt = pending
     calls = []
     status, choice = choose(route, level, options, calls, *prompt)
@@ -385,7 +411,7 @@ def tick(pk, lab_id):
 
 
 @transaction.atomic
-def locked_tick(pk, lab_id, reply=None, usage=None):
+def locked_tick(pk, lab_id, reply=None, usage=None, trial=None):
     # Use the same lock order as project edits and revocation. Runner requests
     # only access the short-lived spool, never wait for a container to finish.
     lab = Lab.objects.select_for_update().filter(pk=lab_id).first()
@@ -396,7 +422,8 @@ def locked_tick(pk, lab_id, reply=None, usage=None):
         record_calls(lab.pk, route, calls)
         settle(lab.pk, calls, holds)
     run = (
-        LabComputation.objects.filter(pk=pk, state__in=ACTIVE, source__file__project__lab=lab)
+        LabComputation.objects.defer("transfer")
+        .filter(pk=pk, state__in=ACTIVE, source__file__project__lab=lab)
         .select_related("author", "source__file")
         .first()
     )
@@ -414,6 +441,32 @@ def locked_tick(pk, lab_id, reply=None, usage=None):
     if reply and run.dispatched != reply[0]:
         return
     try:
+        if trial is not None:
+            stamp, child, skipped = trial
+            if not run.plan.get("decide") or stamp != run.plan.get("checkpoint"):
+                return
+            if child is False or not compute_checks.uses_trials(run):
+                raise ValueError
+            compute_checks.verify_single(run, complete=False)
+            run.plan.pop("decide")
+            run.plan["single"]["skipped"] = skipped
+            if child:
+                step, data = child
+                run.plan["steps"].append(step)
+                run.inputs.append(data)
+            compute_checks.seal_trials(run)
+            run.save(update_fields=["plan", "inputs"] if child else ["plan"])
+            if child:
+                return change(
+                    run,
+                    "queued",
+                    "Python prepared the next numeric input for independent R verification.",
+                )
+            return change(
+                run, "complete", "R verified the adjusted estimate and all selected follow-ups."
+            )
+        if run.plan.get("decide"):
+            return run
         if needs_decision(run.plan) and len(run.results) == len(run.plan["steps"]):
             return experiment(run, lab, reply)
         advance(run)

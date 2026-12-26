@@ -429,13 +429,13 @@ def test_dictionary_scope_pins_and_summary(store, owner, client):
 
 
 def test_project_storage_counts_verified_rows_before_transfer(store, owner, client, settings):
-    settings.LIBRARY_QUOTA = 2 * 1024**2
+    settings.LIBRARY_QUOTA = 6 * 1024**2
     lab = Lab.objects.create(name="Analysis", owner=owner)
     project = Project.objects.create(owner=owner, lab=lab, title="Study")
     other = Project.objects.create(owner=owner, lab=lab, title="Separate")
     settings.COMPUTE_LABS = {str(lab.pk)}
     headers = {"HTTP_X_SOLVIO_LAB": str(lab.pk)}
-    data = b"\xef\xbb\xbfage,x,note,y\r\n" + b'45,3,"a,b",6\r\n' * 50000
+    data = b"\xef\xbb\xbfage,x,note,y\r\n" + b'45,3,"a,b",6\r\n' * 200000
 
     def pin(name, payload):
         files = upload(client, name, payload, project, **headers).json()["files"]
@@ -451,9 +451,9 @@ def test_project_storage_counts_verified_rows_before_transfer(store, owner, clie
         )
 
     version = pin("panel.csv", data)
-    assert counts(version).json() == dict(total=50000, pairs=50000, complete=50000)
+    assert counts(version).json() == dict(total=200000, pairs=200000, complete=200000)
     assert counts(version, other).status_code == 404
-    assert counts(pin("over.csv", b"age,x,y\n" + b"1,2,3\n" * 50001)).status_code == 409
+    assert counts(pin("over.csv", b"age,x,y\n" + b"1,2,3\n" * 200001)).status_code == 409
     key = storage.key(LibraryVersion.objects.get(pk=version["id"]))
     changed = data.replace(b"45,3", b"46,3", 1)
     if isinstance(store, dict):
