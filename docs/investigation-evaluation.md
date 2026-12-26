@@ -1628,6 +1628,10 @@ A second labelled upload extends the staged cohort to 350 records. After stoppin
 
 The `background_retry` case simulates a runner outage for the initial refit and all three automatic retries, with a shortened wait in the test. The researcher retries the same release in chat after service returns. The browser checks the recovered result against the independent R fit. Storage tests also upload a later version before retrying and verify that a stale retry request cannot publish the result again.
 
+Both browser journeys ask for R code after monitoring stops. The default archive contains only the script, model manifest and instructions. The test checks that no files transfer until the private archive is requested, executes the exported script on the pinned versions and checks that changing one file blocks replay. Run these journeys with R packages `jsonlite` and `digest` in addition to `survival`.
+
+Run `uv run --with scipy pytest benchmarks/release_replay.py` to compare the R implementation against the runner's linear, logistic and Cox engines. These fixed-seed numerical fixtures include tied times, shuffled rows, a missing covariate, both CSV and TSV, binary group coding and distinct text identifiers such as `01` and `1`. Each family must also reject a deliberately altered upper confidence bound. The fixtures test arithmetic and input handling. They do not validate the scientific appropriateness of a model.
+
 Separate tests interleave two labels, block contradictory records, simulate lease expiry, reject late publication, stop during recovery and deactivate the investigator before execution. These tests use filesystem storage and a simulated S3 backend.
 
 ## Dictionary validation and recipe replay

@@ -10054,6 +10054,45 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
                 assert "followup-02" in plot and "Original refit" in plot
             else:
                 assert records["attempts"][0]["status"] == "failed" and len(group["entries"]) == 1
+            from zipfile import ZipFile
+
+            history.locator("summary").first.click()
+            box.fill("Give me R code to reproduce our study release results")
+            box.press("Enter")
+            history.get_by_role("button", name="Download R replay without data").wait_for()
+            assert len(posts) == 1 and not transfers
+            with page.expect_download() as offline:
+                history.get_by_role("button", name="Download R replay without data").click()
+            with ZipFile(offline.value.path()) as archive:
+                assert set(archive.namelist()) == {"study.json", "verify.R", "README.txt"}
+                manifest = archive.read("study.json")
+                assert len(json.loads(manifest)["releases"]) == len(group["entries"])
+            assert not transfers
+            with page.expect_download() as private:
+                history.get_by_role("button", name="Download private ZIP with study data").click()
+            replay = tmp_path / "replay"
+            with ZipFile(private.value.path()) as archive:
+                assert archive.read("study.json") == manifest
+                assert len(archive.namelist()) == 3 + len(transfers)
+                assert len(transfers) == 2 * (len(group["entries"]) + 1)
+                assert all(
+                    re.fullmatch(r"inputs/\d+-[12]\.csv|README\.txt|study\.json|verify\.R", path)
+                    for path in archive.namelist()
+                )
+                archive.extractall(replay)
+            check = subprocess.run(
+                ["Rscript", "--vanilla", "verify.R"], cwd=replay, text=True, capture_output=True
+            )
+            assert check.returncode == 0, check.stderr
+            assert "Verified input hashes" in check.stdout
+            assert check.stdout.count("Update on shared participants") == len(group["entries"])
+            if case == "background":
+                assert "followup-02" in check.stdout
+                (replay / "inputs/1-2.csv").write_bytes(b"changed")
+                mismatch = subprocess.run(
+                    ["Rscript", "--vanilla", "verify.R"], cwd=replay, text=True, capture_output=True
+                )
+                assert mismatch.returncode and "SHA-256 mismatch" in mismatch.stderr
         except Exception:
             print(page.locator("body").inner_text()[-1600:])
             raise

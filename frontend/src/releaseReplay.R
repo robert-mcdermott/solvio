@@ -1,0 +1,118 @@
+# Run Rscript --vanilla verify.R in the extracted folder.
+# The model specification stays data. Only fixed formulas are evaluated.
+options(warn = 2)
+for (pkg in c("digest", "jsonlite")) {
+  if (!requireNamespace(pkg, quietly = TRUE)) stop("Missing R package ", pkg)
+}
+spec <- jsonlite::fromJSON(paste(readLines("study.json", encoding = "UTF-8", warn = FALSE),
+                                collapse = "\n"), simplifyVector = FALSE)
+stopifnot(spec$version == 1, length(spec$releases) > 0)
+plan <- spec$settings
+family <- if (is.null(plan$family)) "linear" else plan$family
+predictors <- unlist(plan$predictors)
+fields <- c(plan$field, predictors, plan$event)
+stopifnot(family %in% c("linear", "logistic", "cox"), length(predictors) >= 1,
+          !anyDuplicated(c(plan$key, fields)), (family == "cox") == !is.null(plan$event))
+if (family == "cox" && !requireNamespace("survival", quietly = TRUE)) stop("Missing R package survival")
+
+# No filenames or executable expressions from the manifest are used as paths or formulas.
+read_input <- function(pin, index, side) {
+  sep <- if (grepl("\\.tsv$", pin$name, ignore.case = TRUE)) "\t" else ","
+  path <- sprintf("inputs/%d-%d.%s", index, side, if (sep == "\t") "tsv" else "csv")
+  size <- file.size(path)
+  if (is.na(size) || size < 1 || size > 16 * 1024^2) stop("Missing or invalid input ", path)
+  raw <- readBin(path, "raw", n = size)
+  if (!identical(digest::digest(raw, algo = "sha256", serialize = FALSE), pin$sha256))
+    stop("SHA-256 mismatch for ", path)
+  text <- rawToChar(raw)
+  Encoding(text) <- "UTF-8"
+  d <- read.table(text = sub("^\ufeff", "", text), sep = sep, header = TRUE, quote = '"',
+                  comment.char = "", colClasses = "character", check.names = FALSE,
+                  na.strings = character(), row.names = NULL, fill = FALSE)
+  names(d) <- trimws(names(d))
+  ids <- d[[plan$key]]
+  stopifnot(!anyDuplicated(names(d)), !is.null(ids), !anyDuplicated(ids),
+            !anyNA(ids), all(nzchar(ids)), all(ids == trimws(ids)))
+  d
+}
+
+convert <- function(x, field) {
+  lower <- tolower(trimws(x))
+  x[lower %in% c("", ".", "na", "n/a", "nan", "null")] <- NA_character_
+  if (field %in% unlist(plan$categorical)) {
+    pair <- Filter(function(item) identical(item$field, field), spec$coding)
+    stopifnot(length(pair) == 1)
+    labels <- c(pair[[1]]$reference, pair[[1]]$comparison)
+    stopifnot(length(labels) == 2, setequal(x[!is.na(x)], labels))
+    return(match(x, labels) - 1)
+  }
+  if (identical(field, plan$event) || (family == "logistic" && identical(field, plan$field))) {
+    x[lower %in% c("yes", "true")] <- "1"
+    x[lower %in% c("no", "false")] <- "0"
+    stopifnot(all(as.numeric(x[!is.na(x)]) %in% c(0, 1)))
+  }
+  as.numeric(x)
+}
+
+linked <- function(item, index) {
+  stopifnot(length(item$sources) == 2)
+  left <- read_input(item$sources[[1]], index, 1)
+  right <- read_input(item$sources[[2]], index, 2)
+  right_row <- match(left[[plan$key]], right[[plan$key]])
+  keep <- !is.na(right_row)
+  columns <- lapply(fields, function(name) {
+    stopifnot(xor(name %in% names(left), name %in% names(right)))
+    v <- if (name %in% names(left)) left[[name]][keep] else right[[name]][right_row[keep]]
+    convert(v, name)
+  })
+  d <- as.data.frame(setNames(columns, c("y", paste0("x", seq_along(predictors)),
+                                        if (family == "cox") "event")))
+  ok <- complete.cases(d)
+  list(id = left[[plan$key]][keep][ok], data = d[ok, , drop = FALSE])
+}
+
+check <- function(got, want, what) {
+  if (length(got) != length(want) || !all(is.finite(got)) || !all(is.finite(want)) ||
+      any(abs(got - want) > 1e-8 + 1e-6 * abs(want))) stop("Reproduction mismatch for ", what)
+}
+
+fit <- function(d, expected, label) {
+  if (nrow(d) != expected$n || !identical(expected$term$label, predictors[[1]]))
+    stop("Sample size or predictor mismatch for ", label)
+  model <- switch(family,
+    linear = lm(y ~ ., data = d),
+    logistic = glm(y ~ ., data = d, family = binomial(), control = glm.control(epsilon = 1e-12)),
+    cox = survival::coxph(survival::Surv(y, event) ~ ., data = d, ties = "breslow",
+                          control = survival::coxph.control(timefix = FALSE, eps = 1e-11)))
+  if (family == "logistic" && !model$converged) stop("Logistic model did not converge")
+  beta <- coef(model)[["x1"]]
+  se <- sqrt(vcov(model)["x1", "x1"])
+  critical <- if (family == "linear") qt(0.975, df.residual(model)) else qnorm(0.975)
+  values <- beta + c(0, -1, 1) * critical * se
+  if (family != "linear") values <- exp(values)
+  term <- expected$term
+  check(values, c(term$value, term$low, term$high), label)
+  cat(sprintf("%s   n = %d   %.9g [%.9g, %.9g]\n", label, nrow(d), values[1], values[2], values[3]))
+  values[1]
+}
+
+original <- linked(spec$original, 0)
+base <- fit(original$data, spec$original, "Reference")
+for (i in seq_along(spec$releases)) {
+  release <- spec$releases[[i]]
+  latest <- linked(release, i)
+  value <- fit(latest$data, release, release$label)
+  check(value - base, release$delta, "change from reference")
+  common <- intersect(original$id, latest$id)
+  if (!is.null(release$common)) stopifnot(length(common) == release$common)
+  if (!is.null(release$sharedDelta)) {
+    stopifnot(length(release$shared) == 2)
+    before <- fit(original$data[original$id %in% common, , drop = FALSE],
+                  release$shared[[1]], "  Reference on shared participants")
+    after <- fit(latest$data[latest$id %in% common, , drop = FALSE],
+                 release$shared[[2]], "  Update on shared participants")
+    check(after - before, release$sharedDelta, "shared-participant change")
+  }
+}
+cat("Verified input hashes, sample sizes, first-term estimates, 95% intervals and recorded shifts.\n")
+print(sessionInfo())

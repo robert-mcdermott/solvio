@@ -2176,15 +2176,12 @@ function App() {
   const runLocked = skipDataset !== text && (runFollowup || testIntent(text, !!locked && !locked.evaluation))
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
+  const openReleaseHistory = useRef<((replay: boolean) => void) | null>(null)
   async function send(batch?: ReviewSelection) {
-    if(!batch && historyRequest(text) && turns.some(t=>t.plan.studyRelease)){
-      const history = document.querySelector<HTMLDetailsElement>('details[data-study-history]')
-      if(history){
-        setText('')
-        history.open=true
-        requestAnimationFrame(()=>{history.focus({preventScroll:true}); history.scrollIntoView({block:'start'})})
-        return
-      }
+    if (!batch && openReleaseHistory.current && historyRequest(text)) {
+      openReleaseHistory.current(/\b(?:verify|reproduce|r)\b/i.test(text))
+      setText('')
+      return
     }
     const retryRelease = text.trim().match(/^(?:please )?retry (?:study )?release ([a-z\d][a-z\d._-]{0,47})$/i)
     if(!batch && studyWatch.watching && retryRelease){
@@ -5021,7 +5018,7 @@ function App() {
                       </Suspense>
                     ),
                   ])}
-                  {turns.some(t=>t.plan.studyRelease) && <ReleaseHistory key={thread} turns={turns} jump={jumpToResult} />}
+                  {turns.some(t=>t.plan.studyRelease) && <ReleaseHistory key={thread} openHistory={openReleaseHistory} turns={turns} jump={jumpToResult} />}
                   {project && ws.labCompute && ws.lab && (
                     <LabCompute key={project.id + thread} project={project.id} lab={ws.lab}
                       review={labReview?.project === project.id && labReview.thread === thread ? labReview : undefined}

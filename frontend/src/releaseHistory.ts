@@ -27,6 +27,12 @@ export function historyRequest(text: string) {
     .replace(/[.!?]+$/, '')
     .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
   return (
+    /^(?:download|export|get|give me|show me) (?:the )?r (?:script|code|replay) (?:for|to (?:verify|reproduce)) (?:the |my |our )?(?:study )?release (?:history|estimates|results)$/i.test(
+      q,
+    ) ||
+    /^(?:download|export|get|give me|reproduce|verify) (?:the |my |our )?(?:study )?release (?:history|estimates|results)(?: (?:with|in|using) r)?$/i.test(
+      q,
+    ) ||
     /^(?:(?:show|plot|compare|review|summari[sz]e|chart)(?: me)? )?(?:(?:all|the|my|our|this) )*(?:study )?release(?: history|s| comparisons?| results| estimates| trends?)$/i.test(
       q,
     ) ||
@@ -75,6 +81,8 @@ type Entry = {
   digests: string[]
   alert: boolean
   delta: number
+  common?: number
+  shared?: Pick<Sensitivity['rows'][number], 'n' | 'term'>[]
   sharedDelta?: number
   explanation?: string
 }
@@ -243,6 +251,11 @@ export function releaseHistory(turns: Turn[]) {
       digests: attempt.sources.map((s) => s.sha256),
       alert: r.alert,
       delta,
+      common: r.sensitivity?.common,
+      shared:
+        r.sensitivity?.rows.length === 4
+          ? r.sensitivity.rows.slice(1, 3).map(({ n, term }) => ({ n, term }))
+          : undefined,
       sharedDelta: r.sensitivity?.sharedDelta,
       explanation: r.sensitivity?.explanation,
     })

@@ -1,7 +1,9 @@
-import { useMemo, useState, useRef } from 'react'
+import { useMemo, useState, useRef, useImperativeHandle, type Ref } from 'react'
 import { download, type Turn } from './api'
 import { reportDocument } from './storedReport'
 import { EstimateIntervals } from './ReleaseComparison'
+import { replayPlan } from './releaseReplay'
+import { ReleaseReplayPanel } from './ReleaseReplayPanel'
 import { describeHistory, releaseHistory } from './releaseHistory'
 
 const caution =
@@ -41,10 +43,36 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
   download('study-history.html', '<!doctype html>\n' + doc.documentElement.outerHTML, 'text/html')
 }
 
-export function ReleaseHistory({ turns, jump }: { turns: Turn[]; jump: (id: string) => void }) {
+export function ReleaseHistory({
+  turns,
+  jump,
+  openHistory,
+}: {
+  turns: Turn[]
+  jump: (id: string) => void
+  openHistory: Ref<(replay: boolean) => void>
+}) {
   const ref = useRef<HTMLDetailsElement>(null)
   const [open, setOpen] = useState(false)
+  useImperativeHandle(
+    openHistory,
+    () => (replay: boolean) => {
+      setOpen(true)
+      if (ref.current) ref.current.open = true
+      requestAnimationFrame(() => {
+        const panel = ref.current
+        if (!panel) return
+        const target =
+          (replay && panel.querySelector<HTMLDetailsElement>('details[data-study-replay]')) || panel
+        target.open = true
+        target.focus({ preventScroll: true })
+        target.scrollIntoView({ block: 'start' })
+      })
+    },
+    [],
+  )
   const data = useMemo(() => (open ? releaseHistory(turns) : null), [open, turns])
+  const replays = useMemo(() => data?.groups.map((g) => replayPlan(data, g)), [data])
   return (
     <details
       ref={ref}
@@ -91,6 +119,14 @@ export function ReleaseHistory({ turns, jump }: { turns: Turn[]; jump: (id: stri
               <button type="button" className="link" onClick={() => jump(g.baseline)}>
                 View baseline
               </button>
+              {replays?.[i] ? (
+                <ReleaseReplayPanel plan={replays[i]} />
+              ) : (
+                <p>
+                  R replay supports two participant-level CSV or TSV tables with direct column names
+                  and a linear, logistic or Cox model.
+                </p>
+              )}
               {g.entries.some((r) => r.explanation) && (
                 <details>
                   <summary>What changed among shared participants?</summary>
