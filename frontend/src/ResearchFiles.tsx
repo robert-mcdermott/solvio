@@ -20,6 +20,7 @@ import './research-files.css'
 
 export type LibraryContext = {
   session: string
+  preparationFollowup?: boolean
   project?: Project
   projects: Project[]
   fresh: boolean
@@ -134,7 +135,7 @@ export function useResearchFiles(
     !!(scope?.storageRunner || scope?.labInvestigations),
     scope?.schemaRoute,
   )
-  const mentioned = referenced || choosingInput || !!chat.intent
+  const mentioned = !scope?.preparationFollowup && (referenced || choosingInput || !!chat.intent)
   const matches =
     token && !disabled && !open ? referenceChoices(files, token, workflow?.accept) : []
   const choices = matches.map((f) => [

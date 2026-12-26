@@ -1,3 +1,5 @@
+import { AuditTrail } from './PreparationAudit'
+import type { PreparationAudit } from './dataPreparation'
 import { PrepareData } from './PrepareData'
 import { mappedClinical, clinicalBooks, bindingText } from './clinicalMapping'
 import { clinicalPlan, studyAlternatives } from './clinicalDiscovery'
@@ -56,6 +58,8 @@ type Result = {
   preview?: { link: Link; columns: SchemaField[] }
   interpret?: { goal: StudyGoal; objective: string }
   prepare?: Entry
+  guide?: { kind: 'dictionary' | 'recipe'; file: Entry }
+  audit?: PreparationAudit
   versions?: boolean
   draft?: string
   action?: { kind: 'rename' | 'delete' | 'describe'; value?: string }
@@ -545,9 +549,35 @@ export function useLibraryChat(
     if (!file)
       throw Error('That file or version is unavailable in this chat. Check the name and workspace.')
     const version = file.versions[0]
+    if (command.kind === 'audit') {
+      if (!version.prepared) throw Error('Choose a version saved with a preparation audit.')
+      const audit = await api<PreparationAudit>('files/versions/' + version.id + '/audit')
+      if (valid()) show({ ...result, files: [file], audit, message: '' })
+      return
+    }
     if (command.kind === 'prepare') {
       if (!inventory.write) throw Error('Preparing copies requires write access to this library.')
-      show({ ...result, files: [], message: '', prepare: file })
+      const referenceName = command.recipe ?? command.dictionary
+      let other = referenceName ? reference(files, referenceName) : undefined
+      if (command.reuse) {
+        const prior = current?.files.length === 1 ? current.files[0] : undefined
+        other = prior && reference(files, prior.mention)
+        if (!other || other.versions[0].id !== prior?.versions[0].id)
+          throw Error('Choose a specific prepared file version to reuse its recipe.')
+      }
+      if ((referenceName || command.reuse) && (!other || other.project !== file.project))
+        throw Error('Choose the input and its dictionary or recipe in the same folder.')
+      if ((command.recipe || command.reuse) && !other?.versions[0].prepared)
+        throw Error('Use a prepared version to supply a recipe.')
+      show({
+        ...result,
+        files: [],
+        message: '',
+        prepare: file,
+        guide: other
+          ? { kind: command.dictionary ? 'dictionary' : 'recipe', file: other }
+          : undefined,
+      })
       return
     }
     if (command.kind === 'download') {
@@ -646,9 +676,11 @@ export function useLibraryChat(
         </button>
       </header>
       <div role="status">{current.message}</div>
+      {current.audit && <AuditTrail key={current.audit.output.id} audit={current.audit} />}
       {current.prepare && (
         <PrepareData
-          key={current.prepare.versions[0].id}
+          key={current.prepare.versions[0].id + (current.guide?.file.versions[0].id ?? '')}
+          guide={current.guide}
           inputs={[current.prepare]}
           cancel={clear}
           onCopy={(inventory, copy) => {
@@ -656,9 +688,10 @@ export function useLibraryChat(
             setReply({
               ...current,
               prepare: undefined,
+              guide: undefined,
               files: [copy],
               message:
-                'Saved a separate copy. Your original is unchanged. Reference this file in your next question.',
+                'Saved a separate copy. Your original is unchanged. Review the audit or reuse this recipe on another table.',
             })
           }}
         />
@@ -804,7 +837,7 @@ export function useLibraryChat(
       )}
       {current.files.slice(0, limit).map((f, i) => {
         const v = f.versions[0]
-        const pin = versionEntry(f, v).mention
+        const pin = f.mention.includes('#') ? f.mention : versionEntry(f, v).mention
         return (
           <article key={f.id}>
             <div>
@@ -871,6 +904,44 @@ export function useLibraryChat(
                   >
                     Inspect
                   </button>
+                )}
+                {v.prepared && !text.trim() && (
+                  <>
+                    {!current.audit && (
+                      <button
+                        type="button"
+                        className="link"
+                        disabled={disabled || saving}
+                        onClick={async () => {
+                          setSaving(true)
+                          fail('')
+                          try {
+                            const audit = await api<PreparationAudit>(
+                              'files/versions/' + v.id + '/audit',
+                            )
+                            setReply((r) => (r === current ? { ...r, files: [f], audit } : r))
+                          } catch (e) {
+                            if (active.current === context) fail((e as Error).message)
+                          } finally {
+                            setSaving(false)
+                          }
+                        }}
+                      >
+                        View preparation audit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={disabled}
+                      onClick={() => {
+                        edit('Apply recipe from ' + pin + ' to @')
+                        focus()
+                      }}
+                    >
+                      Reuse recipe
+                    </button>
+                  </>
                 )}
                 {current.versions &&
                   f.versions.map((old) => (

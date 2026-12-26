@@ -763,6 +763,39 @@ Review the inputs, select corrections for one file and choose **Save copy and co
 
 **Storage and limits.** The original stays intact. A separate file starts at version 1 in the same personal library or shared project. Its name includes the source version and a prefix of the output checksum. The editable description records the original filename, version, SHA-256 and changes by one-based column number. The original and prepared files remain subject to library permissions and deletion. Preparation requires write access, available quota and a plain UTF-8 CSV or TSV up to 16 MiB, 100 columns, 100,000 data rows and two million data cells. Select up to 12 changes per copy. The comparison requires the original versions in the same workspace and an enabled storage runner. Time-updated Cox comparisons are excluded. If refitting fails, the copy remains available and you can retry the comparison.
 
+### Validate against a study dictionary
+
+> Clean @me/intake.csv using @me/dictionary.csv
+
+Use **Check @me/intake.csv against @me/dictionary.csv** to see the same review. Nothing is written during review. Both files must be in the same personal folder or project. A dictionary can be a UTF-8 CSV or TSV up to 1 MiB with up to 500 rows and up to 100 fields for the selected table.
+
+Suppose a study records a score from 0 through 100, uses two missing codes and requires an arm assignment. The following dictionary defines those rules.
+
+```csv
+variable,type,missing,coding,min,max,required
+score,numeric,-77|NR,,0,100,no
+arm,binary,,A=control|B=intervention,,,yes
+```
+
+- Use the exact data heading in `variable`, `field` or `column`. An optional `table` column selects a filename or its stem. Blank table entries apply to all inputs. Every applicable variable must exist. Other data fields pass through unchanged.
+- Use `numeric`, `integer`, `binary`, `categorical` or `text`. Numeric bounds are inclusive. A binary field without a code list accepts 0 and 1. Use `coding` to constrain categories. Exact labels become codes, so `control` becomes `A` and `A` stays unchanged. Ambiguous mappings stop review.
+- Empty cells, whitespace-only cells and exact `missing` tokens count as missing. Solvio proposes replacing whitespace-only values with empty cells. A required field must have an observed value. The example proposes blanking `-77` and `NR` only in the score field. Check the spelling and case of every label and token. Solvio leaves unlisted measurements alone and skips its general cleaning suggestions when a dictionary is supplied.
+- Expand **Field rules and missing values** to inspect the checks. Unknown codes, invalid numbers, missing required values and out-of-range observations block saving. Resolve these at the source. Solvio does not clip measurements or infer units. The unit and descriptive metadata provide context. The preparation rules do not perform unit conversions, evaluate formulas or check consistency between fields.
+
+Select **Save cleaned copy** to apply the reviewed changes. Solvio checks the output against the study rules again before saving. A saved investigation also accepts “Clean the data using @me/protocol.csv and compare results.” For several inputs use the dictionary's `table` column and review one input at a time. Each input has its own validation result.
+
+### Reuse a recipe and verify changes
+
+> Reuse that recipe on @me/followup.csv
+
+Each newly prepared library version carries the approved steps and any applicable dictionary rules. Choose **Reuse recipe** to insert the pinned reference in chat, or ask “Apply recipe from @me/intake-clean-v1-0123456789.csv#v1 to @me/followup.csv” using the actual prepared filename. Later uploads and edits to the file description leave this recipe intact.
+
+Check that the same units, meanings and study rules apply to the new table. Replay requires the same headings, allows reordered columns and uses the captured rules even if a newer dictionary exists. Solvio recalculates the affected counts on the new input. The steps run as a set after review. Dictionary steps can match zero rows. A general correction such as deduplication must still meet the original eligibility checks. A recipe with no changes creates no file.
+
+Choose **View preparation audit** on the result, or ask “Show the audit trail for” followed by the prepared file's `@` reference. **Download audit JSON** includes version identifiers, SHA-256 checksums, the preparation engine version, operator ID, time, captured rules, validation counts and the ordered changes. Each step lists matched and changed counts and the original one-based data record numbers, excluding the header. Deduplication happens first, so a removed record can match another rule without being counted twice as changed. Treat the audit as study data because it contains field metadata, coding and row positions.
+
+**Replay and verify** reads the exact original version, reconstructs the prepared copy in temporary storage and checks the recorded changes, validation results and output checksum against the stored bytes. This check requires access to both files and the compatible preparation engine. It creates no additional version and cannot establish whether a study rule is scientifically appropriate. Deleting the prepared version removes its recipe and audit. Earlier versions created before audit support have no retroactive history.
+
 ### Investigate time-varying exposure
 
 Use the same [linked files](#link-participants-and-visits) and name the exposure first. If a lab is drawn before an outcome visit, specify how long it remains relevant. Choose that window from the measurement protocol and research question.

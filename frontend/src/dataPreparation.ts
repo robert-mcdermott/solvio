@@ -4,9 +4,51 @@ import type { Source, StoragePlan, Fit } from './storageSummary'
 import { storageSnapshot } from './storageSummary.ts'
 import type { submitStorage } from './LibraryTask'
 
+export type StudyRule = {
+  type: string
+  unit: string
+  required: boolean
+  min?: string
+  max?: string
+  missing: string[]
+  coding: Record<string, string>
+}
+export type Checks = {
+  rows: number
+  fields: {
+    field: string
+    required?: number
+    invalid?: number
+    outside?: number
+    unknown?: number
+    missing?: number
+    encode?: number
+    blank?: number
+  }[]
+}
+export type PreparationAudit = {
+  engine: string
+  created: string
+  source: Source
+  output: Source
+  recipe?: Source
+  dictionary?: Source
+  rows: number
+  outputRows: number
+  steps: {
+    field: string | null
+    kind: Rule['kind']
+    matched: number
+    changed: number
+    sourceRows: number[]
+  }[]
+  study?: Record<string, StudyRule>
+  before?: Checks
+  after?: Checks
+}
 export type Rule = {
   column: number | null
-  kind: 'duplicates' | 'binary' | 'missing' | '-999' | '-9999' | '-99999'
+  kind: 'blank' | 'encode' | 'duplicates' | 'binary' | 'missing' | '-999' | '-9999' | '-99999'
   count: number
 }
 export type Review = {
@@ -15,6 +57,9 @@ export type Review = {
   conflicts: number
   review: string
   rules: Rule[]
+  study?: Record<string, StudyRule>
+  validation?: Checks
+  violations?: number
 }
 
 // Bindings can assign structural roles to unfamiliar column names.
@@ -31,16 +76,24 @@ export function availableRules(review: Review, source: number, plan?: Attachment
     .filter(({ rule }) => rule.column == null || !protectedNames.has(review.columns[rule.column]))
 }
 
-export function changeLabel(r: Rule, review: Review) {
+export function changeLabel(r: Rule, review: Pick<Review, 'columns' | 'study'>) {
   const name = r.column == null ? '' : review.columns[r.column] + ' · '
+  const rule = r.column == null ? undefined : review.study?.[review.columns[r.column]]
   const change =
-    r.kind === 'duplicates'
-      ? 'Keep the first of identical records sharing an ID and any detected visit key'
-      : r.kind === 'binary'
-        ? 'Code yes/true as 1 and no/false as 0'
-        : r.kind === 'missing'
-          ? 'Replace recognized missing tokens with empty cells'
-          : 'Treat ' + r.kind + ' as missing'
+    r.kind === 'blank' && rule
+      ? 'Replace ' + rule.missing.map((x) => JSON.stringify(x)).join(', ') + ' with empty cells'
+      : r.kind === 'encode' && rule
+        ? 'Encode ' +
+          Object.entries(rule.coding)
+            .map(([code, label]) => label + ' → ' + code)
+            .join(', ')
+        : r.kind === 'duplicates'
+          ? 'Keep the first of identical records sharing an ID and any detected visit key'
+          : r.kind === 'binary'
+            ? 'Code yes/true as 1 and no/false as 0'
+            : r.kind === 'missing'
+              ? 'Replace recognized missing tokens with empty cells'
+              : 'Treat ' + r.kind + ' as missing'
   return name + change + ' (' + r.count + ')'
 }
 

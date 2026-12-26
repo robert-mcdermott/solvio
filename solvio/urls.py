@@ -118,6 +118,8 @@ urlpatterns = [
     path("api/files", research_files.collection),
     path("api/files/<uuid:pk>", research_files.manage),
     path("api/files/versions/<uuid:library_pk>/anndata", anndata_pilot.inspect),
+    path("api/files/versions/<uuid:pk>/audit", library_preparation.audit),
+    path("api/files/versions/<uuid:pk>/verify-preparation", library_preparation.verify),
     path("api/files/versions/<uuid:pk>/prepare", library_preparation.prepare),
     path("api/files/versions/<uuid:pk>/summary", library_pilot.summary),
     path("api/files/versions/<uuid:pk>", research_files.download),

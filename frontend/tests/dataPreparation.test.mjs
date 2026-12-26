@@ -88,3 +88,30 @@ test('distinguishes direction and uncertainty on additive and ratio scales', () 
     /coding changed/,
   )
 })
+
+test('routes dictionary, validation, audit and pinned recipe requests in chat', () => {
+  for (const q of [
+    'Clean @me/wave.csv using @me/guide.csv#v2',
+    'Check @me/wave.csv against the dictionary @me/guide.csv#v2',
+  ])
+    assert.deepEqual(libraryIntent(q), {
+      kind: 'prepare',
+      target: '@me/wave.csv',
+      dictionary: '@me/guide.csv#v2',
+    })
+  assert.deepEqual(libraryIntent('Apply recipe from @me/prior.csv#v1 to @me/new.tsv'), {
+    kind: 'prepare',
+    target: '@me/new.tsv',
+    recipe: '@me/prior.csv#v1',
+  })
+  assert.deepEqual(libraryIntent('Reuse that recipe on @me/new.tsv'), {
+    kind: 'prepare',
+    target: '@me/new.tsv',
+    reuse: true,
+  })
+  assert.deepEqual(libraryIntent('Show the audit trail for @me/prior.csv#v1'), {
+    kind: 'audit',
+    target: '@me/prior.csv#v1',
+  })
+  assert.notEqual(libraryIntent('Do not clean @me/wave.csv using @me/guide.csv')?.kind, 'prepare')
+})

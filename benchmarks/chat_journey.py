@@ -9706,6 +9706,7 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
         "semantic",
         "quality",
         "clean",
+        "guided",
         "prepare",
     ],
 )
@@ -9765,7 +9766,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             key = 0 if i == 1 and case == "duplicate" else i
             b.append(f"hidden-{key},{dose},{age},{i % 13 + 53},{i % 11 + 20}{suffix}")
         (tmp_path / "outcomes.csv").write_text("\n".join(a))
-        if case in ("clean", "prepare"):
+        if case in ("clean", "prepare", "guided"):
             b[9] = b[9].replace("hidden-8,38,", "hidden-8,-999,")
         if case == "quality":
             b[5] = "hidden-4,9999,26,,24"
@@ -9773,7 +9774,13 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         (tmp_path / "measures.csv").write_text("\n".join([b[0], *reversed(b[1:])]))
         question = "Using @me/outcomes.csv and @me/measures.csv, does dose predict score after adjusting for age and weight? Include a report."
     box = page.get_by_role("textbox", name="Ask Solvio")
-    for filename in ("outcomes.csv", "measures.csv"):
+    names = ["outcomes.csv", "measures.csv"]
+    if case == "guided":
+        names.append("protocol.csv")
+        (tmp_path / "protocol.csv").write_text(
+            "table,variable,type,missing,min\nmeasures,dose,numeric,-999,0\noutcomes,score,numeric,,\n"
+        )
+    for filename in names:
         page.get_by_role("button", name="Data library").click()
         page.get_by_label("Upload library file").set_input_files(
             dict(name=filename, mimeType="text/csv", buffer=(tmp_path / filename).read_bytes())
@@ -9852,15 +9859,22 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         plan["key"] == "participant_id"
         and plan["other"]["sha256"] == result["joinedSource"]["sha256"]
     )
-    if case == "clean":
+    if case in ("clean", "guided"):
         assert fit["used"] == 120
-        box.fill("Clean the data and compare results")
+        box.fill(
+            "Clean the data using @me/protocol.csv and compare results"
+            if case == "guided"
+            else "Clean the data and compare results"
+        )
         box.press("Enter")
         review = page.get_by_role("region", name="Data preparation")
         try:
             check = review.get_by_role("checkbox")
             check.wait_for(timeout=10000)
-            assert not check.is_checked() and "Treat -999 as missing" in review.inner_text()
+            if case == "guided":
+                assert check.is_checked() and "Study checks" in review.inner_text()
+            else:
+                assert not check.is_checked() and "Treat -999 as missing" in review.inner_text()
             check.check()
             review.get_by_role("button", name="Save copy and compare results").click()
             saved.nth(1).wait_for(timeout=30000)
@@ -9882,7 +9896,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         text = (tmp_path / "prepared.html").read_text()
         for part in [
             "Before and after preparation",
-            "Treat -999 as missing",
+            "dictionary protocol.csv v1" if case == "guided" else "Treat -999 as missing",
             plan["other"]["sha256"],
             revised["joinedSource"]["sha256"],
         ]:
@@ -13992,3 +14006,84 @@ def test_library_linked_schema(isolated_inventory, chat, tmp_path, request, sett
     )
     assert "hidden-" not in str(posts)
     page.screenshot(path=tmp_path / "result.png")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_preparation_recipe_chat(chat, tmp_path):
+    """Validate two waves, replay after reload and reject an out-of-protocol value."""
+    page, posts = chat
+    transfers = []
+    page.on(
+        "request",
+        lambda r: (
+            transfers.append(r.url)
+            if r.method == "GET" and re.search(r"/api/files/versions/[^/]+$", r.url)
+            else None
+        ),
+    )
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    files = {
+        "dictionary.csv": b"variable,type,missing,coding,min,max,required\nscore,numeric,-77|NR,,0,100,no\narm,binary,,A=control|B=intervention,,,yes\n",
+        "intake.csv": b"id,arm,score\np1,control,19\np2,B,NR\np3,A,27\np4,intervention,42",
+        "followup.csv": b"arm,id,score\nA,p1,15\nintervention,p2,34\ncontrol,p3,-77",
+        "invalid.csv": b"arm,id,score\ncontrol,p1,105\nB,p2,NR",
+    }
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        [dict(name=name, mimeType="text/csv", buffer=buf) for name, buf in files.items()]
+    )
+    page.get_by_text("4 of 4 uploads confirmed.", exact=False).wait_for()
+    page.locator("article").filter(has_text="intake.csv").get_by_role(
+        "button", name="Use in chat"
+    ).click()
+    review = page.get_by_role("region", name="Data preparation")
+    audit = page.get_by_role("region", name="Preparation audit")
+
+    def ask(question):
+        box.fill(question)
+        box.press("Enter")
+
+    try:
+        ask("Clean @me/intake.csv using @me/dictionary.csv")
+        review.get_by_text("2 labels must be encoded", exact=False).wait_for(timeout=7000)
+        assert review.get_by_role("checkbox").count() == 2
+        review.get_by_role("button", name="Save cleaned copy").click()
+        page.get_by_role("button", name="View preparation audit").click(timeout=7000)
+        audit.get_by_text("No violations of the declared rules.").wait_for(timeout=6000)
+        with page.expect_download() as report:
+            audit.get_by_role("button", name="Download audit JSON").click()
+        report.value.save_as(tmp_path / "intake.audit.json")
+        record = json.loads((tmp_path / "intake.audit.json").read_text())
+        assert {s["field"]: s["sourceRows"] for s in record["steps"]} == {
+            "arm": [1, 4],
+            "score": [2],
+        }
+        audit.get_by_role("button", name="Replay and verify").click()
+        audit.get_by_text("matched the saved file byte for byte", exact=False).wait_for(
+            timeout=6000
+        )
+        pin = "@me/" + record["output"]["name"] + "#v1"
+        page.reload()
+        ask("Show the audit trail for " + pin)
+        audit.get_by_text("No violations of the declared rules.").wait_for(timeout=7000)
+        ask("Reuse that recipe on @me/followup.csv")
+        review.get_by_text("Saved recipe", exact=False).wait_for(timeout=6000)
+        assert review.get_by_role("checkbox").first.is_disabled()
+        review.get_by_role("button", name="Save cleaned copy").click()
+        page.get_by_role("button", name="View preparation audit").click(timeout=7000)
+        with page.expect_download() as report:
+            audit.get_by_role("button", name="Download audit JSON").click()
+        report.value.save_as(tmp_path / "followup.audit.json")
+        replay = json.loads((tmp_path / "followup.audit.json").read_text())
+        assert replay["recipe"] == record["output"]
+        assert {s["field"]: s["sourceRows"] for s in replay["steps"]} == {
+            "arm": [2, 3],
+            "score": [3],
+        }
+        ask("Apply recipe from " + pin + " to @me/invalid.csv")
+        review.get_by_text("1 outside bounds", exact=False).wait_for(timeout=6000)
+        assert review.get_by_role("button", name="Save cleaned copy").is_disabled()
+        assert not transfers and not posts
+    except Exception:
+        print(page.locator("body").inner_text()[-1000:])
+        raise

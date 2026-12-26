@@ -9,7 +9,7 @@ type Action =
   | { kind: 'literature'; label: string; terms: string[] }
   | { kind: 'siteReview'; label: string }
   | { kind: 'show'; label: string }
-  | { kind: 'prepare'; label: string }
+  | { kind: 'prepare'; label: string; guide?: { kind: 'recipe' | 'dictionary'; target: string } }
   | { kind: 'edit'; label: string; request: StoragePlan }
   | { kind: 'error'; label: string }
 
@@ -39,6 +39,12 @@ export function storedRevision(
   selected: string | undefined,
   text: string,
 ) {
+  const guided = text
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .match(
+      /^(?:(?:could|can|would) you )?(?:please )?(?:clean(?: up)?|prepare) (?:the |these |my )?(?:data|files?|datasets?) (?:using|with) (?:the )?(?:(?:data dictionary|dictionary|codebook) |(recipe) (?:from )?)?(@[^@\s]+\/[^@\s]+) (?:and |then )?(?:compare (?:the )?(?:results|estimates|findings|conclusions)|re-?run (?:the )?(?:model|analysis))$/i,
+    )
   const last = turns.at(-1)
   const id =
     selected ??
@@ -48,7 +54,8 @@ export function storedRevision(
   if (
     !id ||
     !text.trim() ||
-    /@|\b(?:do not|don't|never|without saving|local only|browser only)\b/i.test(text)
+    (!guided && text.includes('@')) ||
+    /\b(?:do not|don't|never|without saving|local only|browser only)\b/i.test(text)
   )
     return
   const parent = turns.find(
@@ -60,7 +67,9 @@ export function storedRevision(
   )
   const source = parent?.attachment
   if (!source?.inspection || !source.storedFit?.investigation) return
-  const action = editModel(source, text)
+  const action = editModel(source, guided ? 'Clean the data and compare results' : text)
+  if (guided && action?.kind === 'prepare')
+    action.guide = { kind: guided[1] ? 'recipe' : 'dictionary', target: guided[2] }
   return action && { id, source, action }
 }
 

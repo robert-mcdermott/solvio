@@ -631,6 +631,7 @@ class LibraryFile(models.Model):
 
 
 class LibraryVersion(models.Model):
+    preparation = models.JSONField(null=True)
     columns = models.JSONField(null=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     file = models.ForeignKey(LibraryFile, related_name="versions", on_delete=models.CASCADE)

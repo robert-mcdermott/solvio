@@ -1,3 +1,4 @@
+import { StudyChecks } from './PreparationAudit'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Attachment } from './api'
 import type { Entry, Inventory } from './libraryInput'
@@ -7,6 +8,7 @@ import { availableRules, changeLabel, compareCopies, pinOf, type Review } from '
 
 type Props = {
   inputs: Entry[]
+  guide?: { kind: 'dictionary' | 'recipe'; file: Entry }
   cancel: () => void
   stored?: {
     source: Attachment
@@ -18,13 +20,15 @@ type Props = {
 type Prepared = { index: number; file: Entry; reason: string }
 const endpoint = (file: Entry) => 'files/versions/' + file.versions[0].id + '/prepare'
 
-export function PrepareData({ inputs, cancel, stored, onCopy }: Props) {
+export function PrepareData({ inputs, cancel, stored, onCopy, guide }: Props) {
   const [reviews, setReviews] = useState<(Review | string)[]>()
   const [busy, setBusy] = useState('')
   const [problem, fail] = useState('')
   const [prepared, setPrepared] = useState<Prepared>()
   const active = useRef(true)
-  const identity = inputs.map((f) => f.versions[0].id).join(',')
+  const recipe = guide?.kind === 'recipe'
+  const guidance = guide ? { [guide.kind]: pinOf(guide.file) } : {}
+  const identity = inputs.map((f) => f.versions[0].id).join(',') + JSON.stringify(guidance)
   useEffect(() => {
     active.current = true
     let live = true
@@ -33,7 +37,9 @@ export function PrepareData({ inputs, cancel, stored, onCopy }: Props) {
       for (const file of inputs) {
         if (!live) return
         try {
-          results.push(await api<Review>(endpoint(file), 'POST', { source: pinOf(file) }))
+          results.push(
+            await api<Review>(endpoint(file), 'POST', { source: pinOf(file), ...guidance }),
+          )
         } catch (e) {
           results.push((e as Error).message)
         }
@@ -79,6 +85,7 @@ export function PrepareData({ inputs, cancel, stored, onCopy }: Props) {
       const file = inputs[index]
       const next = await api<Inventory & { prepared: string }>(endpoint(file), 'POST', {
         source: pinOf(file),
+        ...guidance,
         review: review.review,
         apply: selected,
       })
@@ -95,6 +102,17 @@ export function PrepareData({ inputs, cancel, stored, onCopy }: Props) {
         file.versions[0].sha256 +
         '). Changes by original row count · ' +
         selected.map((i) => changeLabel(review.rules[i], review)).join(', ') +
+        (guide
+          ? ' · ' +
+            guide.kind +
+            ' ' +
+            guide.file.name +
+            ' v' +
+            guide.file.versions[0].number +
+            ' (SHA-256 ' +
+            guide.file.versions[0].sha256 +
+            ')'
+          : '') +
         '. Other inputs and the original files are unchanged.'
       const saved = { index, file: copy, reason }
       setPrepared(saved)
@@ -120,6 +138,13 @@ export function PrepareData({ inputs, cancel, stored, onCopy }: Props) {
         <p role="status">Checking source versions and looking for corrections…</p>
       ) : (
         <>
+          {guide && (
+            <p>
+              {recipe ? 'Saved recipe' : 'Study dictionary'} · {guide.file.name} v
+              {guide.file.versions[0].number}
+              {recipe && ' · Check that units and coding match. The saved steps will run together.'}
+            </p>
+          )}
           <p>
             Review each change against your codebook and study protocol. Only checked changes will
             be applied.{' '}
@@ -145,7 +170,9 @@ export function PrepareData({ inputs, cancel, stored, onCopy }: Props) {
                       void apply(
                         index,
                         review,
-                        new FormData(e.currentTarget).getAll('rule').map(Number),
+                        recipe
+                          ? rules.map(({ i }) => i)
+                          : new FormData(e.currentTarget).getAll('rule').map(Number),
                       )
                     }}
                   >
@@ -155,13 +182,25 @@ export function PrepareData({ inputs, cancel, stored, onCopy }: Props) {
                         ? 'Copies are visible to the same project.'
                         : 'Copies stay in your personal library.'}
                     </p>
+                    {review.study && review.validation && (
+                      <StudyChecks
+                        study={review.study}
+                        checks={review.validation}
+                        violations={review.violations}
+                      />
+                    )}
                     {!!review.conflicts && (
                       <p>
                         {review.conflicts} keys have conflicting records. Resolve them at the source
                         before linking. No rows will be removed.
                       </p>
                     )}
-                    {!rules.length ? (
+                    {recipe && rules.length !== review.rules.length ? (
+                      <p role="alert">
+                        This recipe would alter a protected study key or unit. Check the mapping
+                        before preparing this file.
+                      </p>
+                    ) : !rules.some(({ rule }) => rule.count) ? (
                       <p>
                         No supported changes found. Extreme measurements and missing lab results are
                         left as recorded.
@@ -174,22 +213,29 @@ export function PrepareData({ inputs, cancel, stored, onCopy }: Props) {
                               name="rule"
                               type="checkbox"
                               value={i}
-                              disabled={!!busy}
-                              defaultChecked={rule.kind === 'missing'}
+                              disabled={!!busy || recipe}
+                              defaultChecked={
+                                recipe ||
+                                rule.kind === 'missing' ||
+                                rule.kind === 'blank' ||
+                                rule.kind === 'encode'
+                              }
                             />{' '}
                             {changeLabel(rule, review)}
                             <small>
-                              {rule.kind === 'duplicates'
-                                ? ' Confirm these are duplicate entries rather than independent replicates.'
-                                : rule.kind === 'missing'
-                                  ? ' Standard NA, N/A, NaN, null or dot tokens in numeric fields.'
-                                  : rule.kind === 'binary'
-                                    ? ' Confirm the meaning of both levels.'
-                                    : ' Possible missing code among otherwise nonnegative numbers. Confirm its meaning first.'}
+                              {rule.kind === 'blank' || rule.kind === 'encode'
+                                ? ' Exact dictionary matches only.'
+                                : rule.kind === 'duplicates'
+                                  ? ' Confirm these are duplicate entries rather than independent replicates.'
+                                  : rule.kind === 'missing'
+                                    ? ' Standard NA, N/A, NaN, null or dot tokens in numeric fields.'
+                                    : rule.kind === 'binary'
+                                      ? ' Confirm the meaning of both levels.'
+                                      : ' Possible missing code among otherwise nonnegative numbers. Confirm its meaning first.'}
                             </small>
                           </label>
                         ))}
-                        <button type="submit" disabled={!!busy}>
+                        <button type="submit" disabled={!!busy || !!review.violations}>
                           {stored ? 'Save copy and compare results' : 'Save cleaned copy'}
                         </button>
                       </>

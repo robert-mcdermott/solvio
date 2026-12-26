@@ -10,7 +10,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
+from django.db.models import Prefetch, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
@@ -64,7 +64,14 @@ def mention(file, folders):
 def listing(request, lab, *, prepared=None):
     folders = aliases(request, lab)
     items = []
-    for file in accessible(request, lab).order_by("name").prefetch_related("versions"):
+    versions_query = LibraryVersion.objects.defer("preparation").annotate(
+        prepared_copy=Q(preparation__isnull=False)
+    )
+    for file in (
+        accessible(request, lab)
+        .order_by("name")
+        .prefetch_related(Prefetch("versions", queryset=versions_query))
+    ):
         versions = file.versions.all()
         items.append(
             {
@@ -81,6 +88,7 @@ def listing(request, lab, *, prepared=None):
                         "size": v.size,
                         "sha256": v.sha256,
                         "created": v.created,
+                        **({"prepared": True} if v.prepared_copy else {}),
                     }
                     for v in versions
                 ],

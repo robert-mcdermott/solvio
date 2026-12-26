@@ -27,6 +27,7 @@ type Pin = NonNullable<Attachment['inspection']>
 export type FileTask = {
   entry: Entry
   prepare?: Attachment
+  guide?: { kind: 'dictionary' | 'recipe'; file: Entry }
   other?: Entry
   additional?: Entry[]
   question: string
@@ -324,6 +325,7 @@ export function LibraryTask({
       <PrepareData
         inputs={[entry, ...(other ? [other] : []), ...(task.additional ?? [])]}
         cancel={back}
+        guide={task.guide}
         stored={{ source: task.prepare, save, submit: submitStorage }}
       />
     )

@@ -644,3 +644,133 @@ def test_preparation_conflicts_and_unknown_text_are_never_deleted(store, owner, 
     assert review["conflicts"] == 1
     assert review["rules"] == [dict(kind="binary", column=2, count=1)]
     assert LibraryVersion.objects.count() == 1
+
+
+def pinned_item(file):
+    return {"name": file["name"], **{k: file["versions"][0][k] for k in ("number", "id", "sha256")}}
+
+
+def new_file(client, name, data, **kwargs):
+    result = upload(client, name, data, **kwargs).json()
+    return next(f for f in result["files"] if f["name"] == name)
+
+
+def prepared_item(response):
+    data = response.json()
+    return next(f for f in data["files"] if f["versions"][0]["id"] == data["prepared"])
+
+
+BOOK = b"""table,variable,type,min,max,missing,coding,required,unit
+,age,integer,0,120,-77|NR,,no,years
+,arm,binary,,,,A=control|B=exposed,yes,
+other,foo,numeric,,,,,,
+"""
+
+
+def test_dictionary_recipe_replay_and_row_provenance(store, owner, client):
+    raw = b"id,age,arm\nx1,0,A\nx2,NR,control\nx3,-77,exposed\nx4,120,B\n"
+    original = new_file(client, "data.csv", raw)
+    book = pinned_item(new_file(client, "book.csv", BOOK))
+    check = preparation(client, original)
+    guide = check(dictionary=book).json()
+    assert guide["violations"] == 0 and guide["validation"]["fields"][0]["missing"] == 2
+    assert guide["rules"] == [
+        dict(column=1, kind="blank", count=2),
+        dict(column=2, kind="encode", count=2),
+    ]
+    assert check(review=guide["review"], apply=[0, 1]).status_code == 409
+    assert check(dictionary=book, review=guide["review"], apply=[0]).status_code == 409
+    assert LibraryVersion.objects.count() == 2
+    copy = prepared_item(check(dictionary=book, review=guide["review"], apply=[0, 1]))
+    assert copy["versions"][0]["prepared"]
+    recipe = pinned_item(copy)
+    assert client.get(path(recipe)).content.splitlines()[2:4] == [b"x2,,A", b"x3,,B"]
+    assert client.get(path(pinned_item(original))).content == raw
+    audit_url = path(recipe) + "/audit"
+    manifest = client.get(audit_url).json()
+    assert manifest["before"] == guide["validation"] and manifest["after"]["fields"] == [
+        {"field": "age", "missing": 2},
+        {"field": "arm"},
+    ]
+    assert manifest["preparedBy"] == owner.pk and manifest["output"] == recipe
+    assert manifest["steps"] == [
+        dict(kind=kind, field=field, sourceRows=[2, 3], matched=2, changed=2)
+        for kind, field in [("blank", "age"), ("encode", "arm")]
+    ]
+    assert "x2" not in str(manifest)
+    # New versions of both the dictionary and the output must not change the recipe.
+    new_file(client, "book.csv", BOOK.replace(b"-77", b"-78"), previous=book["id"])
+    new_file(client, copy["name"], b"another,table\n1,2", previous=recipe["id"])
+    assert client.get(audit_url).json() == manifest
+    # A database may return JSON object keys in a different order.
+    saved = LibraryVersion.objects.get(pk=recipe["id"])
+    saved.preparation["study"] = dict(reversed(list(saved.preparation["study"].items())))
+    saved.save(update_fields=["preparation"])
+    verify_url = path(recipe) + "/verify-preparation"
+    assert client.post(verify_url).json() == {"sha256": recipe["sha256"]}
+    second = new_file(client, "new.tsv", b"arm\tid\tage\ncontrol\ty1\t-77\nA\ty2\t1")
+    replay = preparation(client, second)
+    review = replay(recipe=recipe).json()
+    assert [r["column"] for r in review["rules"]] == [2, 0]
+    assert replay(recipe=recipe, review=review["review"], apply=[0]).status_code == 409
+    second_copy = prepared_item(replay(recipe=recipe, review=review["review"], apply=[0, 1]))
+    audit2 = client.get(path(pinned_item(second_copy)) + "/audit").json()
+    assert audit2["dictionary"] == book and audit2["recipe"] == recipe
+    assert (
+        client.get(path(pinned_item(second_copy))).content
+        == b"arm\tid\tage\r\nA\ty1\t\r\nA\ty2\t1\r\n"
+    )
+    different = new_file(client, "other.csv", b"age,arm\n2,control")
+    assert preparation(client, different)(recipe=recipe).status_code == 409
+    client.force_login(User.objects.create_user("stranger"))
+    assert client.get(audit_url).status_code == 404
+    assert client.post(verify_url).status_code == 404
+
+
+def test_dictionary_violations_and_scope_block_copy(store, owner, client):
+    file = new_file(client, "data.csv", b"age,arm\n-77,A\n25.5,\n121,unknown\n2,control")
+    check = preparation(client, file)
+    book = pinned_item(new_file(client, "book.csv", BOOK))
+    guide = check(dictionary=book).json()
+    assert guide["violations"] == 4
+    assert guide["validation"]["fields"] == [
+        dict(field="age", blank=1, missing=1, invalid=1, outside=1),
+        dict(field="arm", missing=1, required=1, unknown=1, encode=1),
+    ]
+    assert check(dictionary=book, review=guide["review"], apply=[0, 1]).status_code == 409
+    shared = Project.objects.create(owner=owner, title="Elsewhere")
+    alternate = pinned_item(new_file(client, "different.csv", BOOK, project=shared))
+    assert check(dictionary=alternate).status_code == 409
+    for n, bad in enumerate(
+        [
+            BOOK.replace(b"A=control", b"A=B"),
+            BOOK.replace(b"0,120", b"130,120"),
+            BOOK.replace(b"age", b"years"),
+            BOOK.replace(b"min", b"lim"),
+            BOOK.replace(b"-77|NR", b"NR|NR"),
+        ]
+    ):
+        assert (
+            check(dictionary=pinned_item(new_file(client, f"bad{n}.csv", bad))).status_code == 409
+        )
+    assert not LibraryVersion.objects.filter(preparation__isnull=False).exists()
+
+
+def test_audit_distinguishes_dropped_rows_from_rewritten_cells(store, owner, client):
+    file = new_file(client, "repeat.csv", b"id,x\n001,NA\n001,NA\n002,4")
+    check = preparation(client, file)
+    guide = check().json()
+    result = prepared_item(check(review=guide["review"], apply=[0, 1]))
+    audit = client.get(path(pinned_item(result)) + "/audit").json()
+    assert audit["outputRows"] == 2
+    url = path(pinned_item(result)) + "/verify-preparation"
+    assert client.post(url).status_code == 200
+    copy = LibraryVersion.objects.get(pk=pinned_item(result)["id"])
+    copy.preparation["steps"][0]["changed"] = 0
+    copy.save(update_fields=["preparation"])
+    assert client.post(url).status_code == 409
+    assert LibraryVersion.objects.count() == 2
+    assert audit["steps"] == [
+        dict(field=None, kind="duplicates", matched=1, changed=1, sourceRows=[2]),
+        dict(field="x", kind="missing", matched=2, changed=1, sourceRows=[1]),
+    ]

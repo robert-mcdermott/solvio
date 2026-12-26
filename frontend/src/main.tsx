@@ -9,7 +9,7 @@ import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
 import { adjustedTrialGoal, experimentGoal, iterativeRequest, type ModelChoice } from './experiment'
 import { adjustedVerificationRequest, labInvestigationRequest, pipelineRequest, planPipeline, runnerAlternativeRequest } from './workflowPipeline'
-import { versionEntry } from './fileReferences'
+import { reference, versionEntry } from './fileReferences'
 import { WorkflowColumns } from './WorkflowColumnReview'
 import { missingColumns, type Alias, type MissingColumn } from './workflowColumns'
 import { recheckWorkflow, workflowProgram } from './workflowDownload'
@@ -2502,7 +2502,11 @@ function App() {
           const inventory=await api<import('./libraryInput').Inventory>('files')
           if(!current())return
           const inputs=preparationInputs(inventory,source,project?.id)
-          setFileTask({entry:inputs[0],other:inputs[1],additional:inputs.slice(2),prepare:source,question:text.trim(),goal:text.trim()})
+          const guideFile=action.guide && reference(inventory.files,action.guide.target)
+          if(action.guide && (!guideFile || guideFile.project !== inputs[0].project))
+            throw Error('Choose a dictionary or recipe from the same library folder.')
+          const guide=guideFile && action.guide ? {kind:action.guide.kind,file:guideFile} : undefined
+          setFileTask({entry:inputs[0],other:inputs[1],additional:inputs.slice(2),prepare:source,guide,question:text.trim(),goal:text.trim()})
           clearSelection()
           setText('')
           return
@@ -3800,6 +3804,7 @@ function App() {
           session: JSON.stringify([ws.name, ws.lab?.id, project?.id, thread, turns.length]),
           project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name,
           storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations,
+          preparationFollowup: storedEdit?.action.kind==='prepare' && !!storedEdit.action.guide,
           preview: previewSource(latest, project?.id),
           schemaRoute: target ? { route, model: target.model, provider: target.provider, modelVersion: target.version, reasoning } : undefined,
           saveStudy: async (snapshot, question, destination) => {

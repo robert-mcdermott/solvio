@@ -5,11 +5,13 @@ import type { Entry } from './libraryInput'
 export type LibraryIntent =
   | StudyIntent
   | { kind: 'clinicalStudy'; goal: ClinicalGoal }
+  | { kind: 'prepare'; target: string; dictionary?: string; recipe?: string; reuse?: boolean }
+  | { kind: 'audit'; target: string }
   | { kind: 'reviewLink'; index: number }
   | { kind: 'matchSchema'; index?: number }
   | { kind: 'search'; query: string; refine: boolean; recent: boolean }
   | {
-      kind: 'prepare' | 'versions' | 'download' | 'delete' | 'details' | 'rename' | 'describe'
+      kind: 'versions' | 'download' | 'delete' | 'details' | 'rename' | 'describe'
       target: string
       value?: string
     }
@@ -70,6 +72,25 @@ export function libraryIntent(input: string, prior = false): LibraryIntent | und
     )
   )
     return { kind: 'upload' }
+  const audit = q.match(
+    /^(?:show|view|download|export)(?: me)? (?:the )?(?:preparation |cleaning |data )?(?:audit(?: trail)?|recipe|change log) (?:for|of|from) (@[^@\s]+\/[^@\s]+)$/i,
+  )
+  if (audit) return { kind: 'audit', target: audit[1] }
+  const reuse = q.match(
+    /^(?:apply|reuse|run) (?:the |a )?(?:cleaning |preparation )?recipe (?:from |of )?(@[^@\s]+\/[^@\s]+) (?:to|on) (@[^@\s]+\/[^@\s]+)$/i,
+  )
+  if (reuse) return { kind: 'prepare', recipe: reuse[1], target: reuse[2] }
+  const again = q.match(
+    /^(?:apply|reuse|run) (?:that|this|the same) (?:cleaning |preparation )?recipe (?:to|on) (@[^@\s]+\/[^@\s]+)$/i,
+  )
+  if (again) return { kind: 'prepare', reuse: true, target: again[1] }
+  const guided = q.match(
+    /^(?:clean(?: up)?|prepare|check|validate) (@[^@\s]+\/[^@\s]+) (?:using|against|with) (?:the |my )?(?:(?:data dictionary|dictionary|codebook) |(recipe|cleaning recipe) (?:from )?)?(@[^@\s]+\/[^@\s]+)$/i,
+  )
+  if (guided)
+    return guided[2]
+      ? { kind: 'prepare', target: guided[1], recipe: guided[3] }
+      : { kind: 'prepare', target: guided[1], dictionary: guided[3] }
   const prepare = q.match(
     /^(?:clean(?: up)?|prepare|(?:propose|review|suggest) (?:data )?(?:corrections|cleaning) (?:for|in)|(?:save|make|create|prepare) a clean(?:ed)? copy of) (@[^@\s]+\/[^@\s]+)$/i,
   )

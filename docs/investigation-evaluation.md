@@ -1604,6 +1604,14 @@ The marginal estimate stayed negative while its magnitude changed sharply. The i
 
 In a separate two-file synthetic check, treating one planted dose code as missing reverses the adjusted estimate from negative (120 records) to positive (119). The browser checks include reloading the conversation, downloading the HTML report and verifying that raw source files were never transferred to the browser for fitting. The tests exercise known errors and researcher-confirmed corrections. They do not validate automatic interpretation of unknown codebooks.
 
+## Dictionary validation and recipe replay
+
+The [chat tests](../benchmarks/chat_journey.py) use a synthetic two-arm study with a score bounded from 0 to 100. The first table has four records. Solvio converts two arm labels to codes and blanks one documented missing token. The browser reopens the audit after a reload, applies the same recipe to three follow-up records with reordered headings and checks that the recorded missing-code correction moved to the third input row. A third table includes a score of 105 and must block saving. The test checks that the browser receives no raw study file and sends no model request.
+
+A separate two-file regression check uses a dictionary with different rules for the outcome and dose tables. The prepared fit must reproduce the sign reversal described above, preserve the other file's version and identify the dictionary in the downloaded report. These are controlled tests of the declared rules. Study personnel must establish the validity of those rules.
+
+The [library tests](../tests/test_research_files.py) also check conflicting definitions, mismatched headings, required values, numeric limits, cross-project access, edits to the source library, replay of an older recipe and rejection of a modified transformation count.
+
 ## Trajectory selection and time-updated survival
 
 The [linked chat benchmark](../benchmarks/chat_journey.py) uses the same public data and controlled changes described above. Run the browser checks with `uv run --group website pytest -q benchmarks/chat_journey.py -k library_visit_units` after rebuilding the personal analysis image and frontend.
