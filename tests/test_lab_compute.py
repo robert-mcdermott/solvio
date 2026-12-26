@@ -1302,3 +1302,189 @@ def test_large_public_file_stays_remote_after_worker_goes_offline(native_pool, s
     payload = gzip.decompress(offer.content)
     assert b"not-for-transfer" not in payload and b"large.csv" not in payload
     assert len(json.loads(payload)["rows"]) == 50000
+
+
+def single_request(s):
+    s.run["settings"] = dict(
+        kind="regression", plan=dict(outcome="c1", exposure="c3", adjust=["c2"])
+    )
+    s.turn.save()
+    return dict(
+        checks=[[0, 16, 1.0, 0.8, 1.2]],
+        alternatives=dict(
+            crude=[[0, 16, 1.1, 0.9, 1.3]], available=None, omissions=[None], joint=None
+        ),
+    )
+
+
+def start_single(s, execution):
+    args = dict(single=single_request(s), execution=execution)
+    preview = s.post(**args).json()
+    assert len(preview["plan"]["steps"]) == 1
+    assert s.post(preview["approval"], **args).status_code == 202
+    return LabComputation.objects.get()
+
+
+def output_for_step(run):
+    series = run.plan["steps"][len(run.results)]["selection"]["reference"]
+    return dict(n=16, series=series, metrics=[], r_values=series[0])
+
+
+def test_single_review_pins_candidate_fits(shared):
+    fit = single_request(shared)
+    token = shared.post(single=fit).json()["approval"]
+    fit["alternatives"]["crude"][0][2] = 1.11
+    assert shared.post(token, single=fit).status_code == 409
+    fit["checks"] = [{}]
+    assert shared.post(single=fit).status_code == 409
+    assert not LabComputation.objects.exists()
+
+
+def test_single_local_recovers_current_fit_only(shared, monkeypatch):
+    run = start_single(shared, "local")
+    keys = []
+
+    def rpc(path):
+        run.refresh_from_db()
+        job = worker.job_for(run, len(run.results))
+        assert path.endswith(job.key)
+        keys.append(job.key)
+        if len(keys) == 2:
+            return dict(state="interrupted", key=job.key, table=job.selection.table)
+        return dict(
+            state="completed",
+            key=job.key,
+            table=job.selection.table,
+            selection=job.selection.model_dump(),
+            profile={"profile": job.profile},
+            sha256=job.sha256,
+            finished=1,
+            output=output_for_step(run),
+        )
+
+    monkeypatch.setattr(compute_backend, "rpc", rpc)
+    for _ in range(4):
+        worker.cycle()
+    run.refresh_from_db()
+    assert len(run.results) == 1 and run.attempt == 1
+    assert len(json.loads(run.inputs[0])[0]) == 3 and len(json.loads(run.inputs[1])[0]) == 2
+    check = run.inputs[1]
+    for _ in range(2):
+        worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "complete" and run.inputs[1] == check
+    assert len(keys) == len(set(keys)) == 3
+    assert [item["job"] for item in run.results] == [keys[0], keys[2]]
+
+
+def test_single_worker_reconnect_and_finish(native_pool):
+    import gzip
+    from functools import partial
+
+    from solvio.compute_checks import replay_sources
+    from solvio.models import ComputeAgent
+    from solvio.visit_contract import digest
+
+    p = native_pool
+    p.poll()
+    run = start_single(p.shared, "remote")
+    other = "b" * 64
+    second = partial(
+        p.poll, HTTP_AUTHORIZATION="Bearer " + other, HTTP_X_SOLVIO_INSTALLATION="c" * 64
+    )
+    for width, poll in ((3, p.poll), (2, second)):
+        worker.cycle()
+        offer = poll()
+        key = offer["X-Solvio-Key"]
+        request = json.loads(gzip.decompress(offer.content))
+        assert "reference" not in request and len(request["rows"][0]) == width
+        assert poll(key, "running")["X-Solvio-Action"] == "lookup"
+        ComputeAgent.objects.update(seen=timezone.now() - timedelta(minutes=1))
+        if width == 3:
+            ComputeAgent.objects.create(
+                lab=p.shared.lab, alias="second", token_hash=digest(other), image=p.image
+            )
+            assert second()["X-Solvio-Action"] == "idle"
+        worker.cycle()
+        run.refresh_from_db()
+        assert run.state == "waiting"
+        resume = poll()
+        assert resume["X-Solvio-Action"] == "lookup" and resume["X-Solvio-Key"] == key
+        response = dict(
+            request=offer["X-Solvio-Checksum"],
+            run=key,
+            r_version="4.2.2",
+            cuda=None,
+            usage=dict(seconds=1.0, cpu_seconds=0.5, max_process_kib=512),
+            output=output_for_step(run),
+        )
+        assert poll(key, "complete", json.dumps(response).encode())["X-Solvio-Action"] == "ack"
+        worker.cycle()
+        run.refresh_from_db()
+    assert run.state == "complete" and len(run.results) == 2 and "worker" not in run.plan
+    assert [r["usage"]["alias"] for r in run.results] == ["first", "second"]
+    assert replay_sources(run)["single"]
+    with pytest.raises(ValueError):
+        run.inputs.pop()
+        run.results.pop()
+        run.plan["steps"].pop()
+        replay_sources(run)
+
+
+@pytest.mark.parametrize("tamper", ["saved_input", "future_fit", "prior_result", "source_version"])
+def test_single_refuses_modified_checkpoint(native_pool, tamper):
+    from solvio.compute_checks import checkpoint
+
+    p = native_pool
+    p.poll()
+    run = start_single(p.shared, "remote")
+    checkpoint(run, dict(output=output_for_step(run)))
+    run.save()
+    worker.cycle()
+    run.refresh_from_db()
+    if tamper == "source_version":
+        run.plan["version"] = "unreviewed"
+    elif tamper == "saved_input":
+        run.inputs[1] = "[]"
+    elif tamper == "future_fit":
+        run.plan["single"]["candidates"]["crude"]["reference"][0][2] = 1.12
+    else:
+        run.results[0]["output"]["series"][0][2] = 1.04
+    run.save()
+    assert p.poll().status_code == 409
+    s = p.shared
+    assert s.client.get(f"{s.path}/{run.pk}/inputs/1", **s.headers).status_code == 409
+
+
+@pytest.mark.parametrize("binary", [False, True])
+def test_single_followups_depend_on_verified_shift_and_interval(monkeypatch, binary):
+    from solvio import single_trials
+
+    monkeypatch.setattr(single_trials, "projection", lambda primary, data, key, fit, number: key)
+    policy = {"candidates": dict.fromkeys(["crude", "curve", "omit2", "interaction", "joint"])}
+    primary = {"selection": {"transforms": ["category" if binary else "raw"]}}
+    steps = [primary, {"test": "crude"}]
+
+    def fit(point, *terms):
+        return {"output": {"series": [[0, 60, point, 0.75, 2.25], *terms]}}
+
+    results = [fit(1.5), fit(1.48)]
+
+    def next_fit():
+        return single_trials.following(policy, steps, ["unused"], results)
+
+    assert next_fit() == "curve"
+    results[1] = fit(2.15)
+    assert next_fit() == "omit2"
+    steps.extend([{"test": "omit2"}, {"test": "curve"}, {"test": "interaction"}])
+    null = int(binary)
+    results.extend(
+        [
+            fit(1.48),
+            fit(1.5, [1, 60, 0.9 + null, null, 2 + null]),
+            fit(1.5, [2, 60, null, null - 0.1, null + 0.1]),
+        ]
+    )
+    assert next_fit() is None
+    results[-2] = fit(1.5, [1, 60, 0.9 + null, null + 0.1, 2 + null])
+    assert next_fit() == "joint"

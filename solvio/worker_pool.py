@@ -338,6 +338,13 @@ def poll(request):
         or (gpu and not agent.gpu)
     ):
         return reply("idle")
+    if "single" in run.plan:
+        from .compute_checks import verify_branch
+
+        try:
+            verify_branch(run, len(run.results))
+        except (ValueError, TypeError, IndexError, KeyError):
+            return HttpResponse(status=409)
     job = job_for(run, len(run.results))
     checksum, payload, _ = pool.request(job, target)
     if agent.key != job.key or checksum != target["checksum"]:

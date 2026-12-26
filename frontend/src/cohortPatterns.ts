@@ -45,7 +45,7 @@ export function expanded(input: Input, term: number, binary: boolean): Estimate 
   return { estimate, lower, upper, se, n }
 }
 
-function impute(table: Dataset, input: Input, binary: boolean, seed: number, base: Estimate) {
+export function impute(table: Dataset, input: Input, binary: boolean, seed: number, base: Estimate) {
   const rows = table.rows.filter((r) =>
     input.selected.slice(0, 2).every((c) => !isMissing(r[c.index], 'common')),
   )

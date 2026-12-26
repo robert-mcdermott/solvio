@@ -129,6 +129,27 @@ Check both file names and versions, group codes, column roles and complete-pair 
 
 **Cross-cohort findings** compares matched differences or linear slopes side by side, shows B minus A, and flags changes of direction after refitting. Group reports also compare measured means with means standardized to pooled group counts. Curve reports compare leave-one-out errors within each file. These are exploratory descriptions. They cannot demonstrate replication, rule out population differences or test an interaction between cohort and exposure. The illustrated report and replay bundle identify both input fingerprints.
 
+### Investigate one adjusted model
+
+In a lab project, reference a public CSV or TSV and name the outcome, exposure and one to four baseline adjustments.
+
+> Does dose predict score after adjusting for age and baseline in @project2/panel.csv? Check robustness.
+
+Use the column headings from your file. For a particular destination, end with “Check robustness on the local runner” or “Check robustness on a remote agent”. You can also ask for these checks after reopening a saved adjusted regression in the same project chat. The original file version must still be accessible.
+
+Solvio fits the primary model in the browser. Review the column order, binary coding, eligible checks and destination before choosing **Approve and run in project**. This shares numeric inputs and results with project members. The [project coordinator](#persistent-services) can continue with the chat closed. Remote execution requires a [Solvio agent](#solvio-remote-workers) and a permitted public source fingerprint. A run stays on its approved backend. A compatible free agent can take the next step.
+
+The browser calculates eligible fits independently. Python runs the corresponding R checks on the approved numeric inputs. The coordinator compares sample sizes, estimates and interval bounds before choosing another step. A discrepancy stops execution. The decision rules are fixed and require no language model calls.
+
+1. Fit linear regression for a continuous outcome or logistic regression for a recognized binary outcome. Check the unadjusted exposure estimate on the same complete records.
+2. If adjustments are missing, compare the unadjusted estimate on all observed outcome and exposure pairs. When estimable, also pool 20 imputations of missing adjustments. The imputation assumption still needs scientific review.
+3. When adjustment changes the slope or log odds coefficient by at least 20% of the larger absolute coefficient, drop each eligible adjustment in turn on the same records. This is an exploratory threshold. A change alone does not establish confounding.
+4. Check eligible quadratic and exposure-by-adjustment terms. If either kind of term has a pointwise 95% interval excluding the null and both checks ran, recheck interactions with curvature where estimable. The report keeps the primary estimate and separates it from these exploratory checks. Intervals do not account for model selection or multiple testing.
+
+The conversation shows verified findings as they arrive, followed by an interactive comparison, methods, an illustrated report and a replay ZIP. Solvio saves each result together with the next numeric input. A local interruption can retry the unfinished step up to twice. After remote delivery, Solvio looks up the same job. If its status is unknown, execution stops to avoid a duplicate. To inspect or reuse the data, expand **Steps and numeric inputs**.
+
+This path reads the pinned file in the browser and on the server. Use independent rows, numeric or two-level predictors, at most 10,000 rows, 100 columns, 16 MiB and 240,000 characters per compact numeric input. Solvio checks the complete sample size and event count before proposing follow-ups. For larger single-predictor questions, see [curves from storage](data-library.md#fit-an-adaptive-curve-from-storage).
+
 ### Investigate adjusted models in chat
 
 > Does ozone track temperature across @project2/first.csv and @project2/second.csv after adjusting for sunlight? Test competing explanations and revise the report.
@@ -157,13 +178,15 @@ The report covers the additive model and estimable quadratic, interaction and mu
 
 ### Reuse a step
 
-**Download numeric input** returns the exact ordered JSON pairs used by that step. The first value is the outcome. For group comparisons the second is the zero-based group code shown in chat. For curve diagnostics it is the predictor. **Download run record** includes the mapping, source and projection fingerprints, image and script identifiers, attempt history and verified results.
+For [single-file adjusted models](#investigate-one-adjusted-model), **Save step as project CSV** copies the selected numeric input to a new project file. The first columns are `outcome` and `exposure`, followed by any `adjustment_1`, `adjustment_2` and subsequent columns in step order. The joint check includes the centered squared exposure. A blank adjustment denotes a missing value. The imputation step saves its observed inputs and seed for replay. It does not export twenty filled tables. Use the versioned reference shown in chat and keep the run record for the coding and labels.
 
-Owners and editors can use **Save step as project CSV** to create a separate library file with columns `measurement` and `group_code` or `predictor`. Use the displayed versioned `@` reference in a new question. The CSV contains complete pairs only. Keep the run record with it. Row numbers across different steps cannot be used to join participants.
+For descriptive workflows, **Download numeric input** returns the exact ordered JSON pairs used by that step. The first value is the outcome. For group comparisons the second is the zero-based group code shown in chat. For curve diagnostics it is the predictor. **Download run record** includes the mapping, source and projection fingerprints, image and script identifiers, attempt history and verified results.
+
+For these descriptive steps, owners and editors can use **Save step as project CSV** to create a separate library file with columns `measurement` and `group_code` or `predictor`. Use the displayed versioned `@` reference in a new question. The CSV contains complete pairs only. Keep the run record with it. Row numbers across different steps cannot be used to join participants.
 
 ### Access and retention
 
-People who can read the project can see who submitted a run, inspect its results and download its input pairs. The project receives no private prompts, conversation history or other table columns. Readers cannot start, pause, resume or remove runs. The submitting editor or lab owner can pause and resume. An already accepted job can finish while paused. A change in the submitter’s membership or project access can block further processing. Restore access before resuming.
+People who can read the project can see who submitted a run, inspect its results and download its numeric inputs. The project receives no private prompts, conversation history or other table columns. Readers cannot start, pause, resume or remove runs. The submitting editor or lab owner can pause and resume. An already accepted job can finish while paused. A change in the submitter’s membership or project access can block further processing. Restore access before resuming.
 
 Run records and intermediate numeric inputs are stored in the application database, separately from chat retention and file quotas. Deleting a chat leaves project computations in place. Deleting the original library file, project or submitter removes dependent records. The lab owner can remove finished runs from execution history. Separate CSV copies count against the project library quota and remain until deleted there. The private runner spool has a separate 24-hour lifetime. See [architecture](architecture.md) for service boundaries.
 
@@ -237,6 +260,10 @@ The coordinator checks the queue every two seconds. Each lab can have four activ
 ### Test the integration
 
 After [configuring the R test image](bootstrap-pilot.md#add-base-r), run `uv run --group website pytest benchmarks/chat_journey.py -k test_lab_compute` with host R installed. The test uses a temporary library, database and spool, and the public iris table. It leaves the page during computation, reopens the chat, checks both figures and species means, downloads a step, saves it in the library and submits a new question using that versioned CSV. `uv run pytest tests/test_lab_compute.py` exercises permission changes, lost replies, retry limits and integrity failures without contacting a container engine.
+
+For a single regression, use `SOLVIO_TEST_REPLAY=1 uv run --group website pytest benchmarks/chat_journey.py -k test_single_project_models` with the R-enabled test image, host R and cached NumPy and SciPy. The browser tests use synthetic continuous and binary outcomes and the public R `airquality` table. The binary case dismisses the proposal, reloads the conversation and requests the checks again. Each case leaves the page while the coordinator advances, reopens the verified result, selects a point on the plot, saves an intermediate CSV and replays the ZIP.
+
+For `airquality`, the temperature coefficient adjusted for wind and solar radiation matched a separate `lm(Ozone ~ Temp + Wind + Solar.R, data = airquality)` fit at 1.65209 on 111 complete observations. The same-row unadjusted estimate was 2.43911. This exercises calculation and row selection. The daily observations may be serially correlated and the check does not validate the independence assumption.
 
 For the two-file checks and offline replay, use a current R-enabled image and cache NumPy and SciPy for uv first. Leave `SOLVIO_TEST_LIVE_COMPUTATION` unset for a repeatable planning response.
 
@@ -329,6 +356,8 @@ For a persistent systemd user service, stop the foreground agent, install [solvi
 ### Validation scope
 
 The browser tests used two temporary Linux agents with Docker on arm64 and amd64. They exercised shared project files, adjusted linear and logistic models, a public 228-row survival dataset and a constructed 50,000-row stress case. Both GPU paths matched R’s `survival::survfit` at all 202 group/time points of the stress case. The tests also covered a lost offer, cancellation, chat reload, HTML export and offline replay. The server ran locally behind temporary loopback tunnels. Production TLS deployment, long-term service operation, Podman on remote nodes and institutional scheduling still need field testing.
+
+The newer single-file adjusted workflow was tested separately with local Podman and two loopback clients of the authenticated worker API. Both clients used the same host and real worker containers. A test simulated a lost connection after delivery and checked that another worker could take the subsequent step only after verification. Multi-host recovery for this workflow still needs testing.
 
 ## CompuFab pilot
 

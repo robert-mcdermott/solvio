@@ -248,10 +248,14 @@ def advance(run):
                 "complete",
                 "R verified the registered checks in cohort C."
                 if "validation" in run.plan
+                else "R verified the adjusted estimate and all selected follow-ups."
+                if "single" in run.plan
                 else "Independent R fits matched both browser analyses."
                 if run.plan.get("adjusted")
                 else "All steps verified in Python and R.",
             )
+        if "single" in run.plan:
+            return change(run, "queued", f"Verified step {index + 1}. Saved the next model input.")
         if "sequence" in run.plan:
             following = run.plan["steps"][index + 1]
             return change(

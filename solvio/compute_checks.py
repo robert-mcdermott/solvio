@@ -10,6 +10,7 @@ from . import (
     model_forecast,
     model_trials,
     sensitivity_rule,
+    single_trials,
 )
 from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
 from .project_survival import SurvivalResult, SurvivalSettings
@@ -19,6 +20,8 @@ FORECAST = Path(model_forecast.__file__).read_text()
 FORECAST_RULE = digest(FORECAST)
 MODELS = Path(model_trials.__file__).read_text()
 MODEL_RULE = digest(MODELS)
+SINGLE = Path(single_trials.__file__).read_text()
+SINGLE_RULE = digest(SINGLE)
 HYPOTHESES = Path(hypothesis_rule.__file__).read_text()
 ITERATION = dict(sha256=digest(HYPOTHESES), limit=hypothesis_rule.LIMIT)
 EXPERIMENT = Path(experiment_rule.__file__).read_text()
@@ -62,6 +65,15 @@ def checkpoint(run, result):
         followup_rule.verify_rank(
             json.loads(run.inputs[parent]), run.results[parent]["finding"]["pair"], result["output"]
         )
+    if "single" in run.plan:
+        child = single_trials.following(
+            run.plan["single"], run.plan["steps"], run.inputs, [*run.results, result]
+        )
+        if child:
+            step, payload = child
+            selection(step).rows(payload)
+            run.plan["steps"].append(step)
+            run.inputs.append(payload)
     run.results.append(result)
     if "sequence" in run.plan and len(run.results) == len(run.inputs):
         for child, payload in model_trials.jobs(
@@ -149,7 +161,7 @@ def verify_round(run):
 def source_digest(run, index):
     step = run.plan["steps"][index]
     if "comparison" not in run.plan:
-        if "cohort" in step:
+        if "cohort" in step and "single" not in run.plan:
             raise ValueError
         return run.source.sha256
     primary = step.get("parent", index)
@@ -234,11 +246,33 @@ def check_validation(run):
         model_forecast.verify(run.plan, run.inputs, run.results)
 
 
+def verify_single(run, *, complete):
+    policy = run.plan["single"]
+    if (
+        policy["rule"] != SINGLE_RULE
+        or policy["models"] != MODEL_RULE
+        or run.plan["version"] != str(run.source_id)
+        or run.plan["source"] != run.source.sha256
+        or run.plan["steps"][0]["selection"]["table"] != run.source.sha256
+        or not run.plan.get("adjusted")
+        or "comparison" in run.plan
+        or any(
+            k in run.plan for k in ("sequence", "validation", "adaptive", "planner", "experiment")
+        )
+    ):
+        raise ValueError("The approved investigation changed")
+    for i in range(len(run.results)):
+        verified_program(run, i)
+    single_trials.verify(policy, run.plan["steps"], run.inputs, run.results, complete=complete)
+
+
 def verify_branch(run, index):
     """Recheck a pending refit against its primary checkpoint after restarts."""
     steps = run.plan["steps"]
     if steps[index]["selection"]["table"] != source_digest(run, index):
         raise ValueError
+    if "single" in run.plan:
+        return verify_single(run, complete=False)
     if "validation" in run.plan:
         return check_validation(run)
     if "sequence" in run.plan:
@@ -279,6 +313,8 @@ def replay_sources(run):
     steps = run.plan["steps"]
     if not steps or not len(steps) == len(run.inputs) == len(run.results):
         raise ValueError
+    if "single" in run.plan:
+        verify_single(run, complete=True)
     if "validation" in run.plan:
         check_validation(run)
     if "sequence" in run.plan:
@@ -301,7 +337,7 @@ def replay_sources(run):
                     run.results[parent]["finding"]["pair"],
                     result["output"],
                 )
-        elif "planner" in run.plan or "sequence" in run.plan:
+        elif "planner" in run.plan or "sequence" in run.plan or "single" in run.plan:
             # verify_round checked the entire sequence, including omitted pairs.
             continue
         elif "parent" in step:
@@ -325,6 +361,8 @@ def replay_sources(run):
         steps=steps,
         results=run.results,
     )
+    if "single" in run.plan:
+        manifest["single"] = run.plan["single"]
     if "validation" in run.plan:
         manifest["validation"] = run.plan["validation"]
     if "sequence" in run.plan:
@@ -346,7 +384,8 @@ def replay_sources(run):
     return dict(
         programs=scripts,
         forecast=FORECAST if "validation" in run.plan else None,
-        models=MODELS if "sequence" in run.plan else None,
+        models=MODELS if "sequence" in run.plan or "single" in run.plan else None,
+        single=SINGLE if "single" in run.plan else None,
         hypotheses=HYPOTHESES if "iteration" in run.plan else None,
         experiment=EXPERIMENT if "experiment" in run.plan else None,
         planner=PLANNER if "planner" in run.plan else None,

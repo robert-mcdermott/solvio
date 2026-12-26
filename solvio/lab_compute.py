@@ -16,11 +16,12 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import compute_service as service
-from . import library_storage, model_forecast, model_trials
+from . import library_storage, model_forecast, model_trials, single_trials
 from .access import body, error, projects, visible_threads
 from .analysis_records import (
     AdjustedCohorts,
     AnalysisRecord,
+    Regression,
     Survival,
     Workflow,
     WorkflowComparison,
@@ -35,8 +36,10 @@ from .compute_checks import (
     ITERATION,
     MODEL_RULE,
     POLICY,
+    SINGLE_RULE,
     replay_sources,
     verify_models,
+    verify_single,
 )
 from .compute_checks import selection as checked_selection
 from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
@@ -212,6 +215,10 @@ def proposal(request, project, lab, origin):
         digests.append(selection.plan.external)
     elif isinstance(selection, AdjustedCohorts) and selection.plan.checks:
         digests.append(selection.plan.external)
+    elif isinstance(selection, Regression):
+        p = selection.plan
+        if p.external or p.pool or p.investigation or not p.adjust:
+            raise ValueError
     elif not isinstance(selection, Workflow | Survival):
         raise ValueError
     if not analysis.files or len(analysis.files) != len(digests):
@@ -237,8 +244,12 @@ def adjusted_steps(sources, plan, *, frozen=None):
     stages, inputs = [], []
     coding = frozen["coding"] if frozen else None
     for i, version in enumerate(sources):
-        columns = [int(key[1:]) - 1 for key in (plan.first, plan.second)[i]]
-        header, rows = load_table(version) if not frozen else plan.table
+        columns = [int(key[1:]) - 1 for key in (plan.first if not i else plan.second)]
+        header, rows = (
+            load_table(version, large=getattr(plan, "single", False)) if not frozen else plan.table
+        )
+        if len(rows) > 10000:
+            raise ValueError
         labels = [header[j] for j in columns]
         levels = []
         for j in columns:
@@ -264,7 +275,10 @@ def adjusted_steps(sources, plan, *, frozen=None):
                     ("case", "control"),
                 ):
                     raise ValueError
-                if labels_y[0] in ("1", "true", "yes", "case"):
+                event = 0 if labels_y[0] in ("1", "true", "yes", "case") else 1
+                if getattr(plan, "event", event) != event:
+                    raise ValueError
+                if event == 0:
                     coding[0].reverse()
         elif labels != stages[0]["labels"] or any(
             set(a) != set(b) for a, b in zip(coding, levels, strict=True)
@@ -286,6 +300,19 @@ def adjusted_steps(sources, plan, *, frozen=None):
             raise ValueError
         seed = (2417, 9767)[i]
         reference = plan.checks[i]
+        if (
+            not isinstance(reference, list)
+            or not 1 <= len(reference) <= 7
+            or any(
+                not isinstance(row, list)
+                or len(row) != 5
+                or any(type(v) not in (float, int) or not -1e100 < v < 1e100 for v in row)
+                or row[0] not in range(7)
+                or (plan.binary and row[3] <= 0)
+                for row in reference
+            )
+        ):
+            raise ValueError
         code = r_check.adjusted_program(plan.binary, [int(r[0]) for r in reference], seed)
         spec = AdjustedSettings(
             method="adjusted",
@@ -314,7 +341,9 @@ def adjusted_steps(sources, plan, *, frozen=None):
     return stages, inputs
 
 
-def assemble(sources, workflow, project, lab, adaptive=False, *, preference="auto", pinned=None):
+def assemble(
+    sources, workflow, project, lab, adaptive=False, *, preference="auto", pinned=None, single=None
+):
     source = sources[0]
     backend, environment = choose_backend(
         str(lab.pk),
@@ -335,6 +364,20 @@ def assemble(sources, workflow, project, lab, adaptive=False, *, preference="aut
             MISSING,
             workflow.time,
         )
+    elif isinstance(workflow, Regression):
+        if backend.name not in ("local", "solvio"):
+            raise PolicyError("This investigation needs a local runner or Solvio worker.")
+        p = workflow.plan
+        if not isinstance(single, dict) or set(single) != {"checks", "alternatives"}:
+            raise ValueError
+        spec = SimpleNamespace(
+            first=[p.outcome, p.exposure, *p.adjust],
+            binary=p.event is not None,
+            checks=[single["checks"]],
+            event=p.event,
+            single=True,
+        )
+        stages, inputs = adjusted_steps(sources, spec)
     elif isinstance(workflow, AdjustedCohorts):
         stages, inputs = adjusted_steps(sources, workflow.plan)
     elif isinstance(workflow, WorkflowComparison):
@@ -368,8 +411,10 @@ def assemble(sources, workflow, project, lab, adaptive=False, *, preference="aut
         source_bytes=sum(item.size for item in sources),
         steps=stages,
     )
-    if isinstance(workflow, AdjustedCohorts):
+    if isinstance(workflow, (AdjustedCohorts, Regression)):
         plan["adjusted"] = True
+    if isinstance(workflow, Regression):
+        register_models(plan, inputs, [single["alternatives"]])
     if len(sources) == 2:
         other = sources[1]
         plan["comparison"] = dict(
@@ -397,6 +442,7 @@ def collection(request, project):
             "investigate",
             "experiment",
             "alternatives",
+            "single",
             "execution",
         }
         or data.get("execution", "auto") not in ("auto", "local", "remote")
@@ -434,6 +480,18 @@ def collection(request, project):
                 return error(
                     "Review this workflow again. The approval expired or the inputs changed.", 409
                 )
+        if isinstance(workflow, Regression):
+            if data.get("adaptive") or set(data) - {
+                "execution",
+                "origin",
+                "single",
+                "approval",
+                "adaptive",
+                "investigate",
+            }:
+                raise ValueError
+        elif "single" in data:
+            raise ValueError
         plan, inputs = assemble(
             sources,
             workflow,
@@ -442,6 +500,7 @@ def collection(request, project):
             data.get("adaptive", False),
             preference=data.get("execution", "auto"),
             pinned=pinned,
+            single=data.get("single"),
         )
         if "alternatives" in data:
             if (
@@ -461,6 +520,11 @@ def collection(request, project):
     except PolicyError as exc:
         return error(str(exc), 409)
     except (ValueError, TypeError, csv.Error, IndexError):
+        if isinstance(workflow, Regression):
+            return error(
+                "Check the project table, numeric columns and event coding. Use up to 10,000 rows and 240,000 characters per numeric step. No job started.",
+                409,
+            )
         if isinstance(workflow, Survival):
             return error(
                 "Use simple Kaplan–Meier curves with one row per participant, observed times, event and censor codes and up to four groups. Competing risks and model comparisons need separate analysis.",
@@ -625,6 +689,11 @@ def intermediate(request, project, pk, index):
     run = get_object_or_404(LabComputation, pk=pk, source__file__project_id=project)
     if index >= len(run.plan["steps"]):
         raise Http404
+    if "single" in run.plan:
+        try:
+            verify_single(run, complete=len(run.inputs) == len(run.results))
+        except (ValueError, TypeError, KeyError, IndexError):
+            return error("Cannot reconstruct the saved analysis steps.", 409)
     payload = run.inputs[index]
     if digest(payload) != run.plan["steps"][index]["sha256"]:
         return error("Intermediate input failed verification.", 409)
@@ -653,7 +722,7 @@ def register_models(plan, inputs, alternatives):
     """Sign the finite set of checks, never browser-supplied code or column mappings."""
     primaries = plan["steps"]
     width = len(primaries[0]["labels"])
-    if not isinstance(alternatives, list) or len(alternatives) != 2:
+    if not isinstance(alternatives, list) or len(alternatives) != len(primaries):
         raise ValueError
     checks = [s["selection"]["reference"] for s in primaries]
     candidates = {}
@@ -718,7 +787,7 @@ def register_models(plan, inputs, alternatives):
             if len(payload) > 240000:
                 continue
             checked_selection(child).rows(payload)
-            candidates.setdefault(key, [None, None])[k] = fit
+            candidates.setdefault(key, [None] * len(primaries))[k] = fit
     # Require the same estimable specification in both files for paired checks.
     # Missingness checks only run where records were actually lost.
     candidates = {
@@ -726,7 +795,18 @@ def register_models(plan, inputs, alternatives):
     }
     if not candidates:
         raise ValueError
-    plan["sequence"] = dict(sha256=MODEL_RULE, candidates=candidates, checks=checks)
+    if len(primaries) == 1:
+        if "crude" not in candidates:
+            raise ValueError
+        fits = {k: pair[0] for k, pair in candidates.items() if pair[0]}
+        plan["single"] = dict(
+            rule=SINGLE_RULE,
+            models=MODEL_RULE,
+            primary=single_trials.fingerprint(primaries[0], fits),
+            candidates=fits,
+        )
+    else:
+        plan["sequence"] = dict(sha256=MODEL_RULE, candidates=candidates, checks=checks)
 
 
 def independent_rows(parent, table, payload):

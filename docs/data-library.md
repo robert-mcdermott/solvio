@@ -457,6 +457,10 @@ The web service verifies the complete object against its recorded length and SHA
 - **Parquet.** Top-level integer and floating-point columns. Nulls and NaNs count as missing. Nested structures and decimal columns require conversion.
 - **Delimited tables.** UTF-8, one header with unique names, up to 4,096 columns and 512 MiB expanded. Blanks, NA, N/A, null, NaN and a single dot count as missing. A malformed row or nonnumeric measurement stops the run. Numeric magnitudes must be at most 2⁵³ − 1.
 
+### Investigate one project regression
+
+Ask “Does dose predict score after adjusting for age and baseline in @project2/panel.csv? Check robustness.” The [multivariable project workflow](lab-compute.md#investigate-one-adjusted-model) checks the browser model in R and selects follow-ups from verified results. To use the numeric inputs in another investigation, expand **Steps and numeric inputs**, save the desired step as a project CSV and use the versioned `@` reference shown in chat. Keep the labels and category codes from the run record.
+
 ### Fit an adaptive curve from storage
 
 > How does Marker vary with Age in @me/panel.csv?

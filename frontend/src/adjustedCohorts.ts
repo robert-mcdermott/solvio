@@ -10,7 +10,7 @@ import { logisticModel } from './logisticModel.ts'
 import { checkOverlap, checkCopies, validationInput } from './externalValidation.ts'
 import { checkFit } from './checkFit.ts'
 import { critical95 } from './studyAnalysis.ts'
-import { investigatePatterns, expanded } from './cohortPatterns.ts'
+import { investigatePatterns, expanded, impute } from './cohortPatterns.ts'
 import { isSample, snapshot } from './resultSummary.ts'
 
 export type AdjustedPlan = {
@@ -564,4 +564,40 @@ export function validationReferences(
       'The interaction could not be checked alongside curvature. The test remains unresolved.',
     )
   return { model, crude, ...(combined ? { joint: combined } : {}) }
+}
+
+// Preflight eligible specifications in the browser. The coordinator only
+// releases a new numeric projection after R verifies the preceding estimate.
+export function singleReferences(table:Dataset, plan:import('./regressionPlan').RegressionPlan){
+  const input=regressionInput(table, plan)
+  const binary=plan.event!==undefined
+  const report=analyze(input,table,binary,null)
+  if (!report.crude || report.adjusted.sparse || input.n<Math.max(20,5*input.values.length))
+    throw Error('Too few complete observations or events for the project follow-ups. The browser fit stays in chat.')
+  const checks=[row(0,report.adjusted)]
+  const interactions:number[]=[]
+  for (let t=1;t<input.values.length;t++){
+    try{
+      const estimate=expanded(input,t,binary)
+      checks.push(row(t,estimate))
+      if(t>1)interactions.push(t)
+    }catch{
+      // Sparse and rank-deficient designs are not eligible for dispatch.
+    }
+  }
+  const missing=report.pairs>input.n
+  if(missing){
+    const pooled=impute(table,input,binary,2417,report.adjusted).fit
+    if(pooled)checks.push(row(6,pooled))
+  }
+  const reference=(m:Fit|null)=>m?[row(0,m)]:null
+  return {
+    checks,
+    alternatives:{
+      crude:reference(report.crude),
+      available:missing?reference(report.available):null,
+      omissions:report.omitted.map(o=>reference(o.fit)),
+      joint:checks.some(r=>r[0]===1)?joint(input,interactions,binary):null,
+    },
+  }
 }

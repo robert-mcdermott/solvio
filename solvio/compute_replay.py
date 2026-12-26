@@ -59,7 +59,7 @@ def main():
         if i >= end:
             if not planner or "follow" not in step:
                 raise ValueError("Unexpected follow-up")
-        elif "parent" in step and "sequence" not in plan:
+        elif "parent" in step and "sequence" not in plan and "single" not in plan:
             expected, program = follow.pop(step["parent"])
             if rows != expected or spec["script"] != program:
                 raise ValueError("Unexpected sensitivity input or program")
@@ -107,6 +107,13 @@ def main():
         outcomes = model_forecast.evaluate(test["protocol"], reproduced)
         if [f["status"] for f in outcomes] != [f["status"] for f in test["findings"]]:
             raise ValueError("Different validation outcome")
+    if "single" in plan:
+        policy = plan["single"]
+        checked("model_trials.py", policy["models"])
+        checked("single_trials.py", policy["rule"])
+        import single_trials
+
+        single_trials.verify(policy, plan["steps"], inputs, reproduced, complete=True)
     if "sequence" in plan:
         checked("model_trials.py", plan["sequence"]["sha256"])
         import model_trials

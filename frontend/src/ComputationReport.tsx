@@ -1,3 +1,4 @@
+import { SingleModelReport } from './SingleModelReport'
 import { ProjectSurvival } from './ProjectSurvival'
 import { useState } from 'react'
 import { api, download, request } from './api'
@@ -745,6 +746,13 @@ function Summary({ run }: { run: Run }) {
       </article>
     )
   if (plan.validation) return <ValidationReport run={run} />
+  if (plan.single)
+    return (
+      <>
+        <SingleModelReport run={run} />
+        <Reproduction run={run} />
+      </>
+    )
   if (plan.sequence) return <ModelInvestigation run={run} />
   if (plan.adjusted)
     return (
@@ -906,6 +914,7 @@ async function illustrated(run: Run) {
 
 type Sources = {
   forecast?: string | null
+  single?: string | null
   models?: string | null
   hypotheses?: string | null
   experiment?: string | null
@@ -937,7 +946,10 @@ async function packageRun(path: string, run: Run, sources: Sources) {
   predictions.forEach((svg, i) => {
     files['prediction-' + (i + 1) + '.svg'] = svg
   })
+  if (run.plan.single)
+    files['exposure-estimates.svg'] = html.slice(html.indexOf('<svg'), html.indexOf('</svg>') + 6)
   if (sources.forecast) files['model_forecast.py'] = sources.forecast
+  if (sources.single) files['single_trials.py'] = sources.single
   if (sources.models) files['model_trials.py'] = sources.models
   if (sources.hypotheses) files['hypothesis_rule.py'] = sources.hypotheses
   if (sources.experiment) files['experiment_rule.py'] = sources.experiment
@@ -994,6 +1006,14 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
         (!sources.hypotheses || (await hash(sources.hypotheses)) !== run.plan.iteration.sha256)
       )
         throw Error('The investigation rule changed.')
+      if (
+        run.plan.single &&
+        (!sources.single ||
+          !sources.models ||
+          (await hash(sources.single)) !== run.plan.single.rule ||
+          (await hash(sources.models)) !== run.plan.single.models)
+      )
+        throw Error('The registered model checks changed.')
       if (
         run.plan.sequence &&
         (!sources.models || (await hash(sources.models)) !== run.plan.sequence.sha256)

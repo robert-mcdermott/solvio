@@ -1,3 +1,7 @@
+import { SingleModelReport } from './SingleModelReport'
+import { singleReferences } from './adjustedCohorts'
+import { regressionInput, type RegressionPlan } from './regressionPlan'
+import type { Dataset } from './dataset'
 import { useEffect, useRef, useState } from 'react'
 import { api, download, request, type Lab } from './api'
 import { ModelInvestigation, Predictions, type Forecast, type Finding } from './ModelTrialReport'
@@ -49,6 +53,7 @@ type Info = {
     trial?: Trial
     iteration?: { limit: number; sha256: string }
     rounds?: Trial[]
+    single?: { rule: string; models: string; candidates: Record<string, unknown> }
     sequence?: {
       sha256: string
       candidates: Record<string, (object | null)[]>
@@ -121,6 +126,7 @@ export type Run = Info & {
   events: { at: string; step: number; attempt: number; note: string }[]
 }
 export type LabReview = {
+  single?: ReturnType<typeof singleReferences>
   validationInput?: {
     origin: string
     version: string
@@ -130,6 +136,35 @@ export type LabReview = {
   project: string
   thread: string
 } & ({ run: Run } | (Info & { approval: string; codes: string[]; alternatives?: unknown }))
+
+export async function reviewSingle(
+  project: string,
+  thread: string,
+  origin: string,
+  table: Dataset,
+  settings: RegressionPlan,
+  execution: import('./libraryWorkflow').Execution = 'auto',
+): Promise<LabReview> {
+  const single = singleReferences(table, settings)
+  const preview = await api<LabReview>('compute/' + project, 'POST', { origin, execution, single })
+  const { plan } = 'run' in preview ? preview.run : preview
+  const first = plan.steps[0]
+  const { selected } = regressionInput(table, settings)
+  if (
+    !plan.single ||
+    plan.source !== table.sha256 ||
+    (plan.execution !== execution && !(execution === 'auto' && 'run' in preview)) ||
+    (execution === 'remote' && plan.environment.backend !== 'solvio') ||
+    (execution === 'local' && plan.environment.backend) ||
+    JSON.stringify(first.labels) !== JSON.stringify(selected.map((c) => c.name)) ||
+    JSON.stringify(first.coding) !== JSON.stringify(selected.map((c) => c.levels ?? [])) ||
+    JSON.stringify(first.selection.reference) !== JSON.stringify(single.checks.slice(0, 1))
+  )
+    throw Error(
+      'The source, selected model or execution destination changed. Review the analysis again.',
+    )
+  return { ...preview, project, thread, origin, single }
+}
 
 export async function reviewSurvival(
   project: string,
@@ -245,17 +280,22 @@ function CopyInput({
     wait(true)
     fail('')
     try {
-      const rows = await api<number[][]>(path + '/' + run.id + '/inputs/' + index)
+      const rows = await api<(number | null)[][]>(path + '/' + run.id + '/inputs/' + index)
       const step = run.plan.steps[index]
       if (
         rows.length !== step.selection.included ||
-        rows.some((row) => row.length !== 2 || !row.every(Number.isFinite))
+        rows.some(
+          (row) =>
+            row.length !== (run.plan.single ? step.labels.length : 2) ||
+            !row.every((v, j) => Number.isFinite(v) || (run.plan.single && j >= 2 && v === null)),
+        )
       )
         throw Error('The numeric input does not match the selected step.')
-      const columns = [
-        'measurement',
-        step.selection.method === 'groups' ? 'group_code' : 'predictor',
-      ]
+      const columns = run.plan.single
+        ? step.labels.map((_, i) =>
+            i === 0 ? 'outcome' : i === 1 ? 'exposure' : 'adjustment_' + (i - 1),
+          )
+        : ['measurement', step.selection.method === 'groups' ? 'group_code' : 'predictor']
       const csv = [columns.join(','), ...rows.map((row) => row.join(','))].join('\n') + '\n'
       const form = new FormData()
       const name = 'analysis-' + run.id.slice(0, 12) + '-step-' + (index + 1) + '.csv'
@@ -273,8 +313,13 @@ function CopyInput({
   }
   return reference ? (
     <p role="status">
-      Saved a separate CSV · <code>{reference}</code> · Ask about measurement by{' '}
-      {run.plan.steps[index].selection.method === 'groups' ? 'group_code' : 'predictor'}.
+      Saved a separate CSV · <code>{reference}</code> ·{' '}
+      {run.plan.single
+        ? 'Columns in order (binary values use the displayed codes) · ' +
+          run.plan.steps[index].labels.join(', ')
+        : 'Ask about measurement by ' +
+          (run.plan.steps[index].selection.method === 'groups' ? 'group_code' : 'predictor')}
+      .
     </p>
   ) : (
     <>
@@ -389,7 +434,7 @@ function StepView({
 }
 
 function StepInputs({ run, children }: { run: Run; children: React.ReactNode }) {
-  if (!run.plan.sequence) return <>{children}</>
+  if (!run.plan.sequence && !run.plan.single) return <>{children}</>
   return (
     <details>
       <summary>
@@ -502,11 +547,17 @@ export function LabCompute({
               ' and ' + draft.plan.comparison.name + ' · v' + draft.plan.comparison.number}
           </strong>
           <p>
-            {draft.plan.adjusted
+            {draft.plan.single
               ? 'R ' +
                 draft.plan.environment.r_version +
-                ' will check the listed estimates and 95% intervals. For spline predictions and validation, use Reproduce in R in the chat report.'
-              : 'Python and R ' + draft.plan.environment.r_version + ' will check each step.'}{' '}
+                ' will check estimates and intervals against the browser calculations.'
+              : draft.plan.adjusted
+                ? 'R ' +
+                  draft.plan.environment.r_version +
+                  ' will check the listed estimates and 95% intervals. For spline predictions and validation, use Reproduce in R in the chat report.'
+                : 'Python and R ' +
+                  draft.plan.environment.r_version +
+                  ' will check each step.'}{' '}
             Project members can see your account name, results and numeric inputs. This shares no
             chat messages.
           </p>
@@ -584,6 +635,19 @@ export function LabCompute({
           {draft.plan.validation && (
             <Predictions forecast={draft.plan.validation.protocol} locked />
           )}
+          {draft.plan.single && (
+            <p>
+              <strong>Investigate the adjusted estimate</strong> · At most{' '}
+              {1 + Object.keys(draft.plan.single.candidates).length} steps on this file. Compare
+              adjustment on identical rows. A 20% shift on the fitted scale can trigger individual
+              omissions. If a curvature or interaction interval excludes the null, check
+              interactions with curvature where estimable. Eligible checks include{' '}
+              {Object.keys(draft.plan.single.candidates)
+                .map((k) => trialLabel(k, draft.plan.steps[0].labels))
+                .join(', ')}
+              . Numeric inputs are saved at each step for recovery. No further model calls.
+            </p>
+          )}
           {draft.plan.sequence && (
             <p>
               <strong>Test competing explanations</strong> · One approval covers up to{' '}
@@ -645,7 +709,7 @@ export function LabCompute({
           )}
           {draft.plan.steps.map((step, i) => (
             <div key={i}>
-              {step.cohort && <strong>Cohort {step.cohort}</strong>}
+              {!draft.plan.single && step.cohort && <strong>Cohort {step.cohort}</strong>}
               <StepView step={step} />
               <details>
                 <summary>Review Python and R · Step {i + 1}</summary>
@@ -676,6 +740,7 @@ export function LabCompute({
                       approval: draft.approval,
                       execution: draft.plan.execution,
                       alternatives: draft.alternatives,
+                      single: draft.single,
                       adaptive: !!draft.plan.adaptive,
                       investigate: !!draft.plan.planner,
                       experiment: draft.plan.experiment && {
@@ -744,6 +809,9 @@ export function LabCompute({
                 Cancel computation
               </button>
             )}
+          {current.plan.single && current.state !== 'complete' && current.results.length > 0 && (
+            <SingleModelReport key={current.id} run={current} />
+          )}
           {current.plan.sequence && current.state !== 'complete' && (
             <ModelInvestigation run={current} />
           )}
@@ -756,7 +824,7 @@ export function LabCompute({
           <StepInputs run={current}>
             {current.plan.steps.map((step, i) => (
               <div key={current.id + i}>
-                {step.cohort && <strong>Cohort {step.cohort}</strong>}
+                {!current.plan.single && step.cohort && <strong>Cohort {step.cohort}</strong>}
                 {step.test ? (
                   <strong>
                     {' '}
@@ -785,7 +853,7 @@ export function LabCompute({
                 >
                   Download numeric input · Step {i + 1}
                 </button>{' '}
-                {!current.plan.adjusted &&
+                {(!current.plan.adjusted || current.plan.single) &&
                   !step.survival &&
                   step.follow !== 'ranks' &&
                   !step.experiment &&

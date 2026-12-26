@@ -71,6 +71,7 @@ def chat(client, settings, tmp_path, request):
             settings.LIBRARY_COMPUTE_LABS = settings.COMPUTE_LABS = {str(lab.pk)}
         elif request.node.originalname in (
             "test_lab_compute",
+            "test_single_project_models",
             "test_cohort_planning",
             "test_pool_survival",
         ):
@@ -80,6 +81,7 @@ def chat(client, settings, tmp_path, request):
         port = 0
         if request.node.originalname in (
             "test_cohort_planning",
+            "test_single_project_models",
             "test_pool_survival",
         ) and os.getenv("SOLVIO_TEST_AGENTS"):
             from pathlib import Path
@@ -1900,7 +1902,10 @@ def isolated_bootstrap(settings, monkeypatch, request):
     from solvio.podman_runner import BootstrapRunner
     from solvio.visit_jobs import service
 
-    if request.node.originalname == "test_cohort_planning" and os.getenv("SOLVIO_TEST_AGENTS"):
+    if request.node.originalname in (
+        "test_cohort_planning",
+        "test_single_project_models",
+    ) and os.getenv("SOLVIO_TEST_AGENTS"):
         yield
         return
     if request.node.originalname in ("test_lab_compute", "test_cohort_planning") and os.getenv(
@@ -12622,3 +12627,148 @@ def test_storage_pipeline_public_trees(isolated_inventory, chat, tmp_path):
     observed = [step["rmse"] for step in result["fits"]] + [result["change"]]
     assert observed == pytest.approx(list(map(float, expected.split())), rel=1e-5)
     page.locator(".result-card").last.screenshot(path=tmp_path / "trees.png")
+
+
+def synthetic_panel(binary):
+    import math
+
+    rng = random.Random(809)
+    rows = ["score,dose,age,baseline,notes"]
+    for i in range(260):
+        age = rng.randrange(20, 76)
+        dose = round(age / 30 + rng.random() * 2, 3)
+        base = rng.randrange(2, 15)
+        outcome = 0.2 * dose + 0.065 * age + 0.03 * base + 0.8 * (dose - 2.5) ** 2
+        score = (
+            int(rng.random() < 1 / (1 + math.exp(4 - outcome)))
+            if binary
+            else round(outcome + rng.gauss(0, 0.35), 4)
+        )
+        rows.append(f"{score},{dose},{age},{base if i % 11 else ''},hidden_field")
+    return "\n".join(rows).encode()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+@pytest.mark.parametrize("example", ["continuous", "binary", "airquality"])
+def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, request, example):
+    """One request, one review, then leave chat and reopen the verified run."""
+    import subprocess
+    import zipfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.core.management import call_command
+    from django.db import connections
+
+    from solvio.models import LabComputation
+
+    page, posts = chat
+    public = example == "airquality"
+    if public:
+        import shutil
+
+        if not shutil.which("Rscript"):
+            pytest.skip("R datasets unavailable")
+        data = subprocess.check_output(
+            ["Rscript", "--vanilla", "-e", "write.csv(datasets::airquality,row.names=FALSE)"]
+        )
+    else:
+        data = synthetic_panel(example == "binary")
+    external = os.getenv("SOLVIO_TEST_AGENTS")
+    if external:
+        configure_test_pool(settings, tmp_path, request, [data])
+    target = "a remote agent" if external else "the local runner"
+    question = f"Does dose predict score after adjusting for age and baseline in @project2/panel.csv? Check robustness on {target}."
+    if public:
+        question = "Is Ozone associated with Temp after adjusting for Wind and Solar.R in @project2/panel.csv? Check robustness."
+    library_question(page, "panel.csv", data, question)
+    panel = page.get_by_role("region", name="Project computations")
+    try:
+        panel.get_by_text("Investigate the adjusted estimate", exact=True).wait_for(timeout=13000)
+    except Exception:
+        print(page.locator("body").inner_text()[-1600:])
+        raise
+    assert "hidden_field" not in str(posts)
+    assert len(posts) == 1
+    if example == "binary":
+        panel.get_by_role("button", name="Cancel", exact=True).click()
+        page.reload()
+        box = page.get_by_role("textbox", name="Ask Solvio")
+        box.fill(f"Check robustness on {target}.")
+        box.press("Enter")
+        panel.get_by_text("Investigate the adjusted estimate", exact=True).wait_for(timeout=12000)
+        assert len(posts) == 1
+    panel.get_by_role("button", name="Approve and run in project").click()
+    panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+    url = page.url
+    page.goto("about:blank")
+
+    def run():
+        try:
+            for _ in range(450):
+                call_command("lab_compute", "--once", skip_checks=True)
+                saved = LabComputation.objects.get()
+                if saved.state not in ("queued", "waiting", "running"):
+                    assert saved.state == "complete", (saved.note, saved.events)
+                    return saved
+                time.sleep(0.25)
+            pytest.fail("Incomplete investigation")
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        saved = executor.submit(run).result()
+    assert len(saved.results) == len(saved.inputs) >= 4
+    assert saved.plan["steps"][1]["test"] == "crude"
+    assert "hidden_field" not in str(saved.inputs)
+    if external:
+        assert all(result["usage"]["alias"] for result in saved.results)
+    page.goto(url)
+    panel.get_by_text("Verified multivariable investigation", exact=True).wait_for()
+    assert "95% interval" in download(page, "Download illustrated report")
+    if public:
+        # Independent vanilla R fit with listwise deletion, used for numerical validation only.
+        expected = subprocess.check_output(
+            [
+                "Rscript",
+                "--vanilla",
+                "-e",
+                "m=lm(Ozone~Temp+Wind+Solar.R,data=airquality); cat(nobs(m),sprintf('%.14g',coef(m)[2]))",
+            ],
+            text=True,
+        )
+        assert saved.results[0]["output"]["series"][0][1:3] == pytest.approx(
+            list(map(float, expected.split()))
+        )
+        assert any(s.get("test") == "available" for s in saved.plan["steps"])
+    if example == "continuous":
+        panel.get_by_text("Treat that pattern as unresolved.", exact=False).first.wait_for()
+    page.set_viewport_size({"width": 1450, "height": 1800})
+    report = (
+        panel.get_by_role("article").filter(has_text="Verified multivariable investigation").first
+    )
+    report.get_by_role("button", name="Crude · same rows", exact=False).click()
+    report.get_by_text("Crude · same rows · n =", exact=False).wait_for()
+    report.screenshot(path=tmp_path / "project-regression.png")
+    with page.expect_download() as archive:
+        panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()
+    folder = tmp_path / "replay"
+    with zipfile.ZipFile(archive.value.path()) as zipped:
+        zipped.extractall(folder)
+    assert "Crude" in (folder / "exposure-estimates.svg").read_text()
+    if os.getenv("SOLVIO_TEST_REPLAY"):
+        cmd = [
+            "uv",
+            "run",
+            "--offline",
+            "--no-project",
+            "--with",
+            "numpy",
+            "--with",
+            "scipy",
+            "replay.py",
+        ]
+        assert "All steps reproduced" in subprocess.check_output(cmd, cwd=folder, text=True)
+    panel.get_by_text("Steps and numeric inputs", exact=False).first.click()
+    panel.get_by_role("button", name="Save step 2 as project CSV").click()
+    panel.get_by_text("Saved a separate CSV", exact=False).first.wait_for()

@@ -1,9 +1,10 @@
 import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './cohortPlanning'
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
+import { projectRegression, projectRoles, regressionFollowup } from './projectRegression'
 import { validationReferences } from './adjustedCohorts'
 import { executionRequest, validationRequest, verifySurvival } from './libraryInput'
 import { prepareSurvival } from './ProjectSurvival'
-import { LabCompute, reviewSurvival, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
+import { LabCompute, reviewSingle, reviewSurvival, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
 import { adjustedTrialGoal, experimentGoal, iterativeRequest, type ModelChoice } from './experiment'
@@ -484,8 +485,25 @@ function App() {
   }
   const runnerAlternatives = editRun?.settings.kind !== 'adjustedCohorts' && runnerAlternativeRequest(text)
   const modelTrials = editRun?.settings.kind === 'adjustedCohorts' && adjustedTrialGoal(text) === ''
-  const pipelineFollowup = (cohortFollowup || (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&
-    (runnerAlternatives || (editRun?.settings.kind==='adjustedCohorts' && (adjustedVerificationRequest(text) || modelTrials)) || pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
+  const singleFollowup =
+    editPin &&
+    project &&
+    editRun?.settings.kind === 'regression' &&
+    editRun.settings.plan.adjust.length &&
+    !editRun.settings.plan.external &&
+    !editRun.settings.plan.investigation &&
+    !editRun.settings.plan.pool
+      ? regressionFollowup(text)
+      : undefined
+  const pipelineFollowup =
+    !!singleFollowup ||
+    ((cohortFollowup ||
+      (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&
+      (runnerAlternatives ||
+        (editRun?.settings.kind === 'adjustedCohorts' &&
+          (adjustedVerificationRequest(text) || modelTrials)) ||
+        pipelineRequest(text) ||
+        (ws.labCompute && labInvestigationRequest(text))))
   const workflowExport = editRun?.files && (editRun.settings.kind === 'workflowComparison' ||
     (editRun.settings.kind === 'workflow' && editRun.settings.rowCoverage && !editRun.settings.checks?.length))
     ? workflowDownloadIntent(text) : undefined
@@ -509,7 +527,9 @@ function App() {
     pendingLabReview.current = undefined
     if (project.id !== intent.project || latest.status !== 'complete') return
     const serial = generation.current
-    const check = intent.snapshot.run?.settings.kind === 'survival'
+    const check = intent.snapshot.run?.settings.kind === 'regression'
+      ? reviewSingle(intent.project, intent.thread, intent.id, intent.table, intent.snapshot.run.settings.plan, intent.execution)
+      : intent.snapshot.run?.settings.kind === 'survival'
       ? reviewSurvival(intent.project, intent.thread, intent.id, intent.snapshot.run.input)
       : planPipeline(intent.table, intent.snapshot, intent.second)
       .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p, intent.second?.sha256 ?? undefined, intent.alternatives, intent.experiment, intent.execution))
@@ -2113,13 +2133,13 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
-    if (!batch && tryAlternative) return runAlternative(methodSource, text.trim())
+    if (!batch && !singleFollowup && tryAlternative) return runAlternative(methodSource, text.trim())
     if (!batch && pipelineFollowup) {
       const saved = editSource?.attachment
       if (blockTable || !editable || !saved?.chart || !editRun || (!editPin && !cohortFollowup))
         return report('Select a completed library workflow in this chat.')
       const shared = ws.labCompute && ws.lab && project && thread
-      if (runnerAlternatives && !shared)
+      if ((singleFollowup || runnerAlternatives) && !shared)
         return report('Verified alternatives require an enabled shared project runner and project library files. No files were opened.')
       if (shared && ws.lab?.role === 'reader')
         return report('Project editors can submit these models. You can inspect shared results under Project runs.')
@@ -2160,6 +2180,29 @@ function App() {
         const version = source?.versions.find(v =>
           v.id === editPin.id && v.number === editPin.number && v.sha256 === editRun.input)
         if (!source || !version) throw Error('The saved file version is unavailable. No file was substituted.')
+        if (
+          singleFollowup &&
+          project &&
+          thread &&
+          editSource &&
+          editRun.settings.kind === 'regression'
+        ) {
+          const table = await readDataset(await libraryFile(editPin, source.name), true)
+          if (serial !== generation.current) return
+          if (table.sha256 !== editRun.input) throw Error('The original project data changed.')
+          const review = await reviewSingle(
+            project.id,
+            thread,
+            editSource.id,
+            table,
+            editRun.settings.plan,
+            singleFollowup,
+          )
+          if (serial !== generation.current) return
+          setLabReview(review)
+          setText((current) => (current === text ? '' : current))
+          return
+        }
         const table = await matchInput(await libraryFile(editPin, source.name), editRun)
         const pipeline = await planPipeline(table, { ...saved, chart: saved.chart, run: editRun })
         if (serial !== generation.current) return
@@ -2807,7 +2850,7 @@ function App() {
         if (prepared.unavailable)
           setError('Saved the browser analysis. R and Python verification needs an editable shared project file and an enabled project runner. No job started.')
         if (prepared.investigate && destination)
-          pendingLabReview.current = { id: saved.id, thread: saved.thread, project: destination, table: prepared.investigate, snapshot: result, alternatives: prepared.alternatives, execution: prepared.execution, experiment: experimentModel(question) }
+          pendingLabReview.current = { id: saved.id, thread: saved.thread, project: destination, table: prepared.investigate, snapshot: result, alternatives: prepared.alternatives, execution: prepared.execution, experiment: result.run?.settings.kind === 'regression' ? undefined : experimentModel(question) }
       })
     } catch (e) {
       if (serial !== generation.current) return
@@ -2828,6 +2871,43 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
+    const adjusted = entry.project && inputs.length === 1 && projectRegression(goal)
+    if (adjusted) {
+      const unavailable = !ws.labCompute || !ws.lab || ws.lab.role === 'reader' || !destination
+      const { id, number, sha256 } = entry.versions[0]
+      const pin = {
+        id,
+        number,
+        format: /\.tsv$/i.test(entry.name) ? ('tsv' as const) : ('csv' as const),
+      }
+      return saveWorkflow(
+        false,
+        question,
+        async () => {
+          const source = await libraryFile(pin, entry.name)
+          const table = await readDataset(source, true)
+          if (table.sha256 !== sha256 || table.rows.length > 10000)
+            throw Error(
+              'Check the file version and use up to 10,000 rows for adjusted project models.',
+            )
+          const settings = {
+            kind: 'regression' as const,
+            plan: projectRoles(table, adjusted.roles),
+          }
+          const { snapshot, figure, report } = recalculate(table, settings, true)
+          const run = await makeRecord({ input: sha256, settings, report })
+          run.files = [pin]
+          return {
+            source,
+            result: { ...snapshot, figure, run },
+            unavailable,
+            investigate: unavailable ? undefined : table,
+            execution: adjusted.execution,
+          }
+        },
+        destination,
+      )
+    }
     if (verifySurvival(goal)) {
       if (!ws.labCompute || !ws.lab || ws.lab.role === 'reader' || !destination || inputs.length !== 1 || !/\.(csv|tsv)$/i.test(entry.name))
         throw Error('Use one CSV or TSV from an editable shared project with remote computation enabled.')

@@ -130,6 +130,26 @@ export function modelEvidence(run: Run, parent: number) {
   return { rows, observations }
 }
 
+// Curvature can masquerade as effect modification. Compare the same term and
+// records before highlighting a signal from either exploratory model.
+export function shapeSummary(run: Run, rows: ReturnType<typeof modelEvidence>['rows']) {
+  const base = run.plan.steps[0]
+  const neutral = Number(base.selection.transforms![0] === 'category')
+  const curve = rows.find(r => r.key === 'curve')
+  if (!curve) return
+  const curved = status(curve.values, neutral) !== 0
+  const unresolved = rows.filter(r => r.key === 'interaction' && status(r.values, neutral) &&
+    rows.some(j => j.key === 'joint' && j.term === r.term && j.values[1] === r.values[1] &&
+      !status(j.values, neutral)))
+  if (!curved && !unresolved.length) return
+  return [
+    curved && 'The quadratic term suggests curvature. A single slope may miss how the association varies across the exposure range.',
+    unresolved.length && 'After adding curvature, the interaction interval includes the null for ' +
+      unresolved.map(r => base.labels[r.term]).join(', ') + '. Treat that pattern as unresolved.',
+    'These checks are exploratory.',
+  ].filter(Boolean).join(' ')
+}
+
 export function revisedModelConclusion(run: Run) {
   const binary = run.plan.steps[0].selection.transforms![0] === 'category'
   const neutral = +binary

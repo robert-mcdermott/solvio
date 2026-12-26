@@ -1,0 +1,87 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { shapeSummary } from '../src/modelTrials.ts'
+import { parseTable } from '../src/dataset.ts'
+import { projectRegression, projectRoles, regressionFollowup } from '../src/projectRegression.ts'
+import { singleReferences } from '../src/adjustedCohorts.ts'
+
+test('project investigations preserve the direction, adjustments and runner preference', () => {
+  const roles = ['score', 'dose', 'age', 'baseline']
+  for (const text of [
+    'Does dose predict score after adjusting for age and baseline in this table?',
+    'Using this table, investigate whether dose predicts score adjusted for age, baseline.',
+    'In this table, is score associated with dose after controlling for age and baseline?',
+  ]) {
+    assert.deepEqual(projectRegression(text + ' Check robustness on the local runner.'), {
+      roles,
+      execution: 'local',
+    })
+    assert.deepEqual(projectRegression(text + ' Verify in R and Python on a remote agent.'), {
+      roles,
+      execution: 'remote',
+    })
+    assert.deepEqual(projectRegression(text + ' Check robustness.'), { roles, execution: 'auto' })
+    assert.equal(projectRegression(text), undefined)
+  }
+  assert.equal(regressionFollowup('Please check robustness on the local runner.'), 'local')
+  assert.equal(regressionFollowup('Verify in R and Python on a remote agent.'), 'remote')
+  assert.equal(regressionFollowup('Check robustness in men only.'), undefined)
+  assert.equal(regressionFollowup("Don't run follow-up analyses."), undefined)
+})
+
+test('never drop a filter or silently choose a different adjustment', () => {
+  for (const extra of [
+    'among adults',
+    'in the browser only',
+    'without age',
+    'with repeated measures',
+    'where score > 3',
+  ]) {
+    assert.equal(
+      projectRegression(
+        'Does dose predict score adjusting for age ' + extra + '? Check robustness.',
+      ),
+      undefined,
+    )
+  }
+  const table = parseTable('score,dose,age\n1,2,3\n4,5,6\n7,8,9', ',')
+  assert.throws(() => projectRoles(table, ['score', 'dose', 'height']), /height/)
+  assert.throws(() => projectRoles(table, ['score', 'dose', 'Dose']), /different columns/)
+})
+
+test('preflight compares identical records and treats a first-row yes as the event', () => {
+  const rows = Array.from({ length: 200 }, (_, i) => {
+    const age = 18 + ((i * 13) % 41)
+    const dose = (i * 11) % 25
+    return [(i * 97) % 199 < 65 + age ? 'yes' : 'no', dose, i % 10 ? age : 'NA'].join(',')
+  })
+  const table = parseTable(['outcome,dose,age', ...rows].join('\n'), ',')
+  const plan = projectRoles(table, ['outcome', 'dose', 'age'])
+  assert.equal(plan.event, 0)
+  const { checks, alternatives } = singleReferences(table, plan)
+  assert.equal(checks[0][1], 180)
+  assert.equal(alternatives.crude[0][1], 180)
+  assert.equal(alternatives.available[0][1], 200)
+  assert.equal(checks.find((r) => r[0] === 6)[1], 200)
+})
+
+test('revises a logistic interaction signal only when the same contrast is verified with curvature', () => {
+  const run = {
+    plan: {
+      steps: [
+        { labels: ['outcome', 'dose', 'age', 'sex'], selection: { transforms: ['category'] } },
+      ],
+    },
+  }
+  const rows = [
+    { key: 'curve', term: 1, values: [1, 90, 1.1, 0.9, 1.3] },
+    { key: 'interaction', term: 2, values: [2, 90, 1.4, 1.1, 1.7] },
+    { key: 'joint', term: 3, values: [3, 90, 1, 0.8, 1.2] },
+    { key: 'joint', term: 2, values: [2, 80, 1, 0.8, 1.2] },
+  ]
+  assert.equal(shapeSummary(run, rows), undefined)
+  rows[3].values[1] = 90
+  assert.match(shapeSummary(run, rows), /includes the null for age/)
+  rows[3].values = [2, 90, 1.4, 1.2, 1.5]
+  assert.equal(shapeSummary(run, rows), undefined)
+})
