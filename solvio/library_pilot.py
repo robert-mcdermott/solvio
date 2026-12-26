@@ -2,6 +2,7 @@
 
 import json
 from contextlib import ExitStack
+from io import BytesIO
 
 import httpx
 from asgiref.sync import sync_to_async
@@ -165,15 +166,21 @@ async def summary(request, pk):
     return JsonResponse(report.model_dump(), headers={"Cache-Control": "no-store"})
 
 
-async def execute(plan, versions, recheck):
+async def execute(plan, versions, recheck, *, subset=None):
     try:
         with ExitStack() as stack:
             copies = []
-            for version in versions:
-                handle = await sync_to_async(library_storage.verified_copy, thread_sensitive=False)(
-                    version
-                )
-                copies.append(stack.enter_context(handle))
+            if subset is not None:
+                # Only internal, server-derived subsets. The runner verifies every digest.
+                if len(subset) != len(plan.inputs):
+                    raise ValueError
+                copies = [stack.enter_context(BytesIO(data)) for data in subset]
+            else:
+                for version in versions:
+                    handle = await sync_to_async(
+                        library_storage.verified_copy, thread_sensitive=False
+                    )(version)
+                    copies.append(stack.enter_context(handle))
             await recheck()
             headers = {
                 "Content-Length": str(plan.total),

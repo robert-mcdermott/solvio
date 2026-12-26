@@ -1,0 +1,148 @@
+import { useRef } from 'react'
+import { download } from './api'
+
+export type Sensitivity = {
+  rows: {
+    label: string
+    n: number
+    term: { label: string; value: number; low: number; high: number }
+    digests: string[]
+  }[]
+  common?: number
+  left?: number
+  entered?: number
+  missingNow?: number
+  missingBefore?: number
+  changed?: Record<string, number>
+  delta?: number
+  sharedDelta?: number
+  explanation: string
+}
+
+export function membershipNote(s: Sensitivity) {
+  if (s.common === undefined) return ''
+  const changes = Object.entries(s.changed ?? {}).filter(([, count]) => count)
+  return (
+    s.common +
+    ' participants contributed to both fits. ' +
+    s.entered +
+    ' entered the analysis (' +
+    s.missingBefore +
+    ' previously missing model data). ' +
+    s.left +
+    ' left the analysis (' +
+    s.missingNow +
+    ' now missing model data). ' +
+    (s.common === 0
+      ? ''
+      : changes.length
+        ? 'Fields that changed among shared complete cases · ' +
+          changes.map(([name, n]) => name + ' (' + n + ')').join(', ') +
+          '.'
+        : 'The shared complete cases have unchanged model fields.')
+  )
+}
+
+export function ReleaseComparison({
+  data,
+  ratio,
+  scale,
+}: {
+  data: Sensitivity
+  ratio: boolean
+  scale: string
+}) {
+  const ref = useRef<SVGSVGElement>(null)
+  const { rows } = data
+  const fmt = (n: number) => String(+n.toPrecision(4))
+  const log = ratio && rows.every((r) => r.term.low > 0)
+  const transform = log ? Math.log : (n: number) => n
+  const base = ratio ? 1 : 0
+  const min = transform(Math.min(base, ...rows.map((r) => r.term.low)))
+  const max = transform(Math.max(base, ...rows.map((r) => r.term.high)))
+  const x = (n: number) => 166 + (225 * (transform(n) - min)) / (max - min || 1)
+  const bottom = 44 + rows.length * 46
+  function save() {
+    if (!ref.current) return
+    const plot = ref.current.cloneNode(true) as SVGSVGElement
+    plot.setAttribute('color', '#1b3247')
+    download('release-comparison.svg', new XMLSerializer().serializeToString(plot), 'image/svg+xml')
+  }
+  return (
+    <section aria-label="Study release comparison">
+      <h4>Did the estimate change for the same participants?</h4>
+      <p>{membershipNote(data)}</p>
+      <svg
+        data-release=""
+        ref={ref}
+        viewBox={'0 0 640 ' + (bottom + 4)}
+        role="img"
+        aria-label="Primary estimates by release with 95% confidence intervals"
+        fontSize={13}
+        fontFamily="sans-serif"
+        fill="currentColor"
+      >
+        <text x="5" y="17" fontWeight="bold">
+          {scale} for {rows[0].term.label.slice(0, 32)} · 95% CI{log ? ' · log scale' : ''}
+        </text>
+        <text x="625" y="17" textAnchor="end">
+          Estimate [lower, upper]
+        </text>
+        <line
+          x1={x(base)}
+          x2={x(base)}
+          y1="27"
+          y2={bottom - 17}
+          stroke="currentColor"
+          strokeDasharray="4 3"
+          opacity=".6"
+        />
+        <text x={x(base)} y={bottom} textAnchor="middle">
+          {base}
+        </text>
+        {rows.map(({ label, n, term }, i) => {
+          const y = 47 + i * 46
+          const color = label.startsWith('Original') ? '#158c88' : '#cc7036'
+          return (
+            <g key={label}>
+              <title>
+                {label} · n = {n} · {term.value} [{term.low}, {term.high}]
+              </title>
+              <text x="5" y={y}>
+                {label}
+              </text>
+              <text x="5" y={y + 15} fontSize={11}>
+                n = {n}
+              </text>
+              <line
+                x1={x(term.low)}
+                x2={x(term.high)}
+                y1={y}
+                y2={y}
+                stroke={color}
+                strokeWidth={3}
+              />
+              <circle cx={x(term.value)} cy={y} r={5} fill={color} />
+              <text x="625" y={y + 4} textAnchor="end">
+                {fmt(term.value)} [{fmt(term.low)}, {fmt(term.high)}]
+              </text>
+            </g>
+          )
+        })}
+      </svg>
+      <p>{data.explanation}</p>
+      <button type="button" className="link" onClick={save}>
+        Download comparison SVG
+      </button>
+      <button
+        type="button"
+        className="link"
+        onClick={() =>
+          download('release-comparison.json', JSON.stringify(data, null, 2), 'application/json')
+        }
+      >
+        Download comparison JSON
+      </button>
+    </section>
+  )
+}

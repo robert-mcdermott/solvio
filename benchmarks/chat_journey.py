@@ -9940,6 +9940,17 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             ]
             assert len(turns) == 2 and turns[1]["id"] == item["id"]
             assert turns[1]["plan"]["studyRelease"]["validation"]["passed"]
+            comparison = turns[1]["plan"]["studyRelease"]["sensitivity"]
+            assert (
+                comparison["common"] == 200
+                and comparison["entered"] == 112
+                and comparison["left"] == 0
+            )
+            assert abs(comparison["sharedDelta"]) < 1e-9 and len(comparison["rows"]) == 4
+            assert comparison["rows"][2]["term"]["value"] == pytest.approx(expected[1], rel=1e-6)
+            page.get_by_role("region", name="Study release comparison").get_by_text(
+                "shift disappears", exact=False
+            ).wait_for()
             updated = turns[1]["attachment"]["storedFit"]
             term = updated["terms"][0]
             assert [updated["used"], term["value"], term["low"], term["high"]] == pytest.approx(
@@ -9948,7 +9959,8 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             with page.expect_download() as report:
                 page.get_by_role("button", name="Download research report", exact=True).last.click()
             report.value.save_as(tmp_path / "background.html")
-            assert "threshold of 0.5" in (tmp_path / "background.html").read_text()
+            html = (tmp_path / "background.html").read_text()
+            assert "threshold of 0.5" in html and "data-release" in html and "sharedDelta" in html
             box.fill("Stop background monitoring")
             box.press("Enter")
             panel.wait_for(state="detached")

@@ -1622,6 +1622,8 @@ A synthetic study includes a visit before enrollment, two conflicting records at
 
 The `background` case of `test_library_linked_objective` uses the same public cohort and independent R reference above. Starting from the saved 200-record model, the researcher drafts a monitoring request, sets an absolute change threshold of 0.5, uploads the first file and reloads. The chat lists the missing file. After its upload the test navigates away from Solvio, waits for an in-app notification, reopens the chat and downloads the report. The updated coefficient was −3.66906 (95% CI −4.829 to −2.50912). The estimate shifted by about 0.9883. Its direction and interval classification stayed the same. The test checks the updated estimate, sample size and interval against R to relative tolerance 0.000001 and checks that the worker appended exactly one result. This is a staged update within a cohort.
 
+The update added 112 complete cases. The coefficient shifted by +0.9883 in the full data. Filtering the release to the original 200 complete cases recovered the original R coefficient to relative tolerance 0.000001 and the estimated shift was zero. The downloaded HTML includes the comparison plot and input digests. Separate fixtures check changing measurements and missingness, a reversed shift, altered coding, fewer than 12 shared cases and a failed subset fit.
+
 Separate tests interleave two labels, block contradictory records, simulate lease expiry, reject late publication, stop during recovery and deactivate the investigator before execution. These tests use filesystem storage and a simulated S3 backend.
 
 ## Dictionary validation and recipe replay

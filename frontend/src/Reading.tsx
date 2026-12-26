@@ -533,6 +533,7 @@ export function Exchange({
           <p className="fine">Analysis saved. To continue with PubMed, finish any pending review, clear other context and check that PubMed is enabled.</p>
         )}
         <ResultCard
+          sensitivity={release?.sensitivity ?? undefined}
           siteFindings={turn.plan.siteFindings}
           investigate={findingAction}
           restore={turn.status === 'complete' ? restoreChart : undefined}

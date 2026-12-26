@@ -1,3 +1,4 @@
+import { ReleaseComparison, type Sensitivity } from './ReleaseComparison'
 import { StoredSites } from './StoredSites'
 import { comparisons, investigationSections, effectScale, limitations } from './storedInvestigation'
 import { storedReport } from './storedReport'
@@ -63,6 +64,7 @@ function MeanCurve({ model, clock, field }: { model: Trajectory; clock: string; 
 
 export function StoredEstimates({
   fit,
+  sensitivity,
   siteFindings,
   title,
   summary,
@@ -72,6 +74,7 @@ export function StoredEstimates({
 }: {
   printOnly?: boolean
   fit: Fit
+  sensitivity?: Sensitivity
   siteFindings?: import('./api').Turn['plan']['siteFindings']
   title: string
   summary: string
@@ -117,7 +120,8 @@ export function StoredEstimates({
       )
       download(
         'analysis-report.html',
-        storedReport(title, summary, sources, fit, plot, plan, plots, siteFindings),
+        storedReport(title, summary, sources, fit, plot, plan, plots, siteFindings, sensitivity,
+          ref.current.closest('figure')?.querySelector<SVGSVGElement>('svg[data-release]')),
         'text/html',
       )
       return
@@ -132,6 +136,7 @@ export function StoredEstimates({
   const fullBottom = terms.length * 65 + 55
   return (
     <figure className="library-histogram">
+      {sensitivity && <ReleaseComparison data={sensitivity} ratio={ratio} scale={scale}/> }
       {sections.length > 0 && (
         <>
           <h4>{sections[0].title}</h4>

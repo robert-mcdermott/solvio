@@ -17,7 +17,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import anndata_pilot, library_pilot, library_storage, research_files, study_validation
+from . import (
+    anndata_pilot,
+    library_pilot,
+    library_storage,
+    release_sensitivity,
+    research_files,
+    study_validation,
+)
 from .access import Attachment, FileInspection, body, error, limited, owned
 from .library_contract import Plan
 from .library_preparation import pinned
@@ -323,15 +330,20 @@ def comparison(family, before, after, threshold):
     )
 
 
-def result(job, report, before, after, plan):
+def result(job, report, before, after, plan, sensitivity):
     if before.environment != after.environment or before.image != after.image:
         raise InvalidRule("The execution environment changed between fits.")
     fit = after.result.fit
     alert, summary = comparison(plan.family, before.result.fit, fit, job.watch.threshold)
+    if sensitivity:
+        counts = ""
+        if "common" in sensitivity:
+            counts = f"Complete cases shared {sensitivity['common']}, newly included {sensitivity['entered']}, no longer included {sensitivity['left']}. "
+        summary += " " + counts + sensitivity["explanation"]
     pins = report["sources"]
     text = (
         f"{plan.field} · Study release {job.label}. {summary} "
-        f"{fit.missing} rows excluded for missing values. {report['shared']} shared participants. "
+        f"{fit.missing} rows excluded for missing values. {report['shared']} participants matched across release files. "
         f"Validation SHA-256 {report['digest']}.\nImage {after.image}\nReader {after.environment.script}\nDependency lock {after.environment.lock}"
     )
     attachment = Attachment(
@@ -349,7 +361,7 @@ def result(job, report, before, after, plan):
             rows=[dict(label=t.label, value=t.value) for t in fit.terms],
         ),
     )
-    return alert, summary, attachment.model_dump(mode="json", exclude_unset=True)
+    return alert, summary, attachment.model_dump(mode="json", exclude_unset=True), sensitivity
 
 
 @sync_to_async
@@ -368,7 +380,7 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
         )
         return
     baseline = watch.baseline
-    alert, summary, attachment = outcome or (True, problem, None)
+    alert, summary, attachment, sensitivity = outcome or (True, problem, None, None)
     message = "Check study data" if problem else "Study change" if alert else "Study update"
     question = f"{message} · {job.label}"
     turn = Turn.objects.create(
@@ -392,6 +404,7 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
                 baseline=str(baseline.pk),
                 threshold=watch.threshold,
                 validation=report,
+                sensitivity=sensitivity,
                 sources=[pin(v).model_dump() for v in job.latest],
                 alert=alert,
             ),
@@ -438,7 +451,8 @@ async def process(token, job):
                     retry=fit.status_code in (429, 502, 503),
                 )
             fits.append(fit)
-        outcome = result(job, report, *fits, plan)
+        sensitivity = await release_sensitivity.investigate(job, fits, recheck)
+        outcome = result(job, report, *fits, plan, sensitivity)
     except InvalidRule as exc:
         return await finish(token, job, report, problem=str(exc))
     except (ValueError, csv.Error):

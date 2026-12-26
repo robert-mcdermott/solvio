@@ -1,3 +1,4 @@
+import type { Sensitivity } from './ReleaseComparison'
 import { bindingText } from './clinicalMapping'
 import { siteProfiles } from './siteProfiles'
 import { investigationSections, effectScale, limitations } from './storedInvestigation'
@@ -13,6 +14,8 @@ export function storedReport(
   plan?: StorageReport['result']['plan'],
   sites: SVGSVGElement[] = [],
   findings?: import('./api').Turn['plan']['siteFindings'],
+  sensitivity?: Sensitivity,
+  releasePlot?: SVGSVGElement | null,
 ) {
   const doc = document.implementation.createHTMLDocument(title)
   doc.documentElement.lang = 'en'
@@ -67,6 +70,17 @@ export function storedReport(
   if (plan?.bindings?.length) {
     add('h3', 'Column mappings and units')
     for (const b of plan.bindings) add('p', bindingText(b))
+  }
+  if (sensitivity && releasePlot) {
+    add('h2','Comparison on shared complete cases')
+    const figure=doc.importNode(releasePlot,true)
+    figure.setAttribute('color','#1b3247')
+    doc.body.append(figure)
+    add('p','Shared rows use exact participant IDs with complete model fields in both releases. Intervals describe individual estimates. They do not test the shift.')
+    if(sensitivity.changed) add('p','Changed fields among shared complete cases · '+Object.entries(sensitivity.changed).map(([name,n])=>name+' ('+n+')').join(', '))
+    const audit=add('details','')
+    add('summary','Release comparison and input digests',audit)
+    add('pre',JSON.stringify(sensitivity,null,2),audit)
   }
   add('h2', 'Results')
   if (fit.investigation?.longitudinal)
