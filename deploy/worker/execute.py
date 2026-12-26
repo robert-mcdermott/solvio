@@ -27,7 +27,16 @@ def main():
     version = subprocess.check_output(
         ["Rscript", "--vanilla", "-e", "cat(as.character(getRversion()))"], text=True
     )
-    if method == "clinical_models":
+    if method == "trajectory":
+        import trajectory
+
+        code = (
+            Path(trajectory.__file__).read_bytes() + Path(trajectory.clinical.__file__).read_bytes()
+        )
+        if hashlib.sha256(code).hexdigest() != job["script"]:
+            raise ValueError("Trajectory program changed")
+        result = trajectory.execute(job["stage"], rows)
+    elif method == "clinical_models":
         import clinical_models
 
         code = (

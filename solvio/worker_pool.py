@@ -46,6 +46,7 @@ class Config(Contract):
     images: list[Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]] = Field(
         min_length=1, max_length=32
     )
+    trajectory_images: list[HexImage] = Field(default_factory=list, max_length=32)
     model_images: list[HexImage] = Field(default_factory=list, max_length=32)
     stream_images: list[HexImage] = Field(default_factory=list, max_length=32)
     gpu_min_rows: int | None = Field(default=None, ge=6, le=50000)
@@ -63,7 +64,9 @@ def load(path):
             if os.fstat(f.fileno()).st_mode & 0o077:
                 raise ValueError
             c = Config.model_validate_json(f.read())
-        if str(UUID(c.lab)) != c.lab or set(c.stream_images + c.model_images) - set(c.images):
+        if str(UUID(c.lab)) != c.lab or set(
+            c.stream_images + c.model_images + c.trajectory_images
+        ) - set(c.images):
             raise ValueError
         return c
     except (ValueError, OSError):
@@ -82,7 +85,9 @@ class Pool:
                 [
                     config.model_dump(
                         exclude={
-                            k for k in ("stream_images", "model_images") if not getattr(config, k)
+                            k
+                            for k in ("stream_images", "model_images", "trajectory_images")
+                            if not getattr(config, k)
                         }
                     ),
                     RESOURCES,
@@ -136,8 +141,7 @@ class Pool:
             if (
                 job.profile != self.profile
                 or target["gpu"]
-                or target["image"]
-                not in (self.config.model_images if job.model else self.config.stream_images)
+                or target["image"] not in job.images(self.config)
                 or job.table not in self.config.public_sources
             ):
                 raise PolicyError(
@@ -146,10 +150,18 @@ class Pool:
             request = json.dumps(
                 dict(
                     key=job.key,
-                    method="clinical_models" if job.model else "clinical",
+                    method="trajectory"
+                    if job.trajectory
+                    else "clinical_models"
+                    if job.model
+                    else "clinical",
                     stage=job.stage,
                     rows=job.rows,
-                    script=endpoint_scan.RULE if job.model else stream_clinical.RULE,
+                    script=endpoint_scan.TRAJECTORY_RULE
+                    if job.trajectory
+                    else endpoint_scan.RULE
+                    if job.model
+                    else stream_clinical.RULE,
                 ),
                 allow_nan=False,
                 separators=(",", ":"),
@@ -208,9 +220,7 @@ class Pool:
         agents = self.available().select_for_update()
         clinical = isinstance(job, stream_clinical.Stage)
         if clinical:
-            agents = agents.filter(
-                image__in=self.config.model_images if job.model else self.config.stream_images
-            )
+            agents = agents.filter(image__in=job.images(self.config))
         large = not clinical and self.requires_parts(job)
         if large:
             agents = agents.filter(multipart=True)

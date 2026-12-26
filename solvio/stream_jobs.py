@@ -24,6 +24,7 @@ SCANNER = digest(
     + Path(stream_clinical.__file__).read_text()
     + Path(endpoint_scan.__file__).read_text()
 )
+PREVIOUS_SCANNER = "34998906b439f6d6d26288d8d2d4ed6095ae97847f305dba4a34d061353bd7d3"
 LEGACY_SCANNER = "8604e56082949df157a50e5c92a09045e9474c31cff893d45536c3e56a92bae7"
 MAX_LINE = 65536
 NUMERIC = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
@@ -38,7 +39,7 @@ class Stream:
 def plan_for(sources, workflow):
     roles = workflow.roles
     if (
-        not (1 if workflow.kind == "outcomes" else 2) <= len(roles) <= 6
+        not (1 if workflow.kind in ("outcomes", "trajectoryAuto") else 2) <= len(roles) <= 6
         or len({r.casefold() for r in roles}) != len(roles)
         or any(not re.fullmatch(r"[\w][\w. ()%-]{0,59}", r) for r in roles)
     ):
@@ -75,7 +76,15 @@ def plan_for(sources, workflow):
     if workflow.kind:
         plan.update(kind=workflow.kind, rule=stream_clinical.RULE, scanner=SCANNER, verified=[])
         if advanced:
-            plan.update(endpoints=endpoints, rule=endpoint_scan.RULE)
+            if (
+                workflow.kind in endpoint_scan.TRAJECTORIES
+                and len(endpoints) == 2
+                and endpoints[0] != endpoints[1]
+            ):
+                raise PolicyError(
+                    "Validation requires matching roles and time units in both files. Name a shared time and ID column."
+                )
+            plan.update(endpoints=endpoints, rule=endpoint_scan.rule(workflow.kind))
         plan["stageCount"] = len(stream_clinical.steps(plan))
     return plan
 
@@ -166,11 +175,15 @@ def verify(run):
     if (
         info.get("kind")
         and info.get("scanner") != SCANNER
+        and (
+            info.get("kind") in endpoint_scan.TRAJECTORIES
+            or info.get("scanner") != PREVIOUS_SCANNER
+        )
         and (info.get("endpoints") or info.get("scanner") != LEGACY_SCANNER)
     ):
         raise ValueError("Streaming reader changed")
     rule = (
-        endpoint_scan.RULE
+        endpoint_scan.rule(info["kind"])
         if info.get("endpoints")
         else stream_clinical.RULE
         if info.get("kind")

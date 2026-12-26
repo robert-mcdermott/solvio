@@ -150,13 +150,15 @@ export function clinicalStream(goal: string, sizes: number[]) {
   const body = goal
     .replace(/(?:using )?\b(?:in batches|streaming(?: analysis)?|stream)\b[,:]?/i, '')
     .replace(/\bthis table(?:,?\s*(?:and|vs\.?|versus|with|,)\s*this table)?/gi, 'this table')
-    .replace(/^(?:across|using|in|from) this table[,:]?\s+/i, '')
+    .replace(/^(?:(?:across|using|in|from) )?this table[,:]?\s+/i, '')
     .replace(/\b(?:across|in|using|from|on) this table\b/i, '')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[.?!]+$/, '')
     .replace(/^(?:please |can you |could you )/i, '')
     .trim()
+  const trajectory = trajectoryRequest(body, sizes.length)
+  if (trajectory) return trajectory
   const model = endpointModel(body)
   if (model) return model
   if (!explicit && Math.max(...sizes) <= 1024 ** 2) return
@@ -236,4 +238,111 @@ function endpointModel(body: string) {
     )
   if (mixed && (mixed[4] || (!cov.length && /\b(?:mixed|random)\b/i.test(main))))
     return { kind: 'mixed' as const, roles: [...mixed.slice(1).filter(Boolean), ...cov] }
+}
+
+// Extract supported modifiers independently. Unconsumed restrictions must
+// never silently disappear from a proposed analysis.
+function trajectoryRequest(body: string, files: number) {
+  let query = body.toLowerCase().replace(/\s+([,.?!])/g, '$1')
+  const explicit =
+    /\b(?:random[- ]slopes?|non[- ]?linear|quadratic|missing (?:data|visits?)|dropout|individual (?:rates|slopes)|participant-specific slopes?)\b/.test(
+      query,
+    )
+  const validating = /\b(?:validat\w*|replicat\w*|hold up)\b/.test(query)
+  if (validating && files !== 2) return
+  if (
+    !validating &&
+    /\b(?:within|for each|per) (?:participant |patient |subject )?[\w.%-]+$/i.test(query) &&
+    !explicit
+  )
+    return
+  query = query
+    .replace(/^(?:please |can you |could you )/, '')
+    .replace(
+      /^(?:plot|show|graph) (?:me )?(?:how )?([\w.%-]+) (?:changes? )?over time/,
+      'model $1 over time',
+    )
+    .replace(
+      /^is (?:the )?change in ([\w.%-]+) over time (?:different|similar)/,
+      'model $1 over time',
+    )
+    .replace(
+      /^(?:how )?do (?:the )?(?:treatment )?arms differ in ([\w.%-]+) over time/,
+      'model $1 over time by arm',
+    )
+    .replace(
+      /[,?.; ]+(?:and |then )?(?:validate|replicate|test|check)(?: (?:it|the model|the results|the findings|whether (?:it|they) (?:holds? up|replicates?)))? (?:on|against|in|using) (?:this table|the second cohort)$/,
+      '',
+    )
+    .replace(
+      /[,?.; ]+(?:and )?(?:write|produce|give me|include|generate) (?:a |one )?(?:unified |scientific )?report$/,
+      '',
+    )
+    .replace(
+      /^(?:fit|run|use) (?:a )?(?:(?:linear |nonlinear )?mixed(?:[- ]effects?)?|random[- ]slope) model for /,
+      'model ',
+    )
+    .replace(
+      /^(?:explore|compare|model|investigate|analy[sz]e) (?:the )?(?:non[- ]?linear |longitudinal )?trajectories (?:of|for) /,
+      'model ',
+    )
+    .replace(
+      /^(?:do|does|how (?:do|does)) ([\w.%-]+) (?:change|evolve|vary)(?: differently)? over time/,
+      'model $1 over time',
+    )
+    .replace(/^(?:how )?(?:do|does) ([\w.%-]+) trajectories (?:differ|vary)/, 'model $1 over time')
+    .replace(
+      /^(?:how )?(?:do|does) ([\w.%-]+) (?:change|evolve|vary)(?: differently)? over /,
+      'model $1 over ',
+    )
+    .replace(/(?:between|across|by) (?:the )?(?:treatment )?arms\b/, 'by arm')
+    .replace(/\b(?:between|across) ([\w.%-]+)\b/, 'by $1')
+    .replace(/ by ([\w.%-]+) over time/, ' over time by $1')
+    .replace(/ over time by (?:the )?groups?\b/, ' over time by group')
+    .replace(/^(?:can you |please )/, '')
+  const cov: string[] = []
+  for (let i = 0; i < 6; i++) {
+    const prior = query
+    const adjust =
+      /[,.;? ]+(?:and )?(?:after )?(?:adjust|adjusted|adjusting|controlling) for ([\w.%-]+)(?:(?:, | and )([\w.%-]+))?$/.exec(
+        query,
+      )
+    if (adjust && !cov.length) {
+      cov.push(...adjust.slice(1).filter(Boolean))
+      query = query.slice(0, adjust.index)
+    } else
+      query = query.replace(
+        /[,.;? ]+(?:and |then )?(?:with |including |allow(?:ing)? (?:for )?|check (?:for )?|test (?:for )?|investigate |use |include )?(?:(?:participant-specific |individual )?(?:random slopes?|rates of change|slopes)|non[- ]?linear(?:ity| trends?| effects?| trajectories)|quadratic (?:time|trends?)|missing (?:data|visits?)(?: sensitivity)?|dropout|(?:whether |if )?(?:missing visits|dropout) (?:matter|changes? (?:the )?(?:results?|conclusions?)))$/,
+        '',
+      )
+    if (prior === query) break
+  }
+  const m =
+    /^(?:model|compare|investigate|analy[sz]e|explore) ([\w.%-]+)(?: trajectories)?(?: over ([\w.%-]+))?(?: (?:by|within|per|for each) (?:participant |patient |subject )?([\w.%-]+))?(?: by ([\w.%-]+))?$/.exec(
+      query,
+    )
+  if (!m) return
+  const [, y, t, idOrGroup, group] = m
+  if (!explicit && !validating && /random[- ]intercept|mixed(?:[- ]effects?)? model/i.test(body))
+    return
+  if (
+    t &&
+    idOrGroup &&
+    (explicit || validating || files === 2) &&
+    ((t !== 'time' && !/^(?:arm|group|treatment|sex|condition)$/.test(idOrGroup)) ||
+      /^(id|pid|patient_id|participant_id|subject_id)$/.test(idOrGroup) ||
+      group ||
+      /\b(?:within|per|for each|participant|patient|subject)\b/.test(query))
+  ) {
+    if (cov.length && !group) return
+    return {
+      kind: 'trajectory' as const,
+      roles: [y, t, idOrGroup, ...(group ? [group] : []), ...cov],
+    }
+  }
+  if (idOrGroup && /^(?:id|pid|patient_id|participant_id|subject_id)$/.test(idOrGroup)) return
+  if (group || (t && t !== 'time') || (cov.length && !idOrGroup)) return
+  if (!t && !/\btrajectories\b/.test(body.toLowerCase())) return
+  if (!explicit && !validating && !/\b(?:over time|trajectories)\b/i.test(body)) return
+  return { kind: 'trajectoryAuto' as const, roles: [y, ...(idOrGroup ? [idOrGroup] : []), ...cov] }
 }

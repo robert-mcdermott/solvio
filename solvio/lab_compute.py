@@ -637,9 +637,7 @@ def collection(request, project):
                 lab=str(lab.pk),
                 source=source.sha256,
                 version=str(source.pk),
-                environment=stream_clinical.destination(
-                    lab, sources, pinned, models=workflow.kind in endpoint_scan.KINDS
-                )
+                environment=stream_clinical.destination(lab, sources, pinned, kind=workflow.kind)
                 if workflow.kind
                 else {"backend": "stream"},
                 steps=[],
@@ -911,7 +909,9 @@ def programs(request, project, pk):
             return JsonResponse(
                 dict(
                     support=stream_clinical.PROGRAM if info.get("endpoints") else None,
-                    program=endpoint_scan.PROGRAM
+                    program=endpoint_scan.TRAJECTORY_PROGRAM
+                    if info.get("kind") in endpoint_scan.TRAJECTORIES
+                    else endpoint_scan.PROGRAM
                     if info.get("endpoints")
                     else stream_clinical.PROGRAM
                     if info.get("kind")

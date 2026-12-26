@@ -1880,6 +1880,7 @@ def configure_test_pool(settings, tmp_path, request, files):
         if request.node.originalname == "test_clinical_stream":
             config["stream_images"] = config["images"]
             config["model_images"] = config["images"]
+            config["trajectory_images"] = config["images"]
         policy = tmp_path / "workers.json"
         policy.touch(mode=0o600)
         policy.write_text(json.dumps(config))
@@ -12968,6 +12969,7 @@ def test_streaming_cohorts(chat, tmp_path, monkeypatch):
             "Fit a mixed-effects model for score over week by participant id",
             "Random intercept",
         ),
+        ("trajectory", "Do score trajectories differ by arm", "Longitudinal investigation"),
         ("binary", "Compare response rates by arm after adjusting for age", "Binary outcome"),
         ("survival", "Compare survival by arm using days and event", "Kaplan–Meier survival"),
         (
@@ -12992,6 +12994,25 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
     file = tmp_path / "outcomes.csv"
     size = 3000 if kind in ("mixed", "cox") else 1_000_000
     files = [file]
+    if kind == "trajectory":
+        import random
+
+        size = 100_000
+        file = tmp_path / "first.csv"
+        files = [file, tmp_path / "second.csv"]
+        for i, path in enumerate(files):
+            rng = random.Random(99 + i)
+            with path.open("w") as f:
+                f.write("id,week,score,arm,age\n")
+                for pid in range(size // 5):
+                    a = pid % 2
+                    age = 40 + pid % 31
+                    slope = rng.gauss(0.5, 0.35)
+                    base = rng.gauss(10, 2) + slope + age * 0.04 + i
+                    for t in (0, 1, 3, 4, 7):
+                        y = base + t * (slope + 0.25 * a) - a * 0.12 * t * t + rng.gauss(0, 1)
+                        score = "" if t >= 4 and slope > 0.8 else round(y, 4)
+                        f.write(f"{pid},{t},{score},{a},{age}\n")
     if kind == "outcomes":
         visits = tmp_path / "visits.csv"
         files.append(visits)
@@ -13003,22 +13024,23 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
                 arm = pid % 2
                 score = 15 + pid % 7 + t * (1 + arm) + i % 5 if i % 43 else ""
                 f.write(f"{pid},{t},{score},{arm},{20 + pid % 53}\n")
-    with file.open("w") as f:
-        if kind in ("longitudinal", "mixed"):
-            f.write("id,week,score\n")
-            for i in range(size):
-                t = i % 3
-                f.write(f"{i // 3},{t * t},{15 + (i // 3) % 7 + t * (i % 5)}\n")
-        else:
-            f.write("response,arm,age,days,event\n")
-            for i in range(size):
-                arm = i % 2
-                age = 20 + i % 53
-                response = int(i % 17 < 2 + arm + age // 12)
-                if kind == "outcomes" and i % 13 == 0:
-                    response = ""
-                days = 1 + i % (97 if kind == "outcomes" else 353) + arm * 30
-                f.write(f"{response},{arm},{age},{days},{int(i % 7 > 1)}\n")
+    if kind != "trajectory":
+        with file.open("w") as f:
+            if kind in ("longitudinal", "mixed"):
+                f.write("id,week,score\n")
+                for i in range(size):
+                    t = i % 3
+                    f.write(f"{i // 3},{t * t},{15 + (i // 3) % 7 + t * (i % 5)}\n")
+            else:
+                f.write("response,arm,age,days,event\n")
+                for i in range(size):
+                    arm = i % 2
+                    age = 20 + i % 53
+                    response = int(i % 17 < 2 + arm + age // 12)
+                    if kind == "outcomes" and i % 13 == 0:
+                        response = ""
+                    days = 1 + i % (97 if kind == "outcomes" else 353) + arm * 30
+                    f.write(f"{response},{arm},{age},{days},{int(i % 7 > 1)}\n")
     external = os.getenv("SOLVIO_TEST_AGENTS")
     if external:
         configure_test_pool(settings, tmp_path, request, [f.read_bytes() for f in files])
@@ -13060,7 +13082,9 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
         box.fill(
             question
             + (
-                " across @project2/outcomes.csv and @project2/visits.csv and write a unified report."
+                " across @project2/first.csv and @project2/second.csv? Check for nonlinear trends and missing visits."
+                if kind == "trajectory"
+                else " across @project2/outcomes.csv and @project2/visits.csv and write a unified report."
                 if kind == "outcomes"
                 else " in @project2/outcomes.csv?"
             )
@@ -13097,7 +13121,16 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
             panel.get_by_role("article").first.get_by_text(axis, exact=False).first.wait_for(
                 timeout=3000
             )
-    if kind == "survival":
+    if kind == "trajectory":
+        assert info["stageCount"] == 6
+        v = info["report"]["validation"]
+        assert v["linear"] > v["quadratic"] > 0
+        for cohort in info["report"]["cohorts"]:
+            result = cohort["endpoints"][0]
+            assert result["retained"]["people"] < result["linear"]["people"]
+        panel.get_by_role("slider").first.press("ArrowLeft")
+        page.set_viewport_size({"width": 1440, "height": 2400})
+    elif kind == "survival":
         panel.get_by_role("slider").press("End")
         panel.get_by_text("Beyond observed follow-up.", exact=False).first.wait_for()
     else:

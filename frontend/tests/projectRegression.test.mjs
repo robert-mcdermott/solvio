@@ -247,8 +247,52 @@ test('project outcomes, Cox and random intercepts are available without size or 
   for (const goal of [
     'Compare all outcomes by arm without adjustment',
     'Compare survival by arm using time and event adjusting for age in women only',
-    'Fit a mixed model for score over week by id with random slopes',
+    'Fit a mixed model for score over week by id with random slopes for women only',
     'Investigate all outcomes by arm pooling cohorts',
   ])
     assert.equal(clinicalStream(goal, [1234]), undefined)
+})
+test('researchers can ask about rates, curvature, missing visits and separate populations', () => {
+  for (const [q, kind, roles] of [
+    [
+      'Do score trajectories differ by arm across this table and this table? Check for nonlinear trends and missing visits.',
+      'trajectoryAuto',
+      ['score', 'arm'],
+    ],
+    [
+      'How does CRP change over time by treatment in this table?',
+      'trajectoryAuto',
+      ['crp', 'treatment'],
+    ],
+    [
+      'Compare pain trajectories by arm adjusting for age in this table and validate it in this table.',
+      'trajectoryAuto',
+      ['pain', 'arm', 'age'],
+    ],
+    [
+      'Fit a mixed model for score over week by id with random slopes',
+      'trajectory',
+      ['score', 'week', 'id'],
+    ],
+    [
+      'Model score over month within patient subject_id by treatment with random slopes adjusting for age',
+      'trajectory',
+      ['score', 'month', 'subject_id', 'treatment', 'age'],
+    ],
+    ['Explore nonlinear trajectories of weight in this table', 'trajectoryAuto', ['weight']],
+    ['How do the treatment arms differ in pain over time?', 'trajectoryAuto', ['pain', 'arm']],
+    [
+      'Please plot how pain changes over time by treatment.',
+      'trajectoryAuto',
+      ['pain', 'treatment'],
+    ],
+  ])
+    assert.deepEqual(clinicalStream(q, [2300, 2200]), { kind, roles }, q)
+  for (const q of [
+    'How does CRP change over time with smoothing splines?',
+    'Do score trajectories differ by arm in women only?',
+    'Do score trajectories differ by arm? Validate in the second cohort.',
+    'How does pain change over time by arm except after week 3?',
+  ])
+    assert.equal(clinicalStream(q, [2300]), undefined)
 })

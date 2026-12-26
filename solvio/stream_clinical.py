@@ -136,6 +136,16 @@ class Stage:
     stage: str
     rows: list
     model: bool = False
+    trajectory: bool = False
+
+    def images(self, config):
+        return authorized_images(config, self.model, self.trajectory)
+
+
+def authorized_images(config, model, trajectory):
+    if trajectory:
+        return config.trajectory_images
+    return config.model_images if model else config.stream_images
 
 
 def job(run):
@@ -152,17 +162,20 @@ def job(run):
         op,
         data["rows"],
         model,
+        info["kind"] in endpoint_scan.TRAJECTORIES,
     )
 
 
-def destination(lab, sources, pinned, *, models=False):
+def destination(lab, sources, pinned, *, kind=None):
     from django.conf import settings
 
     if settings.WORKER_CONFIG and pinned != "stream":
         from .worker_pool import Pool, load
 
         config = load(settings.WORKER_CONFIG)
-        images = config.model_images if models else config.stream_images
+        images = authorized_images(
+            config, kind in endpoint_scan.KINDS, kind in endpoint_scan.TRAJECTORIES
+        )
         if (
             config.lab == str(lab.pk)
             and images
@@ -225,7 +238,13 @@ def advance(run, change, seal):
     try:
         model = bool(info.get("endpoints"))
         data, op = endpoint_scan.unpack(state, stage) if model else (state, stage)
-        program = endpoint_scan.models if model else clinical
+        program = (
+            endpoint_scan.trajectory
+            if info["kind"] in endpoint_scan.TRAJECTORIES
+            else endpoint_scan.models
+            if model
+            else clinical
+        )
         expected = program.execute(op, data["rows"])
     except (ArithmeticError, ValueError) as exc:
         return change(run, "failed", "Clinical stage unavailable. " + str(exc))
@@ -239,7 +258,7 @@ def advance(run, change, seal):
     run.inputs[i] = [json.dumps(state, allow_nan=False, separators=(",", ":"))]
     done = len(info["verified"]) == len(order)
     if done and model:
-        info["report"] = endpoint_scan.models.report(groups(run), info["endpoints"], saved=True)
+        info["report"] = program.report(groups(run), info["endpoints"], saved=True)
     elif done:
         data = groups(run)
         outputs = [g.pop("outputs") for g in data]

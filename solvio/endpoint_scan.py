@@ -4,16 +4,61 @@ import json
 from pathlib import Path
 
 from deploy.worker import clinical_models as models
+from deploy.worker import trajectory
 
 from .compute_backend import PolicyError
 from .visit_contract import digest
 
 PROGRAM = Path(models.__file__).read_text()
 RULE = digest(PROGRAM + Path(models.clinical.__file__).read_text())
-KINDS = ("cox", "mixed", "outcomes")
+TRAJECTORIES = ("trajectory", "trajectoryAuto")
+KINDS = ("cox", "mixed", "outcomes", *TRAJECTORIES)
+TRAJECTORY_PROGRAM = Path(trajectory.__file__).read_text()
+TRAJECTORY_RULE = digest(TRAJECTORY_PROGRAM + Path(models.clinical.__file__).read_text())
+
+
+def rule(kind):
+    return TRAJECTORY_RULE if kind in TRAJECTORIES else RULE
 
 
 def discover(names, kind, roles):
+    if kind in TRAJECTORIES:
+        if kind == "trajectoryAuto":
+
+            def infer(label, options):
+                hits = [
+                    name
+                    for name in names
+                    if name in options and name not in {r.casefold() for r in roles}
+                ]
+                if len(hits) != 1:
+                    raise PolicyError(
+                        f"Name the {label} column. Try ‘Model score over week by participant id with random slopes’."
+                    )
+                return hits[0]
+
+            time = infer(
+                "time",
+                ("time", "visit_time", "visit_day", "week", "month", "year", "day", "days"),
+            )
+            pid = infer(
+                "participant",
+                (
+                    "id",
+                    "subject",
+                    "participant",
+                    "patient_id",
+                    "participant_id",
+                    "subject_id",
+                    "pid",
+                ),
+            )
+            roles = [roles[0], time, pid, *roles[1:]]
+        if not 3 <= len(roles) <= 6:
+            raise PolicyError(
+                "Name the outcome, visit time, ID, optional group and at most two adjustments."
+            )
+        return [dict(family="trajectory", roles=list(roles))]
     if kind != "outcomes":
         if len(roles) not in ((3, 4, 5) if kind == "cox" else (3, 4, 5, 6)):
             raise PolicyError("Check the model columns.")
@@ -101,7 +146,7 @@ def run_order(info):
         (i, f"{j}:{stage}")
         for i, plans in enumerate(info["endpoints"])
         for j, spec in enumerate(plans)
-        for stage in models.stages(spec)
+        for stage in (trajectory.STAGES if spec["family"] == "trajectory" else models.stages(spec))
     ]
 
 
@@ -200,6 +245,8 @@ def visit(data, moments, row):
 
 def update(data, spec, batch, idx, done):
     family = spec["family"]
+    if family == "trajectory":
+        return scan_trajectory(data, batch, idx, done)
     if family == "mixed":
         data.setdefault("participants", 0)
         repeated = data.setdefault("repeated", [0, 0] if len(idx) > 3 else [0])
@@ -267,3 +314,71 @@ def export(run):
             data.pop("outputs", None)
         groups.append(group)
     return groups
+
+
+def scan_trajectory(data, batch, idx, done):
+    """Store exact schedule cross-products, discarding a person's ID on completion."""
+    data.setdefault("participants", 0)
+    data.setdefault("empty", 0)
+    data.setdefault("incomplete", 0)
+    schedules = {(tuple(r["times"]), r["missing"]): r for r in data["rows"]}
+
+    def close():
+        subject = data.pop("subject", None)
+        if not subject:
+            return
+        data["participants"] += 1
+        if subject["missing"]:
+            data["incomplete"] += 1
+        if not subject["times"]:
+            data["empty"] += 1
+            return
+        key = (tuple(subject["times"]), subject["missing"])
+        values = [1.0, *subject["fixed"], *subject["scores"]]
+        if key not in schedules:
+            if len(schedules) >= 96:
+                raise PolicyError(
+                    "More than 96 distinct visit schedules. Use a random-intercept analysis or review visit times."
+                )
+            schedules[key] = dict(
+                times=subject["times"],
+                missing=subject["missing"],
+                nc=1 + len(subject["fixed"]),
+                matrix=[[0.0] * len(values) for _ in values],
+            )
+        matrix = schedules[key]["matrix"]
+        for j, u in enumerate(values):
+            for k, v in enumerate(values):
+                matrix[j][k] += u * v
+
+    for record in batch:
+        y, t, pid, *fixed = [record[j] for j in idx]
+        if pid is None or not pid.is_integer() or t is None:
+            raise PolicyError("Use numeric integer participant IDs and observed times.")
+        s = data.get("subject")
+        if s and (pid < s["id"] or (pid == s["id"] and t <= s["last"])):
+            raise PolicyError("Sort by numeric participant ID and strictly increasing time.")
+        if not s or pid != s["id"]:
+            close()
+            s = data["subject"] = dict(
+                id=pid, times=[], scores=[], fixed=[None] * len(fixed), missing=False
+            )
+        s["last"] = t
+        if fixed and fixed[0] not in (None, 0, 1):
+            raise PolicyError("Code groups as 0 or 1.")
+        for j, v in enumerate(fixed):
+            if v is not None:
+                if s["fixed"][j] not in (None, v):
+                    raise PolicyError("Keep group and adjustments constant per person.")
+                s["fixed"][j] = v
+        if y is None or None in fixed:
+            s["missing"] = True
+            continue
+        if len(s["times"]) >= 24:
+            raise PolicyError("Use at most 24 complete visits per participant for random slopes.")
+        data["complete"] += 1
+        s["times"].append(t)
+        s["scores"].append(y)
+    if done:
+        close()
+    data["rows"] = list(schedules.values())

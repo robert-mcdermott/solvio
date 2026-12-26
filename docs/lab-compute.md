@@ -226,6 +226,30 @@ The coordinator can run all stages. For optional agents, rebuild the worker imag
 
 **Validation.** A Chromium chat test submitted two synthetic million-row files, left the page, reopened the result and replayed the exported report. Two Go agents on one rootless Podman VM alternated seven stages. The coordinator recomputed every result. Separate checks use R’s survival package on `lung`, nlme on `ChickWeight` and a synthetic time-varying example. These comparisons check implementations. Clinical validation and multi-host performance remain open.
 
+### Compare trajectories across project files
+
+> Do score trajectories differ by arm across @project2/first.csv and @project2/second.csv? Check for nonlinear trends and missing visits.
+
+> How does pain change over time by treatment in @project2/visits.csv?
+
+> Model score over week by participant id by arm with random slopes adjusting for age in @project2/visits.csv.
+
+Use public, non-sensitive CSV or TSV visit files in an [enabled project](#enable-a-lab). Name the outcome and, for a group comparison, the 0/1 group column. For “over time” or “trajectories”, Solvio looks for one time column such as `week`, `month`, `visit_day` or `time` and one participant column such as `id`, `subject` or `participant_id`. Name the columns explicitly if several match. The chat proposal shows the roles and file order before **Approve and run in project**. An explicit random-intercept request still uses the simpler [mixed model](#investigate-multiple-endpoints-in-chat).
+
+**Check the design.** Sort by numeric integer ID and strictly increasing numeric time. Keep group and up to two optional numeric adjustments fixed per person. Adjustments require a group in this workflow. Keep the same column names and coding across cohorts. The analyst must verify participant independence, measurement units and time origin. Different file checksums cannot establish independence.
+
+**Read the curves.** Solvio estimates correlated participant intercepts and time slopes by restricted maximum likelihood. The linear fit estimates average change per time unit. The second model adds a fixed quadratic term. Grouped analyses include group interactions with the time terms. The plot shows predicted population change from the first time or the difference in that change for group 1 minus group 0. Shading represents pointwise normal 95% intervals. Use the slider to read values in chat. The slope standard deviation describes how rates vary across participants. Individual predictions and identifiers are excluded from the report.
+
+**Assess incomplete follow-up.** The primary fits use available complete visits. A sensitivity analysis repeats the linear fit among participants observed at the earliest and latest usable times with all their recorded rows complete. Check the number retained, the direction and size of the change, and the intervals. Different visit schedules can exclude participants from this check even when they attended every planned visit. A visit absent from the input cannot be counted as missed. This comparison neither imputes outcomes nor rules out informative dropout.
+
+**Check transfer.** With two files, Solvio scores the first cohort’s fixed predictions on complete visits in the second cohort within the training time range. Root mean squared error weights visits equally, so people with more visits contribute more. It has no uncertainty interval. Separate fits in the second file let you compare estimated slopes and curvature. The interval for the second estimate minus the first combines independent standard errors. Overlap with zero does not demonstrate equivalence. The report is exploratory and does not adjust for multiple comparisons.
+
+**Limits and execution.** Each fit requires 30 people with at least three complete visits and, for a group comparison, at least ten such people per group. A singular or unstable model can be withheld separately. The [streaming limits](#stream-large-cohorts-in-project-chat) apply with additional bounds of 24 complete visits per person and 96 distinct combinations of observed visit times and recorded missingness per file. Solvio preserves exact times. Sorting, coding or schedule errors stop the scan.
+
+The coordinator checkpoints the unfinished participant and aggregates cross-products by schedule. These summaries can reveal rare records. Treat exports as research data. The coordinator works without external agents. To distribute the three stages per cohort, add the digest of a rebuilt worker containing `trajectory.py` to both `images` and `trajectory_images`, and list both public file hashes in `public_sources`. Use **Reproduce from batch statistics** in chat to download the report and replay files. Run `uv run --no-project --python 3.13 replay.py` in the extracted directory.
+
+**Validation.** Two Go agents on a single local Podman VM ran six stages from one Chromium chat prompt with two synthetic files of 100,000 visits each. The exported results replayed offline. Independent checks against R’s nlme cover a synthetic group comparison with missing visits and the public Milk dataset with 79 subjects. A separate test recalculates prediction errors directly from individual visits. These checks concern statistical implementation and workflow behavior. They do not establish clinical validity.
+
 ### Investigate one adjusted model
 
 In a lab project, reference a public CSV or TSV and name the outcome, exposure and one to four baseline adjustments.

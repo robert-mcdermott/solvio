@@ -1,3 +1,4 @@
+import { StreamTrajectory, type TrajectoryInfo } from './StreamTrajectory'
 import { useState } from 'react'
 import { EndpointReport, type EndpointSpec, type EndpointResult } from './EndpointReport'
 import { AdjustedPlot } from './AdjustedPlot'
@@ -19,17 +20,19 @@ type ClinicalCohort = {
   trajectory?: Fit & { n: number }
   endpoints?: Fit
 }
-export type ClinicalInfo = {
-  verified: { stage: string; cohort: number; usage?: { alias: string; seconds: number } }[]
-  stageCount: number
-} & (
-  | { kind: 'survival' | 'binary' | 'longitudinal'; report?: { cohorts: ClinicalCohort[] } }
-  | {
-      kind: 'cox' | 'mixed' | 'outcomes'
-      endpoints: EndpointSpec[][]
-      report?: { cohorts: { total: number; complete: number; endpoints: EndpointResult[] }[] }
-    }
-)
+export type ClinicalInfo =
+  | TrajectoryInfo
+  | ({
+      verified: { stage: string; cohort: number; usage?: { alias: string; seconds: number } }[]
+      stageCount: number
+    } & (
+      | { kind: 'survival' | 'binary' | 'longitudinal'; report?: { cohorts: ClinicalCohort[] } }
+      | {
+          kind: 'cox' | 'mixed' | 'outcomes'
+          endpoints: EndpointSpec[][]
+          report?: { cohorts: { total: number; complete: number; endpoints: EndpointResult[] }[] }
+        }
+    ))
 
 const fmt = (x: number) => String(+x.toPrecision(5))
 const ci = (e: Interval) => fmt(e.estimate) + ' (' + fmt(e.low) + ' to ' + fmt(e.high) + ')'
@@ -199,6 +202,10 @@ function Effects({ c, roles }: { c: ClinicalCohort; roles: string[] }) {
   )
 }
 
+function isTrajectory(info: ClinicalInfo): info is TrajectoryInfo {
+  return info.kind === 'trajectory' || info.kind === 'trajectoryAuto'
+}
+
 export function ClinicalResults({
   info,
   roles,
@@ -208,6 +215,7 @@ export function ClinicalResults({
   roles: string[]
   names: string[]
 }) {
+  if (isTrajectory(info)) return <StreamTrajectory info={info} names={names} />
   if ('endpoints' in info) return <EndpointReport info={info} names={names} />
   return (
     <>

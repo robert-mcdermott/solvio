@@ -598,11 +598,11 @@ export function LabCompute({
                   {'endpoints' in draft.plan.stream ? <>
                     {draft.plan.stream.endpoints.map((plans,i)=><span key={i}>
                       <br/><strong>{i ? draft.plan.comparison?.name : draft.name}</strong>
-                      {plans.map(spec=><span key={spec.family}><br/>{endpointLabel(spec)}</span>)}
+                      {plans.map(spec=><span key={spec.family}><br/>{spec.family==='trajectory'?'Random slopes and nonlinear change · '+spec.roles[0]+' over '+spec.roles[1]+' within '+spec.roles[2]+(spec.roles[3]?' by '+spec.roles[3]:'')+(spec.roles.length>4?', adjusted for '+spec.roles.slice(4).join(', '):''):endpointLabel(spec)}</span>)}
                     </span>)}
                     <br/>Check these columns before running.{' '}
-                    {draft.plan.stream.endpoints.flat().some(s=>s.family!=='mixed') && 'Use one row per person for participant outcomes. Code groups and indicators as 0 or 1, with 0 for censoring. '}
-                    {draft.plan.stream.endpoints.flat().some(s=>s.family==='mixed') && 'Sort visits by numeric participant ID and increasing time. Keep any 0/1 group and baseline covariates fixed per person. '}
+                    {draft.plan.stream.endpoints.flat().some(s=>s.family==='binary'||s.family==='cox') && 'Use one row per person for participant outcomes. Code groups and indicators as 0 or 1, with 0 for censoring. '}
+                    {draft.plan.stream.endpoints.flat().some(s=>s.family==='mixed'||s.family==='trajectory') && 'Sort visits by numeric participant ID and increasing time. Keep any 0/1 group and baseline covariates fixed per person. '}
                     Each endpoint uses its own complete records.{' '}
                   </> : <>
                   {draft.plan.stream.kind === 'binary' ?
@@ -617,7 +617,10 @@ export function LabCompute({
                       ? 'Use 1 for events and 0 for right censoring. Arms must be coded 0 and 1. Estimate Kaplan–Meier survival.'
                       : 'Use 0 and 1 for both outcome and arm. Compare risks and odds on complete rows.'}{' '}
                   </>}
-                  {draft.plan.comparison && 'Files are analyzed separately. '}
+                  {draft.plan.stream.kind==='trajectory'||draft.plan.stream.kind==='trajectoryAuto'?<>
+                    Solvio will check curvature and refit after restricting to people observed at both ends of follow-up.{' '}
+                    {draft.plan.comparison && 'Confirm independent cohorts with matching units and coding. Models trained on the first file will predict the second. '}
+                  </>:draft.plan.comparison && 'Files are analyzed separately. '}
                   {draft.plan.environment.backend === 'solvio'
                     ? 'Approved Solvio agents receive grouped counts or summary statistics. Small groups may identify individuals.'
                     : 'All stages run on the project coordinator.'}{' '}
