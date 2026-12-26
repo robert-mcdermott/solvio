@@ -218,6 +218,19 @@ export function useResearchFiles(
         () => id === serial.current,
       )
       if (!analysis || id !== serial.current) return
+      if (typeof analysis !== 'string' && 'storage' in analysis) {
+        if (data && analysis.inputs.some((f) => changedReference(data.files, f)))
+          throw Error('A file changed. Check its version and ask again.')
+        await scope.run(
+          analysis.storage.objective!,
+          analysis.inputs,
+          true,
+          analysis.storage,
+          analysis.question,
+        )
+        chat.clear()
+        return
+      }
       if (typeof analysis !== 'string' && analysis.snapshot) {
         await scope.saveStudy(
           analysis.snapshot,
@@ -680,6 +693,10 @@ export function useResearchFiles(
       <small>
         Send the question and reviewed field metadata to {scope?.schemaRoute?.model} · No
         participant rows
+      </small>
+    ) : chat.intent?.kind === 'clinicalStudy' ? (
+      <small>
+        Find linked records and check participant and visit timing on the storage runner
       </small>
     ) : chat.intent?.kind === 'study' || chat.intent?.kind === 'chooseStudy' ? (
       <small>Check saved measurements and fit supported associations · No model call</small>

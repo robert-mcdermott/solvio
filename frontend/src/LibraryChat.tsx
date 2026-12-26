@@ -1,3 +1,4 @@
+import { clinicalPlan, discoverClinical, studyAlternatives } from './clinicalDiscovery'
 import { useEffect, useState, useRef } from 'react'
 import {
   currentStudy,
@@ -34,6 +35,8 @@ import {
 function storageBlock(option: StudyOption, enabled: boolean) {
   if (option.files.some((f) => !/\.(csv|tsv)(\.gz)?$/i.test(f.name)))
     return 'Provide these fields as a CSV or TSV to fit this association.'
+  if (!enabled && option.clinical)
+    return 'Linking participant and visit records requires an enabled storage runner for this workspace.'
   if (!enabled) return 'Needs a storage runner. Alternatively supply one CSV or TSV up to 1 MiB.'
   if (option.fields.some((name) => !/^\w+$/.test(name)))
     return 'For storage analysis use column names with letters, digits and underscores.'
@@ -246,7 +249,11 @@ export function useLibraryChat(
       await interpret(current, entry, inventory)
       return
     }
-    if (command.kind === 'study' || command.kind === 'chooseStudy') {
+    if (
+      command.kind === 'clinicalStudy' ||
+      command.kind === 'study' ||
+      command.kind === 'chooseStudy'
+    ) {
       const selected = command.kind === 'chooseStudy'
       const discovery =
         command.kind === 'study' && command.goal.terms.length && !command.source && !command.sources
@@ -255,7 +262,19 @@ export function useLibraryChat(
               files.filter((f) => !isBook(f)),
             )
           : undefined
-      const options = (selected ? current?.options : discovery?.choices) ?? []
+      const clinical =
+        command.kind === 'clinicalStudy'
+          ? discoverClinical(command.goal, files)
+          : command.kind === 'study' && command.clinical && discovery
+            ? discoverClinical(command.clinical, files)
+            : undefined
+      if (command.kind === 'clinicalStudy' && !clinical?.choices.length) {
+        show({ ...result, files: [], message: clinical!.gap })
+        return
+      }
+      const options = selected
+        ? (current?.options ?? [])
+        : studyAlternatives(clinical?.choices ?? [], discovery?.choices ?? [])
       if (!options.length) {
         if (command.kind !== 'study')
           throw Error(
@@ -347,21 +366,33 @@ export function useLibraryChat(
       const local = option.files.length === 1 && tableFile(entry)
       if (selected && !currentStudy(option, files))
         throw Error('This study plan changed or access ended. Ask the original question again.')
-      const unique = options.length === 1 && (!entry.project || entry.project === project)
-      if (!selected && (!unique || !local || option.proxy)) {
+      const unique =
+        options.length === 1 &&
+        (option.clinical
+          ? (entry.project ?? null) === (project ?? null)
+          : !entry.project || entry.project === project)
+      if (
+        !selected &&
+        (!unique || (!local && !option.clinical) || option.proxy || clinical?.limited)
+      ) {
         show({
           ...result,
           files: [],
           options,
-          message: options.some((o) => o.proxy)
-            ? 'Which measure should I use? These headings suggest possible matches. Choose a plan to check the rows and test the association.'
-            : 'Choose the files to check and analyze. These matches use headings only.',
+          message: option.clinical
+            ? clinical?.limited
+              ? clinical.gap
+              : 'Which files belong to this study? Choose the matching analysis to check the records.'
+            : options.some((o) => o.proxy)
+              ? 'Which measure should I use? These headings suggest possible matches. Choose a plan to check the rows and test the association.'
+              : 'Choose the files to check and analyze. These matches use headings only.',
         })
         return
       }
       if (!local) {
         const issue = storageBlock(option, storageRunner)
         if (issue) throw Error(issue)
+        if (option.clinical) return clinicalPlan(option, question)
         const [x, y, ...adjust] = option.fields
         const request =
           'Determine whether ' +
@@ -668,11 +699,23 @@ export function useLibraryChat(
                 <strong>{option.mapping?.details?.[j] ?? option.fields[j]}</strong>
               </span>
             ))}
-            {option.key && (
+            {option.clinical ? (
               <small>
-                Confirm both tables describe the same participants. The runner must check overlap
-                and repeated IDs for {option.key} before fitting.
+                Match on {option.key} and {option.clinical.visit} ·{' '}
+                {option.clinical.unit === 'visit'
+                  ? 'Repeated measurements'
+                  : option.clinical.unit === 'updated'
+                    ? 'Time-updated exposure'
+                    : 'Participant outcome'}
+                {option.clinical.duration ? ' · Follow-up in ' + option.clinical.duration : ''}
               </small>
+            ) : (
+              option.key && (
+                <small>
+                  Confirm both tables describe the same participants. The runner must check overlap
+                  and repeated IDs for {option.key} before fitting.
+                </small>
+              )
             )}
             {issue ? (
               <small>{issue}</small>
@@ -684,7 +727,11 @@ export function useLibraryChat(
                   disabled={disabled || !!text.trim()}
                   onClick={() => insert('Run plan ' + (i + 1))}
                 >
-                  {storage ? 'Prepare storage analysis' : 'Use plan ' + (i + 1)}
+                  {option.clinical
+                    ? 'Check and run plan ' + (i + 1)
+                    : storage
+                      ? 'Prepare storage analysis'
+                      : 'Use plan ' + (i + 1)}
                 </button>
               </div>
             )}

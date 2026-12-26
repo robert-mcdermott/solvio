@@ -38,11 +38,11 @@ To run an analysis directly, ask “Using my data, does smoking predict low birt
 | Two complementary tables | Check that the files describe the same study before selecting the plan. An enabled [storage runner](#investigate-two-linked-files) checks linkage and coverage before fitting. A shared column name alone cannot establish a valid join. |
 | A file changed after planning | Ask the original question again. Completed results remain tied to their source versions while those versions are accessible. |
 
-Discovery uses a limited vocabulary of aliases and related measurements over authorized metadata. For example, CRP and C-reactive protein are equivalent search terms. Inflammation can suggest several measurements, including CRP and IL-6. Solvio asks you to choose a proxy. An explicit baseline request requires a baseline or pretreatment heading. Unit suffixes can help match fields, but Solvio makes no unit conversions here. A description can help find a file. Only indexed headings supply analysis fields.
+Discovery uses a limited vocabulary of aliases and related measurements over authorized metadata. For example, CRP and C-reactive protein are equivalent search terms. Inflammation can suggest several measurements, including CRP and IL-6. Solvio asks you to choose a proxy. For a single table, an explicit baseline request requires a baseline or pretreatment heading. [Linked visit records](#link-participants-and-visits) can also supply a measurement at time zero. Unit suffixes can help match fields, but Solvio makes no unit conversions here. A description can help find a file. Only indexed headings supply analysis fields.
 
 Automatic browser execution supports one CSV or TSV up to 1 MiB, 10,000 rows and 100,000 cells. The browser checks the file fingerprint, column eligibility, repeated IDs, missingness and variation. It uses logistic regression for a binary outcome, adjusted linear regression for a continuous outcome with adjustments, and group comparisons or linear and quadratic fits for an unadjusted continuous outcome. Specify up to four adjustment fields. The browser recalculates the result before saving it. The discovery and calculation steps use no language model.
 
-When no single table supplies all fields, Solvio checks the closest 20 candidate files for complementary pairs in the same folder with one shared ID heading. Storage plans require supported CSV or TSV files, simple field names and an enabled runner. Use explicit file references for other formats, repeated visits, survival outcomes or more complex designs.
+When no single table supplies all fields, Solvio checks the closest 20 candidate files for complementary pairs in the same folder with one shared ID heading. Storage plans require supported CSV or TSV files, simple field names and an enabled runner. [Participant and visit questions](#link-participants-and-visits) can also find two to four tables directly, including for survival analysis. Use explicit file references for other formats or to constrain the choice of inputs.
 
 ### Interpret unfamiliar headings
 
@@ -654,7 +654,7 @@ This workflow uses the [discovery limits](#discover-relationships-across-files),
 
 ### Link participants and visits
 
-Use the [personal Podman storage runner](#run-from-storage) to investigate two to four related tables from one personal workspace or a single private project. After upgrading, rebuild the analysis image and frontend and restart the runner and web service. Group the file references together in one message. If you are unsure what matches, start with “Can you link @me/people.csv and @me/labs.csv?”
+Use the [personal Podman storage runner](#run-from-storage) to investigate two to four related tables from one personal workspace or a single private project. After upgrading, rebuild the analysis image and frontend and restart the runner and web service. Start with your question and say “using my data” or “using our data”. For example, suppose you saved the following four files.
 
 | File | One row per | Example columns |
 | --- | --- | --- |
@@ -662,6 +662,22 @@ Use the [personal Podman storage runner](#run-from-storage) to investigate two t
 | visits.csv | Participant and visit | `participant_id`, `day`, `albumin` |
 | labs.csv | Participant and visit | `participant_id`, `day`, `bilirubin` |
 | outcomes.csv | Participant | `participant_id`, `follow_up_days`, `death` |
+
+**Start without filenames.** Ask any of these questions in the chat.
+
+> Using my data, how does bilirubin vary with albumin across visits after adjusting for age and day?
+
+> Link my participant records, lab measurements, visits and clinical outcomes to test whether baseline bilirubin predicts time to death after adjusting for age and albumin.
+
+> Using my data, does time-varying bilirubin predict time to death after adjusting for age?
+
+Solvio looks for indexed CSV or TSV headings and supported measurement aliases in the library. It uses the files that supply the requested variables. The first question uses three tables. The second also needs the outcome table. The third uses labs, people and outcomes. Ask about **death** for an analysis of a binary indicator or **time to death** to use follow-up duration and account for censoring. The event and a unique duration must be in the same participant table for automatic survival discovery.
+
+A unique match in the current workspace goes to the runner for verification. If several file sets fit, check the filenames and versions and reply “Run plan 2” to choose the second. If timing is unclear for a participant outcome, Solvio asks before using time zero. For a time-to-event question with one numeric repeated exposure and compatible time units, you can also choose **Use time-varying exposure** in the chat. The runner checks the actual keys, repeated observations and overlap. Solvio checks the selected variables, visit alignment and unit of analysis before fitting. Results and a downloadable report appear in the conversation. This path uses no language model and keeps the raw files out of the browser.
+
+For automatic linking, use simple measurement headings with letters, digits and underscores, one shared participant key, and one common visit field in the repeated tables. Ask for up to four adjustments. Avoid combining independently numbered studies in one folder. Matching IDs cannot establish that two people are the same. Solvio limits discovery to 500 candidate sets and 20 options. If it cannot narrow the choice, name the files explicitly. Interpret coded variables with their dictionary before relying on the estimates.
+
+**Choose files yourself.** Group the references in one message. To check linkage first, ask “Can you link @me/people.csv and @me/labs.csv?”
 
 > Using @me/labs.csv and @me/people.csv, how does bilirubin change over time after adjusting for age?
 

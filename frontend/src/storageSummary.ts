@@ -13,6 +13,7 @@ export type PreviousModel = {
 }
 export type StoragePlan = {
   // Browser-only constraint during discovery. Never part of a submitted fit.
+  clinicalLink?: import('./clinicalDiscovery').ClinicalLink
   reviewed?: { key: string; fields: string[]; labels: string[] }
   window?: { exposure: string; days: number }
   longitudinal?: boolean

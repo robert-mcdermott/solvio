@@ -1,3 +1,4 @@
+import { verifyClinicalProfile, verifyClinicalFit } from './clinicalDiscovery'
 import { verifyReviewedFit } from './linkedSchema'
 import { objectiveReview, type Roles } from './researchObjective'
 import { suggestions, verifyMatch, type Discovery, type Suggestion } from './storedDiscovery'
@@ -108,8 +109,12 @@ export function LibraryTask({
     const controller = new AbortController()
     let worker: Worker | undefined
     async function inspect() {
-      if (task.storage?.method === 'pipeline' || (task.storage?.method === 'investigation' && !partner) || task.storage?.objective) {
-        // Explicitly referenced tables stay on the private runner.
+      if (
+        task.storage?.method === 'pipeline' ||
+        (task.storage?.method === 'investigation' && !partner) ||
+        task.storage?.objective
+      ) {
+        // Keep linked tables on the storage runner, including those found from the question.
         // Defer until the effect is committed, including in React strict mode.
         await Promise.resolve()
         if (!controller.signal.aborted) await run()
@@ -235,6 +240,7 @@ export function LibraryTask({
           if (!alive.current) return
           verifyStorage(response, pin, v.size, query, partner, true)
           const data = response.result.discovery!
+          if (request.clinicalLink) verifyClinicalProfile(request.clinicalLink, data)
           setProfile(data)
           if (request.objective) {
             const result = objectiveReview(data, request)
@@ -246,6 +252,7 @@ export function LibraryTask({
         }
         if (!alive.current) return
         const plan = chosen?.plan ?? request
+        if (request.clinicalLink) verifyClinicalFit(request.clinicalLink, chosen?.plan, reply)
         if (request.reviewed) verifyReviewedFit(request.reviewed, chosen?.plan)
         update(
           chosen
@@ -256,7 +263,13 @@ export function LibraryTask({
         if (!alive.current) return
         if (chosen) verifyMatch(chosen, report.result.fit)
         const snapshot = storageSnapshot(
-          report, pin, v.size, plan, partner, chosen?.reason, request.reviewed?.labels,
+          report,
+          pin,
+          v.size,
+          plan,
+          partner,
+          chosen?.reason,
+          request.reviewed?.labels,
         )
         await save(
           request.reviewed || (proposal && chosen === objectivePlan?.choice)
@@ -307,11 +320,14 @@ export function LibraryTask({
       <>
         {pipeline && (
           <section aria-label="Follow-up models" className="task-plan">
-            <strong>R and Python · {entry.name} · v{v.number}</strong>
+            <strong>
+              R and Python · {entry.name} · v{v.number}
+            </strong>
             <ol>
               {pipeline.stages.map(({ label, rows }, i) => (
                 <li key={label}>
-                  {i < pipeline.step ? 'Saved' : i === pipeline.step ? 'Current' : 'Next'} · {label} · {rows} complete rows
+                  {i < pipeline.step ? 'Saved' : i === pipeline.step ? 'Current' : 'Next'} · {label}{' '}
+                  · {rows} complete rows
                 </li>
               ))}
             </ol>

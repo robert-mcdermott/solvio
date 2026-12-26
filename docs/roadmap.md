@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 25, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 26, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -22,6 +22,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [x] **[Find measurements and plan an association study in chat](data-library.md#start-with-a-question-about-saved-data).** Match common scientific aliases, ask which proxy to use, flag missing adjustments and check usable rows. Fit supported models on pinned tables or propose a linked investigation for a runner. Compare results on public datasets with R.
 - [x] **[AI-assisted interpretation of unfamiliar headings](data-library.md#interpret-unfamiliar-headings).** Review the question and eligible fields for one table in chat. Check proposed roles, adjustments, timing and units before a browser analysis. Tested an abbreviated public birth-weight table through chat with a live cloud model and compared the estimate and interval with R.
 - [x] **[Interpret linked tables with a data dictionary](data-library.md#interpret-linked-tables-with-a-data-dictionary).** Identify candidate pairs in the library, review selected field metadata in chat and check proposed associations against the runner’s actual join and model fields. Compared a live two-table investigation with an independent R fit.
+- [x] **[Find and analyze linked clinical records from chat](data-library.md#link-participants-and-visits).** Discover two to four indexed CSV or TSV files from a scoped question, check participant and visit linkage, and choose a supported repeated, participant-level or time-to-event model. Ask about competing file sets or unclear baseline timing in chat. [Browser tests against R](investigation-evaluation.md#participant-and-visit-units-in-chat).
 - [x] **Storage adapters.** Use private filesystem storage or S3-compatible storage with opaque keys and database metadata. Retry deferred object deletions.
 - [x] **Chat references.** Complete authorized filenames with `@`, calculate supported CSV and TSV results in chat, inspect JSON, FASTA and VCF, and check HDF5 and R file headers. A fresh chat can start in the referenced project.
 - [x] **[Choose a file version in chat](data-library.md#use-a-particular-version).** Start a new analysis on a previous upload from the library or type a versioned reference. The composer shows the selected version.

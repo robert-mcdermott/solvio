@@ -1,8 +1,10 @@
+import { clinicalQuestion, type ClinicalGoal } from './clinicalDiscovery.ts'
 import { discoveryText, queryText, studyIntent, type StudyIntent } from './libraryStudy.ts'
 import type { Entry } from './libraryInput'
 
 export type LibraryIntent =
   | StudyIntent
+  | { kind: 'clinicalStudy'; goal: ClinicalGoal }
   | { kind: 'reviewLink'; index: number }
   | { kind: 'matchSchema'; index?: number }
   | { kind: 'search'; query: string; refine: boolean; recent: boolean }
@@ -141,7 +143,21 @@ export function libraryIntent(input: string, prior = false): LibraryIntent | und
       / (?:from|using|in|with) (?:my|our|the project|this project) (?:saved |uploaded |library )?(?:data|files?|datasets?|library)$/i,
       '',
     )
+  const linked = objective.match(
+    /^(?:link|combine|join|use) (?:my|our|the project|this project) ((?:(?:saved|uploaded|participant|patient|clinical|records?|data|tables?|files?|datasets?|and|repeated|visits?|laboratory|labs?|measurements?|outcomes?|baseline|follow-up|library)\b[ ,]*)+) (?:to |and )?((?:check|find out|determine|test|investigate|assess|does|is|how)\b.+)$/i,
+  )
+  const clinical = clinicalQuestion(objective, linked?.[2] ?? local)
+  if (clinical && (linked || clinical.event || clinical.repeated || clinical.updated))
+    return { kind: 'clinicalStudy', goal: clinical }
   const study = studyIntent(objective, local)
+  if (
+    study?.kind === 'study' &&
+    clinical &&
+    !study.goal.assess &&
+    study.goal.terms.length &&
+    /\bpredicts?\b/i.test(local)
+  )
+    return { ...study, clinical }
   if (study) return study
   if (local !== objective) {
     const plot = local.match(

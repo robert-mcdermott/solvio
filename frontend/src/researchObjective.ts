@@ -42,6 +42,10 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
       relationshipOnly: true,
     }
   if (/this table,? (?:on|by|using) (?:the )?(?:key |id )?[\w.-]+/i.test(normalized)) return
+  return linkedStudyRequest(normalized, formats[0]!, formats.length)
+}
+
+export function linkedStudyRequest(normalized: string, format: string, count?: number) {
   let reduced = normalized
     .replace(
       /^(?:(?:can you|please) )?(?:link|join|merge|combine|connect) this table,? (?:and |to |then )?/i,
@@ -99,7 +103,7 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
       )
     )
       return
-    if (roles(reduced) && !objectiveRequest(reduced, formats[0], true))
+    if (roles(reduced) && !objectiveRequest(reduced, format, true))
       reduced = 'Determine whether ' + reduced
     if (
       days &&
@@ -113,11 +117,11 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
   if (
     /^(?:is|are|investigate whether) .+(?:associated with|linked to|related to)/i.test(reduced) &&
     !longitudinal &&
-    formats.length === 2 &&
+    count === 2 &&
     !/\b(?:baseline|demographic differences|across visits|over time)\b/i.test(reduced)
   )
     return
-  const request = objectiveRequest(reduced, formats[0], true)
+  const request = objectiveRequest(reduced, format, true)
   if (request && longitudinal) {
     if (changing && roles(reduced)?.time_to_event) {
       if (days || trajectory || /\bbaseline\b/i.test(roles(reduced)!.exposure)) return
@@ -213,7 +217,7 @@ const norm = (s: string) =>
     .toLowerCase()
     .replace(/[ _-]+/g, ' ')
     .trim()
-function roles(goal: string) {
+export function roles(goal: string) {
   const parts = clean(goal).split(
     /[,.;?]?\s+(?:and )?(?:after )?(?:adjust(?:ed|ing)?|account(?:ing)?|control(?:ling)?) for /i,
   )
@@ -244,6 +248,17 @@ function roles(goal: string) {
   }
 }
 
+function shortAnswer(reply: string) {
+  return reply
+    .trim()
+    .replace(/[?.!]+$/, '')
+    .replace(/^(?:use|start with|focus on|try|look at|let['’]s use) /i, '')
+}
+
+export function requestsUpdatedExposure(reply: string) {
+  return norm(shortAnswer(reply)) === 'time varying exposure'
+}
+
 export function objectiveReview(
   data: Discovery,
   request: StoragePlan,
@@ -264,7 +279,7 @@ export function objectiveReview(
         : request.objective!,
   )
   const follow = reply.trim().replace(/[?.!]+$/, '')
-  const short = follow.replace(/^(?:use|start with|focus on|try|look at|let['’]s use) /i, '')
+  const short = shortAnswer(reply)
   const [factor, ...adjust] = short.split(
     /,? (?:and )?(?:adjust(?:ing|ed)?|control(?:ling)?) for /i,
   )
@@ -360,7 +375,7 @@ export function objectiveReview(
         ? { ...initial, symmetric: false }
         : { ...initial, symmetric: false, outcome: initial.exposure, exposure: initial.outcome }
       : undefined
-  const updateExposure = panel && norm(short) === 'time varying exposure'
+  const updateExposure = panel && requestsUpdatedExposure(reply)
   const useZero = panel && ['baseline', panel.visit + ' 0'].some((s) => norm(short) === norm(s))
   const parsed =
     (useZero || updateExposure ? initial : undefined) ??

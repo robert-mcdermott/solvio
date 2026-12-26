@@ -9862,10 +9862,37 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
-    "case", ["visits", "baseline", "clarify", "trend", "irregular", "labs_first", "updated"]
+    "case",
+    [
+        "visits",
+        "baseline",
+        "clarify",
+        "trend",
+        "irregular",
+        "labs_first",
+        "updated",
+        "auto_visits",
+        "auto_baseline",
+        "auto_irregular",
+        "auto_updated",
+        "auto_trend",
+        "auto_clarify",
+        "auto_binary",
+        "auto_choose",
+        "auto_timing",
+    ],
 )
 def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     """Recover the original R analysis after splitting and reordering public records."""
+    automatic = case.startswith("auto_")
+    choose_files = case == "auto_choose"
+    choose_timing = case == "auto_timing"
+    if choose_files:
+        case = "trend"
+    elif choose_timing:
+        case = "updated"
+    else:
+        case = case.removeprefix("auto_")
     import shutil
     import subprocess
 
@@ -9953,6 +9980,9 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
             fixef(lme(bili~albumin+day,random=~1|id,data=d,na.action=na.omit))[2])
         for (model in list(entry,changing))cat(" ",model$n,exp(coef(model)[1]),exp(confint(model)[1,]))
         cat(" ",fixef(selected)[2],sqrt(getVarCov(selected)[2,2])*2/max(d$day),selectedAIC)
+        # Tight convergence stabilizes the final information matrix for Wald intervals.
+        binary=glm(I(status==2)~bili+age+albumin,baseline,family=binomial(),control=glm.control(epsilon=1e-12))
+        cat(" ",nobs(binary),exp(coef(binary)[2]),exp(confint.default(binary)[2,]))
         """,
         ],
         cwd=tmp_path,
@@ -9981,6 +10011,8 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     elif case == "updated":
         names = ["labs.csv", "people.csv", "outcomes.csv"]
         goal = "does time-varying bilirubin predict time to death after adjusting for age?"
+        if choose_timing:
+            goal = "does bilirubin predict time to death after adjusting for age?"
         expected = values[40:44]
     elif case == "trend":
         names = names[:2]
@@ -9991,6 +10023,9 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         prefix = "baseline " if case == "baseline" else ""
         goal = f"does {prefix}bilirubin predict time to death after adjusting for age and albumin?"
         expected = values[8:12]
+        if case == "binary":
+            goal = "does baseline bilirubin predict death after adjusting for age and albumin?"
+            expected = values[51:55]
     page, posts = chat
     transfers = []
     page.on(
@@ -10004,26 +10039,53 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     )
     box = page.get_by_role("textbox", name="Ask Solvio")
     page.get_by_role("button", name="Data library").click()
+    uploads = names
+    if automatic:
+        (tmp_path / "unused.csv").write_text("participant_id,unrelated\n1,71\n")
+        uploads = [*names, "unused.csv"]
+        if choose_files:
+            (tmp_path / "alternative.csv").write_text("participant_id,day,bilirubin\n1,0,10\n")
+            uploads.append("alternative.csv")
     page.get_by_label("Upload library file").set_input_files(
         [
             dict(name=name, mimeType="text/csv", buffer=(tmp_path / name).read_bytes())
-            for name in names
+            for name in uploads
         ]
     )
-    page.get_by_text(f"{len(names)} of {len(names)} uploads confirmed.", exact=True).wait_for(
+    page.get_by_text(f"{len(uploads)} of {len(uploads)} uploads confirmed.", exact=True).wait_for(
         timeout=25000
     )
-    page.locator("article").filter(has_text=names[-1]).get_by_role(
-        "button", name="Use in chat"
-    ).click()
-    refs = ", ".join("@me/" + n for n in names[:-1]) + " and @me/" + names[-1]
-    box.fill(f"Using {refs}, {goal} Include a report.")
+    if automatic:
+        page.get_by_role("button", name="Close library").click()
+        refs = "my data"
+    else:
+        page.locator("article").filter(has_text=names[-1]).get_by_role(
+            "button", name="Use in chat"
+        ).click()
+        refs = ", ".join("@me/" + n for n in names[:-1]) + " and @me/" + names[-1]
+    question = f"Using {refs}, {goal} Include a report."
+    if automatic and case == "baseline":
+        question = (
+            "Link my participant records, lab measurements, visits and clinical outcomes to test "
+            "whether baseline bilirubin predicts time to death after adjusting for age and albumin."
+        )
+    if automatic and case == "visits":
+        question = "Using my data, how does bilirubin vary with albumin across visits after adjusting for age and day?"
+    box.fill(question)
     box.press("Enter")
-    if case == "clarify":
-        zero = page.get_by_role("button", name="Use day 0")
-        zero.wait_for(timeout=20000)
+    if choose_files:
+        page.get_by_text("Which files belong to this study?", exact=False).wait_for(timeout=15000)
+        options = page.locator("article").filter(has_text="Check and run plan")
+        assert options.count() == 2 and not posts and not transfers
+        label = options.filter(has_text="labs.csv").get_by_role("button").inner_text()
+        box.fill("Run plan " + label.split()[-1])
+        box.press("Enter")
+    if case == "clarify" or choose_timing:
+        label = "Use time-varying exposure" if choose_timing else "Use day 0"
+        timing = page.get_by_role("button", name=label)
+        timing.wait_for(timeout=20000)
         assert not posts
-        zero.click()
+        timing.click()
     saved = page.get_by_text("Saved in chat · No model call", exact=True)
     try:
         saved.first.wait_for(timeout=25000)
@@ -10042,6 +10104,11 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         else "baseline"
     )
     assert fit["panel"]["matched"] == 1945 and fit["panel"]["participants"] == 312
+    if automatic:
+        assert "unused.csv" not in str(posts) and "alternative.csv" not in str(posts)
+        assert all(n + "#v1" in posts[0]["question"] for n in names)
+    if case == "binary":
+        assert plan["family"] == "logistic"
     term = fit["terms"][0]
     assert [fit["used"], term["value"], term["low"], term["high"]] == pytest.approx(
         expected, rel=1e-6

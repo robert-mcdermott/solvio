@@ -59,12 +59,20 @@ export type StudyOption = {
   files: Entry[]
   fields: string[]
   proxy: boolean
+  clinical?: import('./clinicalDiscovery').ClinicalLink
   key?: string
   dictionaries?: Entry[]
   mapping?: { model: string; phrases: string[]; details?: string[]; labels?: string[] }
 }
 export type StudyIntent =
-  | { kind: 'study'; goal: StudyGoal; source?: string; sources?: string[]; objective?: string }
+  | {
+      kind: 'study'
+      clinical?: import('./clinicalDiscovery').ClinicalGoal
+      goal: StudyGoal
+      source?: string
+      sources?: string[]
+      objective?: string
+    }
   | { kind: 'chooseStudy'; choice: string }
 
 export function studyChoice(text: string): StudyIntent | undefined {
