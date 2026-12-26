@@ -1037,6 +1037,97 @@ def test_release_started_before_monitoring_cannot_be_resumed(monitored, client):
     assert m.thread.turns.count() == 1
 
 
+def test_reuse_locks_exact_inputs_through_restart_and_retry(monitored, client, monkeypatch):
+    m = monitored
+    m.upload(1, "prior")
+    m.upload(0, "wave")
+    status = client.get(m.url).json()["watch"]
+    choice = next(o for o in status["options"] if o["label"] == "wave")
+    assert choice["originals"][0]["number"] == 1
+    assert choice["incoming"][0]["number"] == 2
+    assert choice["newer"] == {"measurements.csv": 2}
+    count = LibraryVersion.objects.count()
+    request = {"reuse": {"watch": m.key, **choice}}
+    response = client.patch(m.url, request, content_type="application/json")
+    assert response.status_code == 200, response.content
+    watch = response.json()["watch"]
+    assert watch["queue"] == ["wave"]
+    assert watch["pinned"] == [dict(label="wave", originals=choice["originals"])]
+    assert watch["pending"] == {"prior": ["outcomes.csv"]}
+    assert LibraryVersion.objects.count() == count
+    assert client.patch(m.url, request, content_type="application/json").status_code == 409
+    # A project editor can still complete a regular release for another chat.
+    m.upload(1, "wave", b"id,x,age\n1,999,23\n2,2,34")
+    calls = []
+
+    async def unavailable(plan, versions, recheck):
+        await recheck()
+        calls.append([v.number for v in versions])
+        if len(calls) % 2:
+            return object()  # only the release execution fails
+        return m.studies.error("Unavailable", 503 if len(calls) <= 8 else 422)
+
+    monkeypatch.setattr(m.studies.library_pilot, "execute", unavailable)
+    for _ in range(4):
+        m.poll()
+    failed = m.thread.turns.last()
+    decision = failed.plan["studyRelease"]["reuse"]
+    assert decision["originals"] == choice["originals"]
+    assert decision["sources"] == choice["incoming"] + choice["originals"]
+    assert failed.plan["studyRelease"]["sources"] == decision["sources"]
+    retry = client.patch(m.url, {"retry": str(failed.pk)}, content_type="application/json")
+    assert retry.status_code == 200, retry.content
+    m.poll()
+    assert calls == [[1, 1], [2, 1]] * 5
+    last = m.thread.turns.last()
+    assert last.pk != failed.pk
+    assert last.plan["studyRelease"]["reuse"] == decision
+    assert last.plan["studyRelease"]["validation"]["passed"]
+    assert not client.get(m.url).json()["watch"]["queue"]
+
+
+def test_study_reuse_rejects_stale_or_unreviewed_sets(monitored, client):
+    m = monitored
+    m.upload(0, "revision")
+    choice = client.get(m.url).json()["watch"]["options"][0]
+
+    def accept(**changes):
+        spec = dict(watch=m.key, **choice) | changes
+        return client.patch(m.url, {"reuse": spec}, content_type="application/json")
+
+    assert accept(watch=str(uuid.uuid4())).status_code == 404
+    assert accept(label="unused").status_code == 409
+    assert accept(originals=[]).status_code == 400
+    assert accept(originals=choice["incoming"]).status_code == 409
+    assert accept(incoming=[dict(choice["incoming"][0], sha256="0" * 64)]).status_code == 409
+    m.upload(1, "other")
+    assert accept().status_code == 409  # the review didn't show the newer measurement version
+    m.upload(1, "revision")
+    assert accept(newer={"measurements.csv": 3}).status_code == 409
+    assert not m.watch.get().reuse
+    assert [o["label"] for o in client.get(m.url).json()["watch"]["options"]] == ["other"]
+
+
+def test_reused_input_with_an_older_roster_blocks_refitting(monitored, client, monkeypatch):
+    m = monitored
+    m.upload(0, "larger", b"id,y\n1,20\n2,30\n3,40")
+    choice = client.get(m.url).json()["watch"]["options"][0]
+    request = {"reuse": {"watch": m.key, **choice}}
+    assert client.patch(m.url, request, content_type="application/json").status_code == 200
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("The baseline measurements omitted a new participant.")
+
+    monkeypatch.setattr(m.studies.library_pilot, "execute", unexpected)
+    m.poll()
+    last = m.thread.turns.last()
+    assert last.status == "failed" and not last.attachment
+    audit = last.plan["studyRelease"]
+    assert audit["reuse"]["originals"] == choice["originals"]
+    assert audit["validation"]["shared"] == 2
+    assert audit["alert"] and not audit["retryable"]
+
+
 def test_active_release_renews_lease_between_fits(monitored):
     from asgiref.sync import async_to_sync
     from django.db import transaction

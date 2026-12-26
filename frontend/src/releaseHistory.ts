@@ -11,6 +11,7 @@ export type ReleaseRecord = {
   validation: StudyCheck | null
   alert: boolean
   sensitivity?: Sensitivity | null
+  reuse?: { at: string; originals: Source[]; sources: Source[] } | null
   sources?: Source[]
   reference?: {
     term: Fit['terms'][number]
@@ -19,6 +20,18 @@ export type ReleaseRecord = {
     image: string
     environment: StorageReport['environment']
   } | null
+}
+
+export function versionSummary(attempt: Pick<Attempt, 'sources' | 'reuse'>) {
+  return attempt.sources
+    .map(
+      (s) =>
+        s.name +
+        ' v' +
+        s.number +
+        (attempt.reuse?.originals.some((o) => o.id === s.id) ? ' (reused original)' : ''),
+    )
+    .join(', ')
 }
 
 export function historyRequest(text: string) {
@@ -57,6 +70,7 @@ type Attempt = {
   status: string
   detail: string
   sources: Source[]
+  reuse?: ReleaseRecord['reuse']
   validation?: string
   protocol?: Source | null
   settings?: Pick<
@@ -202,6 +216,7 @@ export function releaseHistory(turns: Turn[]) {
         t.status === 'failed'
           ? t.notice
           : 'Paired reference unavailable. See the individual result.',
+      reuse: r.reuse,
       sources: r.sources ?? check?.sources ?? [],
       validation: check?.digest,
       protocol: check?.protocol,

@@ -46,7 +46,13 @@ export function replayPlan(history: History, group: Group) {
     )
       return
     settings = s
-    releases.push({ ...entry, sources: a.sources, validation: a.validation, protocol: a.protocol })
+    releases.push({
+      ...entry,
+      sources: a.sources,
+      reuse: a.reuse,
+      validation: a.validation,
+      protocol: a.protocol,
+    })
   }
   if (!settings) return
   return {

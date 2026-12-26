@@ -4,7 +4,7 @@ import { reportDocument } from './storedReport'
 import { EstimateIntervals } from './ReleaseComparison'
 import { replayPlan } from './releaseReplay'
 import { ReleaseReplayPanel } from './ReleaseReplayPanel'
-import { describeHistory, releaseHistory, gapSummary } from './releaseHistory'
+import { describeHistory, releaseHistory, gapSummary, versionSummary } from './releaseHistory'
 
 const caution =
   'Each release uses the original files as a fixed reference. Results appear in execution order. The same people can contribute repeatedly. Intervals describe individual estimates and cannot establish a difference or independent replication.'
@@ -36,7 +36,7 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
   for (const a of data.attempts) {
     add('h3', a.label + ' · ' + a.status)
     add('p', a.created + ' · ' + a.detail)
-    add('small', a.sources.map((s) => s.name + ' v' + s.number).join(', '))
+    add('small', versionSummary(a))
   }
   const audit = add('details', '')
   add('summary', 'File versions, validation digests, model settings and runner details', audit)
@@ -169,7 +169,7 @@ export function ReleaseHistory({
                 {new Date(a.created).toLocaleString()}
                 {a.status === 'failed' ? ' · Failed' : ''} · {a.detail}
                 <br />
-                <small>{a.sources.map((s) => s.name + ' v' + s.number).join(', ')}</small>
+                <small>{versionSummary(a)}</small>
               </li>
             ))}
           </ol>

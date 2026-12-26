@@ -9712,6 +9712,7 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
         "background",
         "background_retry",
         "background_missing",
+        "background_reuse",
         "prepare",
     ],
 )
@@ -9733,7 +9734,13 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             else None
         ),
     )
-    if case in ("public_updates", "background", "background_retry", "background_missing"):
+    if case in (
+        "public_updates",
+        "background",
+        "background_retry",
+        "background_missing",
+        "background_reuse",
+    ):
         if not shutil.which("Rscript"):
             pytest.skip("Independent reference requires R")
         refs = subprocess.check_output(
@@ -9749,6 +9756,10 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             if (n == 350 && commandArgs(trailingOnly=TRUE)[1] == "background_missing"){
                 d$age[1:10]=NA
                 d$albumin[6:10]=NA
+            }
+            if (n == 350 && commandArgs(trailingOnly=TRUE)[1] == "background_reuse"){
+                d=head(pbc,200)
+                d$bili=d$bili*1.2
             }
             prefix=if(n==200) "" else if(n==312) "new-" else "last-"
             write.csv(with(d,data.frame(participant_id=id,bilirubin=bili)),paste0(prefix,"outcomes.csv"),row.names=FALSE)
@@ -9902,7 +9913,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
         plan["key"] == "participant_id"
         and plan["other"]["sha256"] == result["joinedSource"]["sha256"]
     )
-    if case in ("background", "background_retry", "background_missing"):
+    if case in ("background", "background_retry", "background_missing", "background_reuse"):
         panel = page.get_by_role("region", name="Background study")
         url = page.url
         origin = url.split("#")[0].rstrip("/")
@@ -10027,7 +10038,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             report.value.save_as(tmp_path / "background.html")
             html = (tmp_path / "background.html").read_text()
             assert "threshold of 0.5" in html and "data-release" in html and "sharedDelta" in html
-            if case in ("background", "background_missing"):
+            if case in ("background", "background_missing", "background_reuse"):
                 panel.locator("summary").click()
                 panel.get_by_label("Release label").fill("followup-02")
                 panel.get_by_label("Add release files").set_input_files(
@@ -10038,8 +10049,23 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
                             buffer=(tmp_path / ("last-" + name)).read_bytes(),
                         )
                         for name in names
+                        if case != "background_reuse" or name == "outcomes.csv"
                     ]
                 )
+                if case == "background_reuse":
+                    panel.get_by_text("Waiting for measures.csv", exact=False).wait_for()
+                    box.fill("Reuse the original files for study release followup-02")
+                    box.press("Enter")
+                    panel.get_by_text("Reuse from original analysis · measures.csv v1").wait_for(
+                        timeout=9000
+                    )
+                    panel.get_by_text("New uploads · outcomes.csv v3").wait_for()
+                    panel.get_by_text("Newer versions excluded · measures.csv v2").wait_for()
+                    assert len(posts) == 1 and not transfers
+                    panel.get_by_role("button", name="Reuse originals and validate").click()
+                    page.get_by_text("Reused by request · measures.csv v1", exact=False).wait_for(
+                        timeout=55000
+                    )
                 saved.nth(2).wait_for(timeout=55000)
                 if case == "background_missing":
                     figure = page.get_by_role("region", name="Study release comparison").last
@@ -10080,10 +10106,16 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             assert group["entries"][0]["delta"] == pytest.approx(
                 expected[5] - expected[1], rel=1e-6
             )
-            if case in ("background", "background_missing"):
+            if case in ("background", "background_missing", "background_reuse"):
                 assert len(group["entries"]) == 2
                 last = group["entries"][-1]
                 assert last["label"] == "followup-02"
+                if case == "background_reuse":
+                    reuse = records["attempts"][-1]["reuse"]
+                    assert reuse["originals"] == [group["reference"]["sources"][1]]
+                    assert reuse["sources"] == records["attempts"][-1]["sources"]
+                    assert "measures.csv v1 (reused original)" in document
+                    assert last["n"] == last["common"] == 200
                 if case == "background_missing":
                     assert last["rosterSize"] == 200 and last["common"] == 190
                     assert {gap["field"]: gap["lost"] for gap in last["gaps"]} == {
@@ -10150,8 +10182,20 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             )
             assert check.returncode == 0, check.stderr
             assert "Verified input hashes" in check.stdout
-            assert check.stdout.count("Update on shared participants") == len(group["entries"])
-            if case in ("background", "background_missing"):
+            if case == "background_reuse":
+                assert "Verified reused original versions for followup-02" in check.stdout
+                assert check.stdout.count("Update on shared participants") == 1
+                tampered = json.loads(manifest)
+                tampered["releases"][-1]["reuse"]["originals"][0]["number"] = 2
+                (replay / "study.json").write_text(json.dumps(tampered))
+                rejected = subprocess.run(
+                    ["Rscript", "--vanilla", "verify.R"], cwd=replay, text=True, capture_output=True
+                )
+                assert rejected.returncode and "identical" in rejected.stderr
+                (replay / "study.json").write_bytes(manifest)
+            else:
+                assert check.stdout.count("Update on shared participants") == len(group["entries"])
+            if case in ("background", "background_missing", "background_reuse"):
                 assert "followup-02" in check.stdout
                 if case == "background_missing":
                     assert "Update within linked roster" in check.stdout

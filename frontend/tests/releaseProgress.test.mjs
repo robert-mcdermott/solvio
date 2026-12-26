@@ -44,6 +44,19 @@ test('only an unambiguous request to resume selects a partial release', () => {
   assert.equal(ask('Resume study release Wave-01').label, 'Wave-01')
 })
 
+test('reuse requests open an exact version review and require an unambiguous selection', () => {
+  const query = progressRequest('Please reuse the original files for study release Batch-2.')
+  assert.ok(query.review)
+  assert.equal(releaseAdvice({ pending: { 'Batch-2': ['labs.csv'] } }, query).label, 'Batch-2')
+  const implicit = progressRequest('Use baseline inputs for this release')
+  assert.ok(implicit.review)
+  assert.equal(
+    releaseAdvice({ pending: { a: ['a.csv'], b: ['b.csv'] } }, implicit).label,
+    undefined,
+  )
+  assert.equal(progressRequest('Use baseline inputs for this model'), undefined)
+})
+
 test('the upload size limit and duplicate checks span multiple submissions', () => {
   const prior = [{ name: 'baseline.csv', size: 16 * 1024 ** 2 - 1 }]
   assert.throws(() => checkUpload(prior, prior), /already/)

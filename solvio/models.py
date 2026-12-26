@@ -641,6 +641,7 @@ class StudyWatch(models.Model):
     due = models.DateTimeField(db_index=True)
     lease = models.UUIDField(null=True)
     completed = models.JSONField(default=list)
+    reuse = models.JSONField(default=dict)
     attempts = models.PositiveSmallIntegerField(default=0)
     message = models.CharField(max_length=500, default="Waiting for a complete release.")
     last_turn = models.UUIDField(null=True)

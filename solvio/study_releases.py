@@ -4,13 +4,14 @@ import csv
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
+from django.db.models import Max
 from django.db.models.fields.json import KT
 from django.http import Http404, HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -77,12 +78,25 @@ def sources(request, lab, turn, protocol):
     return plan, versions, guide
 
 
-def releases(watch, versions, *, first_only=False):
-    # Immutable labels can arrive interleaved. Ignore the latest unlabelled
-    # upload and never pair files just because they have the same version number.
+def snapshot(versions):
+    return [pin(v).model_dump() for v in versions]
+
+
+def assembled(versions, group, decision):
+    # Later uploads under the same label cannot replace an approved baseline
+    # version, including during lease recovery or a manual retry.
+    reuse = {item["id"] for item in decision["originals"]}
+    selected = [v if str(v.pk) in reuse else group.get(v.file_id) for v in versions]
+    if None in selected or snapshot(selected) != decision["sources"]:
+        raise Http404
+    return selected
+
+
+def releases(watch, versions):
+    # Immutable labels can arrive interleaved. Order complete sets by last
+    # upload or explicit completion, never by matching version numbers.
     ids = [v.file_id for v in versions]
     groups = {}
-    ready = {}
     for v in (
         LibraryVersion.objects.filter(
             file_id__in=ids,
@@ -95,29 +109,67 @@ def releases(watch, versions, *, first_only=False):
         .defer("columns", "preparation")
         .order_by("created", "pk")
     ):
-        group = groups.setdefault(v.release, {})
-        group[v.file_id] = v
+        groups.setdefault(v.release, {})[v.file_id] = v
+    ready = []
+    for label, decision in watch.reuse.items():
+        if label not in watch.completed:
+            selected = assembled(versions, groups.pop(label, {}), decision)
+            ready.append((datetime.fromisoformat(decision["at"]), label, selected))
+    partial = {}
+    for label, group in groups.items():
         if len(group) == len(ids):
-            # Order jobs by arrival of the final input, even when uploads overlap.
-            ready[v.release] = [group[k] for k in ids]
-            del groups[v.release]
-            if first_only:
-                break
-    return ready, groups
+            ready.append((max(v.created for v in group.values()), label, [group[k] for k in ids]))
+        else:
+            partial[label] = group
+    return {label: selected for _, label, selected in sorted(ready)}, partial
 
 
-def progress(watch, versions):
-    ready, partial = releases(watch, versions)
-    # A label on a version preceding this watch prevents a replacement with
-    # the same label. Never invite the researcher to complete an impossible set.
-    blocked = set(
+def blocked_labels(watch, versions, partial):
+    # An earlier label on another input makes an ordinary replacement impossible.
+    return set(
         LibraryVersion.objects.filter(
             file_id__in=[v.file_id for v in versions],
             release__in=list(partial),
             created__lt=watch.created,
         ).values_list("release", flat=True)
     )
+
+
+def latest_numbers(versions):
     return dict(
+        LibraryVersion.objects.filter(
+            file_id__in=[v.file_id for v in versions], store=library_storage.store_id()
+        )
+        .values("file_id")
+        .annotate(latest=Max("number"))
+        .values_list("file_id", "latest")
+    )
+
+
+def proposal(versions, label, group, latest):
+    originals = [v for v in versions if v.file_id not in group]
+    return dict(
+        label=label,
+        originals=snapshot(originals),
+        newer={v.file.name: latest[v.file_id] for v in originals if latest[v.file_id] > v.number},
+        incoming=snapshot(list(group.values())),
+    )
+
+
+def progress(watch, versions):
+    ready, partial = releases(watch, versions)
+    blocked = blocked_labels(watch, versions, partial)
+    latest = latest_numbers(versions) if partial else {}
+    return dict(
+        completed=watch.completed,
+        options=[
+            proposal(versions, label, group, latest)
+            for label, group in partial.items()
+            if label not in blocked
+        ],
+        pinned=[
+            dict(label=k, originals=watch.reuse[k]["originals"]) for k in ready if k in watch.reuse
+        ],
         inputs=[dict(id=v.file_id, name=v.file.name, number=v.number) for v in versions],
         ready=next(iter(ready), None),
         queue=list(ready),
@@ -131,6 +183,51 @@ def progress(watch, versions):
         },
         blocked=sorted(blocked),
     )
+
+
+class Reuse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    watch: uuid.UUID
+    label: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$")
+    newer: dict[str, int]
+    originals: list[FileInspection] = Field(min_length=1, max_length=3)
+    incoming: list[FileInspection] = Field(min_length=1, max_length=3)
+
+
+def complete_with_originals(request, lab, active, payload):
+    try:
+        spec = Reuse.model_validate(payload)
+        current = get_object_or_404(active.select_for_update(), pk=spec.watch)
+        _, versions, guide = sources(request, lab, current.baseline, current.protocol)
+        _, partial = releases(current, versions)
+        group = partial.get(spec.label)
+        if (
+            not group
+            or spec.label in blocked_labels(current, versions, partial)
+            or proposal(versions, spec.label, group, latest_numbers(versions))
+            != spec.model_dump(exclude={"watch"})
+        ):
+            return error(
+                "The release changed. Check its files before choosing original versions.", 409
+            )
+        selected = [group.get(v.file_id, v) for v in versions]
+        study_validation.check_scope(selected, guide)
+    except InvalidRule as exc:
+        return error(str(exc), 409)
+    except ValueError:
+        return error("Review the exact original and incoming versions for this release.")
+    now = timezone.now()
+    current.reuse[spec.label] = dict(
+        at=now.isoformat(),
+        originals=snapshot([v for v in versions if v.file_id not in group]),
+        sources=snapshot(selected),
+    )
+    current.message = f"Release {spec.label} queued with selected original versions."
+    fields = ["reuse", "message"]
+    if not current.lease and not current.attempts:
+        current.due = now
+        fields.append("due")
+    current.save(update_fields=fields)
 
 
 def retryable(watch):
@@ -176,9 +273,16 @@ def watch(request, pk):
             return error("Stop the existing background investigation in this chat first.", 409)
         if not (library_pilot.shared_available(lab) if lab else anndata_pilot.available(request)):
             return error("Enable the library runner for this workspace.", 409)
-    if request.method == "PATCH":
+    payload = body(request) if request.method == "PATCH" else {}
+    if "reuse" in payload:
+        if set(payload) != {"reuse"}:
+            return error("Choose one study release action.")
+        failure = complete_with_originals(request, lab, active, payload["reuse"])
+        if failure is not None:
+            return failure
+    elif request.method == "PATCH":
         try:
-            target = uuid.UUID(str(body(request)["retry"]))
+            target = uuid.UUID(str(payload["retry"]))
         except (ValueError, KeyError, TypeError):
             return error("Choose a failed study release to retry.")
         current = get_object_or_404(active.select_for_update())
@@ -201,6 +305,11 @@ def watch(request, pk):
                 created__gte=current.created,
             )
         )
+        if label in current.reuse:
+            try:
+                actual = assembled(versions, {v.file_id: v for v in actual}, current.reuse[label])
+            except Http404:
+                return error("The selected input versions are no longer available.", 409)
         if {pin(v).id: pin(v).model_dump() for v in actual} != {s["id"]: s for s in prior}:
             return error("The failed release no longer matches its pinned inputs.", 409)
         current.completed.remove(label)
@@ -310,7 +419,7 @@ def defer(watch, seconds=12, **fields):
 @transaction.atomic
 def pick(token):
     watch, plan, original, guide = authorized(token)
-    ready, _ = releases(watch, original, first_only=True)
+    ready, _ = releases(watch, original)
     if not ready or watch.thread.turns.filter(status__in=("running", "awaiting")).exists():
         defer(watch)
         return None
@@ -334,7 +443,12 @@ def checked(token, job):
         )
     ):
         raise Http404
+    decision = watch.reuse.get(job.label)
+    if decision and snapshot(job.latest) != decision["sources"]:
+        raise Http404
     for v, old in zip(job.latest, original, strict=True):
+        if decision and v == old and pin(old).model_dump() in decision["originals"]:
+            continue  # sources() rechecked the original version under the current user's access.
         if not LibraryVersion.objects.filter(
             pk=v.pk,
             file=old.file,
@@ -417,6 +531,9 @@ def result(job, report, before, after, plan, sensitivity):
         if "common" in sensitivity:
             counts = f"Complete cases shared {sensitivity['common']}, newly included {sensitivity['entered']}, no longer included {sensitivity['left']}. "
         summary += " " + counts + sensitivity["explanation"]
+    if decision := job.watch.reuse.get(job.label):
+        names = ", ".join(f"{v['name']} v{v['number']}" for v in decision["originals"])
+        summary += f" Reused original inputs by request · {names}. Check that these measurements still apply."
     pins = report["sources"]
     text = (
         f"{plan.field} · Study release {job.label}. {summary} "
@@ -507,7 +624,8 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
                 validation=report,
                 sensitivity=sensitivity,
                 reference=reference,
-                sources=[pin(v).model_dump() for v in job.latest],
+                sources=snapshot(job.latest),
+                reuse=watch.reuse.get(job.label),
                 alert=alert,
             ),
         },

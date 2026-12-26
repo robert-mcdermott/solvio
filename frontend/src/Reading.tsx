@@ -461,6 +461,7 @@ export function Exchange({
   const release=turn.plan.studyRelease
   const releaseDetails=release && <>
     <button className="link" onClick={()=>jump(release.baseline)}>View original analysis</button>
+    {release.reuse && <p>Reused by request · {release.reuse.originals.map(f=>f.name+' v'+f.number).join(', ')} from the original analysis.</p>}
     {release.validation && <details open={turn.status==='failed'}>
       <summary>Study checks · {release.label}</summary>
       <StudyCheckReport report={release.validation} />

@@ -101,6 +101,14 @@ original <- linked(spec$original, 0)
 base <- fit(original$data, spec$original, "Reference")
 for (i in seq_along(spec$releases)) {
   release <- spec$releases[[i]]
+  if (!is.null(release$reuse)) {
+    stopifnot(identical(release$reuse$sources, release$sources))
+    same <- which(vapply(seq_along(release$sources), function(j)
+      identical(release$sources[[j]], spec$original$sources[[j]]), logical(1)))
+    stopifnot(length(same) > 0, length(same) < length(release$sources),
+              identical(release$sources[same], release$reuse$originals))
+    cat("Verified reused original versions for", release$label, "\n")
+  }
   latest <- linked(release, i)
   value <- fit(latest$data, release, release$label)
   check(value - base, release$delta, "change from reference")

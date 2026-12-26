@@ -9,6 +9,7 @@ import {
   releaseAdvice,
   type Progress,
   type ReleaseQuery,
+  type ReuseOption,
 } from './releaseProgress'
 
 type Watch = Progress & {
@@ -20,6 +21,8 @@ type Watch = Progress & {
   result: string | null
   inputs: { id: string; name: string; number: number }[]
   retries: { id: string; label: string }[]
+  options?: ReuseOption[]
+  pinned?: Pick<ReuseOption, 'label' | 'originals'>[]
   ready?: string
 }
 type Response = { watch: Watch | null }
@@ -133,6 +136,15 @@ export function useBackgroundStudy(
     }
   }
 
+  async function reuse(choice: ReuseOption) {
+    if (!current) return
+    const { watch } = await api<Response>(url, 'PATCH', { reuse: { watch: current.id, ...choice } })
+    if (here.current === thread) {
+      serial.current++
+      setActive({ thread, watch })
+    }
+  }
+
   async function stop() {
     if (!current) return
     try {
@@ -172,6 +184,7 @@ export function useBackgroundStudy(
         watch={current}
         question={question?.id === current.id ? question.query : undefined}
         retry={retry}
+        reuse={reuse}
         reload={load}
         stop={stop}
       />
@@ -179,15 +192,21 @@ export function useBackgroundStudy(
   }
 }
 
+function versions(files: Source[]) {
+  return files.map((f) => f.name + ' v' + f.number).join(', ')
+}
+
 function ReleasePanel({
   watch,
   question,
+  reuse,
   retry,
   reload,
   stop,
 }: {
   watch: Watch
   question?: ReleaseQuery
+  reuse: (choice: ReuseOption) => Promise<void>
   retry: (label: string) => Promise<void>
   reload: () => Promise<void>
   stop: () => Promise<void>
@@ -204,10 +223,13 @@ function ReleasePanel({
   }, [])
   const panel = useRef<HTMLDetailsElement>(null)
   const [answer, setAnswer] = useState('')
+  const [review, setReview] = useState<ReuseOption>()
+  const option = watch.options?.find((o) => o.label === label)
   const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/.test(label)
   const blocked = watch.blocked?.includes(label)
   const queued = watch.queue?.includes(label)
-  const ready = valid && !blocked && !queued
+  const completed = watch.completed?.includes(label)
+  const ready = valid && !blocked && !queued && !completed
   const missing = Object.hasOwn(watch.pending, label) ? watch.pending[label] : undefined
   useEffect(() => {
     setAnswer('')
@@ -223,15 +245,34 @@ function ReleasePanel({
       return
     }
     setAnswer(advice.message)
-    if (question.resume) setLabel(advice.label ?? '')
+    if (question.resume) {
+      setLabel(advice.label ?? '')
+      setReview(question.review ? watch.options?.find((o) => o.label === advice.label) : undefined)
+    }
     setError('')
     // Polling refreshes the file list without changing a label being edited.
   }, [question])
 
   function choose(name: string) {
     setLabel(name)
+    setReview(undefined)
     setAnswer('')
     setError('')
+  }
+
+  async function accept(choice: ReuseOption) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await reuse(choice)
+      choose('')
+    } catch (e) {
+      setReview(undefined)
+      setError((e as Error).message)
+      await reload().catch(() => {})
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function upload(files: File[]) {
@@ -297,7 +338,12 @@ function ReleasePanel({
                 : 'Monitoring releases'}
         </summary>
         {answer && <strong role="status">{answer}</strong>}
-        {!!watch.queue?.length && <p>All files received · {watch.queue.join(', ')}</p>}
+        {!!watch.queue?.length && <p>Ready for validation · {watch.queue.join(', ')}</p>}
+        {watch.pinned?.map((p) => (
+          <small key={p.label}>
+            {p.label} · Reusing {versions(p.originals)}
+          </small>
+        ))}
         {Object.entries(watch.pending).map(([name, outstanding]) => (
           <article key={name}>
             <strong>
@@ -338,7 +384,8 @@ function ReleasePanel({
             </label>
             {blocked && <small>Use a fresh label for this release.</small>}
             {queued && <small>This release has all its files.</small>}
-            {ready && missing && (
+            {completed && <small>Already checked. Choose a new label to submit changes.</small>}
+            {ready && missing && !review && (
               <strong>
                 Add only {missing.join(', ')} to {label}.
               </strong>
@@ -349,20 +396,72 @@ function ReleasePanel({
                 are supported.
               </small>
             )}
-            <label className="subtle library-picker">
-              Add release files
-              <input
-                aria-label="Add release files"
-                type="file"
-                multiple
-                accept=".csv,.tsv"
-                disabled={!ready || busy}
-                onChange={(e) => {
-                  void upload(Array.from(e.target.files ?? []))
-                  e.target.value = ''
-                }}
-              />
-            </label>
+            {option && !review && (
+              <button
+                type="button"
+                disabled={busy}
+                className="link"
+                onClick={() => setReview(option)}
+              >
+                Review original versions for unchanged files
+              </button>
+            )}
+            {review && (
+              <article>
+                <strong>Complete {review.label} with original versions?</strong>
+                <span>New uploads · {versions(review.incoming)}</span>
+                <span>Reuse from original analysis · {versions(review.originals)}</span>
+                {Object.keys(review.newer).length > 0 && (
+                  <span>
+                    Newer versions excluded ·{' '}
+                    {Object.entries(review.newer)
+                      .map(([name, n]) => name + ' v' + n)
+                      .join(', ')}
+                  </span>
+                )}
+                <small>
+                  Check the participant IDs, time points and units. This chat will keep these exact
+                  versions even if newer files arrive. Corrections need a new label.
+                </small>
+                <div>
+                  <button
+                    type="button"
+                    className="subtle"
+                    disabled={busy || JSON.stringify(option) !== JSON.stringify(review)}
+                    onClick={() => void accept(review)}
+                  >
+                    Reuse originals and validate
+                  </button>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() => setReview(undefined)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {JSON.stringify(option) !== JSON.stringify(review) && (
+                  <span>The release changed. Check the current files before continuing.</span>
+                )}
+              </article>
+            )}
+            {!review && (
+              <label className="subtle library-picker">
+                Add release files
+                <input
+                  aria-label="Add release files"
+                  type="file"
+                  multiple
+                  accept=".csv,.tsv"
+                  disabled={!ready || busy}
+                  onChange={(e) => {
+                    void upload(Array.from(e.target.files ?? []))
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            )}
           </>
         )}
         {error && <p role="alert">{error}</p>}

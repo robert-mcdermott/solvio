@@ -34,7 +34,7 @@ The launcher uses a disposable cluster and runs the probes with the project's uv
 
 ## Upgrade for study releases
 
-Apply migration 0044. On the restricted profile apply [study_releases.sql](../deploy/postgres/study_releases.sql) as the migration owner after the library policies. This allows scoped chat deletion to clean up watch records. Background refits are disabled on this profile because the separate queue role has no direct library access. Keep those restrictions in place. Repeat both role checks before restarting.
+Apply migrations through 0045. The new column stores explicit selections of original versions on a watch. Existing watches default to requiring a complete upload. For the restricted profile, run [study_releases.sql](../deploy/postgres/study_releases.sql) once as the migration owner after the library policies. Skip this script if it was applied for 0044. This allows scoped chat deletion to clean up watch records. Background refits are disabled on this profile because the separate queue role has no direct library access. Keep those restrictions in place. Repeat both role checks before restarting.
 
 ## Upgrade for research files
 
