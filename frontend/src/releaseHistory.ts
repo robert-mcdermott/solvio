@@ -1,0 +1,252 @@
+import type { Turn } from './api'
+import type { Source, Fit, StorageReport } from './storageSummary'
+import type { StudyCheck } from './studyCheck'
+import type { Sensitivity } from './ReleaseComparison'
+
+export type ReleaseRecord = {
+  label: string
+  watch?: string
+  baseline: string
+  threshold?: number | null
+  validation: StudyCheck | null
+  alert: boolean
+  sensitivity?: Sensitivity | null
+  sources?: Source[]
+  reference?: {
+    term: Fit['terms'][number]
+    used: number
+    sources: Source[]
+    image: string
+    environment: StorageReport['environment']
+  } | null
+}
+
+export function historyRequest(text: string) {
+  const q = text
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .replace(/^(?:(?:could|can|would) you )?(?:please )?/i, '')
+  return (
+    /^(?:(?:show|plot|compare|review|summari[sz]e|chart)(?: me)? )?(?:(?:all|the|my|our|this) )*(?:study )?release(?: history|s| comparisons?| results| estimates| trends?)$/i.test(
+      q,
+    ) ||
+    /^(?:did|have|has) (?:the |our |my )?(?:results?|estimates?|findings?) (?:held|hold) up across (?:the |our |these )?(?:study )?releases$/i.test(
+      q,
+    ) ||
+    /^(?:how (?:did|have|has)|what) (?:the |our |my )?(?:(?:results?|estimates?|findings?|effects?) )?change[d]? (?:across|between|over|with) (?:the |our |my |these )?(?:study )?releases$/i.test(
+      q,
+    )
+  )
+}
+
+type Attempt = {
+  turn: string
+  created: string
+  label: string
+  baseline: string
+  watch?: string
+  status: string
+  detail: string
+  sources: Source[]
+  validation?: string
+  protocol?: Source | null
+  settings?: Pick<
+    StorageReport['result']['plan'],
+    | 'method'
+    | 'family'
+    | 'event'
+    | 'field'
+    | 'visit'
+    | 'unit'
+    | 'window'
+    | 'predictors'
+    | 'key'
+    | 'categorical'
+    | 'bindings'
+    | 'participant'
+    | 'site'
+  >
+}
+type Entry = {
+  turn: string
+  label: string
+  n: number
+  term: Fit['terms'][number]
+  digests: string[]
+  alert: boolean
+  delta: number
+  sharedDelta?: number
+  explanation?: string
+}
+type Group = {
+  watch: string
+  baseline: string
+  threshold?: number | null
+  reference: NonNullable<ReleaseRecord['reference']>
+  outcome: string
+  method: string
+  ratio: boolean
+  predictors: string[]
+  coding: NonNullable<Fit['investigation']>['coding']
+  entries: Entry[]
+}
+const fmt = (x: number) => (x > 0 ? '+' : '') + String(+x.toPrecision(5))
+
+export function describeHistory(group: Group) {
+  const rows = group.entries
+  const largest = rows.reduce((a, b) => (Math.abs(b.delta) > Math.abs(a.delta) ? b : a))
+  const alerts = rows.filter((r) => r.alert).length
+  const base = group.ratio ? 1 : 0
+  const original = group.reference.term
+  const includesNull = (term: Entry['term']) => term.low <= base && term.high >= base
+  const reversed = rows.filter((r) => (original.value - base) * (r.term.value - base) < 0)
+  const nullChanged = rows.filter((r) => includesNull(r.term) !== includesNull(original))
+  const direction = [original, ...rows.map((r) => r.term)].every((t) => t.value > base)
+    ? 'All estimates were above ' + base + '.'
+    : [original, ...rows.map((r) => r.term)].every((t) => t.value < base)
+      ? 'All estimates were below ' + base + '.'
+      : reversed.length
+        ? 'Direction reversed relative to the original in ' +
+          reversed.map((r) => r.label).join(', ') +
+          '.'
+        : 'At least one estimate equaled the null of ' + base + '.'
+  const intervals = nullChanged.length
+    ? 'Whether the interval included ' +
+      base +
+      ' changed in ' +
+      nullChanged.map((r) => r.label).join(', ') +
+      '.'
+    : 'All 95% intervals ' + (includesNull(original) ? 'included ' : 'excluded ') + base + '.'
+  const shift =
+    largest.delta === 0
+      ? 'The estimates were unchanged.'
+      : (rows.length === 1 ? 'The estimate shifted by ' : 'The largest shift was ') +
+        fmt(largest.delta) +
+        ' for ' +
+        largest.label +
+        ' relative to the original.'
+  return (
+    rows.length +
+    ' verified ' +
+    (rows.length === 1 ? 'release' : 'releases') +
+    ' · ' +
+    alerts +
+    ' change ' +
+    (alerts === 1 ? 'alert' : 'alerts') +
+    '. ' +
+    direction +
+    ' ' +
+    intervals +
+    ' ' +
+    shift
+  )
+}
+
+export function releaseHistory(turns: Turn[]) {
+  const attempts: Attempt[] = []
+  const groups = new Map<string, Group>()
+  for (const t of turns) {
+    const r = t.plan.studyRelease
+    if (!r) continue
+    const check = r.validation
+    const attempt: Attempt = {
+      turn: t.id,
+      created: t.created,
+      label: r.label,
+      baseline: r.baseline,
+      watch: r.watch,
+      status: t.status,
+      detail:
+        t.status === 'failed'
+          ? t.notice
+          : 'Paired reference unavailable. See the individual result.',
+      sources: r.sources ?? check?.sources ?? [],
+      validation: check?.digest,
+      protocol: check?.protocol,
+    }
+    attempts.push(attempt)
+    const fit = t.attachment?.storedFit
+    const plan = t.attachment?.storedPlan
+    const term = fit?.terms[0]
+    const ref = r.reference
+    if (
+      t.status !== 'complete' ||
+      !check?.passed ||
+      !r.watch ||
+      !ref ||
+      !fit?.investigation ||
+      !plan?.field ||
+      !term ||
+      term.label !== ref.term.label
+    )
+      continue
+    const {
+      method: analysis,
+      family,
+      event,
+      field,
+      visit,
+      unit,
+      window,
+      predictors,
+      key: joinKey,
+      categorical,
+      bindings,
+      participant,
+      site,
+    } = plan
+    attempt.settings = {
+      method: analysis,
+      family,
+      event,
+      field,
+      visit,
+      unit,
+      window,
+      predictors,
+      key: joinKey,
+      categorical,
+      bindings,
+      participant,
+      site,
+    }
+    const ratio = plan.family === 'logistic' || plan.family === 'cox'
+    const method =
+      plan.family === 'cox'
+        ? 'Hazard ratio'
+        : plan.family === 'logistic'
+          ? 'Odds ratio'
+          : plan.family === 'repeated'
+            ? 'Marginal coefficient'
+            : 'Coefficient'
+    const meta = {
+      watch: r.watch,
+      baseline: r.baseline,
+      threshold: r.threshold,
+      reference: ref,
+      outcome: plan.field,
+      method,
+      ratio,
+      predictors: plan.predictors ?? [],
+      coding: fit.investigation.coding,
+    }
+    // Keep restarted watches and changes in runner or reference fit separate.
+    const key = JSON.stringify(meta)
+    const group = groups.get(key) ?? { ...meta, entries: [] as Entry[] }
+    const delta = term.value - ref.term.value
+    attempt.detail = (r.alert ? 'Change alert' : 'No change alert') + ' · shift ' + fmt(delta)
+    group.entries.push({
+      turn: t.id,
+      label: r.label,
+      n: fit.used,
+      term,
+      digests: attempt.sources.map((s) => s.sha256),
+      alert: r.alert,
+      delta,
+      sharedDelta: r.sensitivity?.sharedDelta,
+      explanation: r.sensitivity?.explanation,
+    })
+    groups.set(key, group)
+  }
+  return { attempts, groups: [...groups.values()] }
+}

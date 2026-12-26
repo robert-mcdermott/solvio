@@ -1,0 +1,145 @@
+import { useMemo, useState, useRef } from 'react'
+import { download, type Turn } from './api'
+import { reportDocument } from './storedReport'
+import { EstimateIntervals } from './ReleaseComparison'
+import { describeHistory, releaseHistory } from './releaseHistory'
+
+const caution =
+  'Each release uses the original files as a fixed reference. Results appear in execution order. The same people can contribute repeatedly. Intervals describe individual estimates and cannot establish a difference or independent replication.'
+
+function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetailsElement) {
+  const title = 'Study release history'
+  const { doc, add } = reportDocument(title)
+  add('small', 'SOLVIO   /   BACKGROUND STUDY')
+  add('h1', title)
+  if (data.groups.length) add('p', caution)
+  const plots = panel.querySelectorAll('section > svg')
+  data.groups.forEach((g, i) => {
+    add('h2', g.outcome + ' · ' + g.method + ' for ' + g.reference.term.label)
+    add(
+      'p',
+      'Model predictors · ' +
+        g.predictors.join(', ') +
+        '. Changes use the first model term. Alerts flag direction reversals, changes in whether the 95% interval includes ' +
+        (g.ratio ? 1 : 0) +
+        (g.threshold != null ? ' or an absolute shift of at least ' + g.threshold : '') +
+        '.',
+    )
+    add('p', describeHistory(g))
+    if (plots[i]) doc.body.append(doc.importNode(plots[i], true))
+    for (const r of g.entries) if (r.explanation) add('p', r.label + ' · ' + r.explanation)
+  })
+  add('h2', 'Recorded attempts')
+  for (const a of data.attempts) {
+    add('h3', a.label + ' · ' + a.status)
+    add('p', a.created + ' · ' + a.detail)
+    add('small', a.sources.map((s) => s.name + ' v' + s.number).join(', '))
+  }
+  const audit = add('details', '')
+  add('summary', 'File versions, validation digests, model settings and runner details', audit)
+  add('pre', JSON.stringify(data, null, 2), audit)
+  download('study-history.html', '<!doctype html>\n' + doc.documentElement.outerHTML, 'text/html')
+}
+
+export function ReleaseHistory({ turns, jump }: { turns: Turn[]; jump: (id: string) => void }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  const [open, setOpen] = useState(false)
+  const data = useMemo(() => (open ? releaseHistory(turns) : null), [open, turns])
+  return (
+    <details
+      ref={ref}
+      data-study-history=""
+      tabIndex={-1}
+      className="library-reply release-history"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>Study release history · Compare estimates and review checks</summary>
+      {data && (
+        <>
+          {data.groups.length > 0 && <p>{caution}</p>}
+          {data.groups.length > 1 && (
+            <p>
+              Separate panels keep different monitoring sessions, reference fits and computing
+              environments apart.
+            </p>
+          )}
+          {data.groups.map((g, i) => (
+            <section key={i} aria-label={'Release history for ' + g.outcome}>
+              <h4>
+                {g.outcome} · {g.method} for {g.reference.term.label}
+              </h4>
+              <p>{describeHistory(g)}</p>
+              <small>
+                Model predictors · {g.predictors.join(', ')}. Alerts flag a reversal or a change in
+                whether the 95% interval includes {g.ratio ? 1 : 0}
+                {g.threshold != null ? ' or a shift of at least ' + g.threshold : ''}.
+              </small>
+              <EstimateIntervals
+                history
+                ratio={g.ratio}
+                scale={g.method}
+                rows={[
+                  {
+                    label: 'Original refit',
+                    n: g.reference.used,
+                    term: g.reference.term,
+                    digests: g.reference.sources.map((s) => s.sha256),
+                  },
+                  ...g.entries,
+                ]}
+              />
+              <button type="button" className="link" onClick={() => jump(g.baseline)}>
+                View baseline
+              </button>
+              {g.entries.some((r) => r.explanation) && (
+                <details>
+                  <summary>What changed among shared participants?</summary>
+                  {g.entries
+                    .filter((r) => r.explanation)
+                    .map((r) => (
+                      <p key={r.turn}>
+                        <strong>{r.label}</strong> · {r.explanation}
+                      </p>
+                    ))}
+                </details>
+              )}
+            </section>
+          ))}
+          <button
+            type="button"
+            className="subtle"
+            onClick={() => {
+              if (ref.current) saveHistory(data, ref.current)
+            }}
+          >
+            Download history report
+          </button>
+          <h4>Recorded attempts</h4>
+          <ol>
+            {data.attempts.map((a) => (
+              <li key={a.turn}>
+                <button type="button" className="link" onClick={() => jump(a.turn)}>
+                  {a.label}
+                </button>
+                {' · '}
+                {new Date(a.created).toLocaleString()}
+                {a.status === 'failed' ? ' · Failed' : ''} · {a.detail}
+                <br />
+                <small>{a.sources.map((s) => s.name + ' v' + s.number).join(', ')}</small>
+              </li>
+            ))}
+          </ol>
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              download('study-history.json', JSON.stringify(data, null, 2), 'application/json')
+            }
+          >
+            Download history JSON
+          </button>
+        </>
+      )}
+    </details>
+  )
+}

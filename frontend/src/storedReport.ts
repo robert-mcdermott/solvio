@@ -17,21 +17,7 @@ export function storedReport(
   sensitivity?: Sensitivity,
   releasePlot?: SVGSVGElement | null,
 ) {
-  const doc = document.implementation.createHTMLDocument(title)
-  doc.documentElement.lang = 'en'
-  const charset = doc.createElement('meta')
-  charset.setAttribute('charset', 'utf-8')
-  doc.head.prepend(charset)
-  const style = doc.createElement('style')
-  style.textContent =
-    'body{max-width:48rem;margin:3rem auto;padding:0 1.5rem;font:16px/1.55 system-ui;color:#1b3247;overflow-wrap:anywhere}h1{line-height:1.2}h2{font-size:1.2rem;color:#07625c;margin-top:2rem;break-after:avoid}td,th{padding:.5rem;border-bottom:1px solid #ccd6dc;text-align:right}td:first-child,th:first-child{text-align:left}table,svg{width:100%;break-inside:avoid}pre,code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}svg{margin:1rem auto;max-width:40rem;display:block}small{letter-spacing:.08em}@media print{body{margin:0;padding:0}}'
-  doc.head.append(style)
-  function add(tag: string, text: string, parent: HTMLElement = doc.body) {
-    const node = doc.createElement(tag)
-    node.textContent = text
-    parent.append(node)
-    return node
-  }
+  const { doc, add } = reportDocument(title)
   const [note, ...lines] = summary.split('\n')
   add('small', 'SOLVIO   /   RESEARCH ANALYSIS')
   add('h1', title)
@@ -164,4 +150,23 @@ export function storedReport(
   for (const s of sources) add('pre', s.name + ' · SHA-256\n' + s.sha256)
   add('pre', lines.slice(lines.findIndex((line) => line.startsWith('Local Podman ·'))).join('\n'))
   return '<!doctype html>\n' + doc.documentElement.outerHTML
+}
+
+export function reportDocument(title: string) {
+  const doc = document.implementation.createHTMLDocument(title)
+  doc.documentElement.lang = 'en'
+  const charset = doc.createElement('meta')
+  charset.setAttribute('charset', 'utf-8')
+  doc.head.prepend(charset)
+  const style = doc.createElement('style')
+  style.textContent =
+    'body{max-width:48rem;margin:3rem auto;padding:0 1.5rem;font:16px/1.55 system-ui;color:#1b3247;overflow-wrap:anywhere}h1{line-height:1.2}h2{font-size:1.2rem;color:#07625c;margin-top:2rem;break-after:avoid}td,th{padding:.5rem;border-bottom:1px solid #ccd6dc;text-align:right}td:first-child,th:first-child{text-align:left}table,svg{width:100%;break-inside:avoid}pre,code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}svg{margin:1rem auto;max-width:40rem;display:block}small{letter-spacing:.08em}@media print{body{margin:0;padding:0}}'
+  doc.head.append(style)
+  function add(tag: string, text: string, parent: HTMLElement = doc.body) {
+    const node = doc.createElement(tag)
+    node.textContent = text
+    parent.append(node)
+    return node
+  }
+  return { doc, add }
 }

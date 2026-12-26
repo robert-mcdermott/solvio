@@ -52,8 +52,40 @@ export function ReleaseComparison({
   ratio: boolean
   scale: string
 }) {
-  const ref = useRef<SVGSVGElement>(null)
   const { rows } = data
+  return (
+    <section aria-label="Study release comparison">
+      <h4>Did the estimate change for the same participants?</h4>
+      <p>{membershipNote(data)}</p>
+      <EstimateIntervals rows={rows} ratio={ratio} scale={scale} />
+
+      <p>{data.explanation}</p>
+      <button
+        type="button"
+        className="link"
+        onClick={() =>
+          download('release-comparison.json', JSON.stringify(data, null, 2), 'application/json')
+        }
+      >
+        Download comparison JSON
+      </button>
+    </section>
+  )
+}
+
+export function EstimateIntervals({
+  rows,
+  ratio,
+  scale,
+  history = false,
+}: {
+  rows: Sensitivity['rows']
+  ratio: boolean
+  scale: string
+  history?: boolean
+}) {
+  const ref = useRef<SVGSVGElement>(null)
+  const filename = history ? 'study-history.svg' : 'release-comparison.svg'
   const fmt = (n: number) => String(+n.toPrecision(4))
   const log = ratio && rows.every((r) => r.term.low > 0)
   const transform = log ? Math.log : (n: number) => n
@@ -66,14 +98,12 @@ export function ReleaseComparison({
     if (!ref.current) return
     const plot = ref.current.cloneNode(true) as SVGSVGElement
     plot.setAttribute('color', '#1b3247')
-    download('release-comparison.svg', new XMLSerializer().serializeToString(plot), 'image/svg+xml')
+    download(filename, new XMLSerializer().serializeToString(plot), 'image/svg+xml')
   }
   return (
-    <section aria-label="Study release comparison">
-      <h4>Did the estimate change for the same participants?</h4>
-      <p>{membershipNote(data)}</p>
+    <>
       <svg
-        data-release=""
+        data-release={history ? undefined : ''}
         ref={ref}
         viewBox={'0 0 640 ' + (bottom + 4)}
         role="img"
@@ -83,7 +113,11 @@ export function ReleaseComparison({
         fill="currentColor"
       >
         <text x="5" y="17" fontWeight="bold">
-          {scale} for {rows[0].term.label.slice(0, 32)} · 95% CI{log ? ' · log scale' : ''}
+          {scale} for{' '}
+          {rows[0].term.label.length > 23
+            ? rows[0].term.label.slice(0, 22) + '…'
+            : rows[0].term.label}{' '}
+          · 95% CI{log ? ' · log scale' : ''}
         </text>
         <text x="625" y="17" textAnchor="end">
           Estimate [lower, upper]
@@ -102,14 +136,14 @@ export function ReleaseComparison({
         </text>
         {rows.map(({ label, n, term }, i) => {
           const y = 47 + i * 46
-          const color = label.startsWith('Original') ? '#158c88' : '#cc7036'
+          const color = (history ? i === 0 : label.startsWith('Original')) ? '#158c88' : '#cc7036'
           return (
-            <g key={label}>
+            <g key={i}>
               <title>
                 {label} · n = {n} · {term.value} [{term.low}, {term.high}]
               </title>
               <text x="5" y={y}>
-                {label}
+                {label.length > 19 && history ? i + ' · ' + label.slice(0, 12) + '…' : label}
               </text>
               <text x="5" y={y + 15} fontSize={11}>
                 n = {n}
@@ -130,19 +164,9 @@ export function ReleaseComparison({
           )
         })}
       </svg>
-      <p>{data.explanation}</p>
       <button type="button" className="link" onClick={save}>
-        Download comparison SVG
+        {history ? 'Download history SVG' : 'Download comparison SVG'}
       </button>
-      <button
-        type="button"
-        className="link"
-        onClick={() =>
-          download('release-comparison.json', JSON.stringify(data, null, 2), 'application/json')
-        }
-      >
-        Download comparison JSON
-      </button>
-    </section>
+    </>
   )
 }

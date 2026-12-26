@@ -19,6 +19,8 @@ import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compare
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { useBackgroundStudy } from './BackgroundStudy'
+import { ReleaseHistory } from './ReleaseHistoryView'
+import { historyRequest } from './releaseHistory'
 import { useStudyUpdates } from './StudyUpdates'
 import { preparationInputs } from './dataPreparation'
 import { refitStored, storedRevision } from './storedRevision'
@@ -2175,6 +2177,15 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if(!batch && historyRequest(text) && turns.some(t=>t.plan.studyRelease)){
+      const history = document.querySelector<HTMLDetailsElement>('details[data-study-history]')
+      if(history){
+        setText('')
+        history.open=true
+        requestAnimationFrame(()=>{history.focus({preventScroll:true}); history.scrollIntoView({block:'start'})})
+        return
+      }
+    }
     const retryRelease = text.trim().match(/^(?:please )?retry (?:study )?release ([a-z\d][a-z\d._-]{0,47})$/i)
     if(!batch && studyWatch.watching && retryRelease){
       await studyWatch.retry(retryRelease[1])
@@ -5010,6 +5021,7 @@ function App() {
                       </Suspense>
                     ),
                   ])}
+                  {turns.some(t=>t.plan.studyRelease) && <ReleaseHistory key={thread} turns={turns} jump={jumpToResult} />}
                   {project && ws.labCompute && ws.lab && (
                     <LabCompute key={project.id + thread} project={project.id} lab={ws.lab}
                       review={labReview?.project === project.id && labReview.thread === thread ? labReview : undefined}

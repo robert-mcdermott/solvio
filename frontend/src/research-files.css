@@ -225,3 +225,22 @@
 .study-release .library-picker:has(:disabled) {
   opacity: .6;
 }
+.release-history {
+  overflow-wrap: anywhere;
+  scroll-margin-top: 4rem;
+}
+.release-history svg {
+  display: block;
+  width: 100%;
+  margin: 1rem 0 0;
+}
+.release-history section {
+  margin: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+.release-history section button {
+  margin-right: 1rem;
+}
+.release-history li, .release-history section details {
+  margin-top: .6rem;
+}

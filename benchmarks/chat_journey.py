@@ -9743,9 +9743,9 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
                 """
         library(survival)
         options(digits=16)
-        for (n in c(200,312)){
+        for (n in c(200,312,350)){
             d=head(pbc,n)
-            prefix=if(n==200) "" else "new-"
+            prefix=if(n==200) "" else if(n==312) "new-" else "last-"
             write.csv(with(d,data.frame(participant_id=id,bilirubin=bili)),paste0(prefix,"outcomes.csv"),row.names=FALSE)
             write.csv(with(d,data.frame(participant_id=id,albumin=albumin,age=age))[n:1,],paste0(prefix,"measures.csv"),row.names=FALSE)
             fit=lm(bili~albumin+age,data=d)
@@ -9756,7 +9756,8 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             cwd=tmp_path,
             text=True,
         )
-        expected = [float(x) for x in refs.split()]
+        values = [float(x) for x in refs.split()]
+        expected, final = values[:8], values[8:]
         question = "Using @me/outcomes.csv and @me/measures.csv, does albumin predict bilirubin after adjusting for age? Include a report."
     elif case == "public":
         if not shutil.which("Rscript"):
@@ -9998,9 +9999,61 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             report.value.save_as(tmp_path / "background.html")
             html = (tmp_path / "background.html").read_text()
             assert "threshold of 0.5" in html and "data-release" in html and "sharedDelta" in html
+            if case == "background":
+                panel.locator("summary").click()
+                panel.get_by_label("Release label").fill("followup-02")
+                panel.get_by_label("Add release files").set_input_files(
+                    [
+                        dict(
+                            name=name,
+                            mimeType="text/csv",
+                            buffer=(tmp_path / ("last-" + name)).read_bytes(),
+                        )
+                        for name in names
+                    ]
+                )
+                saved.nth(2).wait_for(timeout=55000)
             box.fill("Stop background monitoring")
             box.press("Enter")
             panel.wait_for(state="detached")
+            page.reload()
+            saved.nth(1).wait_for()
+            box.fill("How did our estimates change across study releases?")
+            box.press("Enter")
+            history = page.locator("details[data-study-history]")
+            history.get_by_role("button", name="Download history SVG").wait_for()
+            assert len(posts) == 1 and not transfers
+            with page.expect_download() as audit:
+                history.get_by_role("button", name="Download history JSON").click()
+            records = json.loads(audit.value.path().read_text())
+            with page.expect_download() as history_report:
+                history.get_by_role("button", name="Download history report").click()
+            history_report.value.save_as(tmp_path / "study-history.html")
+            document = (tmp_path / "study-history.html").read_text()
+            assert "Original refit" in document and "<svg" in document and "<script" not in document
+            assert records["attempts"][-1]["validation"] in document
+            assert records["attempts"][-1]["settings"]["predictors"] == ["albumin", "age"]
+            assert len(records["attempts"]) == 2 and len(records["groups"]) == 1
+            group = records["groups"][0]
+            assert group["reference"]["term"]["value"] == pytest.approx(expected[1], rel=1e-6)
+            assert group["entries"][0]["delta"] == pytest.approx(
+                expected[5] - expected[1], rel=1e-6
+            )
+            if case == "background":
+                assert len(group["entries"]) == 2
+                last = group["entries"][-1]
+                assert last["label"] == "followup-02"
+                t = last["term"]
+                assert [last["n"], t["value"], t["low"], t["high"]] == pytest.approx(
+                    final, rel=1e-6
+                )
+                with page.expect_download() as graph:
+                    history.get_by_role("button", name="Download history SVG").click()
+                graph.value.save_as(tmp_path / "study-history.svg")
+                plot = (tmp_path / "study-history.svg").read_text()
+                assert "followup-02" in plot and "Original refit" in plot
+            else:
+                assert records["attempts"][0]["status"] == "failed" and len(group["entries"]) == 1
         except Exception:
             print(page.locator("body").inner_text()[-1600:])
             raise

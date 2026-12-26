@@ -416,7 +416,23 @@ def result(job, report, before, after, plan, sensitivity):
             rows=[dict(label=t.label, value=t.value) for t in fit.terms],
         ),
     )
-    return alert, summary, attachment.model_dump(mode="json", exclude_unset=True), sensitivity
+    # Use the actual control fit paired with this release. The analysis saved
+    # when monitoring began may have run with a different runner image.
+    original = before.result.fit
+    reference = dict(
+        sources=[pin(v).model_dump() for v in job.original],
+        used=original.used,
+        term=original.terms[0].model_dump(),
+        image=before.image,
+        environment=before.environment.model_dump(),
+    )
+    return (
+        alert,
+        summary,
+        attachment.model_dump(mode="json", exclude_unset=True),
+        sensitivity,
+        reference,
+    )
 
 
 @sync_to_async
@@ -435,7 +451,13 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
         )
         return
     baseline = watch.baseline
-    alert, summary, attachment, sensitivity = outcome or (True, problem, None, None)
+    alert, summary, attachment, sensitivity, reference = outcome or (
+        True,
+        problem,
+        None,
+        None,
+        None,
+    )
     message = "Check study data" if problem else "Study change" if alert else "Study update"
     question = f"{message} · {job.label}"
     turn = Turn.objects.create(
@@ -462,6 +484,7 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
                 threshold=watch.threshold,
                 validation=report,
                 sensitivity=sensitivity,
+                reference=reference,
                 sources=[pin(v).model_dump() for v in job.latest],
                 alert=alert,
             ),

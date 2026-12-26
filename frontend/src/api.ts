@@ -852,7 +852,7 @@ export type Turn = {
     alternative?: Awaited<ReturnType<typeof import('./alternativeAnalysis').refit>>
     methodsReview?: boolean
     siteReview?: boolean
-    studyRelease?: {sensitivity?:import('./ReleaseComparison').Sensitivity|null; label:string; baseline:string; validation:import('./studyCheck').StudyCheck | null; alert:boolean}
+    studyRelease?: import('./releaseHistory').ReleaseRecord
     savedAnalysis?: boolean
     reuseFrom?: string
     evidencePlan?: boolean
