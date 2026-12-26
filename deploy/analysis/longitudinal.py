@@ -7,10 +7,12 @@ from scipy.optimize import minimize_scalar
 
 if __package__:
     from .curves import trajectories
-    from .library import require
+    from .library import Unsupported, require
+    from .stored import extreme_values
 else:
     from curves import trajectories
-    from library import require
+    from library import Unsupported, require
+    from stored import extreme_values
 
 
 def mixed(y, x, ids):
@@ -73,6 +75,85 @@ def mixed(y, x, ids):
         return
 
 
+def sensitivity(y, x, ids, mask):
+    used = int(mask.sum())
+    participants = len(np.unique(ids[mask]))
+    fit = mixed(y[mask], x[mask], ids[mask]) if used >= 12 else None
+    result = dict(used=used, participants=participants)
+    if fit:
+        result["effect"] = fit["effects"][0]
+    return result
+
+
+def quality_checks(y, x, ids, valid, columns, plan, schedule):
+    """Preserve every primary record. Evaluate fixed alternatives on the same scale."""
+    concentration = {
+        b["field"] for b in plan.get("bindings") or [] if "/" in (b.get("target") or "")
+    }
+    flagged = np.zeros(len(y), dtype=bool)
+    fields = []
+    for j, field in enumerate(columns):
+        if field == plan["visit"] or field in plan["categorical"]:
+            continue
+        v = y if j == 0 else x[:, j - 1]
+        negative = v < 0 if field in concentration else np.zeros(len(y), dtype=bool)
+        extreme = extreme_values(v)
+        flagged |= negative | extreme
+        fields.append(dict(field=field, extreme=int(extreme.sum()), negative=int(negative.sum())))
+    audit = dict(fields=fields, flagged=int(flagged.sum()))
+    if (flagged & valid).any():
+        audit["screened"] = sensitivity(y, x, ids, valid & ~flagged)
+    if not plan.get("window"):
+        return audit
+
+    days = plan["window"]["days"]
+    windows = []
+    audit["lab"] = dict(
+        noPrior=schedule["no_prior"],
+        stale=schedule["stale"],
+        missing=int(np.isnan(x[:, 0]).sum()),
+        windows=windows,
+    )
+    if days > 1:
+        eligible = np.asarray(schedule["short"], dtype=bool)
+        windows.append(
+            dict(
+                days=days // 2,
+                matched=int(eligible.sum()),
+                **sensitivity(y, x, ids, valid & eligible),
+            )
+        )
+    if days == 365:
+        return audit
+    wide = dict(days=min(365, days * 2), matched=len(y))
+    windows.append(wide)
+    if "wide_rows" not in schedule:
+        wide.update(sensitivity(y, x, ids, valid))
+        return audit
+
+    # The wider population includes all primary records. Recoding the same two
+    # sorted labels preserves the contrast. A third label invalidates this fit.
+    if __package__:
+        from .investigate import matrix
+    else:
+        from investigate import matrix
+    try:
+        expanded, _ = matrix(
+            schedule.pop("wide_rows"), [*columns, plan["key"]], plan["categorical"], "repeated"
+        )
+    except Unsupported:
+        wide.update(invalid=True, matched=schedule["wide_count"])
+        return audit
+    predictors = expanded[:, 1:-1]
+    if plan["visit"] not in columns:
+        predictors = np.column_stack([predictors, schedule["wide_times"]])
+    wide.update(
+        matched=len(expanded),
+        **sensitivity(expanded[:, 0], predictors, expanded[:, -1], ~np.isnan(expanded).any(axis=1)),
+    )
+    return audit
+
+
 def longitudinal(values, columns, plan, schedule):
     times = np.asarray(schedule["times"])
     prior = np.asarray(schedule["prior"], dtype=bool)
@@ -102,6 +183,8 @@ def longitudinal(values, columns, plan, schedule):
         trailing=int(after.sum()),
         changing=0,
     )
+    if plan.get("unit") == "visit":
+        out["quality"] = quality_checks(y, x, ids, valid, columns, plan, schedule)
     main = mixed(y[valid], x[valid], complete_ids)
     if not main:
         return out

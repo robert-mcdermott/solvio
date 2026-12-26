@@ -285,6 +285,10 @@ def test_no_ambiguous_visit_or_positional_fallback(bad):
         ]
 
     specs = dict(format="csv", other=dict(format="csv"))
+    if bad in ("01,0,2", "01,0.0,2"):
+        with pytest.raises(Unsupported, match="duplicate_visit"):
+            analyze(dict(**specs, field=None, discover=True), tables())
+        return
     profile = analyze(dict(**specs, field=None, discover=True), tables())["discovery"]
     assert not profile.get("panel") and not profile["links"]
     with pytest.raises(Unsupported):
@@ -421,7 +425,29 @@ def test_linked_labs_use_only_recent_records_within_person_and_audit_absences():
     assert panel["matched"] == 248
     assert panel["timing"] == dict(lab=2, anchor=0, days=3, prior=99, distinct=199, oldest=3)
     fit = analyze(plan, sources())["fit"]
-    assert fit == analyze(plan, sources(-99000))["fit"]
+    changed = analyze(plan, sources(-99000))["fit"]
+    # Only the wider sensitivity can use the otherwise stale pre-baseline draw.
+    import copy
+
+    first_check = copy.deepcopy(fit)
+    wide, other = [
+        item["investigation"]["longitudinal"]["quality"]["lab"]["windows"].pop()
+        for item in [first_check, changed]
+    ]
+    assert first_check == changed
+    assert wide["days"] == 6 and wide["matched"] == 250 and wide["used"] == 240
+    assert wide["effect"] != other["effect"]
+    quality = fit["investigation"]["longitudinal"]["quality"]
+    assert quality["lab"]["stale"] == 2 and quality["lab"]["noPrior"] == 0
+    short = quality["lab"]["windows"][0]
+    assert short["days"] == 1 and short["matched"] == 149 and short["used"] == 139
+    assert short["effect"] == fit["investigation"]["longitudinal"]["exact"]
+    for window in (short, wide):
+        rerun = analyze(dict(plan, window=dict(exposure="marker", days=window["days"])), sources())[
+            "fit"
+        ]
+        assert window["effect"] == rerun["investigation"]["longitudinal"]["effect"]
+        assert window["used"] == rerun["used"]
     assert "private-" not in json.dumps(fit)
     m = fit["investigation"]["longitudinal"]
     assert m["minGap"] == 2 and m["maxGap"] == 25
@@ -529,3 +555,85 @@ def test_mapped_lab_conversions_keep_original_rows_and_reject_unsafe_rules():
     ]:
         with pytest.raises(Unsupported, match="mapping"):
             mapped_reader(names, lambda: iter(rows), [bad])
+
+
+def test_profile_flags_conflicting_codes_and_mixed_fields_without_disclosing_values():
+    import json
+
+    data = analyze(
+        dict(format="csv", other=dict(format="csv"), discover=True, field=None),
+        [
+            io.BytesIO(
+                b"patient_id,event,arm,level\np-01,0,Active,undetectable\np-02,yes,active,42\n"
+            ),
+            io.BytesIO(b"patient_id,x\np-01,2\np-02,3\n"),
+        ],
+    )["discovery"]
+    assert [c.get("issue") for c in data["tables"][0]["columns"]] == [
+        None,
+        "mixed_codes",
+        "label_variants",
+        "mixed_type",
+    ]
+    assert all(s not in json.dumps(data) for s in ("undetectable", "p-01", "Active"))
+
+
+def test_duplicate_static_ids_cannot_multiply_observations():
+    with pytest.raises(Unsupported, match="duplicate_person"):
+        analyze(
+            dict(format="csv", other=dict(format="csv"), discover=True, field=None),
+            [
+                io.BytesIO(b"patient_id,age\nA,52\nA,53\n"),
+                io.BytesIO(b"patient_id,day,y\nA,0,11\nA,1,12\n"),
+            ],
+        )
+
+
+def test_negative_concentration_missing_latest_and_unavailable_draws_are_separate():
+    labs = ["participant_id,day,x"]
+    outcomes = ["participant_id,day,score"]
+    for i in range(40):
+        for j in range(4):
+            day = j * 20
+            value = 1 + (i * 7 + j * 11) % 17
+            outcomes.append(f"{i},{day},{i % 7 + value + j * (i % 3)}")
+            if j == 0 and i == 0:
+                continue
+            if j == 1 and i == 1:
+                labs.append(f"{i},{day - 1},{value}")
+                value = ""
+            if j == 2 and i == 2:
+                value = -1
+            labs.append(f"{i},{day - 10 if i == 3 and j == 1 else day},{value}")
+    plan = dict(
+        format="csv",
+        other=dict(format="csv"),
+        field="score",
+        method="investigation",
+        family="repeated",
+        participant="participant_id",
+        key="participant_id",
+        visit="day",
+        unit="visit",
+        predictors=["marker", "day"],
+        categorical=[],
+        bindings=[dict(source=0, column="x", field="marker", unit="g/L", target="g/dL")],
+        window=dict(exposure="marker", days=7),
+    )
+
+    def run(days):
+        return analyze(
+            dict(plan, window=dict(exposure="marker", days=days)),
+            [io.BytesIO("\n".join(t).encode()) for t in [labs, outcomes]],
+        )["fit"]
+
+    fit = run(7)
+    assert fit["used"] == 157
+    q = fit["investigation"]["longitudinal"]["quality"]
+    assert q["fields"][1] == dict(field="marker", negative=1, extreme=0)
+    assert q["flagged"] == 1 and q["screened"]["used"] == 156
+    assert q["lab"]["noPrior"] == q["lab"]["stale"] == q["lab"]["missing"] == 1
+    assert q["lab"]["windows"][1]["used"] == 158
+    for days, expected in [(1, [2]), (365, [182])]:
+        quality = run(days)["investigation"]["longitudinal"]["quality"]
+        assert [w["days"] for w in quality["lab"]["windows"]] == expected

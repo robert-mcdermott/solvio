@@ -25,7 +25,19 @@ export type Trajectory = {
     between: number
   } | null
 }
+type Sensitivity = { used?: number | null; participants?: number | null; effect?: Effect | null }
 type Longitudinal = {
+  quality?: {
+    fields: { field: string; negative: number; extreme: number }[]
+    flagged: number
+    screened?: Sensitivity | null
+    lab?: {
+      noPrior: number
+      stale: number
+      missing: number
+      windows: (Sensitivity & { days: number; matched: number; invalid?: boolean })[]
+    } | null
+  } | null
   trajectory?: Trajectory | null
   time: string
   minGap: number
@@ -306,7 +318,11 @@ function mixedTerms(m?: Longitudinal | null) {
     ['Mixed · Between participants', m.between],
     ['Mixed · intact histories', m.complete],
     ['Mixed · same day', m.exact],
+    ['Mixed · flags omitted', m.quality?.screened?.effect],
   ]
+  for (const w of m.quality?.lab?.windows ?? [])
+    if (w.effect && (w.effect.value !== m.effect?.value || w.effect.low !== m.effect?.low))
+      rows.push(['Mixed · ' + w.days + '-day window', w.effect])
   return rows.flatMap(([label, t]) => (t ? [{ ...t, label }] : []))
 }
 
@@ -420,6 +436,109 @@ function updatedSection(fit: Fit, u: NonNullable<Investigation['updated']>) {
       'Each participant enters at time zero with complete baseline data. A new value applies only after its measurement. Adjustments remain fixed. Both Cox fits use Breslow ties. Coefficients, diagnostics and sensitivity checks below refer to the baseline comparison. Check carry-forward assumptions and time-dependent confounding.',
     ],
   }
+}
+
+function qualitySections(fit: Fit, m?: Longitudinal | null) {
+  const q = m?.quality
+  if (!q || !fit.panel) return []
+  const main = m.effect
+  function compare(check: Sensitivity) {
+    const e = check.effect
+    if (!e) return 'The remaining observations could not support a stable fit.'
+    const result = 'The estimate is ' + ci(e) + '.'
+    if (!main) return result
+    const difference = e.value - main.value
+    const change =
+      ' The change from the full linear mixed model is ' +
+      (difference > 0 ? '+' : '') +
+      fmt(difference) +
+      '.'
+    const direction = main.value * e.value < 0 ? ' The point estimate reverses direction.' : ''
+    const includesZero = (v: Effect) => v.low <= 0 && v.high >= 0
+    const interval =
+      includesZero(e) === includesZero(main)
+        ? ''
+        : includesZero(e)
+          ? ' The interval now includes zero.'
+          : ' The interval now excludes zero.'
+    return result + change + direction + interval
+  }
+  const lines = [
+    q.flagged
+      ? q.flagged +
+        ' of ' +
+        fit.panel.matched +
+        ' matched visits need review. The primary analysis retains flagged values. Check source units, missing-value codes and whether extreme values are genuine.'
+      : 'No matched visits were flagged by the measurement checks. These checks cannot establish clinical plausibility.',
+    ...q.fields
+      .filter((f) => f.extreme || f.negative)
+      .map(
+        (f) =>
+          f.field +
+          ' · ' +
+          [
+            f.extreme ? f.extreme + ' extreme' : '',
+            f.negative ? f.negative + ' negative concentration' : '',
+          ]
+            .filter(Boolean)
+            .join(', ') +
+          ' (counts by visit).',
+      ),
+    'Participant and visit keys were unique within each visit file. The screen checks negative mapped concentrations and values beyond either quartile by more than three interquartile ranges. It uses matched visits, including reused draws, and skips the quartile check for fewer than 12 observations or zero spread between quartiles.',
+  ]
+  if (q.screened)
+    lines.push(
+      'Omitting flagged visits leaves ' +
+        q.screened.used +
+        ' complete visits from ' +
+        q.screened.participants +
+        ' participants. ' +
+        compare(q.screened),
+    )
+  const sections = [{ title: 'Data quality', lines }]
+  const lab = q.lab
+  const t = fit.panel.timing
+  if (lab && t) {
+    const outside = fit.panel.rows[t.anchor] - fit.panel.matched - lab.noPrior - lab.stale
+    const alternatives = lab.windows.map((w) => {
+      const counts = w.days + '-day window · ' + w.matched + ' matched visits. '
+      if (w.invalid)
+        return (
+          counts + 'Additional records could not be coded consistently. Check the source fields.'
+        )
+      if (w.matched === fit.panel!.matched) return counts + 'The matched records are unchanged.'
+      return (
+        counts + w.used + ' complete visits from ' + w.participants + ' participants. ' + compare(w)
+      )
+    })
+    sections.push({
+      title: 'Laboratory timing and missing results',
+      lines: [
+        lab.missing +
+          ' matched visits lack a result for ' +
+          fit.terms[0].label +
+          ' at the latest draw. ' +
+          lab.noPrior +
+          ' visits preceded the first draw and ' +
+          lab.stale +
+          ' had only older draws outside the window. ' +
+          outside +
+          ' visits belonged to participants missing from at least one file.',
+        'The latest draw is used even if its value is missing. Later draws never inform earlier visits.',
+        'Requested ' +
+          t.days +
+          '-day window · ' +
+          fit.used +
+          ' complete visits. ' +
+          (main
+            ? 'The linear mixed model estimates ' + ci(main) + '.'
+            : 'The linear mixed model was unavailable.'),
+        ...alternatives,
+        'Exploratory checks use half the lookback rounded down and twice the lookback, within 1 to 365 days. All refits use a random intercept and linear time. A change can reflect different participants or visit coverage. The requested window remains primary.',
+      ],
+    })
+  }
+  return sections
 }
 
 function mixedSections(fit: Fit, m: Longitudinal) {
@@ -797,6 +916,7 @@ export function investigationSections(fit: Fit) {
     ...(d.sites ? [siteSection(d.sites, main, ratio)] : []),
     ...(d.updated ? [updatedSection(fit, d.updated)] : []),
     ...mixed.slice(0, 1),
+    ...qualitySections(fit, d.longitudinal),
     ...(review
       ? [
           d.updated

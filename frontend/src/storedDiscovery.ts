@@ -2,6 +2,8 @@ import { methodName, type StoragePlan } from './storageSummary.ts'
 
 type Column = {
   name: string
+  extreme?: number
+  issue?: 'mixed_codes' | 'label_variants' | 'mixed_type' | null
   missing: number
   repeated?: boolean
   kind: 'identifier' | 'blocked_id' | 'numeric' | 'binary' | 'binary_numeric' | 'constant' | 'other'
@@ -77,6 +79,27 @@ export function normalizeTimeUnit(name: string) {
   return name.match(/(?:^|[ ._-])(day|week|month|year)s?$/i)?.[1].toLowerCase()
 }
 
+export function codingWarning(data: Discovery, selected: string[]) {
+  const names = new Set(selected.map(normalize))
+  const warnings = data.tables.flatMap((t) =>
+    t.columns.flatMap((c) => {
+      if (!c.issue || !names.has(normalize(c.name))) return []
+      const reason = {
+        mixed_codes:
+          'uses multiple binary coding schemes. Check what each code means and use one scheme',
+        label_variants:
+          'contains labels that differ only in case, spacing or numeric formatting. Confirm the intended groups',
+        mixed_type:
+          'mixes numbers with text. Check for missing-value codes, reporting limits or units stored alongside numbers',
+      }[c.issue]
+      return 'File ' + (t.source + 1) + ' · ' + c.name + ' ' + reason + '.'
+    }),
+  )
+  return warnings.length
+    ? warnings.join(' ') + ' No values were recoded. Correct the file and retry.'
+    : ''
+}
+
 export function suggestions(data: Discovery, request: StoragePlan) {
   const p = data.panel
   if (!p || request.method !== 'investigation') return flatSuggestions(data, request)
@@ -90,6 +113,12 @@ export function suggestions(data: Discovery, request: StoragePlan) {
   if (!outcome) return stop('Identify one clinical outcome or repeated measurement.')
   if (request.previous && (request.key !== p.key || request.visit !== p.visit))
     return stop('The participant or visit key changed. Reopen the original investigation.')
+  const warning = codingWarning(data, [
+    outcome,
+    ...(request.predictors ?? []),
+    ...(request.field ? [request.field] : []),
+  ])
+  if (warning) return stop(warning)
   const repeated = p.many.includes(owner(data, outcome) ?? -1)
   if (
     request.longitudinal &&

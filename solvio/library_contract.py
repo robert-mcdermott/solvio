@@ -28,6 +28,9 @@ ERRORS = {
     "updated": "Use a numeric exposure measured at zero and during follow-up, fixed adjustments, and matching elapsed time units. Only changes before the event or censoring can contribute.",
     "mapping": "Check mapped columns and units. Use distinct fields, numeric values and compatible units on every observed row.",
     "window": "Use two repeated tables with a shared day offset, one with the named exposure and one with the outcome. Check the lookback window and matching participants.",
+    "duplicate_visit": "Duplicate observations share a participant and visit time after normalization. Resolve replicate draws or conflicting rows before linking. No row was chosen.",
+    "duplicate_person": "A table without a visit clock has repeated participant IDs. Resolve duplicates or supply the visit time for repeated measurements.",
+    "no_recent_lab": "No lab record matched on or before a visit within the requested window. Check the time origin, units and participant overlap before changing the window.",
     "panel": "Check participant IDs and the shared visit column. Use one record per participant and visit, with an explicit zero time for baseline.",
     "site_id": "Use a nonempty site code for every matched row. Check missing codes and whitespace.",
     "site_count": "Use 2 to 20 sites with complete observations in at least two sites.",
@@ -698,7 +701,110 @@ class UpdatedCox(Contract):
     missing: Count
 
 
+class SensitivityFit(Contract):
+    used: Count | None = None
+    participants: Count | None = None
+    effect: MixedEffect | None = None
+
+    def check(self, limit):
+        if (
+            self.used is None
+            or self.participants is None
+            or not 0 <= self.participants <= self.used <= limit
+            or bool(self.participants) != bool(self.used)
+            or self.effect
+            and (self.participants < 12 or self.used < self.participants + 5)
+        ):
+            raise ValueError
+
+
+class WindowFit(SensitivityFit):
+    days: int = Field(ge=1, le=365)
+    matched: Count
+    invalid: bool = False
+
+
+class LabQuality(Contract):
+    noPrior: Count
+    stale: Count
+    missing: Count
+    windows: list[WindowFit] = Field(min_length=1, max_length=2)
+
+
+class MeasureQuality(Contract):
+    field: Name
+    negative: Count
+    extreme: Count
+
+
+class VisitQuality(Contract):
+    fields: list[MeasureQuality] = Field(min_length=1, max_length=6)
+    flagged: Count
+    screened: SensitivityFit | None = None
+    lab: LabQuality | None = None
+
+    def verify(self, plan, panel, fit):
+        names = [
+            c
+            for c in [plan.field, *plan.predictors]
+            if c != plan.visit and c not in plan.categorical
+        ]
+        concentrations = {b.field for b in plan.bindings if "/" in b.target}
+        if (
+            [f.field for f in self.fields] != names
+            or any(f.negative and f.field not in concentrations for f in self.fields)
+            or any(max(f.negative, f.extreme) > self.flagged for f in self.fields)
+            or self.flagged > min(panel.matched, sum(f.negative + f.extreme for f in self.fields))
+            or bool(self.lab) != bool(panel.timing)
+        ):
+            raise ValueError
+        if self.screened:
+            self.screened.check(min(fit.used - 1, panel.matched - self.flagged))
+            if self.screened.used < fit.used - self.flagged:
+                raise ValueError
+        elif self.flagged > fit.missing:
+            raise ValueError
+        lab = self.lab
+        if not lab:
+            return
+        t = panel.timing
+        days = [d for d in [t.days // 2, min(365, t.days * 2)] if d and d != t.days]
+        if (
+            lab.noPrior + lab.stale + panel.matched > panel.rows[t.anchor]
+            or lab.missing != fit.investigation.missing[1]
+            or [w.days for w in lab.windows] != days
+        ):
+            raise ValueError
+        for w in lab.windows:
+            shorter = w.days < t.days
+            if not (
+                panel.matched - t.prior <= w.matched <= panel.matched
+                if shorter
+                else panel.matched <= w.matched <= panel.matched + lab.stale
+            ):
+                raise ValueError
+            if w.invalid:
+                if (
+                    shorter
+                    or w.matched == panel.matched
+                    or w.used is not None
+                    or w.participants is not None
+                    or w.effect
+                ):
+                    raise ValueError
+                continue
+            w.check(w.matched)
+            delta = w.matched - panel.matched
+            if (
+                not min(0, delta) <= w.used - fit.used <= max(0, delta)
+                or w.participants > panel.common
+                or w.used < fit.investigation.longitudinal.sameDay
+            ):
+                raise ValueError
+
+
 class Longitudinal(Contract):
+    quality: VisitQuality | None = None
     trajectory: Trajectory | None = None
     time: Name
     minGap: Value
@@ -1101,8 +1207,10 @@ class AlignedPanel(Panel):
                 or u.intervals + u.ignored + u.missing + fit.missing > self.matched
             ):
                 raise ValueError
+        stats = fit.investigation.longitudinal if fit.investigation else None
+        if stats and stats.quality:
+            stats.quality.verify(plan, self, fit)
         if self.timing:
-            stats = fit.investigation.longitudinal if fit.investigation else None
             if (
                 not stats
                 or self.origins[:2] != [self.timing.anchor, self.timing.lab]
@@ -1216,6 +1324,8 @@ class Fit(Contract):
 
 
 class ProfileColumn(Contract):
+    extreme: Count = 0
+    issue: Literal["mixed_codes", "label_variants", "mixed_type"] | None = None
     repeated: bool = False
     name: Name
     missing: Count
@@ -1282,7 +1392,12 @@ class Discovery(Contract):
                     or plan.other
                     and t.rows > 100000
                     or len({c.name for c in t.columns}) != len(t.columns)
-                    or any(c.missing > t.rows for c in t.columns)
+                    or any(
+                        c.missing + c.extreme > t.rows
+                        or c.extreme
+                        and (c.kind != "numeric" or t.rows - c.missing < 12)
+                        for c in t.columns
+                    )
                 ):
                     raise ValueError
         seen = set()

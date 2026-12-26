@@ -9696,7 +9696,7 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
-    "case", ["public", "reversal", "ambiguous", "duplicate", "discover", "semantic"]
+    "case", ["public", "reversal", "ambiguous", "duplicate", "discover", "semantic", "quality"]
 )
 def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
     """One question, two files, no local downloads or hidden model submissions."""
@@ -9754,6 +9754,9 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             key = 0 if i == 1 and case == "duplicate" else i
             b.append(f"hidden-{key},{dose},{age},{i % 13 + 53},{i % 11 + 20}{suffix}")
         (tmp_path / "outcomes.csv").write_text("\n".join(a))
+        if case == "quality":
+            b[5] = "hidden-4,9999,26,,24"
+            b[6] = "hidden-5,31,27,58,unknown"
         (tmp_path / "measures.csv").write_text("\n".join([b[0], *reversed(b[1:])]))
         question = "Using @me/outcomes.csv and @me/measures.csv, does dose predict score after adjusting for age and weight? Include a report."
     box = page.get_by_role("textbox", name="Ask Solvio")
@@ -9775,8 +9778,17 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         question = "Run plan 1"
     if case == "discover":
         question = "Can you link @me/outcomes.csv and @me/measures.csv?"
+    if case == "quality":
+        question = "Check data quality across @me/outcomes.csv and @me/measures.csv."
     box.fill(question)
     box.press("Enter")
+    if case == "quality":
+        page.get_by_text("Data quality across the source files.", exact=False).wait_for(timeout=30000)
+        text = page.locator("body").inner_text()
+        for msg in ("dose (1 extreme)", "weight (1 missing)", "baseline_bmi (mixed type)"):
+            assert msg in text
+        assert not posts and not transfers and "hidden-" not in text
+        return
     if case == "discover":
         page.get_by_text("The IDs are unique", exact=False).wait_for(timeout=30000)
         assert not posts
@@ -9957,7 +9969,7 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         stopifnot(min(unlist(tapply(b$day,b$participant_id,diff)))>7)
         earlier=function(id,day) day>0 & id%%3!=0
         gap=function(id,day) id%%2==0 & day>0 & day==ave(day,id,FUN=max)
-        b$day=b$day-3*earlier(b$participant_id,b$day)
+        b$day=b$day-4*earlier(b$participant_id,b$day)
         c$bilirubin[gap(c$participant_id,c$day)]=NA
         write.csv(b[nrow(b):1,],"early.csv",row.names=FALSE)
         write.csv(c,"irregular.csv",row.names=FALSE)
@@ -9997,6 +10009,13 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         # Tight convergence stabilizes the final information matrix for Wald intervals.
         binary=glm(I(status==2)~bili+age+albumin,baseline,family=binomial(),control=glm.control(epsilon=1e-12))
         cat(" ",nobs(binary),exp(coef(binary)[2]),exp(confint.default(binary)[2,]))
+        flag=function(v){
+            q=quantile(v,c(.25,.75),na.rm=TRUE)
+            width=3*diff(q)
+            !is.na(v) & width>0 & (v<q[1]-width | v>q[2]+width)
+        }
+        marked=with(d,flag(bili)|flag(albumin)|flag(age))
+        cat(" ",sum(marked),slope(d[!marked,]))
         """,
         ],
         cwd=tmp_path,
@@ -10020,6 +10039,7 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
                 goal.replace("albumin", "albumin in g/dL")
                 .replace("bilirubin", "bilirubin in mg/dL")
                 .replace("7 days", "one week")
+                + " Check data quality and compare alternative measurement windows."
             )
             (tmp_path / "dictionary.csv").write_text(
                 "table,variable,label,unit,unit_column\n"
@@ -10207,6 +10227,14 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
             )
             assert stats["gaps"] == stats["trailing"] == values[30]
             assert fit["panel"]["timing"]["prior"] == values[31]
+            quality = stats["quality"]
+            assert quality["flagged"] == values[55]
+            assert quality["screened"]["effect"]["value"] == pytest.approx(values[56], rel=1e-4)
+            short, long = quality["lab"]["windows"]
+            assert short["days"] == 3 and short["used"] == stats["sameDay"]
+            assert short["effect"]["value"] == pytest.approx(values[28], rel=1e-4)
+            assert long["days"] == 14 and long["used"] == fit["used"]
+            assert long["effect"]["value"] == pytest.approx(values[22], rel=1e-4)
             assert [stats["lower"], stats["higher"], stats["icc"]] == pytest.approx(
                 values[32:35], rel=1e-4
             )
@@ -10242,6 +10270,8 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         if case == "irregular":
             assert "Rubin pooling" in html and "Multiple imputation" in html
             assert "same-day labs" in html and "residual SD" in html
+            for line in ("Data quality", "Omitting flagged visits", "3-day window", "14-day window"):
+                assert line in html and line in page.locator("body").inner_text()
         box.fill("Also adjust for sex")
         box.press("Enter")
         saved.nth(1).wait_for(timeout=25000)

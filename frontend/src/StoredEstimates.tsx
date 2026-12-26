@@ -279,6 +279,8 @@ export function StoredEstimates({
       {sections.slice(1).map((s) =>
         compact &&
         s.title !== 'Which records contributed?' &&
+        !(s.title === 'Data quality' && fit.investigation?.longitudinal?.quality?.flagged) &&
+        s.title !== 'Laboratory timing and missing results' &&
         !s.title.startsWith('Mixed-effects analysis') ? (
           <details key={s.title}>
             <summary>{s.title}</summary>

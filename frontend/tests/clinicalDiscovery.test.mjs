@@ -123,14 +123,22 @@ test('keeps a binary endpoint distinct from time to event and a time-updated mod
 test('stops if profiling or fitting changes the approved study design', () => {
   const link = discoverClinical(goal, inventory).choices[0].clinical
   const panel = { key: 'participant_id', visit: 'day', many: [0, 3] }
-  verifyClinicalProfile(link, { panel })
+  const tables = [{ source: 0, columns: [{ name: 'extra', issue: 'mixed_type' }] }]
+  verifyClinicalProfile(link, { panel, tables })
+  for (const issue of ['mixed_type', 'mixed_codes', 'label_variants']) {
+    const data = { panel, tables: [{ source: 0, columns: [{ name: 'death', issue }] }] }
+    assert.throws(() => verifyClinicalProfile(link, data), /File 1 · death/)
+  }
   for (const patch of [
     { key: 'site_id' },
     { visit: 'visit_id' },
     { many: [0, 2] },
     { timing: { days: 2 } },
   ])
-    assert.throws(() => verifyClinicalProfile(link, { panel: { ...panel, ...patch } }), /differ/)
+    assert.throws(
+      () => verifyClinicalProfile(link, { tables, panel: { ...panel, ...patch } }),
+      /differ/,
+    )
   const fit = {
     method: 'investigation',
     family: 'cox',

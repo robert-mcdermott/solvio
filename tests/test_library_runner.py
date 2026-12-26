@@ -425,3 +425,66 @@ def test_linked_reader_accepts_only_bounded_column_mappings():
     ]:
         with pytest.raises(ValueError):
             Plan.model_validate({**plan, **invalid})
+
+
+def test_visit_quality_checks_window_population_and_flag_arithmetic():
+    from types import SimpleNamespace
+
+    from solvio.library_contract import LabTiming, Panel, VisitQuality
+
+    spec = dict(format="csv", size=20, sha256="a" * 64)
+    plan = Plan(
+        **spec,
+        other=spec,
+        key="participant_id",
+        participant="participant_id",
+        visit="day",
+        unit="visit",
+        field="score",
+        predictors=["marker", "day"],
+        method="investigation",
+        family="repeated",
+        window=dict(exposure="marker", days=7),
+    )
+    panel = Panel(
+        key="participant_id",
+        visit="day",
+        rows=[70, 75],
+        people=[30, 30],
+        many=[0, 1],
+        common=30,
+        matched=65,
+        participants=30,
+        baseline=24,
+        timing=LabTiming(lab=0, anchor=1, days=7, prior=18, oldest=6, distinct=60),
+    )
+    fit = SimpleNamespace(
+        used=60,
+        missing=5,
+        investigation=SimpleNamespace(missing=[3, 2, 0], longitudinal=SimpleNamespace(sameDay=44)),
+    )
+    short = dict(days=3, matched=50, used=48, participants=26)
+    wide = dict(days=14, matched=70, used=63, participants=30)
+    lab = dict(noPrior=3, stale=7, missing=2, windows=[short, wide])
+    base = dict(
+        fields=[
+            dict(field="score", extreme=1, negative=0),
+            dict(field="marker", extreme=2, negative=0),
+        ],
+        flagged=2,
+        screened=dict(used=58, participants=28),
+        lab=lab,
+    )
+    VisitQuality(**base).verify(plan, panel, fit)
+    for change in [
+        dict(flagged=1),
+        dict(screened=dict(used=57, participants=30)),
+        dict(lab=lab | dict(missing=1)),
+        dict(lab=lab | dict(stale=8)),
+        dict(lab=lab | dict(windows=[wide, short])),
+        dict(lab=lab | dict(windows=[short, wide | dict(used=59)])),
+        dict(lab=lab | dict(windows=[short | dict(matched=43), wide])),
+        dict(lab=lab | dict(windows=[short, wide | dict(matched=73)])),
+    ]:
+        with pytest.raises(ValueError):
+            VisitQuality(**(base | change)).verify(plan, panel, fit)

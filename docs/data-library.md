@@ -722,6 +722,24 @@ assessments,z22,Bilirubin,mg/L,
 
 Conversion supports elapsed minutes, hours, days and weeks and selected mass or molar concentrations with case-sensitive unit symbols. It cannot infer calendar dates, convert months to fixed day counts or convert mass to molar concentrations. Resolve conflicting definitions, unsupported units or missing units on observed values at the source. The [browser evaluation](investigation-evaluation.md#participant-and-visit-units-in-chat) describes the controlled changes made to public data for testing.
 
+### Check data quality in chat
+
+> Check data quality across @me/visits.csv and @me/labs.csv.
+
+Name two to four related files from one workspace with the [storage runner](#run-from-storage) enabled. The inspection shows match coverage and the first five field warnings. Expand **Available fields and missing values** for the full profile. Counts describe each source file before matching. This question runs an inspection without fitting a statistical model. If the files can be linked, describe the relationship to investigate in the same chat. Rebuild the reader image when upgrading an existing runner.
+
+- **Keys.** Solvio checks for a unique ID in participant tables and a unique participant and time pair in visit tables. Numeric day offsets such as `0` and `0.0` denote the same visit. Resolve duplicate rows or define how to summarize replicate draws before retrying. Confirm that identifiers and time origins mean the same thing in all files.
+- **Coding.** Inspect fields that combine multiple binary schemes, numbers with text or apparent variants of a group label. For example, a lab value such as `<5` may represent an assay limit. Decide how to handle it in the source data. Solvio cannot infer arbitrary missing codes or the meaning of every category.
+- **Measurements.** The numeric screen flags observations more than three interquartile ranges below the first quartile or above the third. It requires 12 observed values and a positive interquartile range. Extreme values may be genuine. Skew, visit frequency and unusually large subgroups can all affect the screen.
+
+> Using my data and dictionary, does time-varying albumin in g/dL predict bilirubin in mg/dL after adjusting for age and day? Use the latest lab within one week. Check data quality and compare alternative measurement windows.
+
+Linked continuous-outcome analyses with a numeric visit clock automatically repeat the measurement screen on matched visits, after any reviewed conversions. This screen covers the outcome and numeric predictors other than visit time. It also flags negative mapped concentrations. One draw can contribute to multiple visits. When flags affect complete visits, the report compares the full linear random-intercept model with a refit omitting all flagged visits together. Check how many people remain and how far the estimate moves. The original analysis retains the flagged measurements.
+
+**Laboratory timing and missing results** separates visits outside the shared population, visits before the first draw, draws too old for the requested window and matched draws with a missing exposure value. Missing results stay missing. For a seven-day lookback, the report compares same-day measurements and three- and fourteen-day windows. In general Solvio halves the requested lookback, rounding down, and doubles it, capped at 365 days. It skips duplicate windows. These exploratory comparisons retain the same adjustment set and linear time model. A different set of visits or participants can change the estimate. Select the primary window from the protocol, independently of these results.
+
+The [public cohort check](investigation-evaluation.md#linked-mixed-models-and-missing-visits) demonstrates the difference between a change in magnitude and a reversal in direction. Neither the screen nor the sensitivity analysis determines which measurements are valid.
+
 ### Investigate time-varying exposure
 
 Use the same [linked files](#link-participants-and-visits) and name the exposure first. If a lab is drawn before an outcome visit, specify how long it remains relevant. Choose that window from the measurement protocol and research question.

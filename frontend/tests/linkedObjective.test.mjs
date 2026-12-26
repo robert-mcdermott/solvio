@@ -345,3 +345,40 @@ test('recognizes trajectory selection and imputation within one chat request', (
   )
   assert.deepEqual(result.choice?.plan.predictors, ['week', 'age_years'], result.guidance)
 })
+
+test('checks source files before fitting and keeps ambiguous coding out of the model', () => {
+  const audit = plan('Check data quality across this table and this table.')
+  assert.equal(audit.relationshipOnly, true)
+  const dirty = {
+    ...data,
+    tables: [
+      {
+        ...left,
+        columns: [id, { ...left.columns[1], kind: 'other', issue: 'mixed_codes' }, left.columns[2]],
+      },
+      { ...right, columns: [...right.columns, { ...field('weight'), extreme: 1, missing: 3 }] },
+    ],
+  }
+  const review = objectiveReview(dirty, audit)
+  assert.equal(review.choice, undefined)
+  assert.match(review.guidance, /admission \(mixed codes\)/)
+  assert.match(review.guidance, /weight \(3 missing, 1 extreme\)/)
+  const stopped = objectiveReview(dirty, plan())
+  assert.equal(stopped.choice, undefined)
+  assert.match(stopped.guidance, /multiple binary coding schemes/)
+  assert.equal(
+    objectiveReview(data, audit, 'Does smoking predict admission adjusting for age?').choice.plan
+      .family,
+    'logistic',
+  )
+})
+
+test('accepts automatic timing sensitivity with an explicit primary lab window', () => {
+  const q =
+    'Using this table and this table, does albumin predict bilirubin after adjusting for day? Use the latest lab within 9 days.'
+  assert.deepEqual(
+    plan(q + ' Check data quality and compare alternative measurement windows.').window,
+    { exposure: 'albumin', days: 9 },
+  )
+  assert.equal(plan(q + ' Compare independent cohorts.'), undefined)
+})

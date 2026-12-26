@@ -3,7 +3,7 @@ import { queryText, matchMeasurement, type StudyOption } from './libraryStudy.ts
 import { isBook, pinned } from './linkedSchema.ts'
 import { linkedStudyRequest, requestsUpdatedExposure, roles } from './researchObjective.ts'
 import type { StoragePlan } from './storageSummary'
-import { normalizeTimeUnit, type Discovery } from './storedDiscovery.ts'
+import { codingWarning, normalizeTimeUnit, type Discovery } from './storedDiscovery.ts'
 
 const person = /^(?:participant|subject|patient|person)[ _.-]?id$/i
 const visit =
@@ -313,6 +313,8 @@ export function clinicalPlan(option: StudyOption, question: string) {
 }
 
 export function verifyClinicalProfile(link: ClinicalLink, data: Discovery) {
+  const warning = codingWarning(data, [...link.fields, ...(link.duration ? [link.duration] : [])])
+  if (warning) throw Error(warning)
   const p = data.panel
   if (
     !p ||

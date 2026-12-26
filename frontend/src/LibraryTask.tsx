@@ -462,6 +462,12 @@ export function LibraryTask({
               )}
               <details>
                 <summary>Available fields and missing values</summary>
+                {profile.tables.some((t) => t.columns.some((c) => c.extreme)) && (
+                  <p>
+                    Extreme values fall more than three interquartile ranges beyond a quartile.
+                    Check units and coding before treating them as errors.
+                  </p>
+                )}
                 {profile.tables.map((t, i) => (
                   <div key={i}>
                     <strong>
@@ -471,6 +477,8 @@ export function LibraryTask({
                       <div key={c.name}>
                         {c.name} · {c.kind.replace('_', ' ')}
                         {c.repeated ? ' · repeated' : ''} · {c.missing} missing
+                        {c.issue && ' · ' + c.issue.replaceAll('_', ' ')}
+                        {!!c.extreme && ' · ' + c.extreme + ' extreme'}
                       </div>
                     ))}
                   </div>

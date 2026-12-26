@@ -451,6 +451,17 @@ def id_name(name):
     )
 
 
+def extreme_values(values):
+    """Exploratory outer fences. A constant central range gives no scale."""
+    observed = values[~np.isnan(values)]
+    if len(observed) >= 12:
+        q1, q3 = np.quantile(observed, [0.25, 0.75])
+        fence = 3 * (q3 - q1)
+        if fence > 0:
+            return (values < q1 - fence) | (values > q3 + fence)
+    return np.zeros(len(values), dtype=bool)
+
+
 def profile(names, read, budget, paired, explicit):
     # Keep identifiers in the isolated process only, and only for candidate keys.
     budget["columns"] -= len(names)
@@ -466,6 +477,9 @@ def profile(names, read, budget, paired, explicit):
     columns = [dict(name=check_name(name), missing=0) for name in names]
     numeric = [True] * len(names)
     levels = [set() for _ in names]
+    schemes = [set() for _ in names]
+    # Paired discovery is bounded to four million cells across all tables.
+    measures = [array("d") for _ in names]
     rows = 0
     for row in read(names):
         rows += 1
@@ -497,9 +511,19 @@ def profile(names, read, budget, paired, explicit):
                         subjects[name].add(value)
             if name in keys:
                 continue
+            if paired:
+                text = str(v).strip().lower()
+                if text in {"yes", "no", "true", "false"}:
+                    schemes[i].add("yn" if text in {"yes", "no"} else "tf")
+                elif re.fullmatch(r"[01](?:\.0+)?", text):
+                    schemes[i].add("01")
+                else:
+                    schemes[i].add("number" if NUMBER.fullmatch(text) else "text")
             if numeric[i]:
                 try:
-                    number(v)
+                    value = number(v)
+                    if paired:
+                        measures[i].append(value)
                 except Unsupported:
                     numeric[i] = False
             if len(levels[i]) < 3:
@@ -520,6 +544,20 @@ def profile(names, read, budget, paired, explicit):
             col["kind"] = "binary_numeric" if numeric[i] else "binary"
         else:
             col["kind"] = "numeric" if numeric[i] else "other"
+        if paired and name not in keys:
+            if col["kind"] == "numeric" and not VISIT.fullmatch(name):
+                count = int(extreme_values(np.asarray(measures[i])).sum())
+                if count:
+                    col["extreme"] = count
+            kinds = schemes[i]
+            if len(kinds & {"01", "yn", "tf"}) > 1:
+                col["issue"] = "mixed_codes"
+            elif len(levels[i]) > len({v.strip().casefold() for v in levels[i]}):
+                col["issue"] = "label_variants"
+            elif "text" in kinds and kinds & {"number", "01"}:
+                col["issue"] = "mixed_type"
+            elif numeric[i] and len(levels[i]) == 2 and min(measures[i]) == max(measures[i]):
+                col["issue"] = "label_variants"
     return dict(rows=rows, columns=columns), keys
 
 
@@ -541,7 +579,7 @@ def visit_label(visit, value):
     return Decimal(text)
 
 
-def past_labs(window, headers, many, visit, common, records):
+def past_labs(window, headers, many, visit, common, records, schedule):
     """Align on the outcome clock. A lab can inform more than one visit."""
     require(len(many) == 2 and re.fullmatch(r"(?:visit[ ._-]?)?days?", visit, re.I), "window")
 
@@ -560,7 +598,9 @@ def past_labs(window, headers, many, visit, common, records):
             times[pid].append(day)
     for days in times.values():
         days.sort()
-    aligned = {}
+    aligned, extra = {}, {}
+    no_prior = stale = 0
+    limit = window["days"]
     prior = 0
     oldest = 0
     for pid, day in records[anchor]:
@@ -569,13 +609,20 @@ def past_labs(window, headers, many, visit, common, records):
             continue
         index = bisect_right(days, day) - 1
         if index < 0:
+            no_prior += 1
             continue
         age = day - days[index]
-        if age <= window["days"]:
+        if age > limit:
+            stale += 1
+            if schedule is not None and age <= min(365, 2 * limit):
+                extra[pid, day] = (pid, days[index])
+        else:
             aligned[pid, day] = (pid, days[index])
             prior += int(age > 0)
             oldest = max(oldest, age)
-    require(aligned, "window")
+    require(aligned, "no_recent_lab")
+    if schedule is not None:
+        schedule.update(no_prior=no_prior, stale=stale, extra=extra, short=array("B"))
     return aligned, dict(
         lab=source,
         anchor=anchor,
@@ -609,6 +656,8 @@ def align_panel(tables, plan, columns, schedule=None):
             many.append(i)
         people.append(ids)
         sizes.append(n)
+    if any(any(VISIT.fullmatch(c) for c in names) for names in headers):
+        require(all(any(VISIT.fullmatch(c) for c in headers[i]) for i in many), "duplicate_person")
     require(0 < len(many) <= 3, "panel")
     common = set.intersection(*people)
     shared = set.intersection(*(headers[i] for i in many))
@@ -643,7 +692,7 @@ def align_panel(tables, plan, columns, schedule=None):
         for row in read([key, *([visit] if repeated else []), *selected]):
             pid = identifier(row[0])
             label = (pid, visit_label(visit, row[1])) if repeated else pid
-            require(label not in index, "panel")
+            require(label not in index, "duplicate_visit")
             index[label] = (
                 dict(zip(selected, row[2 if repeated else 1 :], strict=True)) if selected else None
             )
@@ -655,7 +704,7 @@ def align_panel(tables, plan, columns, schedule=None):
         records.append(index)
     timing = None
     if plan.get("window"):
-        aligned, timing = past_labs(plan["window"], headers, many, visit, common, records)
+        aligned, timing = past_labs(plan["window"], headers, many, visit, common, records, schedule)
         pairs = set(aligned)
         if columns:
             require(
@@ -728,23 +777,36 @@ def align_panel(tables, plan, columns, schedule=None):
             varying=owners[plan["predictors"][0]] in many and plan["predictors"][0] != visit,
         )
 
-    def aligned_rows():
-        for pair in sorted(pairs if repeated else baseline):
+    def aligned_rows(matches, primary=True):
+        # Revisions can contain prior-only columns in the primary matrix.
+        fields = columns if primary else [plan["field"], *plan["predictors"], key]
+        keys = matches if matches is not None else (pairs if repeated else baseline)
+        for pair in sorted(keys):
             pid, time = pair
             values = {key: pid, visit: format(time, "f") if isinstance(time, Decimal) else time}
-            if track:
+            if not primary:
+                schedule["wide_times"].append(float(time))
+            elif track:
+                if timing:
+                    schedule["short"].append(time - matches[pair][1] <= timing["days"] // 2)
                 schedule["times"].append(float(time))
                 schedule["prior"].append(bool(timing and aligned[pair] != pair))
                 schedule["incomplete"].append(pid in incomplete)
             for i, index in enumerate(records):
                 label = pair if i in many else pid
                 if timing and i == timing["lab"]:
-                    label = aligned[pair]
+                    label = matches[pair]
                 if record := index[label]:
                     values.update(record)
-            yield tuple(values[c] for c in columns)
+            yield tuple(values[c] for c in fields)
 
-    return info, aligned_rows()
+    if timing and track:
+        extra = schedule.pop("extra")
+        if extra:
+            schedule["wide_count"] = len(aligned) + len(extra)
+            schedule["wide_times"] = array("d")
+            schedule["wide_rows"] = aligned_rows(aligned | extra, False)
+    return info, aligned_rows(aligned if timing else None)
 
 
 def discover(plan, files):

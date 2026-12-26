@@ -1,5 +1,5 @@
 import type { Discovery } from './storedDiscovery'
-import { suggestions, panelColumns, normalizeTimeUnit } from './storedDiscovery.ts'
+import { codingWarning, suggestions, panelColumns, normalizeTimeUnit } from './storedDiscovery.ts'
 import type { StoragePlan } from './storageSummary'
 
 export type Roles = {
@@ -21,7 +21,7 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
     formats.length < 2 ||
     formats.length > 4 ||
     formats.some((f) => !f || f === 'hdf5') ||
-    /\b(?:independent|replicat\w+|external|validate|validation|cohorts|pool|compare(?! (?:participant[ -]specific )?(?:random slopes?|nonlinear))|separately|versus|vs|by site|different sites)\b/i.test(
+    /\b(?:independent|replicat\w+|external|validate|validation|cohorts|pool|compare(?! (?:participant[ -]specific )?(?:random slopes?|nonlinear)| (?:alternative |different )?(?:lab(?:oratory)?|measurement|lookback) windows\b)|separately|versus|vs|by site|different sites)\b/i.test(
       goal,
     )
   )
@@ -30,6 +30,12 @@ export function linkedObjective(goal: string, formats: (string | undefined)[]) {
   if (goal.match(pair)?.[0].match(/this table/gi)?.length !== formats.length) return
   const normalized = goal.replace(pair, 'this table')
   if (
+    /^(?:can you |please )?(?:check|assess|audit|investigate|review) (?:the )?data quality (?:in|across|for|of) this table[.?!]*$/i.test(
+      normalized,
+    ) ||
+    /^(?:using )?this table,? (?:check|assess|audit|investigate|review) (?:the )?data quality[.?!]*$/i.test(
+      normalized,
+    ) ||
     /^(?:(?:can (?:you|we) |please )?(?:link|match|connect|join|merge|combine) this table|how (?:do|can|are) this table (?:fit together|relate|connect|linked|related|matched)|(?:can|could) this table be (?:joined|linked|matched)|what (?:connects|links) this table)[.?!]*$/i.test(
       normalized,
     )
@@ -79,6 +85,14 @@ export function linkedStudyRequest(normalized: string, format: string, count?: n
         '',
       )
       .replace(windowPattern, '')
+      .replace(
+        /\b(?:and )?(?:investigate|assess|check|audit|review) (?:the )?(?:data quality|missing lab (?:results?|values?)|implausible measurements?|duplicate observations?|inconsistent coding)\b/gi,
+        '',
+      )
+      .replace(
+        /\b(?:and )?(?:compare|test|check|assess|investigate) (?:sensitivity to )?(?:alternative |different )?(?:lab(?:oratory)?|measurement|lookback) windows\b/gi,
+        (match) => (days ? '' : match),
+      )
       .replace(
         /\b(?:fit|run|use|using|with) (?:a )?(?:mixed[ -]effects?(?: model| regression)?|mixed model|random[ -]intercept(?: model)?|random[ -]slopes?(?: model)?)(?: to (?:test|check|see|assess) (?:if|whether))?/gi,
         '',
@@ -291,6 +305,33 @@ export function objectiveReview(
     choices,
     choice: undefined,
   })
+  if (request.relationshipOnly && !follow && /\bdata quality\b/i.test(request.objective!)) {
+    const coverage =
+      panel || link
+        ? 'Data quality across the source files. '
+        : 'I could not confirm one unambiguous link. Check participant IDs, duplicates and visit times. '
+    const issues = data.tables.flatMap((t) =>
+      t.columns.flatMap((c) => {
+        const flags = [
+          c.issue?.replaceAll('_', ' '),
+          c.missing ? c.missing + ' missing' : '',
+          c.extreme ? c.extreme + ' extreme' : '',
+        ].filter(Boolean)
+        return flags.length
+          ? ['File ' + (t.source + 1) + ' · ' + c.name + ' (' + flags.join(', ') + ')']
+          : []
+      }),
+    )
+    const detail = issues.length
+      ? issues.slice(0, 5).join('. ') + (issues.length > 5 ? '. See all fields below.' : '.')
+      : 'No flags in the inspected fields.'
+    return stop(
+      coverage +
+        detail +
+        ' Counts cover each file before matching. I left the files unchanged.' +
+        (panel || link ? ' Name an exposure and outcome to continue.' : ''),
+    )
+  }
   if ((request.longitudinal || request.unit === 'updated') && !panel)
     return stop(
       'A linked mixed model needs a shared participant ID, repeated continuous outcomes and elapsed time.',
@@ -398,6 +439,12 @@ export function objectiveReview(
       'What relationship should I investigate? Name the exposure and outcome, for example “Does smoking predict readmission?”',
     )
   if (parsed.adjustments.length > 4) return stop('Choose at most four adjustment fields.')
+  const requested = [parsed.outcome, parsed.exposure, ...parsed.adjustments]
+  const flagged = codingWarning(
+    scoped,
+    requested.flatMap((label) => (label ? match(label).map((c) => c.name) : [])),
+  )
+  if (flagged) return stop(flagged)
   const ys = match(parsed.outcome)
   if (ys.length !== 1)
     return stop(
@@ -481,6 +528,8 @@ export function objectiveReview(
     }
   if (controls.length > 4 || new Set([x.name, y.name, ...controls]).size !== controls.length + 2)
     return stop('Use one exposure and up to four distinct adjustment variables.')
+  const warning = codingWarning(scoped, controls)
+  if (warning) return stop(warning)
   const resolved: StoragePlan = {
     format: request.format,
     field: parsed.time_to_event ? null : y.name,
