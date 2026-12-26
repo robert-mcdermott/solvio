@@ -102,7 +102,8 @@ test('chat resolves old versions before method selection and keeps project restr
       )
     const maxBytes = 64 * 1024 ** 2
     assert.equal(adjusted(maxBytes).inputs[0].versions[0].size, maxBytes)
-    assert.throws(() => adjusted(maxBytes + 1), /64 MiB/)
+    assert.equal(adjusted(maxBytes + 1).inputs[0].versions[0].size, maxBytes + 1)
+    assert.throws(() => adjusted(256 * 1024 ** 2 + 1), /256 MiB/)
     const verify = 'Verify survival by group with R and Python using ' + path + '#v1'
     assert.equal(
       resolve('Check survival on the remote worker using ' + path).inputs[0].versions[0].id,

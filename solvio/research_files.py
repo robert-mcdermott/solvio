@@ -275,6 +275,10 @@ def collection(request):
         suffix="." + name.rsplit(".", 1)[1].lower(),
         store=storage.store_id(),
     )
+    return publish_file(request, project_id, name, previous, version, upload.file)
+
+
+def publish_file(request, project_id, name, previous, version, stream, validate=None):
     cleanup = False
     try:
         with transaction.atomic():
@@ -283,11 +287,13 @@ def collection(request):
                 return pending
         # Never hold the SQLite write lock or a lab lock across an S3 transfer.
         cleanup = True
-        storage.put(version, upload.file)
+        storage.put(version, stream)
         with transaction.atomic():
             lab = allocate(request, project_id, name, previous, version)
             if isinstance(lab, JsonResponse):
                 return lab
+            if validate:
+                validate()
             file = version.file
             if version.number == 1:
                 file.save(force_insert=True)

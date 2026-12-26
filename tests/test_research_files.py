@@ -442,10 +442,10 @@ def test_project_storage_counts_verified_rows_before_transfer(store, owner, clie
         v = next(f for f in files if f["name"] == name)["versions"][0]
         return dict(id=v["id"], name=name, sha256=v["sha256"], number=1)
 
-    def counts(version, folder=project):
+    def counts(version, folder=project, **extra):
         return client.post(
             f"/api/compute/{folder.pk}/coverage",
-            dict(inspection=version, roles=["y", "x", "age"]),
+            dict(inspection=version, roles=["y", "x", "age"], **extra),
             content_type="application/json",
             **headers,
         )
@@ -453,7 +453,9 @@ def test_project_storage_counts_verified_rows_before_transfer(store, owner, clie
     version = pin("panel.csv", data)
     assert counts(version).json() == dict(total=200000, pairs=200000, complete=200000)
     assert counts(version, other).status_code == 404
-    assert counts(pin("over.csv", b"age,x,y\n" + b"1,2,3\n" * 200001)).status_code == 409
+    over = pin("over.csv", b"age,x,y\n" + b"1,2,3\n" * 200001)
+    assert counts(over).status_code == 409
+    assert counts(over, allowStream=True).json() == dict(stream=True)
     key = storage.key(LibraryVersion.objects.get(pk=version["id"]))
     changed = data.replace(b"45,3", b"46,3", 1)
     if isinstance(store, dict):
@@ -461,3 +463,24 @@ def test_project_storage_counts_verified_rows_before_transfer(store, owner, clie
     else:
         (store / key).write_bytes(changed)
     assert counts(version).status_code == 409
+
+
+def test_streamed_project_reads_only_selected_columns(store, owner, client, monkeypatch):
+    from solvio import stream_jobs
+
+    lab = Lab.objects.create(name="Analysis", owner=owner)
+    project = Project.objects.create(owner=owner, lab=lab, title="Study")
+    payload = b'age\tnote\tdose\tscore\r\n45\t"a\tb"\t3\t6\r\nNA\tunused\t2\t8\r\n'
+    files = upload(client, "table.tsv", payload, project, HTTP_X_SOLVIO_LAB=str(lab.pk)).json()[
+        "files"
+    ]
+    version = LibraryVersion.objects.get(pk=files[0]["versions"][0]["id"])
+    monkeypatch.setattr(storage, "read", lambda *a: pytest.fail("Read entire library object"))
+    roles = ("score", "dose", "age")
+    plan = stream_jobs.plan_for([version], stream_jobs.Stream(roles))
+    with storage.verified_copy(version) as data:
+        width, indices = stream_jobs.header(data, version, plan["roles"])
+        assert list(stream_jobs.records(data, version, width, indices)) == [
+            [6, 3, 45],
+            [8, 2, None],
+        ]

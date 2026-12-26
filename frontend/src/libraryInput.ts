@@ -10,7 +10,7 @@ import { factorRequest } from './factorStudy'
 import { checkCohortOrder, survivalValidationGoal } from './survivalValidation'
 import { linkedObjective, objectiveRequest } from './researchObjective'
 import { siteRequest, wantsInvestigation } from './investigationQuestion'
-import { projectRegression } from './projectRegression'
+import { projectRegression, streamingRoles } from './projectRegression'
 import { pipelineRequest } from './storedPipeline'
 import { formatOf, modelPlan } from './storedQuestions'
 import { generatedGoal, requestsR } from './generatedAnalysis'
@@ -182,6 +182,14 @@ export function resolveFiles(
       throw Error(
         'Run a workflow template on one or two different CSV or TSV files up to 1 MiB each in the same folder. Mention the template first.',
       )
+    return { goal, inputs }
+  }
+  if (inputs[0]?.project && !hasMention(goal) && streamingRoles(goal, inputs.map((v) => v.versions[0].size))) {
+    if (inputs.some((f) => f.versions[0].size > 256 * 1024 ** 2))
+      throw Error('Streaming supports up to 256 MiB per file.')
+    if (!inputs.every((f) => f.project === inputs[0].project && /\.(csv|tsv)$/i.test(f.name)) ||
+        new Set(inputs.map((f) => f.id)).size !== inputs.length)
+      throw Error('Use distinct CSV or TSV files in one shared project.')
     return { goal, inputs }
   }
   if (inputs.length === 1 && !hasMention(goal)) {

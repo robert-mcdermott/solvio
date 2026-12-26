@@ -492,6 +492,9 @@ class Attachment(BaseModel):
     dictionaryReview: DictionaryReview | None = None
     objectivePlanner: Literal[True] | None = None
     inspection: FileInspection | None = None
+    streamRoles: list[Annotated[str, Field(strict=True, min_length=1, max_length=60)]] | None = (
+        Field(default=None, min_length=2, max_length=6)
+    )
     storageRoles: list[Annotated[str, Field(strict=True, min_length=1, max_length=60)]] | None = (
         Field(default=None, min_length=3, max_length=6)
     )
@@ -539,6 +542,12 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.streamRoles and (
+            not self.inspection
+            or self.model_fields_set
+            - {"name", "text", "chart", "streamRoles", "inspection", "joinedSource"}
+        ):
+            raise ValueError("A streaming investigation requires one or two file versions.")
         if self.storageRoles and (
             not self.inspection
             or self.model_fields_set - {"name", "text", "inspection", "storageRoles", "chart"}
@@ -631,7 +640,9 @@ class Attachment(BaseModel):
         ):
             raise ValueError("Missing model comparison settings.")
         if self.joinedSource and (
-            not self.storedFit or not self.inspection or self.joinedSource.id == self.inspection.id
+            not (self.storedFit or self.streamRoles)
+            or not self.inspection
+            or self.joinedSource.id == self.inspection.id
         ):
             raise ValueError("Two distinct sources required.")
         if self.storedFit and (

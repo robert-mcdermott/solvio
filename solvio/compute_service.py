@@ -10,7 +10,14 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import analysis_plans, compute_checks, experiment_rule, hypothesis_rule, library_storage
+from . import (
+    analysis_plans,
+    compute_checks,
+    experiment_rule,
+    hypothesis_rule,
+    library_storage,
+    stream_jobs,
+)
 from .access import is_guest, projects_for, role_for
 from .accounting import record_calls
 from .bootstrap_contract import BootstrapJob
@@ -395,6 +402,9 @@ def tick(pk, lab_id):
     pending = locked_tick(pk, lab_id)
     if not pending:
         return
+    if isinstance(pending, LabComputation) and "stream" in pending.plan:
+        stream_jobs.advance(pending, lambda update: locked_tick(pk, lab_id, stream=update))
+        return
     if isinstance(pending, LabComputation):
         # Expensive numerical work happens outside the lab lock. A competing
         # planner, pause, cancellation or access change invalidates publication.
@@ -411,7 +421,7 @@ def tick(pk, lab_id):
 
 
 @transaction.atomic
-def locked_tick(pk, lab_id, reply=None, usage=None, trial=None):
+def locked_tick(pk, lab_id, reply=None, usage=None, trial=None, stream=None):
     # Use the same lock order as project edits and revocation. Runner requests
     # only access the short-lived spool, never wait for a container to finish.
     lab = Lab.objects.select_for_update().filter(pk=lab_id).first()
@@ -441,6 +451,12 @@ def locked_tick(pk, lab_id, reply=None, usage=None, trial=None):
     if reply and run.dispatched != reply[0]:
         return
     try:
+        if "stream" in run.plan:
+            if stream is not None:
+                return stream_jobs.commit(run, stream, change)
+            if run.state != "running":
+                change(run, "running", "Reading the verified project file in batches.")
+            return run
         if trial is not None:
             stamp, child, skipped = trial
             if not run.plan.get("decide") or stamp != run.plan.get("checkpoint"):

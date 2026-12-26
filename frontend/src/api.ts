@@ -504,6 +504,7 @@ export type PipelineReview =
     }
 export type RecoveredRef = { artifact: string; manifest: string; kind?: 'expression' }
 export type Attachment = {
+  streamRoles?: string[]
   storageRoles?: string[]
   mappingTest?: import('./mappingTest').MappingTest
   mappingRun?: import('./mappingRun').MappingRun

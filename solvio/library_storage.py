@@ -3,6 +3,7 @@
 import hashlib
 import os
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryFile
 
@@ -71,13 +72,21 @@ def put(version, data):
             shutil.copyfileobj(data, out, length=CHUNK)
 
 
-def verified_copy(version):
+@contextmanager
+def open_source(version):
     name = key(version)
     if settings.LIBRARY_BUCKET:
         stream = client().get_object(Bucket=settings.LIBRARY_BUCKET, Key=name)["Body"]
     else:
         stream = (root() / name).open("rb")
     try:
+        yield stream
+    finally:
+        stream.close()
+
+
+def verified_copy(version):
+    with open_source(version) as stream:
         result = TemporaryFile()
         try:
             fingerprint = hashlib.sha256()
@@ -95,8 +104,6 @@ def verified_copy(version):
         except BaseException:
             result.close()
             raise
-    finally:
-        stream.close()
 
 
 def read(version):

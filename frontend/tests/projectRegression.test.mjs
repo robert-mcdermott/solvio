@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { modelEvidence, shapeSummary } from '../src/modelTrials.ts'
 import { parseTable } from '../src/dataset.ts'
-import { projectRegression, projectRoles, regressionFollowup } from '../src/projectRegression.ts'
+import { projectRegression, projectRoles, regressionFollowup, streamingRoles } from '../src/projectRegression.ts'
 import { singleReferences } from '../src/adjustedCohorts.ts'
 
 test('project investigations preserve the direction, adjustments and runner preference', () => {
@@ -118,4 +118,20 @@ test('a restricted exposure range can challenge the primary result without repla
   assert.equal(rows[1].label, 'Central exposure range')
   assert.equal(rows[1].exposure, true)
   assert.match(observations.at(-1), /crossed the null.*includes the null.*cannot diagnose bias/)
+})
+
+test('streaming questions respect existing routes, cohort order and explicit restrictions', () => {
+  const sizes = [2e7, 2e7]
+  const goal = 'Does dose predict score across this table and this table after adjusting for age and baseline?'
+  assert.deepEqual(streamingRoles(goal, sizes), ['score', 'dose', 'age', 'baseline'])
+  assert.deepEqual(streamingRoles('Is score associated with dose in this table?', [2e7]), ['score', 'dose'])
+  assert.deepEqual(streamingRoles('What is the correlation between dose and score in this table?', [2e7]), ['score', 'dose'])
+  assert.deepEqual(streamingRoles('Compare the correlations between dose and score in this table and this table.', sizes), ['score', 'dose'])
+  assert.deepEqual(streamingRoles('Does dose predict score in this table in batches?', [50000]), ['score', 'dose'])
+  const single = 'Does dose predict score after adjusting for age in this table?'
+  assert.equal(streamingRoles(single,[2e7]), undefined)
+  assert.deepEqual(streamingRoles(single,[2e7],true), ['score','dose','age'])
+  for (const qualifier of ['Verify in R.', 'Use a remote worker.', 'Weighted regression.', 'Only among women.']) {
+    assert.equal(streamingRoles(goal + ' ' + qualifier, sizes),undefined)
+  }
 })

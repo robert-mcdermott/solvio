@@ -1,6 +1,6 @@
 import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './cohortPlanning'
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
-import { projectRegression, projectRoles, regressionFollowup } from './projectRegression'
+import { projectRegression, projectRoles, regressionFollowup, streamingRoles } from './projectRegression'
 import { validationReferences } from './adjustedCohorts'
 import { executionRequest, validationRequest, verifySurvival } from './libraryInput'
 import { prepareSurvival } from './ProjectSurvival'
@@ -329,7 +329,7 @@ function App() {
   const localInput = useRef<{ hash: string; file: File; validation?: File; direct?: boolean } | undefined>(undefined)
   const refitPicker = useRef<HTMLInputElement>(null)
   const requestedRefit = useRef<{id:string; question:string; serial:number} | undefined>(undefined)
-  const pendingStorageReview = useRef<{ id:string; thread:string; project:string; source:string; roles:string[]; execution:Execution } | undefined>(undefined)
+  const pendingStorageReview = useRef<{ id:string; thread:string; project:string; source:string; roles:string[]; execution:Execution; stream?:string[] } | undefined>(undefined)
   const pendingLabReview = useRef<(Pick<Accepted, 'thread' | 'id'> & { project: string; table: Dataset; second?: Dataset; snapshot: ChartSnapshot; alternatives?: boolean; execution?: Execution; experiment?: ModelChoice }) | undefined>(undefined)
   const [labReview, setLabReview] = useState<LabReview>()
   const [fileTask, setFileTask] = useState<FileTask>()
@@ -537,6 +537,7 @@ function App() {
         storage.source,
         storage.roles,
         storage.execution,
+        storage.stream,
       )
         .then((review) => {
           if (serial === generation.current) setLabReview(review)
@@ -2932,6 +2933,55 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
+    const sizes = inputs.map((f) => f.versions[0].size)
+    const stream = async (roles: string[]) => {
+      if (!destination || !ws.labCompute || !ws.lab || ws.lab.role === 'reader')
+        throw Error('Streaming needs an editable project with the lab coordinator enabled.')
+      const pins = inputs.map(({ name, versions }) => {
+        const { id, number, sha256 } = versions[0]
+        return { id, number, sha256, name }
+      })
+      const snapshot: ChartSnapshot = {
+        ...coverageSnapshot(
+          'Streaming investigation · project inputs',
+          'File size in bytes',
+          inputs.map((f, i) => ({ label: f.name, value: sizes[i] })),
+          [
+            roles[0] +
+              ' by ' +
+              roles[1] +
+              (roles.length > 2 ? ' adjusted for ' + roles.slice(2).join(', ') : ''),
+            'The project run below reports the estimates and missing records.',
+          ],
+          false,
+        ),
+        inspection: pins[0],
+        joinedSource: pins[1],
+        streamRoles: roles,
+      }
+      return persistResult(
+        snapshot,
+        question,
+        '',
+        undefined,
+        undefined,
+        undefined,
+        destination,
+        (saved) => {
+          pendingStorageReview.current = {
+            id: saved.id,
+            thread: saved.thread,
+            project: destination,
+            source: pins[0].sha256,
+            roles,
+            execution: 'auto',
+            stream: pins.map((p) => p.sha256),
+          }
+        },
+      )
+    }
+    const batchRoles = entry.project && streamingRoles(goal, sizes)
+    if (batchRoles) return stream(batchRoles)
     const adjusted = entry.project && inputs.length === 1 && projectRegression(goal, entry.versions[0].size)
     if (adjusted) {
       const unavailable = !ws.labCompute || !ws.lab || ws.lab.role === 'reader' || !destination
@@ -2945,12 +2995,13 @@ function App() {
         const { roles, execution } = adjusted
         setCalculating(true)
         try {
-          const coverage = await api<{ total: number; pairs: number; complete: number }>(
+          const coverage = await api<{ total: number; pairs: number; complete: number; stream?: boolean }>(
             'compute/' + destination + '/coverage',
             'POST',
-            { inspection, roles },
+            { inspection, roles, allowStream: !!streamingRoles(goal, sizes, true) },
           )
           if (serial !== generation.current) return
+          if (coverage.stream) return stream(roles)
           if (adjusted.storage || coverage.total > 10000 || size > 240000) {
             const result: ChartSnapshot = {
               ...coverageSnapshot(

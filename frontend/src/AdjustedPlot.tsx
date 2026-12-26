@@ -17,7 +17,7 @@ export function AdjustedPlot({
     high = Math.max(0, ...limits)
   const x = (v: number) => 205 + (286 * (transform(v) - low)) / (high - low || 1)
   const height = 78 + 40 * chart.rows.length
-  const fmt = (n: number) => String(+n.toPrecision(3))
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -52,6 +52,15 @@ export function AdjustedPlot({
       </text>
       {chart.rows.map(({ label, value }, i) => {
         const [l, u] = bounds[i]
+        let digits = 3
+        while (
+          digits < 8 &&
+          l < u &&
+          (l.toPrecision(digits) === value.toPrecision(digits) ||
+            u.toPrecision(digits) === value.toPrecision(digits))
+        )
+          digits++
+        const fmt = (n: number) => String(+n.toPrecision(digits))
         const color = label.startsWith('A') ? '#006c76' : '#a0410e'
         const detail = fmt(value) + ' [' + fmt(l) + ', ' + fmt(u) + ']'
         return (
@@ -79,7 +88,7 @@ export function AdjustedPlot({
               opacity=".65"
             />
             <text x="14" y="5" fontWeight={i < 2 ? 'bold' : 'normal'}>
-              {label}
+              {label.length > 23 ? label.slice(0, 22) + '…' : label}
             </text>
             <line x1={x(l)} x2={x(u)} stroke={color} strokeWidth="2.5" />
             <circle
@@ -89,7 +98,13 @@ export function AdjustedPlot({
               stroke={color}
               strokeWidth="2"
             />
-            <text x="744" y="5" textAnchor="end" fill={color}>
+            <text
+              x="744"
+              y="5"
+              textAnchor="end"
+              fill={color}
+              fontSize={detail.length > 29 ? 11 : 15}
+            >
               {detail}
             </text>
           </g>

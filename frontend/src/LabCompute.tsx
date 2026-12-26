@@ -1,3 +1,4 @@
+import { StreamReport, type StreamInfo } from './StreamReport'
 import { SingleModelReport } from './SingleModelReport'
 import { singleReferences } from './adjustedCohorts'
 import { regressionInput, type RegressionPlan } from './regressionPlan'
@@ -54,6 +55,7 @@ type Info = {
     trial?: Trial
     iteration?: { limit: number; sha256: string }
     rounds?: Trial[]
+    stream?: StreamInfo
     storage?: string
     oversized?: string[]
     single?: {
@@ -87,7 +89,7 @@ type Info = {
     environment: {
       image: string
       r_version: string
-      backend?: 'compufab' | 'solvio'
+      backend?: 'compufab' | 'solvio' | 'stream'
       images?: string[]
       gpu_min_rows?: number | null
       resources?: {
@@ -152,9 +154,20 @@ export async function reviewStorage(
   source: string,
   roles: string[],
   execution: import('./libraryWorkflow').Execution,
+  stream?: string[],
 ): Promise<LabReview> {
   const preview = await api<LabReview>('compute/' + project, 'POST', { origin, execution })
   const { plan } = 'run' in preview ? preview.run : preview
+  if (stream) {
+    if (
+      !plan.stream ||
+      plan.source !== source ||
+      plan.comparison?.source !== stream[1] ||
+      JSON.stringify(plan.stream.roles) !== JSON.stringify(roles)
+    )
+      throw Error('The streaming plan changed. Check both file versions and columns.')
+    return { ...preview, project, thread, origin }
+  }
   if (
     !plan.storage ||
     !plan.single ||
@@ -577,199 +590,216 @@ export function LabCompute({
             {draft.plan.comparison &&
               ' and ' + draft.plan.comparison.name + ' · v' + draft.plan.comparison.number}
           </strong>
-          <p>
-            {draft.plan.storage
-              ? 'Solvio read the pinned version from project storage. R will independently check the server’s Python estimates and intervals. If adjustments are missing, eligible checks compare complete and available pairs. This path skips imputation.'
-              : draft.plan.single
-                ? 'R ' +
-                  draft.plan.environment.r_version +
-                  ' will check estimates and intervals against the browser calculations.'
-                : draft.plan.adjusted
-                  ? 'R ' +
-                    draft.plan.environment.r_version +
-                    ' will check the listed estimates and 95% intervals. For spline predictions and validation, use Reproduce in R in the chat report.'
-                  : 'Python and R ' +
-                    draft.plan.environment.r_version +
-                    ' will check each step.'}{' '}
-            Project members can see your account name, results and numeric inputs. This shares no
-            chat messages.
-          </p>
-          {!draft.plan.environment.backend && (
+          {draft.plan.stream ? (
             <p>
-              <strong>Local project container</strong> ·{' '}
-              {draft.plan.execution === 'local'
-                ? 'You requested local verification.'
-                : (draft.plan.source_bytes ?? 0) > 1024 ** 2
-                  ? 'No eligible remote slot was available for this input.'
-                  : 'Small inputs stay on the project server when its runner is ready.'}{' '}
-              No remote agent receives the data.
+              Stream {draft.plan.stream.roles[0]} by {draft.plan.stream.roles[1]}
+              {draft.plan.stream.roles.length > 2 &&
+                ' adjusting for ' + draft.plan.stream.roles.slice(2).join(', ')}
+              . The project coordinator will check missing values, correlation, linear slopes and
+              possible curvature in batches. Use a continuous outcome and independent records with
+              numeric columns.
+              {draft.plan.comparison &&
+                ' Files are analyzed separately. Confirm comparable units and independent cohorts.'}{' '}
+              Project members can view batch summaries and results. No rows go to a model or remote
+              agent.
             </p>
-          )}
-          {draft.plan.environment.backend === 'solvio' && (
-            <p>
-              <strong>Solvio workers · Public data only</strong> ·{' '}
-              {draft.plan.execution === 'remote'
-                ? 'You requested remote verification.'
-                : draft.plan.steps[0].survival
-                  ? 'Survival verification requires a remote worker.'
-                  : (draft.plan.source_bytes ?? 0) > 1024 ** 2
-                    ? 'These approved inputs exceed 1 MiB.'
-                    : 'Local verification was unavailable for this project.'}{' '}
-              The next available approved worker receives compressed numeric rows. The job excludes
-              chat text, file names and column names. Each step can use one CPU and 768 MiB for up
-              to two minutes.{' '}
-              {draft.plan.steps[0].survival &&
-                draft.plan.environment.gpu_min_rows &&
-                draft.plan.steps[0].selection.included >= draft.plan.environment.gpu_min_rows &&
-                'Solvio will use an available GPU for event counts or proceed on CPU.'}
-            </p>
-          )}
-          {draft.plan.environment.backend === 'compufab' && (
-            <p>
-              <strong>CompuFab · Public data only</strong> · {draft.plan.environment.server} ·
-              project {draft.plan.environment.project}. Each step sends numeric rows, including
-              follow-up analyses. The pool can retain these values in its job records. File names,
-              column labels and chat messages are excluded from the job.
-              {draft.plan.environment.resources && (
-                <>
-                  {' '}
-                  Each step requests {draft.plan.environment.resources.cpus} CPU,{' '}
-                  {draft.plan.environment.resources.memory} memory and{' '}
-                  {draft.plan.environment.resources.disk} disk with a{' '}
-                  {draft.plan.environment.resources.time_limit} time limit.
-                </>
-              )}
-            </p>
-          )}
-          {draft.plan.steps.some((s) => s.selection.robust) && (
-            <p>
-              Solvio will compare the original results with{' '}
-              {draft.plan.steps.some((s) => s.selection.method === 'groups') &&
-                'group medians and trimmed means'}
-              {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
-                (draft.plan.steps.some((s) => s.selection.method === 'groups')
-                  ? ' and rank correlations'
-                  : 'rank correlations')}
-              .{' '}
-              {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
-                'If the quadratic reduces prediction error by more than 5%, Solvio will also check each side of the predictor median. '}
-              Python and R must agree before interpretation.
-            </p>
-          )}
-          {draft.plan.adaptive && (
-            <p>
-              Solvio will check how much one observation can change each result. If the largest
-              deviation reaches {draft.plan.adaptive.cutoff} within-group standard deviations or{' '}
-              {draft.plan.adaptive.cutoff} times the root mean square residual of the better
-              predictive fit, it will repeat that step once without that row when feasible. The
-              original analysis remains primary.
-            </p>
-          )}
-          {draft.plan.validation && (
-            <Predictions forecast={draft.plan.validation.protocol} locked />
-          )}
-          {draft.plan.oversized?.length && (
-            <p>
-              Excluded from this plan because the numeric input exceeds 1.8 MB ·{' '}
-              {draft.plan.oversized
-                .map((k) => trialLabel(k, draft.plan.steps[0].labels))
-                .join(', ')}
-            </p>
-          )}
-          {draft.plan.single && (
-            <p>
-              <strong>Investigate the adjusted estimate</strong> · At most{' '}
-              {1 + Object.keys(draft.plan.single.candidates).length} steps on this file. Compare
-              adjustment on identical rows. A 20% shift on the fitted scale can trigger individual
-              omissions.{' '}
-              {!!draft.plan.single.candidates.central &&
-                'If adjustment shifts the estimate or curvature is detected, Python also checks sensitivity to excluding the outer 1% of exposures on either side, retaining ties. R verifies each new fit. '}
-              If a curvature or interaction interval excludes the null, check interactions with
-              curvature where estimable. Eligible checks include{' '}
-              {Object.keys(draft.plan.single.candidates)
-                .map((k) => trialLabel(k, draft.plan.steps[0].labels))
-                .join(', ')}
-              . Numeric inputs are saved at each step for recovery. No further model calls.
-            </p>
-          )}
-          {draft.plan.sequence && (
-            <p>
-              <strong>Test competing explanations</strong> · One approval covers up to{' '}
-              {Object.values(draft.plan.sequence.candidates).flat().filter(Boolean).length + 2} R
-              jobs on these two files. Compare adjustment on the same records, missing measurements,
-              interactions and curvature where estimable. A 20% shift can trigger individual
-              omissions. A pointwise interval excluding the null for an added term can trigger a
-              combined fit. Verified results determine the next check without additional model
-              calls.
-            </p>
-          )}
-          {draft.plan.planner && (
+          ) : (
             <>
-              <strong>Follow up unexpected findings</strong>
               <p>
-                After checking the original estimates and any omissions, Solvio can run up to{' '}
-                {draft.plan.steps.reduce(
-                  (count, s) => count + (s.selection.method === 'groups' ? 1 : 2),
-                  0,
-                )}{' '}
-                additional analyses on these same inputs. No new columns or files will be used.
+                {draft.plan.storage
+                  ? 'Solvio read the pinned version from project storage. R will independently check the server’s Python estimates and intervals. If adjustments are missing, eligible checks compare complete and available pairs. This path skips imputation.'
+                  : draft.plan.single
+                    ? 'R ' +
+                      draft.plan.environment.r_version +
+                      ' will check estimates and intervals against the browser calculations.'
+                    : draft.plan.adjusted
+                      ? 'R ' +
+                        draft.plan.environment.r_version +
+                        ' will check the listed estimates and 95% intervals. For spline predictions and validation, use Reproduce in R in the chat report.'
+                      : 'Python and R ' +
+                        draft.plan.environment.r_version +
+                        ' will check each step.'}{' '}
+                Project members can see your account name, results and numeric inputs. This shares
+                no chat messages.
               </p>
-              {draft.plan.experiment && (
+              {!draft.plan.environment.backend && (
                 <p>
-                  <strong>
-                    {draft.plan.iteration
-                      ? 'Test competing explanations'
-                      : 'Choose an additional experiment'}{' '}
-                    · {draft.plan.experiment.model}
-                  </strong>{' '}
-                  {draft.plan.iteration
-                    ? 'Up to ' +
-                      draft.plan.iteration.limit +
-                      ' rounds. After each verified result the model can stop or select a different check on the original observations. If a direction reverses, it can test the high and low ends separately.'
-                    : 'After verification the model can stop or select one check.'}{' '}
-                  Each round allows one model request and one R and Python analysis{' '}
-                  {draft.plan.comparison ? 'per cohort' : ''}. Only diagnostic flags and eligible
-                  checks go to the model. Outcomes can be capped at both tails (10% each, within
-                  groups for comparisons).
-                  {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
-                    ' Trends can be refitted over the central predictor range after trimming 10% at each end, keeping boundary ties.'}
-                  {draft.plan.comparison &&
-                    draft.plan.steps[0].selection.method === 'curve' &&
-                    ' Cohorts can also be compared over their shared predictor range.'}
+                  <strong>Local project container</strong> ·{' '}
+                  {draft.plan.execution === 'local'
+                    ? 'You requested local verification.'
+                    : (draft.plan.source_bytes ?? 0) > 1024 ** 2
+                      ? 'No eligible remote slot was available for this input.'
+                      : 'Small inputs stay on the project server when its runner is ready.'}{' '}
+                  No remote agent receives the data.
                 </p>
               )}
-              <ul>
-                {draft.plan.steps.map((step, i) => (
-                  <li key={i}>
-                    {step.cohort && 'Cohort ' + step.cohort + ' · '}
-                    {step.labels.join(' by ')}.{' '}
-                    {step.selection.method === 'groups'
-                      ? 'If a mean difference reverses against a median, trimmed mean, omission or other cohort, check how often observations in one group exceed the other. Use pooled ranks for the first conflicting pair in group order, prioritizing conflicts across cohorts. Require five observations per group and three distinct outcomes across the pair.'
-                      : 'If the slope reverses against ranks, an omission or another cohort, or the quadratic lowers prediction error by more than 5%, refit both models below and above the median. Ties stay in the lower range. Each range needs 12 observations, five predictor values and three outcome values.'}
-                  </li>
-                ))}
-              </ul>
+              {draft.plan.environment.backend === 'solvio' && (
+                <p>
+                  <strong>Solvio workers · Public data only</strong> ·{' '}
+                  {draft.plan.execution === 'remote'
+                    ? 'You requested remote verification.'
+                    : draft.plan.steps[0].survival
+                      ? 'Survival verification requires a remote worker.'
+                      : (draft.plan.source_bytes ?? 0) > 1024 ** 2
+                        ? 'These approved inputs exceed 1 MiB.'
+                        : 'Local verification was unavailable for this project.'}{' '}
+                  The next available approved worker receives compressed numeric rows. The job
+                  excludes chat text, file names and column names. Each step can use one CPU and 768
+                  MiB for up to two minutes.{' '}
+                  {draft.plan.steps[0].survival &&
+                    draft.plan.environment.gpu_min_rows &&
+                    draft.plan.steps[0].selection.included >= draft.plan.environment.gpu_min_rows &&
+                    'Solvio will use an available GPU for event counts or proceed on CPU.'}
+                </p>
+              )}
+              {draft.plan.environment.backend === 'compufab' && (
+                <p>
+                  <strong>CompuFab · Public data only</strong> · {draft.plan.environment.server} ·
+                  project {draft.plan.environment.project}. Each step sends numeric rows, including
+                  follow-up analyses. The pool can retain these values in its job records. File
+                  names, column labels and chat messages are excluded from the job.
+                  {draft.plan.environment.resources && (
+                    <>
+                      {' '}
+                      Each step requests {draft.plan.environment.resources.cpus} CPU,{' '}
+                      {draft.plan.environment.resources.memory} memory and{' '}
+                      {draft.plan.environment.resources.disk} disk with a{' '}
+                      {draft.plan.environment.resources.time_limit} time limit.
+                    </>
+                  )}
+                </p>
+              )}
+              {draft.plan.steps.some((s) => s.selection.robust) && (
+                <p>
+                  Solvio will compare the original results with{' '}
+                  {draft.plan.steps.some((s) => s.selection.method === 'groups') &&
+                    'group medians and trimmed means'}
+                  {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
+                    (draft.plan.steps.some((s) => s.selection.method === 'groups')
+                      ? ' and rank correlations'
+                      : 'rank correlations')}
+                  .{' '}
+                  {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
+                    'If the quadratic reduces prediction error by more than 5%, Solvio will also check each side of the predictor median. '}
+                  Python and R must agree before interpretation.
+                </p>
+              )}
+              {draft.plan.adaptive && (
+                <p>
+                  Solvio will check how much one observation can change each result. If the largest
+                  deviation reaches {draft.plan.adaptive.cutoff} within-group standard deviations or{' '}
+                  {draft.plan.adaptive.cutoff} times the root mean square residual of the better
+                  predictive fit, it will repeat that step once without that row when feasible. The
+                  original analysis remains primary.
+                </p>
+              )}
+              {draft.plan.validation && (
+                <Predictions forecast={draft.plan.validation.protocol} locked />
+              )}
+              {draft.plan.oversized?.length && (
+                <p>
+                  Excluded from this plan because the numeric input exceeds 1.8 MB ·{' '}
+                  {draft.plan.oversized
+                    .map((k) => trialLabel(k, draft.plan.steps[0].labels))
+                    .join(', ')}
+                </p>
+              )}
+              {draft.plan.single && (
+                <p>
+                  <strong>Investigate the adjusted estimate</strong> · At most{' '}
+                  {1 + Object.keys(draft.plan.single.candidates).length} steps on this file. Compare
+                  adjustment on identical rows. A 20% shift on the fitted scale can trigger
+                  individual omissions.{' '}
+                  {!!draft.plan.single.candidates.central &&
+                    'If adjustment shifts the estimate or curvature is detected, Python also checks sensitivity to excluding the outer 1% of exposures on either side, retaining ties. R verifies each new fit. '}
+                  If a curvature or interaction interval excludes the null, check interactions with
+                  curvature where estimable. Eligible checks include{' '}
+                  {Object.keys(draft.plan.single.candidates)
+                    .map((k) => trialLabel(k, draft.plan.steps[0].labels))
+                    .join(', ')}
+                  . Numeric inputs are saved at each step for recovery. No further model calls.
+                </p>
+              )}
+              {draft.plan.sequence && (
+                <p>
+                  <strong>Test competing explanations</strong> · One approval covers up to{' '}
+                  {Object.values(draft.plan.sequence.candidates).flat().filter(Boolean).length + 2}{' '}
+                  R jobs on these two files. Compare adjustment on the same records, missing
+                  measurements, interactions and curvature where estimable. A 20% shift can trigger
+                  individual omissions. A pointwise interval excluding the null for an added term
+                  can trigger a combined fit. Verified results determine the next check without
+                  additional model calls.
+                </p>
+              )}
+              {draft.plan.planner && (
+                <>
+                  <strong>Follow up unexpected findings</strong>
+                  <p>
+                    After checking the original estimates and any omissions, Solvio can run up to{' '}
+                    {draft.plan.steps.reduce(
+                      (count, s) => count + (s.selection.method === 'groups' ? 1 : 2),
+                      0,
+                    )}{' '}
+                    additional analyses on these same inputs. No new columns or files will be used.
+                  </p>
+                  {draft.plan.experiment && (
+                    <p>
+                      <strong>
+                        {draft.plan.iteration
+                          ? 'Test competing explanations'
+                          : 'Choose an additional experiment'}{' '}
+                        · {draft.plan.experiment.model}
+                      </strong>{' '}
+                      {draft.plan.iteration
+                        ? 'Up to ' +
+                          draft.plan.iteration.limit +
+                          ' rounds. After each verified result the model can stop or select a different check on the original observations. If a direction reverses, it can test the high and low ends separately.'
+                        : 'After verification the model can stop or select one check.'}{' '}
+                      Each round allows one model request and one R and Python analysis{' '}
+                      {draft.plan.comparison ? 'per cohort' : ''}. Only diagnostic flags and
+                      eligible checks go to the model. Outcomes can be capped at both tails (10%
+                      each, within groups for comparisons).
+                      {draft.plan.steps.some((s) => s.selection.method === 'curve') &&
+                        ' Trends can be refitted over the central predictor range after trimming 10% at each end, keeping boundary ties.'}
+                      {draft.plan.comparison &&
+                        draft.plan.steps[0].selection.method === 'curve' &&
+                        ' Cohorts can also be compared over their shared predictor range.'}
+                    </p>
+                  )}
+                  <ul>
+                    {draft.plan.steps.map((step, i) => (
+                      <li key={i}>
+                        {step.cohort && 'Cohort ' + step.cohort + ' · '}
+                        {step.labels.join(' by ')}.{' '}
+                        {step.selection.method === 'groups'
+                          ? 'If a mean difference reverses against a median, trimmed mean, omission or other cohort, check how often observations in one group exceed the other. Use pooled ranks for the first conflicting pair in group order, prioritizing conflicts across cohorts. Require five observations per group and three distinct outcomes across the pair.'
+                          : 'If the slope reverses against ranks, an omission or another cohort, or the quadratic lowers prediction error by more than 5%, refit both models below and above the median. Ties stay in the lower range. Each range needs 12 observations, five predictor values and three outcome values.'}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {draft.plan.steps.map((step, i) => (
+                <div key={i}>
+                  {!draft.plan.single && step.cohort && <strong>Cohort {step.cohort}</strong>}
+                  <StepView step={step} />
+                  <details>
+                    <summary>Review Python and R · Step {i + 1}</summary>
+                    <pre>{draft.codes[i]}</pre>
+                  </details>
+                </div>
+              ))}
+              <p>
+                {draft.plan.adjusted
+                  ? 'Inputs contain observed outcome and exposure pairs, including missing adjustment values.'
+                  : 'Each step uses its own complete rows.'}{' '}
+                {draft.plan.environment.backend
+                  ? 'The pool waits if a worker disconnects.'
+                  : 'The worker can retry interrupted steps twice.'}{' '}
+                Use public, non-sensitive data only.
+              </p>
             </>
           )}
-          {draft.plan.steps.map((step, i) => (
-            <div key={i}>
-              {!draft.plan.single && step.cohort && <strong>Cohort {step.cohort}</strong>}
-              <StepView step={step} />
-              <details>
-                <summary>Review Python and R · Step {i + 1}</summary>
-                <pre>{draft.codes[i]}</pre>
-              </details>
-            </div>
-          ))}
-          <p>
-            {draft.plan.adjusted
-              ? 'Inputs contain observed outcome and exposure pairs, including missing adjustment values.'
-              : 'Each step uses its own complete rows.'}{' '}
-            {draft.plan.environment.backend
-              ? 'The pool waits if a worker disconnects.'
-              : 'The worker can retry interrupted steps twice.'}{' '}
-            Use public, non-sensitive data only.
-          </p>
           <button
             disabled={busy}
             onClick={() =>
@@ -855,7 +885,7 @@ export function LabCompute({
                 </button>
               )
             ))}
-          {current.plan.environment.backend === 'solvio' &&
+          {(current.plan.environment.backend === 'solvio' || current.plan.stream) &&
             !current.plan.cancel_requested &&
             ((current.own && lab.role !== 'reader') || lab.role === 'owner') &&
             (active(current) || ['paused', 'blocked'].includes(current.state)) && (
@@ -872,8 +902,17 @@ export function LabCompute({
           {current.plan.planner && current.state !== 'complete' && (
             <FollowupProgress run={current} />
           )}
-          {current.state === 'complete' && (
-            <ComputationReport key={current.id} path={path + '/' + current.id} run={current} />
+          {current.plan.stream ? (
+            <StreamReport
+              key={current.id}
+              run={current}
+              path={path + '/' + current.id}
+              writable={lab.role !== 'reader'}
+            />
+          ) : (
+            current.state === 'complete' && (
+              <ComputationReport key={current.id} path={path + '/' + current.id} run={current} />
+            )
           )}
           <StepInputs run={current}>
             {current.plan.steps.map((step, i) => (

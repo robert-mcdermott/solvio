@@ -71,6 +71,7 @@ def chat(client, settings, tmp_path, request):
             settings.LIBRARY_COMPUTE_LABS = settings.COMPUTE_LABS = {str(lab.pk)}
         elif request.node.originalname in (
             "test_lab_compute",
+            "test_streaming_cohorts",
             "test_single_project_models",
             "test_cohort_planning",
             "test_pool_survival",
@@ -12811,3 +12812,132 @@ def test_single_project_models(isolated_bootstrap, chat, tmp_path, settings, req
     panel.get_by_text("Steps and numeric inputs", exact=False).first.click()
     panel.get_by_role("button", name="Save step 2 as project CSV").click()
     panel.get_by_text("Saved a separate CSV", exact=False).first.wait_for()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+def test_streaming_cohorts(chat, tmp_path, monkeypatch):
+    """A first-use chat question, interrupted scan, R comparison and reusable CSV."""
+    import shutil
+    import subprocess
+    import zipfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import connections
+
+    from solvio import compute_service, stream_jobs
+    from solvio.models import LabComputation
+
+    page, posts = chat
+    downloads = []
+    page.on(
+        "request",
+        lambda req: (
+            downloads.append(req.url) if re.search(r"/api/files/versions/[^/]+$", req.url) else None
+        ),
+    )
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    n = 1_000_000
+    paths = []
+    for j, name in enumerate(["first.csv", "second.csv"]):
+        path = tmp_path / name
+        paths.append(path)
+        with path.open("w") as f:
+            f.write("score,dose,age,baseline,notes\n")
+            for i in range(n):
+                age = i % 47 + 18
+                x = (i % 11) + age // 4
+                score = (2 - j * 3) * x + age + (i % 13) + (i % 23)
+                base = i % 23 if i % 10 else "NA"
+                f.write(f"{score},{x},{age},{base},unselected\n")
+        page.get_by_label("Upload library file").set_input_files(path)
+        page.get_by_text(name, exact=True).first.wait_for(timeout=30000)
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Does dose predict score after adjusting for age and baseline across @project2/first.csv and @project2/second.csv?"
+    )
+    box.press("Enter")
+    panel = page.get_by_role("region", name="Project computations")
+    try:
+        panel.get_by_role("button", name="Approve and run in project").click(timeout=20000)
+        panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+    except Exception:
+        print(page.locator("body").inner_text()[-1200:])
+        raise
+    assert len(posts) == 1 and "unselected" not in str(posts)
+    url = page.url
+    page.goto("about:blank")
+
+    def run():
+        try:
+            real = stream_jobs.commit
+
+            def interrupt(*args):
+                r = real(*args)
+                if r and len(r.inputs[0]) == 3:
+                    return None
+                return r
+
+            with monkeypatch.context() as m:
+                m.setattr(stream_jobs, "commit", interrupt)
+                compute_service.cycle()
+            assert LabComputation.objects.get().plan["stream"]["counts"] == [150000, 0]
+            connections.close_all()
+            compute_service.cycle()
+            compute_service.cycle()
+            saved = LabComputation.objects.get()
+            assert saved.state == "complete", saved.note
+            assert [len(g) for g in saved.inputs] == [20, 20]
+            return saved.plan["stream"]["report"]
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        report = pool.submit(run).result()
+    for i, c in enumerate(report["cohorts"]):
+        assert c["complete"] == 900000 and c["total"] == n
+        if shutil.which("Rscript"):
+            reference = subprocess.check_output(
+                [
+                    "Rscript",
+                    "--vanilla",
+                    "-e",
+                    'd=read.csv(commandArgs(TRUE)[1]);m=lm(score~dose+age+baseline,data=d);cat(sprintf("%.16g",summary(m)$coef[2,1:2]))',
+                    str(paths[i]),
+                ],
+                text=True,
+            )
+            fit = c["tests"]["primary"]
+            assert [fit["estimate"], fit["se"]] == pytest.approx(
+                list(map(float, reference.split())), rel=1e-8
+            )
+    page.goto(url)
+    panel.get_by_text("Difference in slopes", exact=False).first.wait_for()
+    assert not downloads
+    page.set_viewport_size({"width": 1350, "height": 1500})
+    panel.get_by_role("article").first.screenshot(path=tmp_path / "stream.png")
+    (tmp_path / "stream.html").write_text(download(page, "Download illustrated report"))
+    with page.expect_download() as exported:
+        panel.get_by_role("button", name="Reproduce from batch statistics").click()
+    replay = tmp_path / "replay"
+    exported.value.save_as(tmp_path / "stream.zip")
+    with zipfile.ZipFile(tmp_path / "stream.zip") as z:
+        z.extractall(replay)
+    assert "All estimates reproduced" in subprocess.check_output(
+        ["uv", "run", "--offline", "--no-project", "replay.py"], cwd=replay, text=True
+    )
+    panel.get_by_role("button", name=re.compile("^Save A")).click()
+    panel.get_by_text("Saved complete rows", exact=False).first.wait_for(timeout=45000)
+    mention = panel.locator("code").filter(has_text="@project2/analysis-").first.inner_text()
+    box.fill(f"What is the correlation between dose and score in {mention}?")
+    box.press("Enter")
+    panel.get_by_role("button", name="Approve and run in project").click(timeout=20000)
+    panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(compute_service.cycle).result()
+    page.reload()
+    panel.get_by_text("All rows were complete.", exact=False).first.wait_for(timeout=20000)
+    assert panel.get_by_role("strong").filter(has_text="Pearson r =").count() == 1
+    assert len(posts) == 2 and not downloads

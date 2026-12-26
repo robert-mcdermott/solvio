@@ -1642,3 +1642,126 @@ def test_resumable_input_validates_assignment_prefix_and_cancellation(native_poo
     worker.cycle()
     run.refresh_from_db()
     assert run.state == "cancelled" and not run.transfer
+
+
+def stream_proposal(s):
+    data = b"score,dose,age,notes\n" + b"".join(
+        f"{3 * (i % 23) + i % 29 + i % 7},{i % 23},{i % 29 if i % 10 else 'NA'},secret\n".encode()
+        for i in range(300)
+    )
+    files = s.client.post(
+        "/api/files",
+        {"file": SimpleUploadedFile("study2.csv", data), "project": s.project.pk},
+        **s.headers,
+    ).json()["files"]
+    pin = next(f for f in files if f["name"] == "study2.csv")["versions"][0]
+    s.turn.attachment = dict(
+        inspection=dict(id=pin["id"], name="study2.csv", number=1, sha256=pin["sha256"]),
+        streamRoles=["score", "dose", "age"],
+    )
+    s.turn.save()
+    return s.post().json()
+
+
+def test_stream_checkpoint_resume_and_dataset(shared, monkeypatch):
+    from solvio import library_storage, stream_jobs, stream_stats
+
+    s = shared
+    monkeypatch.setattr(stream_stats, "BATCH", 71)
+    draft = stream_proposal(s)
+    assert "secret" not in str(draft)
+    assert s.post(draft["approval"], execution="remote").status_code == 409
+    assert s.post(draft["approval"]).status_code == 202
+    run = LabComputation.objects.get()
+    path = f"{s.path}/{run.pk}"
+
+    def action(a):
+        return s.client.post(path, {"action": a}, content_type="application/json", **s.headers)
+
+    first = worker.locked_tick(run.pk, s.lab.pk)
+
+    def pause(update):
+        worker.locked_tick(run.pk, s.lab.pk, stream=update)
+        assert action("pause").status_code == 200
+        return None
+
+    stream_jobs.advance(first, pause)
+    run.refresh_from_db()
+    assert run.plan["stream"]["counts"] == [71]
+    assert run.state == "paused" and len(run.inputs[0]) == 1
+    assert s.client.get(path + "/programs", **s.headers).status_code == 409
+    assert action("resume").status_code == 200
+    # A stale concurrent reader cannot advance the next checkpoint.
+    stream_jobs.advance(first, lambda update: worker.locked_tick(run.pk, s.lab.pk, stream=update))
+    run.refresh_from_db()
+    assert run.plan["stream"]["counts"] == [71]
+    worker.cycle()
+    run.refresh_from_db()
+    assert run.state == "complete" and len(run.inputs[0]) == 5
+    result = run.plan["stream"]["report"]["cohorts"][0]
+    assert (result["complete"], result["pairs"], result["total"]) == (270, 300, 300)
+    # Independent R lm(score ~ dose + age), then add I(dose^2) on the same rows.
+    for key, estimate, se in [
+        ("primary", 2.968271219563660, 0.0182506598036394),
+        ("quadratic", -0.00180801421577634, 0.00308369888103908),
+    ]:
+        actual = result["tests"][key]
+        assert [actual["estimate"], actual["se"]] == pytest.approx([estimate, se], rel=1e-9)
+    export = s.client.get(path + "/programs", **s.headers).json()
+    assert "outcome" not in export["moments"]["groups"][0]
+    assert "secret" not in str(export)
+    s.client.post(path + "/dataset/0", {}, content_type="application/json", **s.headers)
+    saved = LibraryVersion.objects.get(file__name__startswith="analysis-")
+    rows = library_storage.read(saved).splitlines()
+    assert len(rows) == 271 and rows[0] == b"score,dose,age"
+    assert b"secret" not in b"".join(rows)
+    assert (
+        s.client.post(
+            path + "/dataset/0", {}, content_type="application/json", **s.headers
+        ).status_code
+        == 409
+    )
+    run.inputs[0].pop()
+    run.save()
+    assert s.client.get(path + "/programs", **s.headers).status_code == 409
+    assert (
+        s.client.post(
+            path + "/dataset/0", {}, content_type="application/json", **s.headers
+        ).status_code
+        == 409
+    )
+
+
+@pytest.mark.parametrize("mode", ["cancel", "revoke", "tamper", "corrupt"])
+def test_stream_refuses_unapproved_continuation(shared, mode):
+    from solvio import library_storage, stream_jobs
+
+    s = shared
+    draft = stream_proposal(s)
+    s.post(draft["approval"])
+    run = LabComputation.objects.get()
+    pending = worker.locked_tick(run.pk, s.lab.pk)
+    if mode == "cancel":
+        assert (
+            s.client.post(
+                f"{s.path}/{run.pk}",
+                {"action": "cancel"},
+                content_type="application/json",
+                **s.headers,
+            ).status_code
+            == 200
+        )
+    elif mode == "revoke":
+        s.member.delete()
+    elif mode == "corrupt":
+        (library_storage.root() / library_storage.key(run.source)).write_bytes(b"changed")
+    else:
+        pending.plan["stream"]["roles"].reverse()
+        pending.save(update_fields=["plan"])
+    stream_jobs.advance(pending, lambda update: worker.locked_tick(run.pk, s.lab.pk, stream=update))
+    run.refresh_from_db()
+    assert run.inputs == [[]] and "report" not in run.plan["stream"]
+    assert (
+        run.state
+        == dict(cancel="cancelled", revoke="blocked", tamper="failed", corrupt="blocked")[mode]
+    )

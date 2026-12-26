@@ -17,7 +17,14 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import compute_service as service
-from . import library_storage, model_forecast, model_trials, single_trials, storage_trials
+from . import (
+    library_storage,
+    model_forecast,
+    model_trials,
+    single_trials,
+    storage_trials,
+    stream_jobs,
+)
 from .access import FileInspection, body, error, projects, visible_threads
 from .analysis_records import (
     AdjustedCohorts,
@@ -69,7 +76,11 @@ def number(text):
     return value
 
 
-def load_table(version, *, large=False, roles=None):
+class StorageLimit(ValueError):
+    pass
+
+
+def load_table(version, *, large=False, roles=None, counts_only=False):
     """Stream the verified copy and retain only requested columns when roles are known."""
     maximum = 64 if roles is not None else 16 if large else 1
     row_limit = MODEL_ROWS if roles is not None else 50000 if large else 10000
@@ -90,14 +101,21 @@ def load_table(version, *, large=False, roles=None):
             raise ValueError
         columns = resolve_roles(header, roles) if roles is not None else range(len(header))
         rows = []
+        total = pairs = complete = 0
         for row in reader:
-            if (
-                len(row) != len(header)
-                or len(rows) >= row_limit
-                or (len(rows) + 1) * len(header) > cell_limit
-            ):
+            if len(row) != len(header):
                 raise ValueError
-            rows.append([row[j].strip() for j in columns])
+            total += 1
+            if total > row_limit or total * len(header) > cell_limit:
+                raise StorageLimit
+            values = [row[j].strip() for j in columns]
+            if not counts_only:
+                rows.append(values)
+            elif all(v.lower() not in MISSING for v in values[:2]):
+                pairs += 1
+                complete += int(all(v.lower() not in MISSING for v in values[2:]))
+    if counts_only:
+        return dict(total=total, pairs=pairs, complete=complete)
     return header, rows
 
 
@@ -253,17 +271,17 @@ def coverage(request, project):
             if str(lab.pk) not in settings.COMPUTE_LABS:
                 raise Http404
             source = storage_source(project, pin)
-        _, rows = load_table(source, large=True, roles=data.get("roles") or ())
-        pairs = complete = 0
-        for row in rows:
-            if all(v.lower() not in MISSING for v in row[:2]):
-                pairs += 1
-                complete += int(all(v.lower() not in MISSING for v in row[2:]))
+        try:
+            counts = load_table(source, large=True, roles=data.get("roles") or (), counts_only=True)
+        except StorageLimit:
+            if data.get("allowStream") is not True:
+                raise
+            counts = dict(stream=True)
         with transaction.atomic():
             workspace(request, project, True)
             storage_source(project, pin)
             record(lab, request.user, "compute.coverage", version=str(source.pk))
-        return JsonResponse(dict(total=len(rows), pairs=pairs, complete=complete), headers=PRIVATE)
+        return JsonResponse(counts, headers=PRIVATE)
     except (ValueError, TypeError, csv.Error):
         return error(
             "Check the exact outcome, exposure and adjustment headings. Use a CSV or TSV up to 200,000 rows, 100 columns, five million cells and 64 MiB.",
@@ -282,6 +300,15 @@ def proposal(request, project, lab, origin):
         status="complete",
         plan__savedAnalysis=True,
     )
+    if roles := (turn.attachment or {}).get("streamRoles"):
+        files = [
+            storage_source(project, FileInspection.model_validate(turn.attachment[k]))
+            for k in ("inspection", "joinedSource")
+            if turn.attachment.get(k)
+        ]
+        if not files:
+            raise ValueError
+        return files, stream_jobs.Stream(tuple(roles))
     if roles := (turn.attachment or {}).get("storageRoles"):
         pin = FileInspection.model_validate(turn.attachment.get("inspection"))
         return [storage_source(project, pin)], StoredModel(tuple(roles))
@@ -586,12 +613,43 @@ def collection(request, project):
                 if not isinstance(data["approval"], str):
                     raise signing.BadSignature
                 pinned = signing.loads(data["approval"], salt=SALT, max_age=600)[-1]
-                if pinned not in ("local", "solvio", "compufab"):
+                if pinned not in ("local", "solvio", "compufab", "stream"):
                     raise signing.BadSignature
             except signing.BadSignature:
                 return error(
                     "Review this workflow again. The approval expired or the inputs changed.", 409
                 )
+        if isinstance(workflow, stream_jobs.Stream):
+            if (
+                pinned not in (None, "stream")
+                or data.get("execution", "auto") != "auto"
+                or data.get("adaptive")
+                or set(data) - {"origin", "approval", "execution", "adaptive", "investigate"}
+            ):
+                raise PolicyError(
+                    "Streaming runs on the project coordinator. No other destination was approved."
+                )
+            source = sources[0]
+            plan = dict(
+                project=str(project),
+                lab=str(lab.pk),
+                source=source.sha256,
+                version=str(source.pk),
+                environment={"backend": "stream"},
+                steps=[],
+                stream=stream_jobs.plan_for(sources, workflow),
+            )
+            if len(sources) == 2:
+                other = sources[1]
+                plan["comparison"] = dict(
+                    version=str(other.pk),
+                    number=other.number,
+                    name=other.file.name,
+                    source=other.sha256,
+                )
+            return publish(
+                request, project, origin, sources, workflow, plan, [[] for _ in sources], data
+            )
         if isinstance(workflow, (Regression, StoredModel)):
             if data.get("adaptive") or set(data) - {
                 "execution",
@@ -631,7 +689,11 @@ def collection(request, project):
         return publish(request, project, origin, sources, workflow, plan, inputs, data)
     except PolicyError as exc:
         return error(str(exc), 409)
-    except (ValueError, TypeError, csv.Error, IndexError, ArithmeticError):
+    except (ValueError, TypeError, csv.Error, IndexError, ArithmeticError, StopIteration):
+        if isinstance(workflow, stream_jobs.Stream):
+            return error(
+                "Check the UTF-8 CSV or TSV headers and numeric columns in both files.", 409
+            )
         if isinstance(workflow, StoredModel):
             return error(
                 "Cannot verify the stored model. Check coding, variation, complete observations and event counts. Each numeric step must fit 12 MB. No job started.",
@@ -748,6 +810,8 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
         plan=plan,
         inputs=inputs,
     )
+    if plan.get("stream"):
+        stream_jobs.seal(run)
     if plan.get("storage"):
         seal_trials(run)
     service.change(run, "queued", "Approved and queued for the lab worker.")
@@ -775,7 +839,7 @@ def detail(request, project, pk):
     action = body(request).get("action")
     if (
         action == "cancel"
-        and run.plan["environment"].get("backend") == "solvio"
+        and run.plan["environment"].get("backend") in ("solvio", "stream")
         and run.state in (*service.ACTIVE, "paused", "blocked")
         and not run.plan.get("cancel_requested")
     ):
@@ -832,6 +896,26 @@ def programs(request, project, pk):
     lab = workspace(request, project)
     run = get_object_or_404(LabComputation, pk=pk, source__file__project_id=project)
     try:
+        if "stream" in run.plan:
+            if run.state != "complete":
+                raise ValueError
+            stream_jobs.verify(run)
+            info = run.plan["stream"]
+            record(lab, request.user, "compute.input", run=str(pk))
+            return JsonResponse(
+                dict(
+                    program=stream_jobs.PROGRAM,
+                    moments=dict(
+                        roles=info["roles"],
+                        groups=stream_jobs.groups(run),
+                        report=info["report"],
+                        sources=[run.plan["source"]]
+                        + ([run.plan["comparison"]["source"]] if run.comparison_source_id else []),
+                        rule=info["rule"],
+                    ),
+                ),
+                headers=PRIVATE,
+            )
         sources = replay_sources(run)
         # A requested ZIP can use the already verified, bounded snapshot. Never
         # include observations when the researcher only wants to inspect code.
@@ -1185,3 +1269,56 @@ def validate_cohort(request, project):
         )
     except (httpx.HTTPError, *library_storage.ERRORS):
         return error("The original files or runner are unavailable. Retry the same cohort.", 503)
+
+
+@require_http_methods(["POST"])
+def save_dataset(request, project, pk, index):
+    """Rebuild only complete analysis columns, with project and quota checks on publish."""
+    from tempfile import TemporaryFile
+
+    from . import research_files
+
+    def current():
+        lab = workspace(request, project, True)
+        if str(lab.pk) not in settings.COMPUTE_LABS:
+            raise Http404
+        run = get_object_or_404(
+            history(project), pk=pk, state="complete", plan__stream__isnull=False
+        )
+        if index not in range(2 if run.comparison_source_id else 1):
+            raise Http404
+        return run
+
+    try:
+        with transaction.atomic():
+            run = current()
+            if index:
+                _ = run.comparison_source
+            _ = run.inputs
+        with TemporaryFile() as out:
+            fingerprint = stream_jobs.project_rows(run, index, out)
+            size = out.seek(0, 2)
+            if size > research_files.MAX_SIZE:
+                return error("The complete rows exceed the project file size limit.", 413)
+            out.seek(0)
+            name = f"analysis-{str(pk)[:12]}-{index + 1}.csv"
+            version = LibraryVersion(
+                uploader=request.user.pk,
+                size=size,
+                sha256=fingerprint,
+                suffix=".csv",
+                store=library_storage.store_id(),
+            )
+            return research_files.publish_file(
+                request, project, name, None, version, out, validate=current
+            )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        PolicyError,
+        csv.Error,
+        *library_storage.ERRORS,
+    ):
+        return error("The source or saved model could not be verified. No dataset saved.", 409)
