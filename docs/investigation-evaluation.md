@@ -1588,6 +1588,22 @@ The standalone browser check uses synthetic files with a missing value, a mixed 
 
 The browser test compares estimates against independent `nlme::lme` REML fits, using the fixed-effect covariance and normal quantiles for intervals at relative tolerance 0.0001. The altered-data checks also compare the variance fraction, restricted subsets and conditional-prediction scenarios. A two-file run puts the lab table first and omits age. [Reader tests](../deploy/analysis/test_stored.py) exercise reused records, expired and future labs, incompatible windows, measurement order and missingness. A separate synthetic stress test gives 60 of 80 participants a positive exposure slope and removes their final outcome. The mixed estimate across all complete visits is positive and the intact-history estimate is negative, with both intervals excluding zero. The public-data comparison covers one cohort with a controlled perturbation. Validation on separate cohorts and other visit processes remains open.
 
+## Reviewed preparation and refitting
+
+The [browser journeys](../benchmarks/chat_journey.py) use deliberately introduced errors. These are software checks. The artificial codes do not describe the original study and the results provide no clinical evidence.
+
+In the public `survival::pbcseq` check, we replaced one baseline albumin value with −999 in a copy. The researcher asks for a comparison, confirms that this code means missing and saves a separate visits file. The other two inputs retain their exact versions. The same model relates bilirubin to albumin, adjusting for age and day, across 312 participants.
+
+| Measure | With the inserted code | After treating the code as missing |
+| --- | ---: | ---: |
+| Complete visits | 1,945 | 1,944 |
+| Marginal coefficient (95% interval) | −0.013335 (−0.016938 to −0.0097311) | −3.9220 (−4.7316 to −3.1124) |
+| Random-intercept coefficient | 0.00015248 | −2.6309 |
+
+The marginal estimate stayed negative while its magnitude changed sharply. The independent R checks use `lm` with participant-clustered `sandwich::vcovCL` HC1 intervals and `nlme::lme` for both random-intercept coefficients. Marking the measurement missing excludes the affected visit from the fit. It does not recover the original value.
+
+In a separate two-file synthetic check, treating one planted dose code as missing reverses the adjusted estimate from negative (120 records) to positive (119). The browser checks include reloading the conversation, downloading the HTML report and verifying that raw source files were never transferred to the browser for fitting. The tests exercise known errors and researcher-confirmed corrections. They do not validate automatic interpretation of unknown codebooks.
+
 ## Trajectory selection and time-updated survival
 
 The [linked chat benchmark](../benchmarks/chat_journey.py) uses the same public data and controlled changes described above. Run the browser checks with `uv run --group website pytest -q benchmarks/chat_journey.py -k library_visit_units` after rebuilding the personal analysis image and frontend.

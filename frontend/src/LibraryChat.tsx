@@ -1,3 +1,4 @@
+import { PrepareData } from './PrepareData'
 import { mappedClinical, clinicalBooks, bindingText } from './clinicalMapping'
 import { clinicalPlan, studyAlternatives } from './clinicalDiscovery'
 import { useEffect, useState, useRef } from 'react'
@@ -54,6 +55,7 @@ type Result = {
   links?: Link[]
   preview?: { link: Link; columns: SchemaField[] }
   interpret?: { goal: StudyGoal; objective: string }
+  prepare?: Entry
   versions?: boolean
   draft?: string
   action?: { kind: 'rename' | 'delete' | 'describe'; value?: string }
@@ -543,6 +545,11 @@ export function useLibraryChat(
     if (!file)
       throw Error('That file or version is unavailable in this chat. Check the name and workspace.')
     const version = file.versions[0]
+    if (command.kind === 'prepare') {
+      if (!inventory.write) throw Error('Preparing copies requires write access to this library.')
+      show({ ...result, files: [], message: '', prepare: file })
+      return
+    }
     if (command.kind === 'download') {
       const data = await libraryFile(version, file.name)
       if (!valid()) return
@@ -639,6 +646,23 @@ export function useLibraryChat(
         </button>
       </header>
       <div role="status">{current.message}</div>
+      {current.prepare && (
+        <PrepareData
+          key={current.prepare.versions[0].id}
+          inputs={[current.prepare]}
+          cancel={clear}
+          onCopy={(inventory, copy) => {
+            update(inventory)
+            setReply({
+              ...current,
+              prepare: undefined,
+              files: [copy],
+              message:
+                'Saved a separate copy. Your original is unchanged. Reference this file in your next question.',
+            })
+          }}
+        />
+      )}
       {current.links?.slice(0, limit).map((link, i) => (
         <article key={i}>
           <strong>

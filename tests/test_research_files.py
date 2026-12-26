@@ -558,3 +558,89 @@ def test_bounded_headers_preserve_input():
         f = BytesIO(payload)
         assert column_names(name, f) == expected
         assert f.read() == payload
+
+
+def preparation(client, item, **headers):
+    v = item["versions"][0]
+    pin = {k: v[k] for k in ["id", "number", "sha256"]} | {"name": item["name"]}
+
+    def request(**options):
+        return client.post(
+            path(v) + "/prepare",
+            {"source": pin, **options},
+            content_type="application/json",
+            **headers,
+        )
+
+    return request
+
+
+def test_reviewed_copy_is_separate_immutable_and_selective(store, owner, client):
+    data = b'participant_id\tday\tvalue\tflag\tcomment\n001\t1\tNA\tYES\t"note\tprivate"\n001\t1\tNA\tYES\t"note\tprivate"\n1\t2\t3\tno\tone\n'
+    item = upload(client, "study.tsv", data).json()["files"][0]
+    request = preparation(client, item)
+    review = request().json()
+    assert [r["kind"] for r in review["rules"]] == ["duplicates", "missing", "binary"]
+    assert "private" not in str(review) and LibraryVersion.objects.count() == 1
+    for patch in (
+        {"apply": [1]},
+        {"apply": [5], "review": review["review"]},
+        {"apply": [2, 2], "review": review["review"]},
+        {"apply": [1], "review": "0" * 64},
+    ):
+        assert request(**patch).status_code == 409
+    assert LibraryVersion.objects.count() == 1
+    # Explicitly pinned input remains reproducible after a newer upload.
+    assert (
+        upload(
+            client, "study.tsv", b"id\tvalue\n001\t9\n", previous=item["versions"][0]["id"]
+        ).status_code
+        == 200
+    )
+    result = request(apply=[0, 2], review=review["review"]).json()
+    version = LibraryVersion.objects.get(pk=result["prepared"])
+    assert (
+        version.file.owner == owner and version.number == 1 and str(version.file_id) != item["id"]
+    )
+    assert "study.tsv v1" in version.file.description and "binary@4" in version.file.description
+    assert storage.read(version).splitlines()[1:] == [
+        b'001\t1\tNA\t1\t"note\tprivate"',
+        b"1\t2\t3\t0\tone",
+    ]
+    assert client.get(path(item["versions"][0])).content == data
+    assert request(apply=[0, 2], review=review["review"]).status_code == 409
+    assert version.file.versions.count() == 1
+    client.force_login(User.objects.create_user("someone"))
+    assert request().status_code == 404
+
+
+def test_preparation_rechecks_project_permissions(store, owner, client):
+    lab = Lab.objects.create(owner=owner, name="Lab")
+    project = Project.objects.create(owner=owner, lab=lab, title="Shared")
+    headers = {"HTTP_X_SOLVIO_LAB": str(lab.pk)}
+    item = upload(client, data=b"patient_id,x\n01,NA\n02,3\n", project=project, **headers).json()[
+        "files"
+    ][0]
+    editor = User.objects.create_user("editor")
+    member = Membership.objects.create(lab=lab, user=editor, role="editor")
+    client.force_login(editor)
+    request = preparation(client, item, **headers)
+    changes = dict(apply=[0], review=request().json()["review"])
+    member.role = "reader"
+    member.save()
+    assert request(**changes).status_code == 403
+    assert LibraryFile.objects.count() == 1
+    client.force_login(owner)
+    result = request(**changes).json()
+    copy = LibraryVersion.objects.get(pk=result["prepared"])
+    assert copy.file.project == project and copy.file.owner is None
+    assert storage.read(copy).splitlines()[1] == b"01,"
+
+
+def test_preparation_conflicts_and_unknown_text_are_never_deleted(store, owner, client):
+    data = b"participant_id,day,x,value\n01,0,0,trace\n01,0,0,trace\n01,0,yes,4\n"
+    item = upload(client, data=data).json()["files"][0]
+    review = preparation(client, item)().json()
+    assert review["conflicts"] == 1
+    assert review["rules"] == [dict(kind="binary", column=2, count=1)]
+    assert LibraryVersion.objects.count() == 1

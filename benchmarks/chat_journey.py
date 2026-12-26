@@ -9696,7 +9696,18 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
-    "case", ["public", "reversal", "ambiguous", "duplicate", "discover", "semantic", "quality"]
+    "case",
+    [
+        "public",
+        "reversal",
+        "ambiguous",
+        "duplicate",
+        "discover",
+        "semantic",
+        "quality",
+        "clean",
+        "prepare",
+    ],
 )
 def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
     """One question, two files, no local downloads or hidden model submissions."""
@@ -9754,6 +9765,8 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             key = 0 if i == 1 and case == "duplicate" else i
             b.append(f"hidden-{key},{dose},{age},{i % 13 + 53},{i % 11 + 20}{suffix}")
         (tmp_path / "outcomes.csv").write_text("\n".join(a))
+        if case in ("clean", "prepare"):
+            b[9] = b[9].replace("hidden-8,38,", "hidden-8,-999,")
         if case == "quality":
             b[5] = "hidden-4,9999,26,,24"
             b[6] = "hidden-5,31,27,58,unknown"
@@ -9778,12 +9791,26 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         question = "Run plan 1"
     if case == "discover":
         question = "Can you link @me/outcomes.csv and @me/measures.csv?"
+    if case == "prepare":
+        box.fill("Clean @me/measures.csv")
+        box.press("Enter")
+        review = page.get_by_role("region", name="Data preparation")
+        option = review.get_by_role("checkbox")
+        option.wait_for(timeout=10000)
+        assert not option.is_checked()
+        option.check()
+        review.get_by_role("button", name="Save cleaned copy").click()
+        page.get_by_text("Saved a separate copy.", exact=False).wait_for(timeout=10000)
+        assert not posts and not transfers
+        return
     if case == "quality":
         question = "Check data quality across @me/outcomes.csv and @me/measures.csv."
     box.fill(question)
     box.press("Enter")
     if case == "quality":
-        page.get_by_text("Data quality across the source files.", exact=False).wait_for(timeout=30000)
+        page.get_by_text("Data quality across the source files.", exact=False).wait_for(
+            timeout=30000
+        )
         text = page.locator("body").inner_text()
         for msg in ("dose (1 extreme)", "weight (1 missing)", "baseline_bmi (mixed type)"):
             assert msg in text
@@ -9825,6 +9852,42 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         plan["key"] == "participant_id"
         and plan["other"]["sha256"] == result["joinedSource"]["sha256"]
     )
+    if case == "clean":
+        assert fit["used"] == 120
+        box.fill("Clean the data and compare results")
+        box.press("Enter")
+        review = page.get_by_role("region", name="Data preparation")
+        try:
+            check = review.get_by_role("checkbox")
+            check.wait_for(timeout=10000)
+            assert not check.is_checked() and "Treat -999 as missing" in review.inner_text()
+            check.check()
+            review.get_by_role("button", name="Save copy and compare results").click()
+            saved.nth(1).wait_for(timeout=30000)
+        except Exception:
+            print(page.locator("body").inner_text()[-1200:])
+            raise
+        revised = posts[1]["attachment"]
+        assert revised["inspection"] == result["inspection"]
+        assert revised["storedPlan"]["predictors"] == plan["predictors"]
+        assert revised["joinedSource"]["id"] != result["joinedSource"]["id"]
+        assert revised["storedFit"]["used"] == 119
+        assert revised["storedFit"]["terms"][0]["value"] > 0 > fit["terms"][0]["value"]
+        assert not transfers and "hidden-" not in str(posts)
+        page.reload()
+        page.get_by_text("The point estimate reverses direction.", exact=False).first.wait_for()
+        with page.expect_download() as report:
+            page.get_by_role("button", name="Download research report", exact=True).last.click()
+        report.value.save_as(tmp_path / "prepared.html")
+        text = (tmp_path / "prepared.html").read_text()
+        for part in [
+            "Before and after preparation",
+            "Treat -999 as missing",
+            plan["other"]["sha256"],
+            revised["joinedSource"]["sha256"],
+        ]:
+            assert part in text
+        return
     if case == "public":
         assert plan["family"] == "cox" and plan["event"] == "death"
         age = next(m for m in fit["linkage"] if m["field"] == "age")
@@ -9893,6 +9956,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         "auto_choose",
         "auto_timing",
         "auto_dictionary",
+        "auto_prepare",
         "auto_bad_units",
     ],
 )
@@ -9903,7 +9967,11 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     choose_timing = case == "auto_timing"
     bad_units = case == "auto_bad_units"
     mapped = case == "auto_dictionary" or bad_units
-    if mapped:
+    prepare = case == "auto_prepare"
+    if prepare:
+        case = "visits"
+        (tmp_path / "prepare").touch()
+    elif mapped:
         case = "irregular"
     elif choose_files:
         case = "trend"
@@ -10016,6 +10084,19 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         }
         marked=with(d,flag(bili)|flag(albumin)|flag(age))
         cat(" ",sum(marked),slope(d[!marked,]))
+        if(file.exists("prepare")){
+            raw=merge(pbcseq,pbc[,c("id","age")],by="id",suffixes=c("_visit",""))
+            marked=raw$id==1 & raw$day==0
+            stopifnot(sum(marked)==1)
+            raw$albumin[marked]=-999
+            write.csv(with(raw,data.frame(participant_id=id,day=day,albumin=albumin)),
+                      "visits.csv",row.names=FALSE)
+            for (df in list(raw,raw[!marked,])){
+                m=lm(bili~albumin+age+day,df)
+                v=vcovCL(m,cluster=~id,type="HC1")
+                cat(" ",nobs(m),coef(m)[2],coef(m)[2]+qt(c(.025,.975),311)*sqrt(v[2,2]),slope(df))
+            }
+        }
         """,
         ],
         cwd=tmp_path,
@@ -10025,7 +10106,7 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     names = ["labs.csv", "people.csv", "visits.csv"]
     if case == "visits":
         goal = "does albumin predict bilirubin after adjusting for age and day?"
-        expected = values[:4]
+        expected = values[57:61] if prepare else values[:4]
     elif case == "irregular":
         names = ["irregular.csv", "people.csv", "early.csv"]
         goal = (
@@ -10187,6 +10268,50 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
     assert [fit["used"], term["value"], term["low"], term["high"]] == pytest.approx(
         expected, rel=1e-6
     )
+    if prepare:
+        assert fit["investigation"]["longitudinal"]["effect"]["value"] == pytest.approx(
+            values[61], rel=1e-4
+        )
+        box.fill("Prepare a cleaned copy and compare the results")
+        box.press("Enter")
+        review = page.get_by_role("region", name="Data preparation")
+        choice = review.get_by_label("Treat -999 as missing", exact=False)
+        try:
+            choice.wait_for(timeout=12000)
+            assert not choice.is_checked()
+            choice.check()
+            review.get_by_role("button", name="Save copy and compare results").click()
+            saved.nth(1).wait_for(timeout=35000)
+        except Exception:
+            print(page.locator("body").inner_text()[-1400:])
+            raise
+        revised = posts[1]["attachment"]
+        for prior, prepared in zip(
+            [result["inspection"], result["joinedSource"], *result["additionalSources"]],
+            [revised["inspection"], revised["joinedSource"], *revised["additionalSources"]],
+            strict=True,
+        ):
+            if prior["name"] == "visits.csv":
+                assert prepared["id"] != prior["id"] and prepared["name"].startswith(
+                    "visits-clean-"
+                )
+            else:
+                assert prior == prepared
+        assert not transfers
+        model = revised["storedFit"]
+        est = model["terms"][0]
+        assert [model["used"], est["value"], est["low"], est["high"]] == pytest.approx(
+            values[62:66], rel=1e-6
+        )
+        assert model["investigation"]["longitudinal"]["effect"]["value"] == pytest.approx(
+            values[66], rel=1e-4
+        )
+        page.reload()
+        page.get_by_text("Before and after preparation for albumin", exact=False).first.wait_for()
+        with page.expect_download() as report:
+            page.get_by_role("button", name="Download research report", exact=True).last.click()
+        report.value.save_as(tmp_path / "prepared.html")
+        return
     if case == "updated":
         u = fit["investigation"]["updated"]
         effect = u["effect"]
@@ -10270,7 +10395,12 @@ def test_library_visit_units(isolated_inventory, chat, tmp_path, case):
         if case == "irregular":
             assert "Rubin pooling" in html and "Multiple imputation" in html
             assert "same-day labs" in html and "residual SD" in html
-            for line in ("Data quality", "Omitting flagged visits", "3-day window", "14-day window"):
+            for line in (
+                "Data quality",
+                "Omitting flagged visits",
+                "3-day window",
+                "14-day window",
+            ):
                 assert line in html and line in page.locator("body").inner_text()
         box.fill("Also adjust for sex")
         box.press("Enter")

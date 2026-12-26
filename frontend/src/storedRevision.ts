@@ -9,6 +9,7 @@ type Action =
   | { kind: 'literature'; label: string; terms: string[] }
   | { kind: 'siteReview'; label: string }
   | { kind: 'show'; label: string }
+  | { kind: 'prepare'; label: string }
   | { kind: 'edit'; label: string; request: StoragePlan }
   | { kind: 'error'; label: string }
 
@@ -72,6 +73,21 @@ export function editModel(source: Attachment, text: string): Action | undefined 
     .replace(/^what if (?:we |you |I )?/i, '')
     .replace(/^(?:adjust|control) for (.+?) instead of (.+)$/i, 'replace $2 with $1')
   const plan = source.storedPlan
+  if (
+    plan?.method === 'investigation' &&
+    /^(?:(?:propose|review|suggest) (?:data )?(?:cleaning|corrections)|(?:clean(?: up)?|prepare) (?:the |my |these |this )?(?:data|datasets?|files?|tables?)|(?:make|create|save|prepare) (?:a )?clean(?:ed)? cop(?:y|ies))(?:,? (?:and |then )?(?:compare (?:the )?(?:results|estimates|conclusions|findings|before and after)(?: before and after(?: cleaning)?)?|re-?run (?:the |this )?(?:analysis|model)))?$/i.test(
+      q,
+    )
+  ) {
+    if (plan.unit === 'updated')
+      return invalid(
+        'Prepare the individual input files by name. Time-updated Cox comparisons across prepared copies are unavailable.',
+      )
+    return {
+      kind: 'prepare',
+      label: 'Review corrections and compare the same model on a separate copy',
+    }
+  }
   if (
     plan?.method === 'investigation' &&
     !source.chart?.synthetic &&

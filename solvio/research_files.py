@@ -61,7 +61,7 @@ def mention(file, folders):
     return f"@{folders[file.project_id]}/{quote(file.name, safe='')}"
 
 
-def listing(request, lab):
+def listing(request, lab, *, prepared=None):
     folders = aliases(request, lab)
     items = []
     for file in accessible(request, lab).order_by("name").prefetch_related("versions"):
@@ -91,6 +91,7 @@ def listing(request, lab):
             "files": items,
             "quota": settings.LIBRARY_QUOTA,
             "maxSize": MAX_SIZE,
+            **({"prepared": prepared} if prepared else {}),
             "write": not lab or lab.role != "reader",
             "delete": not lab or lab.role == "owner",
         },
@@ -282,7 +283,9 @@ def collection(request):
     return publish_file(request, project_id, name, previous, version, upload.file)
 
 
-def publish_file(request, project_id, name, previous, version, stream, validate=None):
+def publish_file(
+    request, project_id, name, previous, version, stream, validate=None, *, description=""
+):
     cleanup = False
     try:
         with transaction.atomic():
@@ -301,10 +304,11 @@ def publish_file(request, project_id, name, previous, version, stream, validate=
                 validate()
             file = version.file
             if version.number == 1:
+                file.description = description
                 file.save(force_insert=True)
             version.save(force_insert=True)
             log(lab, request.user, "upload", file, version)
-            response = listing(request, lab)
+            response = listing(request, lab, prepared=version.pk if description else None)
         cleanup = False
         return response
     except storage.ERRORS:

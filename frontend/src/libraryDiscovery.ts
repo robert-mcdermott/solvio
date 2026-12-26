@@ -9,7 +9,7 @@ export type LibraryIntent =
   | { kind: 'matchSchema'; index?: number }
   | { kind: 'search'; query: string; refine: boolean; recent: boolean }
   | {
-      kind: 'versions' | 'download' | 'delete' | 'details' | 'rename' | 'describe'
+      kind: 'prepare' | 'versions' | 'download' | 'delete' | 'details' | 'rename' | 'describe'
       target: string
       value?: string
     }
@@ -70,6 +70,10 @@ export function libraryIntent(input: string, prior = false): LibraryIntent | und
     )
   )
     return { kind: 'upload' }
+  const prepare = q.match(
+    /^(?:clean(?: up)?|prepare|(?:propose|review|suggest) (?:data )?(?:corrections|cleaning) (?:for|in)|(?:save|make|create|prepare) a clean(?:ed)? copy of) (@[^@\s]+\/[^@\s]+)$/i,
+  )
+  if (prepare) return { kind: 'prepare', target: prepare[1] }
   const edit = q.match(/^(rename|describe|label) (.+?) (?:to|as) (.+)$/i)
   if (edit && !/\b(?:column|variable|field|row)s?\b/i.test(edit[2]) && isFile(edit[2], prior))
     return {

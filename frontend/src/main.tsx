@@ -18,6 +18,7 @@ import { previewFollowup, previewGoal, previewSource, readTemplate, templateName
 import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, type Execution, runLibrarySteps, reviseWorkflow, workflowEdit, workflowDownloadIntent } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
+import { preparationInputs } from './dataPreparation'
 import { refitStored, storedRevision } from './storedRevision'
 import { LibraryTask, submitStorage, type FileTask } from './LibraryTask'
 import { reviewRequest, checkMappings, checkReviewedFactors } from './dictionaryReview'
@@ -2497,6 +2498,15 @@ function App() {
       const current=()=>serial===generation.current
       setCalculating(true)
       try {
+        if(action.kind==='prepare'){
+          const inventory=await api<import('./libraryInput').Inventory>('files')
+          if(!current())return
+          const inputs=preparationInputs(inventory,source,project?.id)
+          setFileTask({entry:inputs[0],other:inputs[1],additional:inputs.slice(2),prepare:source,question:text.trim(),goal:text.trim()})
+          clearSelection()
+          setText('')
+          return
+        }
         const snapshot=await refitStored(source,action.request,submitStorage,current)
         if (snapshot && current()) await persistResult(snapshot,text.trim(),'',id)
       } catch(e) {

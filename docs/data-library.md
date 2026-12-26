@@ -740,6 +740,29 @@ Linked continuous-outcome analyses with a numeric visit clock automatically repe
 
 The [public cohort check](investigation-evaluation.md#linked-mixed-models-and-missing-visits) demonstrates the difference between a change in magnitude and a reversal in direction. Neither the screen nor the sensitivity analysis determines which measurements are valid.
 
+### Prepare a separate copy
+
+> Clean @me/visits.csv
+
+Solvio checks the pinned file in storage and proposes changes in chat. Review the affected counts against the study codebook. **Save cleaned copy** applies only the checked changes. Use the new file's `@` reference for another question. You can also ask about a specific version, for example “Propose corrections for @me/visits.csv#v2”.
+
+| Proposal | What to check before saving |
+| --- | --- |
+| Standardize missing values | In numeric fields, NA, N/A, NaN, null and a single dot can become empty cells. This is the only preselected change. Uncheck it if a token has another meaning. |
+| Normalize two-state values | Confirm that yes and true mean 1 and no and false mean 0. Both levels must occur and other observed codes block the proposal. |
+| Treat a possible missing code as blank | Confirm each of −999, −9999 or −99999 separately. Solvio requires at least 12 other numeric entries and no other negative numbers. A code can be a valid measurement. |
+| Remove redundant rows | Confirm that identical records represent accidental repeats. Solvio keeps the first occurrence only when it recognizes a participant ID and at most one visit key. Conflicting rows on a recognized key block removal for that file. |
+
+Solvio leaves unrecognized text, other extreme values and absent lab measurements alone. Counts refer to the original rows and may overlap. Check conflicting observations at the source. Preparation does not estimate missing values or decide which discrepant observation is correct.
+
+**Compare the scientific finding.** After a saved investigation run from storage, ask a follow-up in the same chat.
+
+> Clean the data and compare results.
+
+Review the inputs, select corrections for one file and choose **Save copy and compare results**. Solvio refits the original versions and substitutes the new copy in a second fit with the same model, predictors, mappings and visit window. It checks the analysis environment and group coding before comparing the first predictor. The report shows complete rows, estimates, 95% intervals, direction and whether each interval includes the null (1 for hazard and odds ratios, 0 for coefficients). Repeated measurements also show the linear random-intercept estimate when available. A change in the rows retained can contribute to a shift in the estimate. This sensitivity check cannot establish which analysis is correct or whether the difference itself is statistically significant. See the [controlled comparisons](investigation-evaluation.md#reviewed-preparation-and-refitting).
+
+**Storage and limits.** The original stays intact. A separate file starts at version 1 in the same personal library or shared project. Its name includes the source version and a prefix of the output checksum. The editable description records the original filename, version, SHA-256 and changes by one-based column number. The original and prepared files remain subject to library permissions and deletion. Preparation requires write access, available quota and a plain UTF-8 CSV or TSV up to 16 MiB, 100 columns, 100,000 data rows and two million data cells. Select up to 12 changes per copy. The comparison requires the original versions in the same workspace and an enabled storage runner. Time-updated Cox comparisons are excluded. If refitting fails, the copy remains available and you can retry the comparison.
+
 ### Investigate time-varying exposure
 
 Use the same [linked files](#link-participants-and-visits) and name the exposure first. If a lab is drawn before an outcome visit, specify how long it remains relevant. Choose that window from the measurement protocol and research question.

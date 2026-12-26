@@ -254,6 +254,7 @@ export function storageSnapshot(
   partner?: Partner,
   reasoning?: string,
   labels?: string[],
+  preparation?: string,
 ): Snapshot {
   const { fields, stats, env, image, invalid, plan } = verifyStorage(
     report,
@@ -320,6 +321,7 @@ export function storageSnapshot(
     const rows = fit.terms.map((t) => ({ label: t.label, value: t.value }))
     const fmt = (v: number) => String(+v.toPrecision(6))
     const counts =
+      (preparation ? preparation + ' ' : '') +
       fit.used +
       ' complete rows · ' +
       fit.missing +

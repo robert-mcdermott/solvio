@@ -1,3 +1,4 @@
+import { PrepareData } from './PrepareData'
 import { verifyClinicalProfile, verifyClinicalFit } from './clinicalDiscovery'
 import { verifyReviewedFit } from './linkedSchema'
 import { objectiveReview, type Roles } from './researchObjective'
@@ -25,6 +26,7 @@ import { libraryFile, type Entry } from './libraryInput'
 type Pin = NonNullable<Attachment['inspection']>
 export type FileTask = {
   entry: Entry
+  prepare?: Attachment
   other?: Entry
   additional?: Entry[]
   question: string
@@ -121,7 +123,7 @@ export function LibraryTask({
         if (!controller.signal.aborted) await run()
         return
       }
-      if (program || task.anndata || task.storage) return
+      if (program || task.anndata || task.storage || task.prepare) return
       const file = await libraryFile(v, entry.name, controller.signal)
       if (controller.signal.aborted) return
       update('Scanning the file in this browser…')
@@ -317,6 +319,14 @@ export function LibraryTask({
     }
   }
   const pipeline = program?.pipeline
+  if (task.prepare)
+    return (
+      <PrepareData
+        inputs={[entry, ...(other ? [other] : []), ...(task.additional ?? [])]}
+        cancel={back}
+        stored={{ source: task.prepare, save, submit: submitStorage }}
+      />
+    )
   if (program)
     return (
       <>
