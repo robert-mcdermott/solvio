@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Turn } from './api'
 import type { Inventory } from './libraryInput'
+import { scheduleText, type VisitSchedule, type ScheduleBinding } from './visitSchedule'
 import { checkedPin } from './studyCheck'
 import type { Source } from './storageSummary'
 import {
@@ -17,6 +18,7 @@ type Watch = Progress & {
   baseline: string
   threshold: number | null
   protocol: Source | null
+  schedule?: { rule: VisitSchedule; binding: ScheduleBinding } | null
   message: string
   result: string | null
   inputs: { id: string; name: string; number: number }[]
@@ -98,7 +100,12 @@ export function useBackgroundStudy(
     return () => window.clearInterval(timer)
   }, [current?.id, thread])
 
-  async function start(baseline: string, protocol?: string, threshold?: number) {
+  async function start(
+    baseline: string,
+    protocol?: string,
+    threshold?: number,
+    schedule?: VisitSchedule,
+  ) {
     try {
       const guide = protocol
         ? checkedPin((await api<Inventory>('files')).files, protocol)
@@ -107,6 +114,7 @@ export function useBackgroundStudy(
       const { watch } = await api<Response>(url, 'POST', {
         baseline,
         protocol: guide,
+        schedule,
         threshold,
       })
       if (here.current !== thread) return
@@ -469,6 +477,8 @@ function ReleasePanel({
         <small>
           Runs even when this chat is closed. Compare with{' '}
           {watch.inputs.map((i) => i.name + ' v' + i.number).join(', ')}.
+          {watch.schedule &&
+            ' ' + watch.schedule.binding.visits + ' · ' + scheduleText(watch.schedule.rule) + '.'}
           {watch.protocol &&
             ' Protocol ' + watch.protocol.name + ' v' + watch.protocol.number + '.'}{' '}
           Alerts cover failed checks, uniform measurement changes, a reversal or a change in whether

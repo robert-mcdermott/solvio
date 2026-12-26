@@ -1,3 +1,9 @@
+import {
+  scheduledRequest,
+  scheduleText,
+  type ScheduleBinding,
+  type VisitSchedule,
+} from './visitSchedule.ts'
 import type { Attachment } from './api'
 import type { Entry, Inventory } from './libraryInput'
 import type { Source } from './storageSummary'
@@ -7,6 +13,8 @@ import { reference } from './fileReferences.ts'
 export type StudyCheck = {
   sources: Source[]
   protocol: Source | null
+  schedule?: VisitSchedule
+  binding?: ScheduleBinding
   digest: string
   passed: boolean
   shared: number
@@ -47,8 +55,17 @@ export type StudyCheck = {
   }[]
 }
 
-export function studyCheckRequest(q: string) {
-  const request = q.replace(
+type StudyCheckCommand = {
+  kind: 'studyCheck'
+  names: string[]
+  protocol?: string
+  schedule?: VisitSchedule
+  issue?: string
+}
+
+export function studyCheckRequest(q: string): StudyCheckCommand | undefined {
+  const { task, schedule, issue } = scheduledRequest(q)
+  const request = task.replace(
     /^(?:were (?:any |there any )?(?:scheduled )?visits (?:missed|missing)|(?:which|what|how many) (?:scheduled )?visits (?:were missed|are missing|were missing)|did (?:we|anyone|any participants) miss (?:any )?(?:scheduled )?visits) (?:in|across|for) (?=@)/i,
     'Check missing visits in ',
   )
@@ -66,7 +83,13 @@ export function studyCheckRequest(q: string) {
     ![...names, ...(protocol ? [protocol] : [])].every((n) => /^@[^@\s/]+\/[^@\s/]+$/.test(n))
   )
     return
-  return { kind: 'studyCheck' as const, names, protocol }
+  return {
+    kind: 'studyCheck' as const,
+    names,
+    protocol,
+    ...(schedule ? { schedule } : {}),
+    ...(issue ? { issue } : {}),
+  }
 }
 
 export function studyUpdateRequest(text: string) {
@@ -79,19 +102,25 @@ export function studyUpdateRequest(text: string) {
   )
   const threshold = rule ? Number(rule[1]) : undefined
   if (threshold !== undefined && (!(threshold > 0) || threshold > 1e100)) return
-  const [task, protocol, ...extra] = q
-    .slice(0, rule?.index ?? q.length)
-    .split(/\s+(?:using|with|against)(?: the)?(?: study)?(?: protocol)?\s+(?=@)/i)
+  const inline = scheduledRequest(q.slice(0, rule?.index ?? q.length))
+  const [task, protocol, ...extra] = inline.task.split(
+    /\s+(?:using|with|against)(?: the)?(?: study)?(?: protocol)?\s+(?=@)/i,
+  )
   if (extra.length || (protocol && !/^@[^@\s/]+\/[^@\s/]+$/.test(protocol))) return
   const background =
     /^(?:(?:watch|monitor|(?:automatically )?analy[sz]e|check and analy[sz]e) (?:for )?(?:new |complete |future )?(?:study )?releases?(?: in the background)?|(?:re-?run|repeat|update) (?:this |the )?(?:analysis|model|investigation) (?:in the background|(?:on|for|with|after) (?:each |every |new |complete )*(?:study )?release(?:s)?(?: in the background)?)|(?:start|enable) (?:a )?background (?:study|investigation|monitoring))$/i.test(
       task,
     )
+  const { schedule, issue } = inline
+  const warning =
+    issue || (schedule && protocol ? 'Use either a chat schedule or a study protocol.' : undefined)
+  if (background && warning) return { kind: 'error' as const, label: warning }
   if (background)
     return {
       kind: 'studyUpdate' as const,
       automatic: true,
       background: true,
+      schedule,
       protocol,
       threshold,
       label: 'Monitor complete study releases even when this chat is closed',
@@ -112,9 +141,11 @@ export function studyUpdateRequest(text: string) {
   )
     return
   if (!automatic && !/\b(latest|new|updated)\b/i.test(task)) return
+  if (warning) return { kind: 'error' as const, label: warning }
   return {
     kind: 'studyUpdate' as const,
     automatic,
+    schedule,
     protocol,
     label: automatic
       ? 'Watch these study inputs while this chat is open'
@@ -165,6 +196,7 @@ export function studySummary(report: StudyCheck, original: Entry[]) {
         report.protocol.sha256 +
         '. '
       : '') +
+    (report.schedule ? scheduleText(report.schedule) + '. ' : '') +
     (report.tables.some((t) => t.expected)
       ? 'Declared visit schedules checked. '
       : 'No scheduled visits specified. ') +

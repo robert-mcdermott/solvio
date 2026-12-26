@@ -776,12 +776,13 @@ def test_audit_distinguishes_dropped_rows_from_rewritten_cells(store, owner, cli
     ]
 
 
-def study_check(client, items, protocol=None, **headers):
+def study_check(client, items, protocol=None, *, schedule=None, **headers):
     return client.post(
         "/api/files/validate-study",
         {
             "sources": [pinned_item(f) for f in items],
             "protocol": pinned_item(protocol) if protocol else None,
+            "schedule": schedule,
         },
         content_type="application/json",
         **headers,
@@ -879,6 +880,75 @@ def test_study_calendar_order_is_independent_of_row_order(store, owner, client):
     assert report["tables"][1]["issues"] == [
         dict(message="Visit date precedes an earlier scheduled observation", count=1, records=[3])
     ]
+
+
+def test_inline_visit_schedule_is_versioned_and_matches_protocol(store, owner, client):
+    people = new_file(client, "subjects.csv", b"id,enrolled,ending\nprivate-01,0,7\nprivate-02,0,2")
+    visits = new_file(
+        client, "visits.csv", b"id,visit_day,score\nprivate-01,0,1\nprivate-01,6,3\nprivate-02,0,5"
+    )
+    rule = dict(unit="day", times=["0", "7"], window="1", start="enrolled", end="ending")
+    result = study_check(client, [visits, people], schedule=rule)
+    assert result.status_code == 200 and b"private-" not in result.content
+    data = result.json()
+    assert data["passed"] and data["schedule"] == rule and data["protocol"] is None
+    assert data["binding"] == dict(
+        roster="subjects.csv", visits="visits.csv", clock="visit_day", rosterKey="id", visitKey="id"
+    )
+    assert study_check(client, [visits, people], schedule=rule).json()["digest"] == data["digest"]
+    strict = study_check(client, [visits, people], schedule={**rule, "window": "0"}).json()
+    assert not strict["passed"] and strict["digest"] != data["digest"]
+    protocol = new_file(
+        client,
+        "plan.csv",
+        b"table,expected,eligible_from,eligible_through,window\nvisits.csv,0|7,enrolled,ending,1",
+    )
+    assert study_check(client, [visits, people], protocol).json()["tables"] == data["tables"]
+    assert study_check(client, [visits, people], protocol, schedule=rule).status_code == 409
+    assert LibraryVersion.objects.count() == 3
+
+
+def test_calendar_schedule_in_chat_respects_exit_dates(store, owner, client):
+    people = new_file(client, "records.csv", b"id,end_date\na,2024-03-02\nb,2024-02-28")
+    visits = new_file(
+        client, "measurements.csv", b"id,sample_date,score\na,2024-02-29,1\nb,2024-02-28,2"
+    )
+    rule = dict(unit="date", times=["2024-02-29"], window="1", end="end_date")
+    report = study_check(client, [people, visits], schedule=rule).json()
+    assert report["passed"] and report["tables"][0]["roster"]
+    assert report["tables"][1]["schedule"][0]["outside"] == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(unit="week"),
+        dict(times=["0|7"]),
+        dict(unit="date"),
+        dict(times=["0", "0.0"]),
+        dict(window="3.5"),
+        dict(end="exit_week"),
+        dict(end="absent"),
+        dict(times=["0", "2024-01-03"]),
+        dict(times=["0", "later"]),
+        dict(window="-1"),
+        dict(unit="minute"),
+        dict(extra="unsupported"),
+    ],
+)
+def test_invalid_inline_visit_rules_do_not_fall_back_to_unchecked_tables(
+    store, owner, client, change
+):
+    roster = new_file(client, "roster.csv", b"id,exit_week\n1,2")
+    visits = new_file(client, "results.csv", b"id,day\n1,0\n1,7")
+    rule = {"unit": "day", "times": ["0", "7"], **change}
+    assert study_check(client, [roster, visits], schedule=rule).status_code in (400, 409)
+
+
+def test_inline_schedule_refuses_two_visit_series(store, owner, client):
+    a = new_file(client, "visits.csv", b"id,day\n1,0")
+    b = new_file(client, "samples.csv", b"id,day\n1,0")
+    assert study_check(client, [a, b], schedule=dict(unit="day", times=["0"])).status_code == 409
 
 
 def test_schedule_matches_exhaustive_enumeration():
@@ -1108,6 +1178,49 @@ def monitored(store, owner, client, settings, monkeypatch):
         key=response.json()["watch"]["id"],
         watch=StudyWatch.objects,
     )
+
+
+def test_scheduled_release_rejects_a_different_visit_heading(store, owner, client):
+    from solvio import study_releases, study_validation
+    from solvio.preparation_rules import InvalidRule
+
+    participants = new_file(client, "people.csv", b"id,final_day\n1,7")
+    visits = new_file(client, "visits.csv", b"id,day,value\n1,0,3\n1,7,4")
+
+    def version(item):
+        return LibraryVersion.objects.get(pk=pinned_item(item)["id"])
+
+    original = [version(participants), version(visits)]
+    rule = study_validation.Schedule(unit="day", times=["0", "7"], end="final_day")
+    locked = study_validation.bind_schedule(original, rule)
+    job = SimpleNamespace(
+        watch=SimpleNamespace(schedule=locked),
+        latest=original,
+        guide=None,
+        plan=SimpleNamespace(key="id", visit="day", bindings=[]),
+    )
+    assert study_releases.validate(job)["passed"]
+    revised = new_file(
+        client,
+        "visits.csv",
+        b"id,visit_day,value\n1,0,3\n1,7,4",
+        previous=pinned_item(visits)["id"],
+    )
+    job.latest = [original[0], version(revised)]
+    with pytest.raises(InvalidRule, match="roster or visit columns changed"):
+        study_releases.validate(job)
+
+
+def test_schedule_without_repeated_clock_cannot_start_monitoring(monitored, client):
+    m = monitored
+    original = m.watch.get().baseline
+    assert client.delete(m.url + "?id=" + m.key).status_code == 200
+    response = client.post(
+        m.url,
+        dict(baseline=str(original.pk), schedule=dict(unit="day", times=["0", "7"])),
+        content_type="application/json",
+    )
+    assert response.status_code == 409 and not m.watch.exists()
 
 
 def test_complete_labels_and_recovery(monitored, client):

@@ -9,6 +9,7 @@ export type ReleaseRecord = {
   baseline: string
   threshold?: number | null
   validation: StudyCheck | null
+  lockedSchedule?: { rule: StudyCheck['schedule']; binding: StudyCheck['binding'] }
   alert: boolean
   sensitivity?: Sensitivity | null
   reuse?: { at: string; originals: Source[]; sources: Source[] } | null
@@ -111,6 +112,8 @@ type Attempt = {
     schedule: Omit<StudyCheck['tables'][number]['schedule'][number], 'records'>[]
   }[]
   protocol?: Source | null
+  schedule?: StudyCheck['schedule']
+  binding?: StudyCheck['binding']
   settings?: Pick<
     StorageReport['result']['plan'],
     | 'method'
@@ -310,6 +313,8 @@ export function releaseHistory(turns: Turn[]) {
           schedule: schedule.map(({ records: _, ...counts }) => counts),
         })),
       protocol: check?.protocol,
+      schedule: check?.schedule ?? r.lockedSchedule?.rule,
+      binding: check?.binding ?? r.lockedSchedule?.binding,
     }
     attempts.push(attempt)
     const fit = t.attachment?.storedFit

@@ -1,22 +1,39 @@
+import { scheduleText } from './visitSchedule'
 import { download } from './api'
 import type { StudyCheck } from './studyCheck'
 
-export function StudyCheckReport({ report }: { report: StudyCheck }) {
+export function StudyCheckReport({
+  report,
+  conversational = false,
+}: {
+  report: StudyCheck
+  conversational?: boolean
+}) {
   const scheduled = report.tables.some((t) => t.expected)
   return (
     <section className="research-files library-reply" aria-label="Study validation">
       <strong>
-        {report.passed ? 'Study checks passed' : 'Study checks need attention'} · {report.shared}{' '}
-        shared IDs
+        {!report.passed
+          ? 'Study checks need attention'
+          : scheduled
+            ? 'Study checks passed'
+            : 'Basic checks passed'}{' '}
+        · {report.shared} shared IDs
       </strong>
       {report.protocol && (
         <p>
           Protocol · {report.protocol.name} v{report.protocol.number}
         </p>
       )}
+      {report.schedule && <p>Schedule from chat · {scheduleText(report.schedule)}</p>}
       {!scheduled && (
         <p>
           No visit schedule supplied. Gaps between observations were not counted as missed visits.
+          {conversational &&
+            !report.protocol &&
+            report.tables.length === 2 &&
+            report.tables.filter((t) => t.visit).length === 1 &&
+            ' Reply with the expected visit times and units to check these file versions.'}
         </p>
       )}
       {report.tables.map((t, i) => (

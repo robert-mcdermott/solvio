@@ -1,5 +1,6 @@
 import { useMemo, useState, useRef, useImperativeHandle, type Ref } from 'react'
 import { download, type Turn } from './api'
+import { scheduleText } from './visitSchedule'
 import { reportDocument } from './storedReport'
 import { EstimateIntervals } from './ReleaseComparison'
 import { replayPlan } from './releaseReplay'
@@ -46,6 +47,7 @@ function saveHistory(data: ReturnType<typeof releaseHistory>, panel: HTMLDetails
     add('h3', a.label + ' · ' + a.status)
     add('p', a.created + ' · ' + a.detail)
     add('small', versionSummary(a))
+    if (a.schedule) add('p', scheduleText(a.schedule))
     if (a.visits?.length) add('p', visitSummary(a))
   }
   const audit = add('details', '')
@@ -198,6 +200,7 @@ export function ReleaseHistory({
                   {a.label}
                 </button>
                 {a.status === 'failed' && ' · Failed'} · {visitSummary(a)}
+                {a.schedule && <small>{scheduleText(a.schedule)}</small>}
                 {a.protocol && (
                   <small>
                     {a.protocol.name} v{a.protocol.number}

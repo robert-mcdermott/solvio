@@ -14549,7 +14549,8 @@ def test_preparation_recipe_chat(chat, tmp_path):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_orthodont_study_releases(isolated_inventory, chat, tmp_path):
+@pytest.mark.parametrize("inline", [True, False])
+def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
     """Controlled early exits on public repeated measurements, with an independent R fit."""
     import shutil
     import subprocess
@@ -14603,10 +14604,9 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path):
         box.press("Enter")
 
     page.get_by_role("button", name="Data library").click()
-    page.get_by_label("Upload library file").set_input_files(
-        [source(name) for name in ("visits.csv", "roster.csv", "calendar.csv")]
-    )
-    page.get_by_text("3 of 3 uploads confirmed.", exact=False).wait_for()
+    names = ["visits.csv", "roster.csv"] if inline else ["visits.csv", "roster.csv", "calendar.csv"]
+    page.get_by_label("Upload library file").set_input_files([source(name) for name in names])
+    page.get_by_text(f"{len(names)} of {len(names)} uploads confirmed.", exact=False).wait_for()
     page.locator("article").filter(has_text="roster.csv").get_by_role(
         "button", name="Use in chat"
     ).click()
@@ -14618,9 +14618,16 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path):
         saved.first.wait_for(timeout=25000)
         panel = page.get_by_role("region", name="Background study")
         ask(
-            "Monitor study releases using @me/calendar.csv, alert me on a change of at least 0.00001"
+            "Monitor study releases with visits at months 0, 24, 48 and 72 within 1 month through final_month, alert me on a change of at least 0.00001"
+            if inline
+            else "Monitor study releases using @me/calendar.csv, alert me on a change of at least 0.00001"
         )
         panel.locator("summary").click(timeout=8000)
+        if inline:
+            panel.get_by_text("Months 0, 24, 48, 72 ± 1", exact=False).wait_for(timeout=5000)
+            page.reload()
+            panel.locator("summary").click(timeout=7000)
+            panel.get_by_text("Through final_month", exact=False).wait_for(timeout=5000)
         for label, prefix in [("gap", "gap-"), ("revised", "new-")]:
             panel.get_by_label("Release label").fill(label)
             panel.get_by_label("Add release files").set_input_files(
@@ -14657,14 +14664,22 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path):
         report.value.save_as(tmp_path / "scheduled-release-history.html")
         html = (tmp_path / "scheduled-release-history.html").read_text()
         assert "0 missing of 103 visits due" in html and "1 missing of 103 visits due" in html
-        assert "calendar.csv" in html and "M01" not in html and len(posts) == 1
+        if inline:
+            assert "calendar.csv" not in html and "Through final_month" in html
+            for a in records["attempts"]:
+                assert a["schedule"]["times"] == ["0", "24", "48", "72"]
+                assert a["binding"]["clock"] == "month"
+        else:
+            assert "calendar.csv" in html
+        assert "M01" not in html and len(posts) == 1
     except Exception:
         print(page.locator("body").inner_text()[-1700:])
         raise
 
 
 @pytest.mark.django_db(transaction=True)
-def test_study_visit_coverage_chat(chat, tmp_path):
+@pytest.mark.parametrize("mode", ["file", "chat", "followup"])
+def test_study_visit_coverage_chat(chat, tmp_path, mode):
     page, posts = chat
     files = {
         "roster.csv": b"id,final_day\nprivate-1,14\nprivate-2,4\nprivate-3,8",
@@ -14680,12 +14695,39 @@ def test_study_visit_coverage_chat(chat, tmp_path):
         "button", name="Use in chat"
     ).click()
     box = page.get_by_role("textbox", name="Ask Solvio")
+    goal = "Were any scheduled visits missed in @me/roster.csv and @me/visits.csv"
+    clause = "Expect visits on days 0, 7 and 14 within 1 day through final_day"
     box.fill(
-        "Were any scheduled visits missed in @me/roster.csv and @me/visits.csv using @me/schedule.csv?"
+        goal + {"file": " using @me/schedule.csv?", "chat": "? " + clause, "followup": "?"}[mode]
     )
     box.press("Enter")
     report = page.get_by_role("region", name="Study validation")
     report.wait_for(timeout=10000)
+    if mode == "followup":
+        assert "No visit schedule supplied" in report.inner_text()
+        # Another upload lands while the researcher is specifying the schedule.
+        # The reply must check the displayed versions, not silently move to v2.
+        origin = page.url.split("#")[0].rstrip("/")
+        inventory = page.request.get(origin + "/api/files").json()
+        pin = next(f["versions"][0] for f in inventory["files"] if f["name"] == "visits.csv")
+        token = next(c["value"] for c in page.context.cookies() if c["name"] == "solvio_csrf")
+        update = page.request.post(
+            origin + "/api/files",
+            headers={"X-CSRFToken": token},
+            multipart={
+                "previous": pin["id"],
+                "file": {
+                    "name": "visits.csv",
+                    "mimeType": "text/csv",
+                    "buffer": b"id,day,score\nprivate-1,0,2",
+                },
+            },
+        )
+        assert update.ok
+        box.fill("Days 0, 7 and 14 within 1 day through final_day")
+        box.press("Enter")
+    if mode != "file":
+        report.get_by_text("Schedule from chat", exact=False).wait_for(timeout=8000)
     text = report.inner_text()
     assert "Study checks passed" in text and "0 missing of 6 visits due" in text
     assert "day 7 · 0 missing of 2 · 1 outside follow-up · 2 off target within window" in text
@@ -14694,6 +14736,11 @@ def test_study_visit_coverage_chat(chat, tmp_path):
     audit.value.save_as(tmp_path / "visit-coverage.json")
     raw = (tmp_path / "visit-coverage.json").read_text()
     table = json.loads(raw)["tables"][1]
+    if mode == "followup":
+        assert json.loads(raw)["sources"][1]["id"] == pin["id"]
+    if mode != "file":
+        assert json.loads(raw)["binding"]["visits"] == "visits.csv"
+        assert json.loads(raw)["schedule"]["window"] == "1"
     assert table["coverage"]["eligible_through"] == "final_day"
     assert [s["expected"] for s in table["schedule"]] == [3, 2, 1]
     assert "private-" not in raw and not posts

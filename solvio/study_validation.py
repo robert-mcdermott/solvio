@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import localcontext
 from itertools import combinations
+from typing import Annotated, Literal
 
 from django.db import transaction
 from django.http import JsonResponse
@@ -59,10 +60,24 @@ FIELDS = {
 }
 
 
+class Schedule(BaseModel):
+    """A bounded visit schedule supplied in chat, independent of any file path."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    unit: Literal["day", "week", "month", "date"]
+    times: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(
+        min_length=1, max_length=32
+    )
+    window: str = Field(default="0", pattern=r"^\d{1,12}(?:\.\d{1,12})?$")
+    start: str | None = Field(default=None, pattern=r"^[A-Za-z_]\w{0,99}$")
+    end: str | None = Field(default=None, pattern=r"^[A-Za-z_]\w{0,99}$")
+
+
 class Request(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     sources: list[FileInspection] = Field(min_length=2, max_length=4)
     protocol: FileInspection | None = None
+    schedule: Schedule | None = None
 
 
 def absent(value):
@@ -497,25 +512,100 @@ def check_scope(versions, protocol):
         )
 
 
+def scheduled_table(name, columns, schedule):
+    candidate = table_for(name, columns, {})
+    if not candidate.visit:
+        candidate.roster = True
+        for limit in (schedule.start, schedule.end):
+            if not limit:
+                continue
+            if limit not in columns or limit == candidate.key:
+                raise InvalidRule(f"Check the follow-up column {limit} in {name}.")
+            suffix = re.search(r"(?:^|_)(day|week|month|year|date)s?$", limit, re.I)
+            if suffix and suffix[1].lower() != schedule.unit:
+                raise InvalidRule("Use follow-up limits on the same clock as the scheduled visits.")
+        return candidate
+    clock = re.sub(
+        r"^(?:visit|study|lab|sample|collection)[ _.-]?", "", candidate.visit.lower()
+    ).rstrip("s")
+    if clock != schedule.unit:
+        raise InvalidRule(
+            f"The requested {schedule.unit} schedule does not match {candidate.visit} in {name}. Check the units or supply a study protocol."
+        )
+    if any(
+        "|" in x or (schedule.unit == "date") != isinstance(ordered(x), date)
+        for x in schedule.times
+    ):
+        raise InvalidRule("Use distinct visit times on a single clock.")
+    options = dict(expected="|".join(schedule.times), window=schedule.window)
+    if schedule.start:
+        options["eligible_from"] = schedule.start
+    if schedule.end:
+        options["eligible_through"] = schedule.end
+    table = table_for(name, columns, options)
+    visit_windows(table, sorted(table.expected))
+    return table
+
+
+def schedule_binding(tables):
+    roster = [t for t in tables.values() if t.roster]
+    visits = [t for t in tables.values() if t.visit]
+    if len(roster) != 1 or len(visits) != 1:
+        raise InvalidRule(
+            "Use one participant roster and one visit file for a chat schedule. For other layouts supply a study protocol."
+        )
+    return dict(
+        roster=roster[0].name,
+        rosterKey=roster[0].key,
+        visits=visits[0].name,
+        visitKey=visits[0].key,
+        clock=visits[0].visit,
+    )
+
+
+def bind_schedule(versions, schedule):
+    """Check the original headings once and freeze the roles for future releases."""
+    tables = {}
+    for v in versions:
+        with storage.verified_copy(v) as stream:
+            columns = next(records(stream, "\t" if v.suffix == ".tsv" else ","))
+            tables[v.file.name] = scheduled_table(v.file.name, columns, schedule)
+    return dict(rule=schedule.model_dump(), binding=schedule_binding(tables))
+
+
 def validate(spec, versions, protocol):
+    if spec.schedule and (spec.protocol or protocol or len(versions) != 2):
+        raise InvalidRule(
+            "Use one roster and one visit file for a chat schedule. Supply either a protocol or a schedule."
+        )
     config, rules = read_protocol(protocol, [pin.name for pin in spec.sources])
     tables = {}
     cells = 0
     for pin, version in zip(spec.sources, versions, strict=True):
         with storage.verified_copy(version) as stream:
             rows = records(stream, delimiter_for(pin))
-            table = table_for(pin.name, next(rows), config[pin.name])
+            columns = next(rows)
+            table = (
+                scheduled_table(pin.name, columns, spec.schedule)
+                if spec.schedule
+                else table_for(pin.name, columns, config[pin.name])
+            )
             for row in rows:
                 cells += len(row)
                 if cells > 500000:
                     raise InvalidRule("Use up to 500,000 data cells across the study.")
                 table.add(row)
             tables[pin.name] = table
+    binding = schedule_binding(tables) if spec.schedule else None
     report = investigate(tables, rules)
+    if binding:
+        report["binding"] = binding
     engine = (
         "study-check-2" if any(t.schedule_options for t in tables.values()) else "study-check-1"
     )
-    report.update(engine=engine, **spec.model_dump())
+    report.update(
+        engine=engine, **spec.model_dump(exclude=set() if spec.schedule else {"schedule"})
+    )
     report["digest"] = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()
     return report
 

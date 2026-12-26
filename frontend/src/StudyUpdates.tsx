@@ -6,6 +6,7 @@ import type { Source } from './storageSummary'
 import { compareCopies, pinOf } from './dataPreparation'
 import { submitStorage } from './LibraryTask'
 import { checkedPin, studyInputs, studySummary, type StudyCheck } from './studyCheck'
+import type { VisitSchedule } from './visitSchedule'
 import { StudyCheckReport } from './StudyCheckReport'
 
 type Job = {
@@ -14,6 +15,7 @@ type Job = {
   automatic: boolean
   question: string
   guide?: string
+  schedule?: VisitSchedule
   protocol?: Source
   ids: string[]
   attempted?: string
@@ -76,6 +78,7 @@ export function useStudyUpdates(
       const report = await api<StudyCheck>('files/validate-study', 'POST', {
         sources: latest.map(pinOf),
         protocol: job.protocol,
+        schedule: job.schedule,
       })
       if (!valid(job)) return
       if (!report.passed)
@@ -152,9 +155,15 @@ export function useStudyUpdates(
     if (idle && pending.current) tick.current()
   }, [idle])
 
-  function start(source: Attachment, question: string, automatic: boolean, guide?: string) {
+  function start(
+    source: Attachment,
+    question: string,
+    automatic: boolean,
+    guide?: string,
+    schedule?: VisitSchedule,
+  ) {
     if (working.current) throw Error('Wait for the current study check to finish.')
-    const job = { context, source, question, automatic, guide, ids: [] }
+    const job = { context, source, question, automatic, guide, schedule, ids: [] }
     current.current = job
     void check(job, true)
   }

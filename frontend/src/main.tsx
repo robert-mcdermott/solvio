@@ -2511,10 +2511,10 @@ function App() {
         try {
           if(action.background){
             if(updates.watching) return report('Stop the open-chat watch before starting background monitoring.')
-            await studyWatch.start(id,action.protocol,action.threshold)
+            await studyWatch.start(id,action.protocol,action.threshold,action.schedule)
           } else {
             if(action.automatic && studyWatch.watching) return report('Background monitoring is active. Add files under Background study.')
-            updates.start(source,text.trim(),action.automatic,action.protocol)
+            updates.start(source,text.trim(),action.automatic,action.protocol,action.schedule)
           }
           setText('')
         } catch(e) {report(e)}

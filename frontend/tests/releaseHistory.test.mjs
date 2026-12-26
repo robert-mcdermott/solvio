@@ -90,6 +90,21 @@ test('preserves scheduled visit denominators for failed release checks without e
   assert.match(visitSummary({}), /No validation report/)
 })
 
+test('keeps the declared schedule when a schema change prevented a coverage check', () => {
+  const failed = run('other-columns', term(0.5, 0.2, 1))
+  failed.status = 'failed'
+  const release = failed.plan.studyRelease
+  release.validation = null
+  release.lockedSchedule = {
+    rule: { unit: 'day', times: ['0', '7'], window: '0' },
+    binding: { clock: 'day' },
+  }
+  const { attempts } = releaseHistory([failed])
+  assert.equal(attempts[0].binding.clock, 'day')
+  assert.deepEqual(attempts[0].schedule.times, ['0', '7'])
+  assert.match(visitSummary(attempts[0]), /No validation report/)
+})
+
 test('uses the paired control and the odds ratio null across verified estimates', () => {
   const changed = run('December', term(0.75, 0.5, 1))
   const same = run('November', term(1.6, 1.1, 1.9))

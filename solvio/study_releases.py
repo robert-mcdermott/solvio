@@ -38,6 +38,7 @@ class Subscription(BaseModel):
     model_config = ConfigDict(extra="forbid")
     baseline: uuid.UUID
     protocol: FileInspection | None = None
+    schedule: study_validation.Schedule | None = None
     threshold: float | None = Field(default=None, gt=0, le=1e100, strict=True)
 
 
@@ -321,7 +322,26 @@ def watch(request, pk):
             spec = Subscription.model_validate(body(request))
             baseline = get_object_or_404(thread.turns, pk=spec.baseline, status="complete")
             protocol = spec.protocol.model_dump() if spec.protocol else None
-            sources(request, lab, baseline, protocol)
+            plan, versions, _ = sources(request, lab, baseline, protocol)
+            schedule = None
+            if spec.schedule:
+                if protocol or len(versions) != 2:
+                    raise InvalidRule(
+                        "Use one roster and one visit file with either a protocol or a chat schedule."
+                    )
+                schedule = study_validation.bind_schedule(versions, spec.schedule)
+                binding = schedule["binding"]
+                if (
+                    plan.bindings
+                    or plan.visit != binding["clock"]
+                    or plan.key != binding["rosterKey"]
+                    or plan.key != binding["visitKey"]
+                ):
+                    raise InvalidRule(
+                        "For a chat schedule use the saved model’s visit and participant headings. Supply a protocol for mapped fields."
+                    )
+        except (*library_storage.ERRORS, csv.Error):
+            return error("Could not verify the original study files for this schedule.", 503)
         except InvalidRule as exc:
             return error(str(exc), 409)
         except ValueError:
@@ -332,6 +352,7 @@ def watch(request, pk):
             thread=thread,
             baseline=baseline,
             protocol=protocol,
+            schedule=schedule,
             threshold=spec.threshold,
             due=timezone.now(),
         )
@@ -343,6 +364,7 @@ def watch(request, pk):
             baseline=current.baseline_id,
             threshold=current.threshold,
             protocol=current.protocol,
+            schedule=current.schedule,
             message=current.message,
             result=current.last_turn,
             inputs=[],
@@ -436,6 +458,7 @@ def checked(token, job):
     watch, plan, original, guide = authorized(token)
     if (
         job.plan != plan
+        or watch.schedule != job.watch.schedule
         or job.guide != guide
         or job.original != original
         or not StudyWatch.objects.filter(pk=watch.pk, lease=watch.lease).update(
@@ -463,9 +486,15 @@ def checked(token, job):
 def validate(job):
     study_validation.check_scope(job.latest, job.guide)
     spec = study_validation.Request(
-        sources=[pin(v) for v in job.latest], protocol=pin(job.guide) if job.guide else None
+        sources=[pin(v) for v in job.latest],
+        protocol=pin(job.guide) if job.guide else None,
+        schedule=job.watch.schedule["rule"] if job.watch.schedule else None,
     )
     report = study_validation.validate(spec, job.latest, job.guide)
+    if job.watch.schedule and report["binding"] != job.watch.schedule["binding"]:
+        raise InvalidRule(
+            "The roster or visit columns changed. Review the release against the original schedule."
+        )
     for i, table in enumerate(report["tables"]):
         mapping = {b.column: b.field for b in job.plan.bindings if b.source == i}
         if (
@@ -635,6 +664,7 @@ def finish(token, job, report, outcome=None, problem="", retry=False):
                 baseline=str(baseline.pk),
                 threshold=watch.threshold,
                 validation=report,
+                **({"lockedSchedule": watch.schedule} if watch.schedule else {}),
                 sensitivity=sensitivity,
                 reference=reference,
                 sources=snapshot(job.latest),

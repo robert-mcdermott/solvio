@@ -118,6 +118,74 @@ test('routes dictionary, validation, audit and pinned recipe requests in chat', 
 
 import { studyInputs, studyUpdateRequest } from '../src/studyCheck.ts'
 
+import { followupSchedule, scheduleText } from '../src/visitSchedule.ts'
+
+test('inline visit checks and monitoring respect times, window units and eligibility columns', () => {
+  const files = '@me/people.csv and @me/visits.csv#v2'
+  for (const prompt of [
+    'Check visits on days 0, 7, and 14 ± 1 day from first_day through last_day in ' + files,
+    'Were any visits missed on days 0, 7 and 14 ± 1 day from first_day through last_day in ' +
+      files,
+    'Check ' +
+      files +
+      ' for missing visits on days 0, 7 and 14 ± 1 day from first_day through last_day',
+    'Were any visits missed in ' +
+      files +
+      '? Visits are due on days 0, 7 and 14 within 1 day, from first_day through last_day.',
+    'Check my study across ' +
+      files +
+      '. Expect visits at days 0|7|14 +/- 1 from first_day until last_day',
+  ]) {
+    const command = libraryIntent(prompt)
+    assert.equal(command.kind, 'studyCheck')
+    assert.deepEqual(command.names, ['@me/people.csv', '@me/visits.csv#v2'])
+    assert.deepEqual(command.schedule, {
+      unit: 'day',
+      times: ['0', '7', '14'],
+      window: '1',
+      start: 'first_day',
+      end: 'last_day',
+    })
+  }
+  const action = studyUpdateRequest(
+    'Monitor study releases with visits at months 0, 24, 48 and 72 within 1 month through final_month, alert me on a change of at least 0.00001',
+  )
+  assert.equal(action.background, true)
+  assert.equal(action.threshold, 0.00001)
+  assert.equal(scheduleText(action.schedule), 'Months 0, 24, 48, 72 ± 1 · Through final_month')
+  assert.equal(
+    studyUpdateRequest('Analyze the new data. Expect visits on weeks 1 and 2').schedule.window,
+    '0',
+  )
+  assert.equal(
+    followupSchedule('Expect visits on 2024-02-29 and 2024-03-05 within 1 day.').schedule.unit,
+    'date',
+  )
+  assert.equal(followupSchedule('Explain why we need visits on days 7 and 14'), undefined)
+  assert.equal(followupSchedule('Days 0, 7 and 14 within 1 day').schedule.window, '1')
+})
+
+test('never start monitoring by dropping a conflicting or unreadable schedule', () => {
+  for (const clause of [
+    'days 0 and 7 within 2 weeks',
+    'weeks 0, 2 and 4 except on holidays',
+    'months 1 and 3 through last day',
+    'years 1 and 2',
+    '1, 2, 3',
+    'days 7 and 14, do not run anything',
+  ]) {
+    assert.equal(
+      studyUpdateRequest('Monitor study releases with visits at ' + clause)?.kind,
+      'error',
+    )
+  }
+  assert.equal(
+    studyUpdateRequest('Monitor releases using @me/rules.csv with visits on days 1 and 2').kind,
+    'error',
+  )
+  assert.equal(studyUpdateRequest('Do not monitor releases with visits on days 1 and 2'), undefined)
+})
+
 test('questions about missed visits keep the roster, visits and schedule together', () => {
   for (const ask of [
     'Were any visits missed in',

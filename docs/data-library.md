@@ -766,9 +766,15 @@ visits.csv,,,,,visit_date,>=,participants.csv,enrollment_date
 
 #### Did anyone miss a visit before follow-up ended?
 
-> Were any scheduled visits missed in @me/participants.csv and @me/visits.csv using @me/schedule.csv?
+> Were any visits missed in @me/participants.csv and @me/visits.csv? Expect visits on days 0, 7 and 14 within 1 day from first_day through final_day.
 
-Suppose visits are due on days 0, 7 and 14, with a one-day allowance. The roster gives the first and last days each participant was under follow-up. Put these two rows in the schedule file.
+With one participant roster and one repeated visit file, give the schedule directly in chat. You can also start with the question alone. While that check is still in view, reply “Days 0, 7 and 14 within 1 day from first_day through final_day” to check the same file versions. The report identifies the visit clock, the roster and the rules used. Download the study checks to retain the version identifiers, schedule and results together. A one-time check leaves the library unchanged.
+
+Use up to 32 distinct days, weeks, months or ISO dates. The time unit must match a recognizable heading such as `visit_day`, `week`, `month` or `visit_date`. For calendar visits say “Expect visits on 2024-02-29 and 2024-03-07 within 1 day.” After “from” or “through” use a roster heading with letters, digits or underscores. Omit either bound when it does not apply. Solvio checks the declared times as given. Verify the time origin and units of any follow-up columns.
+
+To include additional checks, use a protocol file instead. For example, the following request and file express the same day-based schedule.
+
+> Were any scheduled visits missed in @me/participants.csv and @me/visits.csv using @me/schedule.csv?
 
 ```csv
 table,expected,window,eligible_from,eligible_through
@@ -791,7 +797,9 @@ After a saved linked investigation, select its result or ask in the same chat im
 
 > Automatically analyze new versions using @me/schedule.csv
 
-Both requests use the same model, predictor order and saved mapping on the original files and on the latest versions of those same library entries. The protocol is optional. When supplied, its version stays fixed for that watch. Upload a complete replacement using **New version**. Each version replaces the entire input for the calculation. Solvio does not append rows or substitute a newly created file that happens to share a name.
+> Rerun the analysis with the latest data. Expect visits on days 0, 7 and 14 within 1 day through final_day.
+
+These requests use the same model, predictor order and saved mapping on the original files and on the latest versions of those same library entries. The protocol is optional. When supplied, its version stays fixed for that watch. Upload a complete replacement using **New version**. Each version replaces the entire input for the calculation. Solvio does not append rows or substitute a newly created file that happens to share a name.
 
 Automatic updates check after a watched file upload and once a minute while the chat is visible and idle. Select **Check now** to retry. The watch ends when you stop it, leave the thread or reload the page. Use **Stop automatic analysis** or say “Stop automatic analysis.” No server process monitors the study when the chat is closed.
 
@@ -806,6 +814,10 @@ To keep a saved linked investigation up to date after closing the browser, selec
 > Monitor study releases in the background
 
 > Monitor study releases using @me/schedule.csv, alert me on a change of at least 0.5
+
+> Monitor study releases with visits at months 0, 24, 48 and 72 within 1 month through final_month
+
+The third request locks a schedule from chat to the original roster, visit table and headings. It requires a saved model with one visit table and one roster using the same participant key, without column remapping. A change to those headings stops the release before fitting. A failed release and a corrected release remain separate in the history, alongside the declared schedule. To change the schedule, stop monitoring and start a new watch. [See the checked public-data example](investigation-evaluation.md#follow-up-limits-and-visits-in-a-monitored-study).
 
 The second request pins the protocol and adds an absolute change threshold. Choose a threshold in the units of the **first predictor’s estimate** that matters for this study. For odds ratios and hazard ratios this is an absolute difference on the ratio scale. The example threshold is illustrative.
 
@@ -868,7 +880,7 @@ Replay covers two CSV or TSV files with one record per participant and direct co
 
 **Recover a failed release.** If storage or the runner is still unavailable after three automatic retries, restore the service, expand **Background study** and choose **Retry release** beside the label. You can also type “Retry study release followup-01” using your own release label. Solvio keeps the failed attempt in chat and rechecks the original versions and protocol, even if you have since uploaded newer files. Each failed attempt can be requeued once while the same watch is active. A failed study check or invalid model requires corrected inputs under a new label.
 
-**Operations.** Apply `uv run manage.py migrate` through migration 0045 and restart the app and worker. Keep the library runner and Solvio worker running with the same file storage and runner access. The inline worker runs with the local app. With a separate process use `uv run manage.py worker`. The service retries temporary runner or storage failures three times and reclaims abandoned work after ten minutes without a verified stage. Access and the worker lease are checked again between fits. A retry can repeat computation. Publication is atomic with recording the completed label. The worker rechecks the author’s account, project, file permissions and runner authorization. Removing access or deleting a source can end monitoring. Personal runs require the local development runner. Shared projects require an authorized lab runner. The [restricted PostgreSQL profile](postgres.md#upgrade-for-study-releases) does not permit background library refits.
+**Operations.** Apply `uv run manage.py migrate` through migration 0046 and restart the app and worker. Keep the library runner and Solvio worker running with the same file storage and runner access. The inline worker runs with the local app. With a separate process use `uv run manage.py worker`. The service retries temporary runner or storage failures three times and reclaims abandoned work after ten minutes without a verified stage. Access and the worker lease are checked again between fits. A retry can repeat computation. Publication is atomic with recording the completed label. The worker rechecks the author’s account, project, file permissions and runner authorization. Removing access or deleting a source can end monitoring. Personal runs require the local development runner. Shared projects require an authorized lab runner. The [restricted PostgreSQL profile](postgres.md#upgrade-for-study-releases) does not permit background library refits.
 
 ### Prepare a separate copy
 

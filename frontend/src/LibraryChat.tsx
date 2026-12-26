@@ -1,3 +1,4 @@
+import { followupSchedule } from './visitSchedule'
 import { StudyCheckReport } from './StudyCheckReport'
 import { checkedPin, type StudyCheck } from './studyCheck'
 import { AuditTrail } from './PreparationAudit'
@@ -100,14 +101,17 @@ export function useLibraryChat(
   const review =
     current?.links &&
     text.trim().match(/^(?:please )?(?:review|check) (?:link|set|group) (\d+)[.!]?$/i)
+  const repeat = current?.studyCheck && followupSchedule(text)
   const intent: LibraryIntent | undefined = review
     ? { kind: 'reviewLink', index: Number(review[1]) - 1 }
     : matchRequest
       ? { kind: 'matchSchema', index: matchRequest[1] ? Number(matchRequest[1]) - 1 : undefined }
-      : ((current?.options?.length ||
-        (current?.interpret && /^run (it|plan \d+)[.!]?$/i.test(text.trim()))
-          ? studyChoice(text)
-          : undefined) ?? libraryIntent(text, !!current?.files.length))
+      : repeat
+        ? { kind: 'studyCheck', names: [], schedule: repeat.schedule, issue: repeat.issue }
+        : ((current?.options?.length ||
+          (current?.interpret && /^run (it|plan \d+)[.!]?$/i.test(text.trim()))
+            ? studyChoice(text)
+            : undefined) ?? libraryIntent(text, !!current?.files.length))
   useEffect(() => {
     setReply(undefined)
     fail('')
@@ -247,11 +251,16 @@ export function useLibraryChat(
     if (saving) throw Error('Wait for the library request to finish.')
     const result = { question: text.trim(), context }
     if (command.kind === 'studyCheck') {
-      const sources = command.names.map((n) => checkedPin(files, n))
+      if (command.issue) throw Error(command.issue)
+      const previous = command.names.length ? undefined : current?.studyCheck
+      if (command.schedule && (command.protocol || previous?.protocol))
+        throw Error('A chat schedule cannot replace protocol rules. Name the two files again for a separate check.')
+      const sources = previous?.sources ?? command.names.map((n) => checkedPin(files, n))
       const protocol = command.protocol ? checkedPin(files, command.protocol) : undefined
       const studyCheck = await api<StudyCheck>('files/validate-study', 'POST', {
         sources,
         protocol,
+        schedule: command.schedule,
       })
       if (valid()) show({ ...result, files: [], message: '', studyCheck })
       return
@@ -689,7 +698,7 @@ export function useLibraryChat(
         </button>
       </header>
       <div role="status">{current.message}</div>
-      {current.studyCheck && <StudyCheckReport report={current.studyCheck} />}
+      {current.studyCheck && <StudyCheckReport report={current.studyCheck} conversational />}
       {current.audit && <AuditTrail key={current.audit.output.id} audit={current.audit} />}
       {current.prepare && (
         <PrepareData

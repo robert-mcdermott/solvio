@@ -636,6 +636,7 @@ class StudyWatch(models.Model):
     thread = models.OneToOneField(Conversation, on_delete=models.CASCADE)
     baseline = models.ForeignKey(Turn, on_delete=models.CASCADE)
     protocol = models.JSONField(null=True)
+    schedule = models.JSONField(null=True)
     threshold = models.FloatField(null=True)
     created = models.DateTimeField(auto_now_add=True)
     due = models.DateTimeField(db_index=True)
