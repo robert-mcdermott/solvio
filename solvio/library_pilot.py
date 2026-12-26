@@ -153,6 +153,19 @@ async def summary(request, pk):
         return error(
             "Check the fields, key and formats. Use up to 32 MiB per workbook and 256 MiB total."
         )
+
+    async def recheck():
+        for pin in pins:
+            await runner_source(request, pin, investigation=True)
+
+    report = await execute(plan, versions, recheck)
+    if isinstance(report, JsonResponse):
+        return report
+    await recheck()
+    return JsonResponse(report.model_dump(), headers={"Cache-Control": "no-store"})
+
+
+async def execute(plan, versions, recheck):
     try:
         with ExitStack() as stack:
             copies = []
@@ -161,8 +174,7 @@ async def summary(request, pk):
                     version
                 )
                 copies.append(stack.enter_context(handle))
-            for pin in pins:
-                await runner_source(request, pin, investigation=True)
+            await recheck()
             headers = {
                 "Content-Length": str(plan.total),
                 "X-Solvio-Plan": json.dumps(plan.model_dump()),
@@ -203,6 +215,4 @@ async def summary(request, pk):
         return error(
             "Could not verify a complete result. Check the reader limits and local runner.", 502
         )
-    for pin in pins:
-        await runner_source(request, pin, investigation=True)
-    return JsonResponse(report.model_dump(), headers={"Cache-Control": "no-store"})
+    return report

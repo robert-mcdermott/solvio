@@ -24,6 +24,7 @@ from . import (
     project_measurements,
     recovered,
     runner_events,
+    study_releases,
     watches,
 )
 from .access import role_for, visible_threads
@@ -819,9 +820,18 @@ async def serve():
     last_sweep = 0
     monitor = None
     next_poll = 0
+    study = None
+    next_study = 0
     try:
         while True:
             try:
+                if study is not None and study.done():
+                    if not study.cancelled() and (failure := study.exception()):
+                        log.error("Study watch failed (%s)", type(failure).__name__)
+                    study = None
+                if study is None and monotonic() >= next_study:
+                    study = asyncio.create_task(study_releases.poll())
+                    next_study = monotonic() + 3
                 if monitor is not None and monitor.done():
                     if not monitor.cancelled() and (failure := monitor.exception()):
                         log.error("PubMed watch failed (%s)", type(failure).__name__)
@@ -850,6 +860,9 @@ async def serve():
                 await asyncio.sleep(2)
             await asyncio.sleep(0.4)
     finally:
+        if study is not None:
+            study.cancel()
+            await asyncio.gather(study, return_exceptions=True)
         if monitor is not None:
             monitor.cancel()
             await asyncio.gather(monitor, return_exceptions=True)

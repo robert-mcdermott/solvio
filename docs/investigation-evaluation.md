@@ -1618,6 +1618,12 @@ Both estimates and intervals matched separate R `lm` and `confint` calculations 
 
 A synthetic study includes a visit before enrollment, two conflicting records at the same scheduled time, a participant with no visits and a responder count exceeding the denominator. The JSON check reports the two missing visits without returning participant IDs. A separate synthetic upload violates a declared comparison and must produce no new analysis. A subsequent valid upload doubles the numeric predictor, halving its coefficient as expected. The browser checks that retrying the same inputs produces no duplicate result and that the comparison and validation digest survive export after reload.
 
+### Background release with the browser away
+
+The `background` case of `test_library_linked_objective` uses the same public cohort and independent R reference above. Starting from the saved 200-record model, the researcher drafts a monitoring request, sets an absolute change threshold of 0.5, uploads the first file and reloads. The chat lists the missing file. After its upload the test navigates away from Solvio, waits for an in-app notification, reopens the chat and downloads the report. The updated coefficient was −3.66906 (95% CI −4.829 to −2.50912). The estimate shifted by about 0.9883. Its direction and interval classification stayed the same. The test checks the updated estimate, sample size and interval against R to relative tolerance 0.000001 and checks that the worker appended exactly one result. This is a staged update within a cohort.
+
+Separate tests interleave two labels, block contradictory records, simulate lease expiry, reject late publication, stop during recovery and deactivate the investigator before execution. These tests use filesystem storage and a simulated S3 backend.
+
 ## Dictionary validation and recipe replay
 
 The [chat tests](../benchmarks/chat_journey.py) use a synthetic two-arm study with a score bounded from 0 to 100. The first table has four records. Solvio converts two arm labels to codes and blanks one documented missing token. The browser reopens the audit after a reload, applies the same recipe to three follow-up records with reordered headings and checks that the recorded missing-code correction moved to the third input row. A third table includes a score of 105 and must block saving. The test checks that the browser receives no raw study file and sends no model request.

@@ -167,12 +167,15 @@ def notifications(request):
             "status",
             "unread_since",
             title=F("thread__title"),
+            release=F("plan__studyRelease__label"),
             total=Window(Count("pk")),
         )[:PAGE_SIZE]
     )
     total = rows[0]["total"] if rows else 0
     for row in rows:
         del row["total"]
+        if not row["release"]:
+            del row["release"]
     digests, n = watch_reads.alerts(request, PAGE_SIZE)
     rows.extend(digests)
     rows.sort(key=lambda item: (item["unread_since"], item["id"]), reverse=True)

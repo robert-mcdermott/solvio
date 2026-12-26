@@ -166,3 +166,17 @@ test('updates bind to the same file identities and distinguish identical version
   assert.throws(() => studyInputs({ ...data, files: data.files.slice(1) }, table))
   assert.throws(() => studyInputs(data, table, 'different-project'))
 })
+
+test('background release monitoring requires a clear request and a positive threshold', () => {
+  const request = studyUpdateRequest(
+    'Monitor study releases in the background using @me/checks.csv, alert me on a change of at least 0.5',
+  )
+  assert.equal(request.background, true)
+  assert.equal(request.protocol, '@me/checks.csv')
+  assert.equal(request.threshold, 0.5)
+  assert.equal(studyUpdateRequest('Rerun the analysis for each new release').background, true)
+  assert.equal(studyUpdateRequest('Do not monitor study releases'), undefined)
+  assert.equal(studyUpdateRequest('Monitor study releases, alert me on a change of 0'), undefined)
+  assert.equal(studyUpdateRequest('Monitor study releases, alert me on a change of 2%'), undefined)
+  assert.equal(studyUpdateRequest('Analyze the new data').background, undefined)
+})

@@ -1,0 +1,472 @@
+"""Opt-in refits for explicitly labelled, complete library releases."""
+
+import csv
+import json
+import uuid
+from dataclasses import dataclass
+from datetime import timedelta
+from decimal import Decimal
+
+from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.db import connection, transaction
+from django.http import Http404, HttpRequest, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+from pydantic import BaseModel, ConfigDict, Field
+
+from . import anndata_pilot, library_pilot, library_storage, research_files, study_validation
+from .access import Attachment, FileInspection, body, error, limited, owned
+from .library_contract import Plan
+from .library_preparation import pinned
+from .models import LibraryVersion, StudyWatch, Turn
+from .preparation_rules import InvalidRule
+
+
+class Subscription(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    baseline: uuid.UUID
+    protocol: FileInspection | None = None
+    threshold: float | None = Field(default=None, gt=0, le=1e100, strict=True)
+
+
+def supported():
+    # The separate PostgreSQL queue role cannot read the library or append results.
+    if connection.vendor != "postgresql":
+        return True
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regprocedure('public.solvio_claim()') IS NULL")
+        return cursor.fetchone()[0]
+
+
+def design(turn):
+    data = Attachment.model_validate(turn.attachment)
+    plan = data.storedPlan
+    if (
+        not turn.plan.get("savedAnalysis")
+        or not plan
+        or not data.joinedSource
+        or plan.unit == "updated"
+        or not data.storedFit.investigation
+        or not plan.key
+    ):
+        raise ValueError
+    return plan, [data.inspection, data.joinedSource, *data.additionalSources]
+
+
+def sources(request, lab, turn, protocol):
+    plan, pins = design(turn)
+    versions = [pinned(request, lab, pin) for pin in pins]
+    guide = pinned(request, lab, FileInspection.model_validate(protocol)) if protocol else None
+    study_validation.check_scope(versions, guide)
+    if (
+        turn.project_origin != turn.thread.project_id
+        or versions[0].file.project_id != turn.project_origin
+    ):
+        raise Http404
+    return plan, versions, guide
+
+
+def releases(watch, versions):
+    # Immutable labels can arrive interleaved. Ignore the latest unlabelled
+    # upload and never pair files just because they have the same version number.
+    ids = [v.file_id for v in versions]
+    groups = {}
+    for v in (
+        LibraryVersion.objects.filter(
+            file_id__in=ids,
+            created__gte=watch.created,
+            release__isnull=False,
+            store=library_storage.store_id(),
+        )
+        .exclude(release__in=watch.completed)
+        .select_related("file")
+        .defer("columns", "preparation")
+        .order_by("created", "pk")
+    ):
+        group = groups.setdefault(v.release, {})
+        group[v.file_id] = v
+        if len(group) == len(ids):
+            return v.release, [group[k] for k in ids], {}
+    return (
+        None,
+        [],
+        {
+            label: [v.file.name for v in versions if v.file_id not in group]
+            for label, group in groups.items()
+        },
+    )
+
+
+@require_http_methods(["GET", "POST", "DELETE"])
+@transaction.atomic
+def watch(request, pk):
+    if not supported():
+        return error("Background study checks are unavailable with separate database roles.", 409)
+    lab = research_files.authorize(request, write=request.method == "POST")
+    thread = get_object_or_404(owned(request).select_for_update(), pk=pk)
+    active = StudyWatch.objects.filter(thread=thread)
+    if request.method == "DELETE":
+        try:
+            key = uuid.UUID(request.GET.get("id", ""))
+        except ValueError:
+            return error("Choose a current investigation.")
+        get_object_or_404(active, pk=key).delete()
+        return JsonResponse({"watch": None})
+    if request.method == "POST":
+        if limited(request, "study-watch", 12):
+            return error("Wait a minute before starting another investigation.", 429)
+        if active.exists():
+            return error("Stop the existing background investigation in this chat first.", 409)
+        if not (library_pilot.shared_available(lab) if lab else anndata_pilot.available(request)):
+            return error("Enable the library runner for this workspace.", 409)
+        try:
+            spec = Subscription.model_validate(body(request))
+            baseline = get_object_or_404(thread.turns, pk=spec.baseline, status="complete")
+            protocol = spec.protocol.model_dump() if spec.protocol else None
+            sources(request, lab, baseline, protocol)
+        except InvalidRule as exc:
+            return error(str(exc), 409)
+        except ValueError:
+            return error(
+                "Choose a saved linked investigation and an optional positive change threshold."
+            )
+        StudyWatch.objects.create(
+            thread=thread,
+            baseline=baseline,
+            protocol=protocol,
+            threshold=spec.threshold,
+            due=timezone.now(),
+        )
+    current = active.select_related("baseline").first()
+    data = None
+    if current:
+        data = dict(
+            id=current.pk,
+            baseline=current.baseline_id,
+            threshold=current.threshold,
+            protocol=current.protocol,
+            message=current.message,
+            result=current.last_turn,
+            inputs=[],
+            pending={},
+        )
+        try:
+            _, versions, _ = sources(request, lab, current.baseline, current.protocol)
+            label, _, pending = releases(current, versions)
+            data.update(
+                inputs=[dict(id=v.file_id, name=v.file.name, number=v.number) for v in versions],
+                pending=pending,
+                ready=label,
+            )
+        except (Http404, ValueError, InvalidRule):
+            data["message"] = "The original files are unavailable. Stop and reselect the analysis."
+    return JsonResponse({"watch": data}, headers=research_files.PRIVATE)
+
+
+@sync_to_async
+def claim():
+    now = timezone.now()
+    if not supported():
+        return None
+    due = StudyWatch.objects.filter(due__lte=now).order_by("due", "pk")
+    pk = due.values_list("pk", flat=True).first()
+    if pk:
+        lease = uuid.uuid4()
+        if due.filter(pk=pk).update(lease=lease, due=now + timedelta(minutes=10)):
+            return pk, lease
+
+
+@dataclass
+class Release:
+    watch: StudyWatch
+    plan: Plan
+    original: list
+    latest: list
+    guide: LibraryVersion | None
+    label: str
+
+
+def authorized(token):
+    pk, lease = token
+    watch = get_object_or_404(
+        StudyWatch.objects.select_related("thread__owner", "baseline__thread"), pk=pk, lease=lease
+    )
+    request = HttpRequest()
+    thread = watch.thread
+    request.user = thread.owner
+    if thread.lab_id:
+        request.META["HTTP_X_SOLVIO_LAB"] = str(thread.lab_id)
+    lab = research_files.authorize(request, write=True)
+    if (
+        not owned(request)
+        .select_for_update()
+        .filter(pk=thread.pk, project_id=thread.project_id)
+        .exists()
+        or watch.baseline.thread_id != thread.pk
+        or watch.baseline.status != "complete"
+        or not (
+            research_files.can_investigate(lab)
+            if lab
+            else settings.ANNDATA_PILOT and not settings.PRODUCTION
+        )
+    ):
+        raise Http404
+    plan, original, guide = sources(request, lab, watch.baseline, watch.protocol)
+    return watch, plan, original, guide
+
+
+def defer(watch, seconds=12, **fields):
+    StudyWatch.objects.filter(pk=watch.pk, lease=watch.lease).update(
+        lease=None, due=timezone.now() + timedelta(seconds=seconds), **fields
+    )
+
+
+@sync_to_async
+@transaction.atomic
+def pick(token):
+    watch, plan, original, guide = authorized(token)
+    label, latest, _ = releases(watch, original)
+    if not latest or watch.thread.turns.filter(status__in=("running", "awaiting")).exists():
+        defer(watch)
+        return None
+    return Release(watch, plan, original, latest, guide, label)
+
+
+def pin(v):
+    return FileInspection(id=str(v.pk), name=v.file.name, number=v.number, sha256=v.sha256)
+
+
+def checked(token, job):
+    watch, plan, original, guide = authorized(token)
+    if (
+        job.plan != plan
+        or job.guide != guide
+        or job.original != original
+        or not StudyWatch.objects.select_for_update()
+        .filter(pk=watch.pk, lease=watch.lease)
+        .exists()
+    ):
+        raise Http404
+    for v, old in zip(job.latest, original, strict=True):
+        if not LibraryVersion.objects.filter(
+            pk=v.pk,
+            file=old.file,
+            sha256=v.sha256,
+            store=library_storage.store_id(),
+            release=job.label,
+        ).exists():
+            raise Http404
+    return watch
+
+
+def validate(job):
+    study_validation.check_scope(job.latest, job.guide)
+    spec = study_validation.Request(
+        sources=[pin(v) for v in job.latest], protocol=pin(job.guide) if job.guide else None
+    )
+    report = study_validation.validate(spec, job.latest, job.guide)
+    for i, table in enumerate(report["tables"]):
+        mapping = {b.column: b.field for b in job.plan.bindings if b.source == i}
+        if (
+            mapping.get(table["key"], table["key"]) != job.plan.key
+            or job.plan.visit
+            and table["visit"]
+            and mapping.get(table["visit"], table["visit"]) != job.plan.visit
+        ):
+            raise InvalidRule("Check that the validation keys match the saved analysis.")
+    return report
+
+
+def refit_plan(old, versions):
+    inputs = [library_pilot.describe(pin(v), v, None) for v in versions]
+    return Plan.model_validate(
+        {
+            **old.model_dump(),
+            **inputs[0].model_dump(),
+            "other": inputs[1],
+            "additional": inputs[2:],
+            "previous": None,
+        }
+    )
+
+
+def comparison(family, before, after, threshold):
+    a, b = before.terms[0], after.terms[0]
+    if a.label != b.label or before.investigation.coding != after.investigation.coding:
+        raise InvalidRule("The model contrast or category coding changed. Review both versions.")
+    metric = {
+        "cox": "hazard ratio",
+        "logistic": "odds ratio",
+        "repeated": "marginal coefficient",
+    }.get(family, "coefficient")
+    null = 1 if family in ("cox", "logistic") else 0
+    reasons = []
+    if (a.value - null) * (b.value - null) < 0:
+        reasons.append("The estimate reversed direction.")
+    if (a.low <= null <= a.high) != (b.low <= null <= b.high):
+        reasons.append(f"Whether the 95% interval includes {null} changed.")
+    if threshold is not None and abs(Decimal(str(a.value)) - Decimal(str(b.value))) >= Decimal(
+        str(threshold)
+    ):
+        reasons.append(f"The absolute shift reached the selected threshold of {threshold:g}.")
+
+    def stats(t, n):
+        return f"{t.value:.6g} (95% CI {t.low:.6g} to {t.high:.6g}, n = {n})"
+
+    detail = " ".join(reasons) or "No configured alert condition was met."
+    return bool(reasons), (
+        f"{a.label} ({metric}). Original {stats(a, before.used)}. "
+        f"Release {stats(b, after.used)}. {detail} This comparison does not test the difference between estimates."
+    )
+
+
+def result(job, report, before, after, plan):
+    if before.environment != after.environment or before.image != after.image:
+        raise InvalidRule("The execution environment changed between fits.")
+    fit = after.result.fit
+    alert, summary = comparison(plan.family, before.result.fit, fit, job.watch.threshold)
+    pins = report["sources"]
+    text = (
+        f"{plan.field} · Study release {job.label}. {summary} "
+        f"{fit.missing} rows excluded for missing values. {report['shared']} shared participants. "
+        f"Validation SHA-256 {report['digest']}.\nImage {after.image}\nReader {after.environment.script}\nDependency lock {after.environment.lock}"
+    )
+    attachment = Attachment(
+        name="stored-summary.txt",
+        text=text,
+        inspection=pins[0],
+        joinedSource=pins[1],
+        additionalSources=pins[2:],
+        storedPlan=plan,
+        storedFit=fit,
+        chart=dict(
+            title="Study release " + job.label,
+            axis="Estimate and 95% CI",
+            synthetic=False,
+            rows=[dict(label=t.label, value=t.value) for t in fit.terms],
+        ),
+    )
+    return alert, summary, attachment.model_dump(mode="json", exclude_unset=True)
+
+
+@sync_to_async
+@transaction.atomic
+def finish(token, job, report, outcome=None, problem="", retry=False):
+    watch = checked(token, job)
+    if watch.thread.turns.filter(status__in=("running", "awaiting")).exists():
+        defer(watch)
+        return
+    if retry and watch.attempts < 3:
+        defer(
+            watch,
+            30 * 2**watch.attempts,
+            attempts=watch.attempts + 1,
+            message=f"Release {job.label} · Storage or runner unavailable. Retrying automatically.",
+        )
+        return
+    baseline = watch.baseline
+    alert, summary, attachment = outcome or (True, problem, None)
+    message = "Check study data" if problem else "Study change" if alert else "Study update"
+    question = f"{message} · {job.label}"
+    turn = Turn.objects.create(
+        thread=watch.thread,
+        project_origin=baseline.project_origin,
+        question=question,
+        mode="chat",
+        model=baseline.model,
+        provider=baseline.provider,
+        route=baseline.route,
+        route_fingerprint=baseline.route_fingerprint,
+        status="failed" if problem else "complete",
+        stage="Study release",
+        notice=problem,
+        attachment=attachment,
+        unread_since=timezone.now() if alert else None,
+        plan={
+            "savedAnalysis": True,
+            "studyRelease": dict(
+                label=job.label,
+                baseline=str(baseline.pk),
+                threshold=watch.threshold,
+                validation=report,
+                sources=[pin(v).model_dump() for v in job.latest],
+                alert=alert,
+            ),
+        },
+    )
+    watch.thread.save(update_fields=["updated"])
+    defer(
+        watch,
+        0,
+        completed=watch.completed + [job.label],
+        attempts=0,
+        last_turn=turn.pk,
+        message=(question + " · " + summary)[:500],
+    )
+
+
+async def process(token, job):
+    report = None
+
+    async def recheck():
+        await sync_to_async(transaction.atomic(checked))(token, job)
+
+    try:
+        report = await sync_to_async(validate, thread_sensitive=False)(job)
+        if not report["passed"]:
+            raise InvalidRule(
+                "Study checks failed. Review the flagged records and submit a corrected release."
+            )
+        if any(t["participants"] != report["shared"] for t in report["tables"]):
+            raise InvalidRule(
+                "Participant coverage differs across files. Review the release before a manual refit."
+            )
+        fits = []
+        for versions in (job.original, job.latest):
+            await recheck()
+            plan = refit_plan(job.plan, versions)
+            fit = await library_pilot.execute(plan, versions, recheck)
+            if isinstance(fit, JsonResponse):
+                return await finish(
+                    token,
+                    job,
+                    report,
+                    problem=json.loads(fit.content)["error"],
+                    retry=fit.status_code in (429, 502, 503),
+                )
+            fits.append(fit)
+        outcome = result(job, report, *fits, plan)
+    except InvalidRule as exc:
+        return await finish(token, job, report, problem=str(exc))
+    except (ValueError, csv.Error):
+        return await finish(
+            token,
+            job,
+            report,
+            problem="Check release columns, formats and model settings. No verified fit was saved.",
+        )
+    except library_storage.ERRORS:
+        return await finish(
+            token,
+            job,
+            report,
+            problem="Study storage unavailable. Check the files and retry.",
+            retry=True,
+        )
+    await finish(token, job, report, outcome)
+
+
+async def poll():
+    token = await claim()
+    if not token:
+        return
+    try:
+        job = await pick(token)
+        if job:
+            await process(token, job)
+    except (Http404, PermissionDenied):
+        # Revocation, deletion, a move or a superseded lease cannot publish.
+        await StudyWatch.objects.filter(pk=token[0], lease=token[1]).adelete()

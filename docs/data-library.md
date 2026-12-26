@@ -780,6 +780,27 @@ Failed checks pause the refit. Automatic updates also wait if the participant se
 
 The comparison needs an enabled storage runner and write access. It checks the analysis environment and group coding, rechecks version IDs before saving and reports the two estimates, intervals and sample sizes. It uses the selected investigation as the fixed baseline for the watch. Changes in case mix can affect the estimates. The report does not test whether the difference between estimates is itself statistically significant. Time-updated Cox models and files outside the validation limits are excluded. See the [public cohort check](investigation-evaluation.md#study-validation-and-staggered-uploads).
 
+### Monitor complete study releases
+
+To keep a saved linked investigation up to date after closing the browser, select **Draft a background study request** beside the analysis or ask directly in that chat.
+
+> Monitor study releases in the background
+
+> Monitor study releases using @me/schedule.csv, alert me on a change of at least 0.5
+
+The second request pins the protocol and adds an absolute change threshold. Choose a threshold in the units of the **first predictor’s estimate** that matters for this study. For odds ratios and hazard ratios this is an absolute difference on the ratio scale. The example threshold is illustrative.
+
+1. Expand **Background study** above the composer. Check the original filenames and versions. Each chat can monitor one saved analysis.
+2. Give the release a unique label, for example `wave-03`. Select **Add release files**. Supply full replacements with the original filenames, together or in stages. Project editors can also enter the same label under **Versions and details** before choosing **New version** in the library. Labels are case sensitive and visible to people with access to the files. Keep them free of identifiers.
+3. Solvio waits for one version of every input with that label, uploaded after monitoring started. **Continue release** lists the outstanding files. Include unchanged inputs too. Ordinary unlabelled uploads are ignored. Each file can carry a given label only once. Submit a correction under a fresh label.
+4. Return to the original conversation to see the validated result, figure, research report and downloadable checks. Use **Stop background investigation** or say “Stop background monitoring” to end the watch. This prevents new results from being published, including an in-flight fit. Saved results remain in chat.
+
+The worker checks all input versions, study rules and matching participant sets before any refit. It fits the original and new data with the same model, mapping and environment. Changes in group coding block comparison. The baseline stays fixed. The [file limits and schedule assumptions](#validate-a-study-across-files) apply. Time-updated Cox models are excluded.
+
+**Notifications.** Check the bell in the originating workspace. Failed checks, a reversal in the primary estimate, a change in whether its 95% interval includes the null, or meeting the chosen threshold trigger an alert. Other successful results are saved quietly. A change alert is a cue for review. It does not establish a difference between estimates, a clinical effect or independent replication. No email or model call is involved.
+
+**Operations.** Apply `uv run manage.py migrate` through migration 0044 and restart the app and worker. Keep the library runner and Solvio worker running with the same file storage and runner access. The inline worker runs with the local app. With a separate process use `uv run manage.py worker`. The service retries temporary runner or storage failures three times and reclaims abandoned work after ten minutes. A retry can repeat computation. Publication is atomic with recording the completed label. The worker rechecks the author’s account, project, file permissions and runner authorization. Removing access or deleting a source can end monitoring. Personal runs require the local development runner. Shared projects require an authorized lab runner. The [restricted PostgreSQL profile](postgres.md#upgrade-for-study-releases) does not permit background library refits.
+
 ### Prepare a separate copy
 
 > Clean @me/visits.csv

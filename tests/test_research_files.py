@@ -888,3 +888,176 @@ def test_study_reports_wholly_absent_visits(store, owner, client):
     result = study_check(client, [participants, visits], schedule).json()
     assert not result["passed"] and result["shared"] == 0
     assert [v["missing"] for v in result["tables"][1]["schedule"]] == [2, 2]
+
+
+@pytest.fixture
+def monitored(store, owner, client, settings, monkeypatch):
+    from asgiref.sync import async_to_sync
+    from django.utils import timezone
+
+    from solvio import study_releases as studies
+    from solvio.library_contract import Plan
+    from solvio.models import Conversation, StudyWatch, Turn
+
+    settings.ANNDATA_PILOT = True
+    client.defaults["HTTP_HOST"] = "localhost"
+    settings.PRODUCTION = False
+    monkeypatch.setattr(studies.anndata_pilot, "listening", lambda _: True)
+    names = ["outcomes.csv", "measurements.csv"]
+    payloads = [b"id,y\n1,20\n2,30", b"id,x,age\n1,1,23\n2,2,34"]
+    thread = Conversation.objects.create(owner=owner, title="Follow-up")
+    baseline = Turn.objects.create(
+        thread=thread,
+        question="Study",
+        status="complete",
+        mode="chat",
+        plan={"savedAnalysis": True},
+    )
+    url = f"/api/conversations/{thread.pk}/study-watch"
+
+    def submit(index, label=None, data=None, expected=200):
+        name = names[index]
+        form = {"file": SimpleUploadedFile(name, data or payloads[index])}
+        if label is not None:
+            form["previous"] = str(LibraryFile.objects.get(name=name).versions.first().pk)
+            form["release"] = label
+        reply = client.post("/api/files", form)
+        assert reply.status_code == expected, reply.content
+
+    submit(0)
+    submit(1)
+    versions = [LibraryFile.objects.get(name=n).versions.first() for n in names]
+    pins = list(map(studies.pin, versions))
+    plan = Plan(
+        format="csv",
+        size=versions[0].size,
+        sha256=pins[0].sha256,
+        other=studies.library_pilot.describe(pins[1], versions[1], None),
+        method="investigation",
+        key="id",
+        field="y",
+        predictors=["x", "age"],
+    )
+    # Only the baseline fixture is substituted. The browser journey exercises
+    # the signed-in chat result, both runner fits and the full report contract.
+    monkeypatch.setattr(studies, "design", lambda turn: (plan, pins))
+    params = {"baseline": str(baseline.pk), "threshold": 1}
+    response = client.post(url, params, content_type="application/json")
+    assert response.status_code == 200, response.content
+    assert client.post(url, params, content_type="application/json").status_code == 409
+
+    def due():
+        StudyWatch.objects.update(due=timezone.now())
+
+    def poll():
+        due()
+        async_to_sync(studies.poll)()
+
+    return SimpleNamespace(
+        upload=submit,
+        thread=thread,
+        url=url,
+        studies=studies,
+        due=due,
+        poll=poll,
+        key=response.json()["watch"]["id"],
+        watch=StudyWatch.objects,
+    )
+
+
+def test_complete_labels_and_recovery(monitored, client):
+    from asgiref.sync import async_to_sync
+    from django.http import Http404
+
+    m = monitored
+    m.upload(0, "bad label", expected=400)
+    m.upload(0, "release-A")
+    m.upload(0, "release-A", expected=409)
+    m.upload(1, "release-B")
+    m.poll()
+    assert m.thread.turns.count() == 1
+    assert client.get(m.url).json()["watch"]["pending"] == {
+        "release-A": ["measurements.csv"],
+        "release-B": ["outcomes.csv"],
+    }
+    m.upload(1, "release-A", b"id,x,age\n1,2,42\n1,3,45")
+    m.due()
+    token = async_to_sync(m.studies.claim)()
+    job = async_to_sync(m.studies.pick)(token)
+    assert [v.number for v in job.latest] == [2, 3]
+    assert async_to_sync(m.studies.claim)() is None
+    m.poll()  # expired lease
+    with pytest.raises(Http404):
+        async_to_sync(m.studies.finish)(token, job, None, problem="late reply")
+    m.poll()
+    assert m.thread.turns.count() == 2
+    failed = m.thread.turns.last()
+    assert failed.status == "failed" and not failed.attachment
+    assert not failed.plan["studyRelease"]["validation"]["passed"]
+    assert client.get("/api/notifications").json()["items"][0]["release"] == "release-A"
+    assert client.get(m.url).json()["watch"]["pending"] == {"release-B": ["outcomes.csv"]}
+
+
+def test_release_retry_and_stop(monitored, client, monkeypatch):
+    from asgiref.sync import async_to_sync
+    from django.http import Http404
+
+    m = monitored
+    m.upload(0, "revision")
+    m.upload(1, "revision")
+
+    async def busy(plan, versions, recheck):
+        await recheck()
+        return m.studies.error("Runner occupied", 429)
+
+    monkeypatch.setattr(m.studies.library_pilot, "execute", busy)
+    m.poll()
+    assert m.watch.get().attempts == 1 and m.thread.turns.count() == 1
+    m.due()
+    token = async_to_sync(m.studies.claim)()
+    job = async_to_sync(m.studies.pick)(token)
+    assert client.delete(m.url + "?id=" + str(uuid.uuid4())).status_code == 404
+    assert client.delete(m.url + "?id=" + m.key).status_code == 200
+    with pytest.raises(Http404):
+        async_to_sync(m.studies.finish)(token, job, None, problem="late reply")
+    assert not m.watch.exists() and m.thread.turns.count() == 1
+
+
+def test_release_rechecks_authority(monitored, client, monkeypatch, owner):
+    m = monitored
+    m.upload(0, "wave")
+    m.upload(1, "wave")
+    other = User.objects.create_user("other")
+    client.force_login(other)
+    assert client.get(m.url).status_code == 404
+    assert client.delete(m.url + "?id=" + m.key).status_code == 404
+
+    async def revoked(plan, versions, recheck):
+        await User.objects.filter(pk=owner.pk).aupdate(is_active=False)
+        await recheck()
+        pytest.fail("revoked user could access the runner")
+
+    monkeypatch.setattr(m.studies.library_pilot, "execute", revoked)
+    m.poll()
+    assert not m.watch.exists() and m.thread.turns.count() == 1
+
+
+def test_primary_estimate_alert_rules():
+    from solvio.study_releases import InvalidRule, comparison
+
+    def fit(value, lo, hi, category="same"):
+        return SimpleNamespace(
+            terms=[SimpleNamespace(value=value, low=lo, high=hi, label="exposure")],
+            investigation=SimpleNamespace(coding=[category]),
+            used=60,
+        )
+
+    original = fit(1.5, 1.2, 2)
+    shifted = fit(1.75, 1.3, 2)
+    assert not comparison("logistic", original, shifted, None)[0]
+    assert comparison("logistic", original, shifted, 0.25)[0]
+    assert comparison("cox", original, fit(1.2, 1, 2), None)[0]
+    assert comparison("cox", original, fit(0.8, 0.6, 0.9), None)[0]
+    assert not comparison(None, original, fit(0.8, 0.6, 0.9), None)[0]
+    with pytest.raises(InvalidRule):
+        comparison("logistic", original, fit(1.6, 1, 2, "changed"), None)

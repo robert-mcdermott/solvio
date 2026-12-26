@@ -94,6 +94,7 @@ export function useResearchFiles(
   const [working, wait] = useState(false)
   const [destination, select] = useState('')
   const [search, filter] = useState('')
+  const [release, setRelease] = useState<{file:string; label:string}>()
   const [renaming, rename] = useState('')
   const [newName, change] = useState('')
   const [deleting, remove] = useState('')
@@ -287,6 +288,7 @@ export function useResearchFiles(
         data,
         folder,
         previous,
+        release: previous && release?.file===previous.id ? release.label.trim() : undefined,
         stopped: () => stop.current || id !== serial.current,
         progress: (message, canStop) => reportProgress({ message, canStop }),
         send: (form) => api<Inventory>('files', 'POST', form),
@@ -304,6 +306,7 @@ export function useResearchFiles(
             ' uploads confirmed.' +
             (remaining ? ' ' + remaining + ' not attempted.' : ''),
         )
+      if (previous && saved) setRelease(undefined)
       if (previous && saved && scope?.versionSaved?.(previous.id)) show(false)
       fail(failures.join('\n'))
     } catch (e) {
@@ -598,11 +601,17 @@ export function useResearchFiles(
                         <small>
                           {new Date(v.created).toLocaleDateString()} · {size(v.size)}
                         </small>
+                        {v.release && <small>Study release · {v.release}</small>}
                         <small>SHA-256 {v.sha256}</small>
                       </div>
                     ))}
                     {data.write && (
                       <div>
+                        {/\.(csv|tsv)$/i.test(f.name) && <label>Study release (optional)
+                          <input aria-label={'Study release for '+f.name} maxLength={48}
+                            value={release?.file===f.id?release.label:''} disabled={working}
+                            onChange={e=>setRelease({file:f.id,label:e.target.value})}/>
+                        </label>}
                         {picker(f)}
                         <button
                           className="link"

@@ -359,6 +359,43 @@ def investigate(tables, rules):
     )
 
 
+def check_scope(versions, protocol):
+    all_versions = versions + ([protocol] if protocol else [])
+    if (
+        len({v.file_id for v in all_versions}) != len(all_versions)
+        or len({v.file.project_id for v in all_versions}) != 1
+    ):
+        raise InvalidRule("Choose distinct files in one folder.")
+    if (
+        any(v.suffix not in (".csv", ".tsv") for v in all_versions)
+        or sum(v.size for v in versions) > LIMIT
+        or (protocol and protocol.size > 1024**2)
+    ):
+        raise InvalidRule(
+            "Use CSV or TSV study files up to 16 MiB combined and a protocol up to 1 MiB."
+        )
+
+
+def validate(spec, versions, protocol):
+    config, rules = read_protocol(protocol, [pin.name for pin in spec.sources])
+    tables = {}
+    cells = 0
+    for pin, version in zip(spec.sources, versions, strict=True):
+        with storage.verified_copy(version) as stream:
+            rows = records(stream, delimiter_for(pin))
+            table = table_for(pin.name, next(rows), config[pin.name])
+            for row in rows:
+                cells += len(row)
+                if cells > 500000:
+                    raise InvalidRule("Use up to 500,000 data cells across the study.")
+                table.add(row)
+            tables[pin.name] = table
+    report = investigate(tables, rules)
+    report.update(engine="study-check-1", **spec.model_dump())
+    report["digest"] = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()
+    return report
+
+
 @require_POST
 def check(request):
     try:
@@ -373,41 +410,13 @@ def check(request):
         lab = files.authorize(request)
         versions = [pinned(request, lab, pin) for pin in spec.sources]
         protocol = pinned(request, lab, spec.protocol) if spec.protocol else None
-        all_versions = versions + ([protocol] if protocol else [])
-        if (
-            len({v.file_id for v in all_versions}) != len(all_versions)
-            or len({v.file.project_id for v in all_versions}) != 1
-        ):
-            raise InvalidRule("Choose distinct files in one folder.")
-        if (
-            any(v.suffix not in (".csv", ".tsv") for v in all_versions)
-            or sum(v.size for v in versions) > LIMIT
-            or (protocol and protocol.size > 1024**2)
-        ):
-            raise InvalidRule(
-                "Use CSV or TSV study files up to 16 MiB combined and a protocol up to 1 MiB."
-            )
+        check_scope(versions, protocol)
         return versions, protocol
 
     try:
         versions, protocol = inputs()
-        config, rules = read_protocol(protocol, [pin.name for pin in spec.sources])
-        tables = {}
-        cells = 0
-        for pin, version in zip(spec.sources, versions, strict=True):
-            with storage.verified_copy(version) as stream:
-                rows = records(stream, delimiter_for(pin))
-                table = table_for(pin.name, next(rows), config[pin.name])
-                for row in rows:
-                    cells += len(row)
-                    if cells > 500000:
-                        raise InvalidRule("Use up to 500,000 data cells across the study.")
-                    table.add(row)
-                tables[pin.name] = table
-        report = investigate(tables, rules)
+        report = validate(spec, versions, protocol)
         inputs()
-        report.update(engine="study-check-1", **spec.model_dump())
-        report["digest"] = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()
         return JsonResponse(report, headers=files.PRIVATE)
     except InvalidRule as exc:
         return error(str(exc), 409)

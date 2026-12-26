@@ -9709,6 +9709,7 @@ def test_library_objective_public_air(isolated_inventory, chat, tmp_path):
         "guided",
         "updates",
         "public_updates",
+        "background",
         "prepare",
     ],
 )
@@ -9730,7 +9731,7 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
             else None
         ),
     )
-    if case == "public_updates":
+    if case in ("public_updates", "background"):
         if not shutil.which("Rscript"):
             pytest.skip("Independent reference requires R")
         refs = subprocess.check_output(
@@ -9892,6 +9893,69 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case):
         plan["key"] == "participant_id"
         and plan["other"]["sha256"] == result["joinedSource"]["sha256"]
     )
+    if case == "background":
+        panel = page.get_by_role("region", name="Background study")
+        url = page.url
+        origin = url.split("#")[0].rstrip("/")
+        try:
+            page.get_by_role("button", name="Draft a background study request").click()
+            assert box.input_value() == "Monitor study releases in the background"
+            box.fill(box.input_value() + ", alert me on a change of at least 0.5")
+            box.press("Enter")
+            panel.locator("summary").click(timeout=9000)
+            panel.get_by_text("absolute change of at least 0.5", exact=False).wait_for()
+
+            def upload(name):
+                panel.get_by_label("Add release files").set_input_files(
+                    dict(
+                        name=name,
+                        mimeType="text/csv",
+                        buffer=(tmp_path / ("new-" + name)).read_bytes(),
+                    )
+                )
+
+            panel.get_by_label("Release label").fill("followup-01")
+            upload("outcomes.csv")
+            panel.get_by_text("Waiting for measures.csv", exact=False).wait_for()
+            page.reload()
+            panel.locator("summary").click()
+            panel.get_by_role("button", name="Continue release").click()
+            with page.expect_response(
+                lambda r: r.url.endswith("/api/files") and r.request.method == "POST"
+            ) as posted:
+                upload("measures.csv")
+            assert posted.value.ok
+            page.goto("about:blank")
+            for _ in range(100):
+                inbox = page.request.get(origin + "/api/notifications").json()
+                if any(item.get("release") == "followup-01" for item in inbox["items"]):
+                    break
+                time.sleep(0.5)
+            page.goto(url)
+            saved.nth(1).wait_for(timeout=12000)
+            assert len(posts) == 1 and not transfers
+            item = next(i for i in inbox["items"] if i.get("release") == "followup-01")
+            turns = page.request.get(origin + "/api/conversations/" + item["thread_id"]).json()[
+                "turns"
+            ]
+            assert len(turns) == 2 and turns[1]["id"] == item["id"]
+            assert turns[1]["plan"]["studyRelease"]["validation"]["passed"]
+            updated = turns[1]["attachment"]["storedFit"]
+            term = updated["terms"][0]
+            assert [updated["used"], term["value"], term["low"], term["high"]] == pytest.approx(
+                expected[4:], rel=1e-6
+            )
+            with page.expect_download() as report:
+                page.get_by_role("button", name="Download research report", exact=True).last.click()
+            report.value.save_as(tmp_path / "background.html")
+            assert "threshold of 0.5" in (tmp_path / "background.html").read_text()
+            box.fill("Stop background monitoring")
+            box.press("Enter")
+            panel.wait_for(state="detached")
+        except Exception:
+            print(page.locator("body").inner_text()[-1600:])
+            raise
+        return
     if case == "public_updates":
         panel = page.get_by_role("region", name="Study updates")
         try:

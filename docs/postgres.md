@@ -32,6 +32,10 @@ uv run --no-project --python 3.12 --with pgserver deploy/postgres/verify.py
 
 The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, an upgrade with an existing chat, two simultaneous claims, stream reads, expired leases, single-attempt retrieval recovery, late writes, model policy changes and project deletion. No model or organizational identity provider is required.
 
+## Upgrade for study releases
+
+Apply migration 0044. On the restricted profile apply [study_releases.sql](../deploy/postgres/study_releases.sql) as the migration owner after the library policies. This allows scoped chat deletion to clean up watch records. Background refits are disabled on this profile because the separate queue role has no direct library access. Keep those restrictions in place. Repeat both role checks before restarting.
+
 ## Upgrade for research files
 
 Back up the database and stored objects, drain work and stop services. Apply Django migrations through 0042. On the restricted profile, apply [library.sql](../deploy/postgres/library.sql) once as the migration owner after workspace.sql. For an existing installation with the library policies already applied, grant the additional permission with `GRANT UPDATE (description) ON public.solvio_libraryfile TO solvio_web` as migration owner. Run the optional metadata backfill with a maintenance role that can see and update library versions. Check both service roles before restarting. The web login uses the active account or authorized project. The worker has no file access. See [native file storage and cleanup](data-library.md#configure-storage).
@@ -289,6 +293,7 @@ PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/execut
 # First installation or upgrade from execution_policy.sql after migration 0033
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/runner_events.sql
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/library.sql
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/study_releases.sql
 ```
 
 4. Set `SOLVIO_INLINE_WORKER=0` in both services. Supply each process its own `DATABASE_URL` for the same database. Keep credentials separate. Run the appropriate check as a startup condition in each service environment.

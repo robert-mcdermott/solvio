@@ -5,6 +5,7 @@ type Options = {
   data: Inventory
   folder: string | null
   previous?: Entry
+  release?: string
   stopped: () => boolean
   progress: (message: string, canStop: boolean) => void
   send: (form: FormData) => Promise<Inventory>
@@ -51,6 +52,7 @@ export async function uploadLibraryFiles(options: Options) {
     form.append('file', file)
     if (folder) form.append('project', folder)
     if (previous) form.append('previous', previous.versions[0].id)
+    if (previous && options.release) form.append('release', options.release)
     try {
       data = await options.send(form)
     } catch (e) {

@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
 POLICIES = {
+    "solvio_studywatch": {"study_watch_cleanup", "study_watch_internal"},
     "solvio_libraryfile": {"file_read", "file_add", "file_edit", "file_remove"},
     "solvio_libraryversion": {"version_read", "version_add", "version_remove"},
     "solvio_trialassessment": {"trial_read", "trial_add", "trial_remove"},
@@ -221,7 +222,7 @@ class Command(BaseCommand):
                         has_table_privilege(c.oid, 'TRUNCATE'),
                         array_agg(p.polname),
                         bool_and(p.polroles = ARRAY[CASE
-                            WHEN p.polname IN ('conversation_internal','turn_internal','watch_internal','project_pipeline_check','project_measurement_check') THEN c.relowner
+                            WHEN p.polname IN ('conversation_internal','turn_internal','study_watch_internal','watch_internal','project_pipeline_check','project_measurement_check') THEN c.relowner
                             WHEN p.polname IN ('artifact_job','measurement_job','expression_job','conversation_job','turn_job_read','turn_job_write','usage_job','usage_reviewer','usage_followup','usage_multi_step','usage_study_review','usage_screening_batches','budget_job','watch_due','watch_run') THEN 'solvio_worker'::regrole::oid
                             ELSE 'solvio_web'::regrole::oid END])
                     FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid

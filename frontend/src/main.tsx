@@ -18,6 +18,7 @@ import { previewFollowup, previewGoal, previewSource, readTemplate, templateName
 import { applyTemplate, codedGroupGoal, compareFollowup, comparisonGoal, compareLibraryInputs, compareLibraryResults, librarySteps, type Execution, runLibrarySteps, reviseWorkflow, workflowEdit, workflowDownloadIntent } from './libraryWorkflow'
 import { storagePlan, type StoragePlan } from './storageSummary'
 import { generatedGoal, requestsR } from './generatedAnalysis'
+import { useBackgroundStudy } from './BackgroundStudy'
 import { useStudyUpdates } from './StudyUpdates'
 import { preparationInputs } from './dataPreparation'
 import { refitStored, storedRevision } from './storedRevision'
@@ -843,6 +844,9 @@ function App() {
     setCalculating,
     (snapshot,question)=>persistResult(snapshot,question,''),
   )
+  const studyWatch = useBackgroundStudy(thread,
+    !!ws.name && turns.some(t=>!!t.attachment?.joinedSource && !!t.attachment?.storedPlan),
+    turns, !!planReady && !text.trim() && !fileTask, setTurns, setError)
   const savedRun = attached?.attachment?.run
   const revisionKey = attached?.id + '|' + text
   const missingSettings = attached && !savedRun && missingExpressionSettings(text)
@@ -2171,6 +2175,11 @@ function App() {
   const changingLock = locked && !runLocked && skipDataset !== text &&
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   async function send(batch?: ReviewSelection) {
+    if(!batch && studyWatch.watching && /^(?:please )?stop (?:background (?:monitoring|investigation|analysis|study)|monitoring (?:study )?releases|watching (?:study )?releases)[.!]?$/i.test(text.trim())){
+      await studyWatch.stop()
+      setText('')
+      return
+    }
     if(!batch && updates.watching && /^(?:please )?stop (?:automatic (?:analysis|study updates)|watching(?: these files)?)[.!]?$/i.test(text.trim())){
       updates.stop()
       setText('')
@@ -2477,7 +2486,13 @@ function App() {
       if (action.kind==='studyUpdate') {
         if(!editable||!thread||(!ws.anndataPilot&&!ws.labInvestigations))return report('Open an editable investigation with a storage runner.')
         try {
-          updates.start(source,text.trim(),action.automatic,action.protocol)
+          if(action.background){
+            if(updates.watching) return report('Stop the open-chat watch before starting background monitoring.')
+            await studyWatch.start(id,action.protocol,action.threshold)
+          } else {
+            if(action.automatic && studyWatch.watching) return report('Background monitoring is active. Add files under Background study.')
+            updates.start(source,text.trim(),action.automatic,action.protocol)
+          }
           setText('')
         } catch(e) {report(e)}
         return
@@ -3819,6 +3834,7 @@ function App() {
       {!busy && reviewMode && target && (
         <ReviewerPicker models={ws.models} answer={target} choice={reviewer} change={setReviewer} />
       )}
+      {studyWatch.panel}
       {updates.panel}
       <Composer
         library={ws.name && !ws.guest ? {
@@ -4801,6 +4817,10 @@ function App() {
                             }
                           : undefined
                       }
+                      draftWatch={!studyWatch.watching && !updates.watching && planReady && !text && editable && (ws.anndataPilot||ws.labInvestigations) && (t.project_origin??null)===(project?.id??null) ? ()=>{
+                        askAbout(t)
+                        setText('Monitor study releases in the background')
+                      }:undefined}
                       askAbout={(point) => askAbout(t, point)}
                       askPoint={!busy && !pending && canLink(t) && t.plan.policy === ws.searchPolicy
                         ? (point, label, detail) => askPoint(t, point, label, detail)

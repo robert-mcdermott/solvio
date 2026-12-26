@@ -60,10 +60,29 @@ export function studyUpdateRequest(text: string) {
     .trim()
     .replace(/[.!?]+$/, '')
     .replace(/^(?:(?:could|would|can) you )?(?:please )?/i, '')
-  const [task, protocol, ...extra] = q.split(
-    /\s+(?:using|with|against)(?: the)?(?: study)?(?: protocol)?\s+(?=@)/i,
+  const rule = q.match(
+    /[, ]+alert(?: me)? (?:on|for|if|when) (?:an? )?(?:absolute )?(?:changes?|shift)(?: of| is)? (?:at least |>= )?(\d+(?:\.\d+)?|\.\d+)$/i,
   )
+  const threshold = rule ? Number(rule[1]) : undefined
+  if (threshold !== undefined && (!(threshold > 0) || threshold > 1e100)) return
+  const [task, protocol, ...extra] = q
+    .slice(0, rule?.index ?? q.length)
+    .split(/\s+(?:using|with|against)(?: the)?(?: study)?(?: protocol)?\s+(?=@)/i)
   if (extra.length || (protocol && !/^@[^@\s/]+\/[^@\s/]+$/.test(protocol))) return
+  const background =
+    /^(?:(?:watch|monitor|(?:automatically )?analy[sz]e|check and analy[sz]e) (?:for )?(?:new |complete |future )?(?:study )?releases?(?: in the background)?|(?:re-?run|repeat|update) (?:this |the )?(?:analysis|model|investigation) (?:in the background|(?:on|for|with|after) (?:each |every |new |complete )*(?:study )?release(?:s)?(?: in the background)?)|(?:start|enable) (?:a )?background (?:study|investigation|monitoring))$/i.test(
+      task,
+    )
+  if (background)
+    return {
+      kind: 'studyUpdate' as const,
+      automatic: true,
+      background: true,
+      protocol,
+      threshold,
+      label: 'Monitor complete study releases even when this chat is closed',
+    }
+  if (rule) return
   const automatic =
     /^(?:automatically (?:analy[sz]e|check and analy[sz]e|re-?run (?:the |this )?analysis (?:on|for)) (?:new|updated) (?:data|versions|uploads)|(?:re-?run|update|repeat) (?:this|the) (?:analysis|model) (?:automatically )?when (?:i upload new (?:data|versions)|(?:the )?(?:files|data) change)|watch (?:these |the )?(?:study )?files (?:and |to )(?:rerun|update) (?:the )?analysis)$/i.test(
       task,

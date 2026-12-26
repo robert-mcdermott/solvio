@@ -630,7 +630,24 @@ class LibraryFile(models.Model):
         ]
 
 
+class StudyWatch(models.Model):
+    """One opt-in investigation per private chat, anchored to a saved linked result."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    thread = models.OneToOneField(Conversation, on_delete=models.CASCADE)
+    baseline = models.ForeignKey(Turn, on_delete=models.CASCADE)
+    protocol = models.JSONField(null=True)
+    threshold = models.FloatField(null=True)
+    created = models.DateTimeField(auto_now_add=True)
+    due = models.DateTimeField(db_index=True)
+    lease = models.UUIDField(null=True)
+    completed = models.JSONField(default=list)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    message = models.CharField(max_length=500, default="Waiting for a complete release.")
+    last_turn = models.UUIDField(null=True)
+
+
 class LibraryVersion(models.Model):
+    release = models.CharField(max_length=48, null=True)
     preparation = models.JSONField(null=True)
     columns = models.JSONField(null=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -647,6 +664,7 @@ class LibraryVersion(models.Model):
         ordering = ["-number"]
         constraints = [
             models.UniqueConstraint(fields=["file", "number"], name="library_version_number"),
+            models.UniqueConstraint(fields=["file", "release"], name="library_release_once"),
         ]
 
 

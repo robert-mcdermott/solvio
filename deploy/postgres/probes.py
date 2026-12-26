@@ -337,6 +337,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/followup.sql").read_text())
         cursor.execute(Path("deploy/postgres/datasets.sql").read_text())
         cursor.execute(Path("deploy/postgres/library.sql").read_text())
+        cursor.execute(Path("deploy/postgres/study_releases.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())

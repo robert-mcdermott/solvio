@@ -212,3 +212,16 @@
 .library-reply article strong {
   color: var(--accent);
 }
+.study-release details[open] {
+  display: grid;
+  gap: .6rem;
+}
+.study-release details p {
+  margin: 0;
+}
+.study-release .library-picker {
+  justify-self: start;
+}
+.study-release .library-picker:has(:disabled) {
+  opacity: .6;
+}

@@ -1,3 +1,4 @@
+import { StudyCheckReport } from './StudyCheckReport'
 import { planNotes } from './computationalPlan'
 import { requestedStoredReport } from './storedRevision'
 import { cohortDraft } from './expressionDiscussion'
@@ -211,6 +212,7 @@ const ScatterLab = lazy(() => import('./ScatterLab'))
 export function Exchange({
   reportOptions,
   trialSaved,
+  draftWatch,
   askAbout,
   askPoint,
   findingAction,
@@ -272,6 +274,7 @@ export function Exchange({
   currentProject?: string
   findingAction?: import('./FindingInvestigation').FindingAction
   askPoint?: import('./PathwayFigures').AskPoint
+  draftWatch?: () => void
   askAbout?: (point?: import('./chatFigures').Focus) => void
   inventoryTurns?: Turn[]
   decisions?: import('./publicationInventoryData').Decisions
@@ -455,12 +458,26 @@ export function Exchange({
       </article>
     )
   }
+  const release=turn.plan.studyRelease
+  const releaseDetails=release && <>
+    <button className="link" onClick={()=>jump(release.baseline)}>View original analysis</button>
+    {release.validation && <details open={turn.status==='failed'}>
+      <summary>Study checks · {release.label}</summary>
+      <StudyCheckReport report={release.validation} />
+    </details>}
+  </>
+  if(release && turn.status==='failed')return <article className="exchange" id={'run-'+turn.id} tabIndex={-1}>
+    <div className="question">{turn.question}</div>
+    <p className="notice">{turn.notice}</p>
+    {releaseDetails}
+  </article>
   if (turn.plan.savedAnalysis && turn.attachment?.chart) {
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
         {turn.question !== turn.attachment.chart.title && (
           <div className="question">{turn.question}</div>
         )}
+        {releaseDetails}
         {turn.attachment.run?.planning && <p className="task-plan">
           <strong>Analysis plan · </strong>{planNotes(turn.attachment.run.planning)}
         </p>}
@@ -557,6 +574,9 @@ export function Exchange({
             )}
             {investigationReport}
           </>
+        )}
+        {draftWatch && turn.status==='complete' && turn.attachment.joinedSource && turn.attachment.storedPlan?.method==='investigation' && turn.attachment.storedPlan.unit!=='updated' && (
+          <button className="link" type="button" onClick={draftWatch}>Draft a background study request</button>
         )}
         <small className="analysis-save-status">
           {running

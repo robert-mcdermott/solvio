@@ -88,6 +88,7 @@ def listing(request, lab, *, prepared=None):
                         "size": v.size,
                         "sha256": v.sha256,
                         "created": v.created,
+                        **({"release": v.release} if v.release else {}),
                         **({"prepared": True} if v.prepared_copy else {}),
                     }
                     for v in versions
@@ -242,6 +243,10 @@ def allocate(request, project_id, name, previous, version):
                 "File already exists or changed. Refresh the library and use New version.",
                 409,
             )
+        if version.release and file.versions.filter(release=version.release).exists():
+            return error(
+                "This file already has a version in that release. Use a new release label.", 409
+            )
         if latest.number >= MAX_VERSIONS:
             return error("Version limit reached. Use another filename.")
         version.number = latest.number + 1
@@ -273,6 +278,11 @@ def collection(request):
         )
     project_id = request.POST.get("project")
     previous = request.POST.get("previous")
+    label = request.POST.get("release")
+    if label is not None and (
+        not previous or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", label)
+    ):
+        return error("Use a short release label on a new version of an existing file.")
     try:
         project_id = uuid.UUID(project_id) if project_id else None
     except ValueError as exc:
@@ -282,6 +292,7 @@ def collection(request):
         fingerprint.update(chunk)
     upload.seek(0)
     version = LibraryVersion(
+        release=label,
         uploader=request.user.pk,
         size=upload.size,
         sha256=fingerprint.hexdigest(),
