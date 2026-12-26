@@ -8,7 +8,17 @@ import {
   type StudyOption,
   type StudyGoal,
 } from './libraryStudy'
-import { checkSchema, schemaFields, type SchemaRoute } from './schemaPlanning'
+import {
+  studyLinks,
+  fieldText,
+  linkedFields,
+  linkedStudy,
+  mappingRecord,
+  pinned,
+  isBook,
+  type Link,
+} from './linkedSchema'
+import { checkSchema, schemaFields, type SchemaRoute, type SchemaField } from './schemaPlanning'
 import { assessStudy, fitStudy } from './libraryAssessment'
 import { readDataset } from './dataset'
 import { api, download } from './api'
@@ -37,6 +47,8 @@ type Result = {
   files: Entry[]
   message: string
   options?: StudyOption[]
+  links?: Link[]
+  preview?: { link: Link; columns: SchemaField[] }
   interpret?: { goal: StudyGoal; objective: string }
   versions?: boolean
   draft?: string
@@ -72,12 +84,17 @@ export function useLibraryChat(
       .match(
         /^(?:please )?(?:match (?:the )?(?:headings|columns|fields) with ai|use ai to match (?:the )?(?:headings|columns|fields))(?: (?:for|on) file (\d+))?[.!]?$/i,
       )
-  const intent: LibraryIntent | undefined = matchRequest
-    ? { kind: 'matchSchema', index: matchRequest[1] ? Number(matchRequest[1]) - 1 : undefined }
-    : ((current?.options?.length ||
-      (current?.interpret && /^run (it|plan \d+)[.!]?$/i.test(text.trim()))
-        ? studyChoice(text)
-        : undefined) ?? libraryIntent(text, !!current?.files.length))
+  const review =
+    current?.links &&
+    text.trim().match(/^(?:please )?(?:review|check) (?:link|set|group) (\d+)[.!]?$/i)
+  const intent: LibraryIntent | undefined = review
+    ? { kind: 'reviewLink', index: Number(review[1]) - 1 }
+    : matchRequest
+      ? { kind: 'matchSchema', index: matchRequest[1] ? Number(matchRequest[1]) - 1 : undefined }
+      : ((current?.options?.length ||
+        (current?.interpret && /^run (it|plan \d+)[.!]?$/i.test(text.trim()))
+          ? studyChoice(text)
+          : undefined) ?? libraryIntent(text, !!current?.files.length))
   useEffect(() => {
     setReply(undefined)
     fail('')
@@ -105,6 +122,49 @@ export function useLibraryChat(
     if (!entry) throw Error('That result is unavailable or changed. Search your library again.')
     return entry
   }
+  async function reviewLink(r: Result, index: number, submitted?: Inventory) {
+    if (!r.interpret || saving || (!submitted && (disabled || draft.current.trim()))) return
+    const valid = () =>
+      active.current === r.context && (submitted ? draft.current === text : !draft.current.trim())
+    setSaving(true)
+    fail('')
+    try {
+      const link = r.links?.[index]
+      if (!link) throw Error('Choose a listed set of files.')
+      const inventory = submitted ?? (await api<Inventory>('files'))
+      if (!valid()) return
+      if (!currentStudy({ ...link, fields: [], proxy: true }, inventory.files))
+        throw Error('A file changed or access ended. Ask the original question again.')
+      if (link.key) {
+        const block = storageBlock({ ...link, fields: [], proxy: true }, storageRunner)
+        if (block) throw Error(block)
+      }
+      if (link.dictionaries.length > 2 || link.dictionaries.some((f) => !tableFile(f)))
+        throw Error('Use up to two CSV or TSV dictionaries of at most 1 MiB each.')
+      const tables = await Promise.all(
+        link.dictionaries.map(async (f) => readDataset(await libraryFile(f.versions[0], f.name))),
+      )
+      const columns = linkedFields(link, tables)
+      if (valid())
+        show({
+          ...r,
+          links: undefined,
+          files: [],
+          preview: { link, columns },
+          message:
+            'Check for sensitive text before sharing. “Match headings with AI” sends the question and the fields below to ' +
+            route?.model +
+            '. File names stay here. Solvio excludes the join key and data rows.',
+        })
+    } catch (e) {
+      if (valid()) {
+        if (submitted) throw e
+        fail((e as Error).message)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
   async function interpret(r: Result, entry: Entry, submitted?: Inventory) {
     if (!route || !r.interpret || saving || disabled || (!submitted && draft.current.trim())) return
     const { objective, goal } = r.interpret
@@ -115,10 +175,16 @@ export function useLibraryChat(
     try {
       const inventory = submitted ?? (await api<Inventory>('files'))
       if (!valid()) return
-      if (!currentStudy({ files: [entry], fields: [], proxy: true }, inventory.files))
+      const preview = r.preview
+      if (
+        !currentStudy(
+          { ...(preview?.link ?? { files: [entry] }), fields: [], proxy: true },
+          inventory.files,
+        )
+      )
         throw Error('This file changed or access ended. Ask the original question again.')
-      const columns = schemaFields(entry)
-      if (columns.length < 2 || !tableFile(entry))
+      const columns = preview?.columns ?? schemaFields(entry)
+      if (columns.length < 2 || (!preview && !tableFile(entry)))
         throw Error('Choose a small CSV or TSV with at least two eligible measurements.')
       const { plan } = await api<{ plan: unknown }>('analysis/plan', 'POST', {
         ...route,
@@ -127,7 +193,20 @@ export function useLibraryChat(
         columns,
       })
       if (!valid()) return
-      const option = checkSchema(plan, entry, objective, goal, route.model)
+      const option = preview
+        ? linkedStudy(plan, preview.link, columns, objective, goal, route.model)
+        : checkSchema(plan, entry, objective, goal, route.model)
+      if (option.key) {
+        show({
+          context: r.context,
+          question: r.question,
+          files: [],
+          options: [option],
+          message:
+            'Verify these meanings, units and the shared identifier. Reply “Run it” to check the match and fit an exploratory association using the storage runner.',
+        })
+        return
+      }
       const table = await readDataset(await libraryFile(entry.versions[0], entry.name))
       if (!valid()) return
       const assessment = assessStudy(table, option)
@@ -154,17 +233,27 @@ export function useLibraryChat(
   ) {
     if (saving) throw Error('Wait for the library request to finish.')
     const result = { question: text.trim(), context }
+    if (command.kind === 'reviewLink') {
+      if (!current) throw Error('Ask the original question again.')
+      await reviewLink(current, command.index, inventory)
+      return
+    }
     if (command.kind === 'matchSchema') {
       if (!current?.interpret) throw Error('Ask the study question again.')
-      const entry = previous(files, command.index)
+      if (current.preview && command.index !== undefined)
+        throw Error('Reply “Match headings with AI” to use the reviewed set.')
+      const entry = current.preview?.link.files[0] ?? previous(files, command.index)
       await interpret(current, entry, inventory)
       return
     }
     if (command.kind === 'study' || command.kind === 'chooseStudy') {
       const selected = command.kind === 'chooseStudy'
       const discovery =
-        command.kind === 'study' && command.goal.terms.length && !command.source
-          ? discoverStudy(command.goal, files)
+        command.kind === 'study' && command.goal.terms.length && !command.source && !command.sources
+          ? discoverStudy(
+              command.goal,
+              files.filter((f) => !isBook(f)),
+            )
           : undefined
       const options = (selected ? current?.options : discovery?.choices) ?? []
       if (!options.length) {
@@ -172,6 +261,40 @@ export function useLibraryChat(
           throw Error(
             'No checked mapping is available. Match the headings or refine your question first.',
           )
+        if (command.sources) {
+          const refs = command.sources.map((ref) => files.find((f) => f.mention === ref))
+          if (refs.some((f) => !f) || new Set(refs).size !== refs.length)
+            throw Error('Choose different current files in this workspace.')
+          const link = studyLinks(refs as Entry[]).find(
+            (l) => l.files.length + l.dictionaries.length === refs.length,
+          )
+          if (!link)
+            throw Error(
+              'Use one small table with its dictionary or two tables sharing a single participant ID in one folder.',
+            )
+          const objective = command.objective!
+          if (
+            !route ||
+            /@|\b(?:offline|no (?:model|ai|cloud)|no external)\b|\.(?:csv|tsv|xlsx|parquet)\b/i.test(
+              objective,
+            )
+          )
+            throw Error(
+              'Check model availability and use a question without filenames or private information.',
+            )
+          await reviewLink(
+            {
+              ...result,
+              files: [],
+              message: '',
+              links: [link],
+              interpret: { goal: command.goal, objective },
+            },
+            0,
+            inventory,
+          )
+          return
+        }
         const named = command.source ? files.find((f) => f.mention === command.source) : undefined
         if (command.source && !named)
           throw Error('Use a current @folder/filename in this workspace.')
@@ -180,29 +303,39 @@ export function useLibraryChat(
           ? [named]
           : [
               ...ranked,
-              ...files.filter((f) => !ranked.includes(f) && tableFile(f) && f.columns?.length),
+              ...files.filter(
+                (f) => !isBook(f) && !ranked.includes(f) && tableFile(f) && f.columns?.length,
+              ),
             ]
         const objective = command.objective ?? result.question
+        const links = studyLinks(
+          named
+            ? [named, ...files.filter(isBook)]
+            : [...ranked, ...files.filter((f) => !ranked.includes(f))],
+        )
         const canMatch =
           route &&
           objective.length <= 500 &&
           !/@|\b(?:offline|no (?:model|ai|cloud)|don['’]t|do not|no external)\b|\.(?:tsv|csv|xlsx|parquet)\b/i.test(
             objective,
           ) &&
-          candidates.some((f) => tableFile(f) && schemaFields(f).length >= 2)
+          (links.length > 0 || candidates.some((f) => tableFile(f) && schemaFields(f).length >= 2))
         show({
           ...result,
           files: candidates,
+          links: canMatch && links.length ? links : undefined,
           interpret: canMatch ? { goal: command.goal, objective } : undefined,
           message:
             (discovery?.gap ??
               'I need to identify the predictor, outcome and any requested adjustments.') +
-            (canMatch
-              ? ' Choose one file to interpret. Only the question and listed headings with column IDs go to ' +
-                route.model +
-                '. No rows or filenames. You can also reply “Match headings with AI”' +
-                (candidates.length > 1 ? ' followed by “for file 1”.' : '.')
-              : ' Check the field names or add a CSV or TSV with indexed headings.'),
+            (canMatch && links.length
+              ? ' I found possible links from column and file names. Review a set here or type “Review set 1”. This reads only the selected dictionaries locally.'
+              : canMatch
+                ? ' Choose one file to interpret. Only the question and listed headings with column IDs go to ' +
+                  route.model +
+                  '. No rows or filenames. You can also reply “Match headings with AI”' +
+                  (candidates.length > 1 ? ' followed by “for file 1”.' : '.')
+                : ' Check the field names or add a CSV or TSV with indexed headings.'),
         })
         return
       }
@@ -230,7 +363,7 @@ export function useLibraryChat(
         const issue = storageBlock(option, storageRunner)
         if (issue) throw Error(issue)
         const [x, y, ...adjust] = option.fields
-        return (
+        const request =
           'Determine whether ' +
           x +
           ' predicts ' +
@@ -238,7 +371,13 @@ export function useLibraryChat(
           (adjust.length ? ', adjusting for ' + adjust.join(' and ') : '') +
           ' using ' +
           pins
-        )
+        return option.mapping && option.key
+          ? {
+              request,
+              reviewed: { key: option.key, fields: option.fields, labels: option.mapping.labels! },
+              question: question + '\n' + mappingRecord(option) + request,
+            }
+          : request
       }
       try {
         const table = await readDataset(await libraryFile(entry.versions[0], entry.name))
@@ -262,13 +401,7 @@ export function useLibraryChat(
           question:
             question +
             '\n' +
-            (option.mapping
-              ? 'Mapping reviewed · ' +
-                option.mapping.model +
-                ' · ' +
-                option.mapping.phrases.map((p, i) => p + ' → ' + option.fields[i]).join(', ') +
-                '\n'
-              : '') +
+            mappingRecord(option) +
             studyLabel(option) +
             ' · ' +
             pins +
@@ -448,6 +581,66 @@ export function useLibraryChat(
         </button>
       </header>
       <div role="status">{current.message}</div>
+      {current.links?.slice(0, limit).map((link, i) => (
+        <article key={i}>
+          <strong>
+            {i + 1}. {link.files.map(pinned).join(' + ')}
+          </strong>
+          {link.key && <small>Possible match on {link.key} · Requires a storage runner</small>}
+          {link.dictionaries.length > 0 && (
+            <small>Dictionary · {link.dictionaries.map(pinned).join(', ')}</small>
+          )}
+          <div>
+            <button
+              type="button"
+              className="subtle"
+              disabled={disabled || saving || !!text.trim()}
+              onClick={() => void reviewLink(current, i)}
+            >
+              Review set {i + 1}
+            </button>
+          </div>
+        </article>
+      ))}
+      {current.links && current.links.length > limit && (
+        <button type="button" className="link" onClick={() => setLimit(limit + 6)}>
+          More sets
+        </button>
+      )}
+      {current.preview && (
+        <article>
+          {current.interpret?.objective !== current.question && (
+            <strong>Question for the model · {current.interpret?.objective}</strong>
+          )}
+          {current.preview.link.files.map((f, i) => (
+            <section key={f.id}>
+              <strong>
+                {i ? 'B' : 'A'} · {pinned(f)}
+              </strong>
+              {current
+                .preview!.columns.filter((c) => c.table === (i ? 'B' : 'A'))
+                .map((c) => (
+                  <div key={c.id}>
+                    {c.id} · {fieldText(c)}
+                  </div>
+                ))}
+            </section>
+          ))}
+          {current.preview.link.dictionaries.map((f) => (
+            <small key={f.id}>{pinned(f)}</small>
+          ))}
+          <div>
+            <button
+              type="button"
+              className="subtle"
+              disabled={disabled || saving || !!text.trim()}
+              onClick={() => void interpret(current, current.preview!.link.files[0])}
+            >
+              Match headings with AI
+            </button>
+          </div>
+        </article>
+      )}
       {current.options?.slice(0, limit).map((option, i) => {
         const storage = option.files.length > 1 || !tableFile(option.files[0])
         const issue = storage && storageBlock(option, storageRunner)
@@ -457,17 +650,22 @@ export function useLibraryChat(
               {i + 1}. {studyLabel(option)}
             </strong>
             <small>
-              {option.files.map((f) => versionEntry(f, f.versions[0]).mention).join(' + ')}
+              {option.files
+                .map((f, i) => (option.mapping?.details ? (i ? 'B · ' : 'A · ') : '') + pinned(f))
+                .join(' + ')}
             </small>
             {option.mapping && (
               <div>
                 <small>Proposed by {option.mapping.model}</small>
+                {option.dictionaries?.map((b) => (
+                  <small key={b.id}>Dictionary · {pinned(b)}</small>
+                ))}
               </div>
             )}
             {option.mapping?.phrases.map((phrase, j) => (
               <span key={j}>
                 {j === 0 ? 'Predictor' : j === 1 ? 'Outcome' : 'Adjustment'} · {phrase} →{' '}
-                <strong>{option.fields[j]}</strong>
+                <strong>{option.mapping?.details?.[j] ?? option.fields[j]}</strong>
               </span>
             ))}
             {option.key && (

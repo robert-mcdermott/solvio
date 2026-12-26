@@ -221,6 +221,11 @@ class PlanningInput(QuestionInput):
 
 
 class SchemaField(Contract):
+    table: Literal["A", "B"] | None = None
+    definition: str | None = Field(
+        default=None, min_length=1, max_length=160, pattern=r"^[\w .()+%:/,-]+$"
+    )
+    unit: str | None = Field(default=None, min_length=1, max_length=32, pattern=r"^[\w .()+%:/-]+$")
     id: str = Field(pattern=r"^c(?:[1-9][0-9]?|100)$")
     label: str = Field(min_length=1, max_length=60, pattern=r"^[\w .()+%:/-]+$")
 
@@ -236,6 +241,9 @@ class SchemaInput(QuestionInput):
             or len({c.id for c in self.columns}) != len(self.columns)
             or len({c.label.strip().casefold() for c in self.columns}) != len(self.columns)
             or any(not c.label.strip() for c in self.columns)
+            or {c.table for c in self.columns} not in ({None}, {"A"}, {"A", "B"})
+            or any((c.unit or c.definition) and not c.table for c in self.columns)
+            or sum(len(c.definition or "") + len(c.unit or "") for c in self.columns) > 4000
         ):
             raise ValueError
         return self
@@ -454,7 +462,8 @@ PLANNERS = {
         "Match a research question to saved table headings",
         SchemaProposal,
         inputs=SchemaInput,
-        transfer="Reviewed question and eligible column IDs and headings",
+        transfer="Reviewed question, headings, column IDs and optional table letters, definitions and units",
+        version=2,
     ),
     "computation": Planner(
         "plan_computation",

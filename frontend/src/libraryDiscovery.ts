@@ -3,6 +3,7 @@ import type { Entry } from './libraryInput'
 
 export type LibraryIntent =
   | StudyIntent
+  | { kind: 'reviewLink'; index: number }
   | { kind: 'matchSchema'; index?: number }
   | { kind: 'search'; query: string; refine: boolean; recent: boolean }
   | {
@@ -92,6 +93,19 @@ export function libraryIntent(input: string, prior = false): LibraryIntent | und
     }
   }
   if (q.includes('@')) {
+    // Explicit references scope both local dictionary review and the model preview.
+    const group = q.match(
+      /^(?:using|in|with) ((?:@[^\s,]+\.(?:csv|tsv)(?:,? (?:and )?)){1,3}@[^\s,]+\.(?:csv|tsv)),? ((?:how|do|does|is|are|what)\b.+)$/i,
+    )
+    if (group) {
+      const study = studyIntent('Using my data, ' + group[2], group[2])
+      const sources = group[1].match(/@[^\s,]+/g)!
+      if (
+        study?.kind === 'study' &&
+        (!study.goal.terms.length || sources.some((f) => /(?:dictionary|codebook)\./i.test(f)))
+      )
+        return { ...study, sources, objective: group[2] }
+    }
     const explicit = q.match(
       /^(?:interpret|match|map) (?:the )?(?:headings|columns|fields) (?:in|of|for) (@\S+?)[,:]? (?:to (?:test|study|assess) (?:whether |if )?|for )?(.+)$/i,
     )

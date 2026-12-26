@@ -12,6 +12,8 @@ export type PreviousModel = {
   subgroup?: string | null
 }
 export type StoragePlan = {
+  // Browser-only constraint during discovery. Never part of a submitted fit.
+  reviewed?: { key: string; fields: string[]; labels: string[] }
   window?: { exposure: string; days: number }
   longitudinal?: boolean
   unit?: 'visit' | 'baseline' | 'updated'
@@ -234,6 +236,7 @@ export function storageSnapshot(
   target: StoragePlan,
   partner?: Partner,
   reasoning?: string,
+  labels?: string[],
 ): Snapshot {
   const { fields, stats, env, image, invalid, plan } = verifyStorage(
     report,
@@ -348,9 +351,9 @@ export function storageSnapshot(
                   '.'
                 : 'Pearson r with a Fisher z interval for independent pairs. Association alone does not establish causation.'
     const note =
-      target.field +
+      (labels?.[1] ?? target.field) +
       ' · ' +
-      target.predictors.join(', ') +
+      (labels ? [labels[0], ...labels.slice(2)] : target.predictors).join(', ') +
       ' · ' +
       counts +
       ' ' +

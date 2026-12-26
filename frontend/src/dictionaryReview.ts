@@ -83,7 +83,8 @@ const norm = (s: string) =>
     .replace(/[\s_/-]+/g, ' ')
     .trim()
 const keys = Object.keys(headers) as Key[]
-function schema(table: Dataset) {
+export { schema as dictionarySchema }
+function schema(table: Pick<Dataset, 'columns'>) {
   const names = table.columns.map(norm)
   const columns = keys.map((k) => names.flatMap((s, i) => (headers[k].includes(s) ? [i] : [])))
   // A patient table with name, time or visit columns is not a codebook.
@@ -113,7 +114,7 @@ function schema(table: Dataset) {
     extra: names.length !== columns.flat().length,
   }
 }
-function dictionary(table: Dataset, indices: number[]) {
+export function dictionary(table: Dataset, indices: number[]) {
   if (table.rows.length > 100)
     throw Error('Choose up to 100 fields per dictionary for this review.')
   const seen = new Set<string>()

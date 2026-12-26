@@ -1,3 +1,4 @@
+import { verifyReviewedFit } from './linkedSchema'
 import { objectiveReview, type Roles } from './researchObjective'
 import { suggestions, verifyMatch, type Discovery, type Suggestion } from './storedDiscovery'
 import {
@@ -245,6 +246,7 @@ export function LibraryTask({
         }
         if (!alive.current) return
         const plan = chosen?.plan ?? request
+        if (request.reviewed) verifyReviewedFit(request.reviewed, chosen?.plan)
         update(
           chosen
             ? chosen.title + ' · Checking exclusions, model fit and sensitivity…'
@@ -253,9 +255,11 @@ export function LibraryTask({
         const report = await submitStorage(pin, partner, plan)
         if (!alive.current) return
         if (chosen) verifyMatch(chosen, report.result.fit)
-        const snapshot = storageSnapshot(report, pin, v.size, plan, partner, chosen?.reason)
+        const snapshot = storageSnapshot(
+          report, pin, v.size, plan, partner, chosen?.reason, request.reviewed?.labels,
+        )
         await save(
-          proposal && chosen === objectivePlan?.choice
+          request.reviewed || (proposal && chosen === objectivePlan?.choice)
             ? { ...snapshot, objectivePlanner: true }
             : snapshot,
           [refinedGoal, reply].filter(Boolean).join('\n\n'),

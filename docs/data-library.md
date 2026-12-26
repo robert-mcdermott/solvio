@@ -56,6 +56,32 @@ This path supports one indexed browser-sized CSV or TSV and one association ques
 
 The browser test uses the public `MASS::birthwt` table with 189 observations. It compares the adjusted smoking coefficient and its 95% interval against an independent R fit of `lm(bwt ~ smoke + age)`. This tests a specific mapping and calculation. It does not estimate accuracy on other datasets.
 
+### Interpret linked tables with a data dictionary
+
+Suppose your intake and delivery records share a `participant_id`, but the measures have names like `p1` and `q2`. Upload the two tables and a file named `dictionary.csv` to the same personal or project folder. A simple dictionary can look like this.
+
+```csv
+table,variable,definition,unit
+intake,p1,Smoking during pregnancy,
+intake,p3,Maternal age,years
+delivery,q1,Maternal weight before pregnancy,lb
+delivery,q2,Birth weight,g
+```
+
+Ask “Using my data, how does birth weight vary with smoking during pregnancy, adjusting for maternal age?” When headings alone leave the question unresolved, Solvio looks for possible links among up to 20 indexed CSV or TSV tables. Choose **Review set 1** if those files describe the same participants. You can also name the inputs to go straight to the metadata preview.
+
+> Using @me/intake.csv, @me/delivery.csv and @me/dictionary.csv, how does birth weight vary with smoking during pregnancy, adjusting for maternal age?
+
+1. Check the question, table letters, column IDs, headings, definitions and units. Solvio reads the chosen dictionary in your browser. **Match headings with AI** sends the displayed field metadata and question to the selected model. Solvio excludes the join key, file references, participant rows and extra notes columns from that request. Review free text for sensitive content yourself.
+2. Verify the proposed roles and units. Here the predictor should be `p1`, the outcome `q2` in grams and the adjustment `p3` in years. Check what the smoking codes mean in your study. The model cannot define a join, recode a field or choose a unit conversion.
+3. Reply **Run it**. Solvio rechecks the versions and access, then asks the storage runner to check identifiers, overlap, variation and usable fields. Unmatched records can require review. The fit must use the reviewed key, outcome, predictor and adjustments. Chat retains the mapping, version references, matched counts, estimates and report. The original data tables stay on the runner side during this linked analysis.
+
+Use one shared `dictionary.csv` or `codebook.tsv`, or name separate files after their tables, such as `intake_dictionary.csv` and `delivery_dictionary.csv`. A dictionary can also accompany one browser-sized table. Match variable names exactly. The optional table column must match the filename or its stem. Use one row per measurement, distinct measurement headings across the two files and one shared participant ID. Supply analysis-ready values. Resolve conflicting definitions, declared missing codes and transformations before fitting.
+
+This workflow covers exploratory associations with up to four adjustments. Two-table fits require an enabled storage runner, simple column names and at most 256 MiB of data in total. Use up to two dictionaries of 1 MiB and 100 rows each, with up to 100 eligible headings and 4,000 definition and unit characters combined. Repeated visits, survival outcomes and independent cohorts require their own analysis paths. A shared identifier and matching units alone cannot establish that two records describe the same participant or measurement.
+
+The linked chat test splits the public `MASS::birthwt` data into two tables, reverses one table and replaces the measure names with codes. A live model interpreted the dictionary. The isolated runner matched 189 observations. The adjusted coefficient and 95% interval agreed with the direct R fit within a relative tolerance of `1e-6`. This checks one study design and one dictionary.
+
 ## Ask about a file
 
 1. In a personal workspace, save to **Personal files** or choose a private project. In a lab, check the shared project name before uploading. Everyone authorized to read that project can download its files, including prior versions.

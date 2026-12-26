@@ -202,6 +202,12 @@ export function useResearchFiles(
     const next = await api<Inventory>('files')
     if (id !== serial.current) return
     let request = text
+    let linked:
+      | {
+          reviewed: NonNullable<import('./storageSummary').StoragePlan['reviewed']>
+          question: string
+        }
+      | undefined
     if (chat.intent) {
       set(next)
       show(false)
@@ -212,7 +218,7 @@ export function useResearchFiles(
         () => id === serial.current,
       )
       if (!analysis || id !== serial.current) return
-      if (typeof analysis !== 'string') {
+      if (typeof analysis !== 'string' && analysis.snapshot) {
         await scope.saveStudy(
           analysis.snapshot,
           analysis.question,
@@ -221,7 +227,11 @@ export function useResearchFiles(
         chat.clear()
         return
       }
-      request = analysis
+      if (typeof analysis === 'string') request = analysis
+      else {
+        linked = analysis
+        request = analysis.request
+      }
     }
     const { goal, inputs, inspect, model } = resolveFiles(
       request,
@@ -239,7 +249,13 @@ export function useResearchFiles(
       }
     }
     show(false)
-    await scope.run(goal, inputs, inspect, model, request !== text ? request : undefined)
+    if (linked) {
+      if (!inspect || !model?.objective || inputs.length !== 2)
+        throw Error(
+          'The reviewed fields could not form a linked investigation. Check the column names.',
+        )
+      await scope.run(goal, inputs, true, { ...model, reviewed: linked.reviewed }, linked.question)
+    } else await scope.run(goal, inputs, inspect, model, request !== text ? request : undefined)
     chat.clear()
   }
   async function upload(files: File[], previous?: Entry) {
@@ -662,7 +678,8 @@ export function useResearchFiles(
       </small>
     ) : chat.intent?.kind === 'matchSchema' ? (
       <small>
-        Send the reviewed question and eligible headings to {scope?.schemaRoute?.model} · No rows
+        Send the question and reviewed field metadata to {scope?.schemaRoute?.model} · No
+        participant rows
       </small>
     ) : chat.intent?.kind === 'study' || chat.intent?.kind === 'chooseStudy' ? (
       <small>Check saved measurements and fit supported associations · No model call</small>

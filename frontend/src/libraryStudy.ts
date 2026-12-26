@@ -60,10 +60,11 @@ export type StudyOption = {
   fields: string[]
   proxy: boolean
   key?: string
-  mapping?: { model: string; phrases: string[] }
+  dictionaries?: Entry[]
+  mapping?: { model: string; phrases: string[]; details?: string[]; labels?: string[] }
 }
 export type StudyIntent =
-  | { kind: 'study'; goal: StudyGoal; source?: string; objective?: string }
+  | { kind: 'study'; goal: StudyGoal; source?: string; sources?: string[]; objective?: string }
   | { kind: 'chooseStudy'; choice: string }
 
 export function studyChoice(text: string): StudyIntent | undefined {
@@ -225,7 +226,7 @@ export function discoverStudy(goal: StudyGoal, inventory: Entry[]) {
   }
 }
 export function currentStudy(option: StudyOption, files: Entry[]) {
-  return option.files.every((old) =>
+  return [...option.files, ...(option.dictionaries ?? [])].every((old) =>
     files.some(
       (f) =>
         f.id === old.id &&

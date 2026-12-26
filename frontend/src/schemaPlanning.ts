@@ -9,9 +9,15 @@ export type SchemaRoute = {
   modelVersion: string
   reasoning: string
 }
-export type SchemaField = { id: string; label: string }
+export type SchemaField = {
+  id: string
+  label: string
+  table?: 'A' | 'B'
+  definition?: string
+  unit?: string
+}
 
-const restricted =
+export const restricted =
   /\b(?:initials?|first|last|full name|identifiers?|record|names?|date|dob|address|zip|postal|mrn|phone|contact|email|ssn|id|url|password|secret|token|accession|barcode|notes?|comments?|instructions?|prompt|ignore|system|assistant|execute|code|command|send|return)\b/i
 export function schemaFields(file: Entry): SchemaField[] {
   return (file.columns ?? []).flatMap((label, i) => {
@@ -31,11 +37,39 @@ export function schemaFields(file: Entry): SchemaField[] {
 
 const norm = (s: string) => s.toLowerCase().trim().replace(/\s+/g, ' ')
 const units =
-  /\b(?:(?:mg|ug|ng|pg|g|mmol|umol|mol) (?:dl|l|kg|ml)|kg|lbs?|cm|mm ?hg|years?|days?|weeks?|months?)\b/g
-function checkMeaning(phrase: string, label: string, fields: SchemaField[]) {
+  /\b(?:(?:mg|ug|ng|pg|g|mmol|umol|mol) (?:dl|l|kg|ml)|kg|g|mg|lbs?|cm|mm ?hg|years?|days?|weeks?|months?)\b/g
+function checkMeaning(phrase: string, field: SchemaField, fields: SchemaField[]) {
+  const { label, definition, unit } = field
   const requested = queryText(phrase),
-    actual = queryText(label)
-  const known = fields.filter((f) => matchMeasurement(requested, queryText(f.label)) === 'direct')
+    actual = queryText([label, definition, unit].filter(Boolean).join(' '))
+  const required = requested.match(units) ?? []
+  const concept = (text: string) =>
+    text
+      .replace(units, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/ (?:in|at)$/, '')
+  const term = concept(requested)
+  const known = fields.filter((f) =>
+    [f.label, f.definition].some(
+      (s) =>
+        s &&
+        (matchMeasurement(requested, queryText(s)) === 'direct' ||
+          (f.table &&
+            term &&
+            concept(queryText(s)) === term &&
+            required.every((u) => queryText([s, f.unit].join(' ')).match(units)?.includes(u)))),
+    ),
+  )
+  if (field.table && !known.length && term) {
+    const related = fields.filter(
+      (f) => f.definition && (' ' + queryText(f.definition) + ' ').includes(' ' + term + ' '),
+    )
+    if (related.length > 1)
+      throw Error(
+        'Several definitions mention ' + phrase + '. Specify the measurement, visit or units.',
+      )
+  }
   if (known.length && (known.length !== 1 || known[0].label !== label))
     throw Error('The mapping conflicts with a named field. Check ' + phrase + '.')
   if (
@@ -44,11 +78,26 @@ function checkMeaning(phrase: string, label: string, fields: SchemaField[]) {
       /\b(?:post|after|change|follow up|followup)\b/.test(actual))
   )
     throw Error('I could not verify baseline timing for ' + label + '.')
-  const required = requested.match(units) ?? []
   const observed: string[] = actual.match(units) ?? []
+  if (unit) {
+    const declared = queryText(unit)
+    const stated = queryText([label, definition].filter(Boolean).join(' ')).match(units) ?? []
+    const scale = (u: string) =>
+      u.replace(/^(years?|months?|weeks?|days?|lbs?)$/, (s) => s.replace(/s$/, ''))
+    if (
+      [...required, ...stated].some(
+        (u) =>
+          scale(u) !== scale(declared) &&
+          !new RegExp('(?:^| )' + u + ' [0-9]+(?: |$)').test(actual),
+      )
+    )
+      throw Error('The dictionary units conflict with the question or heading for ' + label + '.')
+  }
   if (required.some((u) => !observed.includes(u)))
     throw Error('Check the units or timing for ' + label + ' before fitting.')
   const time = requested.match(/\b(?:week|month|day|visit) \d+\b/)
+  if (time && actual.match(/\b(?:week|month|day|visit) \d+\b/g)?.some((t) => t !== time[0]))
+    throw Error('Conflicting visit descriptions for ' + label + '.')
   if (time && !(' ' + actual + ' ').includes(' ' + time[0] + ' '))
     throw Error('Check the visit for ' + label + '.')
 }
@@ -73,6 +122,7 @@ export function checkSchema(
   question: string,
   goal: StudyGoal,
   model: string,
+  fields = schemaFields(file),
 ): StudyOption {
   const plan = object(raw, ['exposure', 'outcome', 'adjustments'])
   if (!Array.isArray(plan.adjustments) || plan.adjustments.length > 4)
@@ -80,7 +130,6 @@ export function checkSchema(
   const roles = [plan.exposure, plan.outcome, ...plan.adjustments].map((v) =>
     object(v, ['phrase', 'column']),
   )
-  const fields = schemaFields(file)
   const phrases = roles.map(({ phrase }) => {
     if (
       typeof phrase !== 'string' ||
@@ -161,9 +210,9 @@ export function checkSchema(
   const labels = roles.map(({ column }, i) => {
     const field = fields.find((f) => f.id === column)
     if (!field) throw Error('A proposed column is unavailable for analysis.')
-    checkMeaning(goal.terms[i] ?? phrases[i], field.label, fields)
+    checkMeaning(goal.terms[i] ?? phrases[i], field, fields)
     if (goal.terms[i] && queryText(goal.terms[i]) !== queryText(phrases[i]))
-      checkMeaning(phrases[i], field.label, fields)
+      checkMeaning(phrases[i], field, fields)
     return field.label
   })
   if (new Set(labels).size !== labels.length) throw Error('The same column cannot fill two roles.')

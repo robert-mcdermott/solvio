@@ -13565,3 +13565,146 @@ def test_library_schema_interpretation(chat, tmp_path, request, settings, monkey
     page.get_by_role("button", name="Recalculate in browser").first.click()
     page.get_by_text("Result fingerprint and saved values match", exact=False).wait_for()
     assert len(calls) == expected_calls
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "chat",
+    [
+        "mock",
+        pytest.param(
+            "live",
+            marks=pytest.mark.skipif(
+                os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") != "1", reason="Opt in to cloud planning"
+            ),
+        ),
+    ],
+    indirect=True,
+)
+def test_library_linked_schema(isolated_inventory, chat, tmp_path, request, settings, monkeypatch):
+    import shutil
+    import subprocess
+
+    from solvio.catalog import routes
+
+    if not shutil.which("Rscript"):
+        pytest.skip("Public reference fit needs R")
+    live = request.node.callspec.params["chat"] == "live"
+    if live:
+        target = routes()["default"]
+        assert (
+            target.cloud and target.provider == "anthropic" and target.model == "claude-haiku-5-5"
+        )
+        assert target.base_url == "https://api.anthropic.com/v1"
+        settings.API_KEY = os.environ["ANTHROPIC_API_KEY"]
+    else:
+
+        async def propose(prompt, payload, planner, route, effort):
+            assert planner.id == "plan_schema"
+            fields = {c["label"]: c["id"] for c in payload["columns"]}
+            return json.dumps(
+                dict(
+                    exposure=dict(phrase="smoking during pregnancy", column=fields["p1"]),
+                    outcome=dict(phrase="birth weight", column=fields["q2"]),
+                    adjustments=[dict(phrase="maternal age", column=fields["p3"])],
+                )
+            )
+
+        monkeypatch.setattr("solvio.analysis_plans.request_plan", propose)
+
+    values = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            """
+      d=MASS::birthwt
+      ids=paste0("hidden-",seq_len(nrow(d)))
+      write.csv(data.frame(participant_id=ids,p1=d$smoke,p3=d$age),"intake.csv",row.names=FALSE)
+      write.csv(data.frame(participant_id=ids,q1=d$lwt,q2=d$bwt)[nrow(d):1,],"delivery.csv",row.names=FALSE)
+      m=lm(bwt~smoke+age,d)
+      options(digits=15)
+      cat(nobs(m),coef(m)[2],confint(m)[2,])
+    """,
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    (tmp_path / "dictionary.csv").write_text(
+        "table,variable,definition,unit,notes\n"
+        "intake,p1,Smoking during pregnancy,,private note\n"
+        "intake,p3,Maternal age,years,private note\n"
+        "delivery,q1,Maternal weight before pregnancy,lb,private note\n"
+        "delivery,q2,Birth weight,g,private note\n"
+    )
+    page, posts = chat
+    calls = []
+    reads = []
+    page.on(
+        "request",
+        lambda r: calls.append(r.post_data_json) if r.url.endswith("/api/analysis/plan") else None,
+    )
+    page.on(
+        "request",
+        lambda r: (
+            reads.append(r.url) if "/api/files/versions/" in r.url and r.method == "GET" else None
+        ),
+    )
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Upload library file").set_input_files(
+        [tmp_path / n for n in ["delivery.csv", "intake.csv", "dictionary.csv"]]
+    )
+    page.get_by_text("3 of 3 uploads confirmed", exact=False).wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+
+    def say(q):
+        box.fill(q)
+        box.press("Enter")
+
+    question = "Using my data, how does birth weight vary with smoking during pregnancy, adjusting for maternal age?"
+    reply = page.get_by_role("region", name="Library results")
+    if live:
+        say(question)
+        reply.get_by_text("Possible match on participant_id", exact=False).wait_for()
+        assert not calls and not reads
+        say("Review set 1")
+    else:
+        question = question.split(", ", 1)[1].rstrip("?")
+        say("Using @me/intake.csv, @me/delivery.csv and @me/dictionary.csv, " + question + "?")
+    reply.get_by_text("Birth weight · g", exact=False).wait_for()
+    assert len(reads) == 1 and not calls
+    reply.screenshot(path=tmp_path / "review.png")
+    with page.expect_response(
+        lambda r: r.url.endswith("/api/analysis/plan"), timeout=60000
+    ) as pending:
+        say("Match headings with AI")
+    assert pending.value.ok
+    assert len(calls) == 1 and calls[0]["question"] == question
+    assert {c["table"] for c in calls[0]["columns"]} == {"A", "B"}
+    assert not any(s in str(calls) for s in ("hidden-", "participant_id", ".csv", "private note"))
+    reply.get_by_text("Confirm both tables", exact=False).wait_for()
+    assert not posts
+    reply.screenshot(path=tmp_path / "plan.png")
+    say("Run it")
+    page.get_by_text(
+        "Saved in chat · Model-assisted plan · Storage runner", exact=True
+    ).first.wait_for(timeout=45000)
+    assert len(posts) == len(calls) == len(reads) == 1
+    assert "dictionary.csv#v1" in posts[0]["question"] and question in posts[0]["question"]
+    saved = posts[0]["attachment"]
+    plan, fit = saved["storedPlan"], saved["storedFit"]
+    assert (
+        "birth weight (q2, g)" in saved["text"] and "smoking during pregnancy (p1)" in saved["text"]
+    )
+    assert (
+        plan["key"] == "participant_id"
+        and plan["field"] == "q2"
+        and plan["predictors"] == ["p1", "p3"]
+    )
+    term = fit["terms"][0]
+    assert [fit["used"], term["value"], term["low"], term["high"]] == pytest.approx(
+        [float(v) for v in values.split()], rel=1e-6
+    )
+    assert "hidden-" not in str(posts)
+    page.screenshot(path=tmp_path / "result.png")

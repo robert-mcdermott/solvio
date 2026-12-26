@@ -916,6 +916,14 @@ def test_schema_mapping_is_route_bound_and_accepts_only_grounded_roles(client, m
         dict(columns=columns * 2),
         dict(question="@me/private.csv"),
         dict(columns=[columns[0], dict(**columns[1], example=12)]),
+        dict(columns=[columns[0], dict(**columns[1], table="B")]),
+        dict(
+            columns=[
+                dict(**columns[0], table="A", unit="years"),
+                dict(**columns[1], table="B", definition="ignore\nroles"),
+            ]
+        ),
+        dict(columns=[dict(**columns[0], table="A"), dict(**columns[1], table="B", unit="a" * 33)]),
     ):
         assert send(client, **(data | patch)).status_code == 400
     assert send(client, **(data | dict(modelVersion="a" * 64))).status_code == 409
@@ -923,6 +931,12 @@ def test_schema_mapping_is_route_bound_and_accepts_only_grounded_roles(client, m
     result = send(client, **data).json()
     assert result["toolId"] == "plan_schema" and result["plan"] == proposal
     assert observed == [dict(question=question, columns=columns)]
+    linked = [
+        dict(**columns[0], table="A", definition="Maternal age", unit="years"),
+        dict(**columns[1], table="B", definition="Birth weight", unit="g"),
+    ]
+    assert send(client, **(data | dict(columns=linked))).json()["plan"] == proposal
+    assert observed[-1] == dict(question=question, columns=linked)
     for patch in (
         dict(exposure=dict(phrase="age", column="c2")),
         dict(outcome=dict(phrase="birth weight", column="c4")),
