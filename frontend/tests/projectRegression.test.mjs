@@ -203,3 +203,52 @@ test('streamed endpoints require unambiguous roles and preserve other execution 
     ['response', 'arm'],
   )
 })
+test('project outcomes, Cox and random intercepts are available without size or mode switches', () => {
+  for (const [goal, kind, roles] of [
+    [
+      'Investigate all outcomes by arm adjusting for age across this table and this table and write a unified report.',
+      'outcomes',
+      ['arm', 'age'],
+    ],
+    ['Compare clinical endpoints in this table.', 'outcomes', ['arm']],
+    [
+      'How do outcomes differ by treatment after adjusting for age in this table?',
+      'outcomes',
+      ['treatment', 'age'],
+    ],
+    [
+      'How does pain change over week by arm within participant id in this table?',
+      'mixed',
+      ['pain', 'week', 'id', 'arm'],
+    ],
+    ['Do outcomes vary between treatment arms in this table?', 'outcomes', ['arm']],
+    [
+      'Fit a Cox model for survival by arm using days and event adjusted for age and sex in this table.',
+      'cox',
+      ['days', 'event', 'arm', 'age', 'sex'],
+    ],
+    [
+      'Compare survival by treatment using days and death adjusting for age',
+      'cox',
+      ['days', 'death', 'treatment', 'age'],
+    ],
+    [
+      'Fit a mixed-effects model for score over week by participant id by arm adjusted for age',
+      'mixed',
+      ['score', 'week', 'id', 'arm', 'age'],
+    ],
+    [
+      'Model score over week by participant id with a random intercept',
+      'mixed',
+      ['score', 'week', 'id'],
+    ],
+  ])
+    assert.deepEqual(clinicalStream(goal, [1234]), { kind, roles })
+  for (const goal of [
+    'Compare all outcomes by arm without adjustment',
+    'Compare survival by arm using time and event adjusting for age in women only',
+    'Fit a mixed model for score over week by id with random slopes',
+    'Investigate all outcomes by arm pooling cohorts',
+  ])
+    assert.equal(clinicalStream(goal, [1234]), undefined)
+})

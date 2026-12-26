@@ -7,6 +7,7 @@ from pathlib import Path
 
 from deploy.worker import clinical
 
+from . import endpoint_scan
 from .compute_backend import PolicyError
 from .visit_contract import digest
 
@@ -118,6 +119,8 @@ def groups(run):
 
 
 def steps(info):
+    if info.get("endpoints"):
+        return endpoint_scan.run_order(info)
     return [
         (i, s)
         for i in range(len(info["counts"]))
@@ -132,38 +135,41 @@ class Stage:
     table: str
     stage: str
     rows: list
+    model: bool = False
 
 
 def job(run):
     info = run.plan["stream"]
     i, stage = steps(info)[len(info["verified"])]
     source = run.source if i == 0 else run.comparison_source
+    state = json.loads(run.inputs[i][0])
+    model = bool(info.get("endpoints"))
+    data, op = endpoint_scan.unpack(state, stage) if model else (state, stage)
     return Stage(
         uuid.uuid5(run.id, f"clinical/{i}/{stage}").hex,
         run.plan["environment"]["profile"],
         source.sha256,
-        stage,
-        json.loads(run.inputs[i][0])["rows"],
+        op,
+        data["rows"],
+        model,
     )
 
 
-def destination(lab, sources, pinned):
+def destination(lab, sources, pinned, *, models=False):
     from django.conf import settings
 
     if settings.WORKER_CONFIG and pinned != "stream":
         from .worker_pool import Pool, load
 
         config = load(settings.WORKER_CONFIG)
+        images = config.model_images if models else config.stream_images
         if (
             config.lab == str(lab.pk)
-            and config.stream_images
+            and images
             and all(s.sha256 in config.public_sources for s in sources)
         ):
             pool = Pool(config)
-            if (
-                pinned == "solvio"
-                or pool.available().filter(image__in=config.stream_images).exists()
-            ):
+            if pinned == "solvio" or pool.available().filter(image__in=images).exists():
                 return pool.environment()
     if pinned == "solvio":
         raise PolicyError(
@@ -217,19 +223,24 @@ def advance(run, change, seal):
         output = result["output"]
         receipt.update(key=task.key, usage=result["usage"])
     try:
-        expected = clinical.execute(stage, state["rows"])
+        model = bool(info.get("endpoints"))
+        data, op = endpoint_scan.unpack(state, stage) if model else (state, stage)
+        program = endpoint_scan.models if model else clinical
+        expected = program.execute(op, data["rows"])
     except (ArithmeticError, ValueError) as exc:
         return change(run, "failed", "Clinical stage unavailable. " + str(exc))
     if "key" in receipt and not clinical.matches(output, expected):
         return change(
             run, "failed", "Agent result disagreed with coordinator replay. Report withheld."
         )
-    state.setdefault("outputs", {})[stage] = expected
+    data.setdefault("outputs", {})[op] = expected
     receipt.update(result=digest(json.dumps(expected, sort_keys=True, allow_nan=False)))
     info["verified"].append(receipt)
     run.inputs[i] = [json.dumps(state, allow_nan=False, separators=(",", ":"))]
     done = len(info["verified"]) == len(order)
-    if done:
+    if done and model:
+        info["report"] = endpoint_scan.models.report(groups(run), info["endpoints"], saved=True)
+    elif done:
         data = groups(run)
         outputs = [g.pop("outputs") for g in data]
         info["report"] = clinical.report(data, info["roles"], info["kind"], outputs)

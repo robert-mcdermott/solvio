@@ -186,6 +186,46 @@ Stages run sequentially. After each checkpoint the scheduler can select a differ
 
 **Validation scope.** Three Chromium investigations each used a million synthetic rows. Two Go agents on one Linux VM executed eight stages in rootless Podman. All three exports replayed offline. Separate tests use R’s `survival::lung` and `ChickWeight` datasets to check adjusted odds, Kaplan–Meier curves, log-rank statistics, individual slopes and uncertainty. The deployment tests cover one host and synthetic data. They do not establish clinical validity or multi-host performance.
 
+### Investigate multiple endpoints in chat
+
+> Investigate all outcomes by arm adjusting for age across @project2/outcomes.csv and @project2/visits.csv and write a unified report.
+
+Use one or two public, non-sensitive CSV or TSV files in the same [enabled project](#enable-a-lab). The [streaming limits](#stream-large-cohorts-in-project-chat) apply. These requests work with small files too. Solvio reads the pinned headers and shows the proposed models, columns and execution destination in chat. Check that the coding and assumptions match your question, then choose **Approve and run in project**. Closing the page leaves the computation running.
+
+| File layout | Recognized columns | Analysis |
+| --- | --- | --- |
+| One row per participant | `response`, `responder`, `remission` or `readmission` | Binary response risks and logistic odds ratios |
+| One row per participant | `days`, `time`, `duration` or a follow-up time such as `followup_days`, plus `event`, `death` or `relapse` | Cox hazard ratios |
+| One row per visit | `id` or a participant ID such as `participant_id`, time such as `week`, `visit_day` or `month`, and `score`, `measurement` or `value` | Random-intercept linear mixed model |
+
+Use 0 and 1 for the group and binary indicators. The group defaults to `arm`. Name another group with “by treatment” and up to two numeric baseline adjustments with “adjusting for age and baseline”. Each file must include these columns. Combine response and survival in one file if appropriate. Keep repeated visits separate to avoid counting a participant’s event more than once. Solvio analyzes the files independently without joining records. The header rules recognize one outcome per family per file. Review coverage explicitly. Unrecognized variables are omitted and ambiguous role matches stop planning. To use other column names, request the model directly.
+
+**Survival**
+
+> Fit a Cox model for survival by arm using days and event adjusted for age in @project2/outcomes.csv.
+
+Supply positive follow-up times, with 1 for an event and 0 for right censoring. The model assumes independent participants, conditionally independent censoring and proportional hazards. Solvio fits crude and adjusted estimates on the same records, with Breslow handling of ties. Each fit requires five events per group and ten events per coefficient. The scanner retains up to 12,000 distinct combinations of time, group and adjustments. A continuous predictor with many distinct values can exceed this limit even on a smaller file.
+
+A score test checks the group effect against log time. It cannot rule out other violations. At p < 0.05 Solvio refits through the lower median event time with administrative censoring, then among people still under observation and event-free after that time. The second contrast describes a selected risk set. Both estimates are exploratory. This workflow does not handle delayed entry, competing events or recurrent events.
+
+**Repeated measurements**
+
+> Fit a mixed-effects model for score over week by participant id by arm adjusted for age in @project2/visits.csv.
+
+Use integer participant IDs sorted numerically, followed by strictly increasing observed times. Keep group and baseline columns constant per person. At least 30 people need repeated complete observations, with at least ten per group. The scanner retains summary matrices by visit count for up to 512 distinct counts. Participants with a single complete measurement can contribute to the model.
+
+The participant random intercept uses restricted maximum likelihood. Grouped models include time, group and their interaction. The primary estimate is the slope difference for group 1 minus group 0. Omit “by arm adjusted for age” for a single time slope. The report contrasts the estimate with a slope from participant-centered measurements. Check linearity, conditional residual independence and the missingness assumptions. These models do not correct for informative dropout or include participant-specific random slopes.
+
+**Read and reproduce the report**
+
+Each endpoint uses its own complete records. A sparse, singular or overly diverse fit can be withheld while other estimates remain visible. Invalid coding or an ambiguous input stops the run. The intervals use normal approximations without multiplicity or post-selection correction. Related endpoints may share participants. A consistent direction across endpoints does not establish causation or independent replication.
+
+Use **Download illustrated report** or **Reproduce from batch statistics** in chat. The replay includes both Python modules, summaries, checksums and stage records. The same [privacy and recovery rules](#stream-binary-outcomes-survival-and-repeated-visits) apply. Saved project CSVs contain the intersection of complete rows across selected fields in each source.
+
+The coordinator can run all stages. For optional agents, rebuild the worker image containing `clinical_models.py` and list its approved digest in both `images` and `model_images` in the worker policy. Keep `stream_images` for the earlier clinical workflows. The project must allow each public source checksum. Agents receive grouped counts or cross-products, which can still disclose rare values.
+
+**Validation.** A Chromium chat test submitted two synthetic million-row files, left the page, reopened the result and replayed the exported report. Two Go agents on one rootless Podman VM alternated seven stages. The coordinator recomputed every result. Separate checks use R’s survival package on `lung`, nlme on `ChickWeight` and a synthetic time-varying example. These comparisons check implementations. Clinical validation and multi-host performance remain open.
+
 ### Investigate one adjusted model
 
 In a lab project, reference a public CSV or TSV and name the outcome, exposure and one to four baseline adjustments.

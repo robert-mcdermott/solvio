@@ -1879,6 +1879,7 @@ def configure_test_pool(settings, tmp_path, request, files):
         )
         if request.node.originalname == "test_clinical_stream":
             config["stream_images"] = config["images"]
+            config["model_images"] = config["images"]
         policy = tmp_path / "workers.json"
         policy.touch(mode=0o600)
         policy.write_text(json.dumps(config))
@@ -12952,6 +12953,21 @@ def test_streaming_cohorts(chat, tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "kind,question,title",
     [
+        (
+            "outcomes",
+            "Investigate all outcomes by arm adjusting for age",
+            "Multi-outcome investigation",
+        ),
+        (
+            "cox",
+            "Fit a Cox model for survival by arm using days and event adjusted for age",
+            "Cox regression",
+        ),
+        (
+            "mixed",
+            "Fit a mixed-effects model for score over week by participant id",
+            "Random intercept",
+        ),
         ("binary", "Compare response rates by arm after adjusting for age", "Binary outcome"),
         ("survival", "Compare survival by arm using days and event", "Kaplan–Meier survival"),
         (
@@ -12974,22 +12990,38 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
 
     page, posts = chat
     file = tmp_path / "outcomes.csv"
+    size = 3000 if kind in ("mixed", "cox") else 1_000_000
+    files = [file]
+    if kind == "outcomes":
+        visits = tmp_path / "visits.csv"
+        files.append(visits)
+        with visits.open("w") as f:
+            f.write("id,week,score,arm,age\n")
+            for i in range(size):
+                pid, t = divmod(i, 3)
+                t = t * t
+                arm = pid % 2
+                score = 15 + pid % 7 + t * (1 + arm) + i % 5 if i % 43 else ""
+                f.write(f"{pid},{t},{score},{arm},{20 + pid % 53}\n")
     with file.open("w") as f:
-        if kind == "longitudinal":
+        if kind in ("longitudinal", "mixed"):
             f.write("id,week,score\n")
-            for i in range(1_000_000):
+            for i in range(size):
                 t = i % 3
                 f.write(f"{i // 3},{t * t},{15 + (i // 3) % 7 + t * (i % 5)}\n")
         else:
             f.write("response,arm,age,days,event\n")
-            for i in range(1_000_000):
+            for i in range(size):
                 arm = i % 2
                 age = 20 + i % 53
                 response = int(i % 17 < 2 + arm + age // 12)
-                f.write(f"{response},{arm},{age},{1 + i % 353 + arm * 30},{int(i % 7 > 1)}\n")
+                if kind == "outcomes" and i % 13 == 0:
+                    response = ""
+                days = 1 + i % (97 if kind == "outcomes" else 353) + arm * 30
+                f.write(f"{response},{arm},{age},{days},{int(i % 7 > 1)}\n")
     external = os.getenv("SOLVIO_TEST_AGENTS")
     if external:
-        configure_test_pool(settings, tmp_path, request, [file.read_bytes()])
+        configure_test_pool(settings, tmp_path, request, [f.read_bytes() for f in files])
 
     def process():
         try:
@@ -13020,11 +13052,19 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
             pool.submit(online).result()
         page.get_by_role("button", name="Data library").click()
         page.get_by_label("Save files to").select_option(label="Shared project · Project2")
-        page.get_by_label("Upload library file").set_input_files(file)
-        page.get_by_text(file.name, exact=True).first.wait_for(timeout=30000)
+        for source in files:
+            page.get_by_label("Upload library file").set_input_files(source)
+            page.get_by_text(source.name, exact=True).first.wait_for(timeout=30000)
         page.get_by_role("button", name="Close library").click()
         box = page.get_by_role("textbox", name="Ask Solvio")
-        box.fill(question + " in @project2/outcomes.csv?")
+        box.fill(
+            question
+            + (
+                " across @project2/outcomes.csv and @project2/visits.csv and write a unified report."
+                if kind == "outcomes"
+                else " in @project2/outcomes.csv?"
+            )
+        )
         box.press("Enter")
         panel = page.get_by_role("region", name="Project computations")
         try:
@@ -13036,12 +13076,27 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
         url = page.url
         page.goto("about:blank")
         info = pool.submit(process).result()
-    assert len(posts) == 1 and info["counts"] == [1_000_000]
-    assert info["batches"] == 20 and len(info["verified"]) == info["stageCount"]
+    assert len(posts) == 1 and info["counts"] == [size] * len(files)
+    assert (
+        info["batches"] == ((size + 49999) // 50000) * len(files)
+        and len(info["verified"]) == info["stageCount"]
+    )
     if external:
         print("Clinical workers", [stage["usage"]["alias"] for stage in info["verified"]])
     page.goto(url)
     panel.get_by_role("heading", name=re.compile(title)).first.wait_for(timeout=15000)
+    if kind == "outcomes":
+        c, v = info["report"]["cohorts"]
+        assert info["stageCount"] == 7
+        assert c["endpoints"][0]["complete"] == 923076
+        assert c["endpoints"][1]["complete"] == 1_000_000
+        assert c["endpoints"][1]["cox"]["periods"]["late"]["effect"]
+        page.set_viewport_size({"width": 1440, "height": 2200})
+        assert v["endpoints"][0]["mixed"]["effect"]["estimate"] == pytest.approx(1, abs=0.001)
+        for axis in ["Hazard ratio", "Odds ratio", "Slope difference"]:
+            panel.get_by_role("article").first.get_by_text(axis, exact=False).first.wait_for(
+                timeout=3000
+            )
     if kind == "survival":
         panel.get_by_role("slider").press("End")
         panel.get_by_text("Beyond observed follow-up.", exact=False).first.wait_for()

@@ -1,6 +1,6 @@
 ARG BASE
 FROM ${BASE}
-COPY clinical.py execute.py accelerator.py km.py /analysis/
+COPY clinical_models.py clinical.py execute.py accelerator.py km.py /analysis/
 USER 0
 RUN chmod a+rx /analysis && chmod a+r /analysis/*.py /analysis/adjusted.R /analysis/pyproject.toml /analysis/uv.lock
 USER 65532:65532

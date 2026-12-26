@@ -27,7 +27,17 @@ def main():
     version = subprocess.check_output(
         ["Rscript", "--vanilla", "-e", "cat(as.character(getRversion()))"], text=True
     )
-    if method == "clinical":
+    if method == "clinical_models":
+        import clinical_models
+
+        code = (
+            Path(clinical_models.__file__).read_bytes()
+            + Path(clinical_models.clinical.__file__).read_bytes()
+        )
+        if hashlib.sha256(code).hexdigest() != job["script"]:
+            raise ValueError("Endpoint program changed")
+        result = clinical_models.execute(job["stage"], rows)
+    elif method == "clinical":
         import clinical
 
         if hashlib.sha256(Path(clinical.__file__).read_bytes()).hexdigest() != job["script"]:

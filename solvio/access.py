@@ -492,9 +492,11 @@ class Attachment(BaseModel):
     dictionaryReview: DictionaryReview | None = None
     objectivePlanner: Literal[True] | None = None
     inspection: FileInspection | None = None
-    streamKind: Literal["binary", "survival", "longitudinal"] | None = None
+    streamKind: Literal["binary", "survival", "longitudinal", "cox", "mixed", "outcomes"] | None = (
+        None
+    )
     streamRoles: list[Annotated[str, Field(strict=True, min_length=1, max_length=60)]] | None = (
-        Field(default=None, min_length=2, max_length=6)
+        Field(default=None, min_length=1, max_length=6)
     )
     storageRoles: list[Annotated[str, Field(strict=True, min_length=1, max_length=60)]] | None = (
         Field(default=None, min_length=3, max_length=6)
@@ -546,7 +548,8 @@ class Attachment(BaseModel):
         if self.streamKind and not self.streamRoles:
             raise ValueError("Missing clinical columns.")
         if self.streamRoles and (
-            not self.inspection
+            (self.streamKind != "outcomes" and len(self.streamRoles) < 2)
+            or not self.inspection
             or self.model_fields_set
             - {"name", "text", "chart", "streamRoles", "streamKind", "inspection", "joinedSource"}
         ):

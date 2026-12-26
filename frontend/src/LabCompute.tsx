@@ -1,3 +1,4 @@
+import { endpointLabel } from './EndpointReport'
 import { StreamReport, type StreamInfo } from './StreamReport'
 import { SingleModelReport } from './SingleModelReport'
 import { singleReferences } from './adjustedCohorts'
@@ -594,6 +595,16 @@ export function LabCompute({
             <p>
               {draft.plan.stream.kind ? (
                 <>
+                  {'endpoints' in draft.plan.stream ? <>
+                    {draft.plan.stream.endpoints.map((plans,i)=><span key={i}>
+                      <br/><strong>{i ? draft.plan.comparison?.name : draft.name}</strong>
+                      {plans.map(spec=><span key={spec.family}><br/>{endpointLabel(spec)}</span>)}
+                    </span>)}
+                    <br/>Check these columns before running.{' '}
+                    {draft.plan.stream.endpoints.flat().some(s=>s.family!=='mixed') && 'Use one row per person for participant outcomes. Code groups and indicators as 0 or 1, with 0 for censoring. '}
+                    {draft.plan.stream.endpoints.flat().some(s=>s.family==='mixed') && 'Sort visits by numeric participant ID and increasing time. Keep any 0/1 group and baseline covariates fixed per person. '}
+                    Each endpoint uses its own complete records.{' '}
+                  </> : <>
                   {draft.plan.stream.kind === 'binary' ?
                     'Binary outcome, arm and optional adjustments · ' :
                     draft.plan.stream.kind === 'survival' ?
@@ -605,9 +616,10 @@ export function LabCompute({
                     : draft.plan.stream.kind === 'survival'
                       ? 'Use 1 for events and 0 for right censoring. Arms must be coded 0 and 1. Estimate Kaplan–Meier survival.'
                       : 'Use 0 and 1 for both outcome and arm. Compare risks and odds on complete rows.'}{' '}
-                  {draft.plan.comparison && 'Each cohort is analyzed separately. '}
+                  </>}
+                  {draft.plan.comparison && 'Files are analyzed separately. '}
                   {draft.plan.environment.backend === 'solvio'
-                    ? 'Approved Solvio agents receive grouped values and counts or slope summaries. Small groups may identify individuals.'
+                    ? 'Approved Solvio agents receive grouped counts or summary statistics. Small groups may identify individuals.'
                     : 'All stages run on the project coordinator.'}{' '}
                   Project members can view results. Use public, non-sensitive data only.
                 </>

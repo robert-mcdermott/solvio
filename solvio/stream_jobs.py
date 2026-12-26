@@ -13,13 +13,18 @@ from pathlib import Path
 
 from django.core.signing import Signer
 
-from . import library_storage, stream_clinical, stream_stats
+from . import endpoint_scan, library_storage, stream_clinical, stream_stats
 from .compute_backend import PolicyError
 from .visit_contract import digest
 
 PROGRAM = Path(stream_stats.__file__).read_text()
 RULE = digest(PROGRAM)
-SCANNER = digest(Path(__file__).read_text() + Path(stream_clinical.__file__).read_text())
+SCANNER = digest(
+    Path(__file__).read_text()
+    + Path(stream_clinical.__file__).read_text()
+    + Path(endpoint_scan.__file__).read_text()
+)
+LEGACY_SCANNER = "8604e56082949df157a50e5c92a09045e9474c31cff893d45536c3e56a92bae7"
 MAX_LINE = 65536
 NUMERIC = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
@@ -33,12 +38,18 @@ class Stream:
 def plan_for(sources, workflow):
     roles = workflow.roles
     if (
-        not 2 <= len(roles) <= 6
+        not (1 if workflow.kind == "outcomes" else 2) <= len(roles) <= 6
         or len({r.casefold() for r in roles}) != len(roles)
         or any(not re.fullmatch(r"[\w][\w. ()%-]{0,59}", r) for r in roles)
     ):
         raise PolicyError("Name distinct numeric columns.")
-    if workflow.kind and len(roles) not in stream_clinical.WIDTHS.get(workflow.kind, ()):
+    advanced = workflow.kind in endpoint_scan.KINDS
+    endpoints = []
+    if (
+        workflow.kind
+        and not advanced
+        and len(roles) not in stream_clinical.WIDTHS.get(workflow.kind, ())
+    ):
         raise PolicyError("Check the columns for this clinical analysis.")
     if len({s.file_id for s in sources}) != len(sources) or len({s.sha256 for s in sources}) != len(
         sources
@@ -47,10 +58,24 @@ def plan_for(sources, workflow):
     for source in sources:
         # Preview needs only the headings. Verify all bytes before computation.
         with library_storage.open_source(source) as stream:
-            header(io.BytesIO(stream.read(MAX_LINE + 1)), source, roles)
+            data = io.BytesIO(stream.read(MAX_LINE + 1))
+            selected = roles
+            if advanced:
+                plans = endpoint_scan.discover(read_names(data, source), workflow.kind, roles)
+                if any(
+                    len({r.casefold() for r in spec["roles"]}) != len(spec["roles"])
+                    for spec in plans
+                ):
+                    raise PolicyError("Use distinct outcome and predictor columns.")
+                selected = endpoint_scan.columns(plans)
+                endpoints.append(plans)
+                data.seek(0)
+            header(data, source, selected)
     plan = dict(rule=RULE, roles=list(roles), counts=[0] * len(sources), offset=0, index=0)
     if workflow.kind:
         plan.update(kind=workflow.kind, rule=stream_clinical.RULE, scanner=SCANNER, verified=[])
+        if advanced:
+            plan.update(endpoints=endpoints, rule=endpoint_scan.RULE)
         plan["stageCount"] = len(stream_clinical.steps(plan))
     return plan
 
@@ -65,9 +90,13 @@ def fields(line, version):
     )
 
 
-def header(data, version, roles):
+def read_names(data, version):
     line = data.readline(MAX_LINE + 1).removeprefix(b"\xef\xbb\xbf")
-    names = [x.strip().casefold() for x in fields(line, version)]
+    return [x.strip().casefold() for x in fields(line, version)]
+
+
+def header(data, version, roles):
+    names = read_names(data, version)
     if (
         not 2 <= len(names) <= 100
         or len(set(names)) != len(names)
@@ -133,9 +162,20 @@ def seal(run):
 
 
 def verify(run):
-    if run.plan["stream"].get("kind") and run.plan["stream"].get("scanner") != SCANNER:
+    info = run.plan["stream"]
+    if (
+        info.get("kind")
+        and info.get("scanner") != SCANNER
+        and (info.get("endpoints") or info.get("scanner") != LEGACY_SCANNER)
+    ):
         raise ValueError("Streaming reader changed")
-    rule = stream_clinical.RULE if run.plan["stream"].get("kind") else RULE
+    rule = (
+        endpoint_scan.RULE
+        if info.get("endpoints")
+        else stream_clinical.RULE
+        if info.get("kind")
+        else RULE
+    )
     if run.plan["stream"]["rule"] != rule or not hmac.compare_digest(
         signature(run), run.plan["checkpoint"]
     ):
@@ -143,6 +183,8 @@ def verify(run):
 
 
 def groups(run):
+    if run.plan["stream"].get("endpoints"):
+        return endpoint_scan.export(run)
     if run.plan["stream"].get("kind"):
         return [
             {k: v for k, v in d.items() if k not in ("outputs", "subject")}
@@ -206,7 +248,10 @@ def advance(run, save):
         previous = run.inputs[index]
         center = json.loads(previous[-1]).get("center") if previous else None
         with library_storage.verified_copy(source) as data:
-            width, indices = header(data, source, info["roles"])
+            plans = info.get("endpoints")
+            width, indices = header(
+                data, source, endpoint_scan.columns(plans[index]) if plans else info["roles"]
+            )
             if info["offset"]:
                 data.seek(info["offset"])
             rows = records(data, source, width, indices)
@@ -215,7 +260,9 @@ def advance(run, save):
                 if info["counts"][index] + len(batch) > stream_stats.LIMIT:
                     raise PolicyError("Each streaming cohort supports up to 2,000,000 data rows.")
                 done = data.tell() == source.size
-                if kind:
+                if plans:
+                    part = endpoint_scan.scan(plans[index], previous, batch, done)
+                elif kind:
                     part = stream_clinical.scan(kind, previous, batch, done)
                 else:
                     part = stream_stats.summarize(batch, center) if batch else None
@@ -243,7 +290,9 @@ def project_rows(run, index, out):
     verify(run)
     source = run.source if index == 0 else run.comparison_source
     info = run.plan["stream"]
-    roles = info["roles"]
+    roles = (
+        endpoint_scan.columns(info["endpoints"][index]) if info.get("endpoints") else info["roles"]
+    )
     fingerprint = hashlib.sha256()
 
     def write(line):

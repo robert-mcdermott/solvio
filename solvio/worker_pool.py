@@ -21,7 +21,7 @@ from pydantic import Field
 
 from deploy.analysis import robust
 
-from . import stream_clinical
+from . import endpoint_scan, stream_clinical
 from .compute_backend import PolicyError
 from .compute_checks import selection
 from .db_scope import bind_workspace
@@ -46,6 +46,7 @@ class Config(Contract):
     images: list[Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]] = Field(
         min_length=1, max_length=32
     )
+    model_images: list[HexImage] = Field(default_factory=list, max_length=32)
     stream_images: list[HexImage] = Field(default_factory=list, max_length=32)
     gpu_min_rows: int | None = Field(default=None, ge=6, le=50000)
 
@@ -62,7 +63,7 @@ def load(path):
             if os.fstat(f.fileno()).st_mode & 0o077:
                 raise ValueError
             c = Config.model_validate_json(f.read())
-        if str(UUID(c.lab)) != c.lab or set(c.stream_images) - set(c.images):
+        if str(UUID(c.lab)) != c.lab or set(c.stream_images + c.model_images) - set(c.images):
             raise ValueError
         return c
     except (ValueError, OSError):
@@ -79,7 +80,11 @@ class Pool:
         self.profile = digest(
             json.dumps(
                 [
-                    config.model_dump(exclude=set() if config.stream_images else {"stream_images"}),
+                    config.model_dump(
+                        exclude={
+                            k for k in ("stream_images", "model_images") if not getattr(config, k)
+                        }
+                    ),
                     RESOURCES,
                     CUDA,
                     "worker-v1",
@@ -131,7 +136,8 @@ class Pool:
             if (
                 job.profile != self.profile
                 or target["gpu"]
-                or target["image"] not in self.config.stream_images
+                or target["image"]
+                not in (self.config.model_images if job.model else self.config.stream_images)
                 or job.table not in self.config.public_sources
             ):
                 raise PolicyError(
@@ -140,10 +146,10 @@ class Pool:
             request = json.dumps(
                 dict(
                     key=job.key,
-                    method="clinical",
+                    method="clinical_models" if job.model else "clinical",
                     stage=job.stage,
                     rows=job.rows,
-                    script=stream_clinical.RULE,
+                    script=endpoint_scan.RULE if job.model else stream_clinical.RULE,
                 ),
                 allow_nan=False,
                 separators=(",", ":"),
@@ -202,7 +208,9 @@ class Pool:
         agents = self.available().select_for_update()
         clinical = isinstance(job, stream_clinical.Stage)
         if clinical:
-            agents = agents.filter(image__in=self.config.stream_images)
+            agents = agents.filter(
+                image__in=self.config.model_images if job.model else self.config.stream_images
+            )
         large = not clinical and self.requires_parts(job)
         if large:
             agents = agents.filter(multipart=True)

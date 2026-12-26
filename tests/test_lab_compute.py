@@ -1768,7 +1768,8 @@ def test_stream_refuses_unapproved_continuation(shared, mode):
 
 
 @pytest.mark.parametrize("mode", ["valid", "mismatch", "cancel", "policy"])
-def test_clinical_agent_stages(native_pool, mode):
+@pytest.mark.parametrize("bundle", [False, True])
+def test_clinical_agent_stages(native_pool, mode, bundle):
     import gzip
 
     from deploy.worker import clinical
@@ -1776,7 +1777,7 @@ def test_clinical_agent_stages(native_pool, mode):
 
     p = native_pool
     s = p.shared
-    data = b"y,arm,age,notes\n" + b"".join(
+    data = b"response,arm,age,notes\n" + b"".join(
         f"{int(i % 7 < 3 + i % 2)},{i % 2},{i % 11},private\n".encode() for i in range(300)
     )
     files = s.client.post(
@@ -1787,8 +1788,8 @@ def test_clinical_agent_stages(native_pool, mode):
     pin = next(f for f in files if f["name"] == "clinical.csv")["versions"][0]
     s.turn.attachment = dict(
         inspection=dict(id=pin["id"], name="clinical.csv", number=1, sha256=pin["sha256"]),
-        streamRoles=["y", "arm", "age"],
-        streamKind="binary",
+        streamRoles=["arm", "age"] if bundle else ["response", "arm", "age"],
+        streamKind="outcomes" if bundle else "binary",
     )
     s.turn.save()
     p.poll()
@@ -1796,6 +1797,10 @@ def test_clinical_agent_stages(native_pool, mode):
     config = json.loads(p.cfg.read_text())
     config.update(public_sources=[pin["sha256"]], stream_images=[p.image])
     p.cfg.write_text(json.dumps(config))
+    if bundle:
+        assert s.post().json()["plan"]["environment"]["backend"] == "stream"
+        config["model_images"] = [p.image]
+        p.cfg.write_text(json.dumps(config))
     draft = s.post().json()
     assert draft["plan"]["environment"]["backend"] == "solvio"
     assert s.post(draft["approval"]).status_code == 202
@@ -1808,6 +1813,7 @@ def test_clinical_agent_stages(native_pool, mode):
         raw = gzip.decompress(offer.content)
         job = json.loads(raw)
         assert job["stage"] == stage and "private" not in raw.decode()
+        assert job["method"] == ("clinical_models" if bundle else "clinical")
         assert len(job["rows"]) == 22
         key = job["key"]
         assert p.poll(key, "running")["X-Solvio-Action"] == "lookup"
@@ -1821,7 +1827,7 @@ def test_clinical_agent_stages(native_pool, mode):
                 assert run.state == "cancelled" and len(run.plan["stream"]["verified"]) == 1
                 return
             if mode == "policy":
-                p.cfg.write_text(json.dumps(dict(config, stream_images=[])))
+                p.cfg.write_text(json.dumps(dict(config, stream_images=[], model_images=[])))
                 worker.cycle()
                 run.refresh_from_db()
                 assert run.state == "blocked" and "report" not in run.plan["stream"]
@@ -1855,7 +1861,13 @@ def test_clinical_agent_stages(native_pool, mode):
     assert run.state == "complete"
     replay = s.client.get(f"{s.path}/{run.pk}/programs", **s.headers).json()["moments"]
     assert len(replay["stages"]) == 3 and "outputs" not in replay["groups"][0]
-    assert replay["report"] == clinical.report(replay["groups"], replay["roles"], "binary")
+    if bundle:
+        from deploy.worker import clinical_models
+
+        assert "outputs" not in replay["groups"][0]["endpoints"][0]
+        assert replay["report"] == clinical_models.report(replay["groups"], replay["endpoints"])
+    else:
+        assert replay["report"] == clinical.report(replay["groups"], replay["roles"], "binary")
 
 
 def test_clinical_two_file_restart_inside_participant(shared, monkeypatch):

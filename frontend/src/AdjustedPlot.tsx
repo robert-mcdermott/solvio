@@ -10,7 +10,7 @@ export function AdjustedPlot({
   picked?: number
 }) {
   const bounds = chart.bounds!
-  const binary = chart.axis === 'Odds ratio'
+  const binary = chart.axis === 'Odds ratio' || chart.axis === 'Hazard ratio'
   const transform = binary ? Math.log : (v: number) => v
   const limits = bounds.flat().map(transform)
   const low = Math.min(0, ...limits),

@@ -268,13 +268,16 @@ export function StreamReport({
         disabled={busy}
         onClick={() =>
           action(async () => {
-            const { program, moments } = await api<{ program: string; moments: unknown }>(
-              path + '/programs',
-            )
+            const { program, moments, support } = await api<{
+              program: string
+              moments: unknown
+              support?: string
+            }>(path + '/programs')
             const { zipSync, strToU8 } = await import('fflate')
             const files = {
               'report.html': html(),
               'replay.py': program,
+              ...(support ? { 'clinical.py': support } : {}),
               'moments.json': JSON.stringify(moments),
               'README.txt':
                 'Run uv run --no-project --python 3.13 replay.py in this folder. Replays model selection and estimates from saved batch statistics. Includes grouped statistics which may contain rare values or small cells. Source records are excluded. Protect these summaries as research data.',
@@ -291,6 +294,12 @@ export function StreamReport({
       >
         Reproduce from batch statistics
       </button>
+      {writable && info.kind === 'outcomes' && (
+        <p>
+          Saved CSV files include rows complete across all selected columns in that file. Individual
+          models can use more records.
+        </p>
+      )}
       {writable &&
         cohorts.map((c, i) => (
           <p key={i}>

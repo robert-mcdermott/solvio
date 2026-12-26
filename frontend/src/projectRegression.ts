@@ -141,13 +141,12 @@ export function streamingRoles(goal: string, sizes: number[], force = false) {
 export function clinicalStream(goal: string, sizes: number[]) {
   if (goal.length > 1000 || !sizes.length || sizes.length > 2) return
   if (
-    /\b(?:never|do not|don't|only|without|exclude|merge|join|pool|filter|subgroup|weighted|matched|paired|cox|hazard|competing|mixed|verify|python|R|browser|local|remote|container|agent|bootstrap|impute)\b/i.test(
+    /\b(?:never|do not|don't|only|without|exclude|merge|join|pool|filter|subgroup|weighted|matched|paired|competing|verify|python|R|browser|local|remote|container|agent|bootstrap|impute)\b/i.test(
       goal,
     )
   )
     return
   const explicit = /\b(?:in batches|streaming|stream)\b/i.test(goal)
-  if (!explicit && Math.max(...sizes) <= 1024 ** 2) return
   const body = goal
     .replace(/(?:using )?\b(?:in batches|streaming(?: analysis)?|stream)\b[,:]?/i, '')
     .replace(/\bthis table(?:,?\s*(?:and|vs\.?|versus|with|,)\s*this table)?/gi, 'this table')
@@ -158,6 +157,10 @@ export function clinicalStream(goal: string, sizes: number[]) {
     .replace(/[.?!]+$/, '')
     .replace(/^(?:please |can you |could you )/i, '')
     .trim()
+  const model = endpointModel(body)
+  if (model) return model
+  if (!explicit && Math.max(...sizes) <= 1024 ** 2) return
+  if (/\b(?:cox|hazard|mixed)\b/i.test(body)) return
   const binary =
     /^(?:compare|model|analy[sz]e|estimate) (?:the )?(?:binary (?:outcome )?|odds of )?([\w.%-]+)(?: rates?| risks?)? by ([\w.%-]+)(?:,? (?:after )?(?:adjusting|adjusted|controlling) for ([\w.%-]+)(?:(?:, | and )([\w.%-]+))?)?$/i.exec(
       body,
@@ -187,4 +190,50 @@ export function clinicalStream(goal: string, sizes: number[]) {
       body,
     )
   if (longitudinal) return { kind: 'longitudinal' as const, roles: longitudinal.slice(1) }
+}
+
+// Keep grouping and adjustment choices explicit. In an outcomes request, the
+// coordinator resolves endpoint roles from the pinned headers before review.
+function endpointModel(body: string) {
+  const question = body.replace(
+    /[,.]? (?:and )?(?:write|prepare|produce|create|give me|include|generate) (?:a |one )?(?:(?:unified|integrated|scientific|single) )*report(?: in chat)?$/i,
+    '',
+  )
+  const adjust =
+    /,? (?:after )?(?:adjusting|adjusted|controlling|adjust|control) for ([\w.%-]+)(?:(?:, | and )([\w.%-]+))?$/i.exec(
+      question,
+    )
+  const cov = adjust?.slice(1).filter(Boolean) ?? []
+  const main = (adjust ? question.slice(0, adjust.index) : question)
+    .replace(
+      /^(?:how )?do (?:the )?((?:clinical )?(?:outcomes|endpoints)) (?:differ|vary|compare) (?:by|across|between) /i,
+      'Compare $1 by ',
+    )
+    .replace(/\bby (?:the )?(?:treatment )?arms$/i, 'by arm')
+    .replace(
+      /^(?:how )?does ([\w.%-]+) (?:affect|predict|relate to) (?:the )?((?:clinical )?(?:outcomes|endpoints))$/i,
+      'Compare $2 by $1',
+    )
+    .replace(/\b(response,? survival), and /i, '$1 and ')
+    .replace(
+      /^how does ([\w.%-]+) change over ([\w.%-]+) by ([\w.%-]+) (?:within|for each) (?:participant |patient |subject )?([\w.%-]+)$/i,
+      'Model $1 over $2 within $4 by $3',
+    )
+  const multi =
+    /^(?:compare|investigate|analy[sz]e|evaluate|model|assess) (?:the )?(?:(?:all|multiple|clinical|all clinical) )?(?:outcomes|endpoints|response,? survival and (?:repeated measures|longitudinal (?:scores|outcomes)))(?: (?:by|across) ([\w.%-]+))?$/i.exec(
+      main,
+    )
+  if (multi) return { kind: 'outcomes' as const, roles: [multi[1] || 'arm', ...cov] }
+  const cox =
+    /^(?:(?:fit|run|use) (?:a )?cox(?: proportional hazards?)?(?: model| regression)?(?: for survival)?|(?:compare|model|analy[sz]e|estimate|assess) survival)(?: by ([\w.%-]+))? (?:using|with) (?:time )?([\w.%-]+) (?:and|with) (?:event )?([\w.%-]+)(?: by ([\w.%-]+))?$/i.exec(
+      main,
+    )
+  if (cox && (cov.length || /\bcox\b/i.test(main)) && !!cox[1] !== !!cox[4])
+    return { kind: 'cox' as const, roles: [cox[2], cox[3], cox[1] || cox[4], ...cov] }
+  const mixed =
+    /^(?:(?:fit|run|use) (?:a )?(?:linear )?(?:mixed(?:[- ]effects?)?|random[- ]intercept) model for |(?:compare|model|analy[sz]e) (?:longitudinal )?)([\w.%-]+)(?: change| trajectories)? over ([\w.%-]+) (?:for each|by|per|within) (?:(?:participant|patient|subject) )?([\w.%-]+)(?: (?:by|across|between) ([\w.%-]+))?(?: with (?:a )?random intercept)?$/i.exec(
+      main,
+    )
+  if (mixed && (mixed[4] || (!cov.length && /\b(?:mixed|random)\b/i.test(main))))
+    return { kind: 'mixed' as const, roles: [...mixed.slice(1).filter(Boolean), ...cov] }
 }

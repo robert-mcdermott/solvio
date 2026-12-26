@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from . import compute_service as service
 from . import (
+    endpoint_scan,
     library_storage,
     model_forecast,
     model_trials,
@@ -636,7 +637,9 @@ def collection(request, project):
                 lab=str(lab.pk),
                 source=source.sha256,
                 version=str(source.pk),
-                environment=stream_clinical.destination(lab, sources, pinned)
+                environment=stream_clinical.destination(
+                    lab, sources, pinned, models=workflow.kind in endpoint_scan.KINDS
+                )
                 if workflow.kind
                 else {"backend": "stream"},
                 steps=[],
@@ -907,8 +910,14 @@ def programs(request, project, pk):
             record(lab, request.user, "compute.input", run=str(pk))
             return JsonResponse(
                 dict(
-                    program=stream_clinical.PROGRAM if info.get("kind") else stream_jobs.PROGRAM,
+                    support=stream_clinical.PROGRAM if info.get("endpoints") else None,
+                    program=endpoint_scan.PROGRAM
+                    if info.get("endpoints")
+                    else stream_clinical.PROGRAM
+                    if info.get("kind")
+                    else stream_jobs.PROGRAM,
                     moments=dict(
+                        endpoints=info.get("endpoints"),
                         roles=info["roles"],
                         groups=stream_jobs.groups(run),
                         kind=info.get("kind"),

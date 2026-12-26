@@ -504,7 +504,7 @@ export type PipelineReview =
     }
 export type RecoveredRef = { artifact: string; manifest: string; kind?: 'expression' }
 export type Attachment = {
-  streamKind?: 'binary' | 'survival' | 'longitudinal'
+  streamKind?: 'binary' | 'survival' | 'longitudinal' | 'cox' | 'mixed' | 'outcomes'
   streamRoles?: string[]
   storageRoles?: string[]
   mappingTest?: import('./mappingTest').MappingTest

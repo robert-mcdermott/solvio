@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { EndpointReport, type EndpointSpec, type EndpointResult } from './EndpointReport'
 import { AdjustedPlot } from './AdjustedPlot'
 
 type Interval = { estimate: number; low: number; high: number }
@@ -19,11 +20,16 @@ type ClinicalCohort = {
   endpoints?: Fit
 }
 export type ClinicalInfo = {
-  kind: 'survival' | 'binary' | 'longitudinal'
   verified: { stage: string; cohort: number; usage?: { alias: string; seconds: number } }[]
   stageCount: number
-  report?: { cohorts: ClinicalCohort[] }
-}
+} & (
+  | { kind: 'survival' | 'binary' | 'longitudinal'; report?: { cohorts: ClinicalCohort[] } }
+  | {
+      kind: 'cox' | 'mixed' | 'outcomes'
+      endpoints: EndpointSpec[][]
+      report?: { cohorts: { total: number; complete: number; endpoints: EndpointResult[] }[] }
+    }
+)
 
 const fmt = (x: number) => String(+x.toPrecision(5))
 const ci = (e: Interval) => fmt(e.estimate) + ' (' + fmt(e.low) + ' to ' + fmt(e.high) + ')'
@@ -202,6 +208,7 @@ export function ClinicalResults({
   roles: string[]
   names: string[]
 }) {
+  if ('endpoints' in info) return <EndpointReport info={info} names={names} />
   return (
     <>
       <h3>
