@@ -1,8 +1,9 @@
 import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './cohortPlanning'
 import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
 import { validationReferences } from './adjustedCohorts'
-import { validationRequest } from './libraryInput'
-import { LabCompute, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
+import { validationRequest, verifySurvival } from './libraryInput'
+import { prepareSurvival } from './ProjectSurvival'
+import { LabCompute, reviewSurvival, reviewLab, type LabReview, type Run as ComputeRun } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
 import { adjustedTrialGoal, experimentGoal, iterativeRequest, type ModelChoice } from './experiment'
@@ -508,9 +509,11 @@ function App() {
     pendingLabReview.current = undefined
     if (project.id !== intent.project || latest.status !== 'complete') return
     const serial = generation.current
-    planPipeline(intent.table, intent.snapshot, intent.second)
+    const check = intent.snapshot.run?.settings.kind === 'survival'
+      ? reviewSurvival(intent.project, intent.thread, intent.id, intent.snapshot.run.input)
+      : planPipeline(intent.table, intent.snapshot, intent.second)
       .then(p => reviewLab(intent.project, intent.thread, intent.id, intent.snapshot.run!.input, p, intent.second?.sha256 ?? undefined, intent.alternatives, intent.experiment))
-      .then(review => { if (serial === generation.current) setLabReview(review) })
+    check.then(review => { if (serial === generation.current) setLabReview(review) })
       .catch(e => { if (serial === generation.current) report(e) })
   }, [latest?.id, latest?.status, thread, project?.id])
   // Keep consecutive questions scoped to one saved comparison, even after a reload.
@@ -2823,6 +2826,19 @@ function App() {
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const entry = inputs[0]
     const question = text.trim()
+    if (verifySurvival(goal)) {
+      if (!ws.labCompute || !ws.lab || ws.lab.role === 'reader' || !destination || inputs.length !== 1 || !/\.(csv|tsv)$/i.test(entry.name))
+        throw Error('Use one CSV or TSV from an editable shared project with CompuFab enabled.')
+      const {id, number, sha256} = entry.versions[0]
+      const pin = {id, number, format: /\.tsv$/i.test(entry.name) ? 'tsv' as const : 'csv' as const}
+      return saveWorkflow(false, question, async () => {
+        const source = await libraryFile(pin, entry.name)
+        const table = await readDataset(source)
+        if (table.sha256 !== sha256) throw Error('The source changed. Review the project file again.')
+        const result = await prepareSurvival(table, pin, goal)
+        return { source, result, investigate:table }
+      }, destination)
+    }
     if (validationRequest(goal)) {
       const parent = turns.at(-1)
       const saved = parent?.attachment?.run

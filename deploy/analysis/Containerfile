@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv@sha256:a2e8b64aed3382a20c03fc6f1e03fe95fb312425e071ad27d7936a0f02c3e497
+FROM ghcr.io/astral-sh/uv@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
 WORKDIR /analysis
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev --no-cache --no-build --no-python-downloads

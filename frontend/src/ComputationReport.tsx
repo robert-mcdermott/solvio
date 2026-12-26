@@ -1,3 +1,4 @@
+import { ProjectSurvival } from './ProjectSurvival'
 import { useState } from 'react'
 import { api, download, request } from './api'
 import { hash } from './visits'
@@ -15,7 +16,7 @@ import { revision, probability as ordering } from './followupFindings'
 const fmt = (n: number) => String(+n.toPrecision(4))
 function figure(run: Run, index: number) {
   const { labels, levels, selection } = run.plan.steps[index]
-  if (selection.method === 'adjusted') throw Error('Use the adjusted comparison report.')
+  if (selection.method === 'adjusted' || selection.method === 'survival') throw Error('Use the method-specific report.')
   return {
     ...run.results[index].output,
     kind: 'exploration' as const,
@@ -642,8 +643,64 @@ function VerifiedPlot({ run, index }: { run: Run; index: number }) {
   )
 }
 
+function Reproduction({ run }: { run: Run }) {
+  const { plan } = run
+  return (
+    <details>
+      <summary>Reproduction details</summary>
+      <p>
+        Source SHA-256 · <code>{plan.source}</code>
+        {plan.comparison && (
+          <>
+            <br />
+            Cohort B SHA-256 · <code>{plan.comparison.source}</code>
+          </>
+        )}
+      </p>
+      <p>
+        R {plan.environment.r_version} · Runner image · <code>{plan.environment.image}</code>
+      </p>
+      {plan.steps.map((s, i) => (
+        <p key={i}>
+          Step {i + 1} · Input SHA-256 <code>{s.sha256}</code> · Program SHA-256{' '}
+          <code>{s.selection.script}</code>
+          {run.results[i]?.remote_run && <> · CompuFab run {run.results[i].remote_run}</>}
+        </p>
+      ))}
+    </details>
+  )
+}
+
 function Summary({ run }: { run: Run }) {
   const { plan } = run
+  const first = plan.steps[0]
+  if (first.survival)
+    return (
+      <article>
+        <h3>Verified Kaplan–Meier survival</h3>
+        <p>
+          {first.survival.endpoint} from {first.survival.origin} · {first.survival.unit}. Python and
+          R agreed on risk sets, events, censoring and survival at every recorded time.
+        </p>
+        {run.results[0].output.metrics.map(([group, n, events, median]) => (
+          <p key={group}>
+            {first.levels[group]} · {n} participants, {events} events, {n - events} censored ·
+            median {median < 0 ? 'not reached' : median + ' ' + first.survival!.unit}
+          </p>
+        ))}
+        <p>
+          One row per participant. Event code {first.survival.event}, censor code{' '}
+          {first.survival.censored}. Tied events precede censoring. The median is the first time
+          survival reaches 50% or lower. Interpretation assumes independent censoring. No adjusted
+          effects or between-group tests.
+        </p>
+        <p>
+          Grouping · {first.labels[2] ?? 'All participants'}. The independent check covers point
+          estimates and counts. Confidence intervals in the original chat are browser estimates.
+        </p>
+        <Reproduction run={run} />
+      </article>
+    )
   if (plan.validation) return <ValidationReport run={run} />
   if (plan.sequence) return <ModelInvestigation run={run} />
   if (plan.adjusted)
@@ -697,6 +754,7 @@ function Summary({ run }: { run: Run }) {
             )}
           </section>
         ))}
+        <Reproduction run={run} />
       </article>
     )
   const groups = plan.steps.some((s) => s.selection.method === 'groups')
@@ -756,28 +814,7 @@ function Summary({ run }: { run: Run }) {
         exploratory comparisons do not control for confounding or testing across steps. Check units,
         missingness and study design before inferring a relationship.
       </p>
-      <details>
-        <summary>Reproduction details</summary>
-        <p>
-          Source SHA-256 · <code>{plan.source}</code>
-          {plan.comparison && (
-            <>
-              <br />
-              Cohort B SHA-256 · <code>{plan.comparison.source}</code>
-            </>
-          )}
-        </p>
-        <p>
-          Runner image · <code>{plan.environment.image}</code>
-        </p>
-        {plan.steps.map((s, i) => (
-          <p key={i}>
-            Step {i + 1} · Input SHA-256 <code>{s.sha256}</code> · Program SHA-256{' '}
-            <code>{s.selection.script}</code>
-            {run.results[i]?.remote_run && <> · CompuFab run {run.results[i].remote_run}</>}
-          </p>
-        ))}
-      </details>
+      <Reproduction run={run} />
     </article>
   )
 }
@@ -785,7 +822,7 @@ function Summary({ run }: { run: Run }) {
 async function illustrated(run: Run) {
   const { renderToStaticMarkup: render } = await import('react-dom/server')
   const plots = run.plan.steps.map((s, i) =>
-    run.plan.adjusted
+    s.survival ? render(<ProjectSurvival step={s} output={run.results[i].output} />) : run.plan.adjusted
       ? render(<VerifiedPlot run={run} index={i} />)
       : render(
           <section>
@@ -848,7 +885,7 @@ async function packageRun(path: string, run: Run, sources: Sources) {
       'Inspect the files and check SHA256SUMS before running any code. Checksums do not authenticate the author.',
       'From this directory with Rscript on PATH, use',
       'uv run --no-project --python 3.12 --with "numpy>=2,<3" --with "scipy>=1.14,<2" replay.py',
-      run.plan.adjusted
+      run.plan.steps[0].survival ? 'Rows contain time, event indicator and zero-based group code in manifest order.' : run.plan.adjusted
         ? 'Rows contain outcome, exposure and adjustments in manifest order. Coding lists reference then indicator. Null represents missing. Each Python step runs independent R fits.'
         : 'Each Python step contains the independent R code. JSON rows are outcome then predictor or zero-based group index into levels. A ranks step replaces the outcome with its pooled midrank in the selected pair. Use the descriptive ordering proportion only for these steps.',
       'Replay starts at the saved numeric projections. It checks estimates and conditional decisions. It does not recreate column selection or validate scientific assumptions.',

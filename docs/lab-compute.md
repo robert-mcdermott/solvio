@@ -1,6 +1,6 @@
 # Shared R and Python pipelines
 
-A lab can opt into background computation for its projects. Use public, non-sensitive tables with one independent observation per row. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. It uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
+A lab can opt into background computation for its projects. Use public, non-sensitive tables with one independent observation per row. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. A [CompuFab lab](#compufab-pilot) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot run arbitrary scripts, install packages on demand or submit jobs to Slurm.
 
 For adjusted regression, survival or repeated measurements on stored files, see [library investigations](#enable-library-investigations). These run while the chat is open and can use repeated records.
 
@@ -184,7 +184,7 @@ Supply two explicit, non-sensitive public terms, exposure first. This compares t
 
 Apply migrations with `uv run manage.py migrate` and build the UI with `npm run build --prefix frontend`. Copy the lab UUID following `?lab=` in a lab workspace URL. Set `SOLVIO_COMPUTE_LABS` on the web process and coordinator to that UUID or a comma-separated list of lab UUIDs. The default is empty. Use the same allowlist on all processes.
 
-The default backend uses a private numerical runner. A dedicated lab can instead pilot [CompuFab](#compufab-pilot) for small public data projections.
+The default backend uses a private numerical runner. A dedicated lab can instead pilot [CompuFab](#compufab-pilot) for allowlisted public data projections.
 
 For the [managed preview](bootstrap-pilot.md#managed-local-startup), set the allowlist in `.env` and start the launcher with a rootless Podman connection. On a machine with a rootless default, omit the connection argument.
 
@@ -238,14 +238,22 @@ The two-file tests supply a fixed planner response by default. The generated ana
 
 ## CompuFab pilot
 
-A dedicated lab can delegate small group comparisons, linear versus quadratic fits and their follow-up checks to a trusted CompuFab pool. Researchers use the [same project conversation](#in-project-chat). Before approval they see the server, project, resource request and disclosure about numeric pairs. The project run shows the external ID. The illustrated report includes the IDs of verified steps under **Reproduction details**.
+A dedicated lab can delegate group comparisons, linear versus quadratic fits, [adjusted linear or logistic regression](#verify-adjusted-models-in-r) across two cohorts, and Kaplan–Meier survival curves to a trusted CompuFab pool. Researchers use the [same project conversation](#in-project-chat). Before approval they see the server, project, resource request and disclosure about numeric inputs. The project run shows the external ID. The illustrated report includes the IDs of verified steps under **Reproduction details**.
 
 **Public data only.** The pool receives the values in the job environment. Administrators, the execution host and anyone with access to the job specification may see them, including after Solvio deletes a run. The pool has its own retention policy. The pilot image runs as a non-root user, but the pool can provide network access and a writable filesystem. Keep private data on an appropriately governed service.
+
+### Check survival in project chat
+
+Upload a public CSV or TSV to the shared project and ask “Verify Kaplan–Meier survival at 60 days by group in @project/followup.csv with R and Python.” Use the file reference shown in **Files**. The browser computes the initial result. Review the definitions and destination in chat before choosing **Approve and run in project**. The project retains the numeric inputs and the verified result even if you close the chat.
+
+Use one row per participant with a unique ID, elapsed time from a common baseline in a column named Hours, Days, Weeks, Months or Years, and Event or Death coded 1 for an event and 0 for censoring. Both codes must occur. The time requested must use the same units. For separate curves use a Group column with up to four levels and ask for results by group. Omit the grouping request for an overall curve. Resolve missing values and duplicate participants first.
+
+The job receives elapsed time, event indicator and a numeric group code. Participant IDs and group names stay out of the job. Python and base R compute risk sets, event counts, censor counts and survival probabilities at each distinct time. The coordinator independently checks each step and the summary. The median is the first time estimated survival reaches 50% or less. Events at tied times precede censoring. The remote check covers point estimates and counts. The initial browser intervals are outside its scope. Check the censoring assumptions and the common time origin. Competing risks, delayed entry, recurrent events and Cox models require a different analysis.
 
 ### Configure a dedicated lab
 
 1. [Enable a lab](#enable-a-lab). Use a separate test lab with a dedicated CompuFab member assigned to exactly one project. Use a trusted HTTPS server with a certificate valid for its hostname. Save the public CA certificate separately from any signing key. Preload the same immutable pilot image on every eligible node. A single rootless Podman node is enough.
-2. Build from the Solvio repository root on the worker image platform. Use a rootless connection for all commands. Capture the image ID and R version from the last two commands.
+2. Build from the Solvio repository root on the worker image platform. Use a rootless connection for all commands. Capture the image ID and R version from the last two commands. Rebuild both images when migrating from the original pilot. Drain pending work first, since the updated request format changes the approval fingerprint. Use a separate configuration per architecture. Each deployment pins one image ID, so only agents that allow that exact image are eligible.
 
 ```sh
 podman build --build-arg WITH_R=1 -t localhost/solvio-analysis:pilot-base deploy/analysis
@@ -274,17 +282,27 @@ podman run --rm --network=none --entrypoint Rscript localhost/solvio-compufab:pi
 
 4. Set `SOLVIO_COMPUFAB_CONFIG` to the file's absolute path in the web and `uv run manage.py lab_compute` services. Restart both. For a managed preview with both environment settings, `uv run -m solvio.local` starts the coordinator without needing local Podman. Leave `SOLVIO_LOCAL_RUNNER` unset for a pool-only preview. An explicit `--no-runner` also suppresses managed coordinator startup. A private numerical runner is optional for this lab's delegated checks. Other labs still use the default backend. Personal analyses and whole-file library jobs keep their existing execution paths.
 
-Each job uses a fixed entry point that reconstructs and checks the approved program hash. The request contains numeric pairs, coded group levels and job metadata. Solvio omits column names, file names, chat text and credentials. The pilot requires at least six complete pairs, subject to each method's stricter limits, and reserves space for metadata within a 32,000-byte request. It requests one CPU, 512 MiB memory, 128 MiB disk and two minutes per step. Adjusted models and larger projections are blocked in this lab. A changed pool, project, CA, image or public file list blocks existing runs until the reviewed settings are restored.
+Each job uses a fixed entry point that reconstructs and checks the approved program hash. The request contains numeric rows, coded categories, method settings and job metadata. Missing adjustment values can be null. Solvio omits column names, file names, chat text, browser regression estimates and credentials. Use CSV or TSV files up to 1 MiB, 10,000 rows and 100,000 data cells each. Each step needs at least six rows and may have stricter requirements. The saved numeric projection is limited to 240,000 bytes. Solvio splits the encoded request, including metadata, into environment values of up to 48,000 bytes each with a 256,000-byte total limit. Wide rows and long decimals reduce capacity. It requests one CPU, 512 MiB memory, 128 MiB disk and two minutes per step. A changed pool, project, CA, image or public file list blocks existing runs until the reviewed settings are restored.
 
 A lost acknowledgement can be retried with the same idempotency key for five minutes. Keep pool records available throughout that window. After acknowledgement Solvio polls the saved run ID. Missing jobs stop for review. The pool waits on node loss. Pausing the pipeline prevents new steps and leaves accepted work on the pool. A successful exit still requires matching ownership, specification, attempt, request hash and R version, followed by the standard numerical checks. Treat the pool as trusted infrastructure. These checks cannot attest to a worker's integrity.
 
 ### Reproduce the pilot
 
-With a disposable pool, a built frontend, Chromium, R and the replay dependencies installed, set `SOLVIO_TEST_COMPUFAB_CONFIG` to the private configuration path. The test substitutes a temporary lab UUID and the exact hash of each public fixture in a private test copy. It creates real pool jobs.
+With a disposable pool, a built frontend, Chromium, R with MASS and survival, and the replay dependencies installed, set `SOLVIO_TEST_COMPUFAB_CONFIG` to the private configuration path. The test substitutes a temporary lab UUID and the exact hash of each public fixture in a private test copy. It creates real pool jobs.
 
 ```sh
 SOLVIO_CLOUD_ONLY=1 SOLVIO_TEST_R_CHECK=1 SOLVIO_TEST_REPLAY=1 \
-  uv run --group website pytest benchmarks/chat_journey.py -k 'test_lab_compute and (True or False)' -rP
+  uv run --group website pytest benchmarks/chat_journey.py -k 'test_pool_survival or (test_cohort_planning and (binary or adjusted)) or (test_lab_compute and (True or False))' -rP
 ```
 
-The single-host pilot used the public R iris table and a second copy with one deliberately altered measurement. The chat test approved each plan, navigated away, discarded the first submission reply and recovered the same job ID. Four steps completed for the original table and seven for the altered table. The latter triggered additional rank and predictor-range checks. Both reports included figures and replayed from the downloaded ZIP. This exercises execution, recovery and reporting on one host. Multi-host failure recovery, cancellation, access revocation at the pool and institutional Slurm submission remain unverified.
+The single-host pilot used the public R iris table and a second copy with one deliberately altered measurement. The chat test approved each plan, navigated away, discarded the first submission reply and recovered the same job ID. Four steps completed for the original table and seven for the altered table. The latter triggered additional rank and predictor-range checks. Both reports included figures and replayed from the downloaded ZIP.
+The extended pilot ran the following checks through Chromium on two physical Linux agents in one temporary pool. One used arm64 and the other amd64. Both used native Docker images and one CPU per job. The tests fixed the regression planner’s response so the same requests ran on each worker. They exercised real submission, retrieval, verification, illustrated reports and ZIP replay.
+
+| Input | Check |
+|---|---|
+| R airquality, alternating rows | Ozone versus temperature adjusted for sunlight. The two subsets exercise computation on separate files from one study. |
+| MASS Pima training and test tables | Logistic regression of diabetes on BMI adjusted for age, with every eleventh age masked for testing. |
+| survival lung, 228 records | Two curves compared with R survfit at all 206 group and time combinations. |
+| Synthetic follow-up, 10,000 records | Multi-part request, fractional times, ties, and 202 group and time combinations compared with survfit. |
+
+A different native image ID was selected for each test pass. Cross-architecture failover, multi-host failure recovery, cancellation, access revocation at the pool and institutional Slurm submission remain unverified.

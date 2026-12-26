@@ -9,6 +9,7 @@ import {
   FollowupProgress,
   RankFigure,
 } from './ComputationReport'
+import { ProjectSurvival } from './ProjectSurvival'
 import { ExplorePlot } from './ExplorePlot'
 import { exploreDetail, type ExploreOutput } from './exploration'
 import type { Inventory } from './libraryInput'
@@ -25,12 +26,14 @@ export type Step = {
   labels: string[]
   levels: string[]
   coding?: string[][]
+  horizon?: number | null
+  survival?: { unit: string; origin: string; endpoint: string; event: string; censored: string }
   selection: {
     robust?: boolean
     script: string
     reference?: number[][]
     transforms?: string[]
-    method: 'groups' | 'curve' | 'adjusted'
+    method: 'groups' | 'curve' | 'adjusted' | 'survival'
     included: number
     excluded: number
   }
@@ -105,6 +108,19 @@ export type LabReview = {
   project: string
   thread: string
 } & ({ run: Run } | (Info & { approval: string; codes: string[]; alternatives?: unknown }))
+
+export async function reviewSurvival(
+  project: string,
+  thread: string,
+  origin: string,
+  source: string,
+): Promise<LabReview> {
+  const review = await api<LabReview>('compute/' + project, 'POST', { origin })
+  const plan = 'run' in review ? review.run.plan : review.plan
+  if (plan.source !== source || plan.steps.length !== 1 || plan.steps[0].selection.method !== 'survival')
+    throw Error('The project survival plan changed. Review the original file.')
+  return { ...review, project, thread, origin }
+}
 
 export async function reviewLab(
   project: string,
@@ -250,6 +266,7 @@ function StepView({
     levels,
     selection: { method, included, excluded },
   } = step
+  if (method === 'survival') return <ProjectSurvival step={step} output={output} interactive />
   if (method === 'adjusted')
     return (
       <div>
@@ -461,7 +478,7 @@ export function LabCompute({
           {draft.plan.environment.backend === 'compufab' && (
             <p>
               <strong>CompuFab · Public data only</strong> · {draft.plan.environment.server} ·
-              project {draft.plan.environment.project}. Each step sends numeric pairs, including
+              project {draft.plan.environment.project}. Each step sends numeric rows, including
               follow-up analyses. The pool can retain these values in its job records. File names,
               column labels and chat messages are excluded from the job.
               {draft.plan.environment.resources && (
@@ -575,7 +592,9 @@ export function LabCompute({
             {draft.plan.adjusted
               ? 'Inputs contain observed outcome and exposure pairs, including missing adjustment values.'
               : 'Each step uses its own complete rows.'}{' '}
-            The worker can retry interrupted steps twice. Use public, non-sensitive data only.
+            {draft.plan.environment.backend === 'compufab'
+              ? 'The pool waits if a worker disconnects.'
+              : 'The worker can retry interrupted steps twice.'} Use public, non-sensitive data only.
           </p>
           <button
             disabled={busy}
@@ -685,7 +704,7 @@ export function LabCompute({
                 >
                   Download numeric input · Step {i + 1}
                 </button>{' '}
-                {!current.plan.adjusted &&
+                {!current.plan.adjusted && !step.survival &&
                   step.follow !== 'ranks' &&
                   !step.experiment &&
                   lab.role !== 'reader' && (

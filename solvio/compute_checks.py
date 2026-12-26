@@ -12,6 +12,7 @@ from . import (
     sensitivity_rule,
 )
 from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
+from .project_survival import SurvivalResult, SurvivalSettings
 from .visit_contract import digest
 
 FORECAST = Path(model_forecast.__file__).read_text()
@@ -158,11 +159,15 @@ def source_digest(run, index):
 
 
 def selection(step):
+    if step["selection"]["method"] == "survival":
+        return SurvivalSettings.model_validate(step["selection"])
     kind = AdjustedSettings if step["selection"]["method"] == "adjusted" else ExploreSettings
     return kind.model_validate(step["selection"])
 
 
 def validated_output(spec, data, rows):
+    if isinstance(spec, SurvivalSettings):
+        return SurvivalResult.model_validate(data).verify(spec, rows)
     kind = AdjustedResult if isinstance(spec, AdjustedSettings) else ExploreResult
     return kind.model_validate(data).verify(spec, rows)
 

@@ -89,6 +89,11 @@ export function validationRequest(goal: string) {
   return /^(?:please )?(?:(?:test|check|validate|replicate) (?:the |our |these |those |my )?(?:locked |registered )?(?:hypotheses|predictions|findings)|do (?:these|the|those|our) (?:findings|predictions|results) (?:replicate|hold up|recur)) (?:in|on|using|against|with) this table[?!.]?$/i.test(goal.trim())
 }
 
+export const verifySurvival = (q: string) =>
+  /\b(?:compufab|project runner|verify (?:with|in) r|r and python|python and r|(?:with|in|using) r)\b/i.test(q) &&
+  /\b(?:survival|kaplan[ –-]?meier)\b/i.test(q) &&
+  !/\b(?:private|without|avoid|skip|don['’]t|do not|no|never|only locally|from storage|on the server|slurm|nextflow|docker|podman)\b/i.test(q)
+
 export function resolveFiles(
   text: string,
   inventory: Inventory,
@@ -158,6 +163,11 @@ export function resolveFiles(
       throw Error(
         'Run a workflow template on one or two different CSV or TSV files up to 1 MiB each in the same folder. Mention the template first.',
       )
+    return { goal, inputs }
+  }
+  if (verifySurvival(goal)) {
+    if (inputs.length !== 1 || hasMention(goal) || !tableFile(inputs[0]) || !inputs[0].project)
+      throw Error('Verify survival with one shared project CSV or TSV up to 1 MiB.')
     return { goal, inputs }
   }
   if (inputs.length === 1 && tableFile(inputs[0]) && validationRequest(goal)) return { goal, inputs }

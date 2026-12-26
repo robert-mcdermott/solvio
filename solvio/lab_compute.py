@@ -18,7 +18,13 @@ from django.views.decorators.http import require_GET, require_http_methods
 from . import compute_service as service
 from . import library_storage, model_forecast, model_trials
 from .access import body, error, projects, visible_threads
-from .analysis_records import AdjustedCohorts, AnalysisRecord, Workflow, WorkflowComparison
+from .analysis_records import (
+    AdjustedCohorts,
+    AnalysisRecord,
+    Survival,
+    Workflow,
+    WorkflowComparison,
+)
 from .audit import record
 from .catalog import routes
 from .compute_backend import PolicyError, backend_for
@@ -36,6 +42,7 @@ from .compute_checks import selection as checked_selection
 from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
 from .labs import permits
 from .models import LabComputation, LibraryVersion, Turn
+from .project_survival import prepare_survival
 from .research_files import PRIVATE, authorize
 from .visit_contract import digest
 
@@ -199,7 +206,7 @@ def proposal(request, project, lab, origin):
         digests.append(selection.plan.external)
     elif isinstance(selection, AdjustedCohorts) and selection.plan.checks:
         digests.append(selection.plan.external)
-    elif not isinstance(selection, Workflow):
+    elif not isinstance(selection, Workflow | Survival):
         raise ValueError
     if not analysis.files or len(analysis.files) != len(digests):
         raise ValueError
@@ -306,7 +313,13 @@ def assemble(sources, workflow, project, lab, adaptive=False):
     backend = backend_for(str(lab.pk))
     environment = backend.environment()
     robust = adaptive and "robust" in environment
-    if isinstance(workflow, AdjustedCohorts):
+    if isinstance(workflow, Survival):
+        if adaptive:
+            raise ValueError
+        stages, inputs = prepare_survival(
+            source, workflow.plan, load_table(source), number, MISSING, workflow.time
+        )
+    elif isinstance(workflow, AdjustedCohorts):
         stages, inputs = adjusted_steps(sources, workflow.plan)
     elif isinstance(workflow, WorkflowComparison):
         stages, inputs = [], []
@@ -398,6 +411,11 @@ def collection(request, project):
     except PolicyError as exc:
         return error(str(exc), 409)
     except (ValueError, TypeError, csv.Error, IndexError):
+        if isinstance(workflow, Survival):
+            return error(
+                "Use simple Kaplan–Meier curves with one row per participant, observed times, event and censor codes and up to four groups. Competing risks and model comparisons need separate analysis.",
+                409,
+            )
         if isinstance(workflow, AdjustedCohorts):
             return error(
                 "Cannot verify these adjusted models. Check the current R image, both pinned files, binary labels and the 240,000 character limit per numeric input. No job started.",

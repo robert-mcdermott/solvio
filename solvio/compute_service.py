@@ -22,6 +22,7 @@ from .db_scope import bind_workspace
 from .labs import permits, reserve_request
 from .meter import collect_calls
 from .models import Lab, LabComputation
+from .project_survival import SurvivalJob
 from .providers import ProviderError, structured_route
 from .tool_registry import PLANNERS, unique_object
 
@@ -94,7 +95,8 @@ def eligible(run, lab):
 
 def job_for(run, index):
     step = run.plan["steps"][index]
-    return BootstrapJob(
+    kind = SurvivalJob if step["selection"]["method"] == "survival" else BootstrapJob
+    return kind(
         key=uuid.uuid5(run.id, f"{index}/{run.attempt}").hex,
         profile=run.plan["environment"]["profile"],
         sha256=step["sha256"],

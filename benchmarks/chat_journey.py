@@ -66,7 +66,11 @@ def chat(client, settings, tmp_path, request):
         Project.objects.create(lab=lab, owner=user, title="Project2")
         if request.node.originalname == "test_library_outcome_investigation":
             settings.LIBRARY_COMPUTE_LABS = settings.COMPUTE_LABS = {str(lab.pk)}
-        elif request.node.originalname in ("test_lab_compute", "test_cohort_planning"):
+        elif request.node.originalname in (
+            "test_lab_compute",
+            "test_cohort_planning",
+            "test_pool_survival",
+        ):
             settings.COMPUTE_LABS = {str(lab.pk)}
     session = client.session.session_key
     with socket.socket() as sock:
@@ -1836,6 +1840,24 @@ def test_bootstrap_from_question_runs_real_browser_python(chat):
     assert "<script" not in html and len(posts) == 1
 
 
+def configure_test_pool(settings, tmp_path, request, files):
+    """Use only this test's generated public CSVs on a dedicated test pool."""
+    import hashlib
+    from pathlib import Path
+
+    config = json.loads(Path(os.environ["SOLVIO_TEST_COMPUFAB_CONFIG"]).read_text())
+    config.update(
+        lab=next(iter(settings.COMPUTE_LABS)),
+        public_sources=[hashlib.sha256(data).hexdigest() for data in files],
+    )
+    path = tmp_path / "pool.json"
+    path.touch(mode=0o600)
+    path.write_text(json.dumps(config))
+    request.addfinalizer(path.unlink)
+    settings.COMPUFAB_CONFIG = str(path)
+    return config
+
+
 @pytest.fixture
 def isolated_bootstrap(settings, monkeypatch, request):
     """Only use an explicitly selected image and a disposable runner and spool."""
@@ -1846,7 +1868,9 @@ def isolated_bootstrap(settings, monkeypatch, request):
     from solvio.podman_runner import BootstrapRunner
     from solvio.visit_jobs import service
 
-    if request.node.originalname == "test_lab_compute" and os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"):
+    if request.node.originalname in ("test_lab_compute", "test_cohort_planning") and os.getenv(
+        "SOLVIO_TEST_COMPUFAB_CONFIG"
+    ):
         yield
         return
     image = os.getenv("SOLVIO_TEST_BOOTSTRAP_IMAGE")
@@ -7901,21 +7925,11 @@ def test_lab_compute(isolated_bootstrap, chat, tmp_path, direct, monkeypatch, se
     )
     external = os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG")
     if external:
-        from pathlib import Path
-
         import httpx
 
         from solvio.compufab import CompuFab
 
-        config = json.loads(Path(external).read_text())
-        config.update(
-            lab=next(iter(settings.COMPUTE_LABS)), public_sources=[hashlib.sha256(data).hexdigest()]
-        )
-        path = tmp_path / "pool.json"
-        path.touch(mode=0o600)
-        path.write_text(json.dumps(config))
-        request.addfinalizer(path.unlink)
-        settings.COMPUFAB_CONFIG = str(path)
+        config = configure_test_pool(settings, tmp_path, request, [data])
         submitted = []
         original = CompuFab.submit
 
@@ -11249,7 +11263,9 @@ def test_computation_planner(chat, family, request, monkeypatch, settings):
         ),
     ],
 )
-def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch, settings):
+def test_cohort_planning(
+    isolated_bootstrap, chat, tmp_path, verify, monkeypatch, settings, request
+):
     """Use public odd/even subsets with one deliberately perturbed group comparison."""
     import subprocess
     import zipfile
@@ -11313,6 +11329,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
             hashlib.sha256(archive.read_bytes()).hexdigest()
             == "b17cd273da9ce1caa4710fce80227ea454d4dbf9fcbc8e6a9121672751563adc"
         )
+    public_files = []
     for i, name in enumerate(files):
         code = (
             f"d <- trees[seq({i + 1},31,2),c(3,1)];"
@@ -11358,10 +11375,13 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
         data = subprocess.check_output(
             ["Rscript", "--vanilla", "-e", code + "write.csv(d,row.names=FALSE)"]
         )
+        public_files.append(data)
         page.get_by_label("Upload library file").set_input_files(
             dict(name=name, mimeType="text/csv", buffer=data)
         )
         page.get_by_text(name, exact=True).first.wait_for()
+    if os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"):
+        configure_test_pool(settings, tmp_path, request, public_files)
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
@@ -11454,6 +11474,8 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         run = pool.submit(worker).result()
+    if os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"):
+        print("Verified cohort runs", [r["remote_run"] for r in run.results])
     if verify in ("discordant", "matched"):
         assert run.results[1]["decision"]["status"] == "refit"
         assert run.plan["steps"][-1]["cohort"] == "B"
@@ -12223,3 +12245,108 @@ def check_alternative_reference(result):
         ]
     for observed, line in zip(actual, lines, strict=True):
         assert observed == pytest.approx(tuple(map(float, line.split())), rel=1e-7)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("chat", ["shared-files"], indirect=True)
+@pytest.mark.parametrize("large", [False, True])
+@pytest.mark.skipif(
+    not os.getenv("SOLVIO_TEST_COMPUFAB_CONFIG"), reason="Requires a dedicated public test pool"
+)
+def test_pool_survival(chat, settings, tmp_path, request, large):
+    """Check remote KM curves against survfit, including ties and a multi-part input."""
+    import subprocess
+    import zipfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.core.management import call_command
+    from django.db import connections
+
+    from solvio.models import LabComputation
+
+    page, _ = chat
+    generate = (
+        "i=1:10000; d=data.frame(ID=i,Days=1.012345678+i%%101,Event=as.integer(i%%3!=0),Group=1+i%%2)"
+        if large
+        else "x=survival::lung; d=data.frame(ID=seq_len(nrow(x)),Days=x$time,Event=x$status-1,Group=x$sex)"
+    )
+    data = subprocess.check_output(
+        ["Rscript", "--vanilla", "-e", generate + "; write.csv(d,row.names=FALSE)"]
+    )
+    configure_test_pool(settings, tmp_path, request, [data])
+    page.get_by_role("button", name="Data library").click()
+    page.get_by_label("Save files to").select_option(label="Shared project · Project2")
+    page.get_by_label("Upload library file").set_input_files(
+        dict(name="followup.csv", mimeType="text/csv", buffer=data)
+    )
+    page.get_by_text("followup.csv", exact=True).first.wait_for()
+    page.get_by_role("button", name="Close library").click()
+    box = page.get_by_role("textbox", name="Ask Solvio")
+    box.fill(
+        "Verify Kaplan-Meier survival at 60 days by group in @project2/followup.csv with R and Python."
+    )
+    box.press("Enter")
+    panel = page.get_by_role("region", name="Project computations")
+    try:
+        panel.get_by_text("CompuFab · Public data only").wait_for(timeout=5200)
+        panel.get_by_role("button", name="Approve and run in project").click()
+        panel.get_by_text("Approved and queued", exact=False).first.wait_for()
+    except Exception:
+        print(page.locator("body").inner_text()[-1400:])
+        raise
+    url = page.url
+    page.goto("about:blank")
+
+    def worker():
+        try:
+            for _ in range(160):
+                call_command("lab_compute", "--once", skip_checks=True)
+                run = LabComputation.objects.get()
+                if run.state not in ("queued", "running", "waiting"):
+                    assert run.state == "complete", run.note
+                    return run
+                time.sleep(0.25)
+            pytest.fail("Runner did not complete survival analysis")
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        run = pool.submit(worker).result()
+    if large:
+        assert len(run.inputs[0]) > 180000
+    output = run.results[0]["output"]
+    reference = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            generate
+            + """
+        library(survival)
+        for(g in unique(d$Group)){
+            s=survfit(Surv(Days,Event)~1,data=d[d$Group==g,])
+            write.table(cbind(s$time,s$n.risk,s$n.event,s$n.censor,s$surv),row.names=FALSE,col.names=FALSE)
+        }
+    """,
+        ],
+        text=True,
+    )
+    for step, line in zip(output["series"], reference.splitlines(), strict=True):
+        assert step[1:] == pytest.approx(list(map(float, line.split())), rel=1e-10, abs=1e-12)
+    page.goto(url)
+    panel.get_by_text("Verified Kaplan–Meier survival").wait_for()
+    html = download(page, "Download illustrated report")
+    assert (
+        "<svg" in html
+        and "Kaplan" in html
+        and "60 days" in html
+        and run.results[0]["remote_run"] in html
+    )
+    with page.expect_download() as exported:
+        panel.get_by_role("button", name="Reproduce · ZIP with numeric inputs").click()
+    with zipfile.ZipFile(exported.value.path()) as archive:
+        archive.extractall(tmp_path / "replay")
+    assert "All steps reproduced" in subprocess.check_output(
+        ["uv", "run", "--offline", "--no-project", "replay.py"], cwd=tmp_path / "replay", text=True
+    )
+    print("Verified survival", run.results[0]["remote_run"], output["n"], len(output["series"]))

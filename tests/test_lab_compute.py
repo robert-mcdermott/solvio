@@ -906,3 +906,112 @@ def test_external_node_loss_waits_for_same_job(shared, pool):
     run.refresh_from_db()
     assert run.state == "failed" and not run.results
     assert sum(req.method == "POST" for req in pool.requests) == 1
+
+
+def survival_step(shared, *, count=6, unit="days", duplicate=False):
+    from solvio.analysis_records import SurvivalPlan
+    from solvio.lab_compute import MISSING, number
+    from solvio.project_survival import prepare_survival
+
+    plan = SurvivalPlan(
+        columns=dict(id=0, time=1, status=2, group=3),
+        event="1",
+        censored="0",
+        unit=unit,
+        origin="baseline",
+        endpoint="Event",
+    )
+    rows = [[f"participant-{i}", str(i // 2 + 1), str(i % 2), "example"] for i in range(count)]
+    if duplicate:
+        rows[-1][0] = rows[0][0]
+    return prepare_survival(
+        SimpleNamespace(sha256=shared.source["sha256"]),
+        plan,
+        (["ID", "Days", "Event", "Group"], rows),
+        number,
+        MISSING,
+    )
+
+
+def test_public_survival_numeric_projection_and_verification(shared, pool):
+    from solvio.compufab import CHUNK
+    from solvio.compute_checks import selection, validated_output
+
+    backend = compute_backend.backend_for(str(shared.lab.pk))
+    steps, inputs = survival_step(shared, count=10000)
+    backend.review(steps, inputs)
+    run = SimpleNamespace(
+        id=shared.project.id,
+        attempt=0,
+        inputs=inputs,
+        plan=dict(steps=steps, environment=backend.environment()),
+    )
+    spec = backend.spec(worker.job_for(run, 0))
+    env = spec["env"]
+    assert len(env) >= 3 and all(len(v) <= CHUNK for v in env.values())
+    request = "".join(env.values())
+    assert "participant-" not in request and "example" not in request and "Days" not in request
+    body = json.loads(request)
+    assert body["method"] == "survival" and len(body["rows"]) == 10000
+    assert body["rows"][-1] == [5000, 1, 0]
+    steps, inputs = survival_step(shared)
+    settings = selection(steps[0])
+    rows = settings.rows(inputs[0])
+    output = dict(
+        n=6,
+        metrics=[[0, 6, 3, 3]],
+        r_values=[5 / 6, 5 / 8, 5 / 16],
+        series=[[0, 1, 6, 1, 1, 5 / 6], [0, 2, 4, 1, 1, 5 / 8], [0, 3, 2, 1, 1, 5 / 16]],
+    )
+    assert validated_output(settings, output, rows).n == 6
+    for key in ("series", "metrics", "r_values"):
+        bad = json.loads(json.dumps(output))
+        if key == "series":
+            bad[key][1][2] += 1
+        elif key == "metrics":
+            bad[key][0][3] = 2
+        else:
+            bad[key][1] = 0.6
+        with pytest.raises(ValueError):
+            validated_output(settings, bad, rows)
+    with pytest.raises(ValueError):
+        survival_step(shared, unit="months")
+    with pytest.raises(ValueError):
+        survival_step(shared, duplicate=True)
+    with pytest.raises(compute_backend.PolicyError):
+        compute_backend.Local(str(shared.lab.pk)).review(steps, inputs)
+    pool.configure(public_sources=["a" * 64])
+    with pytest.raises(compute_backend.PolicyError):
+        compute_backend.backend_for(str(shared.lab.pk)).review(steps, inputs)
+
+
+@pytest.mark.parametrize("binary", [False, True])
+def test_pool_regression_hides_browser_estimates(shared, pool, binary):
+    from deploy.analysis.r_check import adjusted_program
+    from solvio.generated_contract import AdjustedSettings
+    from solvio.visit_contract import digest
+
+    backend = compute_backend.backend_for(str(shared.lab.pk))
+    data = json.dumps(
+        [[i % 2 if binary else i, i + 2, None if i == 3 else i % 2] for i in range(20)]
+    )
+    spec = AdjustedSettings(
+        method="adjusted",
+        table=shared.source["sha256"],
+        verify_r=True,
+        columns=[1, 2, 3],
+        transforms=["category" if binary else "raw", "raw", "category"],
+        included=20,
+        excluded=0,
+        seed=2417,
+        script=digest(adjusted_program(binary, [0, 6], 2417)),
+        reference=[[0, 19, 0.75, 0.22, 1.1], [6, 20, 0.7, 0.2, 1.2]],
+    )
+    body = backend.projection(spec, data)
+    assert set(body) == {"method", "transforms", "script", "robust", "rows", "terms", "seed"}
+    assert body["rows"] == json.loads(data)
+    assert body["terms"] == [0, 6] and body["seed"] == 2417
+    spec.reference[0][2] = 0.987
+    assert body == backend.projection(spec, data)
+    with pytest.raises(compute_backend.PolicyError):
+        backend.projection(spec, data.ljust(240001))

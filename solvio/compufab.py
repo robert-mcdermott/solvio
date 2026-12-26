@@ -14,10 +14,13 @@ from pydantic import Field, SecretStr
 from deploy.analysis import robust
 
 from .compute_backend import PolicyError
-from .generated_contract import ExploreSettings
+from .compute_checks import selection
+from .generated_contract import AdjustedSettings, ExploreSettings
+from .project_survival import SurvivalSettings
 from .visit_contract import Contract, Hex, digest
 
-LIMIT = 32000
+LIMIT = 240000
+CHUNK = 48000
 RESOURCES = dict(cpus=1, memory="512MiB", disk="128MiB", time_limit="2m", on_node_loss="wait")
 IDENTIFIER = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
 
@@ -63,7 +66,7 @@ def read(client, path, **kwargs):
             raise ValueError
         for chunk in response.iter_bytes(chunk_size=65536):
             data.extend(chunk)
-            if len(data) > 512 * 1024:
+            if len(data) > 2 * 1024 * 1024:
                 raise ValueError
         value = json.loads(data)
         if not isinstance(value, dict):
@@ -84,7 +87,9 @@ class CompuFab:
             raise PolicyError("Check the CompuFab server CA certificate.") from None
         # Bind routing, trust, image and data policy to approval. Permit token rotation.
         policy = config.model_dump(exclude={"token", "ca"})
-        policy.update(certificate=digest(pem), resources=RESOURCES, contract="numeric-pairs-v1")
+        policy.update(
+            certificate=digest(pem), resources=RESOURCES, contract="numeric-projections-v2"
+        )
         self.profile = digest(json.dumps(policy, sort_keys=True))
 
     def environment(self):
@@ -102,32 +107,32 @@ class CompuFab:
 
     def review(self, steps, inputs):
         for step, data in zip(steps, inputs, strict=True):
-            if step["selection"]["method"] not in ("groups", "curve"):
-                raise PolicyError("This CompuFab pilot supports group and curve checks only.")
-            self.projection(ExploreSettings.model_validate(step["selection"]), data)
+            self.projection(selection(step), data)
 
     def projection(self, selection, data):
         if (
-            not isinstance(selection, ExploreSettings)
+            not isinstance(selection, ExploreSettings | AdjustedSettings | SurvivalSettings)
             or not selection.verify_r
             or selection.table not in self.config.public_sources
         ):
             raise PolicyError(
-                "This CompuFab pool accepts only approved public files for paired Python and R checks."
+                "This CompuFab pool accepts only approved public files for numerical checks."
             )
         if len(data) > LIMIT:
-            raise PolicyError("The CompuFab pilot accepts numeric projections under 32 KB.")
+            raise PolicyError("The CompuFab pilot accepts numeric projections up to 240,000 bytes.")
         rows = selection.rows(data)
         body = dict(
             method=selection.method,
             transforms=selection.transforms,
             script=selection.script,
-            robust=selection.robust,
+            robust=isinstance(selection, ExploreSettings) and selection.robust,
             rows=rows,
         )
-        if len(rows) < 6 or len(json.dumps(body, separators=(",", ":"))) + 256 > LIMIT:
+        if isinstance(selection, AdjustedSettings):
+            body.update(terms=selection.terms, seed=selection.seed)
+        if len(rows) < 6 or len(json.dumps(body, separators=(",", ":"))) + 256 > 256000:
             raise PolicyError(
-                "The CompuFab pilot needs at least six pairs and a projection under 32 KB."
+                "The CompuFab pilot needs at least six rows and a request under 256 KB."
             )
         return body
 
@@ -141,7 +146,13 @@ class CompuFab:
             name="solvio-" + job.key,
             image=self.config.image,
             outputs="/tmp/solvio-results",
-            env={"SOLVIO_REQUEST": request},
+            env={
+                "SOLVIO_REQUEST": request[:CHUNK],
+                **{
+                    f"SOLVIO_PART_{i // CHUNK}": request[i : i + CHUNK]
+                    for i in range(CHUNK, len(request), CHUNK)
+                },
+            },
             **RESOURCES,
         )
 
@@ -224,7 +235,7 @@ class CompuFab:
         if (
             envelope["run"] != handle
             or envelope["r_version"] != self.config.r_version
-            or envelope["request"] != digest(spec["env"]["SOLVIO_REQUEST"])
+            or envelope["request"] != digest("".join(spec["env"].values()))
         ):
             raise ValueError
         return dict(

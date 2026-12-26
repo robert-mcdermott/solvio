@@ -8,6 +8,7 @@ from django.conf import settings
 from . import bootstrap_pilot
 from .bootstrap_contract import BootstrapJob
 from .generated_contract import supports_alternatives, supports_r
+from .project_survival import SurvivalJob
 from .visit_contract import digest
 from .visit_jobs import KEEP
 
@@ -22,8 +23,8 @@ class Backend(Protocol):
 
     def environment(self) -> dict: ...
     def review(self, steps: list, inputs: list) -> None: ...
-    def lookup(self, job: BootstrapJob, handle: str | None) -> dict | None: ...
-    def submit(self, job: BootstrapJob) -> dict: ...
+    def lookup(self, job: BootstrapJob | SurvivalJob, handle: str | None) -> dict | None: ...
+    def submit(self, job: BootstrapJob | SurvivalJob) -> dict: ...
 
 
 def rpc(path, payload=None):
@@ -56,7 +57,10 @@ class Local:
         return environment()
 
     def review(self, steps, inputs):
-        pass
+        if any(s["selection"]["method"] == "survival" for s in steps):
+            raise PolicyError(
+                "Project survival verification requires a configured CompuFab worker."
+            )
 
     def lookup(self, job, handle):
         if handle is not None:

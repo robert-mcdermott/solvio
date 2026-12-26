@@ -21,7 +21,7 @@ flowchart LR
     D -->|Authorized file stream| L[Private library reader]
     Q[Lab computation worker] -->|Recheck access and save checkpoints| DB
     Q -->|Approved steps and stable job IDs| R
-    Q -->|Allowlisted public pairs only| P[Optional CompuFab pool]
+    Q -->|Allowlisted public numeric rows| P[Optional CompuFab pool]
     R --> C[Offline rootless analysis containers]
     L --> C
 ```
@@ -122,7 +122,7 @@ The lab preview enforces application access rules on both databases. The optiona
 
 The [lab coordinator](lab-compute.md) owns approval, step identity, access checks, numerical verification and reporting. Each execution backend describes its environment, checks proposed inputs, submits a step and looks up its status. Changing the backend of an approved run blocks it. The managed local launcher uses rootless Podman. A separately started numerical runner has a [rootless Docker adapter for Linux](execution-portability.md#rootless-docker). Verification on a live Docker daemon is pending.
 
-The [CompuFab pilot](lab-compute.md#compufab-pilot) delegates scheduling and agent enrollment to an existing pool. It has been tested on a single host with public data. The [Slurm and Nextflow environment](hpc-testing.md) is a separate developer test. Institutional submission and general multi-host scheduling remain future work.
+The [CompuFab pilot](lab-compute.md#compufab-pilot) delegates scheduling and agent enrollment to an existing pool. Project chat checks have run on two physical Linux agents using Docker, one arm64 and one amd64. Each deployment pinned its native image. This tests the pool integration separately from the local runner’s Docker adapter. The [Slurm and Nextflow environment](hpc-testing.md) is a separate developer test. Institutional submission and general multi-host scheduling remain future work.
 
 ### Proposed production responsibilities
 
