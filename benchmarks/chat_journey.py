@@ -9927,8 +9927,29 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             upload("outcomes.csv")
             panel.get_by_text("Waiting for measures.csv", exact=False).wait_for()
             page.reload()
-            panel.locator("summary").click()
-            panel.get_by_role("button", name="Continue release").click()
+            panel.locator("summary").wait_for()
+            if case == "background_retry":
+                panel.locator("summary").click()
+                panel.get_by_role("button", name="Continue release").click()
+            else:
+                box.fill("Which files are missing from release followup-01?")
+                box.press("Enter")
+                panel.get_by_text("Received outcomes.csv v2").wait_for(timeout=9000)
+                assert not panel.get_by_label("Release label").input_value()
+                box.fill(
+                    "Resume study release followup-01"
+                    if case == "background"
+                    else "Can you continue the study release?"
+                )
+                box.press("Enter")
+                panel.get_by_text("Add only measures.csv to followup-01.").wait_for(timeout=9000)
+                assert panel.get_by_label("Release label").input_value() == "followup-01"
+                assert len(posts) == 1 and not transfers
+                upload("outcomes.csv")
+                panel.get_by_text("Add only the missing files.", exact=False).wait_for(timeout=9000)
+                page.wait_for_function(
+                    """() => !document.querySelector('input[aria-label="Add release files"]').disabled"""
+                )
             if case == "background_retry":
                 from solvio import study_releases
 

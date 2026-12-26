@@ -846,7 +846,7 @@ function App() {
     setCalculating,
     (snapshot,question)=>persistResult(snapshot,question,''),
   )
-  const studyWatch = useBackgroundStudy(thread,
+  const studyWatch = useBackgroundStudy(thread, skipDataset === text ? '' : text,
     !!ws.name && turns.some(t=>!!t.attachment?.joinedSource && !!t.attachment?.storedPlan),
     turns, !!planReady && !text.trim() && !fileTask, setTurns, setError)
   const savedRun = attached?.attachment?.run
@@ -2178,6 +2178,11 @@ function App() {
     /^(?:please |now |can you |could you )?(?:(?:run|start|test|execute|evaluate) (?:the |this )?locked |(?:change|update|lower|raise|adjust) (?:the |this )?(?:locked )?(?:threshold|minimum|margin))/i.test(text.trim())
   const openReleaseHistory = useRef<((section: HistorySection) => void) | null>(null)
   async function send(batch?: ReviewSelection) {
+    if (!batch && studyWatch.inspect) {
+      studyWatch.inspect()
+      setText('')
+      return
+    }
     if (!batch && openReleaseHistory.current && historyRequest(text) &&
         (/\breleases?\b/i.test(text) || turns.at(-1)?.plan.studyRelease)) {
       openReleaseHistory.current(/\b(?:verify|reproduce|r)\b/i.test(text) ? 'replay'
@@ -3857,7 +3862,7 @@ function App() {
           session: JSON.stringify([ws.name, ws.lab?.id, project?.id, thread, turns.length]),
           project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name,
           storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations,
-          preparationFollowup: (storedEdit?.action.kind==='prepare' && !!storedEdit.action.guide) || storedEdit?.action.kind==='studyUpdate',
+          localFollowup: !!studyWatch.inspect || (storedEdit?.action.kind==='prepare' && !!storedEdit.action.guide) || storedEdit?.action.kind==='studyUpdate',
           versionSaved: updates.versionSaved,
           preview: previewSource(latest, project?.id),
           schemaRoute: target ? { route, model: target.model, provider: target.provider, modelVersion: target.version, reasoning } : undefined,
@@ -3886,6 +3891,7 @@ function App() {
             : undefined
         }
         localAction={
+          (studyWatch.inspect ? 'Check study release files' : undefined) ??
           (pipelineFollowup ? 'Plan R and Python follow-ups on the saved file version' : undefined) ??
           (workflowExport === 'zip' ? 'Recheck and download ZIP · Includes labels and group summaries' :
             workflowExport ? 'Download ' + (workflowExport === 'r' ? 'R' : 'Python') + ' script for this workflow' : undefined) ??

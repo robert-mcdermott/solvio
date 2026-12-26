@@ -998,6 +998,45 @@ def test_complete_labels_and_recovery(monitored, client):
     assert client.get(m.url).json()["watch"]["pending"] == {"release-B": ["outcomes.csv"]}
 
 
+def test_release_progress_during_overlapping_uploads(monitored, client):
+    from asgiref.sync import async_to_sync
+
+    m = monitored
+    m.upload(1, "late")
+    m.upload(0, "first")
+    m.upload(0, "partial")
+    m.upload(1, "first")
+    m.upload(0, "late")
+    m.due()
+    token = async_to_sync(m.studies.claim)()
+    job = async_to_sync(m.studies.pick)(token)
+    data = client.get(m.url).json()["watch"]
+    assert data["queue"] == ["first", "late"]
+    assert data["ready"] == job.label == "first"
+    assert data["pending"] == {"partial": ["measurements.csv"]}
+    assert data["received"] == {
+        "partial": [dict(name="outcomes.csv", number=3, size=len(b"id,y\n1,20\n2,30"))]
+    }
+    assert data["blocked"] == []
+    assert m.thread.turns.count() == 1
+
+
+def test_release_started_before_monitoring_cannot_be_resumed(monitored, client):
+    from datetime import timedelta
+
+    m = monitored
+    m.upload(0, "earlier")
+    LibraryVersion.objects.filter(release="earlier").update(
+        created=m.watch.get().created - timedelta(minutes=1)
+    )
+    m.upload(1, "earlier")
+    m.poll()
+    data = client.get(m.url).json()["watch"]
+    assert data["blocked"] == ["earlier"]
+    assert not data["queue"]
+    assert m.thread.turns.count() == 1
+
+
 def test_active_release_renews_lease_between_fits(monitored):
     from asgiref.sync import async_to_sync
     from django.db import transaction

@@ -77,11 +77,12 @@ def sources(request, lab, turn, protocol):
     return plan, versions, guide
 
 
-def releases(watch, versions):
+def releases(watch, versions, *, first_only=False):
     # Immutable labels can arrive interleaved. Ignore the latest unlabelled
     # upload and never pair files just because they have the same version number.
     ids = [v.file_id for v in versions]
     groups = {}
+    ready = {}
     for v in (
         LibraryVersion.objects.filter(
             file_id__in=ids,
@@ -97,14 +98,38 @@ def releases(watch, versions):
         group = groups.setdefault(v.release, {})
         group[v.file_id] = v
         if len(group) == len(ids):
-            return v.release, [group[k] for k in ids], {}
-    return (
-        None,
-        [],
-        {
+            # Order jobs by arrival of the final input, even when uploads overlap.
+            ready[v.release] = [group[k] for k in ids]
+            del groups[v.release]
+            if first_only:
+                break
+    return ready, groups
+
+
+def progress(watch, versions):
+    ready, partial = releases(watch, versions)
+    # A label on a version preceding this watch prevents a replacement with
+    # the same label. Never invite the researcher to complete an impossible set.
+    blocked = set(
+        LibraryVersion.objects.filter(
+            file_id__in=[v.file_id for v in versions],
+            release__in=list(partial),
+            created__lt=watch.created,
+        ).values_list("release", flat=True)
+    )
+    return dict(
+        inputs=[dict(id=v.file_id, name=v.file.name, number=v.number) for v in versions],
+        ready=next(iter(ready), None),
+        queue=list(ready),
+        pending={
             label: [v.file.name for v in versions if v.file_id not in group]
-            for label, group in groups.items()
+            for label, group in partial.items()
         },
+        received={
+            label: [dict(name=v.file.name, number=v.number, size=v.size) for v in group.values()]
+            for label, group in partial.items()
+        },
+        blocked=sorted(blocked),
     )
 
 
@@ -217,12 +242,7 @@ def watch(request, pk):
         )
         try:
             _, versions, _ = sources(request, lab, current.baseline, current.protocol)
-            label, _, pending = releases(current, versions)
-            data.update(
-                inputs=[dict(id=v.file_id, name=v.file.name, number=v.number) for v in versions],
-                pending=pending,
-                ready=label,
-            )
+            data.update(progress(current, versions))
         except (Http404, ValueError, InvalidRule):
             data["message"] = "The original files are unavailable. Stop and reselect the analysis."
     return JsonResponse({"watch": data}, headers=research_files.PRIVATE)
@@ -290,10 +310,11 @@ def defer(watch, seconds=12, **fields):
 @transaction.atomic
 def pick(token):
     watch, plan, original, guide = authorized(token)
-    label, latest, _ = releases(watch, original)
-    if not latest or watch.thread.turns.filter(status__in=("running", "awaiting")).exists():
+    ready, _ = releases(watch, original, first_only=True)
+    if not ready or watch.thread.turns.filter(status__in=("running", "awaiting")).exists():
         defer(watch)
         return None
+    label, latest = next(iter(ready.items()))
     return Release(watch, plan, original, latest, guide, label)
 
 

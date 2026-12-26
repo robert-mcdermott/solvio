@@ -3,8 +3,15 @@ import { api, type Turn } from './api'
 import type { Inventory } from './libraryInput'
 import { checkedPin } from './studyCheck'
 import type { Source } from './storageSummary'
+import {
+  checkUpload,
+  progressRequest,
+  releaseAdvice,
+  type Progress,
+  type ReleaseQuery,
+} from './releaseProgress'
 
-type Watch = {
+type Watch = Progress & {
   id: string
   baseline: string
   threshold: number | null
@@ -12,7 +19,6 @@ type Watch = {
   message: string
   result: string | null
   inputs: { id: string; name: string; number: number }[]
-  pending: Record<string, string[]>
   retries: { id: string; label: string }[]
   ready?: string
 }
@@ -20,6 +26,7 @@ type Response = { watch: Watch | null }
 
 export function useBackgroundStudy(
   thread: string,
+  text: string,
   eligible: boolean,
   turns: Turn[],
   idle: boolean,
@@ -38,11 +45,22 @@ export function useBackgroundStudy(
   const latest = useRef({ idle, turns })
   latest.current = { idle, turns }
 
-  async function load() {
+  const [question, setQuestion] = useState<{ id: string; query: ReleaseQuery }>()
+  const inspecting = useRef(0)
+  async function load(query?: ReleaseQuery) {
     const n = ++serial.current
     const { watch } = await api<Response>(url)
     if (n !== serial.current || here.current !== thread) return
     setActive({ thread, watch })
+    if (query) {
+      if (!watch)
+        fail(
+          'This conversation has no active background study. Start monitoring from a saved linked analysis.',
+        )
+      else if (current && watch.id !== current.id)
+        fail('The background study has changed. Check the new inputs before continuing.')
+      else setQuestion({ id: watch.id, query })
+    }
     if (
       !watch?.result ||
       !latest.current.idle ||
@@ -60,6 +78,7 @@ export function useBackgroundStudy(
       refresh(chat.turns)
   }
   useEffect(() => {
+    setQuestion(undefined)
     if (!thread || !eligible) return
     void load().catch(() => {
       if (here.current === thread) setActive(undefined)
@@ -71,7 +90,7 @@ export function useBackgroundStudy(
   useEffect(() => {
     if (!current) return
     const timer = window.setInterval(() => {
-      if (!document.hidden) void load().catch(() => {})
+      if (!document.hidden && !inspecting.current) void load().catch(() => {})
     }, 10000)
     return () => window.clearInterval(timer)
   }, [current?.id, thread])
@@ -127,24 +146,48 @@ export function useBackgroundStudy(
     }
   }
 
+  const query = eligible && thread && progressRequest(text)
+  function inspect() {
+    if (!query) return
+    inspecting.current++
+    void load(query)
+      .catch(() => {
+        if (here.current === thread)
+          fail('Could not refresh study releases. Try again before uploading.')
+      })
+      .finally(() => {
+        inspecting.current--
+      })
+  }
+
   return {
+    inspect: query ? inspect : undefined,
     start,
     stop,
     retry,
     watching: !!current,
     panel: current && (
-      <ReleasePanel key={current.id} watch={current} retry={retry} reload={load} stop={stop} />
+      <ReleasePanel
+        key={current.id}
+        watch={current}
+        question={question?.id === current.id ? question.query : undefined}
+        retry={retry}
+        reload={load}
+        stop={stop}
+      />
     ),
   }
 }
 
 function ReleasePanel({
   watch,
+  question,
   retry,
   reload,
   stop,
 }: {
   watch: Watch
+  question?: ReleaseQuery
   retry: (label: string) => Promise<void>
   reload: () => Promise<void>
   stop: () => Promise<void>
@@ -159,7 +202,37 @@ function ReleasePanel({
       live.current = false
     }
   }, [])
-  const ready = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/.test(label)
+  const panel = useRef<HTMLDetailsElement>(null)
+  const [answer, setAnswer] = useState('')
+  const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/.test(label)
+  const blocked = watch.blocked?.includes(label)
+  const queued = watch.queue?.includes(label)
+  const ready = valid && !blocked && !queued
+  const missing = Object.hasOwn(watch.pending, label) ? watch.pending[label] : undefined
+  useEffect(() => {
+    setAnswer('')
+  }, [JSON.stringify([watch.pending, watch.queue, watch.blocked])])
+  useEffect(() => {
+    if (!question || !panel.current) return
+    panel.current.open = true
+    panel.current.querySelector('summary')?.focus()
+    panel.current.scrollIntoView({ block: 'nearest' })
+    const advice = releaseAdvice(watch, question)
+    if (busy) {
+      setAnswer('An upload or retry is in progress. Check the file list when it finishes.')
+      return
+    }
+    setAnswer(advice.message)
+    if (question.resume) setLabel(advice.label ?? '')
+    setError('')
+    // Polling refreshes the file list without changing a label being edited.
+  }, [question])
+
+  function choose(name: string) {
+    setLabel(name)
+    setAnswer('')
+    setError('')
+  }
 
   async function upload(files: File[]) {
     if (!ready || busy || !files.length) return
@@ -167,17 +240,29 @@ function ReleasePanel({
     setError('')
     try {
       const data = await api<Inventory>('files')
+      const arrived = watch.inputs.flatMap((source) => {
+        const entry = data.files.find((f) => f.id === source.id && f.name === source.name)
+        if (!entry || !data.write) throw Error('Check your access to the original study files.')
+        const version = entry.versions.find((v) => v.release === label)
+        if (!version) return []
+        if (
+          !missing ||
+          !watch.received?.[label]?.some(
+            (v) => v.name === source.name && v.number === version.number,
+          )
+        )
+          throw Error(
+            'This label was already used or the release changed. Check the file list and use a fresh label if needed.',
+          )
+        return [{ name: source.name, size: version.size }]
+      })
+      checkUpload(files, arrived)
       const inputs = files.map((file) => {
         const source = watch.inputs.find((i) => i.name === file.name)
         const entry = data.files.find((f) => f.id === source?.id && f.name === file.name)
-        if (!entry || !data.write || files.filter((f) => f.name === file.name).length !== 1)
-          throw Error('Choose each listed file once and check your write access.')
-        if (entry.versions.some((v) => v.release === label))
-          throw Error(file.name + ' already belongs to this release.')
+        if (!entry) throw Error('Choose only the listed study files with their original names.')
         return entry
       })
-      if (files.some((f) => !f.size) || files.reduce((n, f) => n + f.size, 0) > 16 * 1024 ** 2)
-        throw Error('Choose nonempty files up to 16 MiB combined.')
       for (const [i, file] of files.entries()) {
         if (!live.current) return
         const form = new FormData()
@@ -187,7 +272,7 @@ function ReleasePanel({
         form.append('release', label)
         await api('files', 'POST', form)
       }
-      if (files.length === (watch.pending[label]?.length ?? watch.inputs.length)) setLabel('')
+      if (files.length + arrived.length === watch.inputs.length) choose('')
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -200,17 +285,87 @@ function ReleasePanel({
 
   return (
     <section className="research-files library-reply study-release" aria-label="Background study">
-      <details>
+      <details ref={panel}>
         <summary>
           Background study ·{' '}
           {watch.ready
-            ? 'Checking ' + watch.ready
+            ? 'Ready for checks · ' + watch.ready
             : Object.keys(watch.pending).length
-              ? 'Waiting for files'
+              ? Object.keys(watch.pending).length + ' incomplete'
               : watch.retries.length
                 ? 'Retry available'
                 : 'Monitoring releases'}
         </summary>
+        {answer && <strong role="status">{answer}</strong>}
+        {!!watch.queue?.length && <p>All files received · {watch.queue.join(', ')}</p>}
+        {Object.entries(watch.pending).map(([name, outstanding]) => (
+          <article key={name}>
+            <strong>
+              {name} · {watch.inputs.length - outstanding.length} of {watch.inputs.length} files
+            </strong>
+            {watch.received?.[name] && (
+              <span>
+                Received {watch.received[name].map((f) => f.name + ' v' + f.number).join(', ')}
+              </span>
+            )}
+            {watch.blocked?.includes(name) ? (
+              <span>
+                This label was used before monitoring began. Submit all files with a new label.
+              </span>
+            ) : (
+              <span>
+                Waiting for {outstanding.join(', ')}{' '}
+                <button type="button" className="link" disabled={busy} onClick={() => choose(name)}>
+                  Continue release
+                </button>
+              </span>
+            )}
+          </article>
+        ))}
+        {!!watch.inputs.length && (
+          <>
+            {!missing && (
+              <p>Use one label for the full set. Add each file once, together or in stages.</p>
+            )}
+            <label>
+              Release label{' '}
+              <input
+                maxLength={48}
+                disabled={busy}
+                value={label}
+                onChange={(e) => choose(e.target.value)}
+              />
+            </label>
+            {blocked && <small>Use a fresh label for this release.</small>}
+            {queued && <small>This release has all its files.</small>}
+            {ready && missing && (
+              <strong>
+                Add only {missing.join(', ')} to {label}.
+              </strong>
+            )}
+            {label && !valid && (
+              <small>
+                Start with a letter or digit. Only letters, digits, dots, hyphens and underscores
+                are supported.
+              </small>
+            )}
+            <label className="subtle library-picker">
+              Add release files
+              <input
+                aria-label="Add release files"
+                type="file"
+                multiple
+                accept=".csv,.tsv"
+                disabled={!ready || busy}
+                onChange={(e) => {
+                  void upload(Array.from(e.target.files ?? []))
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
         <p role="status">{watch.message}</p>
         <small>
           Runs even when this chat is closed. Compare with{' '}
@@ -242,52 +397,6 @@ function ReleasePanel({
             </button>
           </p>
         ))}
-        {Object.entries(watch.pending).map(([name, missing]) => (
-          <p key={name}>
-            {name} · Waiting for {missing.join(', ')}{' '}
-            <button className="link" disabled={busy} onClick={() => setLabel(name)}>
-              Continue release
-            </button>
-          </p>
-        ))}
-        {!!watch.inputs.length && (
-          <>
-            <p>
-              Use one unique label for the whole release. Upload each listed file as a full new
-              version, together or in stages.
-            </p>
-            <label>
-              Release label{' '}
-              <input
-                maxLength={48}
-                disabled={busy}
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-              />
-            </label>
-            {label && !ready && (
-              <small>
-                Start with a letter or digit. Only letters, digits, dots, hyphens and underscores
-                are supported.
-              </small>
-            )}
-            <label className="subtle library-picker">
-              Add release files
-              <input
-                aria-label="Add release files"
-                type="file"
-                multiple
-                accept=".csv,.tsv"
-                disabled={!ready || busy}
-                onChange={(e) => {
-                  void upload(Array.from(e.target.files ?? []))
-                  e.target.value = ''
-                }}
-              />
-            </label>
-          </>
-        )}
-        {error && <p role="alert">{error}</p>}
         <button type="button" className="link" disabled={busy} onClick={() => void stop()}>
           Stop background investigation
         </button>

@@ -792,8 +792,12 @@ The second request pins the protocol and adds an absolute change threshold. Choo
 
 1. Expand **Background study** above the composer. Check the original filenames and versions. Each chat can monitor one saved analysis.
 2. Give the release a unique label, for example `wave-03`. Select **Add release files**. Supply full replacements with the original filenames, together or in stages. Project editors can also enter the same label under **Versions and details** before choosing **New version** in the library. Labels are case sensitive and visible to people with access to the files. Keep them free of identifiers.
-3. Solvio waits for one version of every input with that label, uploaded after monitoring started. **Continue release** lists the outstanding files. Include unchanged inputs too. Ordinary unlabelled uploads are ignored. Each file can carry a given label only once. Submit a correction under a fresh label.
+3. Solvio waits for one version of every input with that label, uploaded after monitoring started. Use **Continue release** to add the remaining files. Include unchanged inputs too. Ordinary unlabelled uploads are ignored. Each file can carry a given label only once. Submit a correction under a fresh label.
 4. Return to the original conversation to see the validated result, figure, research report and downloadable checks. Use **Stop background investigation** or say “Stop background monitoring” to end the watch. This prevents new results from being published, including an in-flight fit. Saved results remain in chat.
+
+**Resume an interrupted upload.** Return to the monitored chat and ask “Which files are missing from release wave-03?” or “Show my incomplete study releases.” Solvio refreshes the list from storage metadata without downloading rows or calling a model. Each partial release shows the filenames and versions already received and the filenames still needed. Complete sets stay visible in the queue until the worker records the outcome.
+
+Say “Resume study release wave-03” and use **Add release files** for just the missing files. “Continue the study release” selects the only resumable set or asks you to choose if there are several. The 16 MiB limit includes files sent earlier. If part of a release predates monitoring, use a fresh label for the entire set. Resume works at file boundaries. Restart an interrupted individual file from the beginning.
 
 The worker checks all input versions, study rules and matching participant sets before any refit. It fits the original and new data with the same model, mapping and environment. Changes in group coding block comparison. The baseline stays fixed. The [file limits and schedule assumptions](#validate-a-study-across-files) apply. Time-updated Cox models are excluded.
 
