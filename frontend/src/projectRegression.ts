@@ -140,6 +140,10 @@ export function streamingRoles(goal: string, sizes: number[], force = false) {
 // an arm or a censoring indicator, so never infer its meaning from cardinality.
 export function clinicalStream(goal: string, sizes: number[]) {
   if (goal.length > 1000 || !sizes.length || sizes.length > 2) return
+  goal = goal.replace(
+    /\b(?:multiply )?impute missing (?:scores|outcomes)\b/i,
+    'use multiple imputation',
+  )
   if (
     /\b(?:never|do not|don't|only|without|exclude|merge|join|pool|filter|subgroup|weighted|matched|paired|competing|verify|python|R|browser|local|remote|container|agent|bootstrap|impute)\b/i.test(
       goal,
@@ -244,11 +248,17 @@ function endpointModel(body: string) {
 // never silently disappear from a proposed analysis.
 function trajectoryRequest(body: string, files: number) {
   let query = body.toLowerCase().replace(/\s+([,.?!])/g, '$1')
+  const review =
+    /[,.;? ]+(?:and |then ){0,2}(?:please )?(?:with |using |try |use |include |check |run |compare |fit )?(?:(?:flexible |natural (?:cubic )?|cubic )?splines?(?: trajectories)?|multiple imputation(?: for missing (?:outcomes|visits))?|participant[- ]level (?:cross[- ]validation|cv)|cross[- ]validat(?:e|ion) by (?:participant|patient|subject))$/
+  const transfer =
+    /[,.;? ]+(?:and |then )?(?:investigate|explain|check|see) (?:why|whether|if) (?:the )?(?:findings|results|trajectories|model) (?:(?:fail to |fails to |do not |does not )?generali[sz]e[s]?|hold[s]? up)(?: (?:across cohorts|in the second cohort))?$/
   const explicit =
-    /\b(?:random[- ]slopes?|non[- ]?linear|quadratic|missing (?:data|visits?)|dropout|individual (?:rates|slopes)|participant-specific slopes?)\b/.test(
+    /\b(?:splines?|multiple imputation|cross[- ]validat\w*|participant[- ]level cv|random[- ]slopes?|non[- ]?linear|quadratic|missing (?:data|visits?)|dropout|individual (?:rates|slopes)|participant-specific slopes?)\b/.test(
       query,
     )
-  const validating = /\b(?:validat\w*|replicat\w*|hold up)\b/.test(query)
+  const validating = /\b(?:validat\w*|replicat\w*|holds? up|generali[sz]e[s]?)\b/.test(
+    query.replace(/cross[- ]validat\w*/g, ''),
+  )
   if (validating && files !== 2) return
   if (
     !validating &&
@@ -258,6 +268,10 @@ function trajectoryRequest(body: string, files: number) {
     return
   query = query
     .replace(/^(?:please |can you |could you )/, '')
+    .replace(
+      /^(?:fit|use|model) (?:a )?(?:natural (?:cubic )?|flexible |cubic )?splines?(?: model)? (?:for|of|to) /,
+      'model ',
+    )
     .replace(
       /^(?:plot|show|graph) (?:me )?(?:how )?([\w.%-]+) (?:changes? )?over time/,
       'model $1 over time',
@@ -295,14 +309,17 @@ function trajectoryRequest(body: string, files: number) {
       /^(?:how )?(?:do|does) ([\w.%-]+) (?:change|evolve|vary)(?: differently)? over /,
       'model $1 over ',
     )
+    .replace(transfer, '')
     .replace(/(?:between|across|by) (?:the )?(?:treatment )?arms\b/, 'by arm')
     .replace(/\b(?:between|across) ([\w.%-]+)\b/, 'by $1')
     .replace(/ by ([\w.%-]+) over time/, ' over time by $1')
     .replace(/ over time by (?:the )?groups?\b/, ' over time by group')
     .replace(/^(?:can you |please )/, '')
   const cov: string[] = []
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 10; i++) {
     const prior = query
+    query = query.replace(review, '').replace(transfer, '')
+    if (prior !== query) continue
     const adjust =
       /[,.;? ]+(?:and )?(?:after )?(?:adjust|adjusted|adjusting|controlling) for ([\w.%-]+)(?:(?:, | and )([\w.%-]+))?$/.exec(
         query,

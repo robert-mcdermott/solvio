@@ -279,6 +279,16 @@ test('researchers can ask about rates, curvature, missing visits and separate po
       'trajectory',
       ['score', 'month', 'subject_id', 'treatment', 'age'],
     ],
+    [
+      'Do score trajectories differ by arm across this table and this table? Try natural cubic splines, multiple imputation and participant-level cross-validation. Investigate why findings fail to generalize across cohorts.',
+      'trajectoryAuto',
+      ['score', 'arm'],
+    ],
+    [
+      'Fit a spline for pain over month within id by arm and cross-validate by participant',
+      'trajectory',
+      ['pain', 'month', 'id', 'arm'],
+    ],
     ['Explore nonlinear trajectories of weight in this table', 'trajectoryAuto', ['weight']],
     ['How do the treatment arms differ in pain over time?', 'trajectoryAuto', ['pain', 'arm']],
     [
@@ -288,8 +298,16 @@ test('researchers can ask about rates, curvature, missing visits and separate po
     ],
   ])
     assert.deepEqual(clinicalStream(q, [2300, 2200]), { kind, roles }, q)
+  assert.deepEqual(
+    clinicalStream(
+      'How does pain change over time? Impute missing outcomes and cross-validate by participant.',
+      [1250],
+    ),
+    { kind: 'trajectoryAuto', roles: ['pain'] },
+  )
   for (const q of [
     'How does CRP change over time with smoothing splines?',
+    'Model pain over time with splines and explain why findings fail to generalize across cohorts',
     'Do score trajectories differ by arm in women only?',
     'Do score trajectories differ by arm? Validate in the second cohort.',
     'How does pain change over time by arm except after week 3?',

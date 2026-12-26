@@ -128,6 +128,10 @@ library(nlme)
 options(digits=16)
 m=transform(as.data.frame(Milk),id=as.numeric(Cow),z=(Time-10)/9)
 m=m[order(m$id,m$Time),]
+library(splines)
+s=lme(protein~ns(Time,knots=c(7,13),Boundary.knots=c(1,19)),random=~z|id,data=m,method="REML",control=lmeControl(tolerance=1e-9))
+pred=predict(s,newdata=data.frame(Time=c(1,19)),level=0)
+cat(diff(pred),"\\n")
 write.csv(m,"milk.csv",row.names=FALSE)
 for (formula in list(protein~z,protein~z+I(z^2))) {
   fit=lme(formula,random=~z|id,data=m,method="REML",control=lmeControl(tolerance=1e-9))
@@ -146,7 +150,14 @@ for (formula in list(protein~z,protein~z+I(z^2))) {
     group = scan.scan(spec, [], rows, True)
     endpoint = model.report([group], [spec])["cohorts"][0]["endpoints"][0]
     assert endpoint["participants"] == 79
-    for stage, line in zip(["linear", "quadratic"], expected.strip().splitlines(), strict=True):
+    change, *lines = expected.strip().splitlines()
+    updated = scan.study.report([scan.scan([dict(spec[0], study=True)], [], rows, True)], [spec])
+    checks = updated["cohorts"][0]["endpoints"][0]
+    assert checks["spline"]["curve"][-1]["estimate"] == pytest.approx(float(change), rel=2e-4)
+    assert checks["cv"]["people"] == 79
+    assert checks["cv"]["visits"] == len(rows)
+    assert "warning" in checks["impute"]
+    for stage, line in zip(["linear", "quadratic"], lines, strict=True):
         fit = endpoint[stage]
         assert [fit["beta"][-1], fit["slopeSD"], fit["residual"]] == pytest.approx(
             list(map(float, line.split())), rel=2e-4
@@ -159,3 +170,160 @@ def test_validation_does_not_extrapolate_or_leak():
     out = model.report([a, b], [SPEC, SPEC])
     assert "warning" in out["validation"]
     assert out["cohorts"][0] == model.report([a], [SPEC])["cohorts"][0]
+
+
+REVIEW = [dict(SPEC[0], study=True)]
+
+
+def reviewed(rows):
+    checkpoint = scan.scan(REVIEW, [], rows[:143], False)
+    final = scan.scan(REVIEW, [json.dumps(checkpoint)], rows[143:], True)
+    assert final == scan.scan(REVIEW, [], rows, True)
+    return final
+
+
+def test_source_selection_independent_and_missingness():
+    a = reviewed(list(data(16)))
+    b = reviewed(list(data(17, 5)))
+    out = scan.study.report([a, b], [REVIEW, REVIEW])
+    d = out["cohorts"][0]["endpoints"][0]
+    assert out["cohorts"][0] == scan.study.report([a], [REVIEW])["cohorts"][0]
+    assert "patterns" not in d
+    assert sum(f["people"] for f in d["cv"]["folds"]) == 200
+    assert d["cv"]["visits"] == 942
+    assert d["cv"]["selected"] == "quadratic"
+    assert d["impute"]["draws"] == 20
+    assert d["impute"]["people"] == 29
+    assert d["impute"]["visits"] == 58
+    last = d["impute"]["curve"][-1]
+    assert last["between"] > 0
+    assert ((last["high"] - last["estimate"]) / model.clinical.Z) ** 2 == pytest.approx(
+        last["within"] + 1.05 * last["between"]
+    )
+    assert last["estimate"] == pytest.approx(d["spline"]["curve"][-1]["estimate"], abs=0.15)
+    transfer = out["transfer"]
+    assert transfer["selected"] == d["cv"]["selected"]
+    assert transfer["standardized"] == pytest.approx(
+        transfer["scores"][transfer["selected"]]["rmse"]
+    )
+    assert transfer["contrast"]["low"] < 0 < transfer["contrast"]["high"]
+    score = transfer["scores"][transfer["selected"]]
+    assert score["bias"] == pytest.approx(5, abs=0.4)
+    assert score["centered"] < transfer["reference"] < score["rmse"]
+    assert "constant offset" in " ".join(transfer["findings"])
+    assert transfer["local"] < score["rmse"]
+    assert scan.study.execute("impute", a["endpoints"][0]) == d["impute"]
+
+
+def test_do_not_fill_unmeasured_times_or_missing_adjustments():
+    rows = [[y, t, pid, None if t == 1 else arm] for y, t, pid, arm in data(16) if y is not None]
+    d = reviewed(rows)["endpoints"][0]
+    assert "warning" in scan.study.execute("impute", d)
+    d = reviewed(rows + [[None, 20.0, 199.0, 1.0]])["endpoints"][0]
+    assert "outside" in scan.study.execute("impute", d)["warning"]
+    assert "rmse" in scan.study.execute("cv", d)
+    d = reviewed([r for r in data(16) if r[1] < 4])["endpoints"][0]
+    assert "warning" in scan.study.execute("spline", d)
+    assert scan.study.execute("cv", d)["excluded"] == ["spline"]
+
+
+@pytest.mark.skipif(not shutil.which("Rscript"), reason="Independent fits need nlme")
+def test_spline_and_out_of_fold_predictions_against_r(tmp_path):
+    import hashlib
+
+    rows = list(data(16))
+    with (tmp_path / "visits.csv").open("w") as f:
+        writer = csv.writer(f)
+        writer.writerow([*SPEC[0]["roles"], "fold"])
+        for row in rows:
+            key = str(int(row[2])).encode()
+            writer.writerow([*row, int(hashlib.sha256(key).hexdigest()[:8], 16) % 5])
+    result = subprocess.check_output(
+        [
+            "Rscript",
+            "--vanilla",
+            "-e",
+            r"""
+if(!requireNamespace("nlme",quietly=TRUE))quit()
+library(nlme)
+library(splines)
+options(digits=16)
+d=na.omit(transform(read.csv("visits.csv"), z=(week-3.5)/3.5))
+f=score~ns(week, knots=c(7/3,14/3), Boundary.knots=c(0,7))*arm
+train=function(df) lme(f,random=~z|id,data=df,method="REML",control=lmeControl(tolerance=1e-9))
+fit=train(d)
+x=model.matrix(delete.response(terms(f)),data.frame(week=c(0,7,0,7),arm=c(0,0,1,1)))
+v=x[4,]-x[3,]-x[2,]+x[1,]
+cat(sum(v*fixef(fit)),sqrt(v%*%vcov(fit)%*%v),sqrt(getVarCov(fit)[2,2])/3.5,"\n")
+for(i in 0:4) {
+  held=subset(d,fold==i)
+  prediction=predict(train(subset(d,fold!=i)),newdata=held,level=0)
+  cat(sqrt(mean((held$score-prediction)^2)),"\n")
+}
+""",
+        ],
+        cwd=tmp_path,
+        text=True,
+    )
+    if not result.strip():
+        pytest.skip("nlme required")
+    d = reviewed(rows)["endpoints"][0]
+    s = scan.study.execute("spline", d)
+    last = s["curve"][-1]
+    folds = scan.study.execute("cv", d)["folds"]
+    assert [
+        last["estimate"],
+        (last["high"] - last["estimate"]) / model.clinical.Z,
+        s["slopeSD"],
+        *(f["rmse"]["spline"] for f in folds),
+    ] == pytest.approx(list(map(float, result.split())), rel=1e-4)
+
+
+def test_conditional_imputation_distribution_and_order():
+    # Random intercept variance 1, residual variance 1, one observed score of 2.
+    # Each gap has conditional mean 1, variance 1.5 and covariance 0.5.
+    n = 1_000_000
+    row = dict(times=[1.0], gaps=[0.0, 2.0], nc=1, matrix=[[n, 2 * n], [2 * n, 4 * n]])
+    draw = scan.study.conditional(
+        row, dict(scale=[1.0, 1.0], cov=[1.0, 0.0, 0.0], var=1.0, kind="linear")
+    )
+    filled = draw(random.Random(348), [0.0, 0.0])
+    assert filled["times"] == [0.0, 1.0, 2.0]
+    m = filled["matrix"]
+    assert m[0][2] == pytest.approx(2 * n)
+    assert m[2][2] == pytest.approx(4 * n)
+    for j in (1, 3):
+        assert m[0][j] / n == pytest.approx(1, abs=0.04)
+        assert m[j][j] / n - (m[0][j] / n) ** 2 == pytest.approx(1.5, abs=0.05)
+    assert m[1][3] / n - m[0][1] * m[0][3] / n**2 == pytest.approx(0.5, abs=0.05)
+
+
+def test_shifted_window_and_incompatible_visit_schedules():
+    a = reviewed(list(data(16)))
+    b = reviewed([[y, t + 1, pid, arm] for y, t, pid, arm in data(18)])
+    out = scan.study.report([a, b], [REVIEW, REVIEW])["transfer"]
+    assert out["contrast"] is None and out["standardized"] is None
+    assert out["scores"][out["selected"]]["used"] == 771
+    assert "overlapping times" in " ".join(out["findings"])
+
+
+def test_partial_schedule_overflow_preserves_observed_model():
+    rows = []
+    for y, t, pid, arm in data(16):
+        if not t:
+            for j in range(25):
+                rows.append([None, -25.0 + j, pid, arm])
+        rows.append([y, t, pid, arm])
+    d = reviewed(rows)["endpoints"][0]
+    assert "warning" in scan.study.execute("impute", d)
+    assert "curve" in scan.study.execute("spline", d)
+    assert scan.study.execute("cv", d)["visits"] == 942
+
+
+def test_single_extreme_time_is_never_used_for_extrapolation():
+    rows = [[y, -1.0 if t == 0 and pid == 0 else t, pid, arm] for y, t, pid, arm in data(16)]
+    d = reviewed(rows)["endpoints"][0]
+    cv = scan.study.execute("cv", d)
+    assert cv["omitted"] == 1 and cv["visits"] == 941
+    assert cv["people"] == 200 and not cv["excluded"]
+    assert sum(f["omitted"] for f in cv["folds"]) == 1

@@ -24,6 +24,7 @@ SCANNER = digest(
     + Path(stream_clinical.__file__).read_text()
     + Path(endpoint_scan.__file__).read_text()
 )
+TRAJECTORY_SCANNER = "56ad9bb9032a7ca3460b0f84640185899c8dea86721bf3ac0073070dd7323ce0"
 PREVIOUS_SCANNER = "34998906b439f6d6d26288d8d2d4ed6095ae97847f305dba4a34d061353bd7d3"
 LEGACY_SCANNER = "8604e56082949df157a50e5c92a09045e9474c31cff893d45536c3e56a92bae7"
 MAX_LINE = 65536
@@ -85,6 +86,10 @@ def plan_for(sources, workflow):
                     "Validation requires matching roles and time units in both files. Name a shared time and ID column."
                 )
             plan.update(endpoints=endpoints, rule=endpoint_scan.rule(workflow.kind))
+            if workflow.kind in endpoint_scan.TRAJECTORIES:
+                for specs in endpoints:
+                    specs[0]["study"] = True
+                plan.update(study=True, rule=endpoint_scan.STUDY_RULE)
         plan["stageCount"] = len(stream_clinical.steps(plan))
     return plan
 
@@ -175,6 +180,7 @@ def verify(run):
     if (
         info.get("kind")
         and info.get("scanner") != SCANNER
+        and (info.get("study") or info.get("scanner") != TRAJECTORY_SCANNER)
         and (
             info.get("kind") in endpoint_scan.TRAJECTORIES
             or info.get("scanner") != PREVIOUS_SCANNER
@@ -183,7 +189,9 @@ def verify(run):
     ):
         raise ValueError("Streaming reader changed")
     rule = (
-        endpoint_scan.rule(info["kind"])
+        endpoint_scan.STUDY_RULE
+        if info.get("study")
+        else endpoint_scan.rule(info["kind"])
         if info.get("endpoints")
         else stream_clinical.RULE
         if info.get("kind")

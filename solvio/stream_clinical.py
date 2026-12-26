@@ -200,7 +200,8 @@ def advance(run, change, seal):
     state = json.loads(run.inputs[i][0])
     receipt = dict(cohort=i, stage=stage)
     output = None
-    if plan["environment"]["backend"] == "solvio":
+    review = info.get("study") and stage.split(":")[1] in endpoint_scan.study.STAGES
+    if plan["environment"]["backend"] == "solvio" and not review:
         from .compute_backend import reviewed_backend
 
         pool = reviewed_backend(plan["lab"], plan["environment"])
@@ -245,7 +246,9 @@ def advance(run, change, seal):
             if model
             else clinical
         )
-        expected = program.execute(op, data["rows"])
+        expected = (
+            endpoint_scan.study.execute(op, data) if review else program.execute(op, data["rows"])
+        )
     except (ArithmeticError, ValueError) as exc:
         return change(run, "failed", "Clinical stage unavailable. " + str(exc))
     if "key" in receipt and not clinical.matches(output, expected):
@@ -258,6 +261,8 @@ def advance(run, change, seal):
     run.inputs[i] = [json.dumps(state, allow_nan=False, separators=(",", ":"))]
     done = len(info["verified"]) == len(order)
     if done and model:
+        if info.get("study"):
+            program = endpoint_scan.study
         info["report"] = program.report(groups(run), info["endpoints"], saved=True)
     elif done:
         data = groups(run)

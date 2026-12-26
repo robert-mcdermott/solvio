@@ -1,10 +1,12 @@
 """Discover named outcome families and retain bounded summaries on a shared scan."""
 
+import hashlib
 import json
 from pathlib import Path
 
 from deploy.worker import clinical_models as models
 from deploy.worker import trajectory
+from deploy.worker import trajectory_study as study
 
 from .compute_backend import PolicyError
 from .visit_contract import digest
@@ -15,6 +17,10 @@ TRAJECTORIES = ("trajectory", "trajectoryAuto")
 KINDS = ("cox", "mixed", "outcomes", *TRAJECTORIES)
 TRAJECTORY_PROGRAM = Path(trajectory.__file__).read_text()
 TRAJECTORY_RULE = digest(TRAJECTORY_PROGRAM + Path(models.clinical.__file__).read_text())
+
+
+STUDY_PROGRAM = Path(study.__file__).read_text()
+STUDY_RULE = digest(STUDY_PROGRAM + TRAJECTORY_RULE)
 
 
 def rule(kind):
@@ -146,7 +152,11 @@ def run_order(info):
         (i, f"{j}:{stage}")
         for i, plans in enumerate(info["endpoints"])
         for j, spec in enumerate(plans)
-        for stage in (trajectory.STAGES if spec["family"] == "trajectory" else models.stages(spec))
+        for stage in (
+            trajectory.STAGES + (study.STAGES if spec.get("study") else ())
+            if spec["family"] == "trajectory"
+            else models.stages(spec)
+        )
     ]
 
 
@@ -246,7 +256,7 @@ def visit(data, moments, row):
 def update(data, spec, batch, idx, done):
     family = spec["family"]
     if family == "trajectory":
-        return scan_trajectory(data, batch, idx, done)
+        return scan_trajectory(data, batch, idx, done, spec.get("study"))
     if family == "mixed":
         data.setdefault("participants", 0)
         repeated = data.setdefault("repeated", [0, 0] if len(idx) > 3 else [0])
@@ -316,14 +326,26 @@ def export(run):
     return groups
 
 
-def scan_trajectory(data, batch, idx, done):
+def scan_trajectory(data, batch, idx, done, review=False):
     """Store exact schedule cross-products, discarding a person's ID on completion."""
     data.setdefault("participants", 0)
     data.setdefault("empty", 0)
     data.setdefault("incomplete", 0)
     schedules = {(tuple(r["times"]), r["missing"]): r for r in data["rows"]}
 
+    patterns = {
+        (tuple(r["times"]), tuple(r["gaps"]), r["fold"]): r for r in data.get("patterns", [])
+    }
+    cells = sum(len(r["matrix"]) ** 2 for r in patterns.values())
+
+    def disable():
+        patterns.clear()
+        data["reviewWarning"] = (
+            "Too many visit patterns for bounded participant folds and imputation."
+        )
+
     def close():
+        nonlocal cells
         subject = data.pop("subject", None)
         if not subject:
             return
@@ -350,6 +372,29 @@ def scan_trajectory(data, batch, idx, done):
         for j, u in enumerate(values):
             for k, v in enumerate(values):
                 matrix[j][k] += u * v
+        if review and "reviewWarning" not in data:
+            gaps = subject.get("gaps", [])
+            fold = (
+                int.from_bytes(hashlib.sha256(str(int(subject["id"])).encode()).digest()[:4], "big")
+                % study.FOLDS
+            )
+            key = (tuple(subject["times"]), tuple(gaps), fold)
+            if key not in patterns:
+                cells += len(values) ** 2
+                if len(patterns) >= 480 or cells > 100000:
+                    disable()
+                    return
+                patterns[key] = dict(
+                    times=subject["times"],
+                    gaps=gaps,
+                    fold=fold,
+                    nc=1 + len(subject["fixed"]),
+                    matrix=[[0.0] * len(values) for _ in values],
+                )
+            m = patterns[key]["matrix"]
+            for j, u in enumerate(values):
+                for k, v in enumerate(values):
+                    m[j][k] += u * v
 
     for record in batch:
         y, t, pid, *fixed = [record[j] for j in idx]
@@ -373,6 +418,12 @@ def scan_trajectory(data, batch, idx, done):
                 s["fixed"][j] = v
         if y is None or None in fixed:
             s["missing"] = True
+            if review and None not in fixed and "imputeWarning" not in data:
+                gaps = s.setdefault("gaps", [])
+                if len(gaps) >= 24:
+                    data["imputeWarning"] = "More than 24 recorded gaps per person."
+                else:
+                    gaps.append(t)
             continue
         if len(s["times"]) >= 24:
             raise PolicyError("Use at most 24 complete visits per participant for random slopes.")
@@ -382,3 +433,5 @@ def scan_trajectory(data, batch, idx, done):
     if done:
         close()
     data["rows"] = list(schedules.values())
+    if review:
+        data["patterns"] = list(patterns.values())

@@ -618,7 +618,7 @@ export function LabCompute({
                       : 'Use 0 and 1 for both outcome and arm. Compare risks and odds on complete rows.'}{' '}
                   </>}
                   {draft.plan.stream.kind==='trajectory'||draft.plan.stream.kind==='trajectoryAuto'?<>
-                    Solvio will check curvature and refit after restricting to people observed at both ends of follow-up.{' '}
+                    Solvio will compare linear, quadratic and natural spline trajectories with participant cross-validation. The coordinator will check sensitivity to missing visits using retained participants and multiple imputation of recorded outcomes. Fold summaries in the replay download may identify individuals.{' '}
                     {draft.plan.comparison && 'Confirm independent cohorts with matching units and coding. Models trained on the first file will predict the second. '}
                   </>:draft.plan.comparison && 'Files are analyzed separately. '}
                   {draft.plan.environment.backend === 'solvio'

@@ -5,7 +5,49 @@ type Point = Interval & { time: number }
 type Fit =
   | { warning: string }
   | { effect: Interval; curvature?: Interval; slopeSD: number; people: number; curve: Point[] }
+type Warning = { warning: string }
+type Spline = { curve: Point[]; knots: number[] }
+type Pooled = {
+  kind: string
+  curve: Point[]
+  draws: number
+  people: number
+  visits: number
+  observed: Point
+}
+type Validation = {
+  selected: string
+  rmse: Record<string, number>
+  people: number
+  visits: number
+  omitted: number
+  excluded: string[]
+  folds: { people: number; visits: number; rmse: Record<string, number> }[]
+}
+type Score = {
+  used: number
+  total: number
+  rmse: number
+  bias: number
+  centered: number
+  early: number | null
+  late: number | null
+}
+type Transfer = {
+  selected: string
+  reference: number
+  standardized: number | null
+  contrast: Interval | null
+  local: number | null
+  scores: Record<string, Score>
+  missing: number[]
+  shifts: { role: string; source: number; target: number; standardized: number | null }[]
+  findings: string[]
+}
 type Result = {
+  spline?: Spline | Warning
+  cv?: Validation | Warning
+  impute?: Pooled | Warning
   participants: number
   empty: number
   incomplete: number
@@ -18,6 +60,7 @@ export type TrajectoryInfo = {
   endpoints: { family: 'trajectory'; roles: string[] }[][]
   report?: {
     cohorts: { total: number; complete: number; endpoints: Result[] }[]
+    transfer?: Transfer | Warning
     validation?:
       { warning: string } | { used: number; total: number; linear: number; quadratic: number }
   }
@@ -31,9 +74,23 @@ const uncertain = (x: Interval) => x.low <= 0 && x.high >= 0
 
 function Profile({ result, roles }: { result: Result; roles: string[] }) {
   const [at, setAt] = useState(20)
-  const colors = ['#006b76', '#9e4510', '#5043ad']
-  const fits = [result.linear, result.quadratic, result.retained].flatMap((f, i) =>
-    'curve' in f ? [{ ...f, color: colors[i], name: ['Linear', 'Quadratic', 'Retained'][i] }] : [],
+  const colors = ['#006b76', '#9e4510', '#5043ad', '#235bb6', '#9c265c']
+  const fits = [
+    result.linear,
+    result.quadratic,
+    result.retained,
+    result.spline,
+    result.impute,
+  ].flatMap((f, i) =>
+    f && 'curve' in f
+      ? [
+          {
+            ...f,
+            color: colors[i],
+            name: ['Linear', 'Quadratic', 'Retained', 'Spline', 'Imputed'][i],
+          },
+        ]
+      : [],
   )
   if (!fits.length) return null
   const bounds = fits.flatMap((f) => f.curve.flatMap((p) => [p.low, p.high]))
@@ -48,13 +105,13 @@ function Profile({ result, roles }: { result: Result; roles: string[] }) {
       <svg
         role="img"
         aria-label={title}
-        viewBox="0 0 760 270"
+        viewBox="0 0 760 296"
         width="760"
         style={{ maxWidth: '100%', height: 'auto' }}
         fill="#183654"
         fontSize="14"
       >
-        <rect width="760" height="270" fill="#fff" rx="8" />
+        <rect width="760" height="296" fill="#fff" rx="8" />
         <text x="16" y="24" fontWeight="bold">
           {title}
         </text>
@@ -86,17 +143,27 @@ function Profile({ result, roles }: { result: Result; roles: string[] }) {
                 'Z'
               }
               fill={color}
-              opacity=".11"
+              opacity=".07"
             />
             <path
               d={'M' + curve.map((p, i) => x(i) + ' ' + y(p.estimate)).join('L')}
               fill="none"
               stroke={color}
               strokeWidth="2.5"
-              strokeDasharray={name === 'Linear' ? undefined : name === 'Retained' ? '2 4' : '9 4'}
+              strokeDasharray={
+                name === 'Spline'
+                  ? undefined
+                  : name === 'Imputed'
+                    ? '10 3 2 3'
+                    : name === 'Linear'
+                      ? '6 3'
+                      : name === 'Retained'
+                        ? '2 4'
+                        : '12 5'
+              }
             />
             <circle cx={x(at)} cy={y(curve[at].estimate)} r="4" fill={color} />
-            <text x={433 + j * 107} y="24" fill={color} fontWeight="bold">
+            <text x={87 + j * 139} y="280" fill={color} fontWeight="bold">
               {name}
             </text>
           </g>
@@ -139,7 +206,23 @@ function Summary({ d, roles }: { d: Result; roles: string[] }) {
               </>
             )}
       </p>
+      {d.cv && <CrossValidation cv={d.cv} />}
+      {d.spline && (
+        <p>
+          <strong>Natural cubic spline</strong> ·{' '}
+          {'warning' in d.spline ? (
+            d.spline.warning
+          ) : (
+            <>
+              Interior knots at {d.spline.knots.map(fmt).join(' and ')}.{' '}
+              {group ? 'Group difference in change' : 'Mean change'} by the last time ·{' '}
+              {ci(d.spline.curve[20])}.
+            </>
+          )}
+        </p>
+      )}
       <Profile result={d} roles={roles} />
+      {d.impute && <Imputation result={d.impute} />}
       <p>
         <strong>Missing visits</strong> · {d.incomplete.toLocaleString()} participants had
         incomplete rows, including {d.empty.toLocaleString()} with no usable visits.{' '}
@@ -220,7 +303,7 @@ function CohortComparison({
 }
 
 export function StreamTrajectory({ info, names }: { info: TrajectoryInfo; names: string[] }) {
-  const { cohorts, validation } = info.report!
+  const { cohorts, validation, transfer } = info.report!
   const roles = info.endpoints[0][0].roles
   return (
     <>
@@ -233,7 +316,9 @@ export function StreamTrajectory({ info, names }: { info: TrajectoryInfo; names:
       {validation && (
         <section>
           <h4>Cross-cohort validation</h4>
-          {'warning' in validation ? (
+          {transfer ? (
+            <TransferCheck result={transfer} names={names} />
+          ) : 'warning' in validation ? (
             <p>{validation.warning}</p>
           ) : (
             <p>
@@ -274,14 +359,28 @@ export function StreamTrajectory({ info, names }: { info: TrajectoryInfo; names:
       <details>
         <summary>Methods and verified stages</summary>
         <p>
-          Linear and quadratic time models use restricted maximum likelihood with correlated
-          participant intercepts and slopes and independent residuals. Grouped fits include group
-          interactions with time terms. Curves show population change from the first observed time
-          with pointwise normal 95% intervals. The retained subset requires observations at the
-          earliest and latest times in each file. Visits absent from the files cannot be counted.
-          These exploratory checks cannot establish why visits were missed or rule out dropout bias.
-          Verify units, group coding and independence across cohorts.
+          Time models use restricted maximum likelihood with correlated participant intercepts and
+          slopes and independent residuals. Grouped fits include group interactions with time terms.
+          Curves show population change from the first observed time with pointwise normal 95%
+          intervals. The retained subset requires observations at the earliest and latest times in
+          each file. Visits absent from the files cannot be counted. These exploratory checks cannot
+          establish why visits were missed or rule out dropout bias. Verify units, group coding and
+          independence across cohorts.
         </p>
+        {cohorts[0].endpoints[0].cv && (
+          <p>
+            The natural cubic spline uses knots at one and two thirds of each training window and a
+            linear random slope. Five folds are assigned by hashing participant IDs. Training folds
+            set the time scale and knots. Each observed visit counts equally towards population
+            prediction error. Selecting the lowest error can make it optimistic. Score differences
+            have no uncertainty interval. Missing outcome checks use a separate fit and cannot
+            influence model selection. Imputation assumes missingness at random conditional on
+            included variables and observed outcomes. It samples fixed effects and joint conditional
+            outcomes with variance components held fixed, refits each completed dataset and pools
+            changes with Rubin’s rules and normal intervals. It uses the most flexible stable model
+            in spline, quadratic, linear order. Interpret as sensitivity analysis.
+          </p>
+        )}
         <ol>
           {info.verified.map((s, i) => (
             <li key={i}>
@@ -293,6 +392,137 @@ export function StreamTrajectory({ info, names }: { info: TrajectoryInfo; names:
           ))}
         </ol>
       </details>
+    </>
+  )
+}
+
+function CrossValidation({ cv }: { cv: Validation | Warning }) {
+  return (
+    <section>
+      <h5>Participant cross-validation</h5>
+      {'warning' in cv ? (
+        <p>{cv.warning}</p>
+      ) : (
+        <>
+          <p>
+            {cv.people.toLocaleString()} people · {cv.visits.toLocaleString()} scored visits. Each
+            person was held out once with all their visits.{' '}
+            {cv.omitted > 0 &&
+              cv.omitted.toLocaleString() +
+                ' visits fell outside their training windows and were excluded from every model. '}{' '}
+            Root mean squared error (RMSE) ·{' '}
+            {Object.entries(cv.rmse).map(([k, v], index) => (
+              <span key={k}>
+                {index > 0 && ' · '}
+                {k === cv.selected ? (
+                  <strong>
+                    {k} {fmt(v)}
+                  </strong>
+                ) : (
+                  k + ' ' + fmt(v)
+                )}
+              </span>
+            ))}
+            .{' '}
+            {Object.keys(cv.rmse).length > 1
+              ? 'Lower is better.'
+              : 'Only one model could be evaluated.'}{' '}
+            {cv.excluded.length > 0 &&
+              'Incomplete fold coverage or unstable fits excluded ' +
+                cv.excluded.join(' and ') +
+                '.'}
+          </p>
+          <details>
+            <summary>Errors by fold</summary>
+            {cv.folds.map((f, i) => (
+              <p key={i}>
+                Fold {i + 1} · {f.people.toLocaleString()} people · {f.visits.toLocaleString()}{' '}
+                visits ·{' '}
+                {Object.keys(cv.rmse)
+                  .map((k) => k + ' ' + fmt(f.rmse[k]))
+                  .join(' · ')}
+              </p>
+            ))}
+          </details>
+        </>
+      )}
+    </section>
+  )
+}
+
+function Imputation({ result: r }: { result: Pooled | Warning }) {
+  if ('warning' in r) return <p>Multiple imputation · {r.warning}</p>
+  const final = r.curve[20]
+  return (
+    <p>
+      <strong>Multiple imputation</strong> · {r.draws} completed datasets using the {r.kind} model.
+      Filled {r.visits.toLocaleString()} recorded outcomes for {r.people.toLocaleString()} people
+      with usable visits. At the last time, the change estimate went from {ci(r.observed)} to{' '}
+      {ci(final)}.{' '}
+      {final.estimate * r.observed.estimate < 0 ? 'The estimated direction reverses. ' : ''}
+      {uncertain(r.observed) !== uncertain(final)
+        ? 'The intervals differ in whether they include zero.'
+        : uncertain(final)
+          ? 'Both intervals include zero.'
+          : 'Both intervals exclude zero.'}
+    </p>
+  )
+}
+
+function TransferCheck({ result: r, names }: { result: Transfer | Warning; names: string[] }) {
+  if ('warning' in r) return <p>{r.warning}</p>
+  const v = r.scores[r.selected]
+  return (
+    <>
+      <p>
+        The <strong>{r.selected}</strong> model selected on {names[0]} predicted{' '}
+        {v.used.toLocaleString()} of {v.total.toLocaleString()} complete visits in {names[1]}{' '}
+        without refitting. Root mean squared error went from <strong>{fmt(r.reference)}</strong> in
+        participant cross-validation to <strong>{fmt(v.rmse)}</strong> in the second cohort.
+      </p>
+      {r.contrast && (
+        <p>
+          End-of-window change, second cohort minus first · <strong>{ci(r.contrast)}</strong>. For
+          grouped fits this compares differences in change between arms.
+        </p>
+      )}
+      <ul>
+        {r.findings.map((f) => (
+          <li key={f}>{f}</li>
+        ))}
+      </ul>
+      <p>
+        {r.standardized !== null
+          ? 'Weighting second-cohort visits to match training times gives RMSE ' +
+            fmt(r.standardized) +
+            '. '
+          : 'Matching visit frequencies needs full training fold coverage and at least ten second-cohort observations at every training time. '}
+        Average observed minus predicted · {fmt(v.bias)}
+        {v.early !== null &&
+          v.late !== null &&
+          ' (early ' + fmt(v.early) + ', late ' + fmt(v.late) + ')'}
+        . Subtracting this cohort’s mean error gives RMSE {fmt(v.centered)} as a diagnostic only.{' '}
+        {r.local !== null &&
+          v.total === v.used &&
+          'Locally refitting the same model by participant folds gives RMSE ' + fmt(r.local) + '.'}
+      </p>
+      <p>
+        Incomplete visits · {r.missing.map((x) => fmt(100 * x) + '%').join(' versus ')}.{' '}
+        {r.shifts.map((s) => (
+          <span key={s.role}>
+            Mean {s.role} among evaluable participants · {fmt(s.source)} versus {fmt(s.target)}
+            {s.standardized !== null && ' (shift ' + fmt(s.standardized) + ' SD)'}.{' '}
+          </span>
+        ))}
+        These checks suggest possible explanations and cannot identify a cause.
+      </p>
+      <p>
+        Frozen model RMSE in the second cohort ·{' '}
+        {Object.entries(r.scores)
+          .map(([k, s]) => k + ' ' + fmt(s.rmse))
+          .join(' · ')}
+        .
+      </p>
     </>
   )
 }

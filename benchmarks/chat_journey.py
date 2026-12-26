@@ -13082,7 +13082,7 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
         box.fill(
             question
             + (
-                " across @project2/first.csv and @project2/second.csv? Check for nonlinear trends and missing visits."
+                " across @project2/first.csv and @project2/second.csv? Try natural cubic splines, multiple imputation and participant-level cross-validation. Investigate why findings fail to generalize across cohorts."
                 if kind == "trajectory"
                 else " across @project2/outcomes.csv and @project2/visits.csv and write a unified report."
                 if kind == "outcomes"
@@ -13106,7 +13106,10 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
         and len(info["verified"]) == info["stageCount"]
     )
     if external:
-        print("Clinical workers", [stage["usage"]["alias"] for stage in info["verified"]])
+        print(
+            "Clinical workers",
+            [stage["usage"]["alias"] for stage in info["verified"] if "usage" in stage],
+        )
     page.goto(url)
     panel.get_by_role("heading", name=re.compile(title)).first.wait_for(timeout=15000)
     if kind == "outcomes":
@@ -13122,14 +13125,49 @@ def test_clinical_stream(chat, settings, tmp_path, request, kind, question, titl
                 timeout=3000
             )
     if kind == "trajectory":
-        assert info["stageCount"] == 6
+        assert info["stageCount"] == 12
+        transfer = info["report"]["transfer"]
+        import math
+
+        # Missing later visits depend on the participant slope. Check the observed
+        # errors directly rather than assuming the population shift is the bias.
+        chosen = transfer["selected"]
+        fitted = info["report"]["cohorts"][0]["endpoints"][0][chosen]
+        errors = []
+        with files[1].open() as source:
+            for row in csv.DictReader(source):
+                if not row["score"]:
+                    continue
+                z = (float(row["week"]) - 3.5) / 3.5
+                basis = [1, z]
+                if chosen == "quadratic":
+                    basis.append(z * z)
+                if chosen == "spline":
+                    basis.extend(
+                        (max(0, z - k) ** 3 / (1 - k) - max(0, z - 1 / 3) ** 3 / (1 - 1 / 3))
+                        for k in (-1, -1 / 3)
+                    )
+                prediction = math.sumprod(
+                    fitted["beta"], basis + [float(row["arm"]) * v for v in basis]
+                )
+                errors.append(float(row["score"]) - prediction)
+        assert transfer["scores"][chosen]["bias"] == pytest.approx(math.fsum(errors) / len(errors))
+        assert transfer["scores"][chosen]["rmse"] == pytest.approx(
+            math.sqrt(math.sumprod(errors, errors) / len(errors))
+        )
+        assert transfer["reference"] < transfer["scores"][transfer["selected"]]["rmse"]
+        panel.get_by_text("Participant cross-validation", exact=False).first.wait_for()
+        panel.get_by_text("Multiple imputation", exact=False).first.wait_for()
         v = info["report"]["validation"]
         assert v["linear"] > v["quadratic"] > 0
         for cohort in info["report"]["cohorts"]:
             result = cohort["endpoints"][0]
             assert result["retained"]["people"] < result["linear"]["people"]
+            assert result["impute"]["draws"] == 20
+            assert result["cv"]["people"] == 20000
+            assert "spline" in result["cv"]["rmse"]
         panel.get_by_role("slider").first.press("ArrowLeft")
-        page.set_viewport_size({"width": 1440, "height": 2400})
+        page.set_viewport_size({"width": 1440, "height": 4300})
     elif kind == "survival":
         panel.get_by_role("slider").press("End")
         panel.get_by_text("Beyond observed follow-up.", exact=False).first.wait_for()

@@ -268,15 +268,17 @@ export function StreamReport({
         disabled={busy}
         onClick={() =>
           action(async () => {
-            const { program, moments, support } = await api<{
+            const { program, moments, support, trajectory } = await api<{
               program: string
               moments: unknown
               support?: string
+              trajectory?: string
             }>(path + '/programs')
             const { zipSync, strToU8 } = await import('fflate')
             const files = {
               'report.html': html(),
               'replay.py': program,
+              ...(trajectory ? { 'trajectory.py': trajectory } : {}),
               ...(support ? { 'clinical.py': support } : {}),
               'moments.json': JSON.stringify(moments),
               'README.txt':

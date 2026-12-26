@@ -465,7 +465,7 @@ For [binary outcomes, survival and repeated visits](lab-compute.md#stream-binary
 
 For [a unified endpoint report](lab-compute.md#investigate-multiple-endpoints-in-chat), keep participant outcomes and repeated visits in separate project files. Use one row per participant for response and survival, and one row per visit for longitudinal scores. Include the same binary group and requested baseline adjustments in both files. Each model uses its own complete records. The optional saved CSV uses rows complete across all selected columns in that file.
 
-For [random slopes and cross-cohort validation](lab-compute.md#compare-trajectories-across-project-files), use one or two visit files. The first file trains the models. The second should contain independent participants with the same outcome, units, coding and time origin. Keep one row per person and visit, sorted by numeric participant ID and time. Check file order in the chat proposal.
+For [random slopes and cross-cohort validation](lab-compute.md#compare-trajectories-across-project-files), use one or two visit files. The first file trains the models. The second should contain independent participants with the same outcome, units, coding and time origin. Keep one row per person and visit, sorted by numeric participant ID and time. Check file order in the chat proposal. Solvio compares linear, quadratic and natural spline trajectories using held-out participants. It checks sensitivity to recorded missing outcomes separately, then investigates changes in prediction error and estimated trends across files.
 
 ### Investigate one project regression
 

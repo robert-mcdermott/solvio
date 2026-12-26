@@ -909,7 +909,10 @@ def programs(request, project, pk):
             return JsonResponse(
                 dict(
                     support=stream_clinical.PROGRAM if info.get("endpoints") else None,
-                    program=endpoint_scan.TRAJECTORY_PROGRAM
+                    trajectory=endpoint_scan.TRAJECTORY_PROGRAM if info.get("study") else None,
+                    program=endpoint_scan.STUDY_PROGRAM
+                    if info.get("study")
+                    else endpoint_scan.TRAJECTORY_PROGRAM
                     if info.get("kind") in endpoint_scan.TRAJECTORIES
                     else endpoint_scan.PROGRAM
                     if info.get("endpoints")
