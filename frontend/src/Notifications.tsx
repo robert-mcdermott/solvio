@@ -16,6 +16,7 @@ export type Receipt = { id: string; status: string; delivered?: number }
 type Alert = Receipt & {
   release?: string
   scaleReview?: boolean
+  studyHint?: string
   unread_since: string
   title: string
 } & (
@@ -197,6 +198,9 @@ export function Notifications({
                             ' new ' +
                             (item.matches === 1 ? 'match' : 'matches')}
                       </strong>
+                      {item.release && item.studyHint && (
+                        <span className="study-alert-hint">{item.studyHint}</span>
+                      )}
                       <span>{item.title}</span>
                       <time dateTime={item.unread_since}>
                         {date.toLocaleString(undefined, {

@@ -9994,6 +9994,8 @@ def test_library_linked_objective(isolated_inventory, chat, tmp_path, case, monk
             if case == "background_retry":
                 panel.locator("summary").click()
                 panel.get_by_role("button", name="Retry release followup-01").wait_for()
+                failed = next(i for i in inbox["items"] if i.get("release") == "followup-01")
+                assert "retry options" in failed["studyHint"]
                 assert len(outages) == 4
                 box.fill("Retry study release followup-01")
                 box.press("Enter")
@@ -14645,7 +14647,30 @@ def test_orthodont_study_releases(isolated_inventory, chat, tmp_path, inline):
                 assert saved.count() == 1
                 if not panel.get_by_label("Release label").is_visible():
                     panel.locator("summary").click()
-        saved.nth(1).wait_for(timeout=50000)
+        from playwright.sync_api import expect
+
+        expect(panel.get_by_label("Release label")).to_have_value("", timeout=10000)
+        origin = page.url.split("#")[0].rstrip("/")
+        page.goto("about:blank")
+        for _ in range(100):
+            inbox = page.request.get(origin + "/api/notifications").json()
+            if any(i.get("release") == "revised" for i in inbox["items"]):
+                break
+            time.sleep(0.5)
+        notice = next(i for i in inbox["items"] if i.get("release") == "revised")
+        assert "Change threshold reached" in notice["studyHint"]
+        assert "final_month" not in str(inbox) and "0.0019" not in str(inbox)
+        page.goto(origin)
+        page.get_by_role("button", name=re.compile(r"^Notifications")).click(timeout=7000)
+        entry = page.locator(".alert-open").filter(has_text="revised")
+        entry.wait_for(timeout=6000)
+        hint = (
+            "No alert at scheduled visit times" if inline else "Same rules at scheduled visit times"
+        )
+        assert hint in entry.inner_text()
+        entry.click()
+        saved.nth(1).wait_for(timeout=10000)
+        assert page.locator("#run-" + notice["id"]).is_visible()
         page.reload()
         saved.nth(1).wait_for()
         ask("Which scheduled visits were missed across study releases?")

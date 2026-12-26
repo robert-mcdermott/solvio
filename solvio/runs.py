@@ -154,6 +154,38 @@ def history(request):
     )
 
 
+def study_hint(row):
+    """Only fixed descriptions leave the chat. Never copy notes or measurements."""
+    recorded = row.pop("recorded")
+    scheduled = row.pop("scheduled")
+    passed = row.pop("passed")
+    retry = row.pop("retryable")
+    if not row["release"]:
+        return ""
+    if row["status"] == "failed":
+        if passed is False:
+            return "Study checks failed. Review the flagged records in chat."
+        if retry is True:
+            return "The service was unavailable. Check retry options in chat."
+        return "Open the study to review the failed check."
+    if not isinstance(recorded, list):
+        return ""
+    labels = {
+        "direction": "Estimate reversed direction",
+        "interval": "Interval coverage of the null changed",
+        "threshold": "Change threshold reached",
+    }
+    hints = [label for key, label in labels.items() if key in recorded]
+    if recorded and isinstance(scheduled, list):
+        if not scheduled:
+            hints.append("No alert at scheduled visit times")
+        elif scheduled == recorded:
+            hints.append("Same rules at scheduled visit times")
+        else:
+            hints.append("Different rules at scheduled visit times")
+    return " · ".join(hints)
+
+
 @require_GET
 @workspace_transaction
 def notifications(request):
@@ -170,12 +202,18 @@ def notifications(request):
             title=F("thread__title"),
             release=KT("plan__studyRelease__label"),
             scale=KT("plan__studyRelease__sensitivity__scaleCheck__note"),
+            recorded=F("plan__studyRelease__alertReview__recorded"),
+            scheduled=F("plan__studyRelease__alertReview__scheduled"),
+            passed=F("plan__studyRelease__validation__passed"),
+            retryable=F("plan__studyRelease__retryable"),
             total=Window(Count("pk")),
         )[:PAGE_SIZE]
     )
     total = rows[0]["total"] if rows else 0
     for row in rows:
         del row["total"]
+        if hint := study_hint(row):
+            row["studyHint"] = hint
         if row.pop("scale"):
             row["scaleReview"] = True
         if not row["release"]:

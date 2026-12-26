@@ -60,6 +60,46 @@ def test_measurement_alert_omits_private_details(client):
     assert "private field name" not in str(page)
 
 
+@pytest.mark.parametrize(
+    "status,release,hint",
+    [
+        ("failed", {"retryable": True}, "retry options"),
+        ("failed", {"validation": {"passed": False}}, "flagged records"),
+        (
+            "complete",
+            {"alertReview": {"recorded": ["threshold"], "scheduled": []}},
+            "No alert at scheduled",
+        ),
+        (
+            "complete",
+            {"alertReview": {"recorded": ["interval"], "scheduled": ["interval"]}},
+            "Same rules",
+        ),
+        (
+            "complete",
+            {"alertReview": {"recorded": ["direction"], "scheduled": ["threshold"]}},
+            "Different rules",
+        ),
+        (
+            "complete",
+            {"alertReview": {"recorded": ["private marker"], "detail": "private note"}},
+            "",
+        ),
+    ],
+)
+def test_study_alert_hints_use_only_fixed_descriptions(client, status, release, hint):
+    job = send(client)
+    finish(job, status)
+    release.update(label="release-01", sources=[{"name": "private input"}])
+    Turn.objects.filter(pk=job.pk).update(plan={"studyRelease": release})
+    page = inbox(client)
+    assert "private" not in str(page)
+    item = page["items"][0]
+    assert hint in item["studyHint"] if hint else "studyHint" not in item
+    assert not {"recorded", "scheduled", "retryable", "passed"}.intersection(item)
+    assert inbox(client)["unread"] == 1
+
+
 def test_sync_across_sessions_and_isolation(client, settings):
     author = User.objects.create_user("author")
     client.force_login(author)
