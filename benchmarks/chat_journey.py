@@ -11183,7 +11183,19 @@ def test_computation_planner(chat, family, request, monkeypatch, settings):
 @pytest.mark.skipif(not os.getenv("SOLVIO_TEST_R_CHECK"), reason="Requires optional R image")
 @pytest.mark.parametrize(
     "verify",
-    ["browser", "discordant", "matched", "successive", "curve", "reversal", "adjusted", "binary"],
+    [
+        "browser",
+        "discordant",
+        "matched",
+        "successive",
+        "curve",
+        "reversal",
+        "adjusted",
+        "binary",
+        "models",
+        "logit",
+        "confounded",
+    ],
 )
 def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch, settings):
     """Use public odd/even subsets with one deliberately perturbed group comparison."""
@@ -11198,8 +11210,11 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     from solvio.models import LabComputation
 
     page, posts = chat
+    confounded = verify == "confounded"
+    sequence = verify in ("models", "logit", "confounded")
+    binary = verify in ("binary", "logit")
     trend = verify in ("curve", "reversal")
-    adjusted = verify in ("binary", "adjusted")
+    adjusted = confounded or binary or verify in ("adjusted", "models")
     if os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1":
         route = routes()["default"]
         assert route.cloud and route.provider == "anthropic" and route.model == "claude-haiku-5-5"
@@ -11217,7 +11232,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
             return json.dumps(
                 dict(
                     method="logistic"
-                    if verify == "binary"
+                    if binary
                     else "linear"
                     if adjusted
                     else "curve"
@@ -11225,7 +11240,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
                     else "groups",
                     outcome="c1",
                     exposure="c2",
-                    adjust=["c3"] if adjusted else [],
+                    adjust=["c3", "c4"] if confounded else ["c3"] if adjusted else [],
                 )
             )
 
@@ -11247,7 +11262,7 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
                 "d=data.frame(ozone=airquality$Ozone,temperature=airquality$Temp,sunlight=airquality$Solar.R);"
                 + f"d=d[seq({i + 1},153,2),1:3];"
             )
-        if verify == "binary":
+        if binary:
             # Public train/test split. Mask a fixed subset of the age measurements.
             code = (
                 "d=MASS::Pima."
@@ -11255,10 +11270,18 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
                 + ";d=data.frame(diabetes=d$type,bmi=d$bmi,age=d$age);"
                 "d$age[seq(1,nrow(d),by=11)]=NA;"
             )
+        if confounded:
+            code = (
+                f"set.seed({27 + i}); n=180; age=rnorm(n); dose=age+rnorm(n); sex=rbinom(n,1,0.45);"
+                "score=.7*dose-2.8*age+.8*dose^2+sex+rnorm(n,sd=.5);"
+                "d=round(data.frame(score,dose,age,sex),6);"
+            )
         if i:
             if verify in ("discordant", "matched", "successive"):
                 code += "d[1,1] <- 85.1;"
-            code += "d <- d[,3:1];" if adjusted else "d <- d[,2:1];"
+            code += (
+                "d <- d[,4:1];" if confounded else "d <- d[,3:1];" if adjusted else "d <- d[,2:1];"
+            )
         data = subprocess.check_output(
             ["Rscript", "--vanilla", "-e", code + "write.csv(d,row.names=FALSE)"]
         )
@@ -11269,8 +11292,12 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     page.get_by_role("button", name="Close library").click()
     box = page.get_by_role("textbox", name="Ask Solvio")
     box.fill(
-        "Across @project2/first.csv and @project2/second.csv, do the odds of diabetes vary with BMI after adjusting for age? Check for curvature and interactions. Verify with R."
-        if verify == "binary"
+        "Does score track dose across @project2/first.csv and @project2/second.csv after adjusting for age and sex? Test competing explanations and revise the report."
+        if confounded
+        else "Does ozone track temperature across @project2/first.csv and @project2/second.csv after adjusting for sunlight? Test competing explanations and revise the report."
+        if verify == "models"
+        else "Across @project2/first.csv and @project2/second.csv, do the odds of diabetes vary with BMI after adjusting for age? Check for curvature and interactions. Verify with R."
+        if binary
         else "Does ozone track temperature across @project2/first.csv and @project2/second.csv after adjusting for sunlight? Investigate interactions, nonlinear effects and multiple imputation. Verify in R."
         if adjusted
         else "Does volume track girth consistently across @project2/first.csv and @project2/second.csv? Verify with R and Python."
@@ -11311,22 +11338,27 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
     ) in posts[0]["attachment"]["text"]
     panel = page.get_by_role("region", name="Project computations")
     panel.get_by_text("Cohort B", exact=True).first.wait_for()
-    panel.get_by_role("button", name="Cancel").click()
-    page.reload()
-    page.get_by_text(
-        "Saved in chat · Model-assisted plan · Local calculation", exact=True
-    ).wait_for()
-    box.fill(
-        "Formulate and test competing hypotheses for these results."
-        if verify == "successive"
-        else "Choose and run additional analyses."
-        if verify == "matched"
-        else "Verify these results in R."
-        if adjusted
-        else "Check the robustness of these results."
-    )
-    box.press("Enter")
-    panel.get_by_text("Cohort B", exact=True).first.wait_for()
+    if not (verify == "models" or confounded):
+        panel.get_by_role("button", name="Cancel").click()
+        page.reload()
+        page.get_by_text(
+            "Saved in chat · Model-assisted plan · Local calculation", exact=True
+        ).wait_for()
+        box.fill(
+            "Could missing data or confounding explain this?"
+            if sequence
+            else "Formulate and test competing hypotheses for these results."
+            if verify == "successive"
+            else "Choose and run additional analyses."
+            if verify == "matched"
+            else "Verify these results in R."
+            if adjusted
+            else "Check the robustness of these results."
+        )
+        box.press("Enter")
+        panel.get_by_text("Cohort B", exact=True).first.wait_for()
+    if sequence:
+        panel.get_by_text("Test competing explanations", exact=True).wait_for()
     panel.get_by_role("button", name="Approve and run in project").click()
     panel.get_by_text("Approved and queued", exact=False).first.wait_for()
     url = page.url
@@ -11352,10 +11384,56 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
         assert run.plan["steps"][-1]["cohort"] == "B"
     page.goto(url)
     panel.get_by_text(
-        "Independent R verification" if adjusted else "Cross-cohort findings"
+        "Revised findings"
+        if sequence
+        else "Independent R verification"
+        if adjusted
+        else "Cross-cohort findings"
     ).wait_for()
     html = download(page, "Download illustrated report")
-    if adjusted:
+    if sequence:
+        checks = [s.get("test") for s in run.plan["steps"]]
+        print("Verified branches", checks)
+        if confounded:
+            assert set(checks) == {None, "crude", "omit2", "omit3", "curve", "interaction", "joint"}
+            assert "Direction depends on the analysis" in html
+            assert "removing age reversed the estimate on the same records" in html
+            assert "interaction with age is unresolved after accounting for curvature" in html
+            for s, r in zip(run.plan["steps"], run.results, strict=True):
+                series = r["output"]["series"]
+                if s.get("test") in ("crude", "omit2"):
+                    assert series[0][2] < 0
+                else:
+                    assert series[0][2] > 0
+                if s.get("test") == "joint":
+                    assert series[1][3] < 0 < series[1][4]
+        else:
+            assert set(checks) >= {None, "crude", "available", "impute", "interaction", "curve"}
+            assert "Adjustment on the same" in html and "20 pooled imputations" in html
+        assert "Independent R verification" in html and "Why the investigation stopped" in html
+        assert ("Adjusted odds ratios were" if binary else "Adjusted slopes were") in html
+        panel.get_by_text("Steps and numeric inputs", exact=False).first.click()
+        panel.get_by_text("Download numeric input · Step 1", exact=True).first.wait_for()
+        assert len({r["job"] for r in run.results}) == len(checks)
+        if os.getenv("SOLVIO_TEST_LIVE_COMPUTATION") == "1":
+
+            def usage():
+                from solvio.models import LabUsage
+
+                try:
+                    return list(
+                        LabUsage.objects.filter(stage="analysis").values_list(
+                            "model", "input_tokens", "output_tokens"
+                        )
+                    )
+                finally:
+                    connections.close_all()
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                calls = pool.submit(usage).result()
+            print("Cohort planning", calls)
+            assert len(calls) == 1 and calls[0][0] == "claude-haiku-5-5" and all(calls[0])
+    elif adjusted:
         assert "Independent R verification" in html
         for result in run.results:
             assert [r[0] for r in result["output"]["series"]] == [0, 1, 2, 6]
@@ -11405,6 +11483,22 @@ def test_cohort_planning(isolated_bootstrap, chat, tmp_path, verify, monkeypatch
             text=True,
         )
         assert "All steps reproduced" in output
+        if sequence:
+            manifest = tmp_path / "replay" / "manifest.json"
+            original = manifest.read_text()
+            damaged = json.loads(original)
+            damaged["steps"][0]["selection"]["reference"][0][2] += 1
+            manifest.write_text(json.dumps(damaged))
+            try:
+                retry = subprocess.run(
+                    ["uv", "run", "--offline", "--no-project", "replay.py"],
+                    cwd=manifest.parent,
+                    capture_output=True,
+                    text=True,
+                )
+                assert retry.returncode and "R and browser estimates disagree" in retry.stderr
+            finally:
+                manifest.write_text(original)
 
 
 @pytest.mark.django_db(transaction=True)

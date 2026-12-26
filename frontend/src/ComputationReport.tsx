@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { api, download, request } from './api'
 import { hash } from './visits'
+import { ModelInvestigation } from './ModelTrialReport'
+import { trialLabel } from './modelTrials'
 import { AdjustedPlot } from './AdjustedPlot'
 import { HypothesisReport } from './HypothesisReport'
 import { ExplorePlot } from './ExplorePlot'
@@ -603,25 +605,36 @@ function Finding({ run, index }: { run: Run; index: number }) {
 
 function VerifiedPlot({ run, index }: { run: Run; index: number }) {
   const step = run.plan.steps[index]
-  const values = run.results[index].output.series.filter(([term]) => term === 0 || term === 6)
+  const values = run.results[index].output.series.filter(([term]) =>
+    step.test && ['interaction', 'curve', 'joint', 'impute'].includes(step.test)
+      ? term !== 0
+      : term === 0 || term === 6,
+  )
   return (
     <AdjustedPlot
       chart={{
         title: 'Verified models',
-        axis: step.selection.transforms?.[0] === 'category' ? 'Odds ratio' : 'Linear slope',
+        axis:
+          step.selection.transforms?.[0] === 'category'
+            ? 'Odds ratio'
+            : values.some(([term]) => term > 0 && term < 6)
+              ? 'Coefficient'
+              : 'Linear slope',
         synthetic: false,
         rows: values.map(([term, , value]) => ({
           value,
           label:
             step.cohort +
             ' · ' +
-            (term === 0
-              ? 'Adjusted'
-              : term === 1
-                ? 'Exposure²'
-                : term === 6
-                  ? 'Imputed'
-                  : 'Interaction ' + (term - 1)),
+            (step.test && term === 0
+              ? trialLabel(step.test, run.plan.steps[0].labels).slice(0, 19)
+              : term === 0
+                ? 'Adjusted'
+                : term === 1
+                  ? 'Exposure²'
+                  : term === 6
+                    ? 'Imputed'
+                    : 'Interaction ' + (term - 1)),
         })),
         bounds: values.map((v) => v.slice(3)),
       }}
@@ -631,6 +644,7 @@ function VerifiedPlot({ run, index }: { run: Run; index: number }) {
 
 function Summary({ run }: { run: Run }) {
   const { plan } = run
+  if (plan.sequence) return <ModelInvestigation run={run} />
   if (plan.adjusted)
     return (
       <article>
@@ -800,6 +814,7 @@ async function illustrated(run: Run) {
 }
 
 type Sources = {
+  models?: string | null
   hypotheses?: string | null
   experiment?: string | null
   planner?: string | null
@@ -827,6 +842,7 @@ async function packageRun(path: string, run: Run, sources: Sources) {
       'Replay starts at the saved numeric projections. It checks estimates and conditional decisions. It does not recreate column selection or validate scientific assumptions.',
     ].join('\n'),
   }
+  if (sources.models) files['model_trials.py'] = sources.models
   if (sources.hypotheses) files['hypothesis_rule.py'] = sources.hypotheses
   if (sources.experiment) files['experiment_rule.py'] = sources.experiment
   if (sources.planner) files['followup_rule.py'] = sources.planner
@@ -882,6 +898,11 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
         (!sources.hypotheses || (await hash(sources.hypotheses)) !== run.plan.iteration.sha256)
       )
         throw Error('The investigation rule changed.')
+      if (
+        run.plan.sequence &&
+        (!sources.models || (await hash(sources.models)) !== run.plan.sequence.sha256)
+      )
+        throw Error('The model comparison rule changed.')
       if (kind === 'code') show(sources)
       else download('investigation.zip', await packageRun(path, run, sources))
     } catch (e) {
@@ -915,6 +936,12 @@ export function ComputationReport({ run, path }: { run: Run; path: string }) {
               <pre>{p}</pre>
             </details>
           ))}
+          {code.models && (
+            <details>
+              <summary>Model comparison rules</summary>
+              <pre>{code.models}</pre>
+            </details>
+          )}
           {code.hypotheses && (
             <details>
               <summary>Competing explanations and stopping rules</summary>

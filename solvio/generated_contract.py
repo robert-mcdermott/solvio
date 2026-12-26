@@ -349,8 +349,9 @@ class AdjustedSettings(Contract):
     method: Literal["adjusted"]
     verify_r: Literal[True]
     table: Hex
-    columns: list[Column] = Field(min_length=3, max_length=6)
-    transforms: list[Literal["category", "raw"]] = Field(min_length=3, max_length=6)
+    # Two columns are the crude sensitivity fit on the registered cohort.
+    columns: list[Column] = Field(min_length=2, max_length=6)
+    transforms: list[Literal["category", "raw"]] = Field(min_length=2, max_length=6)
     included: int = Field(ge=6, le=10000)
     excluded: int = Field(ge=0, le=9994)
     reference: list[Annotated[list[Number], Field(min_length=5, max_length=5)]] = Field(
@@ -372,6 +373,7 @@ class AdjustedSettings(Contract):
             len(self.columns) != len(set(self.columns))
             or len(self.transforms) != len(self.columns)
             or self.included + self.excluded > 10000
+            or (len(self.columns) == 2 and self.terms != [0])
             or self.terms[0] != 0
             or self.terms != sorted(set(self.terms))
             or any(

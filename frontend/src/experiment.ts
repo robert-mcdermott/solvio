@@ -31,20 +31,54 @@ const action =
 const competing =
   /(?:^|[.!?] |(?<=this table) |,? (?:and |then ))(?:(?:can|could|would) you )?(?:please )?(?:(?:use (?:ai|the model) to |autonomously |iteratively ))?(?:(?:formulate|propose|develop|generate) and )?(?:test|investigate|evaluate|check|compare|explore) (?:the |these |possible )?(?:competing|alternative|rival) (?:explanations|hypotheses)(?: for (?:these |the |our )?(?:results|findings|differences|pattern))?(?: (?:in|using|with) (?:R and Python|Python and R))?(?: (?:on|through|using) (?:the )?shared runner)?(?:,? (?:and|then) (?:revise|update|write|explain) (?:(?:the|a|your|our) )?(?:report|conclusions|findings)(?: in chat)?)?[.!?]?$/i
 
+const checkName =
+  '(?:(?:potential )?confounding|interactions?|effect modification|missing (?:data|values|measurements)|(?:alternative|different) (?:model specifications|models|specifications))'
+const specifications = new RegExp(
+  '(?:^|[.!?] |,? (?:and |then ))(?:(?:can|could|would) you )?(?:please )?' +
+    '(?:check|investigate|test|explore|assess|compare) (?:for )?' +
+    checkName +
+    '(?:,? (?:and |or )?' +
+    checkName +
+    '){1,5}' +
+    '(?: and (?:revise|update) (?:the |our )?(?:report|conclusions))?[.!?]?$',
+  'i',
+)
+
 export function iterativeRequest(text: string) {
   return experimentGoal(text) !== undefined && competing.test(text.trim().replace(/\s+/g, ' '))
 }
 
 export function experimentGoal(text: string) {
-  if (
-    text.length > 2000 ||
-    /\b(?:without|never|don['’]t|avoid|do not|not yet|only|offline|private|sensitive|no|explain|how to)\b/i.test(
-      text,
-    )
-  )
-    return
+  return goalBefore(text, action)
+}
+
+// Explicit adjustment checks must never become tail checks on a single outcome.
+const explanation = new RegExp(
+  '(?:^|[.!?] )(?:could|might|can) ' +
+    checkName +
+    '(?:,? (?:and |or )?' +
+    checkName +
+    '){0,4} (?:explain|account for|be driving) (?:this|that|it|the (?:association|difference|reversal)|these (?:findings|results|differences))[.!?]?$',
+  'i',
+)
+export function adjustedTrialGoal(text: string) {
   const question = text.trim().replace(/\s+/g, ' ')
-  const match = competing.exec(question) ?? action.exec(question)
+  // The narrow question form allows "explain" without treating a request
+  // to explain a statistical method as permission to prepare a run.
+  if (text.length <= 2000 && !restricted.test(question)) {
+    const match = explanation.exec(question)
+    if (match && !/\bexplain\b/i.test(question.slice(0, match.index)))
+      return question.slice(0, match.index).trim()
+  }
+  return goalBefore(text, specifications)
+}
+
+const restricted =
+  /\b(?:without|never|don['’]t|avoid|do not|not yet|only|offline|private|sensitive|no|how to)\b/i
+function goalBefore(text: string, suffix: RegExp) {
+  if (text.length > 2000 || restricted.test(text) || /\bexplain\b/i.test(text)) return
+  const question = text.trim().replace(/\s+/g, ' ')
+  const match = competing.exec(question) ?? suffix.exec(question)
   if (match) return match.input.slice(0, match.index).trim()
 }
 

@@ -1,3 +1,4 @@
+import { adjustedTrialGoal, iterativeRequest } from './experiment.ts'
 import { checkedSelection, planningFields, planningGoal, type Field } from './computationalPlan.ts'
 import { adjustedCohorts, type AdjustedPlan } from './adjustedCohorts.ts'
 import { candidateReason } from './regressionPlan.ts'
@@ -31,7 +32,24 @@ export function previouslyAnalyzed(turns: Pick<Turn, 'attachment'>[], digest: st
 const adjustedCurve = /\badjusted (?:prediction )?curves?\b/i
 const wantsCurve =
   /\b(?:splines?|non[- ]?linear\w*|curvature|prediction curves?|adjusted curves?)\b/i
+function trialObjective(goal: string) {
+  const base = adjustedTrialGoal(goal)
+  if (base === undefined || !base || /\bbrowser\b/i.test(base)) return base
+  if (iterativeRequest(goal) || !/\bconfounding\b/i.test(goal)) return base
+  const policy = basicCohortGoal(base)
+  return policy === 'adjusted' || policy === 'adjustedVerify' ? base : base + '. Check confounders.'
+}
+
 export function cohortGoal(goal: string) {
+  const base = trialObjective(goal)
+  if (base === undefined) return basicCohortGoal(goal)
+  if (!base || /\bbrowser\b/i.test(base)) return
+  const policy = basicCohortGoal(base)
+  if (policy === 'adjusted' || policy === 'adjustedVerify') return 'adjustedVerify'
+  if (iterativeRequest(goal) && (policy === 'auto' || policy === 'verify')) return 'verify'
+}
+
+function basicCohortGoal(goal: string) {
   // Two files can be participant and visit tables. A request to adjust a trend
   // does not imply independent populations or permit a row-level comparison.
   if (
@@ -143,6 +161,7 @@ export async function planCohorts(
     throw Error(
       'This check needs two tables in one project with a shared R and Python runner and editor access. No job was submitted.',
     )
+  question = trialObjective(question) ?? question
   const columns = sharedFields(a, b)
   const proposal = await ask({
     target: 'computation',

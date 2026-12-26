@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, download, request, type Lab } from './api'
+import { ModelInvestigation } from './ModelTrialReport'
+import { trialLabel } from './modelTrials'
 import { tests, type ModelChoice, type Trial, type Experiment } from './experiment'
 import {
   ExperimentFigure,
@@ -18,6 +20,7 @@ export type Step = {
   follow?: 'ranks' | 'lower' | 'upper' | Experiment
   experiment?: boolean
   round?: number
+  test?: string
   sha256: string
   labels: string[]
   levels: string[]
@@ -40,6 +43,11 @@ type Info = {
     trial?: Trial
     iteration?: { limit: number; sha256: string }
     rounds?: Trial[]
+    sequence?: {
+      sha256: string
+      candidates: Record<string, (object | null)[]>
+      checks: number[][][]
+    }
     adjusted?: boolean
     planner?: { rule: string; sha256: string }
     adaptive?: { rule: string; sha256: string; cutoff: number }
@@ -71,7 +79,7 @@ export type Run = Info & {
   events: { at: string; step: number; attempt: number; note: string }[]
 }
 export type LabReview = { origin: string; project: string; thread: string } & (
-  { run: Run } | (Info & { approval: string; codes: string[] })
+  { run: Run } | (Info & { approval: string; codes: string[]; alternatives?: unknown })
 )
 
 export async function reviewLab(
@@ -84,10 +92,12 @@ export async function reviewLab(
   requireAlternatives = false,
   experiment?: ModelChoice,
 ): Promise<LabReview> {
+  const alternatives = requireAlternatives ? pipeline.models?.() : undefined
   const preview = await api<LabReview>('compute/' + project, 'POST', {
     origin,
     adaptive: true,
     investigate: !pipeline.stages[0].adjusted,
+    alternatives,
     experiment,
   })
   const { plan } = 'run' in preview ? preview.run : preview
@@ -101,8 +111,16 @@ export async function reviewLab(
     throw Error(
       'This saved workflow already has a different project run. Start a fresh exploration to request a model-selected experiment.',
     )
+  if (alternatives && !plan.sequence)
+    throw Error(
+      'This result already has a project run. Start a new comparison to investigate competing explanations.',
+    )
   const primary = plan.steps.filter((s) => s.parent === undefined)
-  if (requireAlternatives && (!plan.planner || !primary.every((s) => s.selection.robust)))
+  if (
+    requireAlternatives &&
+    !alternatives &&
+    (!plan.planner || !primary.every((s) => s.selection.robust))
+  )
     throw Error(
       'This project run lacks alternative checks. Use a new workflow with an updated R-enabled runner. No new run started.',
     )
@@ -117,7 +135,8 @@ export async function reviewLab(
           selection.method !== 'adjusted' ||
           stage.rows !== selection.included ||
           JSON.stringify(labels) !== JSON.stringify(stage.adjusted.labels) ||
-          JSON.stringify(selection.reference) !== JSON.stringify(stage.adjusted.reference)
+          JSON.stringify(plan.sequence?.checks[i] ?? selection.reference) !==
+            JSON.stringify(stage.adjusted.reference)
         )
       return (
         stage.rows !== selection.included ||
@@ -129,7 +148,7 @@ export async function reviewLab(
     throw Error(
       'The project file and browser analysis disagree. Review the selected columns and rows.',
     )
-  return { ...preview, project, thread, origin }
+  return { ...preview, project, thread, origin, alternatives }
 }
 
 const active = (run: Run) => ['queued', 'running', 'waiting'].includes(run.state)
@@ -288,6 +307,18 @@ function StepView({
   )
 }
 
+function StepInputs({ run, children }: { run: Run; children: React.ReactNode }) {
+  if (!run.plan.sequence) return <>{children}</>
+  return (
+    <details>
+      <summary>
+        Steps and numeric inputs · {run.results.length} of {run.plan.steps.length} verified
+      </summary>
+      {children}
+    </details>
+  )
+}
+
 export function LabCompute({
   project,
   lab,
@@ -422,6 +453,17 @@ export function LabCompute({
               original analysis remains primary.
             </p>
           )}
+          {draft.plan.sequence && (
+            <p>
+              <strong>Test competing explanations</strong> · One approval covers up to{' '}
+              {Object.values(draft.plan.sequence.candidates).flat().filter(Boolean).length + 2} R
+              jobs on these two files. Compare adjustment on the same records, missing measurements,
+              interactions and curvature where estimable. A 20% shift can trigger individual
+              omissions. A pointwise interval excluding the null for an added term can trigger a
+              combined fit. Verified results determine the next check without additional model
+              calls.
+            </p>
+          )}
           {draft.plan.planner && (
             <>
               <strong>Follow up unexpected findings</strong>
@@ -493,6 +535,7 @@ export function LabCompute({
                 const { run } = await api<{ run: Run }>(path, 'POST', {
                   origin: draft.origin,
                   approval: draft.approval,
+                  alternatives: draft.alternatives,
                   adaptive: !!draft.plan.adaptive,
                   investigate: !!draft.plan.planner,
                   experiment: draft.plan.experiment && {
@@ -541,45 +584,56 @@ export function LabCompute({
                 </button>
               )
             ))}
+          {current.plan.sequence && current.state !== 'complete' && (
+            <ModelInvestigation run={current} />
+          )}
           {current.plan.planner && current.state !== 'complete' && (
             <FollowupProgress run={current} />
           )}
           {current.state === 'complete' && (
             <ComputationReport key={current.id} path={path + '/' + current.id} run={current} />
           )}
-          {current.plan.steps.map((step, i) => (
-            <div key={current.id + i}>
-              {step.cohort && <strong>Cohort {step.cohort}</strong>}
-              {step.experiment ? (
-                <>
+          <StepInputs run={current}>
+            {current.plan.steps.map((step, i) => (
+              <div key={current.id + i}>
+                {step.cohort && <strong>Cohort {step.cohort}</strong>}
+                {step.test ? (
                   <strong>
-                    Step {i + 1} · {tests[step.follow as Experiment]} · {step.labels.join(' by ')}
+                    {' '}
+                    · Step {i + 1} · {trialLabel(step.test, current.plan.steps[0].labels)} ·{' '}
+                    {current.results[i] ? 'Verified' : 'Pending'}
                   </strong>
-                  {current.results[i] && <ExperimentFigure run={current} index={i} />}
-                </>
-              ) : (
-                <StepView number={i + 1} step={step} output={current.results[i]?.output} />
-              )}
-              <button
-                className="link"
-                disabled={busy}
-                onClick={() =>
-                  perform(async () => {
-                    const response = await request(path + '/' + current.id + '/inputs/' + i)
-                    download('step-' + (i + 1) + '.json', await response.blob())
-                  })
-                }
-              >
-                Download numeric input · Step {i + 1}
-              </button>{' '}
-              {!current.plan.adjusted &&
-                step.follow !== 'ranks' &&
-                !step.experiment &&
-                lab.role !== 'reader' && (
-                  <CopyInput project={project} path={path} run={current} index={i} />
+                ) : step.experiment ? (
+                  <>
+                    <strong>
+                      Step {i + 1} · {tests[step.follow as Experiment]} · {step.labels.join(' by ')}
+                    </strong>
+                    {current.results[i] && <ExperimentFigure run={current} index={i} />}
+                  </>
+                ) : (
+                  <StepView number={i + 1} step={step} output={current.results[i]?.output} />
                 )}
-            </div>
-          ))}
+                <button
+                  className="link"
+                  disabled={busy}
+                  onClick={() =>
+                    perform(async () => {
+                      const response = await request(path + '/' + current.id + '/inputs/' + i)
+                      download('step-' + (i + 1) + '.json', await response.blob())
+                    })
+                  }
+                >
+                  Download numeric input · Step {i + 1}
+                </button>{' '}
+                {!current.plan.adjusted &&
+                  step.follow !== 'ranks' &&
+                  !step.experiment &&
+                  lab.role !== 'reader' && (
+                    <CopyInput project={project} path={path} run={current} index={i} />
+                  )}
+              </div>
+            ))}
+          </StepInputs>
 
           <details>
             <summary>Execution history · {current.author}</summary>

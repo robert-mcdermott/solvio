@@ -3,7 +3,7 @@ import { asksPlanner, planComputation, planningFields, planningGoal } from './co
 import { LabCompute, reviewLab, type LabReview } from './LabCompute'
 import type { Catalog as RunnerCatalog } from './bootstrap'
 import { generatedRunner } from './runner'
-import { experimentGoal, iterativeRequest, type ModelChoice } from './experiment'
+import { adjustedTrialGoal, experimentGoal, iterativeRequest, type ModelChoice } from './experiment'
 import { adjustedVerificationRequest, labInvestigationRequest, pipelineRequest, planPipeline, runnerAlternativeRequest } from './workflowPipeline'
 import { versionEntry } from './fileReferences'
 import { WorkflowColumns } from './WorkflowColumnReview'
@@ -480,8 +480,9 @@ function App() {
     return {route,version:target.version,reasoning,...(iterativeRequest(request)?{iterate:true as const}:{})}
   }
   const runnerAlternatives = editRun?.settings.kind !== 'adjustedCohorts' && runnerAlternativeRequest(text)
+  const modelTrials = editRun?.settings.kind === 'adjustedCohorts' && adjustedTrialGoal(text) === ''
   const pipelineFollowup = (cohortFollowup || (editPin && editRun?.settings.kind === 'workflow' && editRun.settings.sharedRows)) &&
-    (runnerAlternatives || (editRun?.settings.kind==='adjustedCohorts' && adjustedVerificationRequest(text)) || pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
+    (runnerAlternatives || (editRun?.settings.kind==='adjustedCohorts' && (adjustedVerificationRequest(text) || modelTrials)) || pipelineRequest(text) || (ws.labCompute && labInvestigationRequest(text)))
   const workflowExport = editRun?.files && (editRun.settings.kind === 'workflowComparison' ||
     (editRun.settings.kind === 'workflow' && editRun.settings.rowCoverage && !editRun.settings.checks?.length))
     ? workflowDownloadIntent(text) : undefined
@@ -2127,7 +2128,7 @@ function App() {
           const [a, b] = await Promise.all(editRun.files.map(async pin => readDataset(await libraryFile(pin))))
           const pipeline = await planPipeline(a, { ...saved, chart: saved.chart, run: editRun }, b)
           if (serial !== generation.current) return
-          const review = await reviewLab(project.id, thread, editSource.id, editRun.input, pipeline, b.sha256 ?? undefined, runnerAlternatives, experimentModel(text))
+          const review = await reviewLab(project.id, thread, editSource.id, editRun.input, pipeline, b.sha256 ?? undefined, runnerAlternatives || modelTrials, modelTrials ? undefined : experimentModel(text))
           if (serial === generation.current) {
             setLabReview(review)
             setText('')
@@ -3116,8 +3117,14 @@ function App() {
       if (result.run.settings.kind==='adjustedCohorts') checkSplineMappings(table,result.run.settings.plan)
       if (pins) result.run.files = pins
       await persistResult(result, question, '', undefined, undefined, undefined, destination, saved => {
-        if (review && second && destination)
-          pendingLabReview.current = {id:saved.id,thread:saved.thread,project:destination,table,second,snapshot:result}
+        if (review && second && destination) {
+          const adjusted = result.run?.settings.kind === 'adjustedCohorts'
+          pendingLabReview.current = {
+            id:saved.id, thread:saved.thread, project:destination, table, second, snapshot:result,
+            alternatives: adjusted && adjustedTrialGoal(goal) !== undefined,
+            experiment: !adjusted && iterativeRequest(goal) ? experimentModel(goal) : undefined,
+          }
+        }
       })
       if (!current()) return
       localInput.current = pins ? undefined : { hash: result.run.input, file: source, direct: true }

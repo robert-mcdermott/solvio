@@ -534,3 +534,65 @@ def test_iteration_approval_and_budget_between_rounds(shared, monkeypatch):
     assert len(calls) == 1 and run.state == "complete"
     assert [r["status"] for r in run.plan["rounds"]] == ["selected", "policy"]
     assert run.plan["rounds"][1]["options"][0]["prior"] == [dict(test="cap", outcomes=["reversed"])]
+
+
+def test_adjusted_investigation_is_separately_approved_and_rechecked(shared, client):
+    s = shared
+    data = b"arm,outcome,age\n" + b"".join(
+        f"{i % 2},{i + 4},{i + 22}\n".encode() for i in range(16)
+    )
+    inventory = client.post(
+        "/api/files",
+        {"file": SimpleUploadedFile("second.csv", data), "project": s.project.pk},
+        **s.headers,
+    ).json()
+    second = next(f for f in inventory["files"] if f["name"] == "second.csv")["versions"][0]
+    s.run["files"].append(dict(id=second["id"], number=1, format="csv"))
+    reference = [[0, 16, 0.5, 0.25, 0.75]]
+    plan = dict(
+        first=["c1", "c3", "c2"],
+        second=["c2", "c3", "c1"],
+        binary=False,
+        automatic=False,
+        external=second["sha256"],
+        checks=[reference, reference],
+    )
+    s.run["settings"] = dict(kind="adjustedCohorts", plan=plan)
+    s.turn.save()
+    base = s.post().json()["approval"]
+    args = dict(
+        alternatives=[
+            dict(crude=[[0, 16, 0.3, 0.2, 0.4]], available=None, omissions=[None], joint=None)
+            for _ in range(2)
+        ]
+    )
+    assert s.post(base, **args).status_code == 409
+    preview = s.post(**args).json()
+    ticket = preview["approval"]
+    assert list(preview["plan"]["sequence"]["candidates"]) == ["crude"]
+    assert s.post(ticket).status_code == 409
+    args["alternatives"][0]["crude"][0][2] = 0.31
+    assert s.post(ticket, **args).status_code == 409
+    args["alternatives"][0]["crude"][0][1] = 15
+    assert s.post(ticket, **args).status_code == 409
+    args["alternatives"][0]["crude"] = [[0, 16, 0.3, 0.2, 0.4]]
+    assert s.post(ticket, **args).status_code == 202
+    run = LabComputation.objects.get()
+    from solvio.compute_checks import checkpoint, replay_sources
+
+    def accept():
+        series = run.plan["steps"][len(run.results)]["selection"]["reference"]
+        checkpoint(run, dict(output=dict(n=16, series=series, metrics=[], r_values=series[0])))
+
+    accept()
+    assert len(run.inputs) == 2
+    accept()
+    assert len(run.inputs) == 4 and run.plan["steps"][2]["test"] == "crude"
+    worker.verify_branch(run, 2)
+    accept()
+    accept()
+    run.state = "complete"
+    assert replay_sources(run)["models"]
+    run.results[2]["output"]["series"] = [[0, 16, 0.33, 0.2, 0.4]]
+    with pytest.raises(ValueError):
+        replay_sources(run)

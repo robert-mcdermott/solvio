@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { parseTable } from '../src/dataset.ts'
 import { cohortGoal, planCohorts } from '../src/cohortPlanning.ts'
 import { makeRecord, reproduce } from '../src/chatReplay.ts'
+import { modelEvidence, revisedModelConclusion } from '../src/modelTrials.ts'
+import { adjustedTrialGoal, experimentGoal } from '../src/experiment.ts'
+import { planPipeline, runnerAlternativeRequest } from '../src/workflowPipeline.ts'
 import { adjustedScript } from '../src/adjustedScript.ts'
 
 const pins = ['a', 'b'].map((id) => ({ id, number: 1, format: 'csv' }))
@@ -374,4 +377,105 @@ test('plain-language conclusions separate observed direction from uncertainty an
   const x = Array.from({ length: 80 }, (_, i) => i)
   const shifted = x.map((v) => v + 1000)
   assert.equal(diagnosticChecks(x, [x, shifted], { spline: x, line: shifted })[1], null)
+})
+
+test('a direct request registers comparable fits without sending rows or estimates to the planner', async () => {
+  const goal = prompt + ' Test competing hypotheses and update the report.'
+  assert.equal(cohortGoal(goal), 'adjustedVerify')
+  await assert.rejects(planCohorts(a, b, pins, goal, false, ask), /shared R/)
+  const { result } = await planCohorts(a, b, pins, goal, true, async (payload) => {
+    assert.equal(payload.question, prompt.slice(0, -1))
+    return ask()
+  })
+  const pipeline = await planPipeline(a, result, b)
+  const models = pipeline.models()
+  for (const m of models) {
+    assert.equal(m.crude[0][1], 221)
+    assert.equal(m.available[0][1], 240)
+    assert.deepEqual(
+      m.omissions.map((r) => r[0][1]),
+      [221, 221],
+    )
+    assert.deepEqual(
+      m.joint.map((r) => r[0]),
+      [0, 2, 3],
+    )
+  }
+})
+
+test('a disappearing interaction and a reversed logistic estimate revise different claims', () => {
+  const primary = {
+    labels: ['event', 'dose', 'age'],
+    selection: { transforms: ['category'], included: 80 },
+  }
+  const base = [0, 80, 1.3, 1.1, 1.6]
+  const output = (...series) => ({ output: { series } })
+  const run = {
+    state: 'complete',
+    plan: {
+      steps: [
+        primary,
+        primary,
+        { test: 'interaction', parent: 0 },
+        { test: 'joint', parent: 0 },
+        { test: 'omit2', parent: 1 },
+      ],
+    },
+    results: [
+      output(base),
+      output(base),
+      output(base, [2, 80, 0.97, 0.94, 0.99]),
+      output(base, [2, 80, 0.99, 0.96, 1.03]),
+      output([0, 80, 0.8, 0.6, 1.1]),
+    ],
+  }
+  assert.match(revisedModelConclusion(run), /Adjusted odds ratios were 1.3 .* in A and 1.3/)
+  assert.match(revisedModelConclusion(run), /In A, the apparent interaction with age is unresolved/)
+  assert.match(revisedModelConclusion(run), /In B, removing age reversed/)
+  assert.equal(modelEvidence(run, 0).rows.filter((r) => r.exposure).length, 1)
+  run.results.splice(3)
+  assert.doesNotMatch(revisedModelConclusion(run), /removing age|accounting for curvature/)
+})
+
+test('explicit adjustment requests stay separate from generic tail checks', async () => {
+  const checks = 'Check missing values, interactions and potential confounding.'
+  assert.equal(adjustedTrialGoal(checks), '')
+  assert.equal(adjustedTrialGoal('Could missing data or confounding explain this?'), '')
+  assert.equal(
+    adjustedTrialGoal('Explain how to check for confounding and interactions.'),
+    undefined,
+  )
+  assert.equal(
+    runnerAlternativeRequest(
+      'Investigate confounding, interactions, missing data and alternative models.',
+    ),
+    false,
+  )
+  assert.equal(adjustedTrialGoal('Please do not ' + checks), undefined)
+  assert.equal(experimentGoal(checks), undefined)
+  assert.equal(runnerAlternativeRequest(checks), false)
+  const question = 'Across this table and this table does score track dose? ' + checks
+  const { result, review } = await planCohorts(a, b, pins, question, true, async (req) => {
+    assert.match(req.question, /Check confounders/)
+    return { method: 'curve', outcome: 'c1', exposure: 'c2', adjust: [] }
+  })
+  assert.equal(review, true)
+  assert.equal(result.run.settings.plan.automatic, true)
+  assert.deepEqual(result.run.settings.plan.first, ['c1', 'c2', 'c3', 'c4'])
+})
+
+test('a question about competing explanations can request baseline screening for odds', async () => {
+  const { result } = await planCohorts(
+    sample(false, true),
+    sample(true, true),
+    pins,
+    'Do the odds of score vary with dose across this table and this table? Could missing data or confounding explain this?',
+    true,
+    async (req) => {
+      assert.match(req.question, /Check confounders/)
+      return { method: 'logistic', outcome: 'c1', exposure: 'c2', adjust: [] }
+    },
+  )
+  assert.equal(result.run.settings.plan.binary, true)
+  assert.equal(result.run.settings.plan.automatic, true)
 })

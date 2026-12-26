@@ -10,7 +10,7 @@ import { logisticModel } from './logisticModel.ts'
 import { checkOverlap, checkCopies, validationInput } from './externalValidation.ts'
 import { checkFit } from './checkFit.ts'
 import { critical95 } from './studyAnalysis.ts'
-import { investigatePatterns } from './cohortPatterns.ts'
+import { investigatePatterns, expanded } from './cohortPatterns.ts'
 import { isSample, snapshot } from './resultSummary.ts'
 
 export type AdjustedPlan = {
@@ -132,6 +132,53 @@ function analyze(input: Design, table: Dataset, binary: boolean, range: number[]
     overlap,
     omitted,
   }
+}
+
+// Preflight the possible designs once. The worker selects branches from verified R
+// results only. No reference estimates are passed to the execution container.
+export function modelReferences(
+  a: Dataset,
+  b: Dataset,
+  plan: AdjustedPlan,
+  report: ReturnType<typeof adjustedCohorts>['report'],
+) {
+  const left = design(a, plan.first, plan.binary)
+  const right = design(b, plan.second, plan.binary)
+  for (const [i, c] of left.selected.entries()) {
+    if (c.levels && c.levels[0] !== right.selected[i].levels?.[0])
+      right.values[i] = right.values[i].map((x) => 1 - x)
+  }
+  function row(term: number, m: { n: number; estimate: number; lower: number; upper: number }) {
+    return [term, m.n, m.estimate, m.lower, m.upper]
+  }
+  const reference = (m: Fit | null) => (m ? [row(0, m)] : null)
+  return [report.A, report.B].map((r, i) => {
+    const input = i ? right : left
+    const terms = plan.checks![i].map((v) => v[0])
+    const interactions = terms.filter((t) => t > 1 && t < 6)
+    function joint() {
+      if (!terms.includes(1) || !interactions.length || input.values.length >= 6) return null
+      const x = input.values[1]
+      const mean = x.reduce((v, t) => v + t, 0) / x.length
+      const square = x.map((v) => (v - mean) * (v - mean))
+      if (square.some((v) => v > 1e12)) return null
+      const values = [...input.values, square]
+      try {
+        return [
+          row(0, fit(values, plan.binary)),
+          ...interactions.map((t) => row(t, expanded({ ...input, values }, t, plan.binary))),
+        ]
+      } catch {
+        return null
+      }
+    }
+    return {
+      crude: reference(r.crude),
+      available: r.pairs > r.adjusted.n ? reference(r.available) : null,
+      omissions: r.omitted.map((o) => reference(o.fit)),
+      joint: joint(),
+    }
+  })
 }
 
 type Fit = ReturnType<typeof fit>

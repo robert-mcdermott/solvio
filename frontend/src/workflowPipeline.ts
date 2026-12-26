@@ -1,3 +1,4 @@
+import { modelReferences } from './adjustedCohorts.ts'
 import { experimentGoal } from './experiment.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { isMissing } from './descriptive.ts'
@@ -12,10 +13,22 @@ export type Stage = {
   rows: number
   adjusted?: { labels: string[]; reference: number[][] }
 }
-export type Pipeline = { stages: Stage[]; step: number; previous?: string }
+export type Pipeline = {
+  models?: () => ReturnType<typeof modelReferences>
+  stages: Stage[]
+  step: number
+  previous?: string
+}
 
 // Match execution requests only. A named file belongs to the initial analysis.
 export function runnerAlternativeRequest(text: string) {
+  // Unadjusted sensitivity jobs cannot answer questions about covariates.
+  if (
+    /\b(?:confounding|confounders?|interactions?|effect modification|missing (?:data|values|measurements))\b/i.test(
+      text,
+    )
+  )
+    return false
   if (experimentGoal(text) === '') return true
   const q = text
     .trim()
@@ -64,10 +77,12 @@ export async function planPipeline(
 ): Promise<Pipeline> {
   const settings = saved.run?.settings
   if (settings?.kind === 'adjustedCohorts' && settings.plan.checks && second) {
-    await reproduce(table, saved, second)
+    const rebuilt = await reproduce(table, saved, second)
+    if (rebuilt.kind !== 'adjustedCohorts') throw Error('Expected an adjusted comparison.')
     const plan = settings.plan
     return {
       step: 0,
+      models: () => modelReferences(table, second, plan, rebuilt.report),
       stages: [table, second].map((data, i) => {
         const cols = (i ? plan.second : plan.first).map((key) => index(key))
         return {

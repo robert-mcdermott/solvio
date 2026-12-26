@@ -2279,3 +2279,25 @@ Only the high-end change alone reproduced the two reversals. A separate R calcul
 **Matched checks across two files.** A scripted planner used odd and even subsets of `iris` with the altered high observation in the second subset. The original first contrast was −0.968 in A and 2.316 in B. Limiting high values alone gave −0.976 and −0.868. Limiting low values alone gave −0.996 and 2.312. The chat report distinguished the two cases and offline replay reproduced all twelve jobs. Subsets of one table are useful for checking program behavior but cannot establish external validity.
 
 These tests cover selected computational paths. They do not establish how often the model chooses a useful experiment on unfamiliar data. The altered data have a known error by construction. A reversal on a new file would call for inspecting the source records.
+
+## Adjusted model investigations
+
+The `models`, `logit` and `confounded` cases in `benchmarks/chat_journey.py::test_cohort_planning` start with two project CSV files. The second file reverses the column order. The researcher asks a question in chat, reviews the proposed inputs and approves one investigation. The browser leaves the thread while the worker runs. On returning, the test checks the revised findings, downloads the illustrated report and replays the numeric package offline. The binary case also cancels the first proposal, reloads the chat and requests the extra checks in a follow-up.
+
+All three cases completed with a scripted planner and again with live Anthropic Haiku 5.5 planning. For each live question, the model received field metadata and a question with file references removed. Its single request selected the common analysis. Browser calculations provided reference estimates. The shared Podman runner executed R through Python. Each investigation verified 14 distinct jobs over the primary fits and six follow-up rounds. The [decision rules](lab-compute.md#investigate-adjusted-models-in-chat) used verified results and made no additional model calls.
+
+A subsequent scripted browser run asked “Could missing data or confounding explain this?” on the saved binary comparison. Across all three cases the final browser runs matched the live runs on registered alternatives, job specifications and numerical outputs. Offline replay succeeded for all three packages and rejected an altered browser estimate in each case.
+
+| Inputs | Model tokens in / out | Complete rows A / B | Adjusted A / B | After multiple imputation A / B |
+|---|---:|---:|---:|---:|
+| R `airquality`, odd and even rows | 1,031 / 208 | 54 / 57 | 2.507 / 2.100 | 2.491 / 2.103 |
+| MASS `Pima.tr` and `Pima.te` | 1,051 / 292 | 181 / 301 | 1.096 / 1.119 | 1.110 / 1.112 |
+| Simulated reversal | 1,047 / 292 | 180 / 180 | 1.016 / 0.646 | No missing values |
+
+**Ozone and temperature.** The question asked whether ozone tracks temperature after adjustment for sunlight. Among 56 and 60 observed pairs, the two crude slopes were 2.629 and 2.257. Restricting to complete rows gave 2.649 and 2.253 before adjustment. The slopes stayed positive under the checks. The quadratic term had a positive interval in both subsets. The interaction with sunlight after adding curvature had a pointwise interval including zero in A and excluding zero in B. This alone cannot establish a difference across subsets.
+
+**Diabetes and BMI.** The question asked for odds ratios per unit of BMI adjusted for age. Every eleventh age starting at the first row was masked, leaving 200 and 332 observed outcome and exposure pairs. The imputed estimates were close to the complete-row estimates in this deliberate masking exercise. Both interaction intervals included one after accounting for curvature. Neither public example establishes external validity or performance under informative missingness.
+
+**Known competing explanations.** In R with seeds 27 and 28, each file used 180 observations with a simulated baseline variable called age, dose equal to age plus independent noise, and an independent binary variable called sex. Score was generated from `0.7 × dose − 2.8 × age + 0.8 × dose² + sex + noise` with no interaction. Crude slopes were −0.466 and −0.837. Dropping age reversed both adjusted point estimates, while dropping sex retained their positive signs. The initial dose-by-age coefficients were 1.304 and 1.032. With the quadratic exposure term included, these became 0.025 [−0.067, 0.117] and −0.023 [−0.111, 0.064]. The revised report flagged the interaction as unresolved in both cohorts. The generating equation gives a known check on this interpretation. With observational data, a similar change would require further investigation.
+
+These are selected functional and numerical tests. The comparisons reuse the same records. The pointwise intervals omit multiplicity and adaptive selection. Independent computation can confirm agreement between implementations without validating variable choice or identifying a causal explanation.

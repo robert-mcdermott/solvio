@@ -15,12 +15,12 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import compute_service as service
-from . import library_storage
+from . import library_storage, model_trials
 from .access import body, error, projects, visible_threads
 from .analysis_records import AdjustedCohorts, AnalysisRecord, Workflow, WorkflowComparison
 from .audit import record
 from .catalog import routes
-from .compute_checks import EXPERIMENT_SHA, FOLLOWUP, ITERATION, POLICY, replay_sources
+from .compute_checks import EXPERIMENT_SHA, FOLLOWUP, ITERATION, MODEL_RULE, POLICY, replay_sources
 from .compute_checks import selection as checked_selection
 from .generated_contract import AdjustedSettings, ExplorePlan, ExploreSettings, r_check
 from .labs import permits
@@ -338,7 +338,7 @@ def collection(request, project):
             )
     data = body(request)
     if (
-        set(data) - {"origin", "approval", "adaptive", "investigate", "experiment"}
+        set(data) - {"origin", "approval", "adaptive", "investigate", "experiment", "alternatives"}
         or not isinstance(data.get("investigate", False), bool)
         or (data.get("investigate") and not data.get("adaptive"))
         or not isinstance(data.get("adaptive", False), bool)
@@ -362,6 +362,14 @@ def collection(request, project):
             sources, workflow = proposal(request, project, lab, origin)
         # Never hold project or database locks across a storage transfer.
         plan, inputs = assemble(sources, workflow, project, lab, data.get("adaptive", False))
+        if "alternatives" in data:
+            if (
+                not isinstance(workflow, AdjustedCohorts)
+                or workflow.plan.transport
+                or "experiment" in data
+            ):
+                raise ValueError
+            register_models(plan, inputs, data["alternatives"])
         if isinstance(workflow, WorkflowComparison) and not data.get("adaptive"):
             raise ValueError
         if data.get("adaptive") and not isinstance(workflow, AdjustedCohorts):
@@ -532,3 +540,83 @@ def programs(request, project, pk):
         return error(
             "Cannot reproduce this run with the current programs and saved checkpoints.", 409
         )
+
+
+def register_models(plan, inputs, alternatives):
+    """Sign the finite set of checks, never browser-supplied code or column mappings."""
+    primaries = plan["steps"]
+    width = len(primaries[0]["labels"])
+    if not isinstance(alternatives, list) or len(alternatives) != 2:
+        raise ValueError
+    checks = [s["selection"]["reference"] for s in primaries]
+    candidates = {}
+    for k, (step, extra) in enumerate(zip(primaries, alternatives, strict=True)):
+        if (
+            not isinstance(extra, dict)
+            or set(extra) != {"crude", "available", "omissions", "joint"}
+            or not isinstance(extra["omissions"], list)
+            or len(extra["omissions"]) != width - 2
+        ):
+            raise ValueError
+        spec = step["selection"]
+        binary = spec["transforms"][0] == "category"
+        initial = checks[k][:1]
+
+        def configure(ref, spec=spec, binary=binary):
+            return dict(
+                reference=ref,
+                script=digest(
+                    r_check.adjusted_program(binary, [int(r[0]) for r in ref], spec["seed"])
+                ),
+            )
+
+        spec.update(configure(initial))
+        checks_by_id = {int(r[0]): r for r in checks[k]}
+        missing = spec["included"] > initial[0][1]
+        interactions = [row for t, row in checks_by_id.items() if 2 <= t < 6]
+        fits = {"crude": extra["crude"]}
+        if missing:
+            fits["available"] = extra["available"]
+            if 6 in checks_by_id:
+                fits["impute"] = initial + [checks_by_id[6]]
+        if width > 3:
+            for j, row in enumerate(extra["omissions"], 2):
+                fits["omit" + str(j)] = row
+        if interactions:
+            fits["interaction"] = initial + interactions
+        if 1 in checks_by_id:
+            fits["curve"] = initial + [checks_by_id[1]]
+        if interactions and 1 in checks_by_id and width < 6:
+            fits["joint"] = extra["joint"]
+        for key, ref in fits.items():
+            if ref is None:
+                continue
+            terms = [0, *[r[0] for r in interactions]] if key == "joint" else [0]
+            if key == "joint" or key in ("crude", "available") or key.startswith("omit"):
+                if (
+                    not isinstance(ref, list)
+                    or len(ref) != len(terms)
+                    or any(
+                        not isinstance(r, list)
+                        or len(r) != 5
+                        or r[0] != t
+                        or any(type(v) not in (float, int) for v in r)
+                        or (binary and r[3] <= 0)
+                        for r, t in zip(ref, terms, strict=True)
+                    )
+                ):
+                    raise ValueError
+            fit = configure(ref)
+            child, payload = model_trials.projection(step, inputs[k], key, fit, 1)
+            if len(payload) > 240000:
+                continue
+            checked_selection(child).rows(payload)
+            candidates.setdefault(key, [None, None])[k] = fit
+    # Require the same estimable specification in both files for paired checks.
+    # Missingness checks only run where records were actually lost.
+    candidates = {
+        key: pair for key, pair in candidates.items() if all(pair) or key in ("available", "impute")
+    }
+    if not candidates:
+        raise ValueError
+    plan["sequence"] = dict(sha256=MODEL_RULE, candidates=candidates, checks=checks)

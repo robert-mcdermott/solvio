@@ -21,7 +21,7 @@ function row(term: number, m: Estimate) {
   return [term, m.n, m.estimate, m.lower, m.upper]
 }
 
-function expanded(input: Input, term: number, binary: boolean): Estimate {
+export function expanded(input: Input, term: number, binary: boolean): Estimate {
   const { values, n } = input
   const [y, ...xs] = values
   if (

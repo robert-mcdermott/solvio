@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 
-from . import experiment_rule, followup_rule, hypothesis_rule, sensitivity_rule
+from . import experiment_rule, followup_rule, hypothesis_rule, model_trials, sensitivity_rule
 from .generated_contract import AdjustedResult, AdjustedSettings, ExploreResult, ExploreSettings
 from .visit_contract import digest
 
+MODELS = Path(model_trials.__file__).read_text()
+MODEL_RULE = digest(MODELS)
 HYPOTHESES = Path(hypothesis_rule.__file__).read_text()
 ITERATION = dict(sha256=digest(HYPOTHESES), limit=hypothesis_rule.LIMIT)
 EXPERIMENT = Path(experiment_rule.__file__).read_text()
@@ -51,6 +53,13 @@ def checkpoint(run, result):
             json.loads(run.inputs[parent]), run.results[parent]["finding"]["pair"], result["output"]
         )
     run.results.append(result)
+    if "sequence" in run.plan and len(run.results) == len(run.inputs):
+        for child, payload in model_trials.jobs(
+            run.plan["sequence"]["candidates"], run.plan["steps"], run.inputs, run.results
+        ):
+            selection(child).rows(payload)
+            run.plan["steps"].append(child)
+            run.inputs.append(payload)
     if "planner" in run.plan and "follow" not in step and len(run.results) == len(run.inputs):
         decisions, jobs = followup_rule.plan(run.plan["steps"], run.inputs, run.results)
         for k, decision in decisions.items():
@@ -156,11 +165,33 @@ def verified_program(run, index):
     return spec.program()
 
 
+def verify_models(run):
+    sequence = run.plan["sequence"]
+    steps = run.plan["steps"]
+    if (
+        sequence["sha256"] != MODEL_RULE
+        or not run.plan.get("adjusted")
+        or "planner" in run.plan
+        or any(
+            s.get("test") or "parent" in s or s.get("cohort") != "AB"[k]
+            for k, s in enumerate(steps[:2])
+        )
+    ):
+        raise ValueError("Adjusted investigation changed")
+    for k in range(len(run.results)):
+        verified_program(run, k)
+    model_trials.verify(
+        sequence["candidates"], steps, run.inputs, run.results, complete=run.state == "complete"
+    )
+
+
 def verify_branch(run, index):
     """Recheck a pending refit against its primary checkpoint after restarts."""
     steps = run.plan["steps"]
     if steps[index]["selection"]["table"] != source_digest(run, index):
         raise ValueError
+    if "sequence" in run.plan:
+        return verify_models(run)
     if run.plan.get("adaptive", POLICY) != POLICY:
         raise ValueError
     if "planner" in run.plan and (run.plan["planner"] != FOLLOWUP or "adaptive" not in run.plan):
@@ -197,6 +228,8 @@ def replay_sources(run):
     steps = run.plan["steps"]
     if not steps or not len(steps) == len(run.inputs) == len(run.results):
         raise ValueError
+    if "sequence" in run.plan:
+        verify_models(run)
     if "planner" in run.plan:
         verify_round(run)
     expected = []
@@ -215,7 +248,7 @@ def replay_sources(run):
                     run.results[parent]["finding"]["pair"],
                     result["output"],
                 )
-        elif "planner" in run.plan:
+        elif "planner" in run.plan or "sequence" in run.plan:
             # verify_round checked the entire sequence, including omitted pairs.
             continue
         elif "parent" in step:
@@ -239,6 +272,8 @@ def replay_sources(run):
         steps=steps,
         results=run.results,
     )
+    if "sequence" in run.plan:
+        manifest["sequence"] = run.plan["sequence"]
     if "planner" in run.plan:
         manifest["planner"] = run.plan["planner"]
     if "iteration" in run.plan:
@@ -255,6 +290,7 @@ def replay_sources(run):
         )
     return dict(
         programs=scripts,
+        models=MODELS if "sequence" in run.plan else None,
         hypotheses=HYPOTHESES if "iteration" in run.plan else None,
         experiment=EXPERIMENT if "experiment" in run.plan else None,
         planner=PLANNER if "planner" in run.plan else None,

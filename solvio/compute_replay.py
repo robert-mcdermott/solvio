@@ -59,7 +59,7 @@ def main():
         if i >= end:
             if not planner or "follow" not in step:
                 raise ValueError("Unexpected follow-up")
-        elif "parent" in step:
+        elif "parent" in step and "sequence" not in plan:
             expected, program = follow.pop(step["parent"])
             if rows != expected or spec["script"] != program:
                 raise ValueError("Unexpected sensitivity input or program")
@@ -73,6 +73,13 @@ def main():
                 compare(output[key], result["output"][key])
             elif key in output or key in result["output"]:
                 raise ValueError("Unexpected alternative")
+        if spec["method"] == "adjusted":
+            for row, reference in zip(output["series"], spec["reference"], strict=True):
+                if row[:2] != reference[:2] or any(
+                    not math.isclose(x, y, rel_tol=1e-6, abs_tol=1e-10)
+                    for x, y in zip(row[2:], reference[2:], strict=True)
+                ):
+                    raise ValueError("R and browser estimates disagree")
         if spec["method"] == "groups":
             # Absolute tolerances for estimates would hide changes to small p-values.
             for a, b in zip(output["metrics"], result["output"]["metrics"], strict=True):
@@ -89,6 +96,13 @@ def main():
                 del rows[decision["row"] - 1]
                 follow[i] = rows, spec["script"]
         print(name, "verified")
+    if "sequence" in plan:
+        checked("model_trials.py", plan["sequence"]["sha256"])
+        import model_trials
+
+        model_trials.verify(
+            plan["sequence"]["candidates"], plan["steps"], inputs, reproduced, complete=True
+        )
     if follow:
         raise ValueError("Missing follow-up")
     if planner:

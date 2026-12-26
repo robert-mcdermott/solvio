@@ -187,6 +187,13 @@ def advance(run):
                 if run.plan.get("adjusted")
                 else "All steps verified in Python and R.",
             )
+        if "sequence" in run.plan:
+            following = run.plan["steps"][index + 1]
+            return change(
+                run,
+                "queued",
+                f"Verified step {index + 1}. Checking cohort {following['cohort']} in R.",
+            )
         following = run.plan["steps"][index + 1].get("follow")
         if following:
             if run.plan["steps"][index + 1].get("experiment"):

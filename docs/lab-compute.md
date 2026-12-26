@@ -113,6 +113,22 @@ Check both file names and versions, group codes, column roles and complete-pair 
 
 **Cross-cohort findings** compares matched differences or linear slopes side by side, shows B minus A, and flags changes of direction after refitting. Group reports also compare measured means with means standardized to pooled group counts. Curve reports compare leave-one-out errors within each file. These are exploratory descriptions. They cannot demonstrate replication, rule out population differences or test an interaction between cohort and exposure. The illustrated report and replay bundle identify both input fingerprints.
 
+### Investigate adjusted models in chat
+
+> Does ozone track temperature across @project2/first.csv and @project2/second.csv after adjusting for sunlight? Test competing explanations and revise the report.
+
+Or ask “Could missing data or confounding explain this?” or “Investigate confounding, interactions, missing data and alternative models” after a saved [adjusted comparison](chat-analysis.md#investigate-interactions-curvature-and-missing-adjustments). Use two distinct files from the same shared project, an enabled R runner and editor access. If a different run has already been approved for that result, start a new comparison. For a new question the model proposes a common outcome, exposure and adjustments from the question and field metadata. Check that units, coding and timing agree across files. Identify baseline adjustments explicitly when possible. Automatic screening cannot determine which variables are confounders.
+
+The browser fits the primary model and computes reference results for possible checks. Review **Test competing explanations** in chat and select **Approve and run in project** once. The proposal shows the maximum job count and makes the selected numeric inputs and results available to project readers. The worker schedules each round from verified R results using fixed rules. It makes no further model calls. The adjusted linear or logistic fit on complete rows remains primary.
+
+1. **Did adjustment or a change of sample move the estimate?** Compare the crude and adjusted fits on the same complete rows. Where adjustments are missing, also compute the crude estimate on all observed outcome and exposure pairs. Compare the adjusted fit with 20 pooled imputations of eligible adjustments when available. Missing outcomes and exposures stay excluded.
+2. **Which adjustment matters?** A change in either cohort of at least 20% of the larger absolute coefficient, above a numerical floor of 10⁻¹⁰, prompts omission of one adjustment at a time when two or more are available. Logistic comparisons use log odds ratios. The records stay fixed. This threshold guides follow-up and has no claim to scientific importance.
+3. **Could curvature account for apparent effect modification?** Fit a quadratic exposure term and separate exposure-by-adjustment products when estimable in both cohorts. Opposing adjusted directions put interactions first. If any added term has a pointwise 95% interval excluding the null, recheck the interactions individually with the quadratic term included where possible. This combined check supports up to three adjustments.
+
+Read **Revised findings** in chat or download the illustrated report. The figure compares exposure estimates. The table lists added terms separately. A change in odds ratio can occur without confounding. A weakened interaction under another specification leaves the explanation open. Intervals do not account for selection or multiple testing. The two cohorts may have related observations, and a difference in their individual significance levels cannot establish a between-cohort difference.
+
+The investigation stops after the eligible checks, with a ceiling of ten follow-up rounds. The ZIP includes the projected data, programs and `model_trials.py` to reconstruct the chosen sequence, including the stopping decision. See [verification and data access](#verify-adjusted-models-in-r) and [evaluation](investigation-evaluation.md#adjusted-model-investigations).
+
 ### Verify adjusted models in R
 
 For a [new adjusted comparison](chat-analysis.md#investigate-interactions-curvature-and-missing-adjustments) from two files in the same shared project, review the proposed checks in the conversation. You can cancel and later ask “Verify these results in R.” Older saved comparisons retain their original calculations. Start a new comparison to include the additional checks.
