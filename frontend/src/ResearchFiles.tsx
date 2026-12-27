@@ -7,6 +7,7 @@ import {
   hasMention,
   libraryFile,
   resolveFiles,
+  UnmatchedRequest,
   tableFile,
   workflowChoices,
   type Entry,
@@ -42,6 +43,8 @@ export type LibraryContext = {
     model?: import('./storageSummary').StoragePlan,
     resolved?: string,
   ) => Promise<void>
+  // Offer to write code for a request that no built-in analysis accepts.
+  code?: (question: string, goal: string, inputs: Entry[]) => boolean
 }
 
 function capability(file: Entry, available: boolean, labInvestigations?: boolean) {
@@ -249,14 +252,25 @@ export function useResearchFiles(
         request = analysis.request
       }
     }
-    const { goal, inputs, inspect, model } = resolveFiles(
-      request,
-      next,
-      project?.id,
-      scope.fresh,
-      scope.storageRunner || !!scope.labInvestigations,
-      scope.preview,
-    )
+    let route: ReturnType<typeof resolveFiles>
+    try {
+      route = resolveFiles(
+        request,
+        next,
+        project?.id,
+        scope.fresh,
+        scope.storageRunner || !!scope.labInvestigations,
+        scope.preview,
+      )
+    } catch (e) {
+      if (linked || !(e instanceof UnmatchedRequest)) throw e
+      if (e.inputs.some((f) => data && changedReference(data.files, f)) ||
+          !scope.code?.(text, e.goal, e.inputs)) throw e
+      show(false)
+      chat.clear()
+      return
+    }
+    const { goal, inputs, inspect, model } = route
     for (const f of inputs) {
       if (data && changedReference(data.files, f)) {
         set(next)

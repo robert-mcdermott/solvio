@@ -20,6 +20,8 @@ ENDPOINTS = {
     "bedrock": "",
 }
 STANDARD = ("low", "medium", "high")
+# Direct Anthropic models tested with every effort level and structured output.
+CLAUDE = ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6")
 
 
 def capabilities(provider, model):
@@ -36,7 +38,7 @@ def capabilities(provider, model):
             return ("minimal", *STANDARD)
         if model in ("gpt-5.2", "gpt-5.4", "gpt-5.5"):
             return ("none", *STANDARD, "xhigh")
-    if provider == "anthropic" and model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
+    if provider == "anthropic" and model in CLAUDE:
         return (*STANDARD, "xhigh", "max")
     if provider in ("anthropic", "bedrock"):
         if re.search(r"claude-(opus|sonnet)-4-6\b", model):

@@ -10,14 +10,14 @@ from datetime import timedelta
 from typing import Annotated, Literal
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from pydantic import Field, model_validator
 
-from .access import is_guest, role_for
+from .access import denied_projects, is_guest, role_for
 from .compute_backend import PolicyError
 from .db_scope import bind_workspace
-from .models import CodeRun, ComputeAgent, Lab
+from .models import CodeInput, CodeRun, ComputeAgent, Lab, Turn
 from .visit_contract import Contract, Hex, digest
 
 # Keep these in step with deploy/code/sandbox.py and deploy/worker/driver.sh.
@@ -27,6 +27,11 @@ MAX_FILES = 20
 MAX_BYTES = 12_000_000
 MAX_SECONDS = 3600
 FINISHED = ("complete", "failed", "cancelled")
+ACTIVE = ("queued", "running")
+CHAT_SECONDS = 600
+# A question waits this long for a free worker.
+QUEUE = timedelta(minutes=30)
+KEEP_INPUTS = timedelta(hours=24)
 Name = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")]
 Log = Annotated[str, Field(max_length=20_000)]
 
@@ -81,7 +86,66 @@ def enabled(lab, config):
     )
 
 
+def workspace_allowed(user, lab, config):
+    """Whether this person may ask for generated code in this workspace."""
+    if not config.code_images or config.lab not in settings.COMPUTE_LABS:
+        return False
+    if not user.is_active or is_guest(user):
+        return False
+    listed = config.code_workspaces
+    if lab:
+        return f"lab:{lab.pk}" in listed and role_for(lab, user.pk) in ("owner", "editor")
+    return "users" in listed or f"user:{user.username}" in listed
+
+
+def supported():
+    """The restricted PostgreSQL profile has no policies for these tables yet."""
+    if connection.vendor != "postgresql":
+        return True
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regprocedure('public.solvio_claim()') IS NULL")
+        return cursor.fetchone()[0]
+
+
+def available(user, lab):
+    """What the chat needs to offer generated code here, or None."""
+    from .worker_pool import load
+
+    if not settings.WORKER_CONFIG or not user.is_authenticated:
+        return None
+    try:
+        config = load(settings.WORKER_CONFIG)
+    except PolicyError:
+        return None
+    if not workspace_allowed(user, lab, config) or not supported():
+        return None
+    online = ComputeAgent.objects.filter(
+        lab_id=config.lab,
+        enabled=True,
+        code_image__in=config.code_images,
+        seen__gt=timezone.now() - timedelta(seconds=60),
+    ).exists()
+    return dict(online=online, seconds=CHAT_SECONDS)
+
+
+def chat_allowed(run, config):
+    """Check the question again each time its program could move."""
+    turn = Turn.objects.select_related("thread__owner", "thread__lab").filter(pk=run.turn_id)
+    turn = turn.first()
+    if not turn or turn.status != "running":
+        return False
+    thread = turn.thread
+    if thread.lab and thread.lab.owner_id != thread.owner_id:
+        hidden = denied_projects(thread.lab, thread.owner_id)
+        if hidden.filter(project_id__in=[thread.project_id, turn.project_origin]).exists():
+            return False
+    return thread.owner_id == run.author_id and workspace_allowed(thread.owner, thread.lab, config)
+
+
 def allowed(run, lab, config):
+    if "chat" in run.plan:
+        # The person confirmed that these files are public when they approved the run.
+        return enabled(lab, config) and chat_allowed(run, config)
     return (
         enabled(lab, config)
         and run.author.is_active
@@ -91,7 +155,7 @@ def allowed(run, lab, config):
     )
 
 
-def submit(user, lab, language, program, files, *, seconds=600):
+def submit(user, lab, language, program, files, *, seconds=600, turn=None):
     """Queue one program with named input files. The caller has the researcher's approval."""
     from .worker_pool import load
 
@@ -113,7 +177,8 @@ def submit(user, lab, language, program, files, *, seconds=600):
         author=user,
         language=language,
         program=program,
-        plan=dict(files=listed, seconds=seconds),
+        turn=turn,
+        plan=dict(files=listed, seconds=seconds, **({"chat": str(turn.pk)} if turn else {})),
     )
     if not allowed(run, lab, config):
         raise PolicyError(
@@ -156,16 +221,50 @@ def close(run, state, note, *, output=b""):
     run.state, run.note, run.output, run.transfer = state, note, output, b""
     run.finished = timezone.now()
     run.save()
+    if run.turn_id:
+        # Hand the question back to the research worker to read the outcome.
+        Turn.objects.filter(pk=run.turn_id, status="running").update(
+            started=None, stage="Checking the result"
+        )
+
+
+def submit_chat(turn, language, program):
+    """Queue the next program for a question the researcher approved."""
+    from .worker_pool import load
+
+    config = load(settings.WORKER_CONFIG)
+    pinned = turn.plan["generated"]["files"]
+    inputs = CodeInput.objects.in_bulk([f["input"] for f in pinned])
+    files = {}
+    for f in pinned:
+        saved = next((i for k, i in inputs.items() if str(k) == f["input"]), None)
+        if not saved or saved.sha256 != f["sha256"]:
+            raise PolicyError("The uploaded files were removed. Attach them and ask again.")
+        files[f["name"]] = bytes(saved.data)
+    return submit(
+        turn.thread.owner,
+        Lab.objects.get(pk=config.lab),
+        language,
+        program,
+        files,
+        seconds=CHAT_SECONDS,
+        turn=turn,
+    )
+
+
+def cancel_chat(turn_id):
+    for run in CodeRun.objects.filter(turn_id=turn_id, state__in=ACTIVE).only("pk", "lab_id"):
+        cancel(run)
 
 
 def cancel(run):
     """Withdraw a queued run at once. Ask the worker to stop one it already has."""
     with transaction.atomic():
         Lab.objects.select_for_update().get(pk=run.lab_id)
-        run = CodeRun.objects.select_for_update().get(pk=run.pk)
-        if run.state == "queued":
+        run = CodeRun.objects.select_for_update().filter(pk=run.pk).first()
+        if run and run.state == "queued":
             close(run, "cancelled", "Stopped before it started.")
-        elif run.state == "running":
+        elif run and run.state == "running":
             run.plan["cancel_requested"] = True
             run.save(update_fields=["plan", "updated"])
         return run
@@ -235,6 +334,10 @@ def claim(agent, lab, config, image):
         agent.code_run, agent.key, agent.phase = run, run.pk.hex, "offered"
         agent.last_assigned = timezone.now()
         agent.save(update_fields=["code_run", "key", "phase", "last_assigned"])
+        if run.turn_id:
+            Turn.objects.filter(pk=run.turn_id, status="running").update(
+                stage=f"Running the program · attempt {len(run.turn.plan['generated']['attempts'])}"
+            )
         return True
     return False
 
@@ -294,9 +397,30 @@ def exchange(request, agent, lab):
     return send(transfer_part(request, run, agent, target))
 
 
+def tidy(now):
+    """Remove uploads after a day and everything left by a deleted chat."""
+    old = CodeInput.objects.filter(created__lt=now - KEEP_INPUTS)
+    if old.exists():
+        busy = Turn.objects.filter(status="running", plan__has_key="generated")
+        kept = {f["input"] for t in busy.only("plan") for f in t.plan["generated"]["files"]}
+        old.exclude(pk__in=kept).delete()
+    # The chat is gone, so stop its program and keep neither the code nor the result.
+    orphans = CodeRun.objects.filter(turn=None, plan__has_key="chat")
+    for run in orphans.filter(state__in=ACTIVE).only("pk", "lab_id"):
+        cancel(run)
+    orphans.filter(state__in=FINISHED).delete()
+    for run in CodeRun.objects.filter(state="queued", created__lt=now - QUEUE).exclude(turn=None):
+        with transaction.atomic():
+            Lab.objects.select_for_update().get(pk=run.lab_id)
+            run = CodeRun.objects.select_for_update().filter(pk=run.pk, state="queued").first()
+            if run:
+                close(run, "failed", "No worker was free within 30 minutes. Try again later.")
+
+
 def sweep():
     """Close runs whose worker never came back. Containers stop at their own limit."""
     now = timezone.now()
+    tidy(now)
     for pk, lab_id in list(
         CodeRun.objects.filter(state="running").values_list("pk", "lab_id")[:50]
     ):

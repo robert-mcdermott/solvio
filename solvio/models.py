@@ -717,11 +717,31 @@ class LabComputation(models.Model):
     acknowledged = models.BooleanField(default=False)
 
 
+class CodeInput(models.Model):
+    """A file sent to the server for generated code. Removed after a day."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+    name = models.CharField(max_length=120)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    # Row count and column names with types. No values.
+    profile = models.JSONField()
+    # The library version it was copied from, if any.
+    version = models.UUIDField(null=True)
+    data = models.BinaryField(editable=False)
+
+
 class CodeRun(models.Model):
     """One attempt at one generated program. A repair is a new run."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # The lab whose workers run it. A question from chat can belong to another workspace.
     lab = models.ForeignKey(Lab, on_delete=models.CASCADE)
+    # Empty for runs an administrator submits, and after the chat is deleted.
+    turn = models.ForeignKey(Turn, null=True, related_name="code_runs", on_delete=models.SET_NULL)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
@@ -755,6 +775,8 @@ class ComputeAgent(models.Model):
     last_assigned = models.DateTimeField(null=True)
     run = models.OneToOneField(LabComputation, null=True, on_delete=models.SET_NULL)
     code_run = models.OneToOneField(CodeRun, null=True, on_delete=models.SET_NULL)
+    # The image for generated programs, as last reported by this worker.
+    code_image = models.CharField(max_length=71, blank=True)
     key = models.CharField(max_length=32, blank=True)
     phase = models.CharField(max_length=16, blank=True)
     output = models.BinaryField(default=bytes)

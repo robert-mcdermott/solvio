@@ -21,6 +21,7 @@ from . import (
     anndata_pilot,
     bootstrap_pilot,
     claim_audit,
+    code_runs,
     cohort_evidence,
     conclusion_audit,
     datasets,
@@ -170,6 +171,7 @@ def workspace(request):
             "labInvestigations": library_pilot.shared_available(lab),
             "labCompute": bool(lab and str(lab.pk) in settings.COMPUTE_LABS),
             "scatterPilot": scatter_pilot.available(request),
+            "generatedCode": code_runs.available(request.user, lab),
             "entraSession": "entra_binding" in request.session,
             "signInProvider": "entra"
             if "entra_binding" in request.session
@@ -2110,6 +2112,8 @@ def stop(request, pk):
     stopped = Turn.objects.filter(pk=turn.pk, status="running").update(
         status="stopped", notice=notice
     )
+    if stopped and "generated" in turn.plan:
+        transaction.on_commit(lambda: code_runs.cancel_chat(turn.pk))
     if stopped and action in ("launch", "execute", "runMean"):
         runner_events.finished(turn, "stopped", reason="cancelled")
     if stopped and action == "execute" and "observed" in turn.plan["pipelineReview"]:

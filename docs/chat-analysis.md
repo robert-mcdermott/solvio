@@ -51,9 +51,27 @@ Before calculating, Solvio checks that every word of the question is accounted f
 
 For this question the chat reports **Not covered: “Bayesian”** and names the closest analysis, a Welch two-sample t-test. Nothing has been calculated at this point. Choose **Edit question** to rephrase it, or **Run this analysis instead** to accept the named method. The same check applies to subsets such as “in smokers”, transformations such as “log CRP”, a comparison naming two of three dose groups, longitudinal models, model-planned analyses and two-file comparisons.
 
+If your administrator has turned on generated code, the card also offers [**Write code for the full question**](#write-code-for-a-question).
+
 An accepted result keeps a notice under its title, in downloaded reports and in the text sent with follow-up questions. **Reproduce analysis** checks the notice along with the numbers. A result without a notice covered every word Solvio could check. It does not establish that the method suits the study design.
 
 The check compares words, not meaning. It can stop on harmless phrasing it doesn’t recognize, and running the named analysis is then safe. If a column is described by an unrelated term, such as “blood sugar” for `glucose`, use the column name.
+
+## Write code for a question
+
+When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. Your administrator [turns this on per workspace](lab-compute.md#offer-it-in-chat). Use public data only.
+
+> Fit a four-parameter logistic curve for each compound, report IC50 with 95% confidence intervals, and test whether the two IC50s differ. Show the fitted curves with the data.
+
+1. Attach up to five CSV or TSV files, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.
+2. Read the card. It lists the files that will be sent, the model and the limits. Select **Write and run code**.
+3. Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.
+4. Read the answer, figures, estimates, group sizes and excluded rows. Open the code and each run’s output, or download everything as a ZIP.
+5. Select **Change this analysis** to revise it, for example “women only”. The earlier version stays in the chat.
+
+If the files can’t answer the question, Solvio says what is missing instead of substituting something else.
+
+**Generated code · checks passed** means that the row counts, group sizes, intervals and reported numbers agree with each other and with your file. It doesn’t mean that the method suits your study design or that a person has reviewed the program. Read the method and exclusions before you use a result. [What the checks cover](generated-analysis.md#checks).
 
 ## Ask Solvio to choose a statistical method
 
@@ -1056,7 +1074,7 @@ For the sample mean above, expect 14 complete rows, two excluded rows and an est
 
 **Repeated observations.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in [Recent runs](visit-pilot.md#recent-runs) for 24 hours. Additional analysis methods, stronger isolation and longer shared workloads remain planned.
 
-Use a new execution capability when a question needs analysis beyond the built-in operations. The [generated analysis code draft](generated-analysis.md) proposes how to build it. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.
+Use a new execution capability when a question needs analysis beyond the built-in operations. [Generated analysis code](generated-analysis.md) describes what is built and how it differs from this plan. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.
 
 - **Plan and review.** Generate readable Python against a documented input contract and an approved library profile. Show assumptions, exclusions, code, dependencies, execution destination, resource limits and the exact data transfer. The user can edit or reject the code. Bind approval to the hashes of the input, code, image and effective policy. Require fresh approval after a material change. Allow a bounded, reviewed repair with a code diff and redacted diagnostics after failure.
 - **Prepare.** Use a pinned OCI image built with uv and a lockfile. Start with NumPy, pandas, SciPy, statsmodels, PyArrow and Matplotlib. Record interpreter, architecture, package versions, random seed and thread limits. Add separately tested profiles for survival analysis and larger tables. Disallow in-job installs. Cap concurrency on the laptop and keep inference cloud-only there.

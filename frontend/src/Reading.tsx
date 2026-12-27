@@ -1,3 +1,4 @@
+import { CodeResult } from './CodeResult'
 import { StudyCheckReport } from './StudyCheckReport'
 import { planNotes } from './computationalPlan'
 import { requestedStoredReport } from './storedRevision'
@@ -229,6 +230,7 @@ export function Exchange({
   findPapers,
   reportPapers,
   checkTrial,
+  changeCode,
   decisions,
   inventoryTurns,
   reviewInventory,
@@ -283,6 +285,7 @@ export function Exchange({
   findPapers?: FindPapers
   reportPapers?: (request: PaperRequest) => void
   checkTrial?: (paper: PaperChoice) => void
+  changeCode?: (again: boolean) => void
   scatterPilot?: boolean
   plotSource?: (source?: import('./xyz').PlotSource) => void
   acknowledge: (items: Receipt[]) => Promise<void>
@@ -420,6 +423,19 @@ export function Exchange({
           compare={compareMeasurements}
           progress={progress}
           jump={jump}
+        />
+      </article>
+    )
+  }
+  if (turn.plan.generated) {
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        <CodeResult
+          turn={turn}
+          plan={turn.plan.generated}
+          progress={progress}
+          change={busy ? undefined : changeCode}
+          saveNote={turn.status === 'complete' ? saveNote : undefined}
         />
       </article>
     )

@@ -1,0 +1,455 @@
+"""What a generated program must return, and the checks that need no model call.
+
+Everything here treats the program, its output and the model's reply as untrusted.
+"""
+
+import csv
+import io
+import json
+import re
+import struct
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError
+
+KINDS = (".csv", ".tsv")
+MAX_COLUMNS = 400
+
+
+class Unreadable(ValueError):
+    pass
+
+
+def table(name, data):
+    """Return the column names and an iterator over the rows that hold data."""
+    if not name.lower().endswith(KINDS):
+        raise Unreadable("Use a CSV or TSV file.")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    if "\0" in text:
+        raise Unreadable("This file is not plain text.")
+    first = text.lstrip("\r\n").split("\n", 1)[0]
+    mark = "\t" if name.lower().endswith(".tsv") else ","
+    if mark == "," and "," not in first:
+        mark = next((m for m in ";\t" if m in first), ",")
+    rows = csv.reader(io.StringIO(text, newline=""), delimiter=mark)
+    header = next((r for r in rows if any(c.strip() for c in r)), None)
+    if not header:
+        raise Unreadable("This file is empty.")
+    if len(header) > MAX_COLUMNS:
+        raise Unreadable(f"Use a table with up to {MAX_COLUMNS} columns.")
+    names = [" ".join(label.split())[:120] for label in header]
+    return names, (r for r in rows if r and (len(r) > 1 or r[0].strip()))
+
+
+def profile(name, data):
+    """Describe a table without keeping any of its values."""
+    try:
+        header, rows = table(name, data)
+        blank, numeric, dated = ([0] * len(header) for _ in range(3))
+        seen = [set() for _ in header]
+        count = 0
+        for row in rows:
+            count += 1
+            for i in range(len(header)):
+                cell = row[i].strip() if i < len(row) else ""
+                if cell.lower() in ("", "na", "nan", "null", "n/a", "none"):
+                    blank[i] += 1
+                    continue
+                if len(seen[i]) <= 50:
+                    seen[i].add(cell)
+                if re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", cell):
+                    numeric[i] += 1
+                elif re.match(r"\d{4}-\d{2}-\d{2}(\D|$)|\d{1,2}/\d{1,2}/\d{2,4}$", cell):
+                    dated[i] += 1
+    except csv.Error as exc:
+        raise Unreadable("This table could not be read. Check its quoting.") from exc
+    if not count:
+        raise Unreadable("This file has column names but no rows.")
+    columns = []
+    for i, label in enumerate(header):
+        filled = count - blank[i]
+        kind = "empty" if not filled else "text"
+        if filled and numeric[i] == filled:
+            kind = "number"
+        elif filled and dated[i] == filled:
+            kind = "date"
+        elif numeric[i] and numeric[i] > filled / 2:
+            kind = f"mixed, {filled - numeric[i]} of {filled} entries are not plain numbers"
+        distinct = len(seen[i])
+        columns.append(
+            dict(
+                name=label,
+                type=kind,
+                blank=blank[i],
+                distinct=distinct if distinct <= 50 else "over 50",
+            )
+        )
+    return dict(rows=count, columns=columns)
+
+
+def same(cell, value):
+    """Compare a file's text with a value that a program may have parsed."""
+    cell, value = cell.strip().casefold(), str(value).strip().casefold()
+    if cell == value:
+        return True
+    try:
+        return float(cell) == float(value)
+    except ValueError:
+        return False
+
+
+def count_groups(name, data, groups):
+    """Count the rows behind each group. None means a condition matches no column."""
+    header, rows = table(name, data)
+    wanted, found = [], [0] * len(groups)
+    for g in groups:
+        known = all(column in header for column in g.where)
+        wanted.append(
+            [(header.index(column), value) for column, value in g.where.items()] if known else None
+        )
+    for row in rows:
+        for i, conditions in enumerate(wanted):
+            if conditions and all(c < len(row) and same(row[c], v) for c, v in conditions):
+                found[i] += 1
+    return [None if w is None else n for w, n in zip(wanted, found, strict=True)]
+
+
+def cut(limit):
+    def apply(value):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            value = str(value)
+        return " ".join(value.split())[:limit] if isinstance(value, str) else value
+
+    return BeforeValidator(apply)
+
+
+Number = Annotated[float, Field(allow_inf_nan=False)]
+Count = Annotated[int, Field(ge=0, le=10**12)]
+
+
+class Loose(BaseModel):
+    # Extra keys are harmless. Missing or mistyped ones are not.
+    model_config = {"extra": "ignore"}
+
+
+class Excluded(Loose):
+    reason: Annotated[str, cut(200)] = Field(min_length=1)
+    n: Count
+
+
+class Rows(Loose):
+    file: Annotated[str, cut(120)]
+    read: Count
+    used: Count
+    excluded: list[Excluded] = Field(default_factory=list, max_length=20)
+
+
+class Statistic(Loose):
+    name: Annotated[str, cut(24)]
+    value: Number
+
+
+class Estimate(Loose):
+    name: Annotated[str, cut(200)] = Field(min_length=1)
+    value: Number
+    low: Number | None = None
+    high: Number | None = None
+    level: Number | None = None
+    p: Number | None = None
+    # The value that means no effect. 0 for a difference, 1 for a ratio.
+    null: Number | None = None
+    statistic: Statistic | None = None
+    unit: Annotated[str | None, cut(40)] = None
+
+
+class Group(Loose):
+    label: Annotated[str, cut(120)] = Field(min_length=1)
+    file: Annotated[str, cut(120)] = ""
+    # Column values that define the group. Empty when it can't be stated this way.
+    where: dict[Annotated[str, cut(120)], Annotated[str, cut(200)]] = Field(
+        default_factory=dict, max_length=6
+    )
+    n: Count
+
+
+class Requirement(Loose):
+    asked: Annotated[str, cut(200)] = Field(min_length=1)
+    done: bool
+    how: Annotated[str, cut(400)] = ""
+
+
+class Item(Loose):
+    path: Annotated[str, cut(120)]
+    caption: Annotated[str, cut(400)] = ""
+
+
+class Result(Loose):
+    status: Literal["answered", "cannot_answer"]
+    reason: Annotated[str | None, cut(1000)] = None
+    method: Annotated[str, cut(1500)] = ""
+    rows: list[Rows] = Field(default_factory=list, max_length=10)
+    groups: list[Group] = Field(default_factory=list, max_length=60)
+    estimates: list[Estimate] = Field(default_factory=list, max_length=80)
+    requirements: list[Requirement] = Field(default_factory=list, max_length=30)
+    assumptions: list[Annotated[str, cut(400)]] = Field(default_factory=list, max_length=20)
+    files: list[Item] = Field(default_factory=list, max_length=20)
+
+
+def strict(text):
+    def constant(name):
+        raise ValueError(name + " is not allowed in result.json. Use null for a missing value.")
+
+    return json.loads(text, parse_constant=constant)
+
+
+def read_result(raw):
+    """Return the result, or say what the program must change."""
+    try:
+        if len(raw) > 400_000:
+            raise ValueError("result.json is too large. Put long tables in CSV files.")
+        data = strict(raw.decode("utf-8"))
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        return None, ["out/result.json is not valid: " + str(exc)[:200]]
+    try:
+        return Result.model_validate(data), []
+    except ValidationError as exc:
+        lines = [
+            "result.json " + ".".join(map(str, e["loc"])) + ": " + e["msg"] for e in exc.errors()
+        ]
+        return None, [line[:200] for line in lines[:8]]
+
+
+def png_size(data):
+    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    width, height = struct.unpack(">II", data[16:24])
+    return (width, height) if 0 < width <= 12000 and 0 < height <= 12000 else None
+
+
+def words(text):
+    return re.findall(r"[^\W_]+", text.casefold())
+
+
+def covered(phrase, item):
+    """Match on words, so “Mann-Whitney” finds “Mann–Whitney U test”."""
+    wanted = set(words(phrase))
+    return wanted <= set(words(item.asked)) or wanted <= set(words(item.asked + " " + item.how))
+
+
+def check_groups(result, contents):
+    """Recount each group in the file. This catches a table read the wrong way around."""
+    problems = []
+    if not result.groups and any(e.p is not None or e.null is not None for e in result.estimates):
+        problems.append("groups is empty. List the size of each group behind the estimates.")
+    excluded = {r.file.rsplit("/", 1)[-1]: sum(e.n for e in r.excluded) for r in result.rows}
+    by_file = {}
+    for g in result.groups:
+        name = g.file.rsplit("/", 1)[-1] or (next(iter(contents)) if len(contents) == 1 else "")
+        if g.where and name in contents:
+            by_file.setdefault(name, []).append(g)
+        elif g.where:
+            problems.append(f"groups: “{g.label}” names no input file.")
+    for name, groups in by_file.items():
+        for g, n in zip(groups, count_groups(name, contents[name], groups), strict=True):
+            rule = " and ".join(f"{c} is {v}" for c, v in g.where.items())
+            if n is None:
+                problems.append(f"groups: “{g.label}” uses a column that {name} does not have.")
+            elif not n:
+                problems.append(f"groups: no row of {name} has {rule}. Use the file’s own values.")
+            elif not n - excluded.get(name, 0) <= g.n <= n:
+                problems.append(
+                    f"groups: “{g.label}” has {g.n} rows. {name} has {n} where {rule}, and "
+                    f"{excluded.get(name, 0)} rows were excluded. Correct the count and anything "
+                    "computed from it, or add the missing conditions to where."
+                )
+    return problems
+
+
+def check(result, files, requirements, produced, contents=None):
+    """Compare a result with the files it came from. Order matters for display."""
+    rows, sums, numbers, direction, parts, outputs = ([] for _ in range(6))
+    by_name = {r.file.rsplit("/", 1)[-1]: r for r in result.rows}
+    for f in files:
+        row = by_name.get(f["name"])
+        if not row:
+            rows.append(f"rows has no entry for {f['name']}.")
+            continue
+        if row.read != f["rows"]:
+            rows.append(
+                f"rows says {row.read} rows were read from {f['name']}. It has {f['rows']}."
+            )
+        left = sum(e.n for e in row.excluded)
+        if row.used + left != row.read:
+            sums.append(
+                f"{f['name']}: {row.used} used plus {left} excluded is not {row.read} read."
+            )
+    for e in result.estimates:
+        if (e.low is None) != (e.high is None):
+            numbers.append(f"{e.name}: give both ends of the interval or neither.")
+        if e.p is not None and not 0 <= e.p <= 1:
+            numbers.append(f"{e.name}: p must lie between 0 and 1.")
+        if e.low is None or e.high is None:
+            interval = None
+        else:
+            interval = (e.low, e.high)
+            slack = 1e-9 * max(1, abs(e.low), abs(e.high))
+            if not e.low - slack <= e.value <= e.high + slack:
+                numbers.append(f"{e.name}: {e.value:g} is outside its interval.")
+        if e.null is None:
+            continue
+        if e.statistic and re.fullmatch(
+            r"(?i)[tz]([- ]?(value|stat(istic)?|score))?", e.statistic.name
+        ):
+            if (e.value - e.null) * e.statistic.value < 0:
+                direction.append(
+                    f"{e.name}: the estimate and its {e.statistic.name} statistic point in opposite directions."
+                )
+        if interval and e.p is not None and (e.level or 95) == 95:
+            apart = not interval[0] <= e.null <= interval[1]
+            # Different methods can disagree near the threshold. Flag clear conflicts only.
+            if (apart and e.p > 0.2) or (not apart and e.p < 0.01):
+                direction.append(f"{e.name}: the p-value and the interval disagree.")
+    for phrase in requirements:
+        if not any(covered(phrase, item) for item in result.requirements):
+            parts.append(f"requirements does not say how “{phrase}” was handled.")
+    if not result.requirements:
+        parts.append("requirements is empty. List each part of the question.")
+    for item in result.requirements:
+        if not item.how:
+            parts.append(f"requirements: say how “{item.asked}” was handled, or why not.")
+    for item in result.files:
+        if item.path.rsplit("/", 1)[-1] not in produced:
+            outputs.append(f"files lists {item.path}, which was not written to out/.")
+    if result.status == "answered" and not result.estimates:
+        outputs.append("estimates is empty. Report the numbers that answer the question.")
+    return [
+        dict(name="Rows read match the file", problems=rows),
+        dict(name="Rows used and excluded add up", problems=sums),
+        # The upload may have expired, so an old result can't be recounted.
+        *(
+            [dict(name="Group sizes match the file", problems=check_groups(result, contents))]
+            if contents is not None
+            else []
+        ),
+        dict(name="Intervals contain their estimates and p-values are valid", problems=numbers),
+        dict(name="Estimates, statistics and intervals agree in direction", problems=direction),
+        dict(name="Each part of the question is accounted for", problems=parts),
+        dict(name="Reported numbers and files exist", problems=outputs),
+    ]
+
+
+NUMBER = re.compile(
+    r"(?<![\w.])([<>≤≥]?\s?)([-−–+]?)(\d[\d,]*(?:\.\d+)?|\.\d+)"
+    r"(?:\s?[×x]\s?10\s?\^?\s?([-−–]?\d+|[⁻⁰¹²³⁴-⁹]+)|[eE]([-+]?\d+))?(%?)(?![\w])"
+)
+SUPER = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
+
+
+def known_numbers(result):
+    found = []
+    for r in result.rows:
+        found += [r.read, r.used, r.read - r.used, *(e.n for e in r.excluded)]
+    found += [g.n for g in result.groups]
+    for e in result.estimates:
+        found += [v for v in (e.value, e.low, e.high, e.p, e.level, e.null) if v is not None]
+        if e.statistic:
+            found.append(e.statistic.value)
+    return [abs(v) for v in found]
+
+
+def quoted_text(result):
+    parts = [result.method, *result.assumptions, *(e.name for e in result.estimates)]
+    parts += [g.label for g in result.groups]
+    for item in result.requirements:
+        parts += [item.asked, item.how]
+    return " ".join(parts + [e.reason for r in result.rows for e in r.excluded])
+
+
+def stray_numbers(answer, result, context=""):
+    """Numbers in the prose that the program did not report."""
+    values = known_numbers(result)
+    # A ratio of 0.72 may be described as 28% lower.
+    changes = [
+        abs(1 - v)
+        for e in result.estimates
+        if e.null == 1 or re.search(r"\b(?:ratio|fold)\b", e.name, re.I)
+        for v in (e.value, e.low, e.high)
+        if v is not None
+    ]
+    spoken = {m[3].replace(",", "") for m in NUMBER.finditer(context + " " + quoted_text(result))}
+    strays = []
+    for m in NUMBER.finditer(answer):
+        sign, digits, power, exponent, percent = m[1].strip(), m[3], m[4], m[5], m[6]
+        plain = digits.replace(",", "")
+        value = float(plain)
+        places = len(plain.split(".")[1]) if "." in plain else 0
+        if plain in spoken or (not places and value <= 10 and not power and not exponent):
+            continue
+        if percent and plain in ("90", "95", "99"):
+            continue
+        shift = int((power or exponent or "0").translate(SUPER).replace("−", "-").replace("–", "-"))
+        if not places and not shift:
+            # “About 11,000” is a fair reading of 11,290.
+            places = -(len(plain) - len(plain.rstrip("0")))
+        scale = 10.0**shift
+        value *= scale
+        slack = 0.5 * 10.0**-places * scale * (1 + 1e-6)
+        if percent and any(abs(v * 100 - value) <= slack for v in changes):
+            continue
+        # A percentage may restate a proportion.
+        if any(
+            abs(v * k - value) <= slack or (sign in ("<", "≤") and v * k <= value)
+            for v in values
+            for k in ((1, 100) if percent else (1,))
+        ):
+            continue
+        strays.append(m[0].strip())
+    return list(dict.fromkeys(strays))
+
+
+def without_strays(answer, result, context=""):
+    """Drop each sentence that quotes a number the program did not report."""
+    sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z“\"])", answer.strip())
+    kept = [s for s in sentences if not stray_numbers(s, result, context)]
+    if kept[:1] != sentences[:1]:
+        # Later sentences lean on the finding. Without it they mislead.
+        kept = []
+    return " ".join(kept), len(sentences) - len(kept)
+
+
+class BadReply(ValueError):
+    pass
+
+
+FENCE = re.compile(r"^```[ \t]*([\w+-]*)[^\n]*\n(.*?)^```[ \t]*$", re.S | re.M)
+LANGUAGES = {"python": "python", "py": "python", "python3": "python", "r": "r"}
+
+
+def parse_reply(raw, language="auto"):
+    """Read one model reply as a program, an answer or a refusal."""
+    text = raw.strip()
+    blocks = [(tag.casefold(), code) for tag, code in FENCE.findall(text)]
+    programs = [(LANGUAGES[tag], code) for tag, code in blocks if tag in LANGUAGES]
+    if programs:
+        chosen, code = max(programs, key=lambda item: len(item[1]))
+        if language != "auto" and chosen != language:
+            raise BadReply(f"Write the program in {'R' if language == 'r' else 'Python'}.")
+        if len(code) > 200_000:
+            raise BadReply("Shorten the program to under 200,000 characters.")
+        return "program", (chosen, code.strip() + "\n")
+    candidates = [code for tag, code in blocks if tag in ("json", "")] or [text]
+    for item in candidates:
+        try:
+            data = json.loads(item)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(data, dict):
+            for key in ("answer", "cannot_answer"):
+                if isinstance(data.get(key), str) and data[key].strip():
+                    return key, data[key].replace("\0", "").strip()[:4000]
+    raise BadReply(
+        "Reply with one fenced block: a python or r program, or json with answer or cannot_answer."
+    )

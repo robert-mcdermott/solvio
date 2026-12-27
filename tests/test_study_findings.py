@@ -292,7 +292,7 @@ def test_score_separates_reversals_from_uncertainty():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("model", ["claude-sonnet-5-5", "claude-haiku-5-5"])
+@pytest.mark.parametrize("model", ["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"])
 async def test_structured_selections_still_require_source_ownership(monkeypatch, model):
     from solvio.catalog import make_route
 

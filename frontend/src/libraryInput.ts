@@ -118,13 +118,39 @@ export function executionRequest(goal: string, inputs: Entry[]) {
   return projectWorkflow(goal)
 }
 
-export function resolveFiles(
+// The files were found, but no built-in analysis accepts the request.
+export class UnmatchedRequest extends Error {
+  goal: string
+  inputs: Entry[]
+  constructor(message: string, goal: string, inputs: Entry[]) {
+    super(message)
+    this.goal = goal
+    this.inputs = inputs
+  }
+}
+
+type FileRequest = [
   text: string,
   inventory: Inventory,
   project?: string,
-  fresh = false,
-  storageRunner = false,
+  fresh?: boolean,
+  storageRunner?: boolean,
   preview?: import('./api').Attachment['inspection'],
+]
+
+export function resolveFiles(...request: FileRequest) {
+  const found: { goal?: string; inputs?: Entry[] } = {}
+  try {
+    return routeFiles(found, ...request)
+  } catch (e) {
+    if (found.goal === undefined || !found.inputs?.length) throw e
+    throw new UnmatchedRequest((e as Error).message, found.goal, found.inputs)
+  }
+}
+
+function routeFiles(
+  found: { goal?: string; inputs?: Entry[] },
+  ...[text, inventory, project, fresh = false, storageRunner = false, preview]: FileRequest
 ) {
   if (
     /\b(?:do not|don['’]t|never|without|no) (?:send|share|sav(?:e|ing)|stor(?:e|ing)|upload|run)|\b(?:sensitive|confidential|local only)\b/i.test(
@@ -155,6 +181,7 @@ export function resolveFiles(
     .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+  Object.assign(found, { goal, inputs })
   const followup = preview && previewFollowup(goal)
   if (preview && followup) {
     const prior = inventory.files.find(

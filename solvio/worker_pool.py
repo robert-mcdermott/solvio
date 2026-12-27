@@ -52,6 +52,16 @@ class Config(Contract):
     gpu_min_rows: int | None = Field(default=None, ge=6, le=50000)
     # Images that may run generated programs. Empty means the feature is off.
     code_images: list[HexImage] = Field(default_factory=list, max_length=32)
+    # Workspaces that may use generated code in chat. "users" is every signed-in
+    # person's own workspace, "user:name" is one of them and "lab:id" is a lab.
+    code_workspaces: list[
+        Annotated[
+            str,
+            Field(
+                pattern=r"^(users|user:[^\s:]{1,150}|lab:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$"
+            ),
+        ]
+    ] = Field(default_factory=list, max_length=500)
 
 
 class Usage(Contract):
@@ -94,7 +104,7 @@ class Pool:
                             if not getattr(config, k)
                         }
                         # Generated programs never share an environment with built-in ones.
-                        | {"code_images"}
+                        | {"code_images", "code_workspaces"}
                     ),
                     RESOURCES,
                     CUDA,
@@ -398,7 +408,9 @@ def poll(request):
     agent.installation = install
     agent.seen = timezone.now()
     agent.gpu_free = request.headers.get("X-Solvio-Free") == "yes" and agent.gpu
-    agent.save(update_fields=["installation", "seen", "gpu_free", "multipart"])
+    image = request.headers.get("X-Solvio-Code", "")
+    agent.code_image = image if re.fullmatch(r"sha256:[0-9a-f]{64}", image) else ""
+    agent.save(update_fields=["installation", "seen", "gpu_free", "multipart", "code_image"])
     code = exchange(request, agent, lab)
     if code:
         return code

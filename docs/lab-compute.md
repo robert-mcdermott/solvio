@@ -509,7 +509,7 @@ For a persistent systemd user service, stop the foreground agent, install [solvi
 
 ### Allow generated code on a worker
 
-This is off by default and has no chat interface yet. It lets an administrator run a Python or R program on a worker. See the [design](generated-analysis.md) for what comes next. Use public, non-sensitive data.
+This is off by default. It lets a worker run Python and R programs, from the command line or [from chat](#offer-it-in-chat). See the [design](generated-analysis.md) for how it works. Use public, non-sensitive data.
 
 1. On the node, build the second image and record its full ID. The build downloads packages. Programs can’t.
 
@@ -524,7 +524,7 @@ This is off by default and has no chat interface yet. It lets an administrator r
    python3 deploy/code/check_containment.py --image 'sha256:<64 hex digits>'
    ```
 
-3. On the Solvio server, add `"code_images": ["sha256:<64 hex digits>"]` to the private worker policy. Input files must also be listed in `public_sources`.
+3. On the Solvio server, add `"code_images": ["sha256:<64 hex digits>"]` to the private worker policy. For the command line, input files must also be listed in `public_sources`.
 4. Enroll the worker with `--code-image 'sha256:<64 hex digits>'`, or add this section to the private file of an enrolled worker and restart its agent. A worker without it refuses generated code, whatever the server sends. The server can shorten the time limit. It can’t change anything else here.
 
    ```json
@@ -538,6 +538,23 @@ This is off by default and has no chat interface yet. It lets an administrator r
    uv run manage.py code_run show RUN_ID --output results
    uv run manage.py code_run cancel RUN_ID
    ```
+
+#### Offer it in chat
+
+Add the workspaces to the private worker policy. Solvio rereads it, so no restart is needed. Without this setting nobody sees the option.
+
+```json
+"code_workspaces": ["users", "lab:<lab ID>"]
+```
+
+`users` covers every signed-in person’s own workspace, `user:<name>` covers one person and `lab:<lab ID>` covers one lab. Guests never have access. In a lab, owners and editors can ask, using a model the lab has approved.
+
+- **Approval.** Researchers approve each question and confirm that the data is public. That approval replaces the `public_sources` list, so choose workspaces whose members can make that judgment.
+- **What leaves the browser.** The files go to Solvio and the worker. The configured model receives the question, column names and types, and whatever the program prints or reports.
+- **Limits.** A question can use five files, about 10 MB in total and four runs of ten minutes. A person can have three questions waiting. A question that finds no free worker within 30 minutes stops.
+- **Worker images.** Built-in analyses and generated code use separate images. A worker that serves both needs both, and Solvio rejects a policy that lists one image for both.
+
+#### Limits and recovery
 
 **Limits.** Each program gets its own container with no network, a read-only root and an unprivileged user. A run accepts up to 20 inputs of about 10 MB in total and returns up to 20 files and 12 MB from the top level of `out/`. Links, folders and unusual names are listed and left behind. The last 20,000 characters of output and errors are kept.
 

@@ -81,7 +81,7 @@ test('chat resolves old versions before method selection and keeps project restr
     optimizeDeps: { noDiscovery: true },
   })
   try {
-    const { resolveFiles, tableFile, workflowChoices, hasMention } =
+    const { resolveFiles, tableFile, workflowChoices, hasMention, UnmatchedRequest } =
       await vite.ssrLoadModule('/src/libraryInput.ts')
     const books = ['outcomes.xlsx', 'design.xlsx'].map((name) => ({
       ...file,
@@ -114,6 +114,21 @@ test('chat resolves old versions before method selection and keeps project restr
       'association',
     )
     const resolve = (text, project = 'lab') => resolveFiles(text, { files }, project)
+    // The chat can offer to write code when the files are known and nothing built in fits.
+    const refused = (text) => {
+      try {
+        resolve(text)
+      } catch (e) {
+        return e
+      }
+    }
+    const unmatched = refused('Use R to run a Fligner-Policello test of dose by arm in ' + path)
+    assert.ok(unmatched instanceof UnmatchedRequest)
+    assert.match(unmatched.message, /For an R check/)
+    assert.deepEqual(unmatched.inputs.map((f) => f.versions[0].id), ['v2'])
+    assert.ok(!unmatched.goal.includes('@'))
+    for (const text of ['Fit a curve to @lab/absent.csv', 'Fit a curve to ' + path + ' local only'])
+      assert.ok(!(refused(text) instanceof UnmatchedRequest), text)
     assert.equal(hasMention('Contact someone@example.csv'), false)
     assert.equal(hasMention('Please use @result'), false)
     for (const phrase of [
