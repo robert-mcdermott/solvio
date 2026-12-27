@@ -49,6 +49,7 @@ from .code_contract import (
     Requirement,
     Result,
     Rows,
+    columns_of,
     cut,
     number,
     profile,
@@ -111,6 +112,9 @@ survival times, proportions and dose-response data each need their own kind of m
 Adjust only for what the exposure or treatment cannot have changed. If the files don't say when a
 covariate was measured, plan the main estimate without it and treat the adjusted one as a second view.
 5. Plan at most one step that tests how much the main result depends on a choice.
+A table with a column for each gene, protein or marker needs steps that treat them together: a PCA to
+see what drives the samples apart, including batch, a comparison of every feature at a false discovery
+rate, or a search for groups. Never plan one step for each feature.
 6. Do not plan what these files cannot show. Subgroups and extra outcomes need a reason in the goal.
 7. Titles have at most 60 characters. {DATA}"""
 
@@ -284,7 +288,7 @@ async def converse(turn, call, messages, stage, parse):
 
 
 def described(files):
-    return [dict(path=f["name"], rows=f["rows"], columns=f["columns"]) for f in files]
+    return [dict(path=f["name"], rows=f["rows"], **columns_of(f)) for f in files]
 
 
 def brief_estimate(e):
@@ -444,7 +448,7 @@ def fits(wanted, file, item):
         return None
     columns = {c["name"]: m[0] for c, m in zip(wanted["columns"], match, strict=True)}
     data, _, wrong, unknown = lab_methods.fitted(item.name, bytes(item.data), wanted, columns, {})
-    if wrong or unknown or lab_methods.suits(wanted, profile(wanted["name"], data)):
+    if wrong or unknown or lab_methods.suits(wanted, profile(wanted["name"], data, every=True)):
         return None
     return dict(id=file["input"], name=file["name"], columns=columns)
 
@@ -479,7 +483,9 @@ def check_step(step, task, files, *, said="", results=()):
     if step.kind == "literature":
         if not task["literature"]:
             raise BadReply("Literature steps are not available here. Leave them out.")
-        for name in own_names(files, results):
+        # A wide table lists only some of its columns, so refuse anything that looks like one.
+        codes = re.findall(r"\w*_\w*", step.question) if any(f.get("wide") for f in files) else []
+        for name in [*own_names(files, results), *codes]:
             whole = re.compile(rf"(?i)(?<!\w){re.escape(name)}(?!\w)")
             if whole.search(step.question) and not whole.search(said):
                 raise BadReply(

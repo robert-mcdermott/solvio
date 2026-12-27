@@ -10,10 +10,12 @@ import re
 import struct
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, ValidationError
 
 KINDS = (".csv", ".tsv")
-MAX_COLUMNS = 400
+MAX_COLUMNS = 60_000
+# A table with more columns than this is described by its pattern.
+LISTED = 400
 
 
 class Unreadable(ValueError):
@@ -45,13 +47,17 @@ def table(name, data):
     if not header:
         raise Unreadable("This file is empty.")
     if len(header) > MAX_COLUMNS:
-        raise Unreadable(f"Use a table with up to {MAX_COLUMNS} columns.")
+        raise Unreadable(f"Use a table with up to {MAX_COLUMNS:,} columns.")
     names = [" ".join(label.split())[:120] for label in header]
     return names, (r for r in rows if r and (len(r) > 1 or r[0].strip()))
 
 
-def profile(name, data):
-    """Describe a table without keeping any of its values."""
+def profile(name, data, *, every=False):
+    """Describe a table without keeping any of its values.
+
+    A wide table, such as one with a column for each gene, lists its first columns and those that
+    don't hold numbers, and sums up the rest. every lists them all.
+    """
     try:
         header, rows = table(name, data)
         blank, numeric, dated = ([0] * len(header) for _ in range(3))
@@ -93,7 +99,34 @@ def profile(name, data):
                 distinct=distinct if distinct <= 50 else "over 50",
             )
         )
-    return dict(rows=count, columns=columns)
+    if every or len(columns) <= LISTED:
+        return dict(rows=count, columns=columns)
+    listed = [i for i, c in enumerate(columns) if i < 30 or c["type"] != "number"][:100]
+    rest = [c for i, c in enumerate(columns) if i not in set(listed)]
+    return dict(
+        rows=count,
+        columns=[columns[i] for i in listed],
+        wide=dict(
+            columns=len(columns),
+            unlisted=len(rest),
+            numeric=sum(c["type"] == "number" for c in rest),
+            blank=sum(c["blank"] for c in rest),
+            first=[c["name"] for c in rest[:6]],
+            last=[c["name"] for c in rest[-3:]],
+        ),
+    )
+
+
+def columns_of(file):
+    """What a model is told about the columns of a file."""
+    if not (wide := file.get("wide")):
+        return dict(columns=file["columns"])
+    names = ", ".join(wide["first"]) + " … " + ", ".join(wide["last"])
+    kind = "all numeric" if wide["numeric"] == wide["unlisted"] else f"{wide['numeric']} numeric"
+    return dict(
+        columns=file["columns"],
+        more_columns=f"{wide['unlisted']:,} more, {kind}, {wide['blank']:,} blank entries: {names}",
+    )
 
 
 def same(cell, value):
@@ -190,6 +223,15 @@ class Statistic(Loose):
     value: Number
 
 
+def few(columns):
+    if len(columns) > 6:
+        raise ValueError(
+            f"names {len(columns):,} columns. If many features were tested together, list the group "
+            "column instead."
+        )
+    return columns
+
+
 class Estimate(Loose):
     name: Annotated[str, cut(200)] = Field(min_length=1)
     value: Number
@@ -203,8 +245,10 @@ class Estimate(Loose):
     unit: Annotated[str | None, cut(40)] = None
     # The outcome columns that Solvio may shuffle to make this effect disappear.
     shuffle: Annotated[
-        list[Annotated[str, cut(120)]], Field(max_length=6), BeforeValidator(several)
+        list[Annotated[str, cut(120)]], AfterValidator(few), BeforeValidator(several)
     ] = Field(default_factory=list)
+    # What the number means, where its name leaves that open.
+    how: Annotated[str, cut(500)] = ""
 
 
 class Group(Loose):
@@ -270,7 +314,10 @@ def read_result(raw):
     """Return the result, or say what the program must change."""
     try:
         if len(raw) > 400_000:
-            raise ValueError("result.json is too large. Put long tables in CSV files.")
+            raise ValueError(
+                "result.json is too large. Put long tables in CSV files, and don't list every feature "
+                "in shuffle."
+            )
         data = strict(raw.decode("utf-8"))
     except (ValueError, UnicodeError, RecursionError) as exc:
         return None, ["out/result.json is not valid: " + str(exc)[:200]]
@@ -392,7 +439,8 @@ def check(result, files, requirements, produced, contents=None):
         if item.path.rsplit("/", 1)[-1] not in produced:
             outputs.append(f"files lists {item.path}, which was not written to out/.")
     known = {c["name"] for f in files for c in f.get("columns", [])}
-    for e in result.estimates:
+    # A wide table lists only some of its columns.
+    for e in [] if any(f.get("wide") for f in files) else result.estimates:
         if missing := [c for c in e.shuffle if c not in known]:
             outputs.append(f"{e.name}: shuffle names {missing[0]}, which is not a column.")
     if result.status == "answered" and not result.estimates:
@@ -434,7 +482,7 @@ def known_numbers(result):
 
 def quoted_text(result):
     parts = [result.method, *result.assumptions, *(e.name for e in result.estimates)]
-    parts += [g.label for g in result.groups]
+    parts += [e.how for e in result.estimates] + [g.label for g in result.groups]
     for item in result.requirements:
         parts += [item.asked, item.how]
     return " ".join(parts + [e.reason for r in result.rows for e in r.excluded])

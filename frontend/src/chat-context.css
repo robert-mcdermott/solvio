@@ -791,6 +791,12 @@ form.task-plan textarea {
 .generated :is(td, th):not(:first-child) {
   white-space: nowrap;
 }
+.estimate-how {
+  display: block;
+  max-width: 60ch;
+  margin-top: 2px;
+  color: var(--muted);
+}
 @media (max-width: 680px) {
   .generated :is(table, td, th) {
     min-width: 0;

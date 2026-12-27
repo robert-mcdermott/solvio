@@ -6,6 +6,10 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
     apt-get clean && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache --no-build --no-python-downloads
+# UMAP compiles itself on first use, which takes up to a minute. Keep the result for every run.
+RUN NUMBA_CACHE_DIR=/opt/solvio/compiled .venv/bin/python -c "import numpy, umap; \
+    x = numpy.random.default_rng(0).normal(size=(4200, 8)); \
+    [umap.UMAP(random_state=0, n_jobs=1, n_epochs=5).fit(x[:n]) for n in (200, 4200)]"
 COPY sandbox.py ./
 RUN chmod -R a+rX /opt/solvio
 ENV PATH=/opt/solvio/.venv/bin:/usr/local/bin:/usr/bin:/bin
