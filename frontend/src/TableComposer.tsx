@@ -105,7 +105,8 @@ export function TableComposer({
     const next = await attach(files)
     if (!next?.tables?.length) return
     const complete = !external || next.tables.length > 1
-    if (requested && missing && complete && !next.spare?.length) void calculate(next.tables)
+    // One choice of two tables doesn't say which of them trains the model.
+    if (requested && missing && complete && (!external || source) && !next.spare?.length) void calculate(next.tables)
     else input.current?.focus()
   }
   const label = !source
@@ -223,7 +224,17 @@ export function TableComposer({
       {external && (
         <small>
           Use separate participants, matching units and consistent coding. The first table trains
-          the model.
+          the model.{' '}
+          {validation && (
+            <button
+              className="link"
+              type="button"
+              disabled={working}
+              onClick={() => change({ ...draft, tables: [validation, source], submitted: undefined })}
+            >
+              Swap the tables
+            </button>
+          )}
         </small>
       )}
       <small>

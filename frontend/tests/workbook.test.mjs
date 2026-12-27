@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { strToU8, zipSync } from 'fflate'
-import { columnLetters, excelTime, formatKind, readWorkbook, reading, tableNotes } from '../src/workbook.ts'
+import { columnLetters, excelTime, formatKind, idPattern, readWorkbook, reading, tableNotes } from '../src/workbook.ts'
 import { addTables, isTable, openTables, originalTable, removeTable, withoutMentions } from '../src/tableFiles.ts'
 import { parseTable } from '../src/dataset.ts'
 
@@ -22,20 +22,24 @@ function cell(value, ref, strings) {
   return `<c r="${ref}" t="s"><v>${at}</v></c>`
 }
 
-function book(sheets, { name = 'study.xlsx', mac = false, prefix = '' } = {}) {
+function book(sheets, { name = 'study.xlsx', mac = false, prefix = '', pending = false } = {}) {
   const strings = []
   const files = {}
-  sheets.forEach(({ rows, merges = [], hiddenRows = [], cols = '' }, i) => {
+  sheets.forEach(({ rows, merges = [], hiddenRows = [], cols = '', area = '' }, i) => {
     const body = rows.map((cells, r) => cells.length
       ? `<row r="${r + 1}"${hiddenRows.includes(r) ? ' hidden="1"' : ''}>${cells.map((c, n) => cell(c, columnLetters(n) + (r + 1), strings)).join('')}</row>` : '').join('')
     const xml = `<?xml version="1.0"?><worksheet xmlns="x"><!-- a <row> in a comment -->${cols}<sheetData>${body}</sheetData>${merges.length ? `<mergeCells>${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}</worksheet>`
+    if (area) {
+      files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = strToU8('<Relationships><Relationship Id="t" Type="http://x/table" Target="../tables/table1.xml"/></Relationships>')
+      files['xl/tables/table1.xml'] = strToU8(`<table id="1" name="Table1" ${area}><autoFilter ref="A1:B2"/></table>`)
+    }
     files[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(prefix ? xml.replace(/<(\/?)([a-zA-Z])/g, `<$1${prefix}:$2`) : xml)
   })
   files['_rels/.rels'] = strToU8('<Relationships><Relationship Id="r1" Type="http://x/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-  files['xl/workbook.xml'] = strToU8(`<workbook><workbookPr${mac ? ' date1904="1"' : ''}/><sheets>${sheets.map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 1}"${s.state ? ` state="${s.state}"` : ''} r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`)
+  files['xl/workbook.xml'] = strToU8(`<workbook><workbookPr${mac ? ' date1904="1"' : ''}/><sheets>${sheets.map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 1}"${s.state ? ` state="${s.state}"` : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${pending ? '<calcPr calcId="1" fullCalcOnLoad="1"/>' : ''}</workbook>`)
   files['xl/_rels/workbook.xml.rels'] = strToU8(`<Relationships>${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://x/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="s" Type="http://x/sharedStrings" Target="/xl/sharedStrings.xml"/><Relationship Id="y" Type="http://x/styles" Target="styles.xml"/></Relationships>`)
   files['xl/sharedStrings.xml'] = strToU8(`<sst>${strings.map((s) => `<si><t xml:space="preserve">${escape(s)}</t></si>`).join('')}</sst>`)
-  files['xl/styles.xml'] = strToU8('<styleSheet><numFmts><numFmt numFmtId="164" formatCode="dd\\-mmm\\-yy&quot; at &quot;hh:mm"/></numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="9"/><xf numFmtId="46"/></cellXfs></styleSheet>')
+  files['xl/styles.xml'] = strToU8(`<styleSheet><numFmts><numFmt numFmtId="164" formatCode="dd\\-mmm\\-yy&quot; at &quot;hh:mm"/><numFmt numFmtId="165" formatCode="00000"/><numFmt numFmtId="166" formatCode="&quot;PT-&quot;000"/><numFmt numFmtId="167" formatCode="h:mm AM/PM"/><numFmt numFmtId="168" formatCode="[mm]"/><numFmt numFmtId="169" formatCode="mm:ss.00"/></numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="9"/><xf numFmtId="46"/>${[165, 166, 167, 168, 169].map((n) => `<xf numFmtId="${n}"/>`).join('')}</cellXfs></styleSheet>`)
   return new File([zipSync(files)], name)
 }
 
@@ -65,7 +69,8 @@ test('reads dates in both of Excel’s calendars', async () => {
   assert.equal(excelTime(43890, 'date'), '2020-02-29')
   assert.equal(excelTime(42428, 'date', true), '2020-02-29')
   assert.equal(excelTime(43890.75, 'date'), '2020-02-29 18:00:00')
-  assert.equal(excelTime(0.999999, 'time'), '24:00:00')
+  assert.equal(excelTime(0.75, 'time'), '18:00:00')
+  assert.equal(excelTime(1.25, 'elapsed'), '30:00:00')
   assert.equal(excelTime(-3, 'date'), '-3')
   const t = await table([['id', 'day'], ['a', D(42428)]], {}, { mac: true })
   assert.deepEqual(t.rows, [['a', '2020-02-29']])
@@ -73,7 +78,7 @@ test('reads dates in both of Excel’s calendars', async () => {
 
 test('knows what a number format shows', () => {
   for (const [code, kind] of [
-    ['yyyy-mm-dd', 'date'], ['mmm', 'date'], ['[$-409]d/m/yy h:mm AM/PM;@', 'moment'], ['[h]:mm:ss', 'time'], ['mm:ss.0', 'time'],
+    ['yyyy-mm-dd', 'date'], ['mmm', 'date'], ['[$-409]d/m/yy h:mm AM/PM;@', 'moment'], ['[h]:mm:ss', 'elapsed'], ['[mm]', 'elapsed'], ['[ss].00', 'elapsed'], ['mm:ss.0', 'time'],
     ['0.00%', 'percent'], ['General', undefined], ['0.00" days"', undefined], ['[Red]0.0', undefined], ['#,##0_);(#,##0)', undefined],
     ['0\\d', undefined],
   ]) assert.equal(formatKind(200, code), kind, code)
@@ -98,8 +103,8 @@ test('finds the table below titles and above remarks, and says so', async () => 
     'Sheet “Data” of study.xlsx · 2 rows and 4 columns.',
     '1 hidden row is included.',
     'Hidden in Excel and included here: “score”.',
-    '2 rows above the column names were left out.',
     '1 line below the table was left out.',
+    '2 rows above the column names were left out.',
     '1 column without a name was named by letter.',
     'Repeated column names were numbered.',
   ])
@@ -123,7 +128,7 @@ test('a title over the whole table is not part of the column names', async () =>
 
 test('warns where Excel may have changed gene names', async () => {
   const t = await table([['gene', 'n'], ['TP53', 5], [D(45537), 6], ['BRCA1', 7]])
-  assert.match(reading(t.file).warnings.join(), /1 entry in “gene” is a date among text/)
+  assert.match(reading(t.file).warnings.join(), /1 entry in “gene” is a date\. Excel may have changed names/)
 })
 
 test('keeps a sparse last row and a single column', async () => {
@@ -192,4 +197,131 @@ test('mentions of tables shown beside a question become their names', () => {
   assert.equal(said('Join @me/trial.xlsx with @Lung/site-list.csv#v2'), 'Join trial.xlsx with site list.csv')
   assert.equal(said('@me/trial.xlsx and @Lung/site-list.csv#v2 differ in what?'), 'trial.xlsx and site list.csv differ in what?')
   assert.equal(said('@me/trial.xlsx'), 'trial.xlsx')
+})
+
+// What the researcher is told to look at.
+const warned = (t) => reading(t.file).warnings.join('\n')
+
+test('a small summary beside the table does not move the column names', async () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ['P' + i, i, i * 2])
+  rows[6] = [...rows[6], null, null, 'Mean x', 5.5, 'SD x', 3.6]
+  const t = await table([['ID', 'x', 'y'], ...rows])
+  assert.deepEqual(t.columns, ['ID', 'x', 'y'])
+  assert.equal(t.rows.length, 12)
+  assert.match(warned(t), /Left out beside the table: columns F to I\./)
+  // The same beside a table of two columns.
+  const two = await table([['ID', 'x'], ['a', 1], ['b', 2, null, 'Mean', 1.5], ['c', 3]])
+  assert.deepEqual([two.columns, two.rows.length], [['ID', 'x'], 3])
+})
+
+test('headings over several columns without a second line keep the first row as data', async () => {
+  const genes = [['TP53', 5, 5.1, 6, 6.1], ['MYC', 7, 7.1, 8, 8.1], ['KRAS', 1, 2, 3, 4]]
+  const merged = await table([['Gene', 'Control', null, 'Treated', null], ...genes], { merges: ['B1:C1', 'D1:E1'] })
+  assert.deepEqual(merged.columns, ['Gene', 'Control', 'Control (2)', 'Treated', 'Treated (2)'])
+  assert.deepEqual(merged.rows[0], ['TP53', '5', '5.1', '6', '6.1'])
+  assert.match(warned(merged), /names each of them, as in “Control”, “Control \(2\)”/)
+  // Without merged cells, or with names over only some of the columns.
+  for (const names of [['ID', 'Visit 1', null, 'Visit 2'], ['ID', 'Arm']]) {
+    const t = await table([names, ...genes])
+    assert.deepEqual([t.columns[1], t.rows.length], [names[1], 3])
+    assert.match(warned(t), /without a name were named by letter: “column C”/)
+  }
+  // Numbered replicates are names, and so are words over numbers.
+  const numbered = await table([['Gene', 'Control', null, 'Treated', null], [null, 1, 2, 1, 2], ...genes], { merges: ['A1:A2', 'B1:C1', 'D1:E1'] })
+  assert.deepEqual(numbered.columns, ['Gene', 'Control 1', 'Control 2', 'Treated 1', 'Treated 2'])
+  // Labels typed over the first of their columns are needed where the names repeat.
+  const typed = await table([[null, 'Left', null, 'Right'], ['ID', 'a', 'b', 'a', 'b'], ...genes])
+  assert.deepEqual(typed.columns, ['ID', 'Left a', 'Left b', 'Right a', 'Right b'])
+  assert.match(warned(typed), /The labels “Left”, “Right” were added/)
+})
+
+test('a title over part of the table is not part of the column names', async () => {
+  const t = await table([['Trial 12, ' + 'long '.repeat(30)], ['id', 'arm', 'score'], ['p1', 'A', 1], ['p2', 'B', 2]], { merges: ['A1:B1'] })
+  assert.deepEqual(t.columns, ['id', 'arm', 'score'])
+  // Few rows, or none, fill the other columns.
+  const few = await table([['Trial 12'], ['id', 'reason', 'day'], ['p1'], ['p2'], ['p3', 'moved'], ['p4']])
+  assert.deepEqual([few.columns, few.rows.length], [['id', 'reason', 'day'], 4])
+  const unnamed = await table([[null, 'reason', 'day'], ['p1'], ['p2'], ['p3', 'moved', 4], ['p4']])
+  assert.deepEqual([unnamed.columns, unnamed.rows.length], [['column A', 'reason', 'day'], 4])
+})
+
+test('details about a study above the table are not its column names', async () => {
+  const data = [['ID', 'Arm', 'Age'], ['P1', 'A', 40], ['P2', 'B', 41], ['P3', 'B', 45]]
+  for (const gap of [[], [[]]]) {
+    const t = await table([['Study', 'ABC-123'], ['Site', 'Boston'], ...gap, ...data])
+    assert.deepEqual([t.columns, t.rows.length], [data[0], 3])
+    assert.match(warned(t), /2 rows above the column names were left out, such as “Site”, “Boston”/)
+  }
+  // Years are names.
+  assert.deepEqual((await table([['Gene', 2019, 2020], ['TP53', 1, 2], ['MYC', 3, 4]])).columns, ['Gene', '2019', '2020'])
+})
+
+test('joins a row of units to the names, and asks about one that could be data', async () => {
+  const rows = [['p1', 1, 60], ['p2', 2, 61], ['p3', 3, 62]]
+  const units = await table([['Patient', 'Dose', 'Weight'], [null, 'mg', 'kg'], ...rows], { merges: ['A1:A2'] })
+  assert.deepEqual([units.columns, units.rows.length], [['Patient', 'Dose mg', 'Weight kg'], 3])
+  const unsure = await table([['Patient', 'Dose', 'Weight'], ['unit', 'mg', 'kg'], ...rows])
+  assert.equal(unsure.rows.length, 4)
+  assert.match(warned(unsure), /holds words where the others hold numbers: “unit”, “mg”, “kg”/)
+})
+
+test('says what stands beside, below and inside a table', async () => {
+  const pair = await table([['ID', 'Dose', null, 'ID', 'Weight'], ['p1', 1, null, 'q9', 70], ['p2', 2, null, 'q8', 71]])
+  assert.match(warned(pair), /An empty column divides the table before “ID \(2\)”/)
+  const noted = await table([['ID', 'Arm', 'Age'], ['p1', 'A', 40], ['p2', 'B', 41], ['Note: ages at consent']])
+  assert.equal(noted.rows.length, 2)
+  assert.match(warned(noted), /Left out below the table: “Note: ages at consent”/)
+  const summed = await table([['ID', 'Arm', 'Age'], ['p1', 'A', 40], ['p2', 'B', 42], ['Mean', null, 41]])
+  assert.match(warned(summed), /looks like a summary, “Mean”/)
+})
+
+test('an Excel table says exactly where it is', async () => {
+  const t = await table(
+    [['Exported', 'today', 'by', 'us'], ['id', 'x'], ['a', 1], ['b', 2], ['Total', 3], ['see', 'also']],
+    { area: 'ref="A2:B5" totalsRowCount="1"' },
+  )
+  assert.deepEqual([t.columns, t.rows], [['id', 'x'], [['a', '1'], ['b', '2']]])
+  assert.deepEqual(reading(t.file).warnings, ['6 cells outside the Excel table were left out.'])
+})
+
+test('formulas that were never calculated are blank and not 0', async () => {
+  const sum = { v: 0, f: 'B2+1' }
+  const rows = [['id', 'x', 'sum'], ['a', 1, sum], ['b', 2, sum]]
+  const t = await table(rows, {}, { pending: true })
+  assert.deepEqual(t.rows, [['a', '1', ''], ['b', '2', '']])
+  assert.match(warned(t), /2 formulas had no saved result/)
+  // Excel saved these results itself, so they stay.
+  const saved = await table(rows)
+  assert.deepEqual(saved.rows[0], ['a', '1', '0'])
+  assert.match(warned(saved), /Every formula on this sheet has the saved result 0/)
+  const mixed = await table([...rows, ['c', 3, { v: 4, f: 'B4+1' }]], {}, { pending: true })
+  assert.deepEqual([mixed.rows[0][2], warned(mixed)], ['0', ''])
+})
+
+test('keeps identifiers, dates behind a time and fractions of a second', async () => {
+  const t = await table([
+    ['site', 'patient', 'taken', 'waited', 'reaction', 'long'],
+    [{ v: 42, s: 5 }, { v: 7, s: 6 }, { v: 45352.604166666664, s: 7 }, { v: 0.0625, s: 8 }, { v: 12.34 / 86400, s: 9 }, { v: '12345678901234567890' }],
+  ])
+  assert.deepEqual(t.rows, [['00042', 'PT-007', '2024-03-01 14:30:00', '01:30:00', '00:00:12.340', '12345678901234567890']])
+  assert.match(warned(t), /Numbers in “patient” are written as Excel shows them, such as PT-007/)
+  assert.match(warned(t), /Longer ones in “long” may have changed/)
+  for (const code of ['0', '0.00', '#,##0', '00" mg"', '"mg "0', undefined]) assert.equal(idPattern(code), undefined, code)
+  assert.equal(idPattern('000\\-00').length, 6)
+})
+
+test('numbers repeated names without making new repeats', async () => {
+  assert.deepEqual((await table([['A', 'A', 'A (2)'], [1, 2, 3]])).columns, ['A', 'A (3)', 'A (2)'])
+})
+
+test('reads a long sheet, and one bad sheet does not hold back the others', async () => {
+  const long = Array.from({ length: 130_000 }, (_, i) => [i, 1])
+  const read = await readWorkbook(book([{ name: 'Long', rows: [['id', 'x'], ...long] }, { name: 'Next', rows: [['id', 'x'], [1, 2]] }]))
+  assert.deepEqual(read.sheets.map((s) => s.rows), [130_000, 1])
+})
+
+test('never cuts a character in half', async () => {
+  const name = 'Change from baseline to week 12, group \u{1d6fd} adjusted'
+  const t = await table([['id', name], ['a', { v: 0.5, s: 3 }]])
+  assert.ok(reading(t.file).notes.join('').isWellFormed())
 })

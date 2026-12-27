@@ -1506,6 +1506,7 @@ function App() {
     localInput.current = undefined
     setFileTask(undefined)
     setTableDraft(undefined)
+    setSheets(undefined)
     setCalculating(false)
     reviewChange(undefined)
     skipChange(undefined)
@@ -3751,20 +3752,21 @@ function App() {
   async function openLibrary(question: string, goal: string, inputs: LibraryEntry[]) {
     const serial = generation.current
     const from = inputs.find(f => f.project)?.project ?? undefined
+    const waiting: TableDraft = { opening: inputs.map(f => f.name).join(', ') }
     setError('')
-    setTableDraft({ opening: inputs.map(f => f.name).join(', ') })
+    setTableDraft(waiting)
+    setText(question)
     try {
       const files = await Promise.all(inputs.map(f => libraryFile(f.versions[0], f.name)))
       const next = addTables({ project: from }, await openTables(files), severalTables ? MAX_TABLES : 1)
-      if (serial !== generation.current) return
+      if (serial !== generation.current) return setTableDraft(d => d === waiting ? undefined : d)
       setTableDraft(next)
-      setText(inputs.length === 1 ? goal : withoutMentions(question, inputs))
+      // Keep what was typed while the files opened.
+      setText(t => t !== question ? t : inputs.length === 1 ? goal : withoutMentions(question, inputs))
       focus()
     } catch (e) {
-      if (serial !== generation.current) return
-      setTableDraft(undefined)
-      setText(question)
-      report(e)
+      setTableDraft(d => d === waiting ? undefined : d)
+      if (serial === generation.current) report(e)
     }
   }
 
@@ -3903,20 +3905,28 @@ function App() {
   async function runOneOf(files: File[], goal: string, accepted: string[]): Promise<void> {
     const serial = generation.current
     const found: File[] = []
+    const partly: File[] = []
+    const reasons: string[] = []
     setCalculating(true)
     try {
       for (const file of files) {
-        const result = await readDataset(file).then(table => calculateForChat(table, goal, undefined, undefined, [], accepted)).catch(() => undefined)
+        try {
+          if (await calculateForChat(await readDataset(file), goal, undefined, undefined, [], accepted)) found.push(file)
+        } catch (e) {
+          if (e instanceof UncoveredRequest) partly.push(file)
+          reasons.push(file.name + ': ' + (e as Error).message)
+        }
         if (serial !== generation.current) return
-        if (result) found.push(file)
       }
     } finally {
       if (serial === generation.current) setCalculating(false)
     }
-    if (found.length === 1) return runTable(found[0], undefined, undefined, accepted)
-    throw Error(found.length
-      ? 'More than one table fits this question: ' + found.map(f => f.name).join(', ') + '. Remove the others.'
-      : 'No single table holds everything this question names. Check the column names, or keep the one table to use.')
+    // A table that covers part of the question shows which part it would leave out.
+    const [only, ...others] = found.length ? found : partly
+    if (only && !others.length) return runTable(only, undefined, undefined, accepted)
+    throw Error(only
+      ? 'More than one table fits this question: ' + [only, ...others].map(f => f.name).join(', ') + '. Remove the others.'
+      : 'No single table answers this question by itself. ' + reasons.join(' '))
   }
 
   async function runTable(source: File, validation?: File, library?: LibraryRun, accepted: string[] = [], more: File[] = []): Promise<void> {
@@ -4050,17 +4060,17 @@ function App() {
     const serial = generation.current
     const limit = severalTables ? MAX_TABLES : needsValidationFile(text) ? 2 : 1
     setError('')
-    setTableDraft({ ...before, opening: files.map(f => f.name).join(', ') })
+    const waiting: TableDraft = { ...before, opening: files.map(f => f.name).join(', ') }
+    setTableDraft(waiting)
     try {
       const next = addTables(before ?? {}, await openTables(files), limit)
-      if (serial !== generation.current) return
+      if (serial !== generation.current) return void setTableDraft(d => d === waiting ? before : d)
       setTableDraft(next)
       focus()
       return next
     } catch (e) {
-      if (serial !== generation.current) return
-      setTableDraft(before)
-      report(e)
+      setTableDraft(d => d === waiting ? before : d)
+      if (serial === generation.current) report(e)
     }
   }
 

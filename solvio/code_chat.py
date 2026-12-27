@@ -1002,12 +1002,13 @@ def told(text):
     """What the browser changed or left out when it read a table from a workbook."""
     try:
         notes = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return []
     if not isinstance(notes, list):
         return []
-    kept = [" ".join(n.split())[:300] for n in notes[:12] if isinstance(n, str)]
-    return [n for n in kept if n]
+    # Half of a character can't be saved with the answer.
+    whole = [n.encode(errors="ignore").decode() for n in notes[:24] if isinstance(n, str)]
+    return [n for n in (" ".join(n.split())[:300] for n in whole) if n]
 
 
 @require_POST

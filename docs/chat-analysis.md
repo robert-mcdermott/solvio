@@ -52,19 +52,23 @@ The message box lists each sheet with its size. Remove the ones that the questio
 | In the workbook | In the table |
 | --- | --- |
 | Titles above the column names, remarks below the table | Left out |
+| Notes or a small summary beside the table, after an empty column | Left out and named |
 | Headings that span several columns | Joined to the names below them, such as “Week 12 Score” |
+| A row of units under the column names | Joined to the names, such as “Dose mg” |
+| A range formatted as an Excel table | Read exactly. Its total row and anything outside it are left out |
 | Merged cells that span several rows | Repeated in each row |
-| Dates and times | `2024-03-01`, `2024-03-01 14:30:00` or `14:30:00` |
+| Dates and times | `2024-03-01`, `2024-03-01 14:30:00` or `14:30:00`, with thousandths of a second if there are any |
+| IDs that a number format completes | As Excel shows them, such as `00042` or `PT-007` |
 | Percentages | Fractions, so 25% becomes 0.25 |
-| Formulas | The value that Excel last saved |
+| Formulas | The value that Excel last saved. Blank if the program that wrote the file never calculated them |
 | Errors such as `#DIV/0!` | Blank |
 | Hidden rows and columns | Included |
 | Hidden sheets, and sheets with no table | Left out and named |
 | Colors, comments and charts | Ignored |
 
-Open **How this sheet was read** to see which of these applied. Some need your attention and are always shown: error cells, formulas without a saved value, hidden rows, empty rows inside a table, and text columns that hold a few dates. The last can mean that Excel changed gene names such as SEPT2 or MARCH1. When a model writes a program, it receives the same notes, and they stay with the answer.
+Open **How this sheet was read** to see which of these applied. Whatever could change a result is always shown. This includes columns without a name, rows above the names that hold more than a title, an empty row or column inside the table, a summary row at the end, hidden rows, error cells, formulas without a saved value and numbers with more digits than Excel keeps. A gene column that holds dates is also named, because Excel changes names such as SEPT2 and MARCH1. When a model writes a program, it receives the same notes, and they stay with the answer.
 
-Put one table on each sheet, with the column names in a single row. If you marked something with a color, add a column that says it in words.
+For an exact reading, put one table on each sheet, with the column names in a single row, or select it in Excel and choose **Insert → Table**. If you marked something with a color, add a column that says it in words.
 
 ### Ask about several tables
 

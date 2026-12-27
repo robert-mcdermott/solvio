@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { History } from 'lucide-react'
 import { api } from './api'
 import { readDataset } from './dataset'
+import { originalTable, tableTypes } from './tableFiles'
 import { hash, repeatSample, restoreVisit, type Run, type Restored, type Completed } from './visits'
 
 const path = 'analysis/visits/jobs'
@@ -54,6 +55,7 @@ export function VisitHistory({
     try {
       const url = path + '/' + run.key
       if (file) {
+        file = await originalTable(file, run.table)
         const table = await readDataset(file)
         if (run.table !== table.sha256)
           throw Error('Choose the original file. Its fingerprint must match this run.')
@@ -123,7 +125,7 @@ export function VisitHistory({
                   Choose original file
                   <input
                     type="file"
-                    accept=".csv,.tsv"
+                    accept={tableTypes}
                     disabled={!!busy}
                     onChange={(e) => {
                       const f = e.target.files?.[0]
