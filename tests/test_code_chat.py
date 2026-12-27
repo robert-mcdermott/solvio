@@ -310,6 +310,19 @@ def test_how_a_sheet_was_read_reaches_the_model_and_the_answer(desk):
         assert "notes" not in d.client.post("/api/code/inputs", form).json()
 
 
+def test_notes_about_a_sheet_never_break_an_answer(desk):
+    # Half of a character can't be stored, and neither can a list without an end.
+    for notes, kept in (
+        (json.dumps(["Percentages in “group \ud835"]), ["Percentages in “group"]),
+        ("[" * 100_000, None),
+        (json.dumps([f"Note {n}." for n in range(40)]), [f"Note {n}." for n in range(24)]),
+    ):
+        form = dict(file=SimpleUploadedFile("trial.csv", TABLE), notes=notes)
+        seen = desk.client.post("/api/code/inputs", form)
+        assert seen.status_code == 200, seen.content
+        assert seen.json().get("notes") == kept
+
+
 def test_a_shuffle_column_the_program_made_is_advice_and_not_a_failure(desk):
     d = desk
     turn = Turn.objects.get(pk=d.ask().json()["id"])

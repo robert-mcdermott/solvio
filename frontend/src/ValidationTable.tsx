@@ -2,6 +2,7 @@ import { id } from './dataPlans'
 import { siteCandidates, siteKeys } from './siteValidation'
 import { useState } from 'react'
 import { readDataset, type Dataset } from './dataset'
+import { originalTable, tableTypes } from './tableFiles'
 
 function useTable(
   role: 'Validation' | 'Calibration' | 'Test' | 'Comparison',
@@ -23,7 +24,7 @@ function useTable(
     clear()
     wait(true)
     try {
-      const data = await readDataset(file)
+      const data = await readDataset(await originalTable(file, expected))
       if (!data.sha256) throw Error('Use a secure browser context to verify these files.')
       if (expected && data.sha256 !== expected)
         throw Error(
@@ -44,7 +45,7 @@ function useTable(
       <h3>{role === 'Comparison' ? 'Second file (B)' : role + ' cohort'}</h3>
       {!expected && role === 'Validation' && (
         <p>
-          The first file trains the model. Choose a separate CSV or TSV with the same column names
+          The first file trains the model. Choose a separate CSV, TSV or Excel table with the same column names
           and category labels. Column order can differ. Both files stay in this tab.
         </p>
       )}
@@ -52,7 +53,7 @@ function useTable(
         {role} table
         <input
           type="file"
-          accept=".csv,.tsv"
+          accept={tableTypes}
           disabled={busy}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0]

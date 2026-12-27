@@ -58,16 +58,29 @@ export function removeTable(draft: TableDraft, file: File, keep: boolean): Table
   return { ...draft, tables, spare }
 }
 
-// Finds the sheet that an earlier result came from, or the only one there is.
-export async function originalTable(file: File, sha256?: string | null) {
-  if (!isWorkbook(file.name)) return file
-  const { tables } = await openTables([file])
-  if (sha256 && globalThis.crypto?.subtle)
-    for (const table of tables) {
-      const hash = await crypto.subtle.digest('SHA-256', await table.arrayBuffer())
-      if (Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('') === sha256) return table
+// Finds the sheets that earlier results came from. Other files stay as they are.
+export async function originalTables(files: File[], hashes: (string | null | undefined)[]) {
+  const found: File[] = []
+  for (const file of files) {
+    if (!isWorkbook(file.name)) {
+      found.push(file)
+      continue
     }
-  if (tables.length === 1) return tables[0]
+    const { tables } = await openTables([file])
+    const matching: File[] = []
+    for (const table of globalThis.crypto?.subtle ? tables : []) {
+      const hash = await crypto.subtle.digest('SHA-256', await table.arrayBuffer())
+      if (hashes.includes(Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join(''))) matching.push(table)
+    }
+    found.push(...(matching.length || tables.length > 1 ? matching : tables))
+  }
+  return found
+}
+
+// The same for one result, or the only sheet there is.
+export async function originalTable(file: File, sha256?: string | null) {
+  const [table] = await originalTables([file], [sha256])
+  if (table) return table
   throw Error('This workbook holds several tables. Save the sheet to use as CSV and choose that file.')
 }
 
