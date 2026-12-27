@@ -35,8 +35,9 @@ import { evaluateExplanations, register, registerExplanations, runExplanations }
 import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from './mappingTest'
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
 import { hasMention, libraryFile, type Entry as LibraryEntry } from './libraryInput'
-import { CodeOffer, type CodeRequest } from './CodeOffer'
-import { asksForCode, keepsDataLocal, namesRunner, type CodeLanguage } from './generatedCode'
+import { CodeOffer, type CodeOptions, type CodeRequest } from './CodeOffer'
+import { builtInReference } from './builtInReference'
+import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer, type TableDraft } from './TableComposer'
 import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
@@ -3608,8 +3609,18 @@ function App() {
     }
   }
 
+  // Undefined while switched off, or where no worker can run it.
+  const codeWorker = ws.generatedCode?.enabled ? ws.generatedCode : undefined
+  const codeHint = ws.generatedCode && !codeWorker
+    ? ' To have a model write a program instead, turn on Write and run code under Tools.' : ''
+  async function switchCode(enabled: boolean) {
+    try {
+      const saved = await api<Pick<Workspace, 'generatedCode'>>('code/settings', 'POST', { enabled })
+      setWs((w) => ({ ...w, ...saved }))
+    } catch (e) { report(e) }
+  }
   const codeReady = (question: string) =>
-    !!ws.generatedCode && !!target?.version && !!question.trim() && !keepsDataLocal(question)
+    !!codeWorker && !!target?.version && !!question.trim() && !keepsDataLocal(question)
 
   function proposeCode(question: string, files: CodeRequest['files'], options: Partial<CodeRequest> = {}) {
     if (!codeReady(question) || busy || pending || files.some(f => !f.file && !f.version)) return false
@@ -3646,7 +3657,7 @@ function App() {
     proposeCode(partial.question, inputs, { parts: partial.parts, project: input?.library?.project ?? computeOffer?.project })
   }
 
-  async function runCode(question: string, language: CodeLanguage) {
+  async function runCode(question: string, { language, check, second }: CodeOptions) {
     if (!codeOffer || !target || busy || pending || calculating) return
     const { files, parts, parent, project: destination } = codeOffer
     const serial = generation.current
@@ -3662,10 +3673,16 @@ function App() {
         ids.push((await api<{ id: string }>('code/inputs', 'POST', item.file ? form : { version: item.version })).id)
         if (!current()) return
       }
+      // Give the checks the closest built-in result, calculated here from the same file.
+      const only = check && !parent && files.length === 1 ? files[0] : undefined
+      const reference = only && await (only.file ? Promise.resolve(only.file) : libraryFile({ id: only.version! } as LibraryEntry['versions'][number], only.name))
+        .then(readDataset).then(table => builtInReference(table, question)).catch(() => undefined)
+      if (!current()) return
       const accepted = await api<Accepted & { plan: Turn['plan'] }>('code/analyses', 'POST', {
         question, language, route, reasoning, modelVersion: target.version,
         thread: thread || null, project: destination || null,
-        files: ids, requirements: parts, parent: parent?.id,
+        files: ids, requirements: parts, parent: parent?.id, check, reference,
+        second: second && { route: second.id, version: second.version },
       })
       const item = {
         id: accepted.thread, title: accepted.title, updated: accepted.created,
@@ -3727,8 +3744,9 @@ function App() {
       }
       // Say why the built-in methods stopped, and offer to write code instead.
       const instead = (e: unknown) => {
-        if (e instanceof UncoveredRequest || serial !== generation.current ||
-          !code([], e instanceof Error ? e.message : undefined)) throw e
+        if (e instanceof UncoveredRequest || serial !== generation.current) throw e
+        if (!code([], e instanceof Error ? e.message : undefined))
+          throw codeHint && e instanceof Error ? Error(e.message + codeHint) : e
       }
       if (canPlan && (!direct || asksPlanner(goal))) {
         try { return offer() } catch (e) { return instead(e) }
@@ -3750,7 +3768,7 @@ function App() {
         if (canPlan) return offer()
         if (code()) return
         const labels = table.columns.slice(0, 12).join(', ')
-        throw Error('I couldn’t safely match the full request. Name the columns or use Review settings. Available columns include ' + labels + '.')
+        throw Error('I couldn’t safely match the full request. Name the columns or use Review settings. Available columns include ' + labels + '.' + codeHint)
       }
       if (library) {
         if (!result.run) throw Error('Use a secure browser context to verify library files.')
@@ -3923,15 +3941,16 @@ function App() {
       Couldn’t open this workspace.{' '}
       <button className="link" onClick={() => location.reload()}>Retry</button>
     </p>
-  ) : codeOffer && target && ws.generatedCode ? (
+  ) : codeOffer && target && codeWorker ? (
     <CodeOffer
       key={(codeOffer.parent?.id ?? '') + codeOffer.question}
       offer={codeOffer}
-      model={target.model}
-      worker={ws.generatedCode}
+      model={target}
+      models={ws.models.filter(m => m.version)}
+      worker={codeWorker}
       busy={calculating}
       status={computeStatus}
-      run={(question, language) => void runCode(question, language)}
+      run={(question, options) => void runCode(question, options)}
       cancel={() => { offerCode(undefined); setError(''); focus() }}
     />
   ) : partial && partial.question === text.trim() && target ? (
@@ -3949,6 +3968,7 @@ function App() {
           const { input, parts, selection } = partial
           void (input ? runTable(input.source, input.validation, input.library, parts) : runComputation({ parts, selection })).catch(report)
         }}>Run this analysis instead</button>
+        {codeHint && <button className="link" onClick={() => void switchCode(true)}>Turn on generated code</button>}
         <button className="link" onClick={() => { setPartial(undefined); offerComputation(undefined); setError(''); focus() }}>Edit question</button>
       </div>}
     </div>
@@ -4179,6 +4199,7 @@ function App() {
         }}
         trySkill={(skill) => startData(skillExample(skill), true, undefined, undefined, skill)}
         anndataPilot={ws.anndataPilot}
+        code={ws.generatedCode ? { enabled: ws.generatedCode.enabled, change: on => void switchCode(on) } : undefined}
         bootstrapPilot={ws.bootstrapPilot}
         startData={startData}
         dismissDataset={!workflowChange && intent ? () => setSkipDataset(text) : undefined}
@@ -5132,7 +5153,7 @@ function App() {
                       checkTrial={
                         canCheckTrial(t) ? (paper) => void followEvidence(t, paper) : undefined
                       }
-                      changeCode={ws.generatedCode && editable && (t.project_origin ?? undefined) === project?.id ? (again) => {
+                      changeCode={codeWorker && editable && (t.project_origin ?? undefined) === project?.id ? (again) => {
                         const plan = t.plan.generated!
                         setError('')
                         offerCode({

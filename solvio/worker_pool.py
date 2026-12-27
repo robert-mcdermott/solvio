@@ -52,16 +52,20 @@ class Config(Contract):
     gpu_min_rows: int | None = Field(default=None, ge=6, le=50000)
     # Images that may run generated programs. Empty means the feature is off.
     code_images: list[HexImage] = Field(default_factory=list, max_length=32)
-    # Workspaces that may use generated code in chat. "users" is every signed-in
-    # person's own workspace, "user:name" is one of them and "lab:id" is a lab.
-    code_workspaces: list[
-        Annotated[
-            str,
-            Field(
-                pattern=r"^(users|user:[^\s:]{1,150}|lab:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$"
-            ),
+    # Leave this out to offer generated code in every workspace. A list limits it: "users"
+    # is every signed-in person's own workspace, "user:name" is one of them and "lab:id" is
+    # a lab. An empty list turns it off in chat.
+    code_workspaces: (
+        list[
+            Annotated[
+                str,
+                Field(
+                    pattern=r"^(users|user:[^\s:]{1,150}|lab:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$"
+                ),
+            ]
         ]
-    ] = Field(default_factory=list, max_length=500)
+        | None
+    ) = Field(default=None, max_length=500)
 
 
 class Usage(Contract):

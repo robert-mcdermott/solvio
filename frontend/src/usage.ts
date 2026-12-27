@@ -24,6 +24,7 @@ export type CallUsage = {
     | 'screenEstimates'
     | `screen${1 | 2 | 3}_${1 | 2 | 3 | 4 | 5 | 6 | 7}`
     | `code${number}`
+    | `codeCheck${number}`
   input: number | null
   output: number | null
   usd: string | null
@@ -103,6 +104,7 @@ export function turnCallLabel(call: CallUsage, inventory: boolean) {
         .replace(/^screen([1-3])_([1-6])$/, 'Search $1 · Abstract screening batch $2')
         .replace(/^screen([1-3])_7$/, 'Search $1 · Recover missing assessments')
         .replace(/^code\d+$/, 'Writing and checking code')
+        .replace(/^codeCheck\d+$/, 'Writing a second program')
   return [
     inventory && stage === 'planning' ? 'Abstract screening' : label,
     tokenCounts(call),

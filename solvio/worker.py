@@ -200,6 +200,11 @@ def expire():
                 stage="Reconnecting to existing workflow",
                 plan={**job.plan, "pipelineRecovered": True},
             )
+        # An answer that lost only its checks is still an answer.
+        for job in abandoned.select_for_update().filter(plan__generated__has_key="checking"):
+            abandoned.filter(pk=job.pk).update(
+                unread_since=now, **code_chat.conclude(job, "The worker was interrupted.")
+            )
         # Never silently replay a billed request whose outcome is unknown.
         abandoned.update(
             status="failed",
@@ -555,6 +560,10 @@ def review_subject(turn):
 
 
 def call_route(turn, answer, stage):
+    if stage.startswith("codeCheck") and turn.reviewer is not None:
+        if not (chosen := reviewer_route(turn.reviewer)):
+            raise AccessChanged
+        return chosen
     claim_check = stage == "answerCheck" and (turn.plan.get("queries") or [{}])[0].get(
         "claimChecks"
     )
@@ -745,32 +754,39 @@ def beat(turn, stage):
 
 
 @sync_to_async
-def queue_program(turn, language, program, pending, holds):
-    """Queue the program and let go of the question in one step."""
+def queue_programs(turn, jobs, pending, holds):
+    """Queue the programs and let go of the question in one step."""
     with transaction.atomic():
-        run = code_runs.submit_chat(turn, language, program)
-        turn.plan["generated"]["attempts"].append(str(run.pk))
+        for job in jobs:
+            run = code_runs.submit_chat(turn, job.language, job.program, job.purpose, job.extra)
+            if not job.purpose:
+                turn.plan["generated"]["attempts"].append(str(run.pk))
         if not update_job.func(
             turn,
             pending=pending,
             holds=holds,
             plan=turn.plan,
             usage=turn.usage,
-            stage="Waiting for a worker",
+            stage="Checking the answer · waiting for a worker"
+            if "checking" in turn.plan["generated"]
+            else "Waiting for a worker",
         ):
             raise AccessChanged
 
 
 async def write_code(turn, route, holds):
     saved = len(turn.usage)
+    ask = partial(code_chat.ask, route, turn.reasoning, partial(beat, turn))
+    second = ask
+    if turn.reviewer is not None:
+        chosen = reviewer_route(turn.reviewer)
+        second = partial(code_chat.ask, chosen, turn.reviewer["reasoning"], partial(beat, turn))
     try:
-        outcome = await code_chat.advance(
-            turn, partial(code_chat.ask, route, turn.reasoning, partial(beat, turn))
-        )
+        outcome = await code_chat.advance(turn, ask, second)
         if outcome is None:
             return
-        if outcome.program:
-            await queue_program(turn, *outcome.program, turn.usage[saved:], holds)
+        if outcome.jobs:
+            await queue_programs(turn, outcome.jobs, turn.usage[saved:], holds)
             return
         fields = outcome.fields
     except PolicyError as exc:
@@ -781,13 +797,15 @@ async def write_code(turn, route, holds):
         fields = dict(status="stopped", notice="Workspace access changed.")
     except TimeoutError:
         fields = dict(status="failed", notice="The model took too long. Try again.")
+    if fields["status"] == "failed" and "checking" in turn.plan["generated"]:
+        # The answer is already there. Keep it and say that the checks didn't finish.
+        fields = await sync_to_async(code_chat.conclude)(turn, fields["notice"])
     await update_job(
         turn,
         pending=turn.usage[saved:],
         holds=holds,
-        plan=turn.plan,
         usage=turn.usage,
-        **fields,
+        **{"plan": turn.plan, **fields},
     )
 
 

@@ -20,6 +20,7 @@ import {
   Route,
   Square,
   X,
+  CodeXml,
 } from 'lucide-react'
 import { api, databases } from './api'
 import type { Catalog } from './bootstrap'
@@ -137,7 +138,8 @@ function ComposerMenu({
           role="group"
           aria-label={label}
           onClick={(event) => {
-            if ((event.target as HTMLElement).closest('button')) setOpen(false)
+            // A switch shows its new state, so keep the menu open.
+            if ((event.target as HTMLElement).closest('button:not([role=switch])')) setOpen(false)
           }}
         >
           {children}
@@ -162,6 +164,7 @@ export function Composer({
   browsePipelines,
   anndataPilot,
   bootstrapPilot,
+  code,
   openSkills,
   plan,
   suggestion,
@@ -233,6 +236,8 @@ export function Composer({
   setMode: (m: Mode) => void
   anndataPilot?: boolean
   bootstrapPilot?: boolean
+  // Absent where no worker can run generated code.
+  code?: { enabled: boolean; change: (enabled: boolean) => void }
   browsePipelines?: (query: string) => void
   measurement?: () => void
   previewPipeline?: () => void
@@ -775,6 +780,21 @@ export function Composer({
               <span>
                 Plan a task<small>Ask Solvio to propose the steps</small>
               </span>
+            </button>
+          )}
+          {code && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={code.enabled}
+              onClick={() => code.change(!code.enabled)}
+            >
+              <CodeXml size={17} />
+              <span>
+                Write and run code
+                <small>When no built-in method fits. Asks you first.</small>
+              </span>
+              <span className="switch" aria-hidden="true" />
             </button>
           )}
         </ComposerMenu>

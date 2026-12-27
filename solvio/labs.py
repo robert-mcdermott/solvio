@@ -185,7 +185,7 @@ def permits_reviewer(lab, turn):
         return True
     route = reviewer_route(turn.reviewer)
     return bool(
-        turn.mode in ("deep", "investigation")
+        (turn.mode in ("deep", "investigation") or "generated" in turn.plan)
         and route
         and permits(lab, route, turn.reviewer["reasoning"])
     )

@@ -1,6 +1,6 @@
 # Generated analysis code
 
-**Status.** Stages 1 and 2 are built. Once an administrator [enables a worker](lab-compute.md#allow-generated-code-on-a-worker) and [chooses workspaces](lab-compute.md#offer-it-in-chat), researchers can [ask in chat](chat-analysis.md#write-code-for-a-question). Stages 3 and 4 are proposals, and [some of stage 2 was left out](#left-out-of-stage-2). This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
+**Status.** Stages 1 to 3 are built. Once an administrator [sets up a worker](lab-compute.md#allow-generated-code-on-a-worker), everyone who is signed in can [ask in chat](chat-analysis.md#write-code-for-a-question) and [switch it off for themselves](lab-compute.md#offer-it-in-chat). Stage 4 is a proposal, and [some of stage 2 was left out](#left-out-of-stage-2). This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
 
 Solvio runs a fixed set of reviewed methods. When a question falls outside them, it [says which part isn’t covered](chat-analysis.md#when-part-of-a-question-isnt-covered) instead of answering a different question. This feature adds the next step. The model writes a Python or R program for the full question, runs it in an isolated container, fixes its own errors, and returns figures, tables, numbers and code in the chat.
 
@@ -11,7 +11,7 @@ Solvio runs a fixed set of reviewed methods. When a question falls outside them,
 | What may the model see? | The question, column names and types, and the program’s own printed output, errors and result. Public data only. | Without output the model can’t repair a failure or explain a result. This differs from planning, which sends no rows. Printed output can contain values from the file, and the approval card says so. |
 | What does the researcher approve? | One approval per question. It covers the files, destination, limits and number of runs. | Approving every repair would stall the work, and most researchers can’t judge a container program line by line. A follow-up that changes the analysis asks again. |
 | Where does it run first? | A Solvio remote worker on a Linux server, CPU only, with standard Docker or Podman isolation. Public data only. | The worker already handles enrollment, leases, cancellation and reconnection. [gVisor](#gvisor-strongly-recommended) is strongly recommended and not required. |
-| Who can use it first? | Selected workspaces, including personal ones, chosen by the administrator. Off by default. | Most questions start with a file dropped into a personal chat. |
+| Who can use it? | Everyone who is signed in, in personal workspaces and labs, wherever a worker can run it. Each person has a switch under **Tools**. An administrator can limit it to some workspaces. | Questions outside the built-in methods are too common for the answer to depend on a setting few people know about. |
 
 ## What the researcher sees
 
@@ -21,7 +21,8 @@ Solvio runs a fixed set of reviewed methods. When a question falls outside them,
 2. **Approve.** The card names the files that will leave the browser, the model, what the model will see, the time limit and the maximum number of runs.
 3. **Follow along.** The chat shows each step as it happens: writing the program, running, fixing an error, checking the result. The researcher can stop it, or leave the page and come back.
 4. **Read the result.** The answer comes first, then figures and tables, sample sizes and exclusions, how each part of the question was handled, and the code.
-5. **Continue.** **Change this analysis** starts from the saved program. Ask for “a log scale”, “without the vehicle control” or “by batch”. The earlier version stays in the chat.
+5. **See it checked.** The answer appears as soon as its first checks pass, labelled **checking**. The [remaining checks](#checks) take a minute or two and can still fail it. Stopping them keeps the answer.
+6. **Continue.** **Change this analysis** starts from the saved program. Ask for “a log scale”, “without the vehicle control” or “by batch”. The earlier version stays in the chat.
 
 The program can also decline. If the question asks about smokers and the file has no smoking column, the right answer is to say so.
 
@@ -30,8 +31,10 @@ The program can also decline. If the question asks about smokers and the file ha
 | Label | Meaning |
 | --- | --- |
 | **Verified method** | A built-in method, tested against independent references. |
+| **Generated code · checking** | The answer passed its first checks. The program is being tested. |
 | **Generated code · checks passed** | A model wrote the program for this question. The result lists the completed checks. This never becomes “verified”. |
-| **Generated code · checks failed** | The model used all its runs and a check still fails. The result names it. |
+| **Generated code · partly checked** | Only the first checks were done. The researcher skipped or stopped the others, or the repeat runs or second program didn’t finish. |
+| **Generated code · checks failed** | The model used all its runs and a check still fails, or a later check found a problem. The result names it first. |
 
 The label is part of the saved result. It appears in reports, exports, shared chats and the text sent with follow-up questions, in the same way as the **Not covered** notice.
 
@@ -59,7 +62,7 @@ flowchart LR
 
 **Run and repair.** A failed run returns the last part of its error output. A question has up to four runs of ten minutes each, including the first look at the data. Each run keeps its program, output and timing. When runs run out, the chat shows the last error and the code.
 
-**Reread.** Passing checks can’t show that a number has the right label. Before it answers, the model rereads its program against the printed counts and can send a correction.
+**Reread.** Passing checks can’t show that a number has the right label. Before it answers, the model rereads its program against the printed counts and can send a correction. It also confirms before telling the researcher that the files can’t answer the question, because a first program may only have looked at them.
 
 **Stay durable.** The research worker saves its state after each step and lets go while a program runs, so a long program doesn’t hold up literature questions. A restart resumes the question. Access is checked again before dispatch, before saving and on download.
 
@@ -138,14 +141,47 @@ Checks look for wrong answers that run without errors. In a small trial of model
 - Estimates, test statistics and stated directions agree in sign.
 - Every requirement has an answer. Every number in the answer is in the result.
 
-**Planned for stage 3:**
+**Built in stage 3**, after the answer appears. Clear **Check the answer** on the card to skip them.
 
-- Run the program again and compare the outputs.
-- Ask a second model to write its own program without seeing the first. Compare the key estimates and show any disagreement.
-- Where a built-in method covers part of the question, use it as a reference.
-- For tests and predictive models, shuffle the outcome and confirm that the effect disappears.
+| Check | How it works | Fails when |
+| --- | --- | --- |
+| **Same numbers when run again** | Solvio runs the program twice more on the same files. | A value moves by more than 1% of its interval, or a p-value by more than a fifth. |
+| **Numbers come from the data** | It runs on three random halves of the rows. | An estimate and its interval or p-value never change. |
+| **No effect when shuffled** | It runs on 40 copies with the outcome column shuffled. Survival time and event move together. | Effects appear far more often than chance allows, such as 8 of 40 at the 5% level, or a prediction stays strong. |
+| **Second program** | A model gets the question, the files’ column descriptions and the names of the quantities to report. It never sees the first program, its method or its values. | Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. Test statistics are compared by their p-values. Smaller differences are marked in the table. |
+| **Built-in method** | The browser calculates the closest built-in result, as it would without generated code. | The direction is reversed. Otherwise both results are shown, because the methods differ. |
 
-These checks catch calculation errors. They can’t show that a method suits the study design. Say so beside the result.
+The first three share one container run of up to three minutes, so a slow program gets fewer copies. With fewer than ten shuffled copies the check is marked **Not tested**. The second program has up to three runs. By default the same model writes it in a separate request. The researcher can pick another model on the card, which makes a shared mistake less likely.
+
+**Not tested** never fails an answer. Shuffling doesn’t apply to paired, one-sample and descriptive results, to equivalence tests, or to measures of fit such as AIC and calibration. It also doesn’t apply to Poisson models, where mixing groups with different rates produces effects even if the program is sound.
+
+### How well the checks work
+
+Measured in December 2026 on small synthetic files with known answers. Treat the rates as a first estimate, because real files are messier.
+
+**Faults caught: 13 of 15.** Each fault was built into a working program that passed the first checks. A sound control program passed.
+
+| Result | Faults |
+| --- | --- |
+| Caught | Duplicated rows, typed-in numbers, no random seed, genes picked before validation, the outcome used as a predictor, reversed direction, a standard deviation in place of a standard error, a standard error divided twice, misaligned rows, repeated visits treated as independent, blanks counted as zero, a log difference reported as raw, men analysed instead of women |
+| Missed | Censoring ignored in a survival model. The hazard ratio moved from 0.83 to 0.90, well inside its interval, so the table marks it “slightly different”. |
+| Missed | A one-sided p-value reported as two-sided. Both values were on the same side of 0.05. |
+
+**False alarms: 3 of 23 correct answers.** Claude Haiku 5.5 answered 24 questions that weren’t used to develop the checks, and the checks weren’t changed afterwards. Separately calculated references confirmed 23 answers. The other was flagged correctly. With so few questions, the true rate could be anywhere from 3% to 34%.
+
+| False alarm | Cause |
+| --- | --- |
+| Change against baseline | Change is calculated from the baseline, so shuffling one of them creates a slope. |
+| Share of bootstrap draws above zero | 0.0005 in one program and 0.001 in the other. Both mean almost none. |
+| Net reclassification | The second program was wrong. |
+
+Two earlier rounds with new questions gave 2 false alarms in 20 answers and 4 in 24. Their causes were then fixed, but each new set of questions found others. Expect about one correct answer in seven to be flagged, more often for unusual quantities. A flag is a reason to look at both programs and not proof of an error.
+
+**Errors caught in real answers.** Across all rounds the checks flagged three answers with real errors that the first checks had passed: an interval that treated repeated cross-validation as independent samples, swapped weights for two competing models, and an effect size with the wrong sign.
+
+**Cost.** The checks add about half to two thirds more model output. In the last round, with several questions running at once, a checked answer took two minutes (median) and just over five at most.
+
+These checks catch calculation errors. They can’t show that a method suits the study design. The result says so.
 
 ## Reproducing a result
 
@@ -162,8 +198,8 @@ Later, package Solvio’s own methods so generated programs can call them. A pro
 | Stage | Scope | Done when |
 | --- | --- | --- |
 | 1. Contain (built) | New job type, wrapper and time limits on one server. No chat interface. | A set of hostile programs all fail safely: network access, disabling timers, exhausting processes, memory or disk, writing links, flooding output, reading host details. A worker restart leaves nothing running. |
-| 2. Answer in chat (built) | Approval card, Python and R, repairs, output contract, first checks, labels, history. Selected workspaces only. | The question set below meets its targets from the browser, including after a page reload, a stop and a server restart. |
-| 3. Check | Second program, repeat runs, shuffled outcomes, comparison with built-in methods. | Deliberately broken programs are flagged. The rate of false alarms is published. |
+| 2. Answer in chat (built) | Approval card, Python and R, repairs, output contract, first checks, labels, history. | The question set below meets its targets from the browser, including after a page reload, a stop and a server restart. |
+| 3. Check (built) | Second program, repeat runs, shuffled outcomes, comparison with built-in methods. | Deliberately broken programs are flagged. The rate of false alarms is [published](#how-well-the-checks-work). |
 | 4. Reuse | Lab methods, built-in methods callable from programs, bioinformatics image. | A second lab member runs a promoted method and gets the same result. |
 | Later | GPUs, Slurm, reviewed network access. | Separate designs. |
 

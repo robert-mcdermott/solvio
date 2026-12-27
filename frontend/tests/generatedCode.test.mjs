@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   asksForCode,
+  checkCounts,
   elapsed,
   excluded,
   fileSize,
@@ -71,4 +72,13 @@ test('builds same-origin links with the lab and an encoded name', () => {
     '/api/code/analyses/t1/files/x.csv?lab=lab%201&download=1',
   )
   assert.equal(outputLink('t1', 'bundle.zip', null), '/api/code/analyses/t1/bundle.zip')
+})
+
+test('counts passed, failed and untested checks', () => {
+  const passed = { name: 'a', problems: [] }
+  const failed = { name: 'b', problems: ['Different values.'] }
+  const skipped = { name: 'c', problems: [], note: 'No p-value.', skipped: true }
+  assert.equal(checkCounts([passed, passed]), '2 passed')
+  assert.equal(checkCounts([passed, failed, skipped]), '1 passed, 1 failed, 1 not tested')
+  assert.equal(checkCounts([passed, skipped, skipped]), '1 passed, 2 not tested')
 })

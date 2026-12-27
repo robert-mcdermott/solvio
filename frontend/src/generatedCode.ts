@@ -24,6 +24,7 @@ export type CodeOutput = {
   width?: number
   height?: number
 }
+export type CodeCheck = { name: string; problems: string[]; note?: string; skipped?: boolean }
 // The program itself stays out of the turn and loads when someone opens it.
 export type GeneratedPlan = {
   files: CodeInput[]
@@ -34,14 +35,22 @@ export type GeneratedPlan = {
   // What each finished run did, oldest first.
   steps?: { text: string; seconds: number | null; problems?: string[] }[]
   label?: string
-  passed?: boolean
+  // Null while the checks of a finished answer still run.
+  passed?: boolean | null
+  check?: boolean
+  checking?: object
   declined?: string
   prose?: string
   removed?: number
   runs?: number
   seconds?: number
   problems?: string[]
-  checks?: { name: string; problems: string[] }[]
+  checks?: CodeCheck[]
+  // How a program written without seeing this one compares.
+  second?: {
+    model: string
+    rows: { name: string; first: string; second: string; differs?: string }[]
+  }
   outputs?: CodeOutput[]
   result?: {
     method: string
@@ -62,6 +71,7 @@ export type CodeAttempt = {
   stdout: string
   stderr: string
   problems: string[]
+  purpose: '' | 'repeat' | 'second'
 }
 
 // Someone who asks for code should not be sent through a method picker first.
@@ -137,4 +147,16 @@ export function fileSize(bytes: number) {
     : bytes < 1e6
       ? Math.round(bytes / 1000) + ' KB'
       : (bytes / 1e6).toFixed(1) + ' MB'
+}
+
+export function checkCounts(checks: CodeCheck[]) {
+  const failed = checks.filter((c) => c.problems.length).length
+  const skipped = checks.filter((c) => c.skipped).length
+  return [
+    checks.length - failed - skipped + ' passed',
+    failed && failed + ' failed',
+    skipped && skipped + ' not tested',
+  ]
+    .filter(Boolean)
+    .join(', ')
 }

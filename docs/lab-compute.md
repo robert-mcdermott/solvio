@@ -541,17 +541,20 @@ This is off by default. It lets a worker run Python and R programs, from the com
 
 #### Offer it in chat
 
-Add the workspaces to the private worker policy. Solvio rereads it, so no restart is needed. Without this setting nobody sees the option.
+Once a worker can run generated code, the option appears in chat for everyone who is signed in. There is nothing more to turn on. It covers personal workspaces and every lab, where owners and editors can ask using a model the lab has approved. Readers and guests never have access. If no worker has connected for a day, the option disappears until one does.
 
-```json
-"code_workspaces": ["users", "lab:<lab ID>"]
-```
+- **Personal switch.** Anyone can turn it off or on for themselves under **Tools → Write and run code**. The choice follows their account.
+- **Limiting it.** To offer it only in some workspaces, list them in the private worker policy. Solvio rereads the file, so no restart is needed. An empty list turns it off for everyone.
 
-`users` covers every signed-in person’s own workspace, `user:<name>` covers one person and `lab:<lab ID>` covers one lab. Guests never have access. In a lab, owners and editors can ask, using a model the lab has approved.
+  ```json
+  "code_workspaces": ["users", "lab:<lab ID>"]
+  ```
 
-- **Approval.** Researchers approve each question and confirm that the data is public. That approval replaces the `public_sources` list, so choose workspaces whose members can make that judgment.
+  `users` covers every signed-in person’s own workspace, `user:<name>` covers one person and `lab:<lab ID>` covers one lab.
+- **Approval.** Researchers approve each question and confirm that the data is public. That approval replaces the `public_sources` list, so limit the option to workspaces whose members can make that judgment.
 - **What leaves the browser.** The files go to Solvio and the worker. The configured model receives the question, column names and types, and whatever the program prints or reports.
-- **Limits.** A question can use five files, about 10 MB in total and four runs of ten minutes. A person can have three questions waiting. A question that finds no free worker within 30 minutes stops.
+- **Limits.** A question can use five files, about 10 MB in total and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.
+- **Capacity.** An agent runs one program at a time. On a larger server, enroll several agents, each with its own folder and private file, so that checks don’t queue behind each other.
 - **Worker images.** Built-in analyses and generated code use separate images. A worker that serves both needs both, and Solvio rejects a policy that lists one image for both.
 
 #### Limits and recovery

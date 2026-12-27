@@ -1,0 +1,582 @@
+"""Checks that follow an answer: repeats, shuffled outcomes, a second program and a built-in method.
+
+These look for wrong numbers that a program reports without an error. They can't show that a
+method suits a study. Everything a run reports is untrusted, so it is read and bounded here.
+"""
+
+import json
+import math
+import re
+from functools import cache
+from pathlib import Path
+from statistics import NormalDist
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+from .code_contract import Loose, Number, cut, decoded, number, strict, table
+
+RUNNER = Path(__file__).with_name("code_stress.py")
+RUNS = dict(same=2, half=3, shuffle=40)
+# Time for all of them together. Slow programs finish fewer.
+SECONDS = 180
+# Fewer shuffled runs than this can't tell chance from a fault.
+ENOUGH = 10
+REPEAT = "Gives the same numbers when run again"
+DEPENDS = "Numbers come from the data"
+SHUFFLE = "Finds no effect when the outcome is shuffled"
+SECOND = "Agrees with a second program"
+BUILT_IN = "Compared with a built-in method"
+
+
+def passed(name, note=""):
+    return dict(name=name, problems=[], note=note)
+
+
+def failed(name, problems, note=""):
+    return dict(name=name, problems=problems[:6], note=note)
+
+
+def untested(name, why):
+    return dict(name=name, problems=[], note=why, skipped=True)
+
+
+# The repeat, half and shuffle runs
+
+
+class Numbers(Loose):
+    name: Annotated[str, cut(200)] = ""
+    value: Number | None = None
+    low: Number | None = None
+    high: Number | None = None
+    p: Number | None = None
+
+
+class Repeat(Loose):
+    kind: Literal["same", "half", "shuffle"]
+    state: Literal["ok", "error", "timeout", "skipped"]
+    estimates: list[Numbers] = Field(max_length=80)
+
+
+class Repeats(Loose):
+    runs: list[Repeat] = Field(max_length=sum(RUNS.values()))
+
+
+# How well a model fits, or what it leaves unexplained, doesn't fall to zero without an effect.
+FIT = re.compile(
+    r"(?i)\b(aicc?|bic|akaike|log-?likelihood|unexplained|calibration)\b"
+    r"|\bresidual\b.*\b(share|variance|proportion|fraction|component)\b"
+    r"|\b(share|variance|proportion|fraction|component)\b.*\bresidual\b"
+)
+
+
+def shuffled(e, result):
+    """Whether shuffling this estimate's outcome should remove its effect."""
+    grouping = {column for g in result.groups for column in g.where}
+    columns = set(e.shuffle)
+    named = [c for c in columns if re.search(rf"(?i)(?<!\w){re.escape(c)}(?!\w)", e.name)]
+    # Columns move together, which keeps an effect between them in place, such as a correlation,
+    # a paired change or a comparison of the groups they define.
+    linked = len(columns) > 1 and (
+        grouping & columns or len(named) > 1 or re.search(r"(?i)\bcorrelat", e.name)
+    )
+    tested = e.p is not None or e.null is not None
+    return bool(columns) and tested and not linked and not FIT.search(e.name)
+
+
+def together(result, columns):
+    """Sets of columns to shuffle as one. A survival time stays with its event."""
+    sets = []
+    for e in result.estimates:
+        wanted = set(e.shuffle)
+        if not shuffled(e, result) or not wanted <= set(columns):
+            continue
+        for other in [s for s in sets if s & wanted]:
+            wanted |= other
+            sets.remove(other)
+        sets.append(wanted)
+    return [sorted(s) for s in sets]
+
+
+def repeat_job(run, seconds, plan, result, contents):
+    """The program and extra input that test one finished run, or why it can't be tested."""
+    if re.search(r"/work\b", run.program):
+        return None, "The program uses fixed folders, so it can’t run on a changed copy."
+    files = [
+        dict(
+            name=f["name"],
+            mark=decoded(f["name"], contents[f["name"]])[1],
+            shuffle=together(result, [c["name"] for c in f["columns"]]),
+        )
+        for f in plan["files"]
+    ]
+    runs = {**RUNS, "shuffle": RUNS["shuffle"] if any(f["shuffle"] for f in files) else 0}
+    spec = dict(
+        language=run.language,
+        program=run.program,
+        files=files,
+        runs=runs,
+        seconds=SECONDS,
+        each=min(SECONDS, max(30, 4 * seconds + 20)),
+    )
+    return RUNNER.read_text(), {"solvio_checks.json": json.dumps(spec).encode()}
+
+
+def same(a, b):
+    return a is None and b is None or None not in (a, b) and math.isclose(a, b, rel_tol=1e-9)
+
+
+def plain(name):
+    """A name without the numbers a program may have put in it. A label such as g78 stays."""
+    return re.sub(r"(?<![\w.])[-−+]?\d+(?:[.,]\d+)*(?:e[-+]?\d+)?", "#", name)
+
+
+def matching(estimates, i, wanted):
+    """The same estimate from another run. A list of top results can change its order."""
+    named = [e for e in estimates if e.name == wanted[i].name]
+    if len(named) == 1:
+        return named[0]
+    if i < len(estimates) and plain(estimates[i].name) == plain(wanted[i].name):
+        return estimates[i]
+    alike = [e for e in estimates if plain(e.name) == plain(wanted[i].name)]
+    return alike[0] if len(alike) == 1 else None
+
+
+@cache
+def most_by_chance(runs, rate):
+    """The fewest effects among shuffled runs that would point to a fault.
+
+    Chance alone reaches it less than once in a thousand. It also has to be well above the
+    expected rate, because sound approximate tests can run slightly over it.
+    """
+    left, k = 1.0, 0
+    while left >= 0.001:
+        left -= math.comb(runs, k) * rate**k * (1 - rate) ** (runs - k)
+        k += 1
+    return max(k, math.ceil((rate + 0.15) * runs))
+
+
+def spans(result, contents):
+    """The lowest and highest value of each numeric outcome, to tell a level from an effect."""
+    found = {}
+    for name, data in (contents or {}).items():
+        header, rows = table(name, data)
+        rows = list(rows)
+        for column in {c for e in result.estimates for c in e.shuffle} & set(header):
+            at, values = header.index(column), []
+            for row in rows:
+                try:
+                    values.append(float(row[at]))
+                except (ValueError, IndexError):
+                    continue
+            if values and all(map(math.isfinite, values)):
+                found[column] = min(values), max(values)
+    return found
+
+
+def typical(e, seen, ranges):
+    """Whether an estimate is a typical outcome, such as an intercept, and not an effect."""
+    null = e.null or 0
+    return any(
+        low <= e.value <= high
+        and not low <= null <= high
+        and all(low <= s.value <= high for s in seen)
+        for low, high in (ranges[c] for c in e.shuffle if c in ranges)
+    )
+
+
+def read_repeats(raw, result, contents=None):
+    """Turn the report from the repeat runs into three checks."""
+    try:
+        report = Repeats.model_validate(strict(raw.decode("utf-8")))
+    except (ValueError, UnicodeError, RecursionError, ValidationError):
+        why = "The repeat runs returned an unreadable report."
+        return [untested(name, why) for name in (REPEAT, DEPENDS, SHUFFLE)]
+    found = {k: [] for k in RUNS}
+    states = {k: [] for k in RUNS}
+    for run in report.runs:
+        states[run.kind].append(run.state)
+        if run.state == "ok":
+            found[run.kind].append(
+                [matching(run.estimates, i, result.estimates) for i in range(len(result.estimates))]
+            )
+    return [
+        repeated(found["same"], result),
+        depends(found["half"], result),
+        no_effect(
+            found["shuffle"],
+            found["half"],
+            len(states["shuffle"]),
+            result,
+            spans(result, contents),
+        ),
+    ]
+
+
+def repeated(runs, result):
+    if not runs:
+        return untested(REPEAT, "The program couldn’t be repeated in time or in a new folder.")
+    problems = []
+    for i, e in enumerate(result.estimates):
+        for again in (r[i] for r in runs if r[i] and r[i].value is not None):
+            width = e.high - e.low if e.low is not None and e.high is not None else 0
+            scale = width or abs(e.value)
+            parts = [(e.value, again.value, 0.01), (e.low, again.low, 0.02)]
+            parts.append((e.high, again.high, 0.02))
+            moved = next(
+                (
+                    (a, b)
+                    for a, b, slack in parts
+                    if None not in (a, b) and abs(a - b) > slack * scale + 1e-9
+                ),
+                None,
+            )
+            if not moved and None not in (e.p, again.p):
+                low, high = sorted((e.p, again.p))
+                moved = (e.p, again.p) if high - low > 0.005 and high > 1.2 * low else None
+            if moved:
+                problems.append(
+                    f"{e.name}: {number(moved[0])} became {number(moved[1])} when the same "
+                    "program ran again. It uses random numbers without a fixed seed."
+                )
+                break
+    if problems:
+        return failed(REPEAT, problems)
+    times = "once" if len(runs) == 1 else "twice"
+    note = f"Solvio ran the program again {times}."
+    missing = [e.name for i, e in enumerate(result.estimates) if any(r[i] is None for r in runs)]
+    if missing:
+        # A list of the top results, cut off between ties, can differ from one server to another.
+        note += f" {missing[0]} was not reported every time, so what is listed can vary."
+    return passed(REPEAT, note)
+
+
+def depends(runs, result):
+    if len(runs) < 2:
+        return untested(DEPENDS, "The program didn’t finish on part of the data.")
+
+    def fixed(i, e):
+        seen = [r[i] for r in runs]
+        return all(
+            s and all(same(getattr(e, k), getattr(s, k)) for k in ("value", "low", "high", "p"))
+            for s in seen
+        )
+
+    # A single number, such as a count of sites or a median, may well stay the same.
+    rich = [(i, e) for i, e in enumerate(result.estimates) if e.p is not None or e.low is not None]
+    problems = [
+        f"{e.name} stayed at {number(e.value)}, with the same interval or p-value, when half of "
+        "the rows were removed. It may be typed in, or not computed from the file."
+        for i, e in rich
+        if fixed(i, e)
+    ]
+    single = [
+        (i, e)
+        for i, e in enumerate(result.estimates)
+        if e.p is None and e.low is None and e.value != int(e.value)
+    ]
+    if not rich and len(single) > 1 and all(fixed(i, e) for i, e in single):
+        problems.append(
+            "No number changed when half of the rows were removed. They may be typed in."
+        )
+    if problems:
+        return failed(DEPENDS, problems)
+    return passed(DEPENDS, "They changed when Solvio removed half of the rows at random.")
+
+
+def no_effect(runs, halves, planned, result, ranges):
+    chosen = [(i, e) for i, e in enumerate(result.estimates) if shuffled(e, result)]
+    if not chosen or not planned:
+        return untested(
+            SHUFFLE,
+            "No outcome could be shuffled. This suits comparisons between groups or variables, "
+            "and not one-sample, paired or descriptive results.",
+        )
+    if chosen and re.search(r"(?i)\bpoisson\b", result.method):
+        # Mixing groups with different rates spreads counts out more than the model allows, so
+        # even a sound Poisson model finds effects in shuffled copies.
+        return untested(SHUFFLE, "Shuffling can’t test a Poisson model.")
+    if chosen and re.search(
+        r"(?i)\bequivalence\b|\bnon-?inferior|\btost\b|two one-sided", result.method
+    ):
+        # Groups drawn at random are equivalent, so a sound test still says so.
+        return untested(SHUFFLE, "Shuffling can’t test equivalence. Shuffled groups are alike.")
+    problems, tested, faded = [], [], 0
+    for i, e in chosen:
+        seen = [r[i] for r in runs if r[i] and r[i].value is not None]
+        if len(seen) < ENOUGH:
+            continue
+        if all(same(s.value, e.value) for s in seen) and any(
+            h[i] and not same(h[i].value, e.value) for h in halves
+        ):
+            # A mean or a paired change ignores the order of the rows.
+            continue
+        if typical(e, seen, ranges):
+            continue
+        n = len(seen)
+        null, level = e.null, (e.level or 95) / 100
+        ranged = all(None not in (s.low, s.high) for s in seen)
+        # A maximum or a share, such as a Youden index or R², can't fall below its null.
+        one_way = null is not None and all((s.value - null) * (e.value - null) > 0 for s in seen)
+        if all(s.p is not None for s in seen):
+            rate, hits = 0.05, sum(s.p < 0.05 for s in seen)
+        elif null is not None and ranged and not one_way:
+            rate, hits = round(1 - level, 4), sum(not s.low <= null <= s.high for s in seen)
+        elif null is not None and (ranged or null or min(e.value, *(s.value for s in seen)) < 0):
+            # There is no usable test. See if an effect at least half as large remains.
+            size = (e.value - null) / 2
+            left = sum(
+                (s.value - null) * size > 0 and abs(s.value - null) >= abs(size) for s in seen
+            )
+            if size and left >= 0.9 * n:
+                problems.append(
+                    f"{e.name} was still at least half as strong in {left} of {n} copies with a "
+                    "shuffled outcome. The outcome may leak into the prediction."
+                )
+            else:
+                faded += 1
+            continue
+        else:
+            continue
+        if not 0 < rate < 0.5:
+            continue
+        if hits >= most_by_chance(n, rate):
+            problems.append(
+                f"{e.name}: {hits} of {n} copies with a shuffled outcome still showed an effect. "
+                f"Chance gives about {round(n * rate)}. The program may count rows more than "
+                "once, or its p-value or interval is wrong."
+            )
+        else:
+            tested.append((hits, n, round(n * rate)))
+    if problems:
+        return failed(SHUFFLE, problems)
+    if tested:
+        hits, n, chance = max(tested)
+        which = "" if len(tested) == 1 else f" at most, across {len(tested)} estimates"
+        return passed(
+            SHUFFLE,
+            f"{hits} of {n} shuffled copies showed an effect{which}. Chance gives about {chance}.",
+        )
+    if faded:
+        return passed(SHUFFLE, "The effect faded in shuffled copies.")
+    if len(runs) < ENOUGH:
+        return untested(
+            SHUFFLE, f"Only {len(runs)} of {planned} shuffled runs finished. It takes {ENOUGH}."
+        )
+    return untested(SHUFFLE, "The estimates don’t depend on how the outcome is ordered.")
+
+
+# A second program
+
+TASK = """
+
+Another analyst has already answered this question. Check that work by writing your own program
+without seeing theirs. Choose your own steps from the question and the files. In "estimates", report
+each quantity under "report" with exactly the same name, direction and unit, and add nothing else.
+Compute every one of them. Leave out a quantity only if it cannot be computed. Draw no figures."""
+
+
+def quantities(result):
+    """What the second program must report. Names and scales only, never a value."""
+    return [
+        {
+            k: v
+            for k, v in dict(name=e.name, unit=e.unit, level=e.level, null=e.null).items()
+            if v is not None
+        }
+        for e in result.estimates[:20]
+    ]
+
+
+def half_width(e):
+    """Half of a 95% interval, taken from the interval or worked back from the p-value."""
+    if e.low is not None and e.high is not None:
+        return (e.high - e.low) / 2
+    if e.p is not None and e.null is not None and 0 <= e.p < 0.9:
+        z = NormalDist().inv_cdf(1 - max(e.p, 1e-12) / 2)
+        return 1.96 * abs(e.value - e.null) / z
+    return 0
+
+
+def close(a, b):
+    """Whether two values match, given how uncertain either one is.
+
+    Sound programs can split or resample the data differently, so a difference counts only above
+    half of the margin of error. A spread or a standard error from resampling varies most.
+    """
+    width = max(half_width(a), half_width(b))
+    size = max(abs(a.value), abs(b.value))
+    if size < 1e-9:
+        # Rounding errors stand in for zero, such as a parameter at its limit.
+        return True
+    if re.search(r"(?i)\b(theta|dispersion)\b", a.name) and min(a.value, b.value) > 1e4:
+        # A negative binomial model without extra variation. Its limit is infinity.
+        return True
+    if width:
+        return abs(a.value - b.value) <= max(0.5 * width, 0.01 * size)
+    loose = re.search(r"(?i)\b(sd|se|standard (deviation|error)|variance|spread)\b", a.name)
+    return abs(a.value - b.value) <= (0.35 if loose else 0.05) * size
+
+
+def described(e):
+    text = number(e.value)
+    if e.low is not None and e.high is not None:
+        text += f" ({number(e.low)} to {number(e.high)})"
+    elif e.p is not None:
+        text += f" (p = {e.p:.3g})"
+    return text
+
+
+STATISTIC = re.compile(r"\b[UWFtz]\b|(?i:\bstatistic\b|\btests?\b|\bchi\b|χ)")
+# These name an effect even when they also name the test, as in "Mean difference (Welch t test)".
+EFFECT = re.compile(
+    r"(?i)\b(minus|differences?|means?|medians?|change|slope|coefficient|auc|accuracy|risk)\b"
+    r"|\b(odds|hazard|rate) ratio\b"
+)
+
+
+def unlike(a, b):
+    """Whether two probabilities would be read differently. 0.0003 and 0.0004 would not."""
+    low, high = sorted((a, b))
+    return low < 0.05 <= high and high > 5 * low
+
+
+def clash(a, b):
+    """How two estimates of one quantity disagree, or an empty string."""
+    if re.search(r"(?i)\bp[- ]?values?\b", a.name):
+        # One program may give the p-value itself and the other the statistic it belongs to.
+        a, b = (e.p if e.p is not None else e.value for e in (a, b))
+        return "different p-values" if unlike(a, b) else ""
+    if re.search(r"(?i)\bprobability\b", a.name) and 0 <= a.value <= 1:
+        tails = [min(e.value, 1 - e.value) for e in (a, b)]
+        far = abs(a.value - b.value) > 0.1
+        return "different probabilities" if far or unlike(*tails) else ""
+    # A test statistic can have either sign or be counted from either group, so compare p-values.
+    statistic = STATISTIC.search(a.name) and not EFFECT.search(a.name)
+    if statistic and None in (a.p, b.p):
+        if re.search(r"\b[UW]\b|(?i:\brank\b)", a.name):
+            return ""
+        a, b = (e.model_copy(update=dict(value=abs(e.value))) for e in (a, b))
+        return "" if close(a, b) else "different values"
+    if not statistic:
+        scaled = [b.model_copy(update={k: getattr(b, k) * s for k in ("value", "low", "high")
+                  if getattr(b, k) is not None}) for s in (1, 100, 0.01)]  # fmt: skip
+        b = next((s for s in scaled if close(a, s)), b)
+        if not close(a, b):
+            flipped = b.model_copy(update=dict(value=-b.value, low=None, high=None))
+            return "opposite signs" if a.value and close(a, flipped) else "different values"
+        widths = [e.high - e.low for e in (a, b) if None not in (e.low, e.high)]
+        if len(widths) == 2 and max(widths) > 2 * min(widths) + 1e-12:
+            return "very different intervals"
+    if None not in (a.p, b.p) and unlike(a.p, b.p):
+        return "different p-values"
+    return ""
+
+
+def key(name):
+    return " ".join(re.findall(r"[^\W_]+|[<>=%]", name.casefold()))
+
+
+def shifted(a, b):
+    """Whether a value moved by more than rounding would explain."""
+    return b is not None and abs(a.value - b.value) > 0.01 * max(abs(a.value), abs(b.value))
+
+
+def compare(first, second):
+    """Compare the two programs. Return the check and a table for the result."""
+    theirs = {key(e.name): e for e in second.estimates}
+    rows, problems = [], []
+    for e in first.estimates[:20]:
+        other = theirs.get(key(e.name))
+        row = dict(name=e.name, first=described(e), second=described(other) if other else "")
+        if other:
+            row["differs"] = clash(e, other)
+        rows.append(row)
+        if other and row["differs"]:
+            problems.append(
+                f"{e.name}: this program gives {row['first']}. A second program gives "
+                f"{row['second']}."
+            )
+        elif other and shifted(e, other) and abs(e.value - other.value) > 0.1 * half_width(e):
+            row["differs"] = "slightly different"
+    compared = sum("differs" in r for r in rows)
+    near = sum(r.get("differs") == "slightly different" for r in rows)
+    if not compared:
+        return untested(SECOND, "It reported none of the same quantities."), []
+    notes = [f"{compared} of {len(first.estimates)} estimates compared."]
+    if near:
+        notes.append(f"{near} differ{'s' if near == 1 else ''} slightly. See the table below.")
+    used = {r.file.rsplit("/", 1)[-1]: r.used for r in second.rows}
+    # Two programs that keep different rows disagree about the data, even if the results are near.
+    moved = [e for e in first.estimates[:20] if shifted(e, theirs.get(key(e.name)))]
+    for r in first.rows:
+        name = r.file.rsplit("/", 1)[-1]
+        if used.get(name, r.used) == r.used:
+            continue
+        note = f"This program used {r.used:,} rows of {name} and a second program {used[name]:,}."
+        if moved and not problems:
+            e = moved[0]
+            other = described(theirs[key(e.name)])
+            problems.append(f"{note} {e.name} is {described(e)} here and {other} there.")
+        else:
+            notes.append(note)
+    note = " ".join(notes)
+    return (failed(SECOND, problems, note) if problems else passed(SECOND, note)), rows
+
+
+# A built-in method
+
+
+class Reference(BaseModel):
+    """The closest built-in result, calculated in the researcher's browser."""
+
+    model_config = {"extra": "forbid"}
+    method: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=200)
+    missing: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=12
+    )
+    value: Number
+    low: Number | None = None
+    high: Number | None = None
+    p: Annotated[float, Field(ge=0, le=1)] | None = None
+    null: Number | None = None
+
+
+def order(name):
+    """Which group is subtracted from which, if the name says so."""
+    found = re.search(r"([^\s,(:]+) (?:minus|−|–|-) ([^\s,):]+)", name.casefold())
+    return found and found.groups()
+
+
+def compare_built_in(reference, result):
+    ref = Reference.model_validate(reference)
+    left = ", ".join(f"“{part}”" for part in ref.missing)
+    about = (
+        f"{ref.method}{f', which leaves out {left}' if left else ''} · {ref.name} {described(ref)}."
+    )
+    size = ref.model_copy(update=dict(value=abs(ref.value)))
+    match = None
+    for e in result.estimates:
+        if not close(size, e.model_copy(update=dict(value=abs(e.value)))):
+            continue
+        match = match or e
+        mine, theirs = order(e.name), order(ref.name)
+        if not mine or not theirs or set(mine) != set(theirs):
+            continue
+        match = e
+        if (e.value * ref.value < 0) == (mine == theirs) and not close(
+            size, e.model_copy(update=dict(value=0.0))
+        ):
+            return failed(
+                BUILT_IN,
+                [f"{e.name} is {number(e.value)}, but {ref.name} is {number(ref.value)}."],
+                about,
+            )
+        break
+    if match:
+        return passed(BUILT_IN, f"{about} The program gives {described(match)}.")
+    return untested(
+        BUILT_IN,
+        about + " No estimate here is close to it. The two may answer different questions.",
+    )

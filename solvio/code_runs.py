@@ -17,7 +17,7 @@ from pydantic import Field, model_validator
 from .access import denied_projects, is_guest, role_for
 from .compute_backend import PolicyError
 from .db_scope import bind_workspace
-from .models import CodeInput, CodeRun, ComputeAgent, Lab, Turn
+from .models import CodeInput, CodeRun, ComputeAgent, Lab, Preference, Turn
 from .visit_contract import Contract, Hex, digest
 
 # Keep these in step with deploy/code/sandbox.py and deploy/worker/driver.sh.
@@ -94,8 +94,9 @@ def workspace_allowed(user, lab, config):
         return False
     listed = config.code_workspaces
     if lab:
-        return f"lab:{lab.pk}" in listed and role_for(lab, user.pk) in ("owner", "editor")
-    return "users" in listed or f"user:{user.username}" in listed
+        named = listed is None or f"lab:{lab.pk}" in listed
+        return named and role_for(lab, user.pk) in ("owner", "editor")
+    return listed is None or "users" in listed or f"user:{user.username}" in listed
 
 
 def supported():
@@ -108,7 +109,10 @@ def supported():
 
 
 def available(user, lab):
-    """What the chat needs to offer generated code here, or None."""
+    """What the chat needs to offer generated code here, or None.
+
+    It is on wherever a worker can run it. Each person can switch it off for themselves.
+    """
     from .worker_pool import load
 
     if not settings.WORKER_CONFIG or not user.is_authenticated:
@@ -119,13 +123,32 @@ def available(user, lab):
         return None
     if not workspace_allowed(user, lab, config) or not supported():
         return None
-    online = ComputeAgent.objects.filter(
-        lab_id=config.lab,
-        enabled=True,
-        code_image__in=config.code_images,
-        seen__gt=timezone.now() - timedelta(seconds=60),
-    ).exists()
-    return dict(online=online, seconds=CHAT_SECONDS)
+    # A worker that hasn't connected for a day no longer counts as available.
+    now = timezone.now()
+    seen = (
+        ComputeAgent.objects.filter(
+            lab_id=config.lab,
+            enabled=True,
+            code_image__in=config.code_images,
+            seen__gt=now - timedelta(days=1),
+        )
+        .order_by("-seen")
+        .values_list("seen", flat=True)
+        .first()
+    )
+    if not seen:
+        return None
+    return dict(
+        online=seen > now - timedelta(seconds=60),
+        seconds=CHAT_SECONDS,
+        enabled=not Preference.objects.filter(user=user, generated_code=False).exists(),
+    )
+
+
+def ready(user, lab):
+    """Whether this person can start a question with generated code here."""
+    found = available(user, lab)
+    return bool(found and found["enabled"])
 
 
 def chat_allowed(run, config):
@@ -155,7 +178,7 @@ def allowed(run, lab, config):
     )
 
 
-def submit(user, lab, language, program, files, *, seconds=600, turn=None):
+def submit(user, lab, language, program, files, *, seconds=600, turn=None, purpose=""):
     """Queue one program with named input files. The caller has the researcher's approval."""
     from .worker_pool import load
 
@@ -178,7 +201,12 @@ def submit(user, lab, language, program, files, *, seconds=600, turn=None):
         language=language,
         program=program,
         turn=turn,
-        plan=dict(files=listed, seconds=seconds, **({"chat": str(turn.pk)} if turn else {})),
+        plan=dict(
+            files=listed,
+            seconds=seconds,
+            **({"chat": str(turn.pk)} if turn else {}),
+            **({"purpose": purpose} if purpose else {}),
+        ),
     )
     if not allowed(run, lab, config):
         raise PolicyError(
@@ -224,11 +252,12 @@ def close(run, state, note, *, output=b""):
     if run.turn_id:
         # Hand the question back to the research worker to read the outcome.
         Turn.objects.filter(pk=run.turn_id, status="running").update(
-            started=None, stage="Checking the result"
+            started=None,
+            stage="Checking the answer" if "purpose" in run.plan else "Checking the result",
         )
 
 
-def submit_chat(turn, language, program):
+def submit_chat(turn, language, program, purpose="", extra=None):
     """Queue the next program for a question the researcher approved."""
     from .worker_pool import load
 
@@ -241,6 +270,7 @@ def submit_chat(turn, language, program):
         if not saved or saved.sha256 != f["sha256"]:
             raise PolicyError("The uploaded files were removed. Attach them and ask again.")
         files[f["name"]] = bytes(saved.data)
+    files.update(extra or {})
     return submit(
         turn.thread.owner,
         Lab.objects.get(pk=config.lab),
@@ -249,6 +279,7 @@ def submit_chat(turn, language, program):
         files,
         seconds=CHAT_SECONDS,
         turn=turn,
+        purpose=purpose,
     )
 
 
@@ -270,6 +301,11 @@ def cancel(run):
         return run
 
 
+# Shown while a check of a finished answer runs.
+CHECKING = {
+    "repeat": "Checking the answer · running it again on shuffled data",
+    "second": "Checking the answer · running a second program",
+}
 REASONS = {
     "ok": "Finished.",
     "error": "The program stopped with an error.",
@@ -335,8 +371,11 @@ def claim(agent, lab, config, image):
         agent.last_assigned = timezone.now()
         agent.save(update_fields=["code_run", "key", "phase", "last_assigned"])
         if run.turn_id:
+            count = len(run.turn.plan["generated"]["attempts"])
             Turn.objects.filter(pk=run.turn_id, status="running").update(
-                stage=f"Running the program · attempt {len(run.turn.plan['generated']['attempts'])}"
+                stage=CHECKING.get(
+                    run.plan.get("purpose"), f"Running the program · attempt {count}"
+                )
             )
         return True
     return False

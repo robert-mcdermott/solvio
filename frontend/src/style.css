@@ -525,6 +525,36 @@ textarea::placeholder {
 .catalog svg {
   color: var(--accent);
 }
+.mode-menu .switch {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin-left: auto;
+  padding: 2px;
+  background: var(--line);
+  border-radius: 10px;
+}
+.mode-menu .switch::before {
+  display: block;
+  width: 16px;
+  height: 16px;
+  content: '';
+  background: #fff;
+  border: 1px solid #0002;
+  border-radius: 50%;
+  transition: translate 0.15s;
+}
+.mode-menu [aria-checked='true'] .switch {
+  background: var(--accent);
+}
+.mode-menu [aria-checked='true'] .switch::before {
+  translate: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mode-menu .switch::before {
+    transition: none;
+  }
+}
 .mode-menu button > svg:last-child,
 .catalog button > svg:last-child {
   margin-left: auto;

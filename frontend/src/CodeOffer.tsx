@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ResearchModel } from './api'
 import { fileSize, type CodeLanguage } from './generatedCode'
 import { quoted } from './requestMatch'
 
@@ -15,10 +16,13 @@ export type CodeRequest = {
   parent?: { id: string; question: string; answered: boolean }
 }
 
+export type CodeOptions = { language: CodeLanguage; check: boolean; second?: ResearchModel }
+
 // One approval covers the whole question, including corrections.
 export function CodeOffer({
   offer,
   model,
+  models,
   worker,
   busy,
   status,
@@ -26,15 +30,19 @@ export function CodeOffer({
   cancel,
 }: {
   offer: CodeRequest
-  model: string
+  model: ResearchModel
+  models: ResearchModel[]
   worker: { online: boolean; seconds: number }
   busy: boolean
   status: string
-  run: (question: string, language: CodeLanguage) => void
+  run: (question: string, options: CodeOptions) => void
   cancel: () => void
 }) {
   const [question, edit] = useState(offer.question)
   const [language, choose] = useState(offer.language)
+  const [check, setCheck] = useState(true)
+  const [other, setOther] = useState('')
+  const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
   const one = offer.files.length === 1
   return (
@@ -43,7 +51,7 @@ export function CodeOffer({
       aria-label="Write code for this question"
       onSubmit={(e) => {
         e.preventDefault()
-        if (question.trim()) run(question.trim(), language)
+        if (question.trim()) run(question.trim(), { language, check, second })
       }}
     >
       <strong>
@@ -69,21 +77,50 @@ export function CodeOffer({
       {offer.reason && <p role="status">The built-in analysis can’t answer this. {offer.reason}</p>}
       {offer.parts.length > 0 && <p>The program must cover {quoted(offer.parts)}.</p>}
       <p>
-        {model} writes a program for {one ? 'your file' : 'your files'} and Solvio runs it on a
+        {model.model} writes a program for {one ? 'your file' : 'your files'} and Solvio runs it on a
         worker server, in a container with no network. If the program fails or a check doesn’t
         pass, the model corrects it. The limit is 4 runs of{' '}
         {Math.round(worker.seconds / 60)} minutes each.
       </p>
       <p>
         <strong>Public data only.</strong> {offer.files.map((f) => f.name + ' (' + fileSize(f.size) + ')').join(', ')}{' '}
-        {one ? 'goes' : 'go'} to the server and the worker. The model receives your question, the
-        column names and types, and whatever the program prints or reports, which can include
+        {one ? 'goes' : 'go'} to the server and the worker. {second ? 'Both models receive' : 'The model receives'}{' '}
+        your question, the column names and types, and whatever the program prints or reports, which can include
         values from {one ? 'the file' : 'the files'}.
       </p>
       {!worker.online && (
         <p role="alert">
           No worker is connected right now. The question will wait for up to 30 minutes.
         </p>
+      )}
+      <label className="code-check">
+        <input
+          type="checkbox"
+          checked={check}
+          disabled={busy}
+          onChange={(e) => setCheck(e.target.checked)}
+        />
+        <span>
+          <strong>Check the answer</strong> · Solvio runs the program again, tries it on copies with
+          a shuffled outcome, and compares it with a second program written without seeing the
+          first. You can read the answer while these run. They take up to 4 more runs and usually a
+          minute or two.
+        </span>
+      </label>
+      {check && models.length > 1 && (
+        <label className="code-language">
+          Second program by{' '}
+          <select value={other} disabled={busy} onChange={(e) => setOther(e.target.value)}>
+            <option value="">{model.model}, in a separate request</option>
+            {models
+              .filter((m) => m.id !== model.id)
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.model}
+                </option>
+              ))}
+          </select>
+        </label>
       )}
       <label className="code-language">
         Language{' '}

@@ -717,6 +717,16 @@ class LabComputation(models.Model):
     acknowledged = models.BooleanField(default=False)
 
 
+class Preference(models.Model):
+    """What one person chose for themselves. No row means every default."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE
+    )
+    # Offer to write and run a program when no built-in method fits.
+    generated_code = models.BooleanField(default=True)
+
+
 class CodeInput(models.Model):
     """A file sent to the server for generated code. Removed after a day."""
 

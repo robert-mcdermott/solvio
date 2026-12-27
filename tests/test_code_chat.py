@@ -103,6 +103,8 @@ def desk(native_pool, client, monkeypatch, settings):  # noqa: F811
         pool=p, policy=policy, client=client, script=[], sent=[], stages=[], ready=ready
     )
     d.user, d.lab = p.shared.editor, p.shared.lab
+    # This worker ran generated code a few minutes ago.
+    ComputeAgent.objects.update(code_image=IMAGE, seen=timezone.now() - timedelta(minutes=5))
     d.lab.policy = {"default": dict(fingerprint=routes()["default"].fingerprint, levels=[])}
     d.lab.save(update_fields=["policy"])
 
@@ -131,7 +133,7 @@ def desk(native_pool, client, monkeypatch, settings):  # noqa: F811
         body = dict(question=question, route="default", modelVersion=route.fingerprint, files=ids)
         return client.post(
             "/api/code/analyses",
-            {**body, "requirements": ["Mann-Whitney"], **k},
+            {**body, "requirements": ["Mann-Whitney"], "check": False, **k},
             content_type="application/json",
             **(headers or {}),
         )
@@ -203,12 +205,12 @@ def test_a_question_is_answered_with_checked_generated_code(desk):
     turn.refresh_from_db()
     plan = turn.plan["generated"]
     assert turn.status == "complete" and turn.unread_since
-    assert plan["passed"] and plan["label"] == "Generated code · checks passed"
+    assert plan["passed"] and plan["label"] == "Generated code · partly checked"
     assert plan["prose"].startswith("B exceeded A") and plan["runs"] == 1
     assert [o["kind"] for o in plan["outputs"]] == ["figure", "table"]
     assert (plan["outputs"][0]["width"], plan["outputs"][0]["caption"]) == (4, "Change by arm")
     # Every reader of the text sees the label first.
-    assert turn.answer.startswith("**Generated code · checks passed.** A model wrote this program")
+    assert turn.answer.startswith("**Generated code · partly checked.** A model wrote this program")
     assert "used 4 of 5. Excluded 1 (missing change)." in turn.answer
     assert "**Group sizes** · arm A 2, arm B 2." in turn.answer
     assert "cannot see a number with the wrong label" in d.sent[1][2]
@@ -304,9 +306,29 @@ def test_the_model_can_decline(desk):
     d.script = [program()]
     d.step()
     d.run(dict(status="cannot_answer", reason="Only one participant."))
+    # The program may only have looked at the file, so the model confirms before anyone reads it.
+    d.script = [f"{FENCE}json\n" + '{"cannot_answer": "One participant."}' + f"\n{FENCE}"]
     d.step()
     second.refresh_from_db()
-    assert second.plan["generated"]["declined"] == "Only one participant."
+    assert d.sent[-1][-1].endswith(code_chat.CONFIRM)
+    assert second.plan["generated"]["declined"] == "One participant."
+
+
+def test_a_first_look_is_not_a_refusal(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program()]
+    d.step()
+    d.run(dict(status="cannot_answer", reason="Inspection run only."))
+    d.script = [program()]
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "running" and CodeRun.objects.count() == 2
+    d.run(result(), files={"plot.png": png()})
+    d.script = [final("No clear difference was found.")]
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "complete" and turn.plan["generated"]["passed"]
 
 
 def test_a_model_that_runs_out_of_room_gets_one_more_chance(desk):
@@ -539,7 +561,7 @@ def test_only_listed_workspaces_and_roles_can_use_it(desk, client, settings):
     def offered(**headers):
         return client.get("/api/workspace", **headers).json()["generatedCode"]
 
-    assert offered() == {"online": False, "seconds": 600} and offered(**lab)
+    assert offered() == {"online": False, "seconds": 600, "enabled": True} and offered(**lab)
     d.pool.poll(**d.ready)
     assert offered()["online"]
     turn = Turn.objects.get(pk=d.ask(headers=lab).json()["id"])
@@ -571,6 +593,63 @@ def test_only_listed_workspaces_and_roles_can_use_it(desk, client, settings):
     assert offered() is None and d.upload().status_code == 403
     client.logout()
     assert offered() is None and d.upload().status_code == 403
+
+
+def test_it_is_on_wherever_a_worker_can_run_it(desk, client):
+    d = desk
+    lab = {"HTTP_X_SOLVIO_LAB": str(d.lab.pk)}
+
+    def offered(**headers):
+        return client.get("/api/workspace", **headers).json()["generatedCode"]
+
+    # Nobody has to be listed. A list only narrows it.
+    del d.policy["code_workspaces"]
+    d.pool.cfg.write_text(json.dumps(d.policy))
+    assert offered() and offered(**lab) and d.ask().status_code == 202
+    Membership.objects.filter(lab=d.lab, user=d.user).update(role="reader")
+    assert offered(**lab) is None
+    client.force_login(User.objects.create_user("guest-1"))
+    assert offered() is None
+    client.force_login(d.user)
+    d.policy["code_workspaces"] = []
+    d.pool.cfg.write_text(json.dumps(d.policy))
+    assert offered() is None
+    del d.policy["code_workspaces"]
+    d.pool.cfg.write_text(json.dumps(d.policy))
+    ComputeAgent.objects.update(seen=timezone.now() - timedelta(days=2))
+    assert offered() is None
+    ComputeAgent.objects.update(seen=timezone.now(), code_image="")
+    assert offered() is None
+
+
+def test_each_person_can_switch_it_off(desk, client):
+    d = desk
+
+    def switch(enabled, **headers):
+        return client.post(
+            "/api/code/settings", {"enabled": enabled}, content_type="application/json", **headers
+        )
+
+    running = Turn.objects.get(pk=d.ask().json()["id"])
+    ready = d.upload().json()["id"]
+    assert switch("no").status_code == 400
+    assert switch(False).json()["generatedCode"]["enabled"] is False
+    assert client.get("/api/workspace").json()["generatedCode"]["enabled"] is False
+    assert d.upload().status_code == 403 and d.ask(files=[ready]).status_code == 403
+    # A question that was already approved goes on.
+    d.script = [program()]
+    d.step()
+    assert d.pool.poll(**d.ready)["X-Solvio-Action"] == "part"
+    running.refresh_from_db()
+    assert running.status == "running"
+    # It is a personal choice.
+    client.force_login(d.lab.owner)
+    assert client.get("/api/workspace").json()["generatedCode"]["enabled"] is True
+    client.force_login(d.user)
+    assert switch(True).json()["generatedCode"]["enabled"] is True
+    assert d.ask(files=[ready]).status_code == 202
+    client.logout()
+    assert switch(False).status_code == 403
 
 
 def test_losing_access_stops_the_next_program(desk):
@@ -610,7 +689,7 @@ def test_files_are_private_and_served_safely(desk, client):
     assert set(packed.namelist()) >= {"README.md", "analysis.py", "out/plot.png", "uv.lock"}
     readme = packed.read("README.md").decode()
     assert hashlib.sha256(TABLE).hexdigest() in readme and IMAGE in readme
-    assert "checks passed" in readme and "trial.csv" not in " ".join(packed.namelist())
+    assert "partly checked" in readme and "trial.csv" not in " ".join(packed.namelist())
     client.force_login(d.pool.shared.owner)
     for path in ("", "/files/plot.png", "/bundle.zip"):
         assert client.get(base + path).status_code == 404
