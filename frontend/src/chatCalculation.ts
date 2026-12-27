@@ -20,6 +20,7 @@ import {
   unsupportedRegression,
   validationGoal,
 } from './regressionPlan.ts'
+import { requireCoverage, scopeOf, withCoverage } from './requestMatch.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { siteCandidates } from './siteValidation.ts'
 import { independentRisk, prepareStudy, studyColumns, studyIntent } from './studyAnalysis.ts'
@@ -237,17 +238,21 @@ function resolve(table: Dataset, q: string, validation?: Dataset): Settings | un
 
 // Use exactly the same calculation and fingerprint as replay. Never spread
 // the calculation here: it can contain individual records for local inspection.
+// Words outside the resolved calculation stop the request before it runs, unless
+// the researcher has accepted leaving those exact words out.
 export async function calculateForChat(
   table: Dataset,
   q: string,
   validation?: Dataset,
   test?: Dataset,
   reviews: (DictionaryReview | undefined)[] = [],
+  accepted: string[] = [],
 ): Promise<Snapshot | undefined> {
   if (!!test !== !!correctionFactors(q)) return
   const settings = resolve(table, q, validation)
   if (test && settings?.kind === 'factors' && test.sha256) settings.plan.transport = test.sha256
   if (!settings) return
+  const parts = requireCoverage(q, table, scopeOf(table, settings), accepted)
   if (settings.kind === 'factors') checkReviewedFactors(reviews, table, settings.plan)
   const { snapshot, figure, report } = recalculate(
     table,
@@ -267,5 +272,5 @@ export async function calculateForChat(
   )
     return
   const run = await makeRecord({ input: table.sha256, settings, report })
-  return { ...snapshot, figure, run }
+  return withCoverage({ ...snapshot, figure, run }, parts)
 }

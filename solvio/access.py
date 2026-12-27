@@ -556,6 +556,11 @@ class Attachment(BaseModel):
 
     @model_validator(mode="after")
     def validate_aggregate_figure(self):
+        if self.run and self.run.uncovered:
+            # A limitation recorded on the run must also reach reports and models.
+            quoted = ", ".join(f"“{part}”" for part in self.run.uncovered)
+            if not self.text.startswith(f"Not covered by this result · {quoted}\n"):
+                raise ValueError("State what this result does not cover.")
         if self.streamLock and not (self.streamRoles and self.additionalSources):
             raise ValueError("A registered correction requires the third file.")
         if self.streamKind and not self.streamRoles:

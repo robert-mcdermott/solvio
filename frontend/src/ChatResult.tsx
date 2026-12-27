@@ -17,6 +17,7 @@ import { FindingInvestigation, type FindingAction } from './FindingInvestigation
 import { plotKind, plotNames } from './chartRecall'
 import { RunReplay, SettingsPreview, type OpenRun } from './RunReplay'
 import { makeRecord, type RunSource } from './chatReplay'
+import { coverageNote } from './requestMatch'
 import { createContext, useContext, useState } from 'react'
 import { MessagesSquare, ArrowUpRight } from 'lucide-react'
 import { ChatFigureView } from './ChatFigureView'
@@ -154,7 +155,10 @@ export function ResultCard({
   open?: OpenRun
   initial?: number
 }) {
-  const { chart, text, figure } = result
+  const { chart, figure } = result
+  // The saved text opens with any part of the question this result leaves out.
+  const limitation = coverageNote(result.run?.uncovered)
+  const text = result.text.slice(limitation.length)
   const kind = plotKind(result)
   const comparison = figure?.kind === 'regression' && (figure.comparison || figure.external)
   const study = figure?.kind === 'trajectory' || figure?.kind === 'mixed' || figure?.kind === 'regression' || figure?.kind === 'exploration'
@@ -249,6 +253,7 @@ export function ResultCard({
           {figure || chart.bounds ? 'Interactive chart' : 'Analysis snapshot'}
         </small>
         <h3>{chart.title}</h3>
+        {limitation && <p className="notice" role="note">{limitation.trim()}. Solvio ran the method named above on every row with the needed values.</p>}
         {result.librarySource && <details><summary>Library input · {result.librarySource.name} v{result.librarySource.number}</summary>SHA-256 <code>{result.librarySource.sha256}</code></details>}
         {workflow && <p>{workflow[0]}</p>}
         <ReviewedColumns settings={result.run?.settings} />

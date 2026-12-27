@@ -43,6 +43,18 @@ Use a public, non-sensitive CSV or TSV. Attach it with **+** or drop it in the c
 
 **What gets saved.** Solvio runs these calculations in the browser. The chat stores the question, result, labels, figure, settings and fingerprints. Plots may contain individual values, including scatter coordinates. The original files stay in the tab. To inspect locally before saving, choose **Review settings** or **Tools → Data**. For ambiguous questions, name the columns in the same composer or open the reviewed controls. Requests for other methods, generated code, external searches or project jobs can still require review.
 
+### When part of a question isn’t covered
+
+Before calculating, Solvio checks that every word of the question is accounted for by the selected method, its columns and categories, or ordinary phrasing. If something is left over, it stops and shows what the calculation would leave out.
+
+> Compare CRP by arm using a Bayesian model
+
+For this question the chat reports **Not covered: “Bayesian”** and names the closest analysis, a Welch two-sample t-test. Nothing has been calculated at this point. Choose **Edit question** to rephrase it, or **Run this analysis instead** to accept the named method. The same check applies to subsets such as “in smokers”, transformations such as “log CRP”, a comparison naming two of three dose groups, longitudinal models, model-planned analyses and two-file comparisons.
+
+An accepted result keeps a notice under its title, in downloaded reports and in the text sent with follow-up questions. **Reproduce analysis** checks the notice along with the numbers. A result without a notice covered every word Solvio could check. It does not establish that the method suits the study design.
+
+The check compares words, not meaning. It can stop on harmless phrasing it doesn’t recognize, and running the named analysis is then safe. If a column is described by an unrelated term, such as “blood sugar” for `glucose`, use the column name.
+
 ## Ask Solvio to choose a statistical method
 
 Attach a public CSV or TSV, or reference one version of a [library table](data-library.md). Ask a question with one response and one main predictor. Name any adjustment variables explicitly.
@@ -1044,7 +1056,7 @@ For the sample mean above, expect 14 complete rows, two excluded rows and an est
 
 **Repeated observations.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in [Recent runs](visit-pilot.md#recent-runs) for 24 hours. Additional analysis methods, stronger isolation and longer shared workloads remain planned.
 
-Use a new execution capability when a question needs analysis beyond the built-in operations. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.
+Use a new execution capability when a question needs analysis beyond the built-in operations. The [generated analysis code draft](generated-analysis.md) proposes how to build it. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.
 
 - **Plan and review.** Generate readable Python against a documented input contract and an approved library profile. Show assumptions, exclusions, code, dependencies, execution destination, resource limits and the exact data transfer. The user can edit or reject the code. Bind approval to the hashes of the input, code, image and effective policy. Require fresh approval after a material change. Allow a bounded, reviewed repair with a code diff and redacted diagnostics after failure.
 - **Prepare.** Use a pinned OCI image built with uv and a lockfile. Start with NumPy, pandas, SciPy, statsmodels, PyArrow and Matplotlib. Record interpreter, architecture, package versions, random seed and thread limits. Add separately tested profiles for survival analysis and larger tables. Disallow in-job installs. Cap concurrency on the laptop and keep inference cloud-only there.

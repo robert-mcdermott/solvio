@@ -1,4 +1,5 @@
 import { outcomeNotes } from './outcomeWorkflow.ts'
+import { coverageNote } from './requestMatch.ts'
 import { workflowFields, type Alias } from './workflowColumns.ts'
 import {adjustedCohorts,type AdjustedPlan} from './adjustedCohorts.ts'
 import { compareWorkflows, type ComparisonPlan } from './workflowComparison.ts'
@@ -60,6 +61,8 @@ export type Settings =
 export type FilePin = { id: string; number: number; format: 'csv' | 'tsv' }
 export type AnalysisRecord = {
   planning?: import('./computationalPlan').ComputationTrace
+  // Words of the question that the researcher agreed to leave out.
+  uncovered?: string[]
   files?: FilePin[]
   template?: { id: string; number: number; sha256: string }
   pythonCheck?: {
@@ -309,7 +312,10 @@ export async function replayCalculation(
     canonical({ chart: s.chart, text: s.text, figure }, true)
   if (
     check.output !== run.output ||
-    values(rebuilt.snapshot, rebuilt.figure) !== values(recorded, saved.figure)
+    values(
+      { ...rebuilt.snapshot, text: coverageNote(run.uncovered) + rebuilt.snapshot.text },
+      rebuilt.figure,
+    ) !== values(recorded, saved.figure)
   )
     throw Error(
       'The calculation differs from the saved result. Check the settings and Solvio version. The original is unchanged.',

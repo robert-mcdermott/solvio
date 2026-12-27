@@ -6,6 +6,7 @@ import { isMissing, profile, sum } from './descriptive.ts'
 import { linearModel } from './linearModel.ts'
 import { logisticModel } from './logisticModel.ts'
 import { eventFor, regressionInput, unmatchedTerms, type RegressionPlan } from './regressionPlan.ts'
+import { requireCoverage, scopeOf, withCoverage } from './requestMatch.ts'
 import type { Snapshot } from './resultSummary.ts'
 import { independentRisk } from './studyAnalysis.ts'
 import { privateColumn } from './tableGuide.ts'
@@ -241,18 +242,24 @@ export async function calculate(table: Dataset, settings: Settings) {
   return result
 }
 
+// The words a researcher agreed to leave out. A reviewed selection is reused so
+// the calculation cannot change between the notice and the result.
+export type Accepted = { parts: string[]; selection?: unknown }
+
 export async function planComputation(
   table: Dataset,
   question: string,
   ask: (request: Request) => Promise<unknown>,
   status: (s: string) => void,
+  accepted?: Accepted,
 ): Promise<Snapshot> {
   if (!planningGoal(question) || !table.sha256)
     throw Error('Use a supported association question and an unchanged table.')
   const columns = planningFields(table)
   status('Choosing a method from the question and eligible columns…')
-  const raw = await ask({ target: 'computation', question, columns })
+  const raw = accepted?.selection ?? (await ask({ target: 'computation', question, columns }))
   const settings = checkedSelection(raw, columns, question, table)
+  const parts = requireCoverage(question, table, scopeOf(table, settings), accepted?.parts, raw)
   const trace: ComputationTrace = {
     method: (raw as Selection).method,
     action: 'automatic',
@@ -304,7 +311,7 @@ export async function planComputation(
       }
     }
   }
-  return { ...result, run: { ...result.run, planning: trace } }
+  return withCoverage({ ...result, run: { ...result.run, planning: trace } }, parts)
 }
 
 export function planNotes(t: ComputationTrace) {

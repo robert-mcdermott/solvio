@@ -1,5 +1,12 @@
 import { adjustedTrialGoal, iterativeRequest } from './experiment.ts'
-import { checkedSelection, planningFields, planningGoal, type Field } from './computationalPlan.ts'
+import {
+  checkedSelection,
+  planningFields,
+  planningGoal,
+  type Accepted,
+  type Field,
+} from './computationalPlan.ts'
+import { cohortScope, requireCoverage, withCoverage } from './requestMatch.ts'
 import { adjustedCohorts, type AdjustedPlan } from './adjustedCohorts.ts'
 import { candidateReason } from './regressionPlan.ts'
 import { profile } from './descriptive.ts'
@@ -155,7 +162,9 @@ export async function planCohorts(
   enabled: boolean,
   ask: (request: Request) => Promise<unknown>,
   reused = false,
+  accepted?: Accepted,
 ) {
+  const request = question
   const policy = cohortGoal(question)
   if (!policy || ((policy === 'verify' || policy === 'adjustedVerify') && !enabled))
     throw Error(
@@ -163,12 +172,14 @@ export async function planCohorts(
     )
   question = trialObjective(question) ?? question
   const columns = sharedFields(a, b)
-  const proposal = await ask({
-    target: 'computation',
-    cohorts: 2,
-    question,
-    columns,
-  })
+  const proposal =
+    accepted?.selection ??
+    (await ask({
+      target: 'computation',
+      cohorts: 2,
+      question,
+      columns,
+    }))
   const objective = question
     .replace(/\badjusted (?:prediction )?curves?\b/gi, 'curve')
     .replace(/\b(?:(?:with|using) )?(?:natural |restricted )?(?:cubic )?splines?\b/gi, '')
@@ -198,7 +209,24 @@ export async function planCohorts(
         )
       : objective
   const selected = checkedSelection(proposal, columns, mapping, a)
-  if (policy === 'adjusted' || policy === 'adjustedVerify') {
+  const roles =
+    selected.kind === 'regression'
+      ? [selected.plan.outcome, selected.plan.exposure, ...selected.plan.adjust]
+      : [selected.plan.outcome, selected.plan.predictor]
+  const titles = roles.map((key) => columns.find((c) => c.id === key)!.label)
+  const adjusted = policy === 'adjusted' || policy === 'adjustedVerify'
+  const parts = requireCoverage(
+    request,
+    a,
+    cohortScope(
+      a,
+      roles,
+      `${adjusted ? 'the same adjusted model' : 'the same comparison'} of ${titles[0]} and ${titles[1]} in both files`,
+    ),
+    accepted?.parts,
+    proposal,
+  )
+  if (adjusted) {
     const outcome = selected.plan.outcome
     const exposure =
       selected.kind === 'regression' ? selected.plan.exposure : selected.plan.predictor
@@ -256,7 +284,7 @@ export async function planCohorts(
       report,
     })
     run.files = files
-    const result = { ...snapshot, run }
+    const result = withCoverage({ ...snapshot, run }, parts)
     await reproduce(a, result, b)
     return { result, review: enabled && !/\bbrowser\b/i.test(question) }
   }
@@ -280,7 +308,10 @@ export async function planCohorts(
     }
   }
   const route = policy === 'auto' && !enabled ? 'unavailable' : policy
-  const result = await saveComparison(a, b, workflow(a), workflow(b), files, [], route)
+  const result = withCoverage(
+    await saveComparison(a, b, workflow(a), workflow(b), files, [], route),
+    parts,
+  )
   const verified = await reproduce(a, result, b)
   if (verified.kind !== 'workflowComparison') throw Error('The saved comparison did not reproduce.')
   return { result, review: projectCheck(verified.report, route).review }

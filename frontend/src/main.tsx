@@ -1,5 +1,6 @@
 import { cohortGoal, planCohorts, previouslyAnalyzed, sharedFields } from './cohortPlanning'
-import { asksPlanner, planComputation, planningFields, planningGoal } from './computationalPlan'
+import { asksPlanner, planComputation, planningFields, planningGoal, type Accepted as AcceptedGap } from './computationalPlan'
+import { quoted, UncoveredRequest, uncoveredForPlanner } from './requestMatch'
 import { clinicalStream, projectRegression, projectRoles, regressionFollowup, streamingRoles } from './projectRegression'
 import { validationReferences } from './adjustedCohorts'
 import { executionRequest, validationRequest, verifySurvival, trajectoryFollowup } from './libraryInput'
@@ -198,6 +199,11 @@ import '@fontsource-variable/source-serif-4'
 import './style.css'
 import './projects.css'
 
+type LibraryRun = {
+  goal: string; question?: string; test?: File; project?: string
+  pins: import('./chatReplay').FilePin[]
+}
+
 function requestedReview({ mode, plan }: Turn) {
   if (mode === 'investigation' || plan.inventoryFrom) return false
   return plan.reviewRequested ?? !!plan.checkpoint
@@ -341,6 +347,14 @@ function App() {
   const [computeOffer, offerComputation] = useState<{
     goal: string; question: string; table: Dataset; source: File; second?: Dataset; reused?: boolean
     fields: ReturnType<typeof planningFields>; project?: string; pins?: import('./chatReplay').FilePin[]
+    // Words no available method covers, shown before any model call.
+    uncovered: string[]
+  }>()
+  // A calculation that would answer only part of the question waits here for a decision.
+  const [partial, setPartial] = useState<{
+    question: string; label: string; parts: string[]; selection?: unknown
+    // Present for a direct calculation. Otherwise the open planning offer continues.
+    input?: { source: File; validation?: File; library?: LibraryRun }
   }>()
   const [computeStatus, setComputeStatus] = useState('')
   const [tableDraft, setTableDraft] = useState<TableDraft>()
@@ -1391,6 +1405,7 @@ function App() {
     setExportNotice('')
     setColumnReview(undefined)
     offerComputation(undefined)
+    setPartial(undefined)
     setComputeStatus('')
     setWorkflowCheck(undefined)
     setReportDraft(undefined)
@@ -2656,8 +2671,9 @@ function App() {
         const serial = generation.current
         const goal = text.trim()
         setCalculating(true)
+        let source: File | undefined
         try {
-          const source = directInput instanceof File ? directInput : await libraryFile(directInput)
+          source = directInput instanceof File ? directInput : await libraryFile(directInput)
           const table = await matchInput(source, savedRun)
           if (serial !== generation.current) return
           const result = proposal.newStudy
@@ -2673,7 +2689,12 @@ function App() {
           if (pinned && result.run) result.run.files = [pinned]
           await persistResult(result, goal, '', proposal.newStudy ? undefined : attached.id)
         } catch (e) {
-          if (serial === generation.current) report(e)
+          if (serial !== generation.current) return
+          if (e instanceof UncoveredRequest && source)
+            setPartial({ question: goal, label: e.label, parts: e.parts, input: {
+              source, library: pinned && { goal, pins: [pinned], project: project?.id },
+            } })
+          else report(e)
         } finally {
           if (serial === generation.current) setCalculating(false)
         }
@@ -3375,7 +3396,7 @@ function App() {
         if (generation.current !== serial) return
         if (table.sha256 !== inputs[0].versions[0].sha256 || second.sha256 !== inputs[1].versions[0].sha256)
           throw Error('A file fingerprint changed. Check both versions before planning.')
-        offerComputation({goal,question,table,second,source:sources[0],pins,project:destination,fields:sharedFields(table,second),reused:pair.startsWith("adjusted") && previouslyAnalyzed(turns,second.sha256!)})
+        offerComputation({goal,question,table,second,uncovered:uncoveredForPlanner(goal,table,sharedFields(table,second),true),source:sources[0],pins,project:destination,fields:sharedFields(table,second),reused:pair.startsWith("adjusted") && previouslyAnalyzed(turns,second.sha256!)})
       } finally {
         if (generation.current === serial) setCalculating(false)
       }
@@ -3520,8 +3541,9 @@ function App() {
     checkReviewedFactors(turns.map(t=>t.attachment?.dictionaryReview),table,{outcome,predictors,external:plan.external,transport:plan.transport})
   }
 
-  async function runComputation() {
+  async function runComputation(accepted?: AcceptedGap) {
     if (!computeOffer || !target || busy || pending) return
+    accepted ??= { parts: computeOffer.uncovered }
     const { table, second, goal, pins, question, source, project: destination } = computeOffer
     const serial = generation.current
     const current = () => generation.current === serial
@@ -3544,8 +3566,8 @@ function App() {
       }
       setComputeStatus('Selecting a common analysis and checking both cohorts…')
       const {result,review} = second && pins
-        ? await planCohorts(table, second, pins, goal, !!(destination && ws.labCompute && ws.lab && ws.lab.role !== 'reader'), ask, computeOffer.reused)
-        : {result:await planComputation(table, goal, ask, status => { if (current()) setComputeStatus(status) }),review:false}
+        ? await planCohorts(table, second, pins, goal, !!(destination && ws.labCompute && ws.lab && ws.lab.role !== 'reader'), ask, computeOffer.reused, accepted)
+        : {result:await planComputation(table, goal, ask, status => { if (current()) setComputeStatus(status) }, accepted),review:false}
       if (!current() || !result.run) return
       if (result.run.settings.kind==='adjustedCohorts') checkSplineMappings(table,result.run.settings.plan)
       if (pins) result.run.files = pins
@@ -3563,8 +3585,12 @@ function App() {
       localInput.current = pins ? undefined : { hash: result.run.input, file: source, direct: true }
       setTableDraft(undefined)
       offerComputation(undefined)
+      setPartial(undefined)
     } catch (e) {
-      if (current()) report(e)
+      if (!current()) return
+      if (e instanceof UncoveredRequest)
+        setPartial({ question: text.trim(), label: e.label, parts: e.parts, selection: e.selection })
+      else report(e)
     } finally {
       if (current()) {
         setComputeStatus('')
@@ -3573,8 +3599,7 @@ function App() {
     }
   }
 
-  async function runTable(source: File, validation?: File,
-    library?: { goal: string; question?:string; test?: File; project?: string; pins: import('./chatReplay').FilePin[] }) {
+  async function runTable(source: File, validation?: File, library?: LibraryRun, accepted: string[] = []) {
     if (busy || pending || !text.trim()) return
     const goal = library?.goal ?? text.trim()
     const direct = chatCalculationGoal(goal)
@@ -3589,7 +3614,9 @@ function App() {
       function offer() {
         if (!target?.version || !table.sha256) throw Error('Choose an available model and a secure browser to plan this analysis.')
         if (library && library.pins.length !== 1) throw Error('Select a single CSV or TSV for planning.')
-        offerComputation({ goal, question: library?.question ?? text.trim(), source, table, fields: planningFields(table),
+        const fields = planningFields(table)
+        offerComputation({ goal, question: library?.question ?? text.trim(), source, table, fields,
+          uncovered: uncoveredForPlanner(goal, table, fields),
           pins: library?.pins, project: library?.project ?? project?.id })
       }
       if (canPlan && (!direct || asksPlanner(goal))) return offer()
@@ -3599,6 +3626,7 @@ function App() {
         : await calculateForChat(
             table, goal, second, library?.test ? await readDataset(library.test) : undefined,
             turns.map(t => t.attachment?.dictionaryReview),
+            accepted,
           )
       if (serial !== generation.current) return
       if (!result) {
@@ -3614,6 +3642,11 @@ function App() {
       if (serial !== generation.current) return
       localInput.current = result.run && !library ? { hash: result.run.input, file: source, validation, direct: true } : undefined
       setTableDraft(undefined)
+      setPartial(undefined)
+    } catch (e) {
+      if (!(e instanceof UncoveredRequest)) throw e
+      if (serial === generation.current)
+        setPartial({ question: text.trim(), label: e.label, parts: e.parts, input: { source, validation, library } })
     } finally {
       if (serial === generation.current) setCalculating(false)
     }
@@ -3764,6 +3797,21 @@ function App() {
       Couldn’t open this workspace.{' '}
       <button className="link" onClick={() => location.reload()}>Retry</button>
     </p>
+  ) : partial && partial.question === text.trim() && target ? (
+    <div className="task-plan" role="region" aria-label="Part of this question is not covered">
+      <strong>Part of this question isn’t covered</strong>
+      <p>{partial.question}</p>
+      <p role="alert">Not covered: {quoted(partial.parts)}</p>
+      <p>The closest analysis here is {partial.label}. It uses every row with the needed values and leaves that part of your question out. Nothing has been calculated.</p>
+      {calculating ? <p role="status">{computeStatus || 'Calculating…'}</p> : <div className="task-actions">
+        <button className="primary" disabled={busy || !!pending} onClick={() => {
+          setError('')
+          const { input, parts, selection } = partial
+          void (input ? runTable(input.source, input.validation, input.library, parts) : runComputation({ parts, selection })).catch(report)
+        }}>Run this analysis instead</button>
+        <button className="link" onClick={() => { setPartial(undefined); offerComputation(undefined); setError(''); focus() }}>Edit question</button>
+      </div>}
+    </div>
   ) : computeOffer && computeOffer.question === text.trim() && target ? (
     <div className="task-plan" role="region" aria-label="Plan statistical analysis">
       <strong>{computeOffer.second ? 'Compare two independent cohorts' : 'Choose and check a statistical analysis'}</strong>
@@ -3771,15 +3819,16 @@ function App() {
       {computeOffer.second ? <p>Use {target.model} to match the outcome, predictor and any named adjustments across both files. The model receives the question with file references removed and the shared column names and types below. Check that units, coding and populations are comparable. {cohortGoal(computeOffer.goal)?.startsWith('adjusted') ? 'For continuous exposures, the first file trains the curve and the second tests it. Use a fresh second population. The browser also checks interactions and missing adjustments. Check that baseline measures precede exposure. Shared R verification requires separate approval.' : 'Any shared R and Python run requires a separate review.'}</p> :
       <p>Use {target.model} to select a comparison or regression for independent observations. The model receives this question and the column names and types below. A second call may receive the question, model family and diagnostic flags to choose a follow-up.</p>}
       {computeOffer.reused && <p role="status">The second file already appears in this chat. The comparison is exploratory. Choose an unused population for independent validation.</p>}
+      {computeOffer.uncovered.length > 0 && <p role="alert">Not covered: {quoted(computeOffer.uncovered)}. This plan can choose group comparisons, line and curve fits, or linear and logistic regression. The result will say what it left out.</p>}
       <details>
         <summary>{computeOffer.fields.length} eligible columns · Review names and types</summary>
         <ul>{computeOffer.fields.map(c => <li key={c.id}>{c.label} · {c.kind}</li>)}</ul>
       </details>
       <p>Use public data only. Calculations run here. The model receives no rows. Chat saves the question, settings, figures and results.</p>
-      {calculating ? <p role="status">{computeStatus}</p> : <>
-        <button disabled={busy || !!pending} onClick={runComputation}>Plan and analyze in chat</button>{' '}
+      {calculating ? <p role="status">{computeStatus}</p> : <div className="task-actions">
+        <button className="primary" disabled={busy || !!pending} onClick={() => runComputation()}>{computeOffer.uncovered.length ? 'Plan the closest analysis' : 'Plan and analyze in chat'}</button>
         <button className="link" onClick={() => { offerComputation(undefined); setError(''); focus() }}>Edit question</button>
-      </>}
+      </div>}
     </div>
   ) : calculating && workflowCheck ? (
     <p role="status">
