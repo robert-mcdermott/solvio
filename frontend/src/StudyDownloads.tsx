@@ -18,6 +18,7 @@ import { GeneratedReplay } from './GeneratedReplay'
 import { useState } from 'react'
 import { download } from './api'
 import { makeRecord, type RunSource } from './chatReplay'
+import { coverageNote } from './requestMatch'
 import type { Snapshot } from './resultSummary'
 import { ReportFigure } from './ReportFigure'
 import { inquiryScript, regressionScript, studyScript } from './studyScript'
@@ -31,7 +32,9 @@ export function StudyText({
   article?: boolean
   lead?: boolean
 }) {
-  const { text, chart, figure } = snapshot
+  const { chart, figure } = snapshot
+  // The first line states what the result leaves out. It is shown separately.
+  const text = snapshot.text.slice(coverageNote(snapshot.run?.uncovered).length)
   if (chart.bounds) return <div>{text.split('\n').slice(1,-chart.rows.length-1).map((line,i)=>
     ['Results','Population differences','Prediction in cohort B','Prediction on a reused population','Methods','Sensitivity','Potential confounding','Why performance changed','Competing explanations','Proposed correction','Test in cohort C','Interactions and curvature','Multiple imputation'].includes(line)
       ? <h4 key={i}>{line}</h4> : <p key={i}>{line}</p>)}</div>
@@ -159,6 +162,7 @@ export function StudyDownloads({
                   : 'REGRESSION REPORT'}
             </small>
             <h1>{chart.title}</h1>
+            {run?.uncovered && <p><strong>{coverageNote(run.uncovered).trim()}</strong></p>}
             {record?.planning && <p>Model-assisted plan · {planNotes(record.planning)}</p>}
             <ReviewedColumns settings={settings} />
             {settings?.kind==='workflowComparison' && <PairedCoverage chart={chart}/>}

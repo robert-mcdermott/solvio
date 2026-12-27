@@ -716,7 +716,15 @@ class ComputationTrace(Settings):
             raise ValueError
 
 
+# Quoted from the question. The researcher agreed to run the closest analysis
+# without these parts, and the saved text repeats them for every later reader.
+UncoveredPart = Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
 class AnalysisRecord(Settings):
+    uncovered: list[UncoveredPart] | None = Field(
+        default=None, min_length=1, max_length=8, exclude_if=lambda v: v is None
+    )
     planning: ComputationTrace | None = Field(default=None, exclude_if=lambda v: v is None)
     template: TemplatePin | None = Field(default=None, exclude_if=lambda v: v is None)
     pythonCheck: WorkflowCheck | None = None
