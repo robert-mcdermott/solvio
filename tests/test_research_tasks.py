@@ -779,7 +779,7 @@ def test_a_table_for_later_steps_must_be_readable(lead):
     # Row counts are enough for a step that builds a table, but the table has to be there.
     for table, why in (
         (b"arm,change\n", "can’t be read"),
-        (b"1.5,2\n2,3\n", "has no column names"),
+        (b"2.5,2\n2,3\n", "has no column names"),
     ):
         d.script.append(program())
         d.step()
@@ -848,7 +848,8 @@ def test_a_promised_name_belongs_to_the_step_that_promised_it(lead):
     ]
     d.step()
     assert "no finished step made that table" in d.sent[-1][2]
-    build(d, **{f"more_{n}.csv": b"a,b\n1,2\n" for n in range(12)})
+    # That step also writes another file whose name differs only in case.
+    build(d, **{"People.csv": b"x\n1\n"}, **{f"more_{n}.csv": b"a,b\n1,2\n" for n in range(12)})
     made = research_tasks.tables_made(look(root) and root, research_tasks.turns_of(root))
     assert len(made) == 20 and made[0]["name"] == "people.csv" and made[0]["data"] == PEOPLE
     assert "PEOPLE_2.csv" in [f["name"] for f in made]
@@ -908,7 +909,6 @@ def test_table_names_are_plain_and_questions_follow(lead):
         "patients": "patients.csv",
         "week 12 table.tsv": "week_12_table.csv",
         "out/patients.csv.gz": "patients.csv",
-        "患者.csv": "data.csv",
     }
     assert {n: research_tasks.table_name(n) for n in names} == names
     d = lead
@@ -1010,3 +1010,118 @@ def test_a_task_can_start_from_a_table_of_an_earlier_task(lead):
     d.analysis(**used)
     answer = Turn.objects.get(pk=look(second)["steps"][0]["turn"]).answer
     assert "From step 1 of an earlier task, “Build the table”" in answer
+
+
+def test_a_task_gets_back_a_table_of_an_earlier_task(lead, monkeypatch):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [linking()]
+    d.step()
+    build(d)
+    d.decide(next=dict(step=2, files=["people.csv"]))
+    source = look(root)["turn"]
+    d.act(root, "stop")
+    after = d.start(files=[], thread=str(root.thread_id), parent=source)
+    second = Turn.objects.get(pk=after.json()["id"])
+    d.script = [block(approach="Compare.", steps=[dict(title="Compare", question=READS)] * 2)]
+    d.step()
+    d.act(second, "stop")
+    # The copy is gone while the task waits, but the step that made the table still has it.
+    CodeInput.objects.filter(profile__has_key="made").delete()
+    d.act(second, "continue")
+    task = look(second)
+    assert task["state"] == "running" and "notice" not in task
+    kept = second.plan["generated"]["files"][0]["input"]
+    assert CodeInput.objects.filter(pk=kept).exists()
+
+
+def test_a_name_for_a_table_is_refused_only_with_a_way_out(lead):
+    files = [dict(name="trial.tsv", columns=[])]
+    task = dict(literature=False, methods=[])
+
+    def save(name, **extra):
+        step = research_tasks.Step(title="Build", question=BUILD, saves=name, **extra)
+        return research_tasks.check_step(step, task, files).saves
+
+    # The researcher's own file, even if the name would become another one.
+    with pytest.raises(code_chat.BadReply, match="already named trial.tsv"):
+        save("trial.tsv")
+    with pytest.raises(code_chat.BadReply, match="plain letters and digits"):
+        save("患者.csv")
+    assert save("trial.csv") == "trial.csv"
+    # Some models fill in every key.
+    assert save(None, method=None, why=None) == ""
+    assert research_tasks.Next.model_validate(dict(step=2, files=None, saves=None)).files == []
+
+
+def test_a_new_name_for_a_table_reaches_its_question(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    steps = [
+        dict(title="Check the data", question=MAIN),
+        dict(title="Build the table", question=CLEAN, saves="people.csv"),
+        dict(title="Main comparison", question=READS),
+    ]
+    d.script = [block(approach="Check, build, compare.", steps=steps)]
+    d.step()
+    d.analysis()
+    # Another case is the same name.
+    d.decide(next=dict(step=2, saves="People.csv"))
+    task = look(root)
+    assert task["steps"][1]["saves"] == "people.csv" and task["promised"] == ["people.csv"]
+    d.act(root, "stop")
+    d.act(root, "continue", text="Call it cohort")
+    d.decide(next=dict(step=2, saves="cohort.csv"), reply="It is called cohort.csv now.")
+    step = look(root)["steps"][1]
+    assert step["state"] == "running" and step["saves"] == "cohort.csv"
+    assert step["question"].startswith("Save cohort.csv from trial.csv")
+
+
+def test_a_file_that_does_not_fit_is_not_dropped_in_silence(lead):
+    files = [dict(name="trial.csv", size=9_000_000)]
+    made = [dict(name="people.csv", size=2_000_000)]
+    step = research_tasks.Next(step=2, files=["people.csv"])
+    both = "Join people.csv to trial.csv by participant."
+    with pytest.raises(code_chat.BadReply, match="also names trial.csv"):
+        research_tasks.reads(step, both, files, made, [])
+    assert research_tasks.reads(step, both, files, made, [], last=True) == ["people.csv"]
+    assert research_tasks.reads(step, READS, files, made, []) == ["people.csv"]
+
+
+def test_a_rewritten_step_no_longer_owes_a_table(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start(review=True).json()["id"])
+    d.script = [linking()]
+    d.step()
+    first, second = look(root)["steps"]
+    kept = [dict(id=first["id"], question=ROBUST), dict(id=second["id"], question=MAIN)]
+    assert d.act(root, "start", steps=kept).status_code == 200
+    step = look(root)["steps"][0]
+    assert "saves" not in step
+    assert "saves" not in Turn.objects.get(pk=step["turn"]).plan["generated"]
+    # It still does if a later step reads the table.
+    plan = dict(steps=[first, second], made=2)
+    kept = [
+        research_tasks.EditedStep(id=first["id"], question=BUILD + " Skip arm C."),
+        research_tasks.EditedStep(id=second["id"], question=READS),
+    ]
+    assert research_tasks.edited(plan, kept)[0]["saves"] == "people.csv"
+
+
+@pytest.mark.parametrize(
+    ("text", "bad"),
+    [
+        ("P1,A,1.4\nP2,B,2.5\nP3,A,3.5\n", True),
+        ("1.5,NA,3\n2,4,1\n", True),
+        ("1.5,2,0.5\n2,4,1\n", True),
+        ("1,A\n2,A\n3,B\n", True),
+        ("person,arm\nP1,A\nP2,B\n", False),
+        ("2019,2020,2021\n4,5,6\n", False),
+        (",0,12\nP1,4,5\n", False),
+        ("E1,E2\n4,5\n", False),
+        ("gene1,gene2\n4,5\n", False),
+        ("arm\nA\nB\n", False),
+    ],
+)
+def test_a_table_without_column_names_is_found(text, bad):
+    assert code_contract.headerless("t.csv", text.encode()) is bad

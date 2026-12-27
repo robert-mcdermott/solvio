@@ -8,6 +8,7 @@ import io
 import json
 import re
 import struct
+from itertools import pairwise
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, ValidationError
@@ -129,6 +130,34 @@ def profile(name, data, *, every=False):
             last=[c["name"] for c in rest[-3:]],
         ),
     )
+
+
+def shape(text):
+    return re.sub(r"[^\W\d_]+", "a", re.sub(r"\d+", "9", text))
+
+
+def headerless(name, data):
+    """Whether the first row looks like data and not like column names.
+
+    One label that can't be an entry of its column is enough to make it a header. Numbers alone are
+    a header if they rise, such as the weeks or doses of a table with a column for each.
+    """
+    header, rows = table(name, data)
+    rows = [row for row, _ in zip(rows, range(200), strict=False)]
+    numbers, entry = [], False
+    for i, label in enumerate(header):
+        if re.fullmatch(NUMERAL, label):
+            numbers.append(float(label))
+        elif label.lower() in MISSING:
+            # R leaves the name above row names blank.
+            entry = entry or bool(label)
+        else:
+            cells = [row[i].strip() for row in rows if i < len(row) and row[i].strip()]
+            alike = sum(shape(c) == shape(label) for c in cells) > len(cells) / 2
+            if label not in cells and not (alike and re.search(r"\d", label)):
+                return False
+            entry = True
+    return entry or not numbers or any(b <= a for a, b in pairwise(numbers))
 
 
 def columns_of(file):

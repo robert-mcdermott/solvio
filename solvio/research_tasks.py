@@ -19,7 +19,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
-from pydantic import AfterValidator, BaseModel, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
 from . import code_runs, lab_methods
 from .access import body, error, limited, owned, scope, workspace_transaction
@@ -42,6 +42,7 @@ from .code_chat import (
     place,
     queue,
     reply,
+    restore,
     second_model,
     simple_name,
 )
@@ -207,7 +208,18 @@ PROMPTS = dict(task=PLAN, next=DECIDE, report=REPORT)
 # What a model may reply
 
 
-class Step(Loose):
+class Filled(Loose):
+    """A key without a value is the same as no key. Some models fill in every one."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def without_nulls(cls, data):
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if v is not None}
+        return data
+
+
+class Step(Filled):
     title: Annotated[str, cut(90)] = Field(min_length=3)
     kind: Literal["analysis", "literature", "method"] = "analysis"
     question: Annotated[str, cut(2000)] = ""
@@ -227,7 +239,7 @@ class Skip(Loose):
     why: Annotated[str, cut(400)] = ""
 
 
-class Next(Loose):
+class Next(Filled):
     step: int | None = None
     title: Annotated[str, cut(90)] = ""
     kind: Literal["analysis", "literature", "method"] = "analysis"
@@ -408,6 +420,10 @@ def tables_made(root, turns):
         run = turn.code_runs.filter(pk=plan["run"]).first() if plan.get("result") else None
         output = run and code_runs.result(run)
         captions = {o["name"]: o.get("caption", "") for o in plan.get("outputs", [])}
+        wanted = step.get("saves", "")
+        # Prefer the exact name if two outputs differ only in case.
+        names = sorted((f.name for f in output.files), key=wanted.__ne__) if output else []
+        kept = next((n for n in names if n.casefold() == wanted.casefold()), None)
         for item in output.files if output else ():
             if not re.search(r"(?i)\.(csv|tsv)$", item.name) or item.size > MAX_INPUT:
                 continue
@@ -416,9 +432,7 @@ def tables_made(root, turns):
                 about = profile(item.name, data)
             except Unreadable:
                 continue
-            wanted = step.get("saves", "")
-            wanted = wanted if wanted.casefold() == item.name.casefold() else ""
-            name = wanted or simple_name(item.name, taken)
+            name = wanted if item.name == kept else simple_name(item.name, taken)
             taken.append(name)
             made = dict(
                 step=n,
@@ -429,7 +443,7 @@ def tables_made(root, turns):
                 checks=plan["label"].partition(" · ")[2] or plan["label"],
             )
             file = dict(name=name, size=len(data), data=data, made=made, **about)
-            (asked if wanted else found).append(file)
+            (asked if item.name == kept else found).append(file)
     return [*asked, *found][:20]
 
 
@@ -455,7 +469,7 @@ def named_in(text, names):
     return [n for n in names if re.search(rf"(?i)(?<![\w-]){re.escape(n)}(?!\w)", text)]
 
 
-def reads(step, question, files, made, promised):
+def reads(step, question, files, made, promised, last=False):
     """The files that a step reads, or a reason that the model can act on."""
     names = {f["name"].casefold(): f for f in [*made, *files]}
     limit = f"A step can read up to {MAX_FILES} files and 10 MB."
@@ -474,11 +488,11 @@ def reads(step, question, files, made, promised):
                 + "."
             )
         chosen.append(file["name"])
-    there = [f["name"] for f in made]
+    there = [f["name"].casefold() for f in made]
     # The table that a step builds itself is not one that it reads.
     own = step.saves.casefold()
     for name in named_in(question, promised):
-        if name not in there and name.casefold() != own:
+        if name.casefold() not in [*there, own]:
             raise BadReply(
                 f"The question names {name}, but no finished step made that table. Change the "
                 "question so that it starts from files that exist: "
@@ -489,10 +503,17 @@ def reads(step, question, files, made, promised):
     named = named_in(question, [f["name"] for f in names.values()])
     chosen = list(dict.fromkeys([*(listed or [f["name"] for f in files]), *named]))
     if not fit(chosen):
-        # A question can mention a file that the step doesn't need.
-        chosen = listed or named
-        if not chosen or not fit(chosen):
+        fewer = listed or named
+        if not fewer or not fit(fewer):
             raise BadReply(limit + " List only the ones that it needs in “files”.")
+        if left := [n for n in named if n not in fewer]:
+            # A question can mention a file that the step doesn't need.
+            if not last:
+                raise BadReply(
+                    f"{limit} The question also names {', '.join(left)}, which is too much together. "
+                    "Name only the files that the step reads."
+                )
+        chosen = fewer
     # The researcher's files are what a step reads anyway.
     return [] if chosen == [f["name"] for f in files] else chosen
 
@@ -621,6 +642,20 @@ def table_name(name):
     return simple_name(stem + ".csv")
 
 
+def free_name(name, files):
+    """The name for a table, or a reason to choose another one."""
+    given = name.rpartition("/")[2].strip()
+    if not re.search(r"[A-Za-z0-9]", given.partition(".")[0]):
+        raise BadReply(
+            f"Use plain letters and digits for “saves”, such as patients.csv. “{given}” has none."
+        )
+    clean = table_name(name)
+    # The name as written may be that of the researcher's own file, such as trial.tsv.
+    if taken := {given.casefold(), clean.casefold()} & {f["name"].casefold() for f in files}:
+        raise BadReply(f"A file is already named {min(taken)}. Choose another name for “saves”.")
+    return clean
+
+
 def renamed(text, old, new):
     """Use a file's new name in a text. A bare word such as “patients” is not a file name."""
     if "." not in old:
@@ -644,11 +679,9 @@ def check_step(step, task, files, *, said="", results=(), others=()):
     if step.saves and step.kind != "analysis":
         step.saves = ""
     if step.saves:
-        name = table_name(step.saves)
+        name = free_name(step.saves, files)
         step.question = renamed(step.question, step.saves, name)
         step.saves = name
-        if name.casefold() in [f["name"].casefold() for f in files]:
-            raise BadReply(f"A file is already named {name}. Choose another name for “saves”.")
         if name.casefold() in [n.casefold() for n in others]:
             raise BadReply(f"Another step saves {name}. Choose another name for “saves”.")
     if step.kind == "literature":
@@ -719,8 +752,9 @@ async def plan_task(turn, call):
             return found
         # Later steps must ask for the table under the name that it will get.
         for old in [s.saves for s in found.steps if s.saves and s.kind == "analysis"]:
+            name = free_name(old, files)
             for step in found.steps:
-                step.question = renamed(step.question, old, table_name(old))
+                step.question = renamed(step.question, old, name)
         saved = []
         for step in found.steps:
             check_step(step, task, files, said=" ".join([turn.question, *notes]), others=saved)
@@ -849,11 +883,17 @@ async def decide(turn, call):
                 chosen.saves = planned.get("saves", "")
             # A planned question is checked again, because a table made since may hold its words.
             chosen.question = chosen.question or planned["question"]
+            if (old := planned.get("saves")) and chosen.saves and chosen.kind == "analysis":
+                name = free_name(chosen.saves, [*files, *made])
+                chosen.saves = old if name.casefold() == old.casefold() else name
+                # The question may still name the table that this one takes the place of.
+                chosen.question = renamed(chosen.question, old, chosen.saves)
         elif len(chosen.title) < 3 or not chosen.why:
             raise BadReply("A new step needs a title, a question and a reason in “why”.")
         checked(chosen, others=others)
         if chosen.kind == "analysis":
-            chosen.files = reads(chosen, chosen.question, files, made, task.get("promised", []))
+            promised = task.get("promised", [])
+            chosen.files = reads(chosen, chosen.question, files, made, promised, last)
         return found
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
@@ -1279,7 +1319,15 @@ def refusal(root, lab):
         return "Generated code isn’t available or is switched off."
     if not permits(lab, route, root.reasoning):
         return "This model or reasoning level is disabled for the lab."
-    kept = [f["input"] for f in root.plan["generated"]["files"]]
+    files = root.plan["generated"]["files"]
+    # A table from an earlier task can be brought back. An upload can't.
+    again = restore(root.thread, files)
+    ids = {f["input"]: g["input"] for f, g in zip(files, again, strict=True)}
+    for method in root.plan["task"]["methods"]:
+        for file in method["files"]:
+            file["id"] = ids.get(file["id"], file["id"])
+    root.plan["generated"]["files"] = again
+    kept = [f["input"] for f in again]
     if CodeInput.objects.filter(pk__in=kept, owner=owner).count() != len(kept):
         return "The files were removed after 24 hours. Attach them and start the task again."
     if failure := reserve_request(lab, route, reviewer=None):
@@ -1562,6 +1610,11 @@ def edited(task, wanted):
             if step["kind"] == "method":
                 step["kind"] = "analysis"
         steps.append(step)
+    for step in steps:
+        # The researcher may have turned a step that builds a table into something else.
+        if step.get("written") and step.get("saves"):
+            if not any(named_in(s["question"], [step["saves"]]) for s in steps):
+                del step["saves"]
     return steps
 
 

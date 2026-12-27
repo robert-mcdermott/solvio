@@ -50,6 +50,7 @@ from .code_contract import (
     advice,
     check,
     columns_of,
+    headerless,
     number,
     parse_reply,
     png_size,
@@ -382,13 +383,11 @@ def saved_table(name, item):
         problems.append(f"out/{name} is larger than 10 MB. Keep only what later steps need.")
     else:
         try:
-            columns = profile(name, item.content(), every=True)["columns"]
+            profile(name, item.content())
+            if headerless(name, item.content()):
+                problems.append(f"out/{name} has no column names. Write a header row.")
         except Unreadable as exc:
             problems.append(f"out/{name} can’t be read: {exc}")
-        else:
-            # Without a header row, the first row of data names the columns.
-            if all(re.fullmatch(r"[-+\d\s.,:/]*(e[-+]?\d+)?", c["name"], re.I) for c in columns):
-                problems.append(f"out/{name} has no column names. Write a header row.")
     return dict(name=SAVED, problems=problems)
 
 
