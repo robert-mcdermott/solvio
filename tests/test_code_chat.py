@@ -278,6 +278,51 @@ def test_long_group_labels_get_a_line_each(desk):
     assert turn.status == "complete" and listed in turn.answer
 
 
+def test_how_a_sheet_was_read_reaches_the_model_and_the_answer(desk):
+    d = desk
+    notes = ["Sheet “Visits” of trial.xlsx · 5 rows.", "2 rows above  the names\nwere left out."]
+    sheet = SimpleUploadedFile("trial_Visits.csv", TABLE)
+    form = dict(file=sheet, notes=json.dumps([*notes, 7, " "]))
+    seen = d.client.post("/api/code/inputs", form).json()
+    clean = [notes[0], "2 rows above the names were left out."]
+    assert seen["notes"] == clean
+    turn = Turn.objects.get(pk=d.ask(files=[seen["id"]]).json()["id"])
+    d.script = [program(), final("B exceeded A by 3.0.")]
+    d.step()
+    assert json.dumps(clean, ensure_ascii=False) in d.sent[0][0]
+    name = turn.plan["generated"]["files"][0]["name"]
+    d.run(
+        result(
+            rows=[result()["rows"][0] | dict(file=name)],
+            groups=[g | dict(file=name) for g in result()["groups"]],
+        ),
+        files={"plot.png": png()},
+    )
+    d.step()
+    turn.refresh_from_db()
+    assert f"**Read from Excel** · {name}: {' '.join(clean)}" in turn.answer
+    packed = d.client.get(f"/api/code/analyses/{turn.pk}/bundle.zip").content
+    readme = zipfile.ZipFile(io.BytesIO(packed)).read("README.md").decode()
+    assert "\n  - " + clean[1] in readme
+    # Anything else in the field is ignored, and a plain table has no notes.
+    for odd in ("not json", '{"a": 1}', "[]"):
+        form = dict(file=SimpleUploadedFile("trial.csv", TABLE), notes=odd)
+        assert "notes" not in d.client.post("/api/code/inputs", form).json()
+
+
+def test_notes_about_a_sheet_never_break_an_answer(desk):
+    # Half of a character can't be stored, and neither can a list without an end.
+    for notes, kept in (
+        (json.dumps(["Percentages in “group \ud835"]), ["Percentages in “group"]),
+        ("[" * 100_000, None),
+        (json.dumps([f"Note {n}." for n in range(40)]), [f"Note {n}." for n in range(24)]),
+    ):
+        form = dict(file=SimpleUploadedFile("trial.csv", TABLE), notes=notes)
+        seen = desk.client.post("/api/code/inputs", form)
+        assert seen.status_code == 200, seen.content
+        assert seen.json().get("notes") == kept
+
+
 def test_a_shuffle_column_the_program_made_is_advice_and_not_a_failure(desk):
     d = desk
     turn = Turn.objects.get(pk=d.ask().json()["id"])

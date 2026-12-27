@@ -1,4 +1,5 @@
 import { libraryFile } from './libraryInput'
+import { originalTable, tableTypes } from './tableFiles'
 import { LocalSiteKey, useValidationTable } from './ValidationTable'
 import { RegressionPlot } from './RegressionPlot'
 import { studyMethods } from './studyAnalysis'
@@ -190,11 +191,12 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
     setInput(undefined)
     fail('')
   }
-  async function choose(file: File) {
+  async function choose(picked: File) {
     if (!run) return
     clear()
     wait(true)
     try {
+      const file = await originalTable(picked, run.input)
       setInput({ file, table: await matchInput(file, run) })
     } catch (e) {
       fail((e as Error).message)
@@ -234,7 +236,7 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
   const fields = run && (
     <>
       <p>
-        Choose the unchanged original CSV or TSV. Solvio checks its SHA-256 fingerprint and repeats
+        Choose the unchanged original table. Solvio checks its SHA-256 fingerprint and repeats
         the calculation in this tab. No file upload or model call.
       </p>
       {localFile && !snapshot.chart.synthetic && (
@@ -256,7 +258,7 @@ export function useReplayInput(snapshot: Snapshot, localFile?: File) {
         Original table
         <input
           type="file"
-          accept=".csv,.tsv"
+          accept={tableTypes}
           disabled={pending}
           onChange={(e) => {
             const f = e.currentTarget.files?.[0]

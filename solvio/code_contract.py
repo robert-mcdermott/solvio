@@ -132,14 +132,16 @@ def profile(name, data, *, every=False):
 
 
 def columns_of(file):
-    """What a model is told about the columns of a file."""
+    """What a model is told about the columns of a file, and how they were read from a workbook."""
+    said = dict(notes=file["notes"]) if file.get("notes") else {}
     if not (wide := file.get("wide")):
-        return dict(columns=file["columns"])
+        return dict(columns=file["columns"], **said)
     names = ", ".join(wide["first"]) + " … " + ", ".join(wide["last"])
     kind = "all numeric" if wide["numeric"] == wide["unlisted"] else f"{wide['numeric']} numeric"
     return dict(
         columns=file["columns"],
         more_columns=f"{wide['unlisted']:,} more, {kind}, {wide['blank']:,} blank entries: {names}",
+        **said,
     )
 
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { CodeRequest } from './CodeOffer'
 import type { ResearchModel } from './api'
 import { fileSize } from './generatedCode'
+import { openTables, tableTypes } from './tableFiles'
 import {
   complete,
   entries,
@@ -175,6 +176,24 @@ export function MethodOffer({
     }
   }, [id, files])
   if (!method) return null
+  async function attach(i: number, chosen: File) {
+    fail('')
+    try {
+      const { tables: sheets } = await openTables([chosen])
+      // Take the sheet that has the columns this method reads.
+      let file = sheets[0]
+      for (const sheet of sheets.length > 1 ? sheets : [])
+        if (complete(inputs[i], match(inputs[i], await readColumns(sheet)))) {
+          file = sheet
+          break
+        }
+      // The file input shows the name of a file chosen here, but not of a sheet.
+      setAttached(file === chosen ? [...attached, i] : attached.filter((n) => n !== i))
+      setFiles((now) => inputs.map((_, n) => (n === i ? { name: file.name, size: file.size, file } : now[n])))
+    } catch (e) {
+      fail((e as Error).message)
+    }
+  }
   const picked = inputs.map((_, i) => files[i])
   const total = picked.reduce((sum, f) => sum + (f?.size ?? 0), 0)
   const fits =
@@ -232,18 +251,11 @@ export function MethodOffer({
             ) : null}
             <input
               type="file"
-              accept=".csv,.tsv"
+              accept={tableTypes}
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0]
-                if (!file) return
-                // The file input shows the name of a file chosen here.
-                setAttached([...attached, i])
-                setFiles(
-                  inputs.map((_, n) =>
-                    n === i ? { name: file.name, size: file.size, file } : files[n],
-                  ),
-                )
+                if (file) void attach(i, file)
               }}
             />
           </label>

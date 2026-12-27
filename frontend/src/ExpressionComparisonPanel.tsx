@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ExpressionInvestigation } from './ExpressionInvestigation'
 import type { DiscussionAction } from './expressionDiscussion'
 import { direction } from './expression'
+import { originalTables, tableTypes } from './tableFiles'
 import { download } from './api'
 import {
   cohortSources,
@@ -411,10 +412,12 @@ export function ExpressionComparison({
   const [checking, check] = useState(false)
   if (sources.length < 2) return null
   const issue = comparisonIssue(sources)
-  async function read(files: File[]) {
+  async function read(picked: File[]) {
     check(true)
     warn('')
     try {
+      const files = await originalTables(picked, sources.map((s) => s.input))
+      if (!files.length) throw Error('No sheet of this workbook matches a selected result. Choose an unchanged original table.')
       if (files.length > sources.length - seen.current.size)
         throw Error('Choose one unchanged file for each remaining analysis.')
       for (const file of files) await verifyCohort(file, sources, seen.current)
@@ -448,14 +451,14 @@ export function ExpressionComparison({
           {!data ? (
             <>
               <p>
-                The saved preview shows up to eight overlaps per analysis. Choose the original CSV
-                or TSV files in any order to compare every pathway and gene. Files stay in this
+                The saved preview shows up to eight overlaps per analysis. Choose the original
+                CSV, TSV or Excel files in any order to compare every pathway and gene. Files stay in this
                 browser.
               </p>
               <input
                 type="file"
                 multiple
-                accept=".csv,.tsv"
+                accept={tableTypes}
                 disabled={checking}
                 aria-label="Original expression tables"
                 onChange={(e) => {

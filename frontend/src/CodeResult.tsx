@@ -342,6 +342,13 @@ export function CodeResult({
                 ' Excluded ' + excluded(r.excluded) + '.'}
             </p>
           ))}
+          {plan.files
+            .filter((f) => f.notes?.length)
+            .map((f) => (
+              <p key={f.input}>
+                <strong>Read from Excel</strong> · {f.name}: {f.notes!.join(' ')}
+              </p>
+            ))}
           {others.length > 0 && (
             <p className="code-files">
               {others.map((f) => (

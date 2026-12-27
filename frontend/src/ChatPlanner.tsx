@@ -11,6 +11,7 @@ import { intervalExecution, routeLabel } from './execution'
 import { autoMissingGoal, poolingGoal, multivariableGoal, siteGoal, transportGoal, validationGoal } from './regressionPlan'
 import { exploratoryGoal } from './exploratoryGoal'
 import { generatedGoal } from './generatedAnalysis'
+import { isTable, tableTypes } from './tableFiles'
 import { asksAboutData } from './toolSuggestions'
 import type { Method, SearchPlan, SuggestedPlan } from './toolSuggestions'
 
@@ -119,8 +120,13 @@ export function ChatPlanner({
   }
   function select(source: File) {
     if (plan?.kind !== 'table') return
-    const ok = plan.id === 'association' ? /\.(csv|tsv)(\.gz)?$/i : /\.(csv|tsv)$/i
-    if (!ok.test(source.name)) return setError('Choose a CSV or TSV table for this method.')
+    const large = plan.id === 'association'
+    if (large ? !/\.(csv|tsv)(\.gz)?$/i.test(source.name) : !isTable(source.name))
+      return setError(
+        large
+          ? 'Choose a CSV or TSV table for this method.'
+          : 'Choose a CSV, TSV or Excel table for this method.',
+      )
     analyze(plan.id, source, plan.evidence)
   }
   return (
@@ -159,7 +165,7 @@ export function ChatPlanner({
         <div className="task-step">
           <strong>Are you working from a table?</strong>
           <p>
-            Start with a public CSV or TSV. Solvio checks the columns and missing values in your
+            Start with a public CSV, TSV or Excel file. Solvio checks the columns and missing values in your
             browser. You can review the method before running it.
           </p>
           <input
@@ -167,7 +173,7 @@ export function ChatPlanner({
             hidden
             type="file"
             aria-label="Table for local review"
-            accept=".csv,.tsv"
+            accept={tableTypes}
             onChange={(e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
@@ -266,7 +272,7 @@ export function ChatPlanner({
                     : plan.name}
             </strong>
             <ol>
-              <li>{external ? 'Start with the training CSV or TSV.' : 'Choose or drop a CSV or TSV here.'} {plan.requires.replace(/\.$/, '')}.</li>
+              <li>{external ? 'Start with the training CSV or TSV.' : (plan.id === 'association' ? 'Choose or drop a CSV or TSV here.' : 'Choose or drop a CSV, TSV or Excel file here.')} {plan.requires.replace(/\.$/, '')}.</li>
               <li>
                 {mixedGoal(goal) ? 'Review the participant ID, numeric time, continuous outcome and optional group.' : poolingGoal(goal) && autoMissingGoal(goal) ? 'Inspect missingness and check which methods are supported.' : poolingGoal(goal) ? 'Check outcome coding and predictors. Only continuous predictors with nested gaps can be imputed.' : sites && transport ? 'Choose a separate calibration table to compare alternative models and corrections.' : sites ? 'Choose one independent validation table containing a site column and the same measurements as training.' : transport ? 'Confirm the model and choose a second table to compare alternative models and corrections.' : external ? 'Review the outcome, predictor and adjustments. Then choose a second cohort with matching headers, units and coding.' : multi ? 'Check the proposed adjustments and confirm that they precede the exposure. Solvio compares models on the same rows.' : inquiry ? 'Solvio profiles the table and checks the roles of the columns in this browser.' : generated ? 'Check the selected method, columns and missing values. The browser independently checks the Python results.' : interval
                   ? 'Check the measurement, unit and missing values. Review the Python calculation before approving a run.'
@@ -317,7 +323,7 @@ export function ChatPlanner({
                 ref={file}
                 type="file"
                 aria-label="Planned analysis table"
-                accept={plan.id === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : '.csv,.tsv'}
+                accept={plan.id === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : tableTypes}
                 onChange={(e) => {
                   const source = e.target.files?.[0]
                   e.target.value = ''
@@ -333,7 +339,11 @@ export function ChatPlanner({
                 className={source ? 'subtle' : 'primary'}
                 onClick={() => file.current?.click()}
               >
-                {external ? 'Choose training table' : 'Choose CSV or TSV'}
+                {external
+                  ? 'Choose training table'
+                  : plan.id === 'association'
+                    ? 'Choose CSV or TSV'
+                    : 'Choose CSV, TSV or Excel'}
               </button>
               {!plan.evidence && !needsColumns(plan.id) && (
                 <button className="subtle" onClick={() => analyze(plan.id)}>

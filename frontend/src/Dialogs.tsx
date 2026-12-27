@@ -435,7 +435,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         <h3>Explore a table</h3>
         <p>
           In a new or existing chat, choose Tools → Data, type @data or drop a
-          public CSV or TSV into the conversation. Ask a question or choose columns manually. Check
+          public CSV, TSV or Excel file into the conversation. Ask a question or choose columns manually. Check
           the columns and missing values before running. Save a chart or summary to keep it in this
           chat. To replay a saved calculation, open the original table and choose Replay analysis
           with its Analysis JSON.

@@ -362,7 +362,7 @@ These runs were read by the developers and not scored against an independent ref
 
 - **Review code first.** The code is shown with the result, not before it runs.
 - **Limiting what the model sees** to column names and error types.
-- **Excel files, larger files and notebooks.** Use CSV or TSV.
+- **Larger files and notebooks.** The limit is 10 MB. [Excel workbooks](chat-analysis.md#use-an-excel-workbook) are read in the browser and sent as CSV.
 - **Figures.** The model that writes the answer can’t see them, so check that a figure matches the numbers.
 - **The [restricted PostgreSQL profile](postgres.md#upgrade-to-v080).** Solvio doesn’t offer generated code there yet.
 - **The full question set below.** Development used a smaller one with known answers.
