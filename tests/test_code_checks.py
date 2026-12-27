@@ -231,6 +231,44 @@ def test_tiny_shares_match_and_nothing_seen_may_stay_nothing():
     assert len(problems) == 1 and "Lipid uptake stayed at 9" in problems[0]
 
 
+def test_a_number_from_the_sample_sheet_alone_may_stay():
+    def seen(fisher, share):
+        return [
+            Estimate(name="Treatment against batch", value=fisher, p=fisher),
+            Estimate(name="Variance of PC1", value=share, p=share / 100),
+        ]
+
+    result = Result(status="answered", estimates=seen(0.0079, 23.8))
+    halves = [seen(0.0079, 25.1), seen(0.0079, 22.4)]
+    # Only genes were removed. The sheet with treatment and batch kept its rows.
+    found = code_checks.depends(halves, result, ["samples.csv"])
+    assert not found["problems"] and "nothing but samples.csv was used" in found["note"]
+    assert "Not tested: Treatment against batch stayed the same" in found["note"]
+    # Without a sheet that stayed whole, or when nothing moves, it is still a fault.
+    assert code_checks.depends(halves, result)["problems"]
+    assert (
+        len(code_checks.depends([result.estimates] * 2, result, ["samples.csv"])["problems"]) == 2
+    )
+
+    ids = [f"P{i}" for i in range(12)]
+    genes = "gene," + ",".join(ids) + "\n" + "\n".join(f"g{g}" + ",7" * 12 for g in range(30))
+    sheet = "sample,arm\n" + "\n".join(f"{p},{'AB'[i % 2]}" for i, p in enumerate(ids))
+    files = {"genes.csv": genes.encode(), "samples.csv": sheet.encode()}
+    runs = [
+        dict(
+            kind=kind,
+            state="ok",
+            estimates=[e.model_dump(include={"name", "value", "p"}) for e in s],
+        )
+        for kind, s in [("half", h) for h in halves]
+    ]
+    raw = json.dumps(dict(runs=runs)).encode()
+    named = {c["name"]: c for c in code_checks.read_repeats(raw, result, files)}
+    assert not named[code_checks.DEPENDS]["problems"]
+    named = {c["name"]: c for c in code_checks.read_repeats(raw, result)}
+    assert named[code_checks.DEPENDS]["problems"]
+
+
 def test_a_ratio_is_not_a_number_of_features():
     def is_count(name, value, **more):
         return code_checks.counted(Estimate(name=name, value=value, **more))

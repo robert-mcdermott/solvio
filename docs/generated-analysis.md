@@ -158,7 +158,7 @@ Checks look for wrong answers that run without errors. In a small trial of model
 | Check | How it works | Fails when |
 | --- | --- | --- |
 | **Same numbers when run again** | Solvio runs the program twice more on the same files. | A value moves by more than 1% of its interval, or a p-value by more than a fifth. |
-| **Numbers come from the data** | It runs on three random halves of the rows. Files that share an ID lose the same rows. A sheet that describes the columns of another file, such as samples and their counts, stays whole. | An estimate and its interval or p-value never change. |
+| **Numbers come from the data** | It runs on three random halves of the rows. Files that share an ID lose the same rows. A sheet that describes the columns of another file, such as samples and their counts, stays whole. A number that may come from that sheet alone, such as treatment against batch, is then noted as not tested. | An estimate and its interval or p-value never change. |
 | **No effect when shuffled** | It runs on 40 copies with the outcome column shuffled. Survival time and event move together. | Effects appear far more often than chance allows, such as 8 of 40 at the 5% level (10 of 40 when many estimates are tested), a prediction stays strong, or a typical copy still finds more than a few of the genes. |
 | **Second program** | A model gets the question, the files’ column descriptions, and the names and definitions of the quantities to report. It never sees the first program or its values. Solvio removes any sentence of a definition that contains a result. | Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. When each row is a gene, programs may filter differently. Test statistics are compared by their p-values. Scores such as silhouette width may differ by 0.05, and shares of variance by 2 percentage points. A number of groups must be the same in both. Smaller differences are marked in the table. |
 | **Built-in method** | The browser calculates the closest built-in result, as it would without generated code. | The direction is reversed. Otherwise both results are shown, because the methods differ. |
@@ -328,6 +328,12 @@ flowchart LR
 
 **Every step is an ordinary question in the chat.** It uses the same runs, checks, limits, permissions and history as a question the researcher types. An analysis step also receives a short summary of earlier steps. A literature step goes through the usual PubMed search. The planner is told to keep file and column names out of it, and Solvio refuses questions that contain a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that the researcher typed may be used. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.
 
+**Steps can share a table.** When several steps need files that are joined or cleaned in the same way, the plan has one step build that table and save it under a name. A run whose table is missing, unreadable, over 10 MB or without column names is sent back for correction. If it stays that way, the step’s checks fail. After each step the planner sees the tables that finished steps saved and whether each step passed its checks, and chooses which files the next step reads. It sees the column names of a table that was built for later steps, and only the size and caption of any other CSV or TSV output.
+
+A table that a step made can’t take the name of one of your files, and its column names stay out of PubMed searches. Solvio keeps a copy for 24 hours, like an upload. Later, a follow-up question gets the table back from the step that made it.
+
+The checks of a step that builds a table cover its row counts and the numbers it reports. The second program repeats those numbers, but Solvio doesn’t compare the two tables row by row. The answers that use the table start from it, so look at the table yourself if much depends on it. Each answer names the step that made it.
+
 **Decisions are visible.** After each result, a model sees the goal, all results and the remaining plan. It can follow the plan, change a step, add one, skip some, ask the researcher or finish. A change needs a reason, which appears beside the step. Solvio keeps the original question of a changed step.
 
 **Guidance gets an answer.** The researcher can send a message while the task runs. The next decision must say what it does about it. This was added after a test task silently dropped a request about age because the file had no age column.
@@ -346,7 +352,8 @@ These runs were read by the developers and not scored against an independent ref
 
 - An unseen set of open questions, scored by someone else for wrong conclusions, missed problems and needless steps.
 - Adjustment for the number of tests across steps. The report only counts them.
-- Steps that use the browser’s built-in methods, public databases other than PubMed, or files made by an earlier step.
+- Steps that use the browser’s built-in methods or public databases other than PubMed.
+- Passing on anything but a table, such as a fitted model.
 
 ## Stages
 

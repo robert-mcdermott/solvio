@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { asksForSteps, latestTask, numbered, partOf, planOf, progressOf, underWay } from '../src/taskSteps.ts'
+import { asksForSteps, latestTask, numbered, partOf, planOf, progressOf, shares, underWay } from '../src/taskSteps.ts'
 
 const step = (id, state, extra = {}) => ({
   id, title: 'Title ' + id, kind: 'analysis', question: 'q', why: '', state, ...extra,
@@ -64,6 +64,10 @@ test('an open question asks for several steps and a specific one does not', () =
     'Did the score change? Does it depend on age?',
     'Give me a full analysis of this trial',
     'Investigate whether batch explains the difference',
+    'Which conditions differ, and is it the sequencing run? Work in steps.',
+    'Work out in steps which genes respond to interferon',
+    'Do this in four steps and explain each one',
+    'Which genes respond? Compare them with published work.',
   ])
     assert.ok(asksForSteps(text), text)
   for (const text of [
@@ -72,6 +76,18 @@ test('an open question asks for several steps and a specific one does not', () =
     'Compare IL-6 between arms with a Mann-Whitney test and then plot it',
     'Plot survival by arm with a log-rank test',
     'How many patients are in each group?',
+    'Plot viability for a dose that was raised in steps of 5 mg',
+    'Compare the published dose with the measured dose',
   ])
     assert.ok(!asksForSteps(text), text)
+})
+
+test('says which tables a step reads and saves', () => {
+  assert.equal(shares(step('s1', 'pending')), '')
+  assert.equal(shares(step('s1', 'pending', { saves: 'people.csv' })), 'Saves people.csv for later steps')
+  assert.equal(shares(step('s1', 'done', { saves: 'people.csv' })), 'Saved people.csv for later steps')
+  assert.equal(shares(step('s1', 'done', { saves: 'people.csv', saved: false })), 'Could not save people.csv for later steps')
+  assert.equal(shares(step('s1', 'failed', { saves: 'people.csv' })), '')
+  const from = [{ name: 'people.csv', step: 1 }, { name: 'visits.csv', step: 2 }]
+  assert.equal(shares(step('s3', 'done', { from })), 'Reads people.csv from step 1 and visits.csv from step 2')
 })

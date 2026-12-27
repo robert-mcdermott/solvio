@@ -17,6 +17,11 @@ export type ResearchStep = {
   planned?: string
   outcome?: string
   finding?: string
+  // A table that this step saves for later ones, and those that it read from earlier ones.
+  saves?: string
+  // Whether the finished step did save it, so that later steps can read it.
+  saved?: boolean
+  from?: { name: string; step: number }[]
 }
 export type ResearchTask = {
   state: 'planning' | 'ready' | 'running' | 'paused' | 'done'
@@ -49,6 +54,19 @@ export const planOf = (turn: Turn) =>
   turn.plan.task && 'steps' in turn.plan.task ? (turn.plan.task as ResearchTask) : undefined
 
 export const latestTask = (turns: Turn[]) => [...turns].reverse().find((t) => planOf(t))
+
+// How a step passes tables on, in a few words.
+export function shares(step: ResearchStep) {
+  const read = step.from?.map((f) => f.name + ' from step ' + f.step)
+  const verb = step.state !== 'done' ? 'Saves ' : step.saved === false ? 'Could not save ' : 'Saved '
+  return [
+    read?.length && 'Reads ' + read.join(' and '),
+    step.saves && step.state !== 'failed' && step.state !== 'skipped' &&
+      verb + step.saves + ' for later steps',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 
 // Skipped steps have no number, so the others are counted in the order they ran.
 export function numbered(task: ResearchTask) {
@@ -99,10 +117,12 @@ export function asksForSteps(text: string) {
   const several = (text.match(/\?/g)?.length ?? 0) > 1
   return (
     several ||
-    /\bstep[- ]by[- ]step\b|\bin (?:several|multiple|a few) steps\b|\bresearch (?:task|project)\b/i.test(text) ||
+    /\bstep[- ]by[- ]step\b|\bin (?:(?:several|multiple|a few|separate) )?steps\b(?! of\b)|\bresearch (?:task|project)\b/i.test(text) ||
+    /\b(?:work|proceed|go|do (?:this|it))\b[^.?!]{0,60}\bin \w+ steps\b(?! of\b)/i.test(text) ||
     /\b(?:explore|investigate|look into|dig into|get to the bottom|work through|make sense of|characteri[sz]e)\b/i.test(text) ||
     /\b(?:full|complete|thorough|in[- ]depth) (?:analysis|report|investigation|workup)\b/i.test(text) ||
     /\bwhat (?:drives|explains|matters|stands out|is going on|can (?:we|i|you) (?:learn|say|conclude|find)|(?:do|does) (?:this|the|these|my|our) (?:data(?:set)?|table|file|results?) (?:say|show|tell|suggest|mean))\b/i.test(text) ||
-    /\b(?:and|then)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies|what is known)\b/i.test(text)
+    /\b(?:and|then)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies|what is known)\b/i.test(text) ||
+    /\bcompare\b[^.?!]*\b(?:with|to|against)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies)\b/i.test(text)
   )
 }

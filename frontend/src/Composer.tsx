@@ -162,6 +162,7 @@ export function Composer({
   file,
   setFile,
   startData,
+  attachTables,
   measurement,
   previewPipeline,
   browsePipelines,
@@ -251,6 +252,7 @@ export function Composer({
   measurement?: () => void
   previewPipeline?: () => void
   startData: (file?: File) => void
+  attachTables: (files: File[]) => void
   openSkills: () => void
   plan?: () => void
   suggestion?: {
@@ -755,11 +757,14 @@ export function Composer({
         <input
           type="file"
           hidden
+          multiple
           ref={picker}
           accept={fileTypes + ',.xlsx,.xlsm,' + fastaTypes + (anndataPilot ? ',.h5ad' : '')}
           onChange={(e) => {
-            attach(e.target.files?.[0])
+            const chosen = [...(e.target.files ?? [])]
             e.target.value = ''
+            if (chosen.length > 1) attachTables(chosen)
+            else attach(chosen[0])
           }}
         />
         <button

@@ -1104,3 +1104,16 @@ def test_an_older_image_says_what_to_do_instead(second, monkeypatch):
     monkeypatch.setattr(subprocess, "run", run("Error: something else"))
     with pytest.raises(v1.Problem, match="edgeR stopped. Error: something else"):
         second.counts(d, x, **COMPARE)
+
+
+def test_enriched_says_how_many_listed_genes_it_could_test(third, annotation):
+    # One listed gene has no annotation, so 50 of the 51 are tested.
+    third.enriched([GENES[i] for i in [*range(30), *range(400, 420), 950]], GENES, name="Higher")
+    third.enriched([GENES[i] for i in range(100, 130)], GENES, name="Lower")
+    result = saved(third)
+    assert "Higher: Over-representation" in result["method"]
+    assert "among the 50 annotated genes of 51 listed, with" in result["method"]
+    assert "30 of the 50 annotated genes of 51 listed." in result["estimates"][1]["how"]
+    # All 30 of the other list are annotated.
+    assert "Lower: Over-representation" in result["method"]
+    assert "among 30 listed genes, with" in result["method"]

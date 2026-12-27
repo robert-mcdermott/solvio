@@ -308,9 +308,10 @@ def read_repeats(raw, result, contents=None):
             )
     # A column that the program made was never shuffled, so its estimate can't have faded.
     made = not_in_files(result, [], contents) if contents else []
+    halves = linked(opened(contents)) if contents and len(contents) > 1 else {}
     return [
         repeated(found["same"], result),
-        depends(found["half"], result),
+        depends(found["half"], result, [name for name, how in halves.items() if how.get("whole")]),
         no_effect(
             found["shuffle"],
             found["half"],
@@ -373,7 +374,8 @@ def at_limit(e):
     return e.value in (0, 1, 100) and bool(FITTED.search(e.name))
 
 
-def depends(runs, result):
+def depends(runs, result, whole=()):
+    """Whether the numbers change with the data. whole names the sheets that kept all their rows."""
     if len(runs) < 2:
         return untested(DEPENDS, "The program didn’t finish on part of the data.")
 
@@ -390,11 +392,20 @@ def depends(runs, result):
         for i, e in enumerate(result.estimates)
         if (e.p is not None or e.low is not None) and not at_limit(e)
     ]
+    still = [e for i, e in rich if fixed(i, e)]
+    if whole and still and len(still) < len(rich):
+        # A comparison of treatment with batch, for example, uses nothing but the sample sheet.
+        names = listed([e.name for e in still])
+        return passed(
+            DEPENDS,
+            "The others changed when Solvio removed half of the rows at random. Not tested: "
+            f"{names} stayed the same, which is right only if nothing but {listed(list(whole))} "
+            "was used. That file kept all its rows.",
+        )
     problems = [
         f"{e.name} stayed at {number(e.value)}, with the same interval or p-value, when half of "
         "the rows were removed. It may be typed in, or not computed from the file."
-        for i, e in rich
-        if fixed(i, e)
+        for e in still
     ]
     single = [
         (i, e)

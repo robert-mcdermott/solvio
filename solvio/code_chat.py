@@ -43,12 +43,14 @@ from .audit import record
 from .budget import BudgetDenied
 from .catalog import reviewer_snapshot, routes
 from .code_contract import (
+    NO_NUMBERS,
     BadReply,
     Result,
     Unreadable,
     advice,
     check,
     columns_of,
+    headerless,
     number,
     parse_reply,
     png_size,
@@ -134,7 +136,8 @@ analysis that was asked for.
 2. "requirements" has one entry for each distinct part of the question. Repeat each phrase listed
 under must_cover word for word in "asked".
 3. "read" counts every data row in the file. "used" counts rows that contributed. Reasons for
-exclusion must not overlap, and used plus excluded must equal read.
+exclusion must not overlap, and used plus excluded must equal read. Give an entry for every file
+listed. One that the question doesn't need has "used" 0 and a single reason for all its rows.
 4. Compute every value. Never type in a number you expect to see, and never invent data. Simulated
 data is allowed only when the method needs it, such as a permutation test, with a fixed seed.
 5. "groups" gives the number of rows used from every group behind an estimate. "where" lists the
@@ -267,6 +270,12 @@ def examine(run, plan, contents=None):
         seen.declined = seen.result.reason or "The program found that these files can’t answer it."
         return seen
     seen.checks = check(seen.result, plan["files"], plan["requirements"], outputs, contents)
+    if plan.get("saves") and "purpose" not in run.plan:
+        if seen.result.rows:
+            # Building a table is the whole task. The row counts describe it.
+            for item in seen.checks:
+                item["problems"] = [p for p in item["problems"] if p != NO_NUMBERS]
+        seen.checks.append(saved_table(plan["saves"], outputs.get(plan["saves"])))
     seen.problems = [p for c in seen.checks for p in c["problems"]]
     seen.advice = advice(seen.result, plan["files"], contents)
     for name, item in outputs.items():
@@ -361,6 +370,38 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE):
             + json.dumps(prior["result"], ensure_ascii=False)
         )
     return text
+
+
+SAVED = "The table for later steps can be read"
+
+
+def saved_table(name, item):
+    """Check the table that a step was asked to save."""
+    problems = []
+    if not item:
+        problems.append(f"out/{name} was not written. Later steps read it.")
+    elif item.size > MAX_INPUT:
+        problems.append(f"out/{name} is larger than 10 MB. Keep only what later steps need.")
+    else:
+        try:
+            profile(name, item.content())
+            if headerless(name, item.content()):
+                problems.append(f"out/{name} has no column names. Write a header row.")
+        except Unreadable as exc:
+            problems.append(f"out/{name} can’t be read: {exc}")
+    return dict(name=SAVED, problems=problems)
+
+
+def to_save(plan):
+    """What the program is told about a table that later steps of a task read."""
+    if not (name := plan.get("saves")):
+        return ""
+    return (
+        f"\n\nSave the table that the question describes as out/{name}, a CSV with one header row and "
+        "plain column names. List it in files, with a caption that says what one row is. Later steps "
+        "read it, so keep every row and column that the question asks for, and leave blanks empty. "
+        "Report the number of rows in it and the counts that show it is right as estimates."
+    )
 
 
 def fence(language, program):
@@ -485,7 +526,7 @@ async def advance(turn, call, call_second):
     if runs and runs[-1].state in code_runs.ACTIVE:
         return None
     left = MAX_RUNS - len(runs)
-    messages = [{"role": "user", "content": task(turn, prior)}]
+    messages = [{"role": "user", "content": task(turn, prior) + to_save(plan)}]
     stage, seen, broken = "Writing the program", None, None
     if runs:
         seen = await inspect(runs[-1], plan)
@@ -614,6 +655,8 @@ async def verify(turn, run, prior, checking, call):
             jobs.append(Job("python", program, "repeat", extra))
         else:
             state["repeat"] = extra
+    if not plan["result"]["estimates"]:
+        state.setdefault("second", "This answer has no numbers that a second program could repeat.")
     if "second" not in state:
         try:
             job = await second(
@@ -734,6 +777,8 @@ def conclude(turn, why=""):
     elif seen and seen.result and not seen.problems and "second" not in state:
         features = code_checks.by_feature(originals(plan))
         found, rows = code_checks.compare(first, seen.result, features)
+        if plan.get("saves") and rows:
+            found["note"] += f" Only these numbers were compared, not the rows of {plan['saves']}."
     else:
         found = code_checks.untested(
             code_checks.SECOND, state.get("second") or why or "It didn’t finish."
@@ -855,6 +900,15 @@ def answered(turn, seen, runs, prose, removed):
     )
 
 
+def origin(made):
+    """Where a table came from that an earlier step of a task made."""
+    where = " of an earlier task" if made.get("before") else ""
+    return (
+        f"From step {made['step']}{where}, “{made['title']}” ({made['checks'].casefold()}). The "
+        "checks of this answer start from that table."
+    )
+
+
 def described_result(result):
     kept = result.model_dump(exclude={"files", "status", "reason"}, exclude_none=True)
     for row in kept["rows"]:
@@ -932,6 +986,8 @@ def write_up(plan):
     for f in plan["files"]:
         if f.get("notes"):
             lines += ["", f"**Read from Excel** · {f['name']}: " + " ".join(f["notes"])]
+        if made := f.get("made"):
+            lines += ["", f"**Made by an earlier step** · {f['name']}: {origin(made)}"]
     extra = [c for c in plan["checks"] if c.get("note")]
     if done := [c["name"] for c in extra if not c.get("skipped") and not c["problems"]]:
         lines += ["", "**Also checked** · " + ". ".join(done) + "."]
@@ -955,7 +1011,9 @@ def simple_name(name, taken=()):
     stem, _, suffix = name.rpartition(".")
     stem = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_-")[:60] or "data"
     chosen, n = f"{stem}.{suffix.lower()}", 1
-    while chosen in taken:
+    # Some systems can't keep two names that differ only in case.
+    taken = {t.casefold() for t in taken}
+    while chosen.casefold() in taken:
         n += 1
         chosen = f"{stem}_{n}.{suffix.lower()}"
     return chosen
@@ -1023,7 +1081,7 @@ def inputs(request):
     with transaction.atomic():
         lab = scope(request, lock=True)
         bind_workspace(request.user.pk, lab.pk if lab else None)
-        kept = CodeInput.objects.filter(owner=request.user)
+        kept = CodeInput.objects.filter(owner=request.user).exclude(profile__has_key="made")
         if (kept.aggregate(total=Sum("size"))["total"] or 0) + size > MAX_KEPT:
             return error("Too many recent uploads. They are removed after 24 hours.", 413)
         item = CodeInput.objects.create(
@@ -1136,7 +1194,7 @@ def gather_files(request, lab, thread, data, plan):
             raise Refused(error("Choose a generated analysis from this chat.", 409))
         before = parent.plan["generated"]
         # A saved method may have read a relabeled copy. Start from the attached file.
-        ids = ids or [f.get("source", f["input"]) for f in before["files"]]
+        ids = ids or [f.get("source", f["input"]) for f in restore(thread, before["files"])]
         if before.get("result") or "method" in before:
             plan["parent"] = str(parent.pk)
         if base := before.get("method", {}).get("id") or before.get("base"):
@@ -1160,7 +1218,11 @@ def gather_files(request, lab, thread, data, plan):
     plan["files"] = []
     for i in ids:
         name = simple_name(found[i].name, [f["name"] for f in plan["files"]])
-        plan["files"].append(pinned(found[i], name))
+        file = pinned(found[i], name)
+        if file.get("made"):
+            # Its step number belongs to a task that has ended or to one that goes on without this.
+            file["made"] = dict(file["made"], before=True)
+        plan["files"].append(file)
 
 
 def pinned(item, name, **extra):
@@ -1174,6 +1236,51 @@ def pinned(item, name, **extra):
         **item.profile,
         **extra,
     )
+
+
+def keep_table(owner, lab, name, data, about):
+    """Store a table that a step made as an upload is stored, once however often it is read."""
+    digest = hashlib.sha256(data).hexdigest()
+    same = CodeInput.objects.filter(owner=owner, lab=lab, name=name, sha256=digest).defer("data")
+    if item := next((i for i in same if i.profile == about), None):
+        CodeInput.objects.filter(pk=item.pk).update(created=timezone.now())
+        return item
+    # These copies don't use up the room for uploads. The oldest go first, and can be restored.
+    room = MAX_KEPT - len(data)
+    copies = CodeInput.objects.filter(owner=owner, profile__has_key="made")
+    for pk, size in list(
+        copies.exclude(pk__in=code_runs.in_use()).order_by("-created").values_list("pk", "size")
+    ):
+        room -= size
+        if room < 0:
+            CodeInput.objects.filter(pk=pk).delete()
+    return CodeInput.objects.create(
+        owner=owner, lab=lab, name=name, size=len(data), sha256=digest, profile=about, data=data
+    )
+
+
+def restore(thread, files):
+    """Bring back made tables that were removed after a day. The step that made one still has it."""
+    ids = [f["input"] for f in files]
+    there = {str(pk) for pk in CodeInput.objects.filter(pk__in=ids).values_list("pk", flat=True)}
+    found = []
+    for f in files:
+        if f.get("made") and f["input"] not in there:
+            turn = thread.turns.filter(pk=f["made"]["turn"]).first()
+            final = turn and turn.plan.get("generated", {}).get("run")
+            run = final and turn.code_runs.filter(pk=final).first()
+            output = run and code_runs.result(run)
+            for item in output.files if output else ():
+                data = item.content() if item.name == f["made"]["file"] else b""
+                if data and hashlib.sha256(data).hexdigest() == f["sha256"]:
+                    kept = ("rows", "columns", "wide", "made")
+                    about = {k: f[k] for k in kept if k in f}
+                    about["made"] = {k: v for k, v in f["made"].items() if k != "before"}
+                    item = keep_table(thread.owner, thread.lab, f["name"], data, about)
+                    f = pinned(item, f["name"]) | dict(made=f["made"])
+                    break
+        found.append(f)
+    return found
 
 
 def queue(request, lab, target, data, question, plan, project, thread, *, other=None, model=True):
@@ -1370,6 +1477,11 @@ def pack(archive, turn, folder=""):
         f"- `in/{f['name']}` · {f['rows']:,} rows · SHA-256 `{f['sha256']}`"
         + (f" · uploaded as {f['original']}" if f["original"] != f["name"] else "")
         + "".join(f"\n  - {note}" for note in f.get("notes", ()))
+        + (
+            f"\n  - {origin(f['made'])} Saved there as `out/{f['made']['file']}`."
+            if f.get("made")
+            else ""
+        )
         for f in plan["files"]
     )
     command = ("Rscript " if run.language == "r" else "python ") + program

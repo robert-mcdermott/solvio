@@ -8,6 +8,7 @@ import io
 import json
 import re
 import struct
+from itertools import pairwise
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, ValidationError
@@ -131,9 +132,42 @@ def profile(name, data, *, every=False):
     )
 
 
+def shape(text):
+    return re.sub(r"[^\W\d_]+", "a", re.sub(r"\d+", "9", text))
+
+
+def headerless(name, data):
+    """Whether the first row looks like data and not like column names.
+
+    One label that can't be an entry of its column is enough to make it a header. Numbers alone are
+    a header if they rise, such as the weeks or doses of a table with a column for each.
+    """
+    header, rows = table(name, data)
+    rows = [row for row, _ in zip(rows, range(200), strict=False)]
+    numbers, entry = [], False
+    for i, label in enumerate(header):
+        if re.fullmatch(NUMERAL, label):
+            numbers.append(float(label))
+        elif label.lower() in MISSING:
+            # R leaves the name above row names blank.
+            entry = entry or bool(label)
+        else:
+            cells = [row[i].strip() for row in rows if i < len(row) and row[i].strip()]
+            alike = sum(shape(c) == shape(label) for c in cells) > len(cells) / 2
+            if label not in cells and not (alike and re.search(r"\d", label)):
+                return False
+            entry = True
+    return entry or not numbers or any(b <= a for a, b in pairwise(numbers))
+
+
 def columns_of(file):
-    """What a model is told about the columns of a file, and how they were read from a workbook."""
+    """What a model is told about a file: its columns, how it was read and which step made it."""
     said = dict(notes=file["notes"]) if file.get("notes") else {}
+    if made := file.get("made"):
+        where = "an earlier task in this chat" if made.get("before") else "this research"
+        said["made_by"] = f"step {made['step']} of {where}, “{made['title']}”"
+        if made["caption"]:
+            said["holds"] = made["caption"]
     if not (wide := file.get("wide")):
         return dict(columns=file["columns"], **said)
     names = ", ".join(wide["first"]) + " … " + ", ".join(wide["last"])
@@ -447,7 +481,10 @@ def check(result, files, requirements, produced, contents=None):
     for f in files:
         row = by_name.get(f["name"])
         if not row:
-            rows.append(f"rows has no entry for {f['name']}.")
+            rows.append(
+                f"rows has no entry for {f['name']}. If the program has no use for it, say so: read "
+                f"{f['rows']}, used 0, and one reason for all of them."
+            )
             continue
         if row.read != f["rows"]:
             rows.append(
@@ -496,7 +533,7 @@ def check(result, files, requirements, produced, contents=None):
         if item.path.rsplit("/", 1)[-1] not in produced:
             outputs.append(f"files lists {item.path}, which was not written to out/.")
     if result.status == "answered" and not result.estimates:
-        outputs.append("estimates is empty. Report the numbers that answer the question.")
+        outputs.append(NO_NUMBERS)
     return [
         dict(name="Rows read match the file", problems=rows),
         dict(name="Rows used and excluded add up", problems=sums),
@@ -513,6 +550,7 @@ def check(result, files, requirements, produced, contents=None):
     ]
 
 
+NO_NUMBERS = "estimates is empty. Report the numbers that answer the question."
 NUMBER = re.compile(
     r"(?<![\w.])([<>≤≥]?\s?)([-−–+]?)(\d[\d,]*(?:\.\d+)?|\.\d+)"
     r"(?:\s?[×x]\s?10\s?\^?\s?([-−–]?\d+|[⁻⁰¹²³⁴-⁹]+)|[eE]([-+]?\d+))?(%?)(?![\w])"

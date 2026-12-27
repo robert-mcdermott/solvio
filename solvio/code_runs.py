@@ -443,13 +443,17 @@ def exchange(request, agent, lab):
     return send(transfer_part(request, run, agent, target))
 
 
+def in_use():
+    """The uploads that running questions read."""
+    busy = Turn.objects.filter(status="running", plan__has_key="generated").only("plan")
+    return {f["input"] for t in busy for f in t.plan["generated"]["files"]}
+
+
 def tidy(now):
     """Remove uploads after a day and everything left by a deleted chat."""
     old = CodeInput.objects.filter(created__lt=now - KEEP_INPUTS)
     if old.exists():
-        busy = Turn.objects.filter(status="running", plan__has_key="generated")
-        kept = {f["input"] for t in busy.only("plan") for f in t.plan["generated"]["files"]}
-        old.exclude(pk__in=kept).delete()
+        old.exclude(pk__in=in_use()).delete()
     # The chat is gone, so stop its program and keep neither the code nor the result.
     orphans = CodeRun.objects.filter(turn=None, plan__has_key="chat")
     for run in orphans.filter(state__in=ACTIVE).only("pk", "lab_id"):
