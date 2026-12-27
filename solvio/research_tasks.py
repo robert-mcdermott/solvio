@@ -142,7 +142,8 @@ Reply with exactly one ```json block and nothing else. Use one of these forms:
 adds a step and runs it now.
 Add "files": ["patients.csv"] inside "next" to choose what an analysis reads, from "files" and
 "files_made". List every file that the step needs, the researcher's own included. Without it, the step
-reads everything in "files" and no table that a step made.
+reads the tables that a step made and its question names. If it names none, it reads everything in
+"files".
 Add "saves": "patients.csv" inside "next" if the step builds a table for later steps. A planned step
 keeps the name shown in its "saves" unless you give another.
 {{"next": "report"}} ends the work and writes the report.
@@ -501,7 +502,10 @@ def reads(step, question, files, made, promised, last=False):
             )
     listed = list(dict.fromkeys(chosen))
     named = named_in(question, [f["name"] for f in names.values()])
-    chosen = list(dict.fromkeys([*(listed or [f["name"] for f in files]), *named]))
+    if not listed and not {n.casefold() for n in named} & set(there):
+        listed = [f["name"] for f in files]
+    # Otherwise a question about a shared table needs only the files that it names.
+    chosen = list(dict.fromkeys([*listed, *named]))
     if not fit(chosen):
         fewer = listed or named
         if not fewer or not fit(fewer):

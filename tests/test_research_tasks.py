@@ -694,10 +694,16 @@ def test_a_step_gets_only_tables_that_exist(lead):
         in (d.sent[-1][2])
     )
     task = look(root)
-    assert task["steps"][1]["files"] == ["trial.csv", "people.csv"]
+    # The researcher's own file stays out, because the question doesn't name it.
+    assert task["steps"][1]["files"] == ["people.csv"]
+    d.act(root, "stop")
+    d.act(root, "continue", text="Compare with the raw file")
+    both = "Join people.csv to trial.csv by arm. Does change differ between arm A and arm B?"
+    d.decide(next=dict(step=2, question=both, why="Asked to."), reply="I will.")
+    task = look(root)
     files = Turn.objects.get(pk=task["turn"]).plan["generated"]["files"]
     # An output with the name of an uploaded file never takes its place.
-    assert [f["name"] for f in files] == ["trial.csv", "people.csv"] and "made" not in files[0]
+    assert [f["name"] for f in files] == ["people.csv", "trial.csv"] and "made" not in files[1]
 
 
 def test_a_table_that_was_never_made_is_not_promised(lead):
@@ -859,7 +865,7 @@ def test_a_promised_name_belongs_to_the_step_that_promised_it(lead):
     assert "columns" in shown[0]
     assert all("columns" not in f and f["number_of_columns"] for f in shown[1:])
     turn = Turn.objects.get(pk=look(root)["turn"])
-    assert [f["name"] for f in turn.plan["generated"]["files"]] == ["trial.csv", "people.csv"]
+    assert [f["name"] for f in turn.plan["generated"]["files"]] == ["people.csv"]
 
 
 def test_a_step_reads_every_file_that_its_question_names(lead):

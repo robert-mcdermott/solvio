@@ -481,7 +481,10 @@ def check(result, files, requirements, produced, contents=None):
     for f in files:
         row = by_name.get(f["name"])
         if not row:
-            rows.append(f"rows has no entry for {f['name']}.")
+            rows.append(
+                f"rows has no entry for {f['name']}. If the program has no use for it, say so: read "
+                f"{f['rows']}, used 0, and one reason for all of them."
+            )
             continue
         if row.read != f["rows"]:
             rows.append(

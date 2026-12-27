@@ -136,7 +136,8 @@ analysis that was asked for.
 2. "requirements" has one entry for each distinct part of the question. Repeat each phrase listed
 under must_cover word for word in "asked".
 3. "read" counts every data row in the file. "used" counts rows that contributed. Reasons for
-exclusion must not overlap, and used plus excluded must equal read.
+exclusion must not overlap, and used plus excluded must equal read. Give an entry for every file
+listed. One that the question doesn't need has "used" 0 and a single reason for all its rows.
 4. Compute every value. Never type in a number you expect to see, and never invent data. Simulated
 data is allowed only when the method needs it, such as a permutation test, with a fixed seed.
 5. "groups" gives the number of rows used from every group behind an estimate. "where" lists the
