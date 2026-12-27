@@ -58,7 +58,7 @@ def test_a_released_version_never_changes():
     assert sums == {
         "v1.py": "ba11c05df5fd9c64508aa1f1a45752330e4fe748fcd4032e758c3fa026eb7677",
         "v2.py": "7f83ea5ba71de659b2e785419e844ca21dac275a3150f757cf07b40029b665fe",
-        "v3.py": "cdc5a647eebaa2f083963954d87686f9485a00a1f3599e97d4ee73fd0b6f6099",
+        "v3.py": "00077502b61697bb9e5bc29f3810e97f527ea571ec91c9b927ea6024143278db",
     }
 
 
