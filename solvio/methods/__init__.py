@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 FOLDER = Path(__file__).parent
-CURRENT = 2
+CURRENT = 3
 IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+solvio_v(\d{1,3})\b", re.M)
 NAMES = {
     "pca": "principal components",
@@ -31,14 +31,14 @@ analysis yourself, in the same program if you like. Do not use them for ordinary
 or a few outcomes.
 
 import sys; sys.path.insert(0, "in")
-from solvio_v2 import Study
+from solvio_v3 import Study
 s = Study()
 d = s.read("data.csv")                        # a DataFrame. Use this and not pandas, to count rows
 d = s.exclude(d, d["arm"].isna(), "no arm")   # records the rows left out
 x = s.numeric(d, skip=["id", "age"])          # or list the feature columns yourself
 s.pca(d, x, by=["arm", "batch"])              # map, and variance linked to each column
 s.embed(d, x, by=["type"], method="umap")     # or "tsne". Measures separation in the data
-s.clusters(d, x, by=["type"])                 # finds the number, which may be 1. k=4 sets it
+s.clusters(d, x, by=["type"])                 # their number, which may be 1, and what marks each
 s.differential(d, x, "arm", high="treated", low="control", adjust=["batch"], fdr=0.05)
 s.counts(d, x, "arm", high="treated", low="control", adjust=["batch"], fdr=0.05)  # raw counts only
 s.enriched(genes, background=tested, name="Genes higher in treated", shuffle=["arm"])  # human GO processes
@@ -57,6 +57,11 @@ s.save()                                      # writes a complete out/result.jso
   them logged = s.log_cpm(d, x). Never use differential on logged counts.
 - TPM, FPKM, intensities and concentrations: take a logarithm first, then use differential. If you do
   more than that, such as centering each sample, say so with scale="log2, median-centered".
+- clusters already reports how many rows each cluster has, the features that are high or low in it, a
+  heatmap and a table of every feature. That answers which features mark each one. Never compare
+  clusters with each other on the features that made them, with your own code or with differential.
+- To color a map by cluster: d["cluster"] = s.clusters(d, x)["labels"], then s.embed(d, x, by=["cluster"]).
+- If the question sets the number of clusters: s.clusters(d, x, k=4). It still says how many the data support.
 - counts and differential already report the group sizes, how many genes differ, higher and lower, the ten
   strongest with intervals, a table of every gene and a volcano plot. Do not report any of these again.
 - counts returns gene, log2_fold_change, p and adjusted_p for every tested gene, and differential returns
@@ -66,6 +71,7 @@ s.save()                                      # writes a complete out/result.jso
 - Your own additions: s.estimate(name, value, low=, high=, p=, null=, statistic=("t", 2.1), unit=,
   shuffle=["outcome"], how="definition"), s.group(label, {"arm": "treated"}, n),
   s.figure(fig, "plot.png", caption), s.csv(table, "t.csv", caption), s.note(limit), s.describe(method).
+  shuffle takes only columns of the files, never one that your program made.
 - Call only what the question needs. pca already colors its figure by the columns in by. A message that
   starts with "Problem" says what to change."""
 

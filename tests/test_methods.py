@@ -41,6 +41,9 @@ def test_only_a_program_that_asks_gets_the_methods():
     # A version that doesn't exist fails in the container, where the model can correct it.
     assert methods.attached("from solvio_v99 import Study") == {}
     assert list(methods.attached(USES)) == ["solvio_v1.py"]
+    # Each version builds on the ones before it, so they travel together.
+    needed = methods.attached(f"from solvio_v{methods.CURRENT} import Study")
+    assert sorted(needed) == [f"solvio_v{v}.py" for v in range(1, methods.CURRENT + 1)]
     assert methods.used(USES + "\ns.embed(d, x)\ns.pca(d, y)") == [
         "principal components",
         "UMAP or t-SNE map",
@@ -55,6 +58,7 @@ def test_a_released_version_never_changes():
     assert sums == {
         "v1.py": "ba11c05df5fd9c64508aa1f1a45752330e4fe748fcd4032e758c3fa026eb7677",
         "v2.py": "7f83ea5ba71de659b2e785419e844ca21dac275a3150f757cf07b40029b665fe",
+        "v3.py": "cdc5a647eebaa2f083963954d87686f9485a00a1f3599e97d4ee73fd0b6f6099",
     }
 
 
@@ -82,7 +86,10 @@ def test_the_methods_travel_with_the_program(desk):  # noqa: F811
     d.script = [program(USES), final("B exceeded A by 3.0 (95% interval −1.2 to 7.2, p = 0.087).")]
     d.step()
     # The question reaches the model with the guide, and the job with the file.
-    assert "from solvio_v2 import Study" in d.sent[0][0] and "umap-learn" in d.sent[0][0]
+    assert (
+        f"from solvio_v{methods.CURRENT} import Study" in d.sent[0][0]
+        and "umap-learn" in d.sent[0][0]
+    )
     job = d.run(result(), files={"plot.png": png()})
     sent = {f["name"]: base64.b64decode(f["data"]) for f in job["files"]}
     assert list(sent) == ["trial.csv", "solvio_v1.py"]

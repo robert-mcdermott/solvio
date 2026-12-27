@@ -412,6 +412,32 @@ def check_groups(result, contents):
     return problems
 
 
+def not_in_files(result, files, contents=None):
+    """Estimates whose outcome is a column that the program made, so that Solvio can't shuffle it."""
+    if contents is not None:
+        known = {c for name, data in contents.items() for c in table(name, data)[0]}
+    elif any(f.get("wide") for f in files):
+        # A wide table lists only some of its columns.
+        return []
+    else:
+        known = {c["name"] for f in files for c in f.get("columns", [])}
+    return [
+        (e, c)
+        for e in result.estimates
+        if (c := next((c for c in e.shuffle if c not in known), ""))
+    ]
+
+
+def advice(result, files, contents=None):
+    """What would let a later check run. The numbers can be right without it."""
+    return [
+        f"{e.name}: shuffle names “{column}”, which is not a column of the file, so Solvio can’t test "
+        "this estimate by shuffling. Name the file’s own column that it was made from. If it was made "
+        "from several columns, or from clusters, leave shuffle out."
+        for e, column in not_in_files(result, files, contents)
+    ]
+
+
 def check(result, files, requirements, produced, contents=None):
     """Compare a result with the files it came from. Order matters for display."""
     rows, sums, numbers, direction, parts, outputs = ([] for _ in range(6))
@@ -467,11 +493,6 @@ def check(result, files, requirements, produced, contents=None):
     for item in result.files:
         if item.path.rsplit("/", 1)[-1] not in produced:
             outputs.append(f"files lists {item.path}, which was not written to out/.")
-    known = {c["name"] for f in files for c in f.get("columns", [])}
-    # A wide table lists only some of its columns.
-    for e in [] if any(f.get("wide") for f in files) else result.estimates:
-        if missing := [c for c in e.shuffle if c not in known]:
-            outputs.append(f"{e.name}: shuffle names {missing[0]}, which is not a column.")
     if result.status == "answered" and not result.estimates:
         outputs.append("estimates is empty. Report the numbers that answer the question.")
     return [

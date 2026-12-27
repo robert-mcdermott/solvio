@@ -16,7 +16,17 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from . import methods
-from .code_contract import Loose, Number, cut, decoded, number, sentences_of, strict, table
+from .code_contract import (
+    Loose,
+    Number,
+    cut,
+    decoded,
+    not_in_files,
+    number,
+    sentences_of,
+    strict,
+    table,
+)
 
 RUNNER = Path(__file__).with_name("code_stress.py")
 RUNS = dict(same=2, half=3, shuffle=40)
@@ -296,6 +306,8 @@ def read_repeats(raw, result, contents=None):
             found[run.kind].append(
                 [matching(run.estimates, i, result.estimates) for i in range(len(result.estimates))]
             )
+    # A column that the program made was never shuffled, so its estimate can't have faded.
+    made = not_in_files(result, [], contents) if contents else []
     return [
         repeated(found["same"], result),
         depends(found["half"], result),
@@ -305,6 +317,7 @@ def read_repeats(raw, result, contents=None):
             len(states["shuffle"]),
             result,
             spans(result, contents),
+            made,
         ),
     ]
 
@@ -397,8 +410,15 @@ def depends(runs, result):
     return passed(DEPENDS, "They changed when Solvio removed half of the rows at random.")
 
 
-def no_effect(runs, halves, planned, result, ranges):
+def no_effect(runs, halves, planned, result, ranges, made=()):
     chosen = [(i, e) for i, e in enumerate(result.estimates) if shuffled(e, result)]
+    chosen = [(i, e) for i, e in chosen if all(e is not other for other, _ in made)]
+    if made and not chosen:
+        return untested(
+            SHUFFLE,
+            f"“{made[0][1]}” is not a column of the file. The program made it, so there was no outcome "
+            "to shuffle.",
+        )
     if not chosen or not planned:
         return untested(
             SHUFFLE,
@@ -610,6 +630,10 @@ EFFECT = re.compile(
 )
 
 
+# A p-value says nothing about how far a number of clusters may be off.
+CLUSTERS = re.compile(r"(?i)\bnumber of (clusters|groups|populations|components)\b")
+
+
 def unlike(a, b):
     """Whether two probabilities would be read differently. 0.0003 and 0.0004 would not."""
     low, high = sorted((a, b))
@@ -618,6 +642,8 @@ def unlike(a, b):
 
 def clash(a, b):
     """How two estimates of one quantity disagree, or an empty string."""
+    if CLUSTERS.search(a.name) and a.value == int(a.value):
+        return "" if a.value == b.value else "different values"
     if counted(a):
         # Sound methods draw the line in slightly different places.
         gap = abs(a.value - b.value)

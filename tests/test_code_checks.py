@@ -472,6 +472,32 @@ def test_a_quantity_that_cannot_fall_below_its_null_is_judged_by_its_size():
     assert "may leak into the prediction" in check["problems"][0]
 
 
+def test_an_estimate_by_a_column_the_program_made_is_not_judged_by_shuffling():
+    """Nothing was shuffled for it, so an effect that stays says nothing about the program."""
+    data = {"a.csv": b"score,arm\n" + b"".join(b"%d,a\n" % i for i in range(60))}
+    found = outcome(value=25.0)
+    found.estimates[0].shuffle = ["is_population"]
+    copies = [dict(name=found.estimates[0].name, value=24.0, p=1e-9)]
+    *_, check = code_checks.read_repeats(rerun(found, copies), found, data)
+    assert check["skipped"] and not check["problems"]
+    assert "“is_population” is not a column of the file" in check["note"]
+    # The file's own column is still judged.
+    found.estimates[0].shuffle = ["score"]
+    *_, check = code_checks.read_repeats(rerun(found, copies), found, data)
+    assert check["problems"]
+
+
+def test_a_number_of_clusters_must_match_exactly():
+    def counted(n, **k):
+        return outcome(name="Number of clusters supported", value=n, low=None, high=None, **k)
+
+    # A p-value and a null of 1 used to allow any number close to the first.
+    checks = code_checks.compare(counted(6, p=1e-9, null=1), counted(7, p=1e-9, null=1))
+    assert checks[0]["problems"]
+    checks = code_checks.compare(counted(6, p=1e-9), counted(6, p=0.01))
+    assert not checks[0]["problems"]
+
+
 def test_shuffling_does_not_test_a_poisson_model():
     found = outcome(name="Rate ratio", value=1.55, null=1)
     found.method = "Poisson regression with a log link"
