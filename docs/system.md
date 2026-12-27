@@ -109,6 +109,11 @@ For your own public numeric column, [enable project measurements](hpc-testing.md
 
 ## Back up and upgrade
 
+**Upgrading from v0.8.0 to v0.9.0.** There are no new migrations or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
+
+- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.9.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
+- **Remote workers.** Keep the agent and both images from v0.8.0. If the image for generated code is older than that, [rebuild it](lab-compute.md#allow-generated-code-on-a-worker) to get UMAP and the sequencing methods.
+
 **Upgrading from alpha.4 to v0.8.0.** Run the 16 migrations from `0035_research_library` through `0050_lab_methods`. They add tables for the data library, project computations, remote workers, study releases and generated analyses. Existing chats and projects stay as they are.
 
 - **Data library.** Files are stored under `.solvio/` unless you [configure private or S3-compatible storage](data-library.md#configure-storage). Add that storage to your backups.

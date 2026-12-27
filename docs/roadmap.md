@@ -1,10 +1,10 @@
 # Solvio roadmap
 
-Updated December 27, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.8.0...main) · [Design and verification criteria](product.md)
+Updated December 27, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.9.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Published** | [v0.8.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0) adds [programs written for your question, research tasks, a data library and remote workers](#released-in-v080). |
+| **Published** | [v0.9.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.9.0) adds [Excel workbooks in chat, more reliable cluster finding and research steps that share a table](#released-in-v090). |
 | **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
 | **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
 | **Next release** | Have someone else write unseen questions and score the answers. [Release checks](#next-release) still apply. No tag or date is set. |
@@ -344,10 +344,13 @@ Validation starts in each wave. Keep the [existing backlog](#remaining-work) as 
 
 ## Validation still needed
 
-These areas shipped in v0.8.0 and still need independent checks.
+These areas have shipped and still need independent checks.
 
 | Area | What works now | What to check |
 | --- | --- | --- |
+| [Excel workbooks in chat](chat-analysis.md#use-an-excel-workbook) | Attach a workbook and Solvio reads each visible sheet as a table. It names whatever it changed or left out. | Files saved by Excel, Google Sheets and R. Development used files from three other writers and hand-made ones. |
+| [Cluster finding](generated-analysis.md#clusters) | Find groups with a clear gap between them, and what marks each one. | Real cell and sample data with known populations. The published rates come from made-up tables. |
+| [Tables shared by research steps](generated-analysis.md#research-tasks) | One step joins or cleans the files, and later steps read its table. | Whether the joined rows are right on unfamiliar files. The second program compares counts and not rows. |
 | [Independent report review](investigation-evaluation.md#blinded-claim-review) | Freeze question pairs and expected sources separately from replays. Mask finding decisions for two independent readers. Count empty rounds separately from completed runs. | Independent readers must label fresh cases, resolve disagreements and measure unsupported findings and missed evidence. |
 | [Investigation recovery](search.md#auto-investigation) | Start a literature review from chat. Set two initial PubMed terms after planning fails or a search returns no records. The query still requires approval. | Test named-study searches, continuation and zero-result recovery across providers. |
 | [Named studies and conflicting evidence](search.md#follow-evidence) | Search direct PubMed by study, topic and publication year. Compare opposing ratio estimates with linked passages and correction notices. | Repeat with unseen studies and independent readers. Check comparator reversals, missed conflicts and citation support. |
@@ -369,6 +372,17 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Genomics** · Expand single-table review to larger summary files. Check build, effect definitions and allele alignment before supporting cross-study comparisons.
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
+## Released in v0.9.0
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.9.0) · [Changes since v0.8.0](https://github.com/robert-mcdermott/solvio/compare/v0.8.0...v0.9.0) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What you can do |
+| --- | --- |
+| [Attach an Excel workbook](chat-analysis.md#use-an-excel-workbook) | Solvio reads each visible sheet as a table in your browser and names whatever it changed or left out. |
+| [Ask about several tables](chat-analysis.md#ask-about-several-tables) | Drop up to five tables together. A program can join them on a shared column. |
+| [Find groups in cells or samples](generated-analysis.md#clusters) | Solvio reports groups that have a clear gap between them and lists what marks each one. |
+| [Let research steps share a table](chat-analysis.md#research-a-question-in-several-steps) | One step joins or cleans your files, and later steps read the same table. |
 
 ## Released in v0.8.0
 
@@ -504,7 +518,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 ## Next release
 
-v0.8.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.9.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](generated-analysis.md#question-set) has to meet its targets on questions written by someone else.
 
@@ -512,7 +526,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.8.0.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.9.0.
 - [ ] Rebuild and test the analysis image and the [image for generated code](lab-compute.md#allow-generated-code-on-a-worker), including containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
@@ -541,4 +555,4 @@ Document each new researcher workflow in the linked user guide alongside the imp
 
 Update this page with each feature wave. Plan a release when a researcher can complete a new workflow end to end and the release checks pass. Move completed work to **Done on main** with a link to the user guide. At publication, link the GitHub release, reset the checklist for the next candidate and update the comparison link. [Product design](product.md#capabilities-and-verification) holds the detailed scope and verification criteria.
 
-Earlier labels such as `v0.5` and `v0.6` grouped development work. The first published tag was `v0.7.0-alpha.1`. Number successive prereleases of the same target with `alpha.2`, `alpha.3` and so on. The scope outgrew `v0.7.0`, so the release after `alpha.4` is `v0.8.0`. It has no suffix and is still a research preview. Use patch numbers such as `v0.8.1` for fixes. A new minor release advances the middle number, for example to `v0.9.0`.
+Earlier labels such as `v0.5` and `v0.6` grouped development work. The first published tag was `v0.7.0-alpha.1`. Number successive prereleases of the same target with `alpha.2`, `alpha.3` and so on. The scope outgrew `v0.7.0`, so the release after `alpha.4` is `v0.8.0`. It has no suffix and is still a research preview. Use patch numbers such as `v0.8.1` for fixes. A new minor release advances the middle number, as from `v0.8.0` to `v0.9.0`.
