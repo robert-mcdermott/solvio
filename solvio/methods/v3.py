@@ -1,9 +1,9 @@
 """Solvio's tested methods for generated programs, version 3.
 
 This replaces how clusters are counted, and names the features that mark each one. It also knows
-which columns a program made itself, so that checks don't look for them in the file. Everything else
-comes from versions 1 and 2, which Solvio sends along. A released version never changes, so saved
-programs keep giving the same result.
+which columns a program made itself, so that checks don't look for them in the file. A gene set test
+says how many of the listed genes it could use. Everything else comes from versions 1 and 2, which
+Solvio sends along. A released version never changes, so saved programs keep giving the same result.
 """
 
 import re
@@ -254,6 +254,8 @@ class Study(solvio_v2.Study):
         self.mapping, self.testing, self.between = False, False, ""
         # Names that would be the same for every comparison with one cluster, and longer ones.
         self.short = {}
+        # The name of a list of genes while its sets are tested, and how many genes it has.
+        self.gene_list = None
 
     def read(self, name):
         """Read a CSV or TSV from in/ and count its rows."""
@@ -359,6 +361,7 @@ class Study(solvio_v2.Study):
                  unit=None, shuffle=(), how="", level=95):  # fmt: skip
         """Report a number. statistic is a pair such as ("t", 2.1)."""
         shuffle = [shuffle] if isinstance(shuffle, str) else list(shuffle)
+        how = self._how_many_listed(how) if self.gene_list else how
         if self.testing and name in self.short:
             name = self.short[name]
         if self.own.keys() & set(shuffle):
@@ -437,6 +440,37 @@ class Study(solvio_v2.Study):
             return super().counts(*compared, adjust, fdr, method)
         finally:
             self.testing = False
+
+    def enriched(self, genes, background, name="Listed genes", sets="BP", fdr=0.05, shuffle=()):
+        """Find the sets that hold more of the listed genes than chance would give.
+
+        sets is BP, MF or CC of the Gene Ontology, or a DataFrame with a set and a gene in each row.
+        """
+        genes = list(genes)
+        self.gene_list = str(name), len({spelled(g) for g in genes})
+        try:
+            return super().enriched(genes, background, name, sets, fdr, shuffle)
+        finally:
+            self.gene_list = None
+
+    def _how_many_listed(self, text):
+        """Say how many of the listed genes could be tested, if some have no annotation."""
+        given = self.gene_list[1]
+
+        def said(m):
+            used = int(m[2].replace(",", ""))
+            if used == given:
+                return m[0]
+            return f"{m[1]} the {used:,} annotated genes of {given:,} listed"
+
+        return re.sub(r"\b(among|of) ([\d,]+) listed genes", said, text)
+
+    def describe(self, text):
+        """Add to the description of the method."""
+        if self.gene_list:
+            # Several lists are tested in turn, so each description names its own.
+            text = f"{self.gene_list[0]}: {self._how_many_listed(str(text))}"
+        super().describe(text)
 
     def _compared(self, table, features, group, high, low):
         """Name clusters by their number, so that comparing each one in turn gives different names."""
