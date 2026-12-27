@@ -81,12 +81,13 @@ KINDS = """Kinds of step
   It sees the files, the question and a short summary of earlier steps. The question must stand on its
   own. Name the file, the outcome, the groups or predictors, the subset if any, and the statistical
   method that suits the design. One main analysis per step.
-- "literature": a PubMed search that returns cited findings. Ask one focused question in general
-  scientific terms, such as the condition, exposure and outcome. Leave out numbers, file names, column
-  names and anything else from the researcher's files, because the search leaves this server. Use it
-  only if the goal asks what is known, or names a condition, gene, compound or exposure that a search
-  can find. A search about an unnamed variant or treatment finds nothing useful. Only available if
-  "literature" is true.
+- "literature": a PubMed search that returns cited findings. Ask one short question in general
+  scientific terms that names two or three things, such as the condition, exposure and outcome. Only
+  papers whose abstract has all of them are found, so a list of topics finds nothing. Leave out
+  numbers, file names, column names and anything else from the researcher's files, because the search
+  leaves this server. Use it only if the goal asks what is known, or names a condition, gene, compound
+  or exposure that a search can find. A search about an unnamed variant or treatment finds nothing
+  useful. Only available if "literature" is true.
 - "method": one of the lab's saved methods, listed in "methods" if any fits these files. Give its key
   in "method". It runs unchanged and has been tested, so prefer it when it answers the step exactly."""
 
@@ -331,6 +332,8 @@ def digest(turn):
             + (" (The rest was left out here.)" * (len(turn.answer) > 8000)),
             papers=[s.get("title", "")[:160] for s in turn.sources[:12]],
             notice=turn.notice,
+            # Which words found nothing, so that the next search can use fewer.
+            searched_for_all_of=[] if turn.sources else turn.plan.get("terms"),
         )
     elif result := plan.get("result"):
         found = dict(

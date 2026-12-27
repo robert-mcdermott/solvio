@@ -388,6 +388,24 @@ def test_a_literature_step_searches_and_keeps_file_names_out(lead):
     assert "412" in Turn.objects.get(pk=look(root)["report"]).answer
 
 
+def test_a_search_that_finds_nothing_says_what_it_looked_for(lead):
+    d = lead
+    root = d.begin(("Main comparison", MAIN), ("Published trials", PAPERS, "literature"))
+    d.analysis()
+    d.decide(next=dict(step=2))
+    turn = Turn.objects.get(pk=look(root)["turn"])
+    turn.plan["terms"] = ["change after treatment", "trial", "older adults"]
+    Turn.objects.filter(pk=turn.pk).update(
+        status="failed", plan=turn.plan, notice="No usable PubMed records found."
+    )
+    research_tasks.sweep()
+    assert look(root)["steps"][1]["state"] == "failed"
+    d.decide(next="report")
+    found = json.loads(d.sent[-1][0])["finished_steps"][1]["result"]
+    assert found["searched_for_all_of"] == turn.plan["terms"]
+    assert found["notice"] == "No usable PubMed records found."
+
+
 def test_steps_end_at_the_limit_and_literature_can_be_off(lead, monkeypatch):
     d = lead
     monkeypatch.setattr(research_tasks, "MAX_STEPS", 1)
