@@ -32,6 +32,18 @@ uv run --no-project --python 3.12 --with pgserver deploy/postgres/verify.py
 
 The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, an upgrade with an existing chat, two simultaneous claims, stream reads, expired leases, single-attempt retrieval recovery, late writes, model policy changes and project deletion. No model or organizational identity provider is required.
 
+## Upgrade to v0.8.0
+
+Stop the services, back up the database and stored files, and apply Django migrations through 0050. On the restricted profile, apply these scripts once as the migration owner, in this order. Skip any that you applied for a development build.
+
+```sh
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/library.sql
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/study_releases.sql
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/generated_code.sql
+```
+
+Generated code, research tasks and saved methods aren’t available on this profile yet. [generated_code.sql](../deploy/postgres/generated_code.sql) is still required. Django looks for related records when it deletes a chat or an account, and the web role needs permission to ask. The script hides every row, so programs, files and results stay unreadable to both roles. Repeat both role checks before restarting.
+
 ## Upgrade for study releases
 
 Apply migrations through 0046. Migration 0045 stores explicit selections of original versions on a watch. Migration 0046 stores an optional chat schedule and its file and column assignments. Existing watches retain their original rules. For the restricted profile, run [study_releases.sql](../deploy/postgres/study_releases.sql) once as the migration owner after the library policies. Skip this script if it was applied for 0044. This allows scoped chat deletion to clean up watch records. Background refits are disabled on this profile because the separate queue role has no direct library access. Keep those restrictions in place. Repeat both role checks before restarting.
@@ -208,7 +220,7 @@ The web login can call `solvio_retention` for the active owner of the bound lab 
 
 ## Install or upgrade a dedicated staging database
 
-For an existing installation of `workspace.sql`, skip that script and apply `research.sql`, `search.sql`, `usage.sql`, `budget.sql`, `retention.sql`, `holds.sql`, `checkpoints.sql`, `recovery.sql`, `notifications.sql`, `queue.sql`, `investigations.sql`, `analysis.sql`, `adaptive.sql`, `followup.sql`, `datasets.sql`, `artifacts.sql`, `evidence.sql`, `study_review.sql`, `screening.sql`, `branding.sql`, `templates.sql`, `watches.sql`, `watch_digests.sql`, `reviewer.sql`, `screening_rounds.sql`, `project_collaboration.sql`, `screening_batches.sql`, `cohort_assessments.sql`, `screening_conflicts.sql`, `multi_step.sql`, `trial_assessments.sql`, `execution_policy.sql` and `runner_events.sql` in order. Use the same migration owner. Keep application code, worker and database profile on the same release.
+For an existing installation of `workspace.sql`, skip that script and apply `research.sql`, `search.sql`, `usage.sql`, `budget.sql`, `retention.sql`, `holds.sql`, `checkpoints.sql`, `recovery.sql`, `notifications.sql`, `queue.sql`, `investigations.sql`, `analysis.sql`, `adaptive.sql`, `followup.sql`, `datasets.sql`, `artifacts.sql`, `evidence.sql`, `study_review.sql`, `screening.sql`, `branding.sql`, `templates.sql`, `watches.sql`, `watch_digests.sql`, `reviewer.sql`, `screening_rounds.sql`, `project_collaboration.sql`, `screening_batches.sql`, `cohort_assessments.sql`, `screening_conflicts.sql`, `multi_step.sql`, `trial_assessments.sql`, `execution_policy.sql`, `runner_events.sql`, `library.sql`, `study_releases.sql` and `generated_code.sql` in order. Use the same migration owner. Keep application code, worker and database profile on the same release.
 
 1. Pause submissions, drain the queue, stop both services and take a restorable backup. The second script refuses to run if any turn is still running, including unclaimed jobs. Use a dedicated database with the Solvio tables in `public`. Use a dedicated, unprivileged migration owner with schema creation rights in `public`. Keep the schema writable only by trusted administrators. The installer rejects a migration owner with superuser, row security bypass, replication, role creation or database creation privileges. With the owner's `DATABASE_URL`, run `uv run manage.py migrate --noinput`.
 2. Have the database administrator provision fresh login roles named `solvio_web` and `solvio_worker`. Use managed credentials and distinct secrets. Neither role should own objects, belong to other roles, have database or schema creation rights, or have existing grants on application tables. Allow connection to this database only. Check inherited PUBLIC grants. The installer rejects privileged roles, schema creation rights and existing policies on the protected tables.
@@ -294,6 +306,8 @@ PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/execut
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/runner_events.sql
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/library.sql
 PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/study_releases.sql
+# First installation or upgrade from study_releases.sql after migration 0050
+PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f deploy/postgres/generated_code.sql
 ```
 
 4. Set `SOLVIO_INLINE_WORKER=0` in both services. Supply each process its own `DATABASE_URL` for the same database. Keep credentials separate. Run the appropriate check as a startup condition in each service environment.

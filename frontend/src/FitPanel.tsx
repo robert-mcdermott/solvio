@@ -137,7 +137,7 @@ export function FitPanel({
                 : 'Median of slopes between pairs with distinct X. Intercept is the median of Y − slope × X.'}
             </p>
             <details>
-              <summary>Review generated Python</summary>
+              <summary>Review the Python program</summary>
               <pre>{review.source}</pre>
             </details>
             <p>

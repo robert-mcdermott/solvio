@@ -507,7 +507,7 @@ function routeFiles(
       return { goal, inputs, inspect: true }
     if (/\b(?:python|docker|podman|container|slurm|nextflow)\b/i.test(goal))
       throw Error(
-        'This runner request is unsupported. For generated Python, use a CSV or TSV up to 1 MiB with a supported regression or exploration request.',
+        'This runner request is unsupported. For built-in Python, use a CSV or TSV up to 1 MiB with a supported regression or exploration request.',
       )
     if (
       tableFile(entry) &&

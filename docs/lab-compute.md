@@ -8,7 +8,7 @@ For adjusted regression, survival or repeated measurements on stored files, see 
 
 1. As a lab owner or editor, open a project and upload a CSV or TSV to its library. Use up to 1 MiB for automatic exploration or up to 16 MiB for a descriptive workflow. A [single adjusted model from storage](#investigate-one-adjusted-model) accepts up to 64 MiB. Choose a file with a continuous outcome and a grouping variable or another measurement.
 2. Ask a question such as “What stands out about sepal length in @project2/flowers.csv?” Substitute your own file and measurement. To specify the comparisons, ask “Summarize CRP, compare CRP by arm, then plot CRP versus age in @project2/markers.csv.”
-3. Include “Verify in R and Python” in the same request or, once the result appears, ask “Run follow-up models in R and Python.” Check the file version, column roles, exclusions, group codes and generated programs. **Approve and run in project** authorizes the listed steps, the displayed sensitivity rule and their bounded retries. The review expires after ten minutes.
+3. Include “Verify in R and Python” in the same request or, once the result appears, ask “Run follow-up models in R and Python.” Check the file version, column roles, exclusions, group codes and built-in programs. **Approve and run in project** authorizes the listed steps, the displayed sensitivity rule and their bounded retries. The review expires after ten minutes.
 4. You can leave the page. Return to the same conversation for the figures or expand **Project runs** in the project to select a run. **Execution history** shows attempts and transitions. Repeating the request on the same saved analysis opens its existing run. Start a fresh descriptive workflow to run a new investigation.
 
 Each group step uses pairwise Welch comparisons with Holm adjustment within the step. Each curve step compares linear and quadratic fits by leave-one-out prediction error. Observe the residuals and units. Steps use their own complete cases and do not adjust for other predictors or testing across steps. Agreement between implementations checks computation. It cannot resolve confounding, selection bias or nonindependent observations.
@@ -53,7 +53,7 @@ In an enabled lab project, ask a question in chat using a continuous outcome in 
 
 > Investigate CRP in @project2/markers.csv and test alternative analyses on the shared runner.
 
-Or follow a saved project exploration with “Run alternative analyses through the shared runner and tell me which conclusions hold up.” Review the selected columns and generated Python and R programs in chat. **Approve and run in project** shares the numeric inputs, labels and results with project members. One approval covers the listed analyses and their conditional checks. The programs come from supported templates. The runner receives numeric columns and a program fingerprint, never a free-form script from chat.
+Or follow a saved project exploration with “Run alternative analyses through the shared runner and tell me which conclusions hold up.” Review the selected columns and built-in Python and R programs in chat. **Approve and run in project** shares the numeric inputs, labels and results with project members. One approval covers the listed analyses and their conditional checks. The programs come from supported templates. The runner receives numeric columns and a program fingerprint, never a free-form script from chat.
 
 The report opens with **Which conclusions hold up?** Read the contrasts and uncertainty alongside that summary.
 

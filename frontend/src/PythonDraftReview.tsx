@@ -336,7 +336,7 @@ export function PythonDraft({
         </p>
         <p>
           Browser Python can compute the same 95% bootstrap interval and plot the observations
-          {route.histogram ? ' without the extra histogram' : ''}. Review the generated script first.
+          {route.histogram ? ' without the extra histogram' : ''}. Review the built-in script first.
         </p>
         <div className="analysis-actions">
           <button className="primary" onClick={() => acceptFallback(true)}>Review browser alternative</button>
