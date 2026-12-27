@@ -34,10 +34,10 @@ def version(number):
     return module
 
 
-v1, v2 = version(1), version(2)
+v1, v2, v3 = version(1), version(2), version(3)
 
 
-@pytest.fixture(params=[v1, v2], ids=["v1", "v2"])
+@pytest.fixture(params=[v1, v2, v3], ids=["v1", "v2", "v3"])
 def study(request, tmp_path, monkeypatch):
     (tmp_path / "in").mkdir()
     (tmp_path / "out").mkdir()
@@ -221,8 +221,8 @@ def groups(sizes, features=20, spread=1.6, seed=0):
     return pd.DataFrame(x, columns=[f"m{i}" for i in range(features)]), kind
 
 
-def quiet():
-    s = v1.Study()
+def quiet(module=v1):
+    s = module.Study()
     s.figure = s.csv = lambda *a, **k: v1.plt.close("all")
     return s
 
@@ -258,6 +258,327 @@ def test_one_population_is_not_divided(shape):
     s = quiet()
     assert set(s.clusters(table, list(table), k=3)["labels"]) == {1, 2, 3}
     assert any("were requested" in a for a in s.assumptions)
+
+
+# Counting clusters by the gaps between them, from version 3
+
+CELLS = {
+    "CD4 T": (430, [2.6, 2.4, -0.6, -0.9, -0.9, -0.9, -0.8, -0.6, 0.6, 1.2, -0.7, -0.8]),
+    "CD8 T": (300, [2.5, -0.6, 2.6, -0.9, -0.9, -0.9, -0.5, -0.3, 0.9, 0.3, -0.4, -0.7]),
+    "monocyte": (260, [-0.8, 0.1, -0.9, -0.8, -0.9, 2.7, -0.2, -0.8, -0.6, -0.7, 1.7, 2.1]),
+    "B": (220, [-0.8, -0.8, -0.8, 2.5, 2.4, -0.9, -0.8, -0.9, 1.3, 0.6, 1.8, -0.3]),
+    "NK": (190, [-0.7, -0.8, -0.1, -0.9, -0.9, -0.8, 1.7, 2.4, 1.2, -0.7, -0.6, 0.0]),
+    "dendritic": (110, [-0.9, -0.1, -0.9, -0.7, -0.8, -0.6, -0.7, -0.7, 0.0, -0.1, 3.0, 2.6]),
+}
+PROTEINS = "CD3 CD4 CD8 CD19 CD20 CD14 CD16 CD56 CD45RA CCR7 HLA-DR CD11c".split()
+
+
+def cells(seed=84):
+    """Populations that are either on or off for each protein, and close together in pairs."""
+    r = np.random.default_rng(seed)
+    x = np.vstack([r.normal(m, 0.5, (n, 12)) for n, m in CELLS.values()])
+    table = pd.DataFrame(x, columns=PROTEINS)
+    table.insert(0, "cell", [f"c{i}" for i in range(len(x))])
+    table.insert(1, "donor", r.choice(["D1", "D2", "D3"], len(x)))
+    table["type"] = np.repeat(list(CELLS), [n for n, _ in CELLS.values()])
+    return table.sample(frac=1, random_state=seed).reset_index(drop=True)
+
+
+@pytest.mark.parametrize("seed", [84, 85])
+def test_neighbouring_populations_are_told_apart(seed):
+    """Version 2 found 7 to 15 of these six, and the average silhouette width finds 4."""
+    table = cells(seed)
+    s = quiet(v3)
+    found = s.clusters(table, PROTEINS, by="type")
+    v = {e["name"]: e for e in s.estimates}
+    assert found["supported"] == 6 and v["Number of clusters supported"]["p"] < 0.001
+    assert v["Agreement between clusters and type"]["value"] > 0.99
+    sizes = [g for g in s.groups if g["label"].startswith("Cluster")]
+    assert [g["n"] for g in sizes] == pytest.approx([430, 300, 260, 220, 190, 110], abs=2)
+    # Each cluster says what marks it.
+    assert sizes[0]["label"].startswith("Cluster 1: high CD4, C") and "CD3" in sizes[0]["label"]
+    assert "high CD14, CD11c, HLA-DR" in sizes[2]["label"]
+    first = found["markers"][found["markers"].cluster == 5].feature
+    assert set(first[:2]) == {"CD56", "CD16"} and len(first) == 12
+    # The definition reaches a second program. It must hold no result and fit the contract.
+    assert all(len(e["how"]) <= 500 and "6" not in e["how"] for e in s.estimates)
+
+
+def shape(name, r):
+    if name == "gradient":
+        return r.uniform(-3, 3, (500, 1)) * r.normal(size=(1, 15)) + r.normal(size=(500, 15))
+    if name == "arc":
+        t = r.uniform(0, np.pi, (500, 1))
+        arc = np.hstack([np.cos(t), np.sin(t)]) * 3
+        return arc @ r.normal(size=(2, 10)) + r.normal(size=(500, 10)) / 2
+    if name == "tails":
+        return r.standard_t(3, size=(300, 10))
+    if name == "skewed":
+        return np.exp(0.8 * (r.normal(size=(300, 12)) + r.normal(size=(300, 1))))
+    if name == "answers":
+        return np.clip(np.round(r.normal(2, 1, (300, 12)) + r.normal(size=(300, 1))), 0, 4)
+    return r.normal(size=(40, 500))
+
+
+@pytest.mark.parametrize("name", ["gradient", "arc", "tails", "skewed", "answers", "wide"])
+def test_a_continuum_is_not_divided(name):
+    """Version 2 cuts the first two into 2 to 8 clusters."""
+    for seed in (1, 2):
+        table = pd.DataFrame(shape(name, np.random.default_rng(seed))).add_prefix("m")
+        s = quiet(v3)
+        found = s.clusters(table, list(table))
+        assert found["supported"] == 1 and set(found["labels"]) == {1} and found["p"] >= 0.05
+        assert s.groups == [dict(label="All rows", file="", where={}, n=len(table))]
+        assert found["markers"].empty
+
+
+def test_groups_of_samples_and_groups_in_a_large_table_are_found():
+    table, kind = groups([12] * 4, features=300, spread=1.0, seed=3)
+    assert quiet(v3).clusters(table, list(table))["supported"] == 4
+    # Beyond 2,000 rows the number comes from a sample, and the others join the nearest cluster.
+    table, kind = groups([1500, 900, 400], features=8, spread=2, seed=3)
+    s = quiet(v3)
+    found = s.clusters(table, list(table))
+    assert found["supported"] == 3 and len(found["labels"]) == 2800
+    assert [g["n"] for g in s.groups] == pytest.approx([1500, 900, 400], abs=10)
+    assert any("2,000 rows chosen at random" in a for a in s.assumptions)
+
+
+def test_a_number_that_was_asked_for_is_given_with_what_the_data_support():
+    table, _ = groups([80, 80, 80])
+    s = quiet(v3)
+    found = s.clusters(table, list(table), k=2)
+    assert set(found["labels"]) == {1, 2} and found["supported"] == 3
+    assert "The 2 clusters were requested. The data support 3." in s.assumptions
+
+
+@pytest.fixture
+def third(tmp_path, monkeypatch):
+    (tmp_path / "in").mkdir()
+    (tmp_path / "out").mkdir()
+    monkeypatch.chdir(tmp_path)
+    return v3.Study()
+
+
+def test_clusters_can_color_a_map_but_not_be_tested_by_it(third):
+    s = third
+    table = s.read(put("cells.csv", cells().drop(columns="type")))
+    table["cluster"] = s.clusters(table, PROTEINS)["labels"]
+    s.embed(table, PROTEINS, by=["cluster", "donor"], method="tsne")
+    result = saved(s)
+    names = {e["name"]: e for e in result["estimates"]}
+    assert "Nearest neighbours with the same cluster" not in names
+    assert names["Nearest neighbours with the same donor"]["shuffle"] == ["donor"]
+    assert not [g for g in result["groups"] if g["label"].startswith("cluster:")]
+    assert {"cluster_markers.csv", "cluster_markers.png", "tsne.png"} <= {
+        f["path"] for f in result["files"]
+    }
+
+
+def test_a_map_is_still_drawn_when_there_is_one_cluster(third):
+    """A program colors its map by cluster before it knows how many there are."""
+    s = third
+    r = np.random.default_rng(1)
+    made = pd.DataFrame(r.normal(size=(120, 8))).add_prefix("m")
+    for table in (s.read(put("one.csv", made)), made):
+        table["cluster"] = s.clusters(table, list(made)[:8])["labels"]
+        assert set(table["cluster"]) == {1}
+        s.pca(table, list(made)[:8], by=["cluster"])
+        s.embed(table, list(made)[:8], by=["cluster"], method="tsne")
+        s.heatmap(table, list(made)[:8], by=["cluster"])
+    assert saved(s)["groups"][0]["n"] == 120
+
+
+def test_each_cluster_against_the_rest_has_its_own_names_and_files(third):
+    """The runs that led to version 3 named the column made here as one to shuffle."""
+    s = third
+    table = s.read(put("cells.csv", cells().drop(columns="type")))
+    labels = s.clusters(table, PROTEINS)["labels"]
+    for i in (1, 2):
+        table["is_population"] = np.where(labels == i, "yes", "no")
+        s.differential(table, PROTEINS, "is_population", high="yes", low="no")
+    result = saved(s)
+    names = [e["name"] for e in result["estimates"]]
+    assert len(set(names)) == len(names)
+    assert "CD4, cluster 1 minus the other clusters" in names
+    shown = next(e for e in result["estimates"] if e["name"].startswith("Features that differ"))
+    assert shown["name"].endswith("cluster 1 minus the other clusters")
+    assert "overstate the evidence" in shown["how"] and shown["shuffle"] == []
+    paths = [f["path"] for f in result["files"]]
+    assert "volcano-2.png" in paths and len(set(paths)) == len(paths)
+
+
+def test_a_column_made_from_the_file_is_shuffled_by_its_source(third):
+    s = third
+    table, genes = cohort()
+    table["age"] = np.random.default_rng(4).integers(30, 80, len(table))
+    d = s.read(put("trial.csv", table))
+    d["treated"] = d["arm"] == "treated"
+    d["older"] = np.where(d["age"] > 55, "over 55", "to 55")
+    d["mix"] = d["arm"] + d["batch"]
+    d["coin"] = np.where(np.arange(len(d)) % 5 < 2, "h", "t")
+    s.pca(d, genes, by=["treated", "older", "mix", "coin"])
+    found = {e["name"].rpartition(" ")[2]: e["shuffle"] for e in s.estimates if e["p"] is not None}
+    # A column made from several, or from none, has nothing in the file to stand in for it.
+    assert found == {"treated": ["arm"], "older": ["age"], "mix": [], "coin": []}
+    s.differential(d, genes, "treated", high=True, low=False)
+    assert s.estimates[-1]["shuffle"] in ([], ["arm"])
+    assert next(e for e in s.estimates if e["name"].startswith("Features"))["shuffle"] == ["arm"]
+
+
+def tissues(seed=3, each=40):
+    """Three tissues that clusters find exactly, in two sites."""
+    r = np.random.default_rng(seed)
+    kind = np.repeat([0, 1, 2], each)
+    x = r.normal(size=(len(kind), 12))
+    for i in range(3):
+        x[kind == i, 4 * i : 4 * i + 4] += 6
+    made = pd.DataFrame(x).add_prefix("m")
+    made.insert(0, "site", r.choice(["north", "south"], len(kind)))
+    made.insert(0, "Type", np.array(["liver", "lung", "skin"])[kind])
+    return made.sample(frac=1, random_state=seed, ignore_index=True), list(made.columns[2:])
+
+
+def shuffles(study):
+    return {e["name"]: e["shuffle"] for e in study.estimates}
+
+
+@pytest.mark.parametrize("reader", ["study", "pandas"])
+def test_a_genuine_group_that_matches_the_clusters_keeps_its_results(third, reader):
+    s = third
+    made, x = tissues()
+    name = put("cells.csv", made)
+    d = s.read(name) if reader == "study" else pd.read_csv(Path("in") / name)
+    assert s.clusters(d, x)["supported"] == 3
+    # The file's own column, the same one renamed, and a coarser group made from it.
+    s.pca(d, x, by=["Type", "site"])
+    assert any(n.endswith("Type") for n in shuffles(s))
+    d = d.rename(columns={"Type": "tissue"})
+    d["trunk"] = np.where(d["tissue"] == "liver", "trunk", "limb")
+    s.pca(d, x, by=["tissue", "trunk"])
+    for column, wanted in (("tissue", ["Type"]), ("trunk", [])):
+        assert {tuple(v) for n, v in shuffles(s).items() if n.endswith(" " + column)} == {
+            tuple(wanted)
+        }
+    assert {"tissue: liver", "trunk: limb"} <= {g["label"] for g in s.groups}
+    s.differential(d, x, "tissue", "liver", "lung")
+    said = next(e for e in s.estimates if e["name"].startswith("Features that differ"))
+    assert "cluster" not in said["name"] and "overstate" not in said["how"]
+
+
+def test_named_clusters_keep_the_researchers_words(third):
+    s = third
+    made, x = tissues()
+    d = s.read(put("cells.csv", made.drop(columns="Type")))
+    labels = s.clusters(d, x)["labels"]
+    d["cell"] = pd.Series(labels).map({1: "T cells", 2: "B cells", 3: "B cells"})
+    s.differential(d, x, "cell", "T cells", "B cells")
+    assert any(
+        n.endswith("T cells (cluster 1) minus B cells (clusters 2 and 3)") for n in shuffles(s)
+    )
+
+
+def test_an_unrelated_column_of_numbers_is_not_the_source(third):
+    """A running number in a file sorted by group separates any two groups."""
+    s = third
+    table, genes = cohort(n=24, genes=40)
+    table = table.sort_values("arm", kind="stable", ignore_index=True)
+    table["sample"] = [f"{a[:3]}_{i:02}" for i, a in enumerate(table.pop("arm"))]
+    table.insert(0, "id", range(1, 25))
+    table.insert(0, "code", np.r_[111:123, 211:223])
+    d = s.read(put("trial.csv", table))
+    d["group"] = d["sample"].str.split("_").str[0]
+    s.differential(d, genes, "group", "tre", "con")
+    assert set(map(tuple, shuffles(s).values())) == {()}
+    # The same number in another order still says nothing, and neither does chance.
+    r = np.random.default_rng(0)
+    values = pd.Series(["a"] * 3 + ["b"] * 3)
+    assert not v3.follows(values, pd.Series([2.5, 1.5, 3.5, 9.5, 7.5, 8.5]))
+    ages = pd.Series(r.permutation(np.linspace(20, 80, 40)))
+    assert v3.follows(pd.Series(np.where(ages > 55, "old", "young")), ages, tests=20)
+
+
+def test_each_comparison_uses_the_clusters_that_its_column_holds(third):
+    s = third
+    made, x = tissues()
+    d = s.read(put("cells.csv", made.drop(columns="Type")))
+    d["cluster"] = s.clusters(d, x)["labels"]
+    s.clusters(d[d["cluster"] == 1], x)
+    s.clusters(d, x, k=2)
+    before = len(s.estimates)
+    for a, b in ((1, 2), (3, 2), (1, 3)):
+        s.differential(d, x, "cluster", a, b)
+        said = [e["name"] for e in s.estimates[before:]]
+        ends = f"cluster {a} minus cluster {b}", f"in cluster {a} than in cluster {b}"
+        assert said and all(n.endswith(ends) for n in said), said
+        before = len(s.estimates)
+
+
+def test_a_programs_own_estimate_is_kept(third):
+    s = third
+    made, x = tissues()
+    d = s.read(put("cells.csv", made.drop(columns="Type")))
+    d["cluster"] = s.clusters(d, x)["labels"]
+    s.pca(d, x, by=["cluster"])
+    s.estimate("Difference in age", 3.2, -1, 7.4, p=0.1, null=0, shuffle=["cluster"])
+    s.group("First cluster", {"cluster": 1}, 40)
+    assert shuffles(s)["Difference in age"] == []
+    assert dict(label="First cluster", file="", where={}, n=40) in s.groups
+
+
+@pytest.mark.parametrize("groups", [1, 3])
+def test_clusters_can_replace_a_column_of_the_file(third, groups):
+    s = third
+    made, x = tissues()
+    if groups == 1:
+        made[x] = np.random.default_rng(5).normal(size=(len(made), len(x)))
+    made = made.drop(columns="Type")
+    made["cluster"] = np.arange(len(made)) % 4
+    d = s.read(put("cells.csv", made))
+    d["cluster"] = s.clusters(d, x)["labels"]
+    assert d["cluster"].nunique() == groups
+    s.pca(d, x, by=["cluster", "site"])
+    assert not [g for g in s.groups if g["where"].get("cluster")]
+    assert ["cluster"] not in shuffles(s).values() and ["site"] in shuffles(s).values()
+
+
+def test_features_with_few_different_values_can_be_clustered(third):
+    """There can't be more clusters than different rows."""
+    r = np.random.default_rng(0)
+    x = np.zeros((160, 16))
+    x[:80, :8] = 1
+    x[80:, 8:] = 1
+    marks = np.where(r.random(x.shape) < 0.02, 1 - x, x)
+    assert third.clusters(pd.DataFrame(marks).add_prefix("m"), [f"m{i}" for i in range(16)])[
+        "supported"
+    ] in (2, 3)
+    for table in (
+        pd.DataFrame(r.integers(0, 2, (300, 3))),
+        pd.DataFrame(r.integers(0, 2, (100, 3)).astype(bool)),
+        pd.DataFrame(r.integers(1, 4, (150, 2))),
+        pd.DataFrame(np.vstack([r.normal(4, 1, (150, 10)), np.zeros((60, 10))])),
+    ):
+        table = table.add_prefix("m")
+        found = v3.Study().clusters(table, list(table))
+        assert 1 <= found["supported"] <= len(table.drop_duplicates())
+    assert any("only a few different values" in t for t in third.assumptions)
+
+
+def test_features_that_rise_together_leave_one_component(third):
+    r = np.random.default_rng(0)
+    a = np.r_[r.normal(0, 1, 60), r.normal(8, 1, 60)]
+    assert third.clusters(pd.DataFrame(dict(a=a, b=2 * a + 1)), ["a", "b"])["supported"] == 2
+    assert "clusters.png" in {f["path"] for f in saved(third)["files"]}
+
+
+def test_agreement_does_not_depend_on_the_order_of_the_rows(third):
+    r = np.random.default_rng(1)
+    x = r.normal(size=(5600, 6))
+    x[5000:] += 5
+    table = pd.DataFrame(x).add_prefix("m")
+    third.clusters(table, list(table), k=2)
+    agreed = next(e for e in third.estimates if e["name"].startswith("Agreement when"))
+    assert agreed["value"] > 0.95
 
 
 # limma 3.54.1, lmFit(y, ~ arm + batch) and eBayes, for the table made below.
@@ -384,12 +705,12 @@ needs["voom"] = needs["edger"]
 each = pytest.mark.parametrize("method", [pytest.param(m, marks=k) for m, k in needs.items()])
 
 
-@pytest.fixture
-def second(tmp_path, monkeypatch):
+@pytest.fixture(params=[v2, v3], ids=["v2", "v3"])
+def second(request, tmp_path, monkeypatch):
     (tmp_path / "in").mkdir()
     (tmp_path / "out").mkdir()
     monkeypatch.chdir(tmp_path)
-    return v2.Study()
+    return request.param.Study()
 
 
 def libraries(seed=3, n=12, genes=2000, changed=200, depth=(0.4, 2.5)):

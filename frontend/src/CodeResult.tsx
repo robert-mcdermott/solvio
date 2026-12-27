@@ -315,12 +315,26 @@ export function CodeResult({
               <strong>Method</strong> · {result.method}
             </p>
           )}
-          {!!result.groups?.length && (
-            <p>
-              <strong>Group sizes</strong> ·{' '}
-              {result.groups.map((g) => g.label + ' ' + shown(g.n)).join(', ')}.
-            </p>
-          )}
+          {!!result.groups?.length &&
+            (result.groups.some((g) => g.label.includes(',')) ? (
+              <>
+                <p>
+                  <strong>Group sizes</strong>
+                </p>
+                <ul>
+                  {result.groups.map((g, i) => (
+                    <li key={i}>
+                      {g.label} ({shown(g.n)})
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>
+                <strong>Group sizes</strong> ·{' '}
+                {result.groups.map((g) => g.label + ' ' + shown(g.n)).join(', ')}.
+              </p>
+            ))}
           {result.rows.map((r) => (
             <p key={r.file}>
               <strong>Rows</strong> · {r.file}: used {shown(r.used)} of {shown(r.read)}.

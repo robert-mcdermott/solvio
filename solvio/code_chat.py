@@ -46,6 +46,7 @@ from .code_contract import (
     BadReply,
     Result,
     Unreadable,
+    advice,
     check,
     columns_of,
     number,
@@ -149,7 +150,8 @@ Leave out "low", "high", "p" and "statistic" where they do not apply. Give a uni
 the question states it. Never assume one, in the answer or on a figure.
 Give "shuffle" for every estimate of how an outcome differs between groups or relates to other
 variables. It lists the file columns that hold the outcome, such as ["score"], or ["months", "died"]
-for survival, and never the groups or predictors. For a link between two columns, such as a
+for survival, and never the groups or predictors. Never list a column that the program made: list the
+file's own column that it came from. For a link between two columns, such as a
 correlation, list only one of them. When many features are tested together, such as every gene, list
 the group column instead, and never the features. For the number of features that pass a cut-off, give
 null 0 and the smallest adjusted p-value as its p. Your program is run again on copies of the file with
@@ -185,6 +187,9 @@ The automatic checks passed. They cannot see a number with the wrong label. Befo
 the program and compare its result with the printed counts. Check rows against columns in every
 table, which group is subtracted from which, units, and which rows each estimate uses. If anything is
 wrong or missing, send a corrected program."""
+ADVICE = """
+One check can't run yet. Follow the advice and send the program again. If the advice can't be
+followed, answer."""
 CONFIRM = """
 The program reported that these files cannot answer the question. If it only inspected them, or if
 another program could answer, send that program now. Otherwise reply with cannot_answer and say what
@@ -234,6 +239,8 @@ class Seen:
     result: object = None
     checks: list = field(default_factory=list)
     problems: list = field(default_factory=list)
+    # Corrections that would let a later check run. They don't make a result wrong.
+    advice: list = field(default_factory=list)
     declined: str = ""
     # A result file was present but did not follow the contract.
     unreadable: bool = False
@@ -259,6 +266,7 @@ def examine(run, plan, contents=None):
         return seen
     seen.checks = check(seen.result, plan["files"], plan["requirements"], outputs, contents)
     seen.problems = [p for c in seen.checks for p in c["problems"]]
+    seen.advice = advice(seen.result, plan["files"], contents)
     for name, item in outputs.items():
         if name.lower().endswith(".png") and not png_size(item.content()):
             seen.problems.append(f"{name} is not a readable PNG.")
@@ -363,6 +371,8 @@ def feedback(seen, runs, left):
     if seen.result:
         report["result"] = seen.result.model_dump(exclude_none=True)
     report["failed_checks" if seen.result else "problems"] = seen.problems
+    if seen.advice:
+        report["advice"] = seen.advice[:6]
     report["files_written"] = [f.name for f in reply.files]
     if reply.rejected:
         report["files_left_behind"] = [dict(name=r.name, why=r.why) for r in reply.rejected]
@@ -387,7 +397,7 @@ def feedback(seen, runs, left):
     elif seen.problems:
         text += "\nCorrect the program, or explain a check that cannot be met in requirements."
     else:
-        text += REREAD
+        text += REREAD + (ADVICE if seen.advice else "")
     return text
 
 
@@ -903,8 +913,13 @@ def write_up(plan):
     if meanings := [f"{e['name']}: {e['how']}" for e in result["estimates"] if e.get("how")]:
         lines += ["", "**What the estimates mean** · " + " ".join(meanings[:20])]
     if groups := result.get("groups"):
-        sizes = ", ".join(f"{g['label']} {g['n']:,}" for g in groups)
-        lines += ["", f"**Group sizes** · {sizes}."]
+        if any("," in g["label"] for g in groups):
+            # A label such as “Cluster 1: high CD4, CD3” needs a line of its own.
+            lines += ["", "**Group sizes**", ""]
+            lines += [f"- {g['label']} ({g['n']:,})" for g in groups]
+        else:
+            sizes = ", ".join(f"{g['label']} {g['n']:,}" for g in groups)
+            lines += ["", f"**Group sizes** · {sizes}."]
     for r in result["rows"]:
         left = ", ".join(f"{e['n']:,} ({e['reason'].rstrip('.')})" for e in r["excluded"])
         lines += [

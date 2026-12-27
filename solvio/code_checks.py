@@ -16,7 +16,17 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from . import methods
-from .code_contract import Loose, Number, cut, decoded, number, sentences_of, strict, table
+from .code_contract import (
+    Loose,
+    Number,
+    cut,
+    decoded,
+    not_in_files,
+    number,
+    sentences_of,
+    strict,
+    table,
+)
 
 RUNNER = Path(__file__).with_name("code_stress.py")
 RUNS = dict(same=2, half=3, shuffle=40)
@@ -296,6 +306,8 @@ def read_repeats(raw, result, contents=None):
             found[run.kind].append(
                 [matching(run.estimates, i, result.estimates) for i in range(len(result.estimates))]
             )
+    # A column that the program made was never shuffled, so its estimate can't have faded.
+    made = not_in_files(result, [], contents) if contents else []
     return [
         repeated(found["same"], result),
         depends(found["half"], result),
@@ -305,6 +317,7 @@ def read_repeats(raw, result, contents=None):
             len(states["shuffle"]),
             result,
             spans(result, contents),
+            made,
         ),
     ]
 
@@ -397,8 +410,28 @@ def depends(runs, result):
     return passed(DEPENDS, "They changed when Solvio removed half of the rows at random.")
 
 
-def no_effect(runs, halves, planned, result, ranges):
+def listed(items, most=3):
+    """A few items as part of a sentence."""
+    if len(items) > most:
+        items = [*items[: most - 1], f"{len(items) - most + 1} more"]
+    return " and ".join(filter(None, [", ".join(items[:-1]), items[-1]]))
+
+
+def no_effect(runs, halves, planned, result, ranges, made=()):
     chosen = [(i, e) for i, e in enumerate(result.estimates) if shuffled(e, result)]
+    chosen = [(i, e) for i, e in chosen if all(e is not other for other, _ in made)]
+    # A reader could take a check that passed for one of every estimate.
+    apart = ""
+    if made:
+        names = listed(list(dict.fromkeys(f"“{e.name}”" for e, _ in made)))
+        columns = listed(list(dict.fromkeys(f"“{c}”" for _, c in made)))
+        apart = f" It says nothing about {names}, because the file has no column {columns}."
+    if made and not chosen:
+        return untested(
+            SHUFFLE,
+            f"“{made[0][1]}” is not a column of the file, so there was no outcome to shuffle. The "
+            "program made that column, or wrote its name another way.",
+        )
     if not chosen or not planned:
         return untested(
             SHUFFLE,
@@ -484,10 +517,11 @@ def no_effect(runs, halves, planned, result, ranges):
         which = "" if len(tested) == 1 else f" at most, across {len(tested)} estimates"
         return passed(
             SHUFFLE,
-            f"{hits} of {n} shuffled copies showed an effect{which}. Chance gives about {chance}.",
+            f"{hits} of {n} shuffled copies showed an effect{which}. Chance gives about {chance}."
+            + apart,
         )
     if faded:
-        return passed(SHUFFLE, "The effect faded in shuffled copies.")
+        return passed(SHUFFLE, "The effect faded in shuffled copies." + apart)
     if len(runs) < ENOUGH:
         return untested(
             SHUFFLE, f"Only {len(runs)} of {planned} shuffled runs finished. It takes {ENOUGH}."
@@ -610,6 +644,10 @@ EFFECT = re.compile(
 )
 
 
+# A p-value says nothing about how far a number of clusters may be off.
+CLUSTERS = re.compile(r"(?i)\bnumber of (clusters|groups|populations|components)\b")
+
+
 def unlike(a, b):
     """Whether two probabilities would be read differently. 0.0003 and 0.0004 would not."""
     low, high = sorted((a, b))
@@ -618,6 +656,8 @@ def unlike(a, b):
 
 def clash(a, b):
     """How two estimates of one quantity disagree, or an empty string."""
+    if CLUSTERS.search(a.name) and a.value == int(a.value):
+        return "" if a.value == b.value else "different values"
     if counted(a):
         # Sound methods draw the line in slightly different places.
         gap = abs(a.value - b.value)

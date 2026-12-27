@@ -160,10 +160,12 @@ Checks look for wrong answers that run without errors. In a small trial of model
 | **Same numbers when run again** | Solvio runs the program twice more on the same files. | A value moves by more than 1% of its interval, or a p-value by more than a fifth. |
 | **Numbers come from the data** | It runs on three random halves of the rows. Files that share an ID lose the same rows. A sheet that describes the columns of another file, such as samples and their counts, stays whole. | An estimate and its interval or p-value never change. |
 | **No effect when shuffled** | It runs on 40 copies with the outcome column shuffled. Survival time and event move together. | Effects appear far more often than chance allows, such as 8 of 40 at the 5% level (10 of 40 when many estimates are tested), a prediction stays strong, or a typical copy still finds more than a few of the genes. |
-| **Second program** | A model gets the question, the files’ column descriptions, and the names and definitions of the quantities to report. It never sees the first program or its values. Solvio removes any sentence of a definition that contains a result. | Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. When each row is a gene, programs may filter differently. Test statistics are compared by their p-values. Scores such as silhouette width may differ by 0.05, and shares of variance by 2 percentage points. Smaller differences are marked in the table. |
+| **Second program** | A model gets the question, the files’ column descriptions, and the names and definitions of the quantities to report. It never sees the first program or its values. Solvio removes any sentence of a definition that contains a result. | Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. When each row is a gene, programs may filter differently. Test statistics are compared by their p-values. Scores such as silhouette width may differ by 0.05, and shares of variance by 2 percentage points. A number of groups must be the same in both. Smaller differences are marked in the table. |
 | **Built-in method** | The browser calculates the closest built-in result, as it would without generated code. | The direction is reversed. Otherwise both results are shown, because the methods differ. |
 
 The first three share one container run of up to three minutes, so a slow program gets fewer copies. With fewer than ten shuffled copies the check is marked **Not tested**. The second program has up to three runs. By default the same model writes it in a separate request. The researcher can pick another model on the card, which makes a shared mistake less likely.
+
+Shuffling needs a column of the file. If a program names one that it made, such as a yes or no for each cluster, Solvio asks for the file’s column that it came from. If there is none, that result is left out of the check, and the check names it.
 
 **Not tested** never fails an answer. Shuffling doesn’t apply to paired, one-sample and descriptive results, to equivalence tests, or to measures of fit such as AIC and calibration. It also doesn’t apply to Poisson models, where mixing groups with different rates produces effects even if the program is sound.
 
@@ -218,7 +220,7 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 | --- | --- | --- |
 | **PCA** | Centers, scales and maps the samples. | Variance explained, and the share linked to each annotation, such as condition or batch, with a permutation p-value. Can report each component separately. |
 | **UMAP or t-SNE** | Draws the map with a fixed seed. | How well known groups separate **in the data**, not on the map, and how much of each neighborhood the map keeps. |
-| **Clusters** | Finds the number of groups, which can be one. | How stable the groups are and whether they are clearer than in tables without groups. |
+| **Clusters** | Finds the number of groups, which can be one, or uses the number a researcher asks for. | How many rows each group has, which features are high or low in it, how clear the gaps between groups are and how stable the groups are. |
 | **Differences** | Compares every feature between two groups, with adjustment for batch. | Difference, interval and adjusted p-value for each feature, and a volcano plot. Uses moderated t-tests, as in limma. |
 | **Sequencing counts** | Compares raw RNA-seq counts between two groups, with adjustment for batch. Runs edgeR, or DESeq2 or limma-voom on request. | Log2 fold change, interval and adjusted p-value for each gene, how many genes had too few counts to test, and a volcano plot. |
 | **Enriched sets** | Finds the Gene Ontology processes, functions or locations that a list of human genes shares, or sets from an attached table. | Fold enrichment and adjusted p-value for each set, the genes in it, and a chart. Uses the tested genes as the background. |
@@ -227,18 +229,10 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 - **They stay in the chat.** There is no panel to set up. The model decides which method fits, calls it and adds its own code for anything else.
 - **Welch, Cox and other common tests are not wrapped.** SciPy, statsmodels and R already provide tested versions, and models use them well. This departs from the first proposal.
 - **The second program doesn’t get them.** It writes its own calculation, so it can still catch a fault in a method.
-- **Versions.** A program names its version, such as `solvio_v2`, in its import, and Solvio sends that file with it, along with the versions it builds on. A released version never changes, so saved methods keep giving the same result. The ZIP download includes the files.
+- **Versions.** A program names its version, such as `solvio_v3`, in its import, and Solvio sends that file with it, along with the versions it builds on. A released version never changes, so saved methods keep giving the same result. The ZIP download includes the files.
 - **Programs in R have none yet.** The sequencing method runs R itself but is called from Python.
 
-**How they were tested.** Differences match limma 3.54 to six digits on a reference table. The other methods are tested on made-up tables with known structure. For clusters, with 30 tables of each kind:
-
-| Made-up table | Correct number of groups |
-| --- | --- |
-| One group (150 tables) | 97%. For skewed data, 93%. |
-| Two or five groups | 97% |
-| A rare group among larger ones | 100% |
-| Two groups in skewed data | 93% |
-| Two groups that lie very close together | 60%. The rest were reported as one. |
+**How they were tested.** Differences match limma 3.54 to six digits on a reference table. The other methods are tested on made-up tables with known structure. [Clusters](#clusters) has its own results.
 
 **What they change.** Claude Haiku 5.5 answered the same seven questions on synthetic expression and cell data before and after, in December 2026. The findings were right both times.
 
@@ -250,6 +244,33 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 | UMAP | Not available. Drew a t-SNE and said so. | Available |
 
 These questions were also used to improve the methods, so expect more false alarms on new ones. In an earlier round the second program found a real fault: the UMAP score compared the map with a simplified copy of the data and came out too high. It now compares the map with every feature.
+
+### Clusters
+
+Versions 1 and 2 often reported too many groups in cell data. Proteins that are either on or off spread each population out, and a single population with an unusual shape was cut into pieces. Version 3 reports the largest number of groups with a clear gap between every two. A gap counts when few rows lie midway between two groups, judged on rows that weren’t used to form them.
+
+Correct number of groups, on new random tables of the kinds used to develop version 3:
+
+| Made-up table | Version 2 | Version 3 |
+| --- | --- | --- |
+| One group of an ordinary shape (280 tables) | 96% | over 99% |
+| One group stretched into a line, a curve or an arc (200) | 22% | 92% |
+| Three or five clearly separate groups (120) | 88% | 99% |
+| Cells of six types, with proteins that are on or off (80) | 2% | 100% |
+| 4, 8 or 12 groups (120) | 67% | 100% |
+| Two groups of 60 and 40 rows (140) | 86% | 88% |
+| A rare group of 45 beside 900 (140) | 86% | 86% |
+| Three groups that overlap (140) | 57% | 64% |
+| Five groups of samples in 3,000 genes (140) | 100% | 96% |
+| Three groups, with features that have long tails (140) | 94% | 89% |
+| Three or four groups of 12 samples (280) | 92% | 89% |
+| Three groups of 8 samples (140) | 100% | 93% |
+
+- **It is more cautious with few samples.** Version 3 sometimes merges two small groups that version 2 told apart. If you know the number, ask for it, such as “use 3 groups”. The result still says how many the data support.
+- **Overlapping groups are often reported as one.** Without a gap, two groups look like one wide group.
+- **Yes-or-no features.** With only a few different values, groups can be combinations of those values and not separate populations. The result says so.
+- **Your own groups stay yours.** A column of the file that matches the groups, such as a cell type, keeps its name and its tests. Only labels that came from the clustering are treated as such.
+- **What marks a group.** The result lists the features that are highest and lowest in each group. Solvio doesn’t give p-values for them, because the groups were made from the same features.
 
 ### Sequencing counts
 

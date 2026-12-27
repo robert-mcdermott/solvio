@@ -265,6 +265,38 @@ def test_errors_and_failed_checks_go_back_to_the_model(desk):
     )
 
 
+def test_long_group_labels_get_a_line_each(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program(), final("There are two clusters.")]
+    d.step()
+    named = [dict(label="Cluster 1: high CD4, CD3", n=2), dict(label="Cluster 2: low CD4", n=2)]
+    d.run(result(groups=named), files={"plot.png": png()})
+    d.step()
+    turn.refresh_from_db()
+    listed = "**Group sizes**\n\n- Cluster 1: high CD4, CD3 (2)\n- Cluster 2: low CD4 (2)"
+    assert turn.status == "complete" and listed in turn.answer
+
+
+def test_a_shuffle_column_the_program_made_is_advice_and_not_a_failure(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    named = result()
+    named["estimates"][0]["shuffle"] = ["is_population"]
+    d.script = [program(), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(named, files={"plot.png": png()})
+    d.step()
+    # The model is told what to name instead, and may answer all the same.
+    told = d.sent[1][2]
+    assert "shuffle names “is_population”, which is not a column of the file" in told
+    assert "One check can't run yet" in told
+    turn.refresh_from_db()
+    plan = turn.plan["generated"]
+    assert turn.status == "complete" and plan["passed"] and "checks failed" not in turn.answer
+    assert not [c for c in plan["checks"] if c["problems"]]
+
+
 def test_a_result_that_still_fails_its_checks_says_so_first(desk):
     d = desk
     turn = Turn.objects.get(pk=d.ask().json()["id"])
