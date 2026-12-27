@@ -704,6 +704,29 @@ form.task-plan textarea {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+.code-check {
+  font-weight: 400;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.code-check input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.code-note {
+  display: block;
+  margin: 2px 0 8px;
+}
+.generated caption {
+  padding: 10px 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: left;
+}
 .generated {
   display: grid;
   gap: 14px;
@@ -767,6 +790,14 @@ form.task-plan textarea {
 }
 .generated :is(td, th):not(:first-child) {
   white-space: nowrap;
+}
+@media (max-width: 680px) {
+  .generated :is(table, td, th) {
+    min-width: 0;
+  }
+  .generated :is(td, th):not(:first-child) {
+    white-space: normal;
+  }
 }
 .code-progress {
   display: grid;

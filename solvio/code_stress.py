@@ -1,0 +1,118 @@
+"""Run one generated program again on the same, halved and shuffled data. Standard library only.
+
+Solvio sends this file to a worker as an ordinary program, in the same kind of container.
+It starts the generated program in fresh folders and keeps only the numbers each run reports.
+The generated program shares the container, so the server treats this report as untrusted.
+"""
+
+import csv
+import io
+import json
+import os
+import random
+import shutil
+import signal
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+COMMANDS = {"python": ("program.py", ["python"]), "r": ("program.R", ["Rscript", "--vanilla"])}
+KEPT = ("name", "value", "low", "high", "p")
+
+
+def changed(data, mark, kind, seed, together):
+    """Return a table with half of its rows, or with each set of columns shuffled as one."""
+    encoding = "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        encoding = "latin-1"
+        text = data.decode(encoding)
+    rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=mark))
+    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1
+    header = [" ".join(label.split())[:120] for label in rows[start - 1]]
+    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]
+    pick = random.Random(seed)
+    if kind == "half":
+        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]
+    else:
+        body = [r + [""] * (len(header) - len(r)) for r in body]
+        for columns in together:
+            places = [header.index(c) for c in columns]
+            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]
+            for row, cells in zip(body, moved, strict=True):
+                for p, cell in zip(places, cells, strict=True):
+                    row[p] = cell
+    out = io.StringIO(newline="")
+    csv.writer(out, delimiter=mark, lineterminator="\n").writerows(rows[:start] + body)
+    return out.getvalue().encode(encoding)
+
+
+def numbers(path):
+    """Read the estimates from one result.json, or nothing."""
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as f:
+            data = json.loads(f.read(400_000), parse_constant=lambda _: None)
+        if data["status"] != "answered":
+            return None
+        return [{k: e.get(k) for k in KEPT} for e in data["estimates"][:80]]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+
+
+def attempt(spec, kind, seed, end):
+    left = end - time.monotonic()
+    if left < 1:
+        return dict(kind=kind, seed=seed, state="skipped", estimates=[])
+    name, command = COMMANDS[spec["language"]]
+    folder = Path(f"{kind}{seed}")
+    (folder / "in").mkdir(parents=True)
+    (folder / "out").mkdir()
+    for f in spec["files"]:
+        data = (Path("in") / f["name"]).read_bytes()
+        if kind == "half" or (kind == "shuffle" and f["shuffle"]):
+            data = changed(data, f["mark"], kind, seed, f["shuffle"])
+        (folder / "in" / f["name"]).write_bytes(data)
+    (folder / name).write_text(spec["program"])
+    child = subprocess.Popen(
+        [*command, name],
+        cwd=folder,
+        env={**os.environ, **{k: "1" for k in os.environ if k.endswith("_NUM_THREADS")}},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    try:
+        state = "ok" if child.wait(min(left, spec["each"])) == 0 else "error"
+    except subprocess.TimeoutExpired:
+        state = "timeout"
+    child.kill()
+    try:
+        # Stop anything the program left running.
+        os.killpg(child.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        # Nothing is left. macOS reports a group of finished processes as not permitted.
+        pass
+    child.wait()
+    estimates = numbers(folder / "out" / "result.json") if state == "ok" else None
+    shutil.rmtree(folder, ignore_errors=True)
+    if state == "ok" and estimates is None:
+        state = "error"
+    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])
+
+
+def main():
+    spec = json.loads((Path("in") / "solvio_checks.json").read_text())
+    end = time.monotonic() + spec["seconds"]
+    slots = max(1, min(4, int(os.environ.get("OMP_NUM_THREADS", "1"))))
+    plan = [(kind, seed) for kind, count in spec["runs"].items() for seed in range(count)]
+    with ThreadPoolExecutor(slots) as pool:
+        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))
+    Path("out/checks.json").write_text(json.dumps(dict(runs=runs)))
+    print({k: sum(r["state"] == k for r in runs) for k in ("ok", "error", "timeout", "skipped")})
+
+
+if __name__ == "__main__":
+    main()

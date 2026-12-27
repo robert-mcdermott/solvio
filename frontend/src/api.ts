@@ -1141,7 +1141,8 @@ export type Workspace = {
   datasets?: PublicTable[]
   bootstrapPilot?: boolean
   labCompute?: boolean
-  generatedCode?: { online: boolean; seconds: number } | null
+  // Present wherever a worker can run generated code. The person can switch it off.
+  generatedCode?: { online: boolean; seconds: number; enabled: boolean } | null
   scatterPilot?: boolean
   pipelineReview?: boolean
   measurement?: boolean

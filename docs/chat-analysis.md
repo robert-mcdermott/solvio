@@ -51,7 +51,7 @@ Before calculating, Solvio checks that every word of the question is accounted f
 
 For this question the chat reports **Not covered: “Bayesian”** and names the closest analysis, a Welch two-sample t-test. Nothing has been calculated at this point. Choose **Edit question** to rephrase it, or **Run this analysis instead** to accept the named method. The same check applies to subsets such as “in smokers”, transformations such as “log CRP”, a comparison naming two of three dose groups, longitudinal models, model-planned analyses and two-file comparisons.
 
-If your administrator has turned on generated code, the card also offers [**Write code for the full question**](#write-code-for-a-question).
+Where a worker can run generated code, the card also offers [**Write code for the full question**](#write-code-for-a-question).
 
 An accepted result keeps a notice under its title, in downloaded reports and in the text sent with follow-up questions. **Reproduce analysis** checks the notice along with the numbers. A result without a notice covered every word Solvio could check. It does not establish that the method suits the study design.
 
@@ -59,7 +59,7 @@ The check compares words, not meaning. It can stop on harmless phrasing it doesn
 
 ## Write code for a question
 
-When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. Your administrator [turns this on per workspace](lab-compute.md#offer-it-in-chat). Use public data only.
+When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. It is available wherever your administrator has [set up a worker](lab-compute.md#allow-generated-code-on-a-worker). To turn it off or on for yourself, use **Tools → Write and run code**. Use public data only.
 
 > Fit a four-parameter logistic curve for each compound, report IC50 with 95% confidence intervals, and test whether the two IC50s differ. Show the fitted curves with the data.
 
@@ -67,11 +67,31 @@ When no built-in method covers a question, Solvio can have the model write a Pyt
 2. Read the card. It lists the files that will be sent, the model and the limits. Select **Write and run code**.
 3. Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.
 4. Read the answer, figures, estimates, group sizes and excluded rows. Open the code and each run’s output, or download everything as a ZIP.
-5. Select **Change this analysis** to revise it, for example “women only”. The earlier version stays in the chat.
+5. Wait for the label. While it says **checking**, Solvio is still testing the answer, usually for a minute or two. Stopping the checks keeps the answer.
+6. Select **Change this analysis** to revise it, for example “women only”. The earlier version stays in the chat.
 
 If the files can’t answer the question, Solvio says what is missing instead of substituting something else.
 
-**Generated code · checks passed** means that the row counts, group sizes, intervals and reported numbers agree with each other and with your file. It doesn’t mean that the method suits your study design or that a person has reviewed the program. Read the method and exclusions before you use a result. [What the checks cover](generated-analysis.md#checks).
+### What the checks tell you
+
+Solvio compares row counts, group sizes, intervals and reported numbers with each other and with your file. Then it tests the program itself:
+
+- **Runs it again** on the same data, on half of the rows, and on 40 copies with the outcome shuffled. A sound program repeats its numbers, reacts to the data and finds no effect in shuffled copies.
+- **Has a second program written** by a model that doesn’t see the first. You can pick a different model on the card.
+- **Shows the closest built-in result** beside the answer, if there is one.
+
+Open **How this was checked** for each result and the two programs side by side.
+
+| Label | What to do |
+| --- | --- |
+| **Checks passed** | Read the method and exclusions before you use the result. The checks can’t show that the method suits your study design, and no person has reviewed the program. |
+| **Partly checked** | Solvio only compared the result with itself and your file. The other checks were skipped, stopped or didn’t finish. |
+| **Checks failed** | Read the reasons at the top. The answer may be wrong, the second program may be wrong, or the two may have answered slightly different questions. In testing, about one correct answer in seven was flagged. |
+| **Not tested** | A check didn’t apply, for example shuffling a sample size calculation. This doesn’t fail the answer. |
+
+[How often the checks catch faults and raise false alarms](generated-analysis.md#how-well-the-checks-work).
+
+To skip these tests, clear **Check the answer** on the card. The label is then **partly checked**.
 
 ## Ask Solvio to choose a statistical method
 

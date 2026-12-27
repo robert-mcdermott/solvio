@@ -118,6 +118,7 @@ urlpatterns = [
     path("api/auth/<slug:provider>/callback", oidc.callback),
     path("api/account/<str:action>", views.account),
     path("api/conversations/<uuid:pk>", views.conversation),
+    path("api/code/settings", code_chat.switch),
     path("api/code/inputs", code_chat.inputs),
     path("api/code/analyses", code_chat.start),
     path("api/code/analyses/<uuid:pk>", code_chat.attempts),

@@ -2,6 +2,7 @@ import { Check, ChevronDown, Copy, Download, NotebookPen, Pencil, RotateCcw } fr
 import { useEffect, useState } from 'react'
 import { api, labId, type Turn } from './api'
 import {
+  checkCounts,
   elapsed,
   excluded,
   fileSize,
@@ -13,6 +14,8 @@ import {
   type GeneratedPlan,
 } from './generatedCode'
 import { turnCallLabel } from './usage'
+
+const purposes = { '': '', second: 'Second program · ', repeat: 'Solvio’s repeat and shuffle runs · ' }
 
 function Attempts({ turn, count }: { turn: string; count: number }) {
   const [attempts, load] = useState<CodeAttempt[]>()
@@ -28,6 +31,9 @@ function Attempts({ turn, count }: { turn: string; count: number }) {
     }
   }
   const name = { python: 'Python', r: 'R' }
+  const own = attempts?.filter((a) => !a.purpose) ?? []
+  // The program behind the answer comes first, then the ones it replaced, then the checks.
+  const ordered = [...[...own].reverse(), ...(attempts?.filter((a) => a.purpose) ?? [])]
   return (
     <details className="trace code-attempts" onToggle={(e) => void open(e.currentTarget.open)}>
       <summary>
@@ -38,13 +44,13 @@ function Attempts({ turn, count }: { turn: string; count: number }) {
       ) : !attempts ? (
         <p role="status">Loading code…</p>
       ) : (
-        [...attempts].reverse().map((a, i) => (
+        ordered.map((a, i) => (
           <details key={a.id} open={!i}>
             <summary>
-              {attempts.length > 1 && 'Run ' + (attempts.length - i) + ' · '}
+              {a.purpose ? purposes[a.purpose] : own.length > 1 && 'Run ' + (own.length - i) + ' · '}
               {name[a.language]}
               {a.seconds !== null && ' · ' + shown(Math.round(a.seconds * 10) / 10) + ' s'}
-              {i ? ' · replaced' : ''}
+              {i && !a.purpose ? ' · replaced' : ''}
             </summary>
             {a.note && <small>{a.note}</small>}{' '}
             {a.problems.length > 0 && (
@@ -125,7 +131,9 @@ export function CodeResult({
 }) {
   const [copied, setCopied] = useState(false)
   const running = turn.status === 'running'
-  const result = turn.status === 'complete' ? plan.result : undefined
+  // The answer appears before its independent checks finish.
+  const checking = running && !!plan.checking
+  const result = turn.status === 'complete' || checking ? plan.result : undefined
   const failed = plan.checks?.filter((c) => c.problems.length) ?? []
   const skipped = result?.requirements.filter((r) => !r.done) ?? []
   const figures = plan.outputs?.filter((f) => f.kind === 'figure') ?? []
@@ -136,7 +144,7 @@ export function CodeResult({
       <small>
         {plan.files.map((f) => f.original + ' · ' + shown(f.rows) + ' rows').join(', ')}
       </small>
-      {running && (
+      {running && !checking && (
         <Progress plan={plan} stage={progress || 'Waiting to start'} since={turn.created} />
       )}
       {!running && turn.status !== 'complete' && (
@@ -149,10 +157,20 @@ export function CodeResult({
       )}
       {result && (
         <section className="generated" aria-label="Result from generated code">
-          <p className="code-label" data-passed={!!plan.passed}>
+          <p className="code-label" data-passed={plan.passed ?? undefined}>
             <strong>{plan.label}</strong> A model wrote this program for your question. No person
             has reviewed it.
           </p>
+          {checking && (
+            <div>
+              <Progress
+                plan={{ ...plan, steps: [] }}
+                stage={progress || 'Checking the answer'}
+                since=""
+              />
+              <small>The checks can still find a problem. Stopping them keeps the answer.</small>
+            </div>
+          )}
           {failed.length > 0 && (
             <div className="notice" role="alert">
               <strong>Check before using this result</strong>
@@ -264,17 +282,47 @@ export function CodeResult({
           <details className="trace">
             <summary>
               <ChevronDown size={15} /> How this was checked
+              {!checking && !!plan.checks && ' · ' + checkCounts(plan.checks)}
             </summary>
             <ul>
               {plan.checks?.map((c) => (
                 <li key={c.name}>
-                  {c.problems.length ? 'Failed' : 'Passed'} · {c.name}
+                  {c.problems.length ? 'Failed' : c.skipped ? 'Not tested' : 'Passed'} · {c.name}
+                  {c.note && <small className="code-note">{c.note}</small>}
                 </li>
               ))}
             </ul>
+            {!!plan.second?.rows.length && (
+              <div className="table-wrap">
+                <table>
+                  <caption>
+                    {plan.second.model} wrote a second program without seeing the first.
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>Estimate</th>
+                      <th>This result</th>
+                      <th>Second program</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plan.second.rows.map((r) => (
+                      <tr key={r.name}>
+                        <td>{r.name}</td>
+                        <td>{r.first}</td>
+                        <td>
+                          {r.second || 'Not reported'}
+                          {r.differs && <small> · {r.differs}</small>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <p>
-              These checks compare the program’s own report with your file and question. They can’t
-              prove that the method is right or that the code does what it reports.
+              These checks look for wrong numbers. They can’t show that the method suits your study
+              {plan.second ? ', and two programs can share a mistake.' : '.'}
             </p>
             {result.requirements.length > 0 && (
               <ul>

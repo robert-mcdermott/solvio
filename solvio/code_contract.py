@@ -20,8 +20,8 @@ class Unreadable(ValueError):
     pass
 
 
-def table(name, data):
-    """Return the column names and an iterator over the rows that hold data."""
+def decoded(name, data):
+    """Return the text of a table and the mark that separates its columns."""
     if not name.lower().endswith(KINDS):
         raise Unreadable("Use a CSV or TSV file.")
     try:
@@ -34,6 +34,12 @@ def table(name, data):
     mark = "\t" if name.lower().endswith(".tsv") else ","
     if mark == "," and "," not in first:
         mark = next((m for m in ";\t" if m in first), ",")
+    return text, mark
+
+
+def table(name, data):
+    """Return the column names and an iterator over the rows that hold data."""
+    text, mark = decoded(name, data)
     rows = csv.reader(io.StringIO(text, newline=""), delimiter=mark)
     header = next((r for r in rows if any(c.strip() for c in r)), None)
     if not header:
@@ -163,6 +169,8 @@ class Estimate(Loose):
     null: Number | None = None
     statistic: Statistic | None = None
     unit: Annotated[str | None, cut(40)] = None
+    # The outcome columns that Solvio may shuffle to make this effect disappear.
+    shuffle: list[Annotated[str, cut(120)]] = Field(default_factory=list, max_length=6)
 
 
 class Group(Loose):
@@ -227,6 +235,12 @@ def png_size(data):
         return None
     width, height = struct.unpack(">II", data[16:24])
     return (width, height) if 0 < width <= 12000 and 0 < height <= 12000 else None
+
+
+def number(value):
+    if value == int(value) and abs(value) < 1e6:
+        return f"{int(value):,}"
+    return f"{value:.4g}"
 
 
 def words(text):
@@ -323,6 +337,10 @@ def check(result, files, requirements, produced, contents=None):
     for item in result.files:
         if item.path.rsplit("/", 1)[-1] not in produced:
             outputs.append(f"files lists {item.path}, which was not written to out/.")
+    known = {c["name"] for f in files for c in f.get("columns", [])}
+    for e in result.estimates:
+        if missing := [c for c in e.shuffle if c not in known]:
+            outputs.append(f"{e.name}: shuffle names {missing[0]}, which is not a column.")
     if result.status == "answered" and not result.estimates:
         outputs.append("estimates is empty. Report the numbers that answer the question.")
     return [

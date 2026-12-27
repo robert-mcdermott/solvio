@@ -21,6 +21,7 @@ from . import (
     anndata_pilot,
     bootstrap_pilot,
     claim_audit,
+    code_chat,
     code_runs,
     cohort_evidence,
     conclusion_audit,
@@ -2109,9 +2110,11 @@ def stop(request, pk):
         "runMean": "Measurement workflow stopped. No result saved.",
         "execute": "Stop requested. No result saved. Check the runner before starting another run.",
     }.get(action, "Generation stopped.")
-    stopped = Turn.objects.filter(pk=turn.pk, status="running").update(
-        status="stopped", notice=notice
-    )
+    fields = dict(status="stopped", notice=notice)
+    if turn.status == "running" and "checking" in turn.plan.get("generated", {}):
+        # Stopping the checks keeps the answer they were checking.
+        fields = code_chat.conclude(turn, "You stopped the checks.")
+    stopped = Turn.objects.filter(pk=turn.pk, status="running").update(**fields)
     if stopped and "generated" in turn.plan:
         transaction.on_commit(lambda: code_runs.cancel_chat(turn.pk))
     if stopped and action in ("launch", "execute", "runMean"):
