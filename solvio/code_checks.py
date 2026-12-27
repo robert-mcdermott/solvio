@@ -410,14 +410,27 @@ def depends(runs, result):
     return passed(DEPENDS, "They changed when Solvio removed half of the rows at random.")
 
 
+def listed(items, most=3):
+    """A few items as part of a sentence."""
+    if len(items) > most:
+        items = [*items[: most - 1], f"{len(items) - most + 1} more"]
+    return " and ".join(filter(None, [", ".join(items[:-1]), items[-1]]))
+
+
 def no_effect(runs, halves, planned, result, ranges, made=()):
     chosen = [(i, e) for i, e in enumerate(result.estimates) if shuffled(e, result)]
     chosen = [(i, e) for i, e in chosen if all(e is not other for other, _ in made)]
+    # A reader could take a check that passed for one of every estimate.
+    apart = ""
+    if made:
+        names = listed(list(dict.fromkeys(f"“{e.name}”" for e, _ in made)))
+        columns = listed(list(dict.fromkeys(f"“{c}”" for _, c in made)))
+        apart = f" It says nothing about {names}, because the file has no column {columns}."
     if made and not chosen:
         return untested(
             SHUFFLE,
-            f"“{made[0][1]}” is not a column of the file. The program made it, so there was no outcome "
-            "to shuffle.",
+            f"“{made[0][1]}” is not a column of the file, so there was no outcome to shuffle. The "
+            "program made that column, or wrote its name another way.",
         )
     if not chosen or not planned:
         return untested(
@@ -504,10 +517,11 @@ def no_effect(runs, halves, planned, result, ranges, made=()):
         which = "" if len(tested) == 1 else f" at most, across {len(tested)} estimates"
         return passed(
             SHUFFLE,
-            f"{hits} of {n} shuffled copies showed an effect{which}. Chance gives about {chance}.",
+            f"{hits} of {n} shuffled copies showed an effect{which}. Chance gives about {chance}."
+            + apart,
         )
     if faded:
-        return passed(SHUFFLE, "The effect faded in shuffled copies.")
+        return passed(SHUFFLE, "The effect faded in shuffled copies." + apart)
     if len(runs) < ENOUGH:
         return untested(
             SHUFFLE, f"Only {len(runs)} of {planned} shuffled runs finished. It takes {ENOUGH}."

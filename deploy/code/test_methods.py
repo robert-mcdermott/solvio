@@ -426,6 +426,161 @@ def test_a_column_made_from_the_file_is_shuffled_by_its_source(third):
     assert next(e for e in s.estimates if e["name"].startswith("Features"))["shuffle"] == ["arm"]
 
 
+def tissues(seed=3, each=40):
+    """Three tissues that clusters find exactly, in two sites."""
+    r = np.random.default_rng(seed)
+    kind = np.repeat([0, 1, 2], each)
+    x = r.normal(size=(len(kind), 12))
+    for i in range(3):
+        x[kind == i, 4 * i : 4 * i + 4] += 6
+    made = pd.DataFrame(x).add_prefix("m")
+    made.insert(0, "site", r.choice(["north", "south"], len(kind)))
+    made.insert(0, "Type", np.array(["liver", "lung", "skin"])[kind])
+    return made.sample(frac=1, random_state=seed, ignore_index=True), list(made.columns[2:])
+
+
+def shuffles(study):
+    return {e["name"]: e["shuffle"] for e in study.estimates}
+
+
+@pytest.mark.parametrize("reader", ["study", "pandas"])
+def test_a_genuine_group_that_matches_the_clusters_keeps_its_results(third, reader):
+    s = third
+    made, x = tissues()
+    name = put("cells.csv", made)
+    d = s.read(name) if reader == "study" else pd.read_csv(Path("in") / name)
+    assert s.clusters(d, x)["supported"] == 3
+    # The file's own column, the same one renamed, and a coarser group made from it.
+    s.pca(d, x, by=["Type", "site"])
+    assert any(n.endswith("Type") for n in shuffles(s))
+    d = d.rename(columns={"Type": "tissue"})
+    d["trunk"] = np.where(d["tissue"] == "liver", "trunk", "limb")
+    s.pca(d, x, by=["tissue", "trunk"])
+    for column, wanted in (("tissue", ["Type"]), ("trunk", [])):
+        assert {tuple(v) for n, v in shuffles(s).items() if n.endswith(" " + column)} == {
+            tuple(wanted)
+        }
+    assert {"tissue: liver", "trunk: limb"} <= {g["label"] for g in s.groups}
+    s.differential(d, x, "tissue", "liver", "lung")
+    said = next(e for e in s.estimates if e["name"].startswith("Features that differ"))
+    assert "cluster" not in said["name"] and "overstate" not in said["how"]
+
+
+def test_named_clusters_keep_the_researchers_words(third):
+    s = third
+    made, x = tissues()
+    d = s.read(put("cells.csv", made.drop(columns="Type")))
+    labels = s.clusters(d, x)["labels"]
+    d["cell"] = pd.Series(labels).map({1: "T cells", 2: "B cells", 3: "B cells"})
+    s.differential(d, x, "cell", "T cells", "B cells")
+    assert any(
+        n.endswith("T cells (cluster 1) minus B cells (clusters 2 and 3)") for n in shuffles(s)
+    )
+
+
+def test_an_unrelated_column_of_numbers_is_not_the_source(third):
+    """A running number in a file sorted by group separates any two groups."""
+    s = third
+    table, genes = cohort(n=24, genes=40)
+    table = table.sort_values("arm", kind="stable", ignore_index=True)
+    table["sample"] = [f"{a[:3]}_{i:02}" for i, a in enumerate(table.pop("arm"))]
+    table.insert(0, "id", range(1, 25))
+    table.insert(0, "code", np.r_[111:123, 211:223])
+    d = s.read(put("trial.csv", table))
+    d["group"] = d["sample"].str.split("_").str[0]
+    s.differential(d, genes, "group", "tre", "con")
+    assert set(map(tuple, shuffles(s).values())) == {()}
+    # The same number in another order still says nothing, and neither does chance.
+    r = np.random.default_rng(0)
+    values = pd.Series(["a"] * 3 + ["b"] * 3)
+    assert not v3.follows(values, pd.Series([2.5, 1.5, 3.5, 9.5, 7.5, 8.5]))
+    ages = pd.Series(r.permutation(np.linspace(20, 80, 40)))
+    assert v3.follows(pd.Series(np.where(ages > 55, "old", "young")), ages, tests=20)
+
+
+def test_each_comparison_uses_the_clusters_that_its_column_holds(third):
+    s = third
+    made, x = tissues()
+    d = s.read(put("cells.csv", made.drop(columns="Type")))
+    d["cluster"] = s.clusters(d, x)["labels"]
+    s.clusters(d[d["cluster"] == 1], x)
+    s.clusters(d, x, k=2)
+    before = len(s.estimates)
+    for a, b in ((1, 2), (3, 2), (1, 3)):
+        s.differential(d, x, "cluster", a, b)
+        said = [e["name"] for e in s.estimates[before:]]
+        ends = f"cluster {a} minus cluster {b}", f"in cluster {a} than in cluster {b}"
+        assert said and all(n.endswith(ends) for n in said), said
+        before = len(s.estimates)
+
+
+def test_a_programs_own_estimate_is_kept(third):
+    s = third
+    made, x = tissues()
+    d = s.read(put("cells.csv", made.drop(columns="Type")))
+    d["cluster"] = s.clusters(d, x)["labels"]
+    s.pca(d, x, by=["cluster"])
+    s.estimate("Difference in age", 3.2, -1, 7.4, p=0.1, null=0, shuffle=["cluster"])
+    s.group("First cluster", {"cluster": 1}, 40)
+    assert shuffles(s)["Difference in age"] == []
+    assert dict(label="First cluster", file="", where={}, n=40) in s.groups
+
+
+@pytest.mark.parametrize("groups", [1, 3])
+def test_clusters_can_replace_a_column_of_the_file(third, groups):
+    s = third
+    made, x = tissues()
+    if groups == 1:
+        made[x] = np.random.default_rng(5).normal(size=(len(made), len(x)))
+    made = made.drop(columns="Type")
+    made["cluster"] = np.arange(len(made)) % 4
+    d = s.read(put("cells.csv", made))
+    d["cluster"] = s.clusters(d, x)["labels"]
+    assert d["cluster"].nunique() == groups
+    s.pca(d, x, by=["cluster", "site"])
+    assert not [g for g in s.groups if g["where"].get("cluster")]
+    assert ["cluster"] not in shuffles(s).values() and ["site"] in shuffles(s).values()
+
+
+def test_features_with_few_different_values_can_be_clustered(third):
+    """There can't be more clusters than different rows."""
+    r = np.random.default_rng(0)
+    x = np.zeros((160, 16))
+    x[:80, :8] = 1
+    x[80:, 8:] = 1
+    marks = np.where(r.random(x.shape) < 0.02, 1 - x, x)
+    assert third.clusters(pd.DataFrame(marks).add_prefix("m"), [f"m{i}" for i in range(16)])[
+        "supported"
+    ] in (2, 3)
+    for table in (
+        pd.DataFrame(r.integers(0, 2, (300, 3))),
+        pd.DataFrame(r.integers(0, 2, (100, 3)).astype(bool)),
+        pd.DataFrame(r.integers(1, 4, (150, 2))),
+        pd.DataFrame(np.vstack([r.normal(4, 1, (150, 10)), np.zeros((60, 10))])),
+    ):
+        table = table.add_prefix("m")
+        found = v3.Study().clusters(table, list(table))
+        assert 1 <= found["supported"] <= len(table.drop_duplicates())
+    assert any("only a few different values" in t for t in third.assumptions)
+
+
+def test_features_that_rise_together_leave_one_component(third):
+    r = np.random.default_rng(0)
+    a = np.r_[r.normal(0, 1, 60), r.normal(8, 1, 60)]
+    assert third.clusters(pd.DataFrame(dict(a=a, b=2 * a + 1)), ["a", "b"])["supported"] == 2
+    assert "clusters.png" in {f["path"] for f in saved(third)["files"]}
+
+
+def test_agreement_does_not_depend_on_the_order_of_the_rows(third):
+    r = np.random.default_rng(1)
+    x = r.normal(size=(5600, 6))
+    x[5000:] += 5
+    table = pd.DataFrame(x).add_prefix("m")
+    third.clusters(table, list(table), k=2)
+    agreed = next(e for e in third.estimates if e["name"].startswith("Agreement when"))
+    assert agreed["value"] > 0.95
+
+
 # limma 3.54.1, lmFit(y, ~ arm + batch) and eBayes, for the table made below.
 LIMMA = Path(__file__).with_name("limma_reference.json")
 

@@ -165,7 +165,7 @@ Checks look for wrong answers that run without errors. In a small trial of model
 
 The first three share one container run of up to three minutes, so a slow program gets fewer copies. With fewer than ten shuffled copies the check is marked **Not tested**. The second program has up to three runs. By default the same model writes it in a separate request. The researcher can pick another model on the card, which makes a shared mistake less likely.
 
-Shuffling needs a column of the file. If a program names one that it made, such as a yes or no for each cluster, Solvio asks for the file’s column that it came from. If there is none, that result is left out of the check.
+Shuffling needs a column of the file. If a program names one that it made, such as a yes or no for each cluster, Solvio asks for the file’s column that it came from. If there is none, that result is left out of the check, and the check names it.
 
 **Not tested** never fails an answer. Shuffling doesn’t apply to paired, one-sample and descriptive results, to equivalence tests, or to measures of fit such as AIC and calibration. It also doesn’t apply to Poisson models, where mixing groups with different rates produces effects even if the program is sound.
 
@@ -253,18 +253,23 @@ Correct number of groups, on new random tables of the kinds used to develop vers
 
 | Made-up table | Version 2 | Version 3 |
 | --- | --- | --- |
-| One group of an ordinary shape (120 tables) | 99% | 98% |
-| One group stretched into a line or an arc (80) | 15% | 96% |
-| Cells of six types, with proteins that are on or off (40) | 8% | 100% |
-| 4, 8 or 12 groups (60) | 67% | 98% |
-| Five groups of samples in 3,000 genes (20) | 100% | 85% |
-| A rare group of 45 beside 900 (20) | 90% | 85% |
-| Three groups that overlap (20) | 35% | 50% |
-| Three groups of 8 samples (100) | 100% | 90% |
-| Three or four groups of 12 samples (200) | 93% | 93% |
+| One group of an ordinary shape (280 tables) | 96% | over 99% |
+| One group stretched into a line, a curve or an arc (200) | 22% | 92% |
+| Three or five clearly separate groups (120) | 88% | 99% |
+| Cells of six types, with proteins that are on or off (80) | 2% | 100% |
+| 4, 8 or 12 groups (120) | 67% | 100% |
+| Two groups of 60 and 40 rows (140) | 86% | 88% |
+| A rare group of 45 beside 900 (140) | 86% | 86% |
+| Three groups that overlap (140) | 57% | 64% |
+| Five groups of samples in 3,000 genes (140) | 100% | 96% |
+| Three groups, with features that have long tails (140) | 94% | 89% |
+| Three or four groups of 12 samples (280) | 92% | 89% |
+| Three groups of 8 samples (140) | 100% | 93% |
 
 - **It is more cautious with few samples.** Version 3 sometimes merges two small groups that version 2 told apart. If you know the number, ask for it, such as “use 3 groups”. The result still says how many the data support.
 - **Overlapping groups are often reported as one.** Without a gap, two groups look like one wide group.
+- **Yes-or-no features.** With only a few different values, groups can be combinations of those values and not separate populations. The result says so.
+- **Your own groups stay yours.** A column of the file that matches the groups, such as a cell type, keeps its name and its tests. Only labels that came from the clustering are treated as such.
 - **What marks a group.** The result lists the features that are highest and lowest in each group. Solvio doesn’t give p-values for them, because the groups were made from the same features.
 
 ### Sequencing counts

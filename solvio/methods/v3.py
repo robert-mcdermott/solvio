@@ -6,6 +6,9 @@ comes from versions 1 and 2, which Solvio sends along. A released version never 
 programs keep giving the same result.
 """
 
+import re
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import solvio_v1
@@ -24,6 +27,10 @@ CHANCE, FULL = 0.05, 0.5
 MIDDLE, ENDS = 0.3, 0.1
 # The centres of two halves of an evenly spread population lie this many summed spreads apart.
 APART = 3**0.5
+# Clusters found without some of the rows correspond to the others if this share of rows is in both.
+SAME = 0.2
+# Names of clusters that say no more than their number.
+PLAIN = r"(?i)\W*(c|cl|clusters?|groups?)?[\W_]*\d*\W*|true|false|yes|no|others?|rest"
 
 
 def spread_out(values):
@@ -135,6 +142,12 @@ def gap(t, second):
     return float(chance), full
 
 
+def different(points):
+    """How many rows differ from each other."""
+    size = np.abs(points).max() or 1.0
+    return len(np.unique(np.round(points / size, 9), axis=0))
+
+
 def tried(values, keep, most, random):
     """For each number of clusters, its least clear gap and its labels.
 
@@ -146,26 +159,40 @@ def tried(values, keep, most, random):
     folds = 10 if rows >= 100 else 20 if rows >= 40 else rows
     part = random.permutation(rows) % folds
     points = values @ axes(values, keep)
+    # Where features hold few values, such as yes and no, many rows are the same. There can't be more
+    # clusters than different rows.
+    kept = [part != fold for fold in range(folds)]
+    most = min(most, *(different(points[rest]) for rest in kept))
     tree = linkage(points, "ward")
     labels = {k: divide(points, k, tree).labels_ for k in range(2, most + 1)}
-    known = {
-        k: np.stack([values[v == i].mean(axis=0) for i in range(k)]) for k, v in labels.items()
-    }
-    near = {k: np.zeros((rows, k)) for k in labels}
+    labels = {k: v for k, v in labels.items() if len(set(v)) == k}
+    near = {k: np.full((rows, k), np.nan) for k in labels}
     for fold in range(folds):
-        made, held = values[part != fold], values[part == fold]
+        made, held = values[kept[fold]], values[part == fold]
         middle = made.mean(axis=0)
         turn = axes(made - middle, keep)
         inner = (made - middle) @ turn
         tree = linkage(inner, "ward")
         for k in labels:
             fit = divide(inner, k, tree, fold, 2)
-            centres = np.stack([made[fit.labels_ == i].mean(axis=0) for i in range(k)])
-            order = linear_sum_assignment(cdist(known[k], centres))[1]
-            far = cdist((held - middle) @ turn, fit.cluster_centers_[order], "sqeuclidean")
-            near[k][part == fold] = -far / 2
+            if len(set(fit.labels_)) < k:
+                continue
+            both = np.zeros((k, k))
+            np.add.at(both, (labels[k][kept[fold]], fit.labels_), 1)
+            order = linear_sum_assignment(-both)[1]
+            shared = both[np.arange(k), order]
+            either = both.sum(axis=1) + both.sum(axis=0)[order] - shared
+            # Without these rows, another cluster may be the one that is divided. Then the two
+            # sets of clusters don't correspond, and rows would land far from the gap in question.
+            if (shared / either).min() >= SAME:
+                far = cdist((held - middle) @ turn, fit.cluster_centers_[order], "sqeuclidean")
+                near[k][part == fold] = -far / 2
     found = {}
-    for k, place in near.items():
+    for k in labels:
+        found[k] = 1.0, np.inf
+        place = near[k][~np.isnan(near[k][:, 0])]
+        if len(place) < rows / 2:
+            continue
         nearest, worst = place.argmax(axis=1), (0.0, 0.0)
         for i in range(k):
             for j in range(i):
@@ -174,7 +201,7 @@ def tried(values, keep, most, random):
                 one = gap(place[pair, i] - place[pair, j], nearest[pair] == i)
                 worst = max(worst[0], one[0]), max(worst[1], one[1])
         found[k] = worst
-    return found, labels
+    return found or {2: (1.0, np.inf)}, labels
 
 
 def populations(values, most, depth=0, chance=CHANCE):
@@ -210,54 +237,147 @@ class Study(solvio_v2.Study):
 
     def __init__(self):
         super().__init__()
+        # Each file as it was read, to compare with columns that the program made or changed.
+        self.source_files = {}
         # The cluster of each row, for every call of clusters, with the features it used.
         self.found = []
+        # Columns that hold clusters of the same rows, with the cluster of each row. A map shows
+        # them, but can't test them.
+        self.own = {}
         # Columns that the program made: the file's column they follow from, or None.
         self.sources = {}
-        # Columns that hold clusters of the same rows. A map shows them, but can't test them.
-        self.own = set()
-        # Whether a comparison is running, and the clusters it is between.
-        self.testing, self.between = False, ""
+        # Columns that have the name of one in a file and other values.
+        self.changed = set()
+        # Columns that match both the clusters and a column of the file.
+        self.alike = set()
+        # Whether a map or a comparison is running, and the clusters it is between.
+        self.mapping, self.testing, self.between = False, False, ""
+        # Names that would be the same for every comparison with one cluster, and longer ones.
+        self.short = {}
+
+    def read(self, name):
+        """Read a CSV or TSV from in/ and count its rows."""
+        table = super().read(name)
+        self.source_files[table.attrs["file"]] = table.copy()
+        return table
 
     # Columns that aren't in a file
 
+    def _files(self):
+        """Every file, also those that the program read another way."""
+        for path in sorted(Path("in").glob("*")):
+            if path.suffix.lower() in (".csv", ".tsv") and path.name not in self.source_files:
+                try:
+                    self.source_files[path.name] = solvio_v2.Study().read(path.name)
+                except (Problem, ValueError, StopIteration):
+                    self.source_files[path.name] = pd.DataFrame()
+        return self.source_files.values()
+
+    def _original(self, table):
+        """The columns of the files for the rows of this table, and which were found in the files."""
+        names = set().union(*self._files())
+        out, found = {c: table[c] for c in table if c in names}, set()
+        for file in self.source_files.values():
+            if not (table.index.is_unique and table.index.isin(file.index).all()):
+                continue
+            rows = file.loc[table.index]
+            shared = [c for c in rows if c in table][:20]
+            # Row numbers mean nothing after a join or a sort, so look for a column that still agrees.
+            agree = (c for c in shared if words(rows[c]).equals(words(table[c])))
+            if any(rows[c].nunique() > 1 for c in agree):
+                out |= {c: rows[c] for c in rows}
+                found |= set(rows)
+        return out, found, names
+
+    def _clusters(self, values, features):
+        """The clusters that a column holds, if any, and whether it calls them by their numbers."""
+        best = None
+        for labels, used in reversed(self.found):
+            if labels.index.equals(values.index):
+                labels = pd.Series(labels.to_numpy(), index=values.index)
+            elif (
+                labels.index.is_unique
+                and values.index.is_unique
+                and values.index.isin(labels.index).all()
+            ):
+                labels = labels.loc[values.index]
+            else:
+                continue
+            if not used & set(features):
+                continue
+            pairs = set(zip(values, labels, strict=True))
+            if len(pairs) == values.nunique() == labels.nunique():
+                if all(re.findall(r"\d+", v) == [str(i)] for v, i in pairs):
+                    return labels, True
+                # With one cluster, every row has the same label.
+                best = best or (labels, len(pairs) == 1)
+            elif follows(values, labels):
+                best = best or (labels, False)
+        return best or (None, False)
+
     def _trace(self, table, columns, features):
-        """Find out where columns come from that the program made."""
-        given = set().union(*self.columns.values()) if self.columns else set()
+        """Find out where columns come from that the program made or changed."""
+        original = None
         for column in columns:
-            if column in given or column not in table:
+            if column not in table:
                 continue
-            values = table[column].map(lambda v: "" if pd.isna(v) else spelled(v))
-            self.own.discard(column)
-            for labels, used in self.found:
-                if values.index.is_unique and values.index.isin(labels.index).all():
-                    # With one cluster, every row has the same label.
-                    single = labels.nunique() == values.nunique() == 1
-                    if used & set(features) and (
-                        single or follows(values, labels.loc[values.index])
-                    ):
-                        self.own.add(column)
-            if not given:
+            for known in (self.own, self.sources):
+                known.pop(column, None)
+            self.changed.discard(column)
+            self.alike.discard(column)
+            if original is None:
+                original, found, names = self._original(table)
+            values = words(table[column])
+            if column in original and values.equals(words(original[column])):
+                if column in found or not self._clusters(values, features)[1]:
+                    continue
+            elif column in original:
+                self.changed.add(column)
+            labels, numbered = self._clusters(values, features)
+            others = {c: v for c, v in original.items() if c not in set(features)}
+            others = dict(list(others.items())[:200])
+            count = (values != "").sum(), values[values != ""].nunique()
+            alike = [c for c, v in others.items() if (v.notna().sum(), v.nunique()) == count]
+            same = [c for c in alike if words(others[c]).equals(values)]
+            tests = sum(pd.api.types.is_numeric_dtype(v) for v in others.values())
+            sources = same or [c for c, v in others.items() if follows(values, v, tests)]
+            if labels is not None and (numbered or not sources):
+                self.own[column] = labels
                 continue
-            others = [c for c in table if c in given and c not in set(features)][:200]
-            sources = [c for c in others if column not in self.own and follows(values, table[c])]
-            self.sources[column] = min(sources, key=lambda c: table[c].nunique(), default=None)
+            if labels is not None and not same:
+                # It could come from either, so there is nothing to shuffle.
+                self.alike.add(column)
+                sources = []
+            if column in sources:
+                sources = [column]
+            default = column if column in names and labels is None else None
+            self.sources[column] = min(
+                sources, key=lambda c: original[c].nunique(), default=default
+            )
 
     def estimate(self, name, value, low=None, high=None, p=None, null=None, statistic=None,
                  unit=None, shuffle=(), how="", level=95):  # fmt: skip
         """Report a number. statistic is a pair such as ("t", 2.1)."""
         shuffle = [shuffle] if isinstance(shuffle, str) else list(shuffle)
-        if self.own & set(shuffle):
-            if not self.testing:
+        if self.testing and name in self.short:
+            name = self.short[name]
+        if self.own.keys() & set(shuffle):
+            if self.mapping:
                 return
-            if self.between not in name:
-                name = f"{name}, {self.between}"
+            if self.testing:
+                if self.between not in name:
+                    name = f"{name}, {self.between}"
+                how = (
+                    f"{how} Clusters are numbered from the largest. They were made from the same "
+                    "features, so p-values overstate the evidence."
+                )
+        elif self.alike & set(shuffle):
             how = (
-                f"{how} Clusters are numbered from the largest. They were made from the same features, "
-                "so p-values overstate the evidence."
+                f"{how} These groups match the clusters. If they were made from them, p-values "
+                "overstate the evidence."
             )
         # The checks shuffle columns of the file. A column made from one of them follows it.
-        follow = [self.sources.get(c, c) for c in shuffle]
+        follow = [None if c in self.own else self.sources.get(c, c) for c in shuffle]
         shuffle = [] if None in follow else list(dict.fromkeys(follow))
         super().estimate(
             name, value, low, high, p, null, statistic, unit, shuffle, how.strip(), level
@@ -265,66 +385,88 @@ class Study(solvio_v2.Study):
 
     def group(self, label, where, n):
         """Report how many rows a group has. where lists its column values."""
-        if not self.own & set(where):
-            super().group(label, where, n)
+        made = set(where) & (self.own.keys() | self.changed)
+        if self.own.keys() & made and (self.mapping or self.testing):
+            return
+        # The file can't confirm a group of a column that holds something else there.
+        super().group(label, {} if made else where, n)
 
     def pca(self, table, features, by=(), scale=True, components=None):
         """Principal components, and how much variance goes with each column in by."""
-        self._trace(table, self._list(by), features)
-        return super().pca(table, features, self._shown(table, by), scale, components)
+        return self._map(super().pca, table, features, by, scale, components)
 
     def embed(self, table, features, by=(), method="umap", scale=True):
         """A UMAP or t-SNE map. How well groups separate is measured before the map is made."""
-        self._trace(table, self._list(by), features)
-        return super().embed(table, features, self._shown(table, by), method, scale)
+        return self._map(super().embed, table, features, by, method, scale)
 
     def heatmap(self, table, features, by=(), most=40):
         """The features that vary most, with rows and features in the order of a clustering."""
-        self._trace(table, self._list(by), features)
-        return super().heatmap(table, features, self._shown(table, by), most)
+        return self._map(super().heatmap, table, features, by, most)
 
-    def _shown(self, table, by):
-        """Leave out cluster labels when there is only one cluster."""
-        return [c for c in self._list(by) if c not in self.own or table[c].nunique() > 1]
+    def _map(self, draw, table, features, by, *options):
+        """Color by clusters without testing how they differ, which they do by definition."""
+        by = self._list(by)
+        self._trace(table, by, features)
+        own = [c for c in by if c in self.own]
+        if own:
+            print(f"{', '.join(own)}: clusters of these features, so shown and not tested.")
+            attrs = dict(table.attrs)
+            # Words, because many numbers would be drawn as a scale.
+            table = table.assign(**{c: words(table[c]) for c in own})
+            table.attrs = attrs
+        self.mapping = True
+        try:
+            # A map can't be colored by one cluster.
+            shown = [c for c in by if c not in own or table[c].nunique() > 1]
+            return draw(table, features, shown, *options)
+        finally:
+            self.mapping = False
 
     def differential(self, table, features, group, high, low, adjust=(), fdr=0.05, scale=""):
         """Compare many features between two groups with moderated t-tests."""
-        table, high, low = self._compared(table, features, group, high, low)
+        compared = self._compared(table, features, group, high, low)
         try:
-            return super().differential(table, features, group, high, low, adjust, fdr, scale)
+            return super().differential(*compared, adjust, fdr, scale)
         finally:
             self.testing = False
 
     def counts(self, table, features, group, high, low, adjust=(), fdr=0.05, method="edger"):
         """Compare raw sequencing counts between two groups."""
-        table, high, low = self._compared(table, features, group, high, low)
+        compared = self._compared(table, features, group, high, low)
         try:
-            return super().counts(table, features, group, high, low, adjust, fdr, method)
+            return super().counts(*compared, adjust, fdr, method)
         finally:
             self.testing = False
 
     def _compared(self, table, features, group, high, low):
         """Name clusters by their number, so that comparing each one in turn gives different names."""
         self._trace(table, [group], features)
-        self.testing = True
+        self.testing, self.short = True, {}
         if group not in self.own:
-            return table, high, low
-        labels = next(v for v, used in reversed(self.found) if used & set(features))
-        labels = labels.loc[table.index]
-        words = table[group].map(lambda v: "" if pd.isna(v) else spelled(v))
-        first, second = (sorted(set(labels[words == spelled(v)])) for v in (high, low))
+            return table, features, group, high, low
+        labels, values = self.own[group], words(table[group])
+        ends = spelled(high), spelled(low)
+        first, second = (sorted(set(labels[values == v])) for v in ends)
         if not first or not second:
-            return table, high, low
+            return table, features, group, high, low
         rest = len(second) > 1 and len(first) + len(second) == labels.nunique()
-        names = [
-            f"cluster{'s' * (len(v) > 1)} " + " and ".join(map(str, v)) for v in (first, second)
-        ]
-        names[1] = "the other clusters" if rest else names[1]
+        names = []
+        for word, held in zip(ends, (first, second), strict=True):
+            text = f"cluster{'s' * (len(held) > 1)} " + " and ".join(map(str, held))
+            if not re.fullmatch(PLAIN, word):
+                # The researcher's own word for these clusters.
+                text = f"{word} ({text})"
+            elif rest and held is second:
+                text = "the other clusters"
+            names.append(text)
         self.between = f"{names[0]} minus {names[1]}"
-        named = words.map({spelled(high): names[0], spelled(low): names[1]})
-        made = table.assign(**{group: named})
+        self.short = {
+            f"{way} in {names[0]}": f"{way} in {names[0]} than in {names[1]}"
+            for way in ("Higher", "Lower")
+        }
+        made = table.assign(**{group: values.map(dict(zip(ends, names, strict=True)))})
         made.attrs = dict(table.attrs)
-        return made, *names
+        return made, features, group, *names
 
     def figure(self, fig, name, caption):
         """Save a Matplotlib figure to out/."""
@@ -395,9 +537,14 @@ class Study(solvio_v2.Study):
             f"clusters from 2 to {max(seen['tried'])} was tried. The largest was kept that leaves a "
             "clear gap between every two clusters: fewer rows midway between the centres than a "
             "single population could have, and less than half as many as beside the gap for the same "
-            "width. Each row was placed by clusters made without it. Each cluster was then searched "
-            "for groups inside it in the same way."
+            "width. Each row was placed by matching clusters made without it. Each cluster was then "
+            "searched for groups inside it in the same way."
         )
+        if float(np.median([table[c].nunique() for c in names])) <= 5:
+            self.note(
+                "Most features have only a few different values. Clusters of such rows can be "
+                "combinations of values and not separate populations."
+            )
         if len(pick) < n:
             self.note(
                 f"The number of clusters was found in {len(pick):,} rows chosen at random. The other "
@@ -429,7 +576,7 @@ class Study(solvio_v2.Study):
             again = []
             for i in range(20):
                 part = np.random.default_rng(SEED + i).choice(n, int(0.8 * n), replace=False)
-                part = np.sort(part)[: 2 * SAMPLED]
+                part = np.sort(part[: 2 * SAMPLED])
                 fit = divide(scores[part], final, linkage(scores[part], "ward"))
                 again.append(adjusted_rand_score(labels[part], fit.labels_))
             self.estimate(
@@ -529,6 +676,9 @@ class Study(solvio_v2.Study):
         fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.4))
         words = np.array([str(i) for i in labels], dtype=object)
         levels = [str(i) for i in range(1, final + 1)]
+        if scores.shape[1] < 2:
+            # Features that rise and fall together leave a single component.
+            scores = np.c_[scores, np.zeros(len(scores))]
         self._paint(
             left, scores[:, :2], words if final > 1 else None, levels, "Cluster", ["PC1", "PC2"]
         )
@@ -560,8 +710,16 @@ class Study(solvio_v2.Study):
                     "it, for each number of clusters." + more)  # fmt: skip
 
 
-def follows(values, source):
-    """Whether each value of one column decides the other, such as an age group made from an age."""
+def words(column):
+    """Every entry as the file writes it, and nothing for a blank."""
+    return column.map(lambda v: "" if pd.isna(v) else spelled(v))
+
+
+def follows(values, source, tests=1):
+    """Whether each value of one column decides the other, such as an age group made from an age.
+
+    tests is how many columns of numbers are looked at, since one of them may fit by chance.
+    """
     known = source.notna().to_numpy() & (values != "").to_numpy()
     pair = pd.DataFrame(dict(source=source.to_numpy()[known], value=values.to_numpy()[known]))
     if len(pair) < 4 or pair.value.nunique() < 2 or pair.source.nunique() < pair.value.nunique():
@@ -571,5 +729,16 @@ def follows(values, source):
     if not pd.api.types.is_numeric_dtype(pair.source):
         # Every ID decides everything, which says nothing.
         return False
+    if pair.source.is_monotonic_increasing or pair.source.is_monotonic_decreasing:
+        # Rows in the order of this column may be in the order of anything else too.
+        return False
+    if pair.source.is_unique and (pair.source % 1 == 0).all():
+        # Numbers given to patients or samples.
+        return False
     steps = pair.sort_values("source", kind="stable").value
-    return int((steps != steps.shift()).sum()) == pair.value.nunique()
+    sizes = steps.value_counts().to_numpy()
+    if int((steps != steps.shift()).sum()) != len(sizes):
+        return False
+    # In a small table, an unrelated column often separates two groups.
+    ways = special.gammaln(len(steps) + 1) - special.gammaln(sizes + 1).sum()
+    return bool(tests * np.exp(special.gammaln(len(sizes) + 1) - ways) < 0.01)

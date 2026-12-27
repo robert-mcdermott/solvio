@@ -61,6 +61,7 @@ s.save()                                      # writes a complete out/result.jso
   heatmap and a table of every feature. That answers which features mark each one. Never compare
   clusters with each other on the features that made them, with your own code or with differential.
 - To color a map by cluster: d["cluster"] = s.clusters(d, x)["labels"], then s.embed(d, x, by=["cluster"]).
+  Give the column a name that the file doesn't have.
 - If the question sets the number of clusters: s.clusters(d, x, k=4). It still says how many the data support.
 - counts and differential already report the group sizes, how many genes differ, higher and lower, the ten
   strongest with intervals, a table of every gene and a volcano plot. Do not report any of these again.

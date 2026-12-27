@@ -487,6 +487,20 @@ def test_an_estimate_by_a_column_the_program_made_is_not_judged_by_shuffling():
     assert check["problems"]
 
 
+def test_a_passed_shuffle_check_names_what_it_did_not_cover():
+    data = {"a.csv": b"score,arm\n" + b"".join(b"%d,a\n" % i for i in range(60))}
+    found = outcome(value=25.0)
+    main, side = found.estimates[0], found.estimates[0].model_copy(deep=True)
+    main.name, main.shuffle = "Main result", ["Arm"]
+    side.name, side.shuffle = "Side result", ["arm"]
+    found.estimates.append(side)
+    copies = [dict(name=main.name, value=24.0, p=1e-9), dict(name=side.name, value=0.2, p=0.6)]
+    *_, check = code_checks.read_repeats(rerun(found, copies), found, data)
+    assert not check["problems"] and not check.get("skipped")
+    assert "nothing about “Main result”, because the file has no column “Arm”" in check["note"]
+    assert "Side result" not in check["note"]
+
+
 def test_a_number_of_clusters_must_match_exactly():
     def counted(n, **k):
         return outcome(name="Number of clusters supported", value=n, low=None, high=None, **k)
