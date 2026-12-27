@@ -1,13 +1,13 @@
 # Solvio roadmap
 
-Updated December 26, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...main) · [Design and verification criteria](product.md)
+Updated December 27, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.8.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Published** | [v0.7.0-alpha.4](https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4) adds [multi-round investigations, linked publication screening and reviewed workflows](#released-in-alpha4). |
+| **Published** | [v0.8.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0) adds [programs written for your question, research tasks, a data library and remote workers](#released-in-v080). |
 | **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
 | **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
-| **Next alpha** | Demonstrate the complete analysis and revision flow on a fresh install with a researcher-provided public table. [Release checks](#next-prerelease) still apply. No tag or date is set. |
+| **Next release** | Have someone else write unseen questions and score the answers. [Release checks](#next-release) still apply. No tag or date is set. |
 | **Deferred** | Additional scientific domains, catalog expansion and institutional execution until the core chat workflow is dependable. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
@@ -87,7 +87,7 @@ All current builds are research previews for public, non-sensitive data. Some fe
 - [x] **[Compare linear and quadratic fits in chat](chat-analysis.md#compare-linear-and-quadratic-fits-with-r).** Check prediction errors, coefficients and binned residuals across Python, R and the browser. Test both improvements and worse predictions against [independent refits](investigation-evaluation.md#linear-and-quadratic-predictions).
 - [x] **[Check independent group comparisons in Python and R](chat-analysis.md#check-group-comparisons-in-python-and-r).** Verify every group estimate, pairwise Welch result and Holm-adjusted p-value against the browser calculation. Explain differences between individual intervals and multiplicity-adjusted tests. [Public dataset evaluation](investigation-evaluation.md#welch-tests-and-multiple-comparisons).
 - [x] **[Verify regression in Python and R](chat-analysis.md#verify-a-regression-with-r).** An optional personal runner image executes both fits on the approved numeric rows. Compare all slopes and sensitivity intervals with the browser before saving a figure.
-- [x] **Local runner integration.** Review and run generated Python against small library tables or inspect AnnData in Podman. Record the input version with the result. Tested in Chromium with an isolated Podman runner.
+- [x] **Local runner integration.** Review and run built-in Python programs against small library tables or inspect AnnData in Podman. Record the input version with the result. Tested in Chromium with an isolated Podman runner.
 - [x] **[Analyze from storage](data-library.md#run-from-storage).** Inspect HDF5 and Parquet or summarize a numeric field in those formats and CSV or TSV using an isolated personal Podman runner. Return distributions, exports and provenance to chat without downloading the input to the browser.
 - [x] **[Excel and two-file analysis in chat](data-library.md#compare-groups-and-fit-models).** Inspect visible worksheets, select a sheet by name, join two stored tables by unique key, and estimate differences in means, Pearson correlations and linear regressions. Export interval plots and results. Checked against R on synthetic data. Personal Podman runner only.
 - [x] **[Discover related tables and recommend analyses](data-library.md#discover-relationships-across-files).** Profile one or two referenced files, locate matching worksheets and validate candidate IDs without exposing the identifiers to chat. Resolve ambiguous matches in the conversation. Offer methods based on field types and save the selected analysis as an illustrated HTML report. Personal storage runner only.
@@ -342,9 +342,11 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 Validation starts in each wave. Keep the [existing backlog](#remaining-work) as supporting work. The order above governs new development.
 
-## In development after alpha.4
+## Validation still needed
 
-| Area | Available in development | Validation still needed |
+These areas shipped in v0.8.0 and still need independent checks.
+
+| Area | What works now | What to check |
 | --- | --- | --- |
 | [Independent report review](investigation-evaluation.md#blinded-claim-review) | Freeze question pairs and expected sources separately from replays. Mask finding decisions for two independent readers. Count empty rounds separately from completed runs. | Independent readers must label fresh cases, resolve disagreements and measure unsupported findings and missed evidence. |
 | [Investigation recovery](search.md#auto-investigation) | Start a literature review from chat. Set two initial PubMed terms after planning fails or a search returns no records. The query still requires approval. | Test named-study searches, continuation and zero-result recovery across providers. |
@@ -367,6 +369,20 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Genomics** · Expand single-table review to larger summary files. Check build, effect definitions and allele alignment before supporting cross-study comparisons.
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
+## Released in v0.8.0
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0) · [Changes since alpha.4](https://github.com/robert-mcdermott/solvio/compare/v0.7.0-alpha.4...v0.8.0) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What you can do |
+| --- | --- |
+| [Ask for an analysis Solvio doesn’t have](chat-analysis.md#write-code-for-a-question) | The model writes a Python or R program, runs it in a container on your server and corrects its own errors. Solvio then [tests the answer](chat-analysis.md#what-the-checks-tell-you) with repeat runs, shuffled outcomes and a second program. |
+| [Ask an open question](chat-analysis.md#research-a-question-in-several-steps) | Solvio plans up to six steps, adapts to what it finds and writes a report. Guide it with a message at any time. |
+| [Analyze thousands of genes, proteins or cells](chat-analysis.md#write-code-for-a-question) | Ask for a PCA, UMAP, clusters, a heatmap or a comparison. Compare RNA-seq counts with edgeR, DESeq2 or limma-voom and look for enriched processes. |
+| [Save an analysis as a method](chat-analysis.md#save-a-method-and-use-it-again) | Run it on new files without a model. Share it with your lab after a second person approves it. |
+| [Keep files in a library](data-library.md) | Find datasets by what they measure, link participants and visits, check data quality and monitor new study releases. |
+| [Use your own servers](lab-compute.md#solvio-remote-workers) | Workers connect out to Solvio over HTTPS. The server needs no SSH access to them. |
+| [Explore genetic associations](research.md#explore-variant-associations) | Inspect up to two million GWAS rows, compare two studies and follow a variant to genes, pathways and papers. |
 
 ## Released in alpha.4
 
@@ -486,18 +502,18 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 | Collaborate on evidence | [Independent screening and resolution](search.md#independent-screening-in-a-lab-project), [cross-batch synthesis](search.md#combine-finalized-screenings), overlap assessments, screening audits and [opt-in project chat sharing](search.md#shared-project-chats). |
 | Investigate a claim | [Multi-step research](search.md#multi-step-research) with approved searches, registry comparisons, [claim review](search.md#review-multi-step-claims) and follow-up searches for flagged statements. |
 
-## Next prerelease
+## Next release
 
-Alpha.4 is a research preview for public, non-sensitive data. The next milestone focuses on validation across deployments and independent review of research outputs.
+v0.8.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
-**Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The next prerelease remains an alpha.
+**Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](generated-analysis.md#question-set) has to meet its targets on questions written by someone else.
 
 Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from alpha.4.
-- [ ] Rebuild and test the analysis image. Exercise the workflow in a browser with synthetic data and check saved results and exports.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.8.0.
+- [ ] Rebuild and test the analysis image and the [image for generated code](lab-compute.md#allow-generated-code-on-a-worker), including containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
 
@@ -523,6 +539,6 @@ Repeat these checks on the revision selected for release.
 
 Document each new researcher workflow in the linked user guide alongside the implementation. Include a question a researcher can try, the input format, what requires confirmation, how to check the result, what leaves the browser and how to save or reproduce the work. For calculations, include a public or synthetic example with expected values where practical. Update the [website examples](../website/README.md#refresh-screenshots) when the interface changes.
 
-Update this page with each feature wave. Plan a prerelease when a researcher can complete a new workflow end to end and the release checks pass. Move completed work to **Done on main** with a link to the user guide. At publication, link the GitHub release, reset the checklist for the next candidate and update the comparison link. [Product design](product.md#capabilities-and-verification) holds the detailed scope and verification criteria.
+Update this page with each feature wave. Plan a release when a researcher can complete a new workflow end to end and the release checks pass. Move completed work to **Done on main** with a link to the user guide. At publication, link the GitHub release, reset the checklist for the next candidate and update the comparison link. [Product design](product.md#capabilities-and-verification) holds the detailed scope and verification criteria.
 
-Earlier labels such as `v0.5` and `v0.6` grouped development work. The first published tag was `v0.7.0-alpha.1`. Number successive prereleases of the same target with `alpha.2`, `alpha.3` and so on. Reserve patch numbers such as `v0.7.1` for fixes after `v0.7.0` ships. A new minor release advances the middle number, for example to `v0.8.0`.
+Earlier labels such as `v0.5` and `v0.6` grouped development work. The first published tag was `v0.7.0-alpha.1`. Number successive prereleases of the same target with `alpha.2`, `alpha.3` and so on. The scope outgrew `v0.7.0`, so the release after `alpha.4` is `v0.8.0`. It has no suffix and is still a research preview. Use patch numbers such as `v0.8.1` for fixes. A new minor release advances the middle number, for example to `v0.9.0`.

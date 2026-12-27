@@ -528,7 +528,7 @@ Sign in to a personal workspace. [Build the current standard Podman image](syste
 | What is the mean of score in @me/visits.parquet? | The same statistics and plot for one numeric column. |
 | Summarize score in @me/visits.csv from storage | Use the runner even for a small file. CSV and TSV also support gzip. |
 
-Use the exact case of a field or dataset path. For CSV and TSV larger than 1 MiB, Solvio proposes the runner automatically for supported summaries when available. Otherwise the existing browser worker can download and scan these tables. Asking explicitly to run from storage stops if the service is unavailable. The generated Python and AnnData paths below have separate limits.
+Use the exact case of a field or dataset path. For CSV and TSV larger than 1 MiB, Solvio proposes the runner automatically for supported summaries when available. Otherwise the existing browser worker can download and scan these tables. Asking explicitly to run from storage stops if the service is unavailable. The built-in Python and AnnData paths below have separate limits.
 
 The web service verifies the complete object against its recorded length and SHA-256 in private temporary storage. It checks access again, then streams the verified bytes through a private Unix socket into an offline, unprivileged Podman container. The container uses an anonymous seekable copy in memory and reads numeric data in blocks. It receives no storage credentials, bucket keys or host mounts. The browser receives aggregate results, field names and provenance. Solvio checks the file and reader fingerprints, selection, dimensions, count totals and histogram consistency before saving. This still reads the entire storage object even when selecting one field.
 
@@ -1152,7 +1152,7 @@ The optional browser test `test_library_public_airquality` in [chat_journey.py](
 
 In a signed-in personal workspace with the corresponding loopback runner enabled, ask in the same conversation.
 
-- **Generated Python** — “Use Podman to regress cholesterol on age in @me/measure.csv.” Review the [generated program](chat-analysis.md#check-a-regression-in-a-container) and approve the run to save the verified figure to chat. Supported regression and exploration requests use the small-table limits above. The configured Podman or Docker runner receives selected numeric data. The browser checks the result before displaying it.
+- **Built-in Python** — “Use Podman to regress cholesterol on age in @me/measure.csv.” Review the [program](chat-analysis.md#check-a-regression-in-a-container) and approve the run to save the verified figure to chat. Supported regression and exploration requests use the small-table limits above. The configured Podman or Docker runner receives selected numeric data. The browser checks the result before displaying it.
 - **AnnData** — “Inspect @me/cells.h5ad in Podman.” Choose **Run AnnData inspection** to send the complete file to the [local Podman runner](anndata.md#inspect-in-data-chat). The limit is 32 MiB. Chat records dimensions, matrix storage, layer and annotation counts, missingness and runner provenance. Ask to check the header to skip container execution.
 
 These runner paths check the referenced version and permissions again before dispatch. They are unavailable in shared lab workspaces. Direct submission of library files to a cluster is still planned. Saved questions, summaries and figures may contain research data. Review them before sharing, exporting or asking a model about a result. A chat link grants no access to library bytes.

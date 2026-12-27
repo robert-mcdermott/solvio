@@ -1941,7 +1941,7 @@ function ModelReview({
       {target === 'fit' && (
         <p>
           Propose a straight line using two numeric columns, linear or log10 scales, and ordinary
-          least squares or Theil–Sen. Review the generated Python before running it in this browser.
+          least squares or Theil–Sen. Review the built-in Python program before running it in this browser.
         </p>
       )}
       {python && (

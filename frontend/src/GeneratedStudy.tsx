@@ -234,7 +234,7 @@ export function GeneratedAnalysis({
                   runner.r_version +
                   ' agreed on curve coefficients, leave-one-out errors and residual bins · '
                 : 'Python SVD and R ' + runner.r_version + ' QR agreed on slopes and intervals · '
-            : 'Generated Python · ') +
+            : 'Built-in Python · ') +
             engineName(runner) +
             ' · ' +
             job.output.attempts +
@@ -259,7 +259,7 @@ export function GeneratedAnalysis({
     }
   }
   return (
-    <section className="data-analysis analysis-start" aria-label="Generated Python analysis">
+    <section className="data-analysis analysis-start" aria-label="Built-in Python analysis">
       <div className="analysis-actions">
         <button className="link" disabled={!!progress} onClick={back}>
           {source ? 'Return to question' : 'Back to table'}
@@ -366,7 +366,7 @@ export function GeneratedAnalysis({
                     Measurements are sent to the runner only after approval.
                   </p>
                   <button className="primary" disabled={!!progress} onClick={preview}>
-                    {goal.verifyR ? 'Review Python and R' : 'Review generated Python'}
+                    {goal.verifyR ? 'Review Python and R' : 'Review the Python program'}
                   </button>
                 </>
               ) : (

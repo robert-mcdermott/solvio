@@ -1,6 +1,6 @@
 # Generated analysis code
 
-**Status.** Stages 1 to 3 are built, and so are [lab methods](#lab-methods) and [tested methods](#tested-methods) from stage 4. [Research tasks](#research-tasks) combine several analyses. Once an administrator [sets up a worker](lab-compute.md#allow-generated-code-on-a-worker), everyone who is signed in can [ask in chat](chat-analysis.md#write-code-for-a-question) and [switch it off for themselves](lab-compute.md#offer-it-in-chat). The rest of stage 4 is a proposal, and [some of stage 2 was left out](#left-out-of-stage-2). This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
+**Status.** Released in v0.8.0. All four [stages](#stages) are built, including [lab methods](#lab-methods) and [tested methods](#tested-methods). [Research tasks](#research-tasks) combine several analyses. Once an administrator [sets up a worker](lab-compute.md#allow-generated-code-on-a-worker), everyone who is signed in can [ask in chat](chat-analysis.md#write-code-for-a-question) and [switch it off for themselves](lab-compute.md#offer-it-in-chat). [Some of stage 2 was left out](#left-out-of-stage-2). This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
 
 Solvio runs a fixed set of reviewed methods. When a question falls outside them, it [says which part isn’t covered](chat-analysis.md#when-part-of-a-question-isnt-covered) instead of answering a different question. This feature adds the next step. The model writes a Python or R program for the full question, runs it in an isolated container, fixes its own errors, and returns figures, tables, numbers and code in the chat.
 
@@ -38,7 +38,7 @@ The program can also decline. If the question asks about smokers and the file ha
 
 The label is part of the saved result. It appears in reports, exports, shared chats and the text sent with follow-up questions, in the same way as the **Not covered** notice.
 
-Some pages and buttons still say “generated” for programs that Solvio assembles from fixed templates. Rename those to “built-in programs” before release, or the label will mislead.
+Programs that Solvio assembles from fixed templates are called **built-in**, in the app and in the guides. **Generated** always means that a model wrote the program.
 
 ## How a run works
 
@@ -343,7 +343,7 @@ These runs were read by the developers and not scored against an independent ref
 - **Limiting what the model sees** to column names and error types.
 - **Excel files, larger files and notebooks.** Use CSV or TSV.
 - **Figures.** The model that writes the answer can’t see them, so check that a figure matches the numbers.
-- **The restricted PostgreSQL profile.** Solvio doesn’t offer generated code there yet.
+- **The [restricted PostgreSQL profile](postgres.md#upgrade-to-v080).** Solvio doesn’t offer generated code there yet.
 - **The full question set below.** Development used a smaller one with known answers.
 
 ### Question set
@@ -364,11 +364,11 @@ Write the questions and compute reference answers separately in R. Keep a third 
 | Unanswerable questions declined | At least 90% |
 | Containers left running after a limit, stop or restart | 0 |
 
-Report time, model cost and repairs per question for each model. The first target blocks a release.
+Report time, model cost and repairs per question for each model. v0.8.0 is a research preview and shipped before this set existed. The first target blocks any release that drops the preview label.
 
 ## Risks
 
 - **Confident wrong answers.** Labels and checks reduce this. They don’t remove it. The question set has to include designs that look answerable and aren’t.
 - **Researchers stop reading labels.** If most results are generated, the label becomes background. Prefer built-in methods whenever they cover the question, and watch the ratio.
 - **Cost.** Repairs and second programs add model calls. Count them against the lab’s existing usage limits and show them on the result.
-- **Maintenance.** A larger image needs regular rebuilds and security updates. Name an owner before release.
+- **Maintenance.** A larger image needs regular rebuilds and security updates. Name an owner on each installation.

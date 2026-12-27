@@ -109,6 +109,14 @@ For your own public numeric column, [enable project measurements](hpc-testing.md
 
 ## Back up and upgrade
 
+**Upgrading from alpha.4 to v0.8.0.** Run the 16 migrations from `0035_research_library` through `0050_lab_methods`. They add tables for the data library, project computations, remote workers, study releases and generated analyses. Existing chats and projects stay as they are.
+
+- **Data library.** Files are stored under `.solvio/` unless you [configure private or S3-compatible storage](data-library.md#configure-storage). Add that storage to your backups.
+- **Restricted PostgreSQL.** Apply `library.sql`, `study_releases.sql` and `generated_code.sql` [in that order](postgres.md#upgrade-to-v080). Without them, deleting a chat or signing in from a guest session fails.
+- **Local analysis runners.** [Rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.8.0 checkout, then configure the new image IDs. The runner checks the exact lockfile.
+- **Generated code.** It needs a [worker with its own image](lab-compute.md#allow-generated-code-on-a-worker). It stays off until you set one up, and then appears for everyone who is signed in.
+- **Workers from a development build.** Rebuild both images and the Go agent from v0.8.0, then update the image IDs in the worker policy.
+
 **Upgrading from alpha.3 to alpha.4.** Run migrations `0031_pipeline_policy` for lab approvals, `0032_pipeline_execution_policy` for local runner controls, `0033_runner_events` for operational history and `0034_measurement_runner` for the project measurement event category. Restart any local runner processes after upgrading. Apply these migrations with the migration step below on SQLite or PostgreSQL. All labs start with zero approved configurations. Restricted PostgreSQL deployments must also [update the web and worker grants](postgres.md#upgrade-for-runner-controls). Review the additional grants for any enabled project pilots.
 
 If you use the optional local analysis runners, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the alpha.4 checkout. The runner checks the exact lockfile. Configure the new image IDs before restarting. Browser-only analysis needs no image.

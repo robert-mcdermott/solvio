@@ -1,5 +1,6 @@
 import pytest
 from django.core.cache import cache
+from django.db import connections
 
 from solvio.search_policy import load_search
 
@@ -23,6 +24,20 @@ def local(settings):
     settings.INLINE_WORKER = False
     settings.ALLOWED_HOSTS = ["testserver", "localhost", "127.0.0.1"]
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
+@pytest.fixture(autouse=True)
+def keep_transaction(monkeypatch):
+    """Most tests run in one transaction. On PostgreSQL, closing its connection loses the data."""
+    from solvio import runtime, watches, worker
+
+    def close():
+        for connection in connections.all(initialized_only=True):
+            if not connection.in_atomic_block:
+                connection.close_if_unusable_or_obsolete()
+
+    for module in (runtime, watches, worker):
+        monkeypatch.setattr(module, "close_old_connections", close)
 
 
 @pytest.fixture

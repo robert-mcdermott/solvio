@@ -44,7 +44,7 @@ function ComputeStatus({ enabled, storage }: { enabled?: boolean; storage?: bool
         const match = available.find(item => item.r_version) ?? available[0]
         setRunner(match
           ? engineName(match) + ' · Python' + (match.r_version ? ' and R ' + match.r_version : '')
-          : 'Generated analysis unavailable')
+          : 'Built-in Python unavailable')
       },
       () => { if (current) setRunner('Analysis runner unavailable') },
     )
