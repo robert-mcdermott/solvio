@@ -43,7 +43,9 @@ import { asksForSteps, latestTask, partOf, planOf, underWay, type TaskAction } f
 import { readColumns, suggest, type LabMethod } from './methodMatch'
 import { builtInReference } from './builtInReference'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
-import { TableComposer, type TableDraft } from './TableComposer'
+import { TableComposer } from './TableComposer'
+import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, type TableDraft } from './tableFiles'
+import { isWorkbook, reading as sheetReading, tableNotes } from './workbook'
 import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
 import { FastaPreview } from './FastaPreview'
@@ -378,6 +380,8 @@ function App() {
   const [elsewhere, askElsewhere] = useState('')
   const [computeStatus, setComputeStatus] = useState('')
   const [tableDraft, setTableDraft] = useState<TableDraft>()
+  // A workbook with several sheets, where one table is needed.
+  const [sheets, setSheets] = useState<{ name: string; tables: File[]; use: (sheet: File) => void }>()
   const [calculating, setCalculating] = useState(false)
   const [columnReview, setColumnReview] = useState<{
     question: string; goal: string; inputs: LibraryEntry[]; missing: MissingColumn[]
@@ -2209,7 +2213,7 @@ function App() {
     setCalculating(true)
     try {
       const { refit } = await import('./alternativeAnalysis')
-      const input = pin ? await libraryFile(pin) : original!
+      const input = pin ? await libraryFile(pin) : await originalTable(original!, hash)
       if (serial !== generation.current) return
       const alternative = await refit(input, { ...saved, chart: saved.chart })
       if (serial !== generation.current) return
@@ -3120,6 +3124,7 @@ function App() {
     // The personal runner already checks some analyses in Python and R.
     if (!inspect && !model && asksForCode(question) && !(ws.bootstrapPilot && generatedGoal(goal, true)) &&
       codeForLibrary(question, goal, inputs)) return
+    if (!model && !ws.anndataPilot && workbookQuestion(goal, inputs)) return void openLibrary(question, goal, inputs)
     let streamLock: string|undefined
     let prior: {kind:'trajectory'|'trajectoryAuto';roles:string[]}|undefined
     if(inputs.length===1 && trajectoryFollowup(goal)){
@@ -3733,11 +3738,42 @@ function App() {
     return true
   }
 
+  const together = (goal: string, inputs: LibraryEntry[]) =>
+    !hasMention(goal) && !namesRunner(goal) &&
+    new Set(inputs.map(f => f.project).filter(Boolean)).size < 2 &&
+    new Set(inputs.map(f => f.id)).size === inputs.length &&
+    inputs.length <= MAX_TABLES && inputs.every(f => isTable(f.name))
+
+  const workbookQuestion = (goal: string, inputs: LibraryEntry[]) =>
+    inputs.some(f => isWorkbook(f.name)) && together(goal, inputs)
+
+  // Open a saved workbook here and show its sheets beside the question. Nothing is sent yet.
+  async function openLibrary(question: string, goal: string, inputs: LibraryEntry[]) {
+    const serial = generation.current
+    const from = inputs.find(f => f.project)?.project ?? undefined
+    setError('')
+    setTableDraft({ opening: inputs.map(f => f.name).join(', ') })
+    try {
+      const files = await Promise.all(inputs.map(f => libraryFile(f.versions[0], f.name)))
+      const next = addTables({ project: from }, await openTables(files), severalTables ? MAX_TABLES : 1)
+      if (serial !== generation.current) return
+      setTableDraft(next)
+      setText(inputs.length === 1 ? goal : question.replace(/(^|\s)@(?=\S)/g, '$1'))
+      focus()
+    } catch (e) {
+      if (serial !== generation.current) return
+      setTableDraft(undefined)
+      setText(question)
+      report(e)
+    }
+  }
+
   function codeForLibrary(question: string, goal: string, inputs: LibraryEntry[]) {
-    const projects = new Set(inputs.map(f => f.project).filter(Boolean))
-    return !hasMention(goal) && !namesRunner(goal) && projects.size < 2 &&
-      new Set(inputs.map(f => f.id)).size === inputs.length &&
-      inputs.length <= 5 && inputs.every(f => /\.(csv|tsv)$/i.test(f.name)) &&
+    if (workbookQuestion(goal, inputs) && codeReady(question) && !busy && !pending) {
+      void openLibrary(question, goal, inputs)
+      return true
+    }
+    return together(goal, inputs) &&
       proposeCode(question, inputs.map(f => ({ name: f.name, size: f.versions[0].size, version: f.versions[0].id })),
         { project: inputs.find(f => f.project)?.project ?? undefined })
   }
@@ -3761,7 +3797,10 @@ function App() {
     for (const item of files) {
       setComputeStatus('Sending ' + item.name + '…')
       const form = new FormData()
-      if (item.file) form.append('file', item.file)
+      if (item.file) {
+        form.append('file', item.file)
+        form.append('notes', JSON.stringify(tableNotes(item.file)))
+      }
       ids.push((await api<{ id: string }>('code/inputs', 'POST', item.file ? form : { version: item.version })).id)
       if (!current()) return
     }
@@ -3860,27 +3899,48 @@ function App() {
     }, destination, !!parent)
   }
 
-  async function runTable(source: File, validation?: File, library?: LibraryRun, accepted: string[] = []) {
+  // Finds the one table that holds every column a built-in method needs.
+  async function runOneOf(files: File[], goal: string, accepted: string[]): Promise<void> {
+    const serial = generation.current
+    const found: File[] = []
+    setCalculating(true)
+    try {
+      for (const file of files) {
+        const result = await readDataset(file).then(table => calculateForChat(table, goal, undefined, undefined, [], accepted)).catch(() => undefined)
+        if (serial !== generation.current) return
+        if (result) found.push(file)
+      }
+    } finally {
+      if (serial === generation.current) setCalculating(false)
+    }
+    if (found.length === 1) return runTable(found[0], undefined, undefined, accepted)
+    throw Error(found.length
+      ? 'More than one table fits this question: ' + found.map(f => f.name).join(', ') + '. Remove the others.'
+      : 'No single table holds everything this question names. Check the column names, or keep the one table to use.')
+  }
+
+  async function runTable(source: File, validation?: File, library?: LibraryRun, accepted: string[] = [], more: File[] = []): Promise<void> {
     if (busy || pending || !text.trim()) return
     const goal = library?.goal ?? text.trim()
+    const destination = library?.project ?? tableDraft?.project
     const direct = chatCalculationGoal(goal)
     const canPlan = !validation && !library?.test && planningGoal(goal)
-    const names = [source, validation, library?.test].filter(f => !!f)
-    const code = (parts: string[] = [], reason?: string) => proposeCode(library?.question ?? text.trim(),
+    const names = [source, validation, library?.test, ...more].filter(f => !!f)
+    const code = (parts: string[] = [], reason?: string, builtIn?: () => void) => proposeCode(library?.question ?? text.trim(),
       names.map((f, i) => ({ name: f.name, size: f.size, ...(library ? { version: library.pins[i]?.id } : { file: f }) })),
-      { parts, reason, project: library?.project })
+      { parts, reason, builtIn, project: destination })
     const question = library?.question ?? text.trim()
     if ((tableDraft?.steps || asksForSteps(question)) && withoutSteps.current !== question && !namesRunner(goal) && !validation && proposeCode(question, names.map((f, i) =>
       ({ name: f.name, size: f.size, ...(library ? { version: library.pins[i]?.id } : { file: f }) })),
       {
         steps: true,
-        project: library?.project,
+        project: destination,
         // Solvio's own methods stay a click away for questions they cover.
         builtIn: direct || canPlan
           ? () => {
               withoutSteps.current = question
               offerCode(undefined)
-              void runTable(source, validation, library, accepted).catch(report)
+              void runTable(source, validation, library, accepted, more).catch(report)
             }
           : undefined,
       })) return
@@ -3892,16 +3952,27 @@ function App() {
       if (found) {
         setError('')
         offerMethod({
-          method: found.id, question, suggested: true, project: library?.project ?? project?.id,
+          method: found.id, question, suggested: true, project: destination ?? project?.id,
           files: names.map((f, i) => ({ name: f.name, size: f.size, ...(library ? { version: library.pins[i]?.id } : { file: f }) })),
           another: () => {
             withoutMethod.current = question
             offerMethod(undefined)
-            void runTable(source, validation, library, accepted).catch(report)
+            void runTable(source, validation, library, accepted, more).catch(report)
           },
         })
         return
       }
+    }
+    if (more.length) {
+      // A program can read them all. A built-in method reads one.
+      const fits = direct ? () => {
+        offerCode(undefined)
+        void runOneOf([source, ...more], goal, accepted).catch(report)
+      } : undefined
+      if (code([], undefined, fits)) return
+      if (bytes(names) > MAX_BYTES) throw Error('Use tables of up to 10 MB in total.')
+      if (fits) return runOneOf([source, ...more], goal, accepted)
+      throw Error('Solvio’s built-in methods read one table at a time. Remove the tables this question doesn’t need.' + codeHint)
     }
     if (asksForCode(goal) && code()) return
     if (!direct && !canPlan && !validation) return code() ? undefined : reviewTable(source)
@@ -3917,7 +3988,7 @@ function App() {
         const fields = planningFields(table)
         offerComputation({ goal, question: library?.question ?? text.trim(), source, table, fields,
           uncovered: uncoveredForPlanner(goal, table, fields),
-          pins: library?.pins, project: library?.project ?? project?.id })
+          pins: library?.pins, project: destination ?? project?.id })
       }
       // Say why the built-in methods stopped, and offer to write code instead.
       const instead = (e: unknown) => {
@@ -3951,7 +4022,7 @@ function App() {
         if (!result.run) throw Error('Use a secure browser context to verify library files.')
         result.run.files = library.pins
       }
-      await persistResult(result, library?.question ?? text.trim(), '', undefined, undefined, undefined, library?.project)
+      await persistResult(result, library?.question ?? text.trim(), '', undefined, undefined, undefined, destination)
       if (serial !== generation.current) return
       localInput.current = result.run && !library ? { hash: result.run.input, file: source, validation, direct: true } : undefined
       setTableDraft(undefined)
@@ -3962,6 +4033,47 @@ function App() {
         setPartial({ question: text.trim(), label: e.label, parts: e.parts, input: { source, validation, library } })
     } finally {
       if (serial === generation.current) setCalculating(false)
+    }
+  }
+
+  // Whether an attached table waits in the message box for a question.
+  const draftsTable = (choosing = false) =>
+    !matchedSkill && (choosing ? typeof choosingData !== 'object' : !choosingData) &&
+    !browsing && !planning && !file && !!target && !!(ws.name || ws.guests) &&
+    (!text.trim() || !!chatCalculationGoal(text) || !!planningGoal(text) ||
+      (codeReady(text) && (hint?.kind !== 'table' || (asksForSteps(text) && !hint.evidence))))
+
+  const severalTables = !!codeWorker && !!target?.version
+
+  async function attachTables(files: File[]) {
+    const before = tableDraft
+    const serial = generation.current
+    const limit = severalTables ? MAX_TABLES : needsValidationFile(text) ? 2 : 1
+    setError('')
+    setTableDraft({ ...before, opening: files.map(f => f.name).join(', ') })
+    try {
+      const next = addTables(before ?? {}, await openTables(files), limit)
+      if (serial !== generation.current) return
+      setTableDraft(next)
+      focus()
+      return next
+    } catch (e) {
+      if (serial !== generation.current) return
+      setTableDraft(before)
+      report(e)
+    }
+  }
+
+  async function chooseSheet(file: File, use: (sheet: File) => void) {
+    const serial = generation.current
+    setError('')
+    try {
+      const { tables } = await openTables([file])
+      if (serial !== generation.current) return
+      if (tables.length === 1) use(tables[0])
+      else setSheets({ name: file.name, tables, use })
+    } catch (e) {
+      if (serial === generation.current) report(e)
     }
   }
 
@@ -3980,12 +4092,17 @@ function App() {
       setChoosingData(true)
       return
     }
-    if (!task && !sample && !restored && !publicSession && !tableSkill && !matchedSkill &&
-        !choosingData && !browsing && !planning && !file && target && (ws.name || ws.guests) &&
-        /\.(csv|tsv)$/i.test(source.name) && (!text.trim() || chatCalculationGoal(text) || planningGoal(text) ||
-          (codeReady(text) && (hint?.kind !== 'table' || (asksForSteps(text) && !hint.evidence))))) {
+    if (isWorkbook(source.name)) {
+      // A question in chat can use every sheet. Other tasks read one table.
+      if (!sample && !restored && !publicSession && !tableSkill && !task && draftsTable(true)) {
+        setChoosingData(false)
+        void attachTables([source])
+      } else void chooseSheet(source, sheet => startData(sheet, sample, restored, publicSession, tableSkill, task))
+      return
+    }
+    if (!task && !sample && !restored && !publicSession && !tableSkill && isTable(source.name) && draftsTable()) {
       setError('')
-      setTableDraft({ source })
+      setTableDraft({ tables: [source] })
       focus()
       return
     }
@@ -4043,7 +4160,7 @@ function App() {
         return report('Gzip input is available for GWAS tables only.')
       tableSkill = 'association'
     } else if (!/\.(csv|tsv)$/i.test(source.name))
-      return report('Choose a CSV or TSV file to analyze. Use the plus button for documents.')
+      return report('Choose a CSV, TSV or Excel file to analyze. Use the plus button for documents.')
     setChoosingData(false)
     setError('')
     const routed =
@@ -4225,10 +4342,12 @@ function App() {
       text={text}
       edit={setText}
       input={input}
-      run={runTable}
+      attach={attachTables}
+      run={(source, validation, more) => runTable(source, validation, undefined, [], more)}
       code={codeReady(text)}
+      several={severalTables}
       busy={busy}
-      review={() => reviewTable(tableDraft.source)}
+      review={() => reviewTable(tableDraft.tables?.[0])}
       close={() => {
         setTableDraft(undefined)
         setError('')
@@ -4695,7 +4814,7 @@ function App() {
 
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '') + (mobile ? ' mobile-open' : '')}>
-      <input type="file" hidden ref={refitPicker} accept=".csv,.tsv" aria-label="Original data for alternative analysis"
+      <input type="file" hidden ref={refitPicker} accept={tableTypes} aria-label="Original data for alternative analysis"
         onChange={e=>{
           const chosen=e.currentTarget.files?.[0], request=requestedRefit.current
           e.currentTarget.value=''
@@ -4851,25 +4970,21 @@ function App() {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
           setDragging(false)
-          if (e.dataTransfer.files.length !== 1) return report('Drop one dataset at a time.')
           if (blockTable) return
-          const dropped = e.dataTransfer.files[0]
+          const dropped = [...e.dataTransfer.files]
           if (tableDraft) {
-            if (!/\.(csv|tsv)$/i.test(dropped.name)) return report('Drop a CSV or TSV table.')
-            if (!tableDraft.source) setTableDraft({ source: dropped })
-            else if (needsValidationFile(text) && !tableDraft.validation)
-              setTableDraft({ source: tableDraft.source, validation: dropped })
-            else return report('Remove the attached table before replacing it.')
-            setError('')
-            focus()
-          } else startData(dropped)
+            if (!dropped.every(f => isTable(f.name))) return report('Drop a CSV, TSV or Excel table.')
+            if (!tableDraft.opening && !calculating) void attachTables(dropped)
+          } else if (dropped.length === 1) startData(dropped[0])
+          else if (dropped.every(f => isTable(f.name)) && draftsTable()) void attachTables(dropped)
+          else return report('Drop one dataset at a time.')
         }}
       >
         {dragging && (
           <div className="dataset-drop">
             {ws.anndataPilot
-              ? 'Drop a public CSV, TSV, FASTA or AnnData file to review'
-              : 'Drop a public CSV, TSV or FASTA file to review in this tab'}
+              ? 'Drop a public CSV, TSV, Excel, FASTA or AnnData file to review'
+              : 'Drop a public CSV, TSV, Excel or FASTA file to review in this tab'}
           </div>
         )}
         <header className="toolbar">
@@ -5854,7 +5969,7 @@ function App() {
                             Choose table
                             <input
                               type="file"
-                              accept=".csv,.tsv"
+                              accept={tableTypes}
                               onChange={(e) => {
                                 const file = e.target.files?.[0]
                                 if (file) startData(file)
@@ -5862,7 +5977,7 @@ function App() {
                             />
                           </label>
                           <small>
-                            Or drop a CSV or TSV with a header · Up to 1 MiB and 10,000 rows
+                            Or drop a CSV, TSV or Excel file with a header · Up to 1 MiB and 10,000 rows
                           </small>
                         </div>
                         <div className="analysis-examples">
@@ -5895,8 +6010,8 @@ function App() {
                         </div>
                         <div className="data-analysis">
                           <p>
-                            Drop a public, non-sensitive table here and ask a question. CSV and TSV
-                            files open in your browser. Save a chart or summary to keep it in this
+                            Drop a public, non-sensitive table here and ask a question. CSV, TSV and
+                            Excel files open in your browser. Save a chart or summary to keep it in this
                             chat and ask follow-up questions.
                           </p>
                           {(ws.anndataPilot || ws.visitPilot || ws.bootstrapPilot) && (
@@ -5929,7 +6044,7 @@ function App() {
                               <input
                                 type="file"
                                 accept={
-                                  '.csv,.tsv,.csv.gz,.tsv.gz,' +
+                                  tableTypes + ',.csv.gz,.tsv.gz,' +
                                   fastaTypes +
                                   (ws.anndataPilot ? ',.h5ad' : '')
                                 }
@@ -5940,7 +6055,7 @@ function App() {
                               />
                             </label>
                             <small>
-                              CSV or TSV with a header · UTF-8 · Up to 1 MiB and 10,000 rows
+                              CSV, TSV or Excel with a header · Up to 1 MiB and 10,000 rows
                             </small>
                             <small>
                               GWAS · Use /gwas for larger tables or drop a .csv.gz or .tsv.gz file
@@ -6055,7 +6170,7 @@ function App() {
                             )
                             setRestore(undefined)
                           }}
-                          restart={(source) => {
+                          restart={(picked) => void chooseSheet(picked, (source) => {
                             const kind = plotKind(restoring)!
                             const tableSkill = (
                               {
@@ -6087,7 +6202,7 @@ function App() {
                               initial: restore.question ? '' : text,
                             })
                             setText('')
-                          }}
+                          })}
                         />
                       )}
                   </div>
@@ -6126,6 +6241,25 @@ function App() {
           close={() => setReading(null)}
           busy={busy}
         />
+      )}
+      {sheets && (
+        <Modal title="Choose a sheet" close={() => setSheets(undefined)}>
+          <p>{sheets.name} holds several tables. This task reads one.</p>
+          <div className="sheet-choice">
+            {sheets.tables.map((sheet, i) => (
+              <button
+                key={i}
+                className="subtle"
+                onClick={() => {
+                  setSheets(undefined)
+                  sheets.use(sheet)
+                }}
+              >
+                <strong>{sheetReading(sheet)?.sheet ?? sheet.name}</strong> {sheetReading(sheet)?.size}
+              </button>
+            ))}
+          </div>
+        </Modal>
       )}
       {panel && (
         <Modal title={labels[panel]} close={close}>

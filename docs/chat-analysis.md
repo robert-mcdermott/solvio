@@ -34,7 +34,7 @@ Solvio shows a dataset card with the columns, types, dimensions and missingness.
 
 ## Ask and calculate in chat
 
-Use a public, non-sensitive CSV or TSV. Attach it with **+** or drop it in the conversation, ask a question using the header names and press **Send**. For a recognized question sent first, choose **Choose CSV or TSV and analyze**. The result appears below the original question. No model call or separate save step is needed for a matched calculation.
+Use a public, non-sensitive CSV, TSV or [Excel workbook](#use-an-excel-workbook). Attach it with **+** or drop it in the conversation, ask a question using the header names and press **Send**. For a recognized question sent first, choose **Choose CSV, TSV or Excel and analyze**. The result appears below the original question. No model call or separate save step is needed for a matched calculation.
 
 - Ask “Does CRP differ by treatment arm?” for a group comparison, or “Plot CRP versus age” for a scatter plot. For correlations, ask “Is CRP associated with age?” Check the missing observations and sampling unit. These analyses assume independent rows.
 - Ask “Regress CRP on treatment arm, adjusting for age and BMI.” Specify the adjustment variables. Solvio uses a continuous outcome or a binary outcome with recognizable event labels. Inspect the direction, reference level and number of observations before interpreting the figure.
@@ -42,6 +42,37 @@ Use a public, non-sensitive CSV or TSV. Attach it with **+** or drop it in the c
 - While the original file remains available in this tab, supported follow-ups such as “Adjust for age and BMI” verify the original fit and save a separate result. **Review first** opens a preview. After reload, use **Reproduce analysis** with the unchanged input files.
 
 **What gets saved.** Solvio runs these calculations in the browser. The chat stores the question, result, labels, figure, settings and fingerprints. Plots may contain individual values, including scatter coordinates. The original files stay in the tab. To inspect locally before saving, choose **Review settings** or **Tools → Data**. For ambiguous questions, name the columns in the same composer or open the reviewed controls. Requests for other methods, generated code, external searches or project jobs can still require review.
+
+### Use an Excel workbook
+
+Attach an `.xlsx` or `.xlsm` file of up to 25 MB as you would a CSV. Your browser reads each visible sheet as a separate table. The workbook itself is never sent. Anything you later approve for a program goes as CSV, one file per sheet.
+
+The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 10 MB limit, and any others wait below them. If a program can’t be used, one sheet is attached at a time.
+
+| In the workbook | In the table |
+| --- | --- |
+| Titles above the column names, remarks below the table | Left out |
+| Headings that span several columns | Joined to the names below them, such as “Week 12 Score” |
+| Merged cells that span several rows | Repeated in each row |
+| Dates and times | `2024-03-01`, `2024-03-01 14:30:00` or `14:30:00` |
+| Percentages | Fractions, so 25% becomes 0.25 |
+| Formulas | The value that Excel last saved |
+| Errors such as `#DIV/0!` | Blank |
+| Hidden rows and columns | Included |
+| Hidden sheets, and sheets with no table | Left out and named |
+| Colors, comments and charts | Ignored |
+
+Open **How this sheet was read** to see which of these applied. Some need your attention and are always shown: error cells, formulas without a saved value, hidden rows, empty rows inside a table, and text columns that hold a few dates. The last can mean that Excel changed gene names such as SEPT2 or MARCH1. When a model writes a program, it receives the same notes, and they stay with the answer.
+
+Put one table on each sheet, with the column names in a single row. If you marked something with a color, add a column that says it in words.
+
+### Ask about several tables
+
+To ask about several tables, drop them together or select **Add a table**. Solvio offers to [write code](#write-code-for-a-question) that reads them all, and can join them on a shared column. Try it with this [synthetic trial workbook](examples/synthetic-trial.xlsx):
+
+> Does the change in pain score from baseline to week 12 differ between the arms? Leave out patients who withdrew.
+
+The arms are on one sheet and the scores on another, with patient numbers written differently. The planted difference is −2.0 points for the active arm. If a built-in method covers the question, the card also offers it. Solvio then uses the one table that holds every column it needs, or says that none does.
 
 ### When part of a question isn’t covered
 
@@ -65,7 +96,7 @@ When no built-in method covers a question, Solvio can have the model write a Pyt
 
 Try it with this [synthetic dose–response table](examples/synthetic-dose-response.csv). It has three made-up compounds with true IC50s of 24, 190 and 1,500 nM.
 
-1. Attach up to five CSV or TSV files, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.
+1. Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.
 2. Read the card. It lists the files that will be sent, the model and the limits. Select **Write and run code**.
 3. Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.
 4. Read the answer, figures, estimates, group sizes and excluded rows. Open the code and each run’s output, or download everything as a ZIP.
@@ -123,7 +154,7 @@ Some questions need more than one analysis. Ask an open question about a table, 
 
 Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In the 180 made-up participants, the combination has a large effect only when the marker is positive.
 
-1. Attach up to five CSV or TSV files and ask. For an open question, the card preselects **Several steps**. To choose this yourself, use **Tools → Research a table**, or **Investigate further** below a generated result.
+1. Attach up to five CSV, TSV or Excel tables and ask. For an open question, the card preselects **Several steps**. To choose this yourself, use **Tools → Research a table**, or **Investigate further** below a generated result.
 2. Read the card. Choose whether Solvio may search PubMed, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.
 3. Follow the checklist. Each step is an analysis, a PubMed search or one of your [saved methods](#save-a-method-and-use-it-again). After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change.
 4. Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.

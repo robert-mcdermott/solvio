@@ -16,6 +16,7 @@ import { comparisonCSV, workflowComparison } from './workflowExport'
 import { Modal } from './Dialogs'
 import { operations, id, type Plan } from './dataPlans'
 import { readDataset, type Dataset, sampleTable } from './dataset'
+import { originalTable, tableTypes } from './tableFiles'
 import type { OpenArtifact } from './ProjectArtifacts'
 import {
   compareMeasures,
@@ -226,6 +227,7 @@ export function WorkflowReview({
     fail('')
     setData(undefined)
     try {
+      file = await originalTable(file, snapshot.input)
       let table = await readDataset(file, 'tested' in snapshot)
       if (builtIn && 'cohorts' in snapshot && table.sha256 !== snapshot.input) {
         const legacy = new File([legacySurvivalExample], 'synthetic-example.csv')
@@ -261,7 +263,7 @@ export function WorkflowReview({
     <div className="data-analysis workflow-review">
       {close && <h3>Reuse this workflow</h3>}
       <p>
-        Choose a public CSV or TSV. The file stays in this tab. Solvio matches exact headers and
+        Choose a public CSV, TSV or Excel table. The file stays in this tab. Solvio matches exact headers and
         asks you to check the mapping before running anything.
       </p>
       {item.version < items[0].version && (
@@ -283,7 +285,7 @@ export function WorkflowReview({
         Original or new table
         <input
           type="file"
-          accept=".csv,.tsv"
+          accept={tableTypes}
           disabled={busy}
           onChange={(e) => {
             const f = e.target.files?.[0]

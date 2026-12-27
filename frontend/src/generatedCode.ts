@@ -6,6 +6,8 @@ export type CodeInput = {
   size: number
   rows: number
   columns: { name: string; type: string; blank: number }[]
+  // How the browser read this table from a workbook.
+  notes?: string[]
   // Sums up a table with too many columns to list.
   wide?: { columns: number }
 }

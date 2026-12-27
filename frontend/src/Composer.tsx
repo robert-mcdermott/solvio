@@ -30,6 +30,7 @@ import { engineName, generatedRunner } from './runner'
 import type { Attachment, Mode, Tool, Investigation, Discovery, PublicationScreen } from './api'
 import { fastaFile, fastaTypes } from './fasta'
 import { readDocument, fileTypes } from './documents'
+import { isTable, tableTypes } from './tableFiles'
 import { labReview, modes, searchOptions, WEB } from './prompts'
 
 function ComputeStatus({ enabled, storage }: { enabled?: boolean; storage?: boolean }) {
@@ -445,7 +446,7 @@ export function Composer({
   }, [input, text])
   async function attach(f?: File) {
     if (!f) return
-    if (fastaFile(f.name) || /\.((csv|tsv)(\.gz)?|h5ad)$/i.test(f.name)) {
+    if (fastaFile(f.name) || isTable(f.name) || /\.((csv|tsv)\.gz|h5ad)$/i.test(f.name)) {
       startData(f)
       return
     }
@@ -552,7 +553,7 @@ export function Composer({
               ? 'Choose project publications to review.'
               : skill === 'association'
                 ? 'Public or synthetic CSV or TSV, optionally gzip compressed. Up to 2 million rows, 24 million cells and 256 MiB expanded. Reviewed in this browser.'
-                : 'Choose or drop a public or synthetic CSV or TSV. Review in this browser before running.'}{' '}
+                : 'Choose or drop a public or synthetic CSV, TSV or Excel table. Review in this browser before running.'}{' '}
             No model call.
           </small>
           <button type="button" className="subtle" disabled={parsing} onClick={submit}>
@@ -565,7 +566,7 @@ export function Composer({
                 type="file"
                 aria-label="Choose a skill table"
                 hidden
-                accept={skill === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : '.csv,.tsv'}
+                accept={skill === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : tableTypes}
                 onChange={(e) => {
                   const data = e.target.files?.[0]
                   if (data) startData(data)
@@ -755,7 +756,7 @@ export function Composer({
           type="file"
           hidden
           ref={picker}
-          accept={fileTypes + ',' + fastaTypes + (anndataPilot ? ',.h5ad' : '')}
+          accept={fileTypes + ',.xlsx,.xlsm,' + fastaTypes + (anndataPilot ? ',.h5ad' : '')}
           onChange={(e) => {
             attach(e.target.files?.[0])
             e.target.value = ''
@@ -767,7 +768,7 @@ export function Composer({
           title={
             anndataPilot
               ? 'Attach a public document, table, FASTA or AnnData file'
-              : 'Attach a public PDF, text, Markdown, CSV, TSV or FASTA file'
+              : 'Attach a public PDF, text, Markdown, CSV, TSV, Excel or FASTA file'
           }
           disabled={parsing || !!file?.chart || !!file?.recovered || !!file?.publishedPoint}
           onClick={() => picker.current?.click()}

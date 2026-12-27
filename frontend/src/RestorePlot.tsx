@@ -4,6 +4,7 @@ import { ResultCard } from './ChatResult'
 import { disclosure } from './chatFigures'
 import { recoverExample, restorePlot, plotNames, plotKind } from './chartRecall'
 import { useReplayInput } from './RunReplay'
+import { tableTypes } from './tableFiles'
 import type { Snapshot } from './resultSummary'
 
 export function ChartRecall({
@@ -126,7 +127,7 @@ export function ChartRecall({
               Choose table for a new analysis
               <input
                 type="file"
-                accept=".csv,.tsv"
+                accept={tableTypes}
                 onChange={(e) => {
                   const file = e.target.files?.[0]
                   if (file) restart(file)

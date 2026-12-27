@@ -974,7 +974,8 @@ def method_plan(user, lab, found, chosen):
         data, changes, wrong, extra = fitted(item.name, raw, wanted, choice.columns, choice.values)
         described = item.profile
         if not wrong:
-            described = profile(wanted["name"], data)
+            notes = dict(notes=item.profile["notes"]) if item.profile.get("notes") else {}
+            described = dict(profile(wanted["name"], data), **notes)
             wrong = suits(wanted, profile(wanted["name"], data, every=True))
         problems += wrong
         matched += changes

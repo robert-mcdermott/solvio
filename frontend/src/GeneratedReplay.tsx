@@ -4,6 +4,7 @@ import { api, download } from './api'
 import { hash } from './visits'
 import { libraryFile } from './libraryInput'
 import { readDataset } from './dataset'
+import { originalTable, tableTypes } from './tableFiles'
 import { rAgreement, replayMatrix, type Prepared, type GeneratedOutput } from './generatedAnalysis'
 import type { Snapshot } from './resultSummary'
 
@@ -98,7 +99,7 @@ export function GeneratedReplay({ snapshot }: { snapshot: Snapshot }) {
               { ...pin, format: /\.tsv$/i.test(pin.name) ? 'tsv' : 'csv' },
               pin.name,
             )
-          : original
+          : original && await originalTable(original, job.selection.table)
         if (!file) throw Error()
         const data = await replayMatrix(await readDataset(file), job, labels, levels)
         setReceipt(
@@ -184,7 +185,7 @@ export function GeneratedReplay({ snapshot }: { snapshot: Snapshot }) {
               Original table for replay
               <input
                 type="file"
-                accept=".csv,.tsv"
+                accept={tableTypes}
                 disabled={checking}
                 onChange={(e) => {
                   const file = e.currentTarget.files?.[0]

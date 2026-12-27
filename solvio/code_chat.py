@@ -163,6 +163,8 @@ Printed output comes back to you, up to the last 6,000 characters. Do not print 
 records and repeated measurements from one subject. Handle them openly and record what you did.
 Do not drop a value such as <5 as missing. It ranks lowest in a rank test, and other methods need
 a censored model or a stated substitute with a second one to show how much the choice matters.
+When you join files, first compare how each one spells the keys and look for keys that repeat. Print
+the number of rows before and after. Rows without a partner count as excluded.
 9. Save figures as PNG at 150 dpi or more. Label axes with units, and keep text readable. Use
 colors that remain distinct for color-blind readers. Save tables as CSV. In this Matplotlib version
 boxplot takes tick_labels, not labels.
@@ -927,6 +929,9 @@ def write_up(plan):
             f"**Rows** · {r['file']}: used {r['used']:,} of {r['read']:,}."
             + (f" Excluded {left}." if left else ""),
         ]
+    for f in plan["files"]:
+        if f.get("notes"):
+            lines += ["", f"**Read from Excel** · {f['name']}: " + " ".join(f["notes"])]
     extra = [c for c in plan["checks"] if c.get("note")]
     if done := [c["name"] for c in extra if not c.get("skipped") and not c["problems"]]:
         lines += ["", "**Also checked** · " + ". ".join(done) + "."]
@@ -970,6 +975,18 @@ def switch(request):
     return reply(generatedCode=code_runs.available(request.user, lab))
 
 
+def told(text):
+    """What the browser changed or left out when it read a table from a workbook."""
+    try:
+        notes = json.loads(text)
+    except ValueError:
+        return []
+    if not isinstance(notes, list):
+        return []
+    kept = [" ".join(n.split())[:300] for n in notes[:12] if isinstance(n, str)]
+    return [n for n in kept if n]
+
+
 @require_POST
 def inputs(request):
     """Receive one approved file. Nothing runs until the question is submitted."""
@@ -1000,6 +1017,8 @@ def inputs(request):
         return error("File unavailable or checksum mismatch.", 503)
     except Unreadable as exc:
         return error(str(exc))
+    if upload and (notes := told(request.POST.get("notes") or "[]")):
+        described_as["notes"] = notes
     with transaction.atomic():
         lab = scope(request, lock=True)
         bind_workspace(request.user.pk, lab.pk if lab else None)
@@ -1349,6 +1368,7 @@ def pack(archive, turn, folder=""):
     files = "\n".join(
         f"- `in/{f['name']}` · {f['rows']:,} rows · SHA-256 `{f['sha256']}`"
         + (f" · uploaded as {f['original']}" if f["original"] != f["name"] else "")
+        + "".join(f"\n  - {note}" for note in f.get("notes", ()))
         for f in plan["files"]
     )
     command = ("Rscript " if run.language == "r" else "python ") + program

@@ -1,16 +1,34 @@
 import { asksPlanner, planningGoal } from './computationalPlan'
 import { asksForCode } from './generatedCode'
 import { asksForSteps } from './taskSteps'
-import { ArrowUp, Paperclip, X } from 'lucide-react'
+import { ArrowUp, Paperclip, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { chatCalculationGoal, needsValidationFile } from './chatCalculation'
+import { addTables, MAX_TABLES, removeTable, tableTypes, type TableDraft } from './tableFiles'
+import { reading } from './workbook'
 
-export type TableDraft = {
-  source?: File
-  validation?: File
-  submitted?: string
-  // The researcher chose to work in several steps.
-  steps?: boolean
+function HowRead({ file }: { file: File }) {
+  const found = reading(file)
+  if (!found) return null
+  return (
+    <>
+      {found.warnings.map((w) => (
+        <small key={w} className="table-warning">
+          {w}
+        </small>
+      ))}
+      {found.notes.length > 0 && (
+        <details>
+          <summary>How this sheet was read</summary>
+          <ul>
+            {found.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  )
 }
 
 // File-first requests wait for Send. After a goal has been submitted, the
@@ -21,23 +39,29 @@ export function TableComposer({
   text,
   edit,
   input,
+  attach,
   run,
   review,
   close,
   busy,
   code,
+  several,
 }: {
   draft: TableDraft
   change: (draft: TableDraft) => void
   text: string
   edit: (q: string) => void
   input: RefObject<HTMLTextAreaElement | null>
-  run: (source: File, validation?: File) => Promise<void>
+  // Reads the files in this browser. Undefined if they could not be read.
+  attach: (files: File[]) => Promise<TableDraft | undefined>
+  run: (source: File, validation?: File, more?: File[]) => Promise<void>
   review: () => void
   close: () => void
   busy: boolean
   // Solvio can offer to write a program for questions its own methods don't cover.
   code: boolean
+  // A program can read more than one table.
+  several: boolean
 }) {
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -47,33 +71,51 @@ export function TableComposer({
     el.style.height = Math.min(200, el.scrollHeight) + 'px'
   }, [input, text])
   const [error, fail] = useState('')
-  const { source, validation } = draft
+  const { tables = [], spare = [], left = [], opening } = draft
+  const [source, ...others] = tables
   const direct = chatCalculationGoal(text) || planningGoal(text)
-  const external = direct && needsValidationFile(text)
-  const missing = !source || (external && !validation)
+  const external = !!direct && needsValidationFile(text)
+  // The second of two tables tests a model that the first one trains.
+  const validation = external && others.length === 1 ? others[0] : undefined
+  const missing = !source || (external && !others.length)
   const steps = code && !external && (!!draft.steps || asksForSteps(text))
   const requested = (direct || steps) && draft.submitted === text.trim() && !!draft.submitted
-  async function calculate(file: File, second?: File) {
+  const limit = several ? MAX_TABLES : external ? 2 : 1
+  const working = busy || !!opening
+  async function calculate([first, ...rest]: File[]) {
     fail('')
     try {
-      await run(file, second)
+      if (external && rest.length === 1) await run(first, rest[0])
+      else await run(first, undefined, rest)
     } catch (err) {
       fail((err as Error).message)
     }
   }
   function submit() {
-    if (busy || !text.trim() || (validation && !external)) return
+    if (working || !text.trim()) return
     if (missing) {
       change({ ...draft, submitted: text.trim() })
       return
     }
-    if (source) void calculate(source, validation)
+    void calculate(tables)
   }
-  const choose = source
-    ? 'Choose independent validation table'
-    : external
+  async function choose(files: File[]) {
+    if (!files.length) return
+    fail('')
+    const next = await attach(files)
+    if (!next?.tables?.length) return
+    const complete = !external || next.tables.length > 1
+    if (requested && missing && complete && !next.spare?.length) void calculate(next.tables)
+    else input.current?.focus()
+  }
+  const label = !source
+    ? external
       ? 'Choose training table'
-      : 'Choose CSV or TSV'
+      : 'Choose CSV, TSV or Excel'
+    : external && missing
+      ? 'Choose independent validation table'
+      : 'Add a table'
+  const role = (i: number) => (!external || others.length > 1 ? '' : i ? 'Validation · ' : 'Training · ')
   return (
     <form
       className="composer table-composer"
@@ -83,41 +125,79 @@ export function TableComposer({
         submit()
       }}
     >
-      <div className="row">
-        <strong>
-          {source
-            ? (external ? 'Training · ' : '') + source.name
-            : draft.steps
-              ? 'Research a public table in several steps'
-              : 'Attach a public table'}
-        </strong>
-        <button
-          className="icon"
-          type="button"
-          title="Remove table request"
-          disabled={busy}
-          onClick={close}
-        >
-          <X size={16} />
-        </button>
-      </div>
-      {validation && (
+      {!source && (
         <div className="row">
-          <strong>Validation · {validation.name}</strong>
-          <button
-            className="icon"
-            type="button"
-            title="Remove validation table"
-            disabled={busy}
-            onClick={() => {
-              change({ ...draft, validation: undefined })
-              fail('')
-            }}
-          >
+          <strong>
+            {draft.steps ? 'Research a public table in several steps' : 'Attach a public table'}
+          </strong>
+          <button className="icon" type="button" title="Remove table request" disabled={working} onClick={close}>
             <X size={16} />
           </button>
         </div>
       )}
+      {tables.map((file, i) => (
+        <div key={i + file.name} className="table-file">
+          <div className="row">
+            <span>
+              <strong>{role(i) + (reading(file)?.sheet ?? file.name)}</strong>{' '}
+              {reading(file) && (
+                <small>
+                  {reading(file)!.workbook} · {reading(file)!.size}
+                </small>
+              )}
+            </span>
+            <button
+              className="icon"
+              type="button"
+              title={
+                tables.length === 1 && !spare.length
+                  ? 'Remove table request'
+                  : validation && i
+                    ? 'Remove validation table'
+                    : 'Remove ' + file.name
+              }
+              disabled={working}
+              onClick={() => {
+                fail('')
+                if (tables.length === 1 && !spare.length) close()
+                else change({ ...removeTable(draft, file, !!reading(file)), submitted: undefined })
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <HowRead file={file} />
+        </div>
+      ))}
+      {opening && <small role="status">Reading {opening}…</small>}
+      {spare.length > 0 && (
+        <div className="table-spare">
+          <small>
+            {tables.length >= limit && tables.length > 0
+              ? 'Also found. Remove a table to use one of these instead.'
+              : tables.length > 0
+                ? 'Also found, and not part of this question:'
+                : 'Choose what to use:'}
+          </small>
+          {spare.map((file, i) => (
+            <button
+              key={i + file.name}
+              type="button"
+              className="subtle"
+              disabled={working || (tables.length >= limit && tables.length > 0)}
+              onClick={() =>
+                change({
+                  ...addTables({ ...draft, spare: spare.filter((f) => f !== file) }, { tables: [file], left: [] }, limit),
+                  submitted: undefined,
+                })
+              }
+            >
+              <Plus size={14} /> {reading(file)?.sheet ?? file.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {left.length > 0 && <small>Not read: {left.join(', ')}.</small>}
       <textarea
         ref={input}
         aria-label={source ? 'Ask about this table' : 'Ask Solvio'}
@@ -146,16 +226,11 @@ export function TableComposer({
           the model.
         </small>
       )}
-      {validation && !external && (
-        <small role="alert">
-          Remove the validation file or ask to validate the model on a second cohort.
-        </small>
-      )}
       <small>
         Public tables only.{' '}
         {steps
           ? 'Send to review the work before anything runs. Nothing leaves this browser until you approve.'
-          : code && (!direct || asksForCode(text))
+          : (code && (!direct || asksForCode(text))) || (several && others.length > 0 && !validation)
           ? 'Send to review before a model writes code for this question. Nothing leaves this browser until you approve.'
           : (asksPlanner(text) || (planningGoal(text) && !chatCalculationGoal(text)))
           ? 'Send to review the question and eligible column names before model planning. Calculations stay in this browser.'
@@ -166,50 +241,44 @@ export function TableComposer({
       {error && <p role="alert">{error}</p>}
       {busy && <small role="status">Calculating and saving in chat…</small>}
       <div className="compose-actions">
-        {missing && (
+        {(missing || tables.length < limit) && (
           <>
             <input
               hidden
               ref={picker}
               type="file"
-              aria-label={source ? 'Validation table' : 'Planned analysis table'}
-              accept=".csv,.tsv"
-              disabled={busy}
+              multiple={limit > 1}
+              aria-label={!source ? 'Planned analysis table' : external && missing ? 'Validation table' : 'Another table'}
+              accept={tableTypes}
+              disabled={working}
               onChange={(e) => {
-                const file = e.currentTarget.files?.[0]
+                const files = [...(e.currentTarget.files ?? [])]
                 e.currentTarget.value = ''
-                if (!file) return
-                fail('')
-                const next = source ? { source, validation: file } : { source: file }
-                change({
-                  ...next,
-                  steps: draft.steps,
-                  submitted: requested && !source && external ? text.trim() : undefined,
-                })
-                if (requested && (!external || source)) void calculate(next.source, next.validation)
-                else input.current?.focus()
+                void choose(files)
               }}
             />
             <button
-              className="subtle"
+              className={missing ? 'subtle' : 'link'}
               type="button"
-              disabled={busy}
+              disabled={working}
               onClick={() => picker.current?.click()}
             >
-              <Paperclip size={15} /> {choose}
-              {requested && (!external || source) ? (steps ? ' and continue' : ' and analyze') : ''}
+              <Paperclip size={15} /> {label}
+              {requested && missing && (!external || source) ? (steps ? ' and continue' : ' and analyze') : ''}
             </button>
           </>
         )}
-        <button className="link" type="button" onClick={review} disabled={busy}>
-          Review settings
-        </button>
+        {others.length === 0 && (
+          <button className="link" type="button" onClick={review} disabled={working}>
+            Review settings
+          </button>
+        )}
         {!missing && (
           <button
             className="send"
             type="submit"
             title="Send message"
-            disabled={busy || !text.trim() || !!(validation && !external)}
+            disabled={working || !text.trim()}
           >
             <ArrowUp size={22} />
           </button>
