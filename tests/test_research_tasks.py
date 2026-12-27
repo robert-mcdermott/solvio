@@ -3,6 +3,7 @@ import io
 import json
 import zipfile
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from asgiref.sync import async_to_sync
@@ -11,7 +12,7 @@ from django.utils import timezone
 
 from solvio import code_chat, code_contract, code_runs, research_tasks, worker
 from solvio.catalog import routes
-from solvio.models import Preference, Turn
+from solvio.models import CodeInput, Preference, Turn
 from solvio.providers import ProviderError
 from solvio.sources import PUBMED
 from tests.test_code_chat import (  # noqa: F401
@@ -723,3 +724,271 @@ def test_the_columns_of_a_made_table_stay_out_of_a_search(lead):
     d.step()
     assert "names “il6_ratio” from the files" in d.sent[-1][2]
     assert look(root)["steps"][1]["state"] == "running"
+
+
+CLEAN = "Save people.csv from trial.csv with one row per participant, arm and change."
+
+
+def test_a_step_that_builds_a_table_may_name_it_and_come_second(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    first = dict(title="Check the data", question=MAIN)
+    d.script = [
+        block(
+            approach="Check, build, compare.",
+            steps=[
+                first,
+                dict(title="Build the table", question=CLEAN, saves="people.csv"),
+                dict(title="Main comparison", question=READS),
+            ],
+        )
+    ]
+    d.step()
+    d.analysis()
+    d.decide(next=dict(step=2))
+    payload = json.loads(d.sent[-1][0])
+    assert [s.get("saves") for s in payload["planned_steps"]] == ["people.csv", None]
+    task = look(root)
+    assert [s["state"] for s in task["steps"]] == ["done", "running", "pending"]
+    assert Turn.objects.get(pk=task["turn"]).plan["generated"]["saves"] == "people.csv"
+
+
+def test_a_table_for_later_steps_must_be_readable(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [linking()]
+    d.step()
+    # Row counts are enough for a step that builds a table, but the table has to be there.
+    for table, why in (
+        (b"arm,change\n", "can’t be read"),
+        (b"1.5,2\n2,3\n", "has no column names"),
+    ):
+        d.script.append(program())
+        d.step()
+        d.run(dict(result(files=[]), estimates=[]), files={"people.csv": table})
+        d.script = [program()]
+        d.step()
+        assert why in d.sent[-1][2] and "estimates is empty" not in d.sent[-1][2]
+        d.run(dict(result(files=[]), estimates=[]), files={"people.csv": table})
+    # The table never got its column names, so the answer is not one that passed.
+    d.script = [final("The table has four participants.")] * 2
+    d.step()
+    step = look(root)["steps"][0]
+    plan = Turn.objects.get(pk=step["turn"]).plan["generated"]
+    assert plan["label"] == "Generated code · checks failed" == step["outcome"]
+    (bad,) = [c for c in plan["checks"] if c["problems"]]
+    assert bad["name"] == code_chat.SAVED
+    large = SimpleNamespace(size=10_000_001)
+    assert "larger than 10 MB" in code_chat.saved_table("a.csv", large)["problems"][0]
+    # A table with a column for each week is fine.
+    weeks = SimpleNamespace(size=20, content=lambda: b"person,0,12\nP1,2,3\n")
+    assert not code_chat.saved_table("a.csv", weeks)["problems"]
+
+
+def test_a_missing_table_is_reported_to_the_next_decision(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [linking()]
+    d.step()
+    build(d)
+    turn = Turn.objects.get(pk=look(root)["steps"][0]["turn"])
+    assert look(root)["steps"][0]["saved"] is True
+    assert turn.plan["generated"]["checks"][-2]["name"] == code_chat.SAVED
+    assert research_tasks.tables_made(root, {str(turn.pk): turn})[0]["name"] == "people.csv"
+    # A step whose table is gone can't be read, and the model is told.
+    root.plan["task"]["steps"][0]["saves"] = "other.csv"
+    root.plan["task"]["promised"] = ["other.csv"]
+    root.save(update_fields=["plan"])
+    d.script = [block(next=dict(step=2, question=MAIN, why="No table was saved."))]
+    d.step()
+    assert json.loads(d.sent[-1][0])["tables_missing"] == ["other.csv"]
+
+
+def test_a_promised_name_belongs_to_the_step_that_promised_it(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    twice = dict(title="Build it again", question=CLEAN, saves="People.csv")
+    steps = [
+        dict(title="Check the data", question=MAIN),
+        dict(title="Build the table", question=BUILD, saves="people.csv"),
+        dict(title="Main comparison", question=READS),
+    ]
+    d.script = [linking(twice), block(approach="Check, build, compare.", steps=steps)]
+    d.step()
+    assert "Another step saves People.csv" in d.sent[-1][2]
+    # The first step happens to write a file with that name, among many others.
+    d.script = [program()]
+    d.step()
+    many = {f"extra_{n}.csv": b"a,b\n1,2\n" for n in range(15)}
+    d.run(result(files=[]), files={"PEOPLE.csv": b"x\n9\n", **many})
+    d.script = [final(ANSWER)]
+    d.step()
+    # It can't be taken for the table that the second step builds.
+    d.script = [
+        block(next=dict(step=3)),
+        block(next=dict(step=2)),
+    ]
+    d.step()
+    assert "no finished step made that table" in d.sent[-1][2]
+    build(d, **{f"more_{n}.csv": b"a,b\n1,2\n" for n in range(12)})
+    made = research_tasks.tables_made(look(root) and root, research_tasks.turns_of(root))
+    assert len(made) == 20 and made[0]["name"] == "people.csv" and made[0]["data"] == PEOPLE
+    assert "PEOPLE_2.csv" in [f["name"] for f in made]
+    d.decide(next=dict(step=3))
+    shown = json.loads(d.sent[-1][0])["files_made"]
+    # Only the table that was asked for lists its columns.
+    assert "columns" in shown[0]
+    assert all("columns" not in f and f["number_of_columns"] for f in shown[1:])
+    turn = Turn.objects.get(pk=look(root)["turn"])
+    assert [f["name"] for f in turn.plan["generated"]["files"]] == ["trial.csv", "people.csv"]
+
+
+def test_a_step_reads_every_file_that_its_question_names(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    both = "Join people.csv to trial.csv by arm. Does change differ between arm A and arm B?"
+    d.script = [linking(dict(title="Main comparison", question=both))]
+    d.step()
+    build(d)
+    d.decide(next=dict(step=2, files=["people.csv"]))
+    assert look(root)["steps"][1]["files"] == ["people.csv", "trial.csv"]
+    # The step is stopped, and then reads only the researcher's file.
+    d.act(root, "stop")
+    assert look(root)["steps"][1]["from"]
+    d.act(root, "continue", text="Leave the new table out")
+    d.decide(next=dict(step=2, question=MAIN, why="Asked to."), reply="I will use trial.csv only.")
+    step = look(root)["steps"][1]
+    assert step["state"] == "running" and not {"files", "from"} & set(step)
+
+
+def test_a_changed_step_can_save_under_another_name(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [
+        block(
+            approach="Check, build, compare.",
+            steps=[
+                dict(title="Check the data", question=MAIN),
+                dict(title="Build the table", question=BUILD, saves="people.csv"),
+                dict(title="Main comparison", question=READS),
+            ],
+        )
+    ]
+    d.step()
+    d.analysis()
+    change = dict(question=BUILD + " Leave out arm C.", why="Arm C is empty.")
+    d.decide(next=dict(step=2, saves="two_arms.csv", **change))
+    task = look(root)
+    assert task["steps"][1]["saves"] == "two_arms.csv"
+    assert task["promised"] == ["people.csv", "two_arms.csv"]
+    assert Turn.objects.get(pk=task["turn"]).plan["generated"]["saves"] == "two_arms.csv"
+
+
+def test_table_names_are_plain_and_questions_follow(lead):
+    names = {
+        "patients.csv": "patients.csv",
+        "patients": "patients.csv",
+        "week 12 table.tsv": "week_12_table.csv",
+        "out/patients.csv.gz": "patients.csv",
+        "患者.csv": "data.csv",
+    }
+    assert {n: research_tasks.table_name(n) for n in names} == names
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [
+        linking(dict(title="Main", question=READS)).replace("people.csv", "all people.tsv"),
+    ]
+    d.step()
+    task = look(root)
+    assert task["steps"][0]["saves"] == task["promised"][0] == "all_people.csv"
+    assert "In all_people.csv, does change differ" in task["steps"][1]["question"]
+
+
+def test_a_planned_search_is_checked_against_new_tables(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    search = dict(
+        title="Literature", kind="literature", question="What is known about pain_score in trials?"
+    )
+    d.script = [linking(search)]
+    d.step()
+    build(d, b"arm,pain_score\nA,1\nB,2\n")
+    better = dict(step=2, question="What is known about pain in trials?", why="Plain words.")
+    d.script = [block(next=dict(step=2)), block(next=better)]
+    d.step()
+    assert "names “pain_score” from the files" in d.sent[-1][2]
+    # Words that the researcher wrote may go into the search.
+    assert look(root)["steps"][1]["question"] == better["question"]
+
+
+def test_made_tables_are_kept_once_and_come_back(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [linking()]
+    d.step()
+    build(d)
+    d.decide(next=dict(step=2, files=["people.csv"]))
+    turn = Turn.objects.get(pk=look(root)["turn"])
+    item = turn.plan["generated"]["files"][0]["input"]
+    d.act(root, "stop")
+    d.act(root, "continue", text="Go on")
+    d.decide(next=dict(step=2, files=["people.csv"]), reply="Going on.")
+    turn = Turn.objects.get(pk=look(root)["turn"])
+    assert turn.plan["generated"]["files"][0]["input"] == item
+    assert CodeInput.objects.filter(profile__has_key="made").count() == 1
+    d.act(root, "stop")
+    # The copies are gone after a day. The step that made the table still has it.
+    CodeInput.objects.filter(pk=item).delete()
+    again = d.ask("Does change differ?", files=[], thread=root.thread_id, parent=turn.pk)
+    assert again.status_code == 202, again.content
+    (file,) = Turn.objects.get(pk=again.json()["id"]).plan["generated"]["files"]
+    assert file["input"] != item and file["made"]["before"] is True
+    assert bytes(CodeInput.objects.get(pk=file["input"]).data) == PEOPLE
+
+
+def test_copies_of_made_tables_have_their_own_room(lead, monkeypatch):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    thread = root.thread
+    monkeypatch.setattr(code_chat, "MAX_KEPT", 100)
+    about = dict(rows=1, columns=[], made=dict(step=1))
+    kept = [
+        code_chat.keep_table(thread.owner, thread.lab, f"t{n}.csv", bytes([65 + n]) * 40, about)
+        for n in range(3)
+    ]
+    left = CodeInput.objects.filter(profile__has_key="made").values_list("name", flat=True)
+    assert set(left) == {"t1.csv", "t2.csv"} and kept[2].name == "t2.csv"
+    # The upload of the running task is no copy and stays.
+    assert CodeInput.objects.count() == 3
+
+
+def test_a_task_can_start_from_a_table_of_an_earlier_task(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [linking()]
+    d.step()
+    build(d)
+    d.decide(next=dict(step=2, files=["people.csv"]))
+    used = dict(
+        rows=[dict(file="people.csv", read=4, used=4, excluded=[])],
+        groups=[dict(label="arm A", file="people.csv", where=dict(arm="A"), n=2)],
+    )
+    d.analysis(**used)
+    source = look(root)["steps"][1]["turn"]
+    d.decide(next="report")
+    d.script = [reported(findings=[dict(text="B exceeded A by 3.0.", steps=[2])])]
+    d.step()
+    body = dict(files=[], thread=str(root.thread_id), parent=str(source))
+    after = d.start(**body)
+    assert after.status_code == 202, after.content
+    second = Turn.objects.get(pk=after.json()["id"])
+    d.script = [
+        block(approach="Compare.", steps=[dict(title="Main comparison", question=READS)] * 2)
+    ]
+    d.step()
+    asked = json.loads(d.sent[-1][0])["files"][0]
+    assert asked["made_by"].startswith("step 1 of an earlier task in this chat")
+    assert "from" not in look(second)["steps"][0]
+    d.analysis(**used)
+    answer = Turn.objects.get(pk=look(second)["steps"][0]["turn"]).answer
+    assert "From step 1 of an earlier task, “Build the table”" in answer

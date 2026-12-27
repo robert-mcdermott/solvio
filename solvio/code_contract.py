@@ -135,7 +135,8 @@ def columns_of(file):
     """What a model is told about a file: its columns, how it was read and which step made it."""
     said = dict(notes=file["notes"]) if file.get("notes") else {}
     if made := file.get("made"):
-        said["made_by"] = f"step {made['step']} of this research, “{made['title']}”"
+        where = "an earlier task in this chat" if made.get("before") else "this research"
+        said["made_by"] = f"step {made['step']} of {where}, “{made['title']}”"
         if made["caption"]:
             said["holds"] = made["caption"]
     if not (wide := file.get("wide")):
@@ -500,7 +501,7 @@ def check(result, files, requirements, produced, contents=None):
         if item.path.rsplit("/", 1)[-1] not in produced:
             outputs.append(f"files lists {item.path}, which was not written to out/.")
     if result.status == "answered" and not result.estimates:
-        outputs.append("estimates is empty. Report the numbers that answer the question.")
+        outputs.append(NO_NUMBERS)
     return [
         dict(name="Rows read match the file", problems=rows),
         dict(name="Rows used and excluded add up", problems=sums),
@@ -517,6 +518,7 @@ def check(result, files, requirements, produced, contents=None):
     ]
 
 
+NO_NUMBERS = "estimates is empty. Report the numbers that answer the question."
 NUMBER = re.compile(
     r"(?<![\w.])([<>≤≥]?\s?)([-−–+]?)(\d[\d,]*(?:\.\d+)?|\.\d+)"
     r"(?:\s?[×x]\s?10\s?\^?\s?([-−–]?\d+|[⁻⁰¹²³⁴-⁹]+)|[eE]([-+]?\d+))?(%?)(?![\w])"

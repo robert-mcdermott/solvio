@@ -19,6 +19,8 @@ export type ResearchStep = {
   finding?: string
   // A table that this step saves for later ones, and those that it read from earlier ones.
   saves?: string
+  // Whether the finished step did save it, so that later steps can read it.
+  saved?: boolean
   from?: { name: string; step: number }[]
 }
 export type ResearchTask = {
@@ -56,10 +58,11 @@ export const latestTask = (turns: Turn[]) => [...turns].reverse().find((t) => pl
 // How a step passes tables on, in a few words.
 export function shares(step: ResearchStep) {
   const read = step.from?.map((f) => f.name + ' from step ' + f.step)
+  const verb = step.state !== 'done' ? 'Saves ' : step.saved === false ? 'Could not save ' : 'Saved '
   return [
     read?.length && 'Reads ' + read.join(' and '),
     step.saves && step.state !== 'failed' && step.state !== 'skipped' &&
-      (step.state === 'done' ? 'Saved ' : 'Saves ') + step.saves + ' for later steps',
+      verb + step.saves + ' for later steps',
   ]
     .filter(Boolean)
     .join(' · ')

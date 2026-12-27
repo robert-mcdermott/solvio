@@ -9,7 +9,16 @@ export type CodeInput = {
   // How the browser read this table from a workbook.
   notes?: string[]
   // The step of a research task that made this table.
-  made?: { step: number; title: string; turn: string; file: string; caption: string; checks: string }
+  made?: {
+    step: number
+    title: string
+    turn: string
+    file: string
+    caption: string
+    checks: string
+    // Set if the step belongs to an earlier task or question.
+    before?: boolean
+  }
   // Sums up a table with too many columns to list.
   wide?: { columns: number }
 }
