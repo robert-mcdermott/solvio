@@ -70,3 +70,13 @@ export async function originalTable(file: File, sha256?: string | null) {
   if (tables.length === 1) return tables[0]
   throw Error('This workbook holds several tables. Save the sheet to use as CSV and choose that file.')
 }
+
+// The tables are listed beside the question, so mentions become file names. Those before the
+// question itself are left out.
+export function withoutMentions(question: string, files: { name: string; mention: string }[]) {
+  const names = files.map((f) => f.name)
+  let text = files.reduce((all, f) => all.split(f.mention).join(f.name), question).trim()
+  const whole = text
+  for (let name; (name = names.find((n) => text.startsWith(n + ' '))); ) text = text.slice(name.length).trim()
+  return /^\p{Lu}/u.test(text) ? text : whole
+}

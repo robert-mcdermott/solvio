@@ -44,7 +44,7 @@ import { readColumns, suggest, type LabMethod } from './methodMatch'
 import { builtInReference } from './builtInReference'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer } from './TableComposer'
-import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, type TableDraft } from './tableFiles'
+import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
 import { isWorkbook, reading as sheetReading, tableNotes } from './workbook'
 import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
@@ -3758,7 +3758,7 @@ function App() {
       const next = addTables({ project: from }, await openTables(files), severalTables ? MAX_TABLES : 1)
       if (serial !== generation.current) return
       setTableDraft(next)
-      setText(inputs.length === 1 ? goal : question.replace(/(^|\s)@(?=\S)/g, '$1'))
+      setText(inputs.length === 1 ? goal : withoutMentions(question, inputs))
       focus()
     } catch (e) {
       if (serial !== generation.current) return
@@ -5775,10 +5775,12 @@ function App() {
                           reasoning,
                           ws.searchPolicy,
                         ])}
-                        inspectTable={(source) => {
+                        inspectTable={(picked) => {
                           if (tableBlocked) return
-                          setPlanning(false)
-                          startData(source, false, undefined, undefined, undefined, {})
+                          void chooseSheet(picked, (source) => {
+                            setPlanning(false)
+                            startData(source, false, undefined, undefined, undefined, {})
+                          })
                         }}
                         submitGoal={planning.submitGoal}
                         initial={planning.initial}
@@ -5798,25 +5800,30 @@ function App() {
                           setPlanning(false)
                           setInventoryQuery(null)
                         }}
-                        analyze={(method, source, evidence) => {
+                        analyze={(method, picked, evidence) => {
                           if (tableBlocked) return
-                          setPlanning(false)
-                          if (method === 'plan_workflow' || method === 'plan_browser') {
-                            if (!source) return
-                            startData(source, false, undefined, undefined, undefined, {
-                              columnPlan: method === 'plan_workflow' ? 'workflow' : 'browser',
-                              evidence,
-                            })
-                          } else {
-                            startData(
-                              source ?? skillExample(method),
-                              !source,
-                              undefined,
-                              undefined,
-                              method,
-                              { evidence },
-                            )
+                          const start = (source?: File) => {
+                            setPlanning(false)
+                            if (method === 'plan_workflow' || method === 'plan_browser') {
+                              if (!source) return
+                              startData(source, false, undefined, undefined, undefined, {
+                                columnPlan: method === 'plan_workflow' ? 'workflow' : 'browser',
+                                evidence,
+                              })
+                            } else {
+                              startData(
+                                source ?? skillExample(method),
+                                !source,
+                                undefined,
+                                undefined,
+                                method,
+                                { evidence },
+                              )
+                            }
                           }
+                          // The plan stays open while a sheet is chosen.
+                          if (picked && isWorkbook(picked.name)) void chooseSheet(picked, start)
+                          else start(picked)
                         }}
                       />
                     )}

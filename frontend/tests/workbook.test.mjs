@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { strToU8, zipSync } from 'fflate'
 import { columnLetters, excelTime, formatKind, readWorkbook, reading, tableNotes } from '../src/workbook.ts'
-import { addTables, isTable, openTables, originalTable, removeTable } from '../src/tableFiles.ts'
+import { addTables, isTable, openTables, originalTable, removeTable, withoutMentions } from '../src/tableFiles.ts'
 import { parseTable } from '../src/dataset.ts'
 
 const escape = (text) => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
@@ -180,4 +180,16 @@ test('finds the sheet that an earlier result came from', async () => {
   await assert.rejects(originalTable(file, 'f'.repeat(64)), /several tables/)
   const csv = new File(['id,x\n'], 'a.csv')
   assert.equal(await originalTable(csv, hash), csv)
+})
+
+test('mentions of tables shown beside a question become their names', () => {
+  const files = [
+    { name: 'trial.xlsx', mention: '@me/trial.xlsx' },
+    { name: 'site list.csv', mention: '@Lung/site-list.csv#v2' },
+  ]
+  const said = (question) => withoutMentions(question, files)
+  assert.equal(said('@me/trial.xlsx @Lung/site-list.csv#v2 Which site enrolled most?'), 'Which site enrolled most?')
+  assert.equal(said('Join @me/trial.xlsx with @Lung/site-list.csv#v2'), 'Join trial.xlsx with site list.csv')
+  assert.equal(said('@me/trial.xlsx and @Lung/site-list.csv#v2 differ in what?'), 'trial.xlsx and site list.csv differ in what?')
+  assert.equal(said('@me/trial.xlsx'), 'trial.xlsx')
 })

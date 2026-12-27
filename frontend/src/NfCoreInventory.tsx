@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { skills, type TableSkill } from './skillCatalog'
 import { request, download } from './api'
+import { tableTypes } from './tableFiles'
 import {
   searchInventory,
   shortlist,
@@ -153,7 +154,7 @@ function BrowserAnalysis({
             hidden
             ref={file}
             aria-label="Analysis table"
-            accept={skill === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : '.csv,.tsv'}
+            accept={skill === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : tableTypes}
             onChange={(e) => {
               const source = e.target.files?.[0]
               e.target.value = ''
@@ -161,7 +162,7 @@ function BrowserAnalysis({
             }}
           />
           <button className="primary" onClick={() => file.current?.click()}>
-            Choose CSV or TSV
+            {skill === 'association' ? 'Choose CSV or TSV' : 'Choose CSV, TSV or Excel'}
           </button>
           <button className="subtle" onClick={() => analyze(skill)}>
             Try synthetic data

@@ -342,7 +342,7 @@ def test_chat_planner_routes_and_runs_reviewed_steps(chat, monkeypatch):
     button("Edit goal").click()
     goal.fill("Describe baseline and plot it against follow-up in my table")
     button("Suggest a plan").click()
-    button("Choose CSV or TSV").wait_for()
+    button("Choose CSV, TSV or Excel").wait_for()
     assert len(requests) == 3 and not posts
     page.get_by_label("Planned analysis table").set_input_files(
         dict(
@@ -535,7 +535,7 @@ def test_from_csv_to_reviewed_pubmed_report(chat, monkeypatch):
     button("Preview plan").wait_for()
     assert not planned and not posts
     box.press("Enter")
-    button("Choose CSV or TSV").wait_for()
+    button("Choose CSV, TSV or Excel").wait_for()
     assert page.get_by_label("Compare a saved finding").is_checked()
     page.get_by_label("Planned analysis table").set_input_files(
         dict(
@@ -782,7 +782,7 @@ def test_plain_language_analysis_plans_once_and_does_not_search(chat, monkeypatc
     page.get_by_text("Plan an analysis", exact=True).wait_for()
     assert not questions and not posts
     box.press("Enter")
-    page.get_by_role("button", name="Choose CSV or TSV").wait_for()
+    page.get_by_role("button", name="Choose CSV, TSV or Excel").wait_for()
     assert questions == [goal] and not posts
     page.get_by_role("button", name="Back to chat", exact=True).click()
     assert box.input_value() == goal

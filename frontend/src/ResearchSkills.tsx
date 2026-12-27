@@ -23,6 +23,7 @@ import { expressionExample } from './expression'
 import { survivalExample } from './survival'
 import { exampleStudies } from './forest'
 import { sampleTable } from './dataset'
+import { tableTypes } from './tableFiles'
 import './research-skills.css'
 
 type Props = {
@@ -269,7 +270,7 @@ export function ResearchSkills({
                 </p>
               )}
               <p>
-                Choose a public or synthetic CSV or TSV up to{' '}
+                Choose a public or synthetic {chosen === 'association' ? 'CSV or TSV' : 'CSV, TSV or Excel sheet'} up to{' '}
                 {chosen === 'association'
                   ? '256 MiB (also .csv.gz or .tsv.gz, 256 MiB expanded, 2 million rows and 24 million cells)'
                   : chosen === 'differential_expression' || chosen === 'proteomics'
@@ -281,7 +282,7 @@ export function ResearchSkills({
                 <Upload size={17} /> Choose a table
                 <input
                   type="file"
-                  accept={chosen === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : '.csv,.tsv'}
+                  accept={chosen === 'association' ? '.csv,.tsv,.csv.gz,.tsv.gz' : tableTypes}
                   onChange={(e) => {
                     const file = e.target.files?.[0]
                     if (file) openTable(file, false, chosen)
