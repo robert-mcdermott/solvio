@@ -6,6 +6,8 @@ export type CodeInput = {
   size: number
   rows: number
   columns: { name: string; type: string; blank: number }[]
+  // Sums up a table with too many columns to list.
+  wide?: { columns: number }
 }
 export type CodeEstimate = {
   name: string
@@ -15,6 +17,8 @@ export type CodeEstimate = {
   level?: number
   p?: number
   unit?: string
+  // What the number means, where its name leaves that open.
+  how?: string
 }
 export type CodeOutput = {
   name: string
@@ -34,6 +38,8 @@ export type GeneratedPlan = {
   found?: { name: string; planted: string; found: string }[]
   // The saved method that gave this result. No model wrote it for this question.
   method?: { id: string; name: string; version: number; label: string; matched?: string[]; unknown?: string[] }
+  // Solvio's own tested methods that the program calls.
+  tested?: string[]
   // The method that this program started from.
   base?: string
   files: CodeInput[]

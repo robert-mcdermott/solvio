@@ -11,6 +11,7 @@ import json
 import os
 import re
 import selectors
+import shutil
 import signal
 import stat
 import subprocess
@@ -19,6 +20,7 @@ from pathlib import Path
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 COMMANDS = {"python": ("program.py", ["python"]), "r": ("program.R", ["Rscript", "--vanilla"])}
+COMPILED = Path("/opt/solvio/compiled")
 MAX_FILES = 20
 MAX_BYTES = 12_000_000
 MAX_ENTRIES = 1000
@@ -70,6 +72,8 @@ def environment(cpus):
         "LANG": "C.UTF-8",
         "MPLBACKEND": "Agg",
         "MPLCONFIGDIR": "/tmp/matplotlib",
+        # Holds the compiled parts of UMAP from the image. A program can add to its own copy.
+        "NUMBA_CACHE_DIR": "/tmp/numba",
         "PYTHONDONTWRITEBYTECODE": "1",
         **{f"{name}_NUM_THREADS": cpus for name in threads},
     }
@@ -205,6 +209,8 @@ def main():
             raise ValueError("Unexpected input name")
         (work / "in" / item["name"]).write_bytes(base64.b64decode(item["data"], validate=True))
     (work / name).write_text(job["program"])
+    if COMPILED.is_dir() and job["language"] == "python":
+        shutil.copytree(COMPILED, "/tmp/numba", dirs_exist_ok=True)
     result = run([*command, name], seconds, os.environ["SOLVIO_CPUS"])
     files, rejected = collect("/work/out")
     reply = dict(

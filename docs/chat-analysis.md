@@ -72,6 +72,16 @@ When no built-in method covers a question, Solvio can have the model write a Pyt
 
 If the files can’t answer the question, Solvio says what is missing instead of substituting something else.
 
+**Many genes, proteins or cells.** Attach a table with up to 60,000 columns, within the 10 MB limit, and ask in your own words:
+
+> Run a PCA of the expression data. Do the samples separate by condition or by batch?
+
+> Make a UMAP of these cells and find the populations.
+
+> Which genes differ between treated and control, allowing for batch, at a 5% false discovery rate?
+
+For these questions the program calls [methods that Solvio maintains and tests](generated-analysis.md#tested-methods). The result names the ones it used.
+
 ### What the checks tell you
 
 Solvio compares row counts, group sizes, intervals and reported numbers with each other and with your file. Then it tests the program itself:

@@ -285,7 +285,7 @@ def written(output, draft, source):
         try:
             if len(data) > MAX_EXAMPLE:
                 raise Unreadable("The example is too large. Write up to 400 rows.")
-            described = profile(name, data)
+            described = profile(name, data, every=True)
             header, rows = table(name, data)
             rows = list(rows)
             mark = decoded(name, data)[1]
@@ -315,7 +315,9 @@ def written(output, draft, source):
 
 
 def trial_plan(files):
-    return dict(files=[dict(name=n, **profile(n, d)) for n, d in files.items()], requirements=[])
+    return dict(
+        files=[dict(name=n, **profile(n, d, every=True)) for n, d in files.items()], requirements=[]
+    )
 
 
 def tested(run, draft, files):
@@ -864,6 +866,8 @@ def prepare_method(request):
                 return error("Choose a finished analysis with generated code.", 409)
             if not made.get("passed"):
                 return error("Correct the failed checks before you save this as a method.", 409)
+            if any(f.get("wide") for f in made["files"]):
+                return error("Tables with over 400 columns can’t be saved as a method yet.", 409)
             if not made["result"]["estimates"]:
                 return error("This analysis reports no estimates to test.", 409)
             plan = dict(
@@ -969,7 +973,7 @@ def method_plan(user, lab, found, chosen):
         described = item.profile
         if not wrong:
             described = profile(wanted["name"], data)
-            wrong = suits(wanted, described)
+            wrong = suits(wanted, profile(wanted["name"], data, every=True))
         problems += wrong
         matched += changes
         unknown += extra

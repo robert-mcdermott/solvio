@@ -14,6 +14,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from pydantic import Field, model_validator
 
+from . import methods
 from .access import denied_projects, is_guest, role_for
 from .compute_backend import PolicyError
 from .db_scope import bind_workspace
@@ -273,6 +274,8 @@ def submit_chat(turn, language, program, purpose="", extra=None):
             raise PolicyError("The uploaded files were removed. Attach them and ask again.")
         files[f["name"]] = bytes(saved.data)
     files.update(extra or {})
+    if language == "python":
+        files.update(methods.attached(program))
     return submit(
         turn.thread.owner,
         Lab.objects.get(pk=config.lab),

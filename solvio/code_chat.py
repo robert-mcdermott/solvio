@@ -26,7 +26,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_checks, code_runs, research_files
+from . import code_checks, code_runs, methods, research_files
 from . import library_storage as storage
 from .access import (
     allowed,
@@ -47,6 +47,7 @@ from .code_contract import (
     Result,
     Unreadable,
     check,
+    columns_of,
     number,
     parse_reply,
     png_size,
@@ -85,7 +86,8 @@ R_PACKAGES = (
     "boot 1.3-28.1, emmeans 1.8.4, jsonlite 1.8.4"
 )
 PYTHON_PACKAGES = (
-    "numpy pandas scipy statsmodels matplotlib seaborn scikit-learn lmfit biopython pyarrow openpyxl"
+    "numpy pandas scipy statsmodels matplotlib seaborn scikit-learn umap-learn lmfit biopython "
+    "pyarrow openpyxl"
 ).split()
 
 PROMPT = """You answer a researcher's question about data files by writing complete Python or R programs.
@@ -136,13 +138,16 @@ against the file. For a group that column values cannot define, such as age over
 empty. Compute each n from the rows you analyse, by name and not by position in a table.
 6. "estimates" holds every other number a reader needs. Name the direction, such as "treated minus
 control". Give "null" (0 for differences, 1 for ratios) and "statistic" when there is a test, with
-matching direction. Use null for values that do not exist.
+matching direction. Use null for values that do not exist. Give "how", one sentence, when the name
+leaves open what was measured, such as an index, a score or a share of variance. Say there what it was
+measured on and how the data were scaled. Never put a result in "how".
 Leave out "low", "high", "p" and "statistic" where they do not apply. Give a unit only if a file or
 the question states it. Never assume one, in the answer or on a figure.
 Give "shuffle" for every estimate of how an outcome differs between groups or relates to other
 variables. It lists the file columns that hold the outcome, such as ["score"], or ["months", "died"]
 for survival, and never the groups or predictors. For a link between two columns, such as a
-correlation, list only one of them. Your program is run again on copies of the file with
+correlation, list only one of them. When many features are tested together, such as every gene, list
+the group column instead, and never the features. Your program is run again on copies of the file with
 those columns shuffled, where the effect should disappear. Leave it out for one-sample and paired
 tests, group means, intercepts, checks of assumptions and descriptive numbers.
 7. Check the assumptions of the method. Print short diagnostics that help you judge the result.
@@ -179,6 +184,9 @@ CONFIRM = """
 The program reported that these files cannot answer the question. If it only inspected them, or if
 another program could answer, send that program now. Otherwise reply with cannot_answer and say what
 is missing."""
+TESTED = """
+The tested methods in your instructions are still available. If one covers the main part of the
+question, call it instead of writing that part yourself."""
 LOST = """
 A later program of yours failed, so this is the last sound result. If you meant to correct a wrong
 number in it, say in the answer what is wrong, or reply with cannot_answer. The later error was: """
@@ -303,14 +311,13 @@ def sound(runs, plan):
     return None
 
 
-def task(turn, prior, runs=MAX_RUNS):
+def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE):
     plan = turn.plan["generated"]
     language = plan["language"]
     payload = dict(
         question=turn.question,
         files=[
-            dict(path="in/" + f["name"], rows=f["rows"], columns=f["columns"])
-            for f in plan["files"]
+            dict(path="in/" + f["name"], rows=f["rows"], **columns_of(f)) for f in plan["files"]
         ],
         must_cover=plan["requirements"],
         language={"python": "Python", "r": "R"}.get(language, "Python or R, whichever suits"),
@@ -321,6 +328,8 @@ def task(turn, prior, runs=MAX_RUNS):
         limits=dict(seconds=code_runs.CHAT_SECONDS, runs=runs),
     )
     text = json.dumps(payload, ensure_ascii=False)
+    if language != "r":
+        text += guide
     if background := plan.get("background"):
         text += (
             "\n\nThis question is one step of a larger piece of research. Answer only this question. Where "
@@ -440,6 +449,16 @@ def step(seen):
     )
 
 
+def untried(seen, plan):
+    """Whether to repeat that Solvio has tested methods, which a first look can push out of mind."""
+    return (
+        not seen.result
+        and plan["language"] != "r"
+        and seen.run.language == "python"
+        and not methods.version(seen.run.program)
+    )
+
+
 async def advance(turn, call, call_second):
     """Take the next step. Return programs to queue, or the finished fields."""
     runs, prior, checking = await load(turn)
@@ -480,7 +499,8 @@ async def advance(turn, call, call_second):
             {
                 "role": "user",
                 "content": feedback(seen, runs[: runs.index(seen.run) + 1], left)
-                + (LOST + last_error if last_error else ""),
+                + (LOST + last_error if last_error else "")
+                + (TESTED if untried(seen, plan) else ""),
             },
         ]
     context = turn.question + " " + " ".join(c["name"] for f in plan["files"] for c in f["columns"])
@@ -651,7 +671,8 @@ async def second(turn, prior, runs, call):
 def second_task(turn, prior):
     """The same question and files. The first program and its numbers stay out."""
     plan = turn.plan["generated"]
-    text = task(turn, None, SECOND_RUNS)
+    # Leave out the tested methods, so that the two programs share as little as possible.
+    text = task(turn, None, SECOND_RUNS, guide="")
     if prior:
         text += "\n\nIt changes an earlier question, which was: " + prior["question"]
     wanted = dict(report=code_checks.quantities(saved_result(plan)))
@@ -808,6 +829,7 @@ def answered(turn, seen, runs, prose, removed):
         result=described_result(result),
         outputs=shown,
         run=str(seen.run.pk),
+        tested=methods.used(seen.run.program) if seen.run.language == "python" else [],
         image=seen.run.plan["worker"].get("image", ""),
         **used(runs),
     )
@@ -868,6 +890,10 @@ def write_up(plan):
     if figures := [o["caption"] or o["name"] for o in plan["outputs"] if o["kind"] == "figure"]:
         lines += ["", "**Figures, shown in the original chat** · " + " ".join(figures)]
     lines += ["", "**Method** · " + result["method"]] if result["method"] else []
+    if tested := plan.get("tested"):
+        lines += ["", "**Solvio’s tested methods** · " + ", ".join(tested) + "."]
+    if meanings := [f"{e['name']}: {e['how']}" for e in result["estimates"] if e.get("how")]:
+        lines += ["", "**What the estimates mean** · " + " ".join(meanings[:20])]
     if groups := result.get("groups"):
         sizes = ", ".join(f"{g['label']} {g['n']:,}" for g in groups)
         lines += ["", f"**Group sizes** · {sizes}."]
@@ -1309,7 +1335,7 @@ def pack(archive, turn, folder=""):
 
 ## Repeat this analysis
 
-1. Place the input files in a folder named `in`. They are not included here.
+1. Place the input files in {"the" if methods.attached(run.program) else "a"} folder named `in`. They are not included here.
 2. Create an empty folder named `out`.
 3. Run `{command}` with the packages below.
 
@@ -1322,6 +1348,9 @@ def pack(archive, turn, folder=""):
 """
     archive.writestr(folder + "README.md", readme)
     archive.writestr(folder + program, run.program)
+    beside = methods.attached(run.program) if run.language == "python" else {}
+    for name, data in beside.items():
+        archive.writestr(folder + "in/" + name, data)
     archive.writestr(folder + "printed_output.txt", result.stdout)
     if result.stderr:
         archive.writestr(folder + "printed_errors.txt", result.stderr)

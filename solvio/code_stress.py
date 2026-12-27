@@ -74,6 +74,8 @@ def attempt(spec, kind, seed, end):
         if kind == "half" or (kind == "shuffle" and f["shuffle"]):
             data = changed(data, f["mark"], kind, seed, f["shuffle"])
         (folder / "in" / f["name"]).write_bytes(data)
+    for name_kept in spec.get("beside", []):
+        shutil.copy(Path("in") / name_kept, folder / "in" / name_kept)
     (folder / name).write_text(spec["program"])
     child = subprocess.Popen(
         [*command, name],

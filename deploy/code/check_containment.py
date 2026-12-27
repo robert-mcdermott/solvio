@@ -54,7 +54,7 @@ writeLines(jsonlite::toJSON(list(slope = coef(lm(y ~ x, d))[['x']]), auto_unbox 
     (
         "all packages load",
         "python",
-        "import numpy, scipy, statsmodels.api, sklearn, lmfit, seaborn, Bio, pyarrow, openpyxl",
+        "import numpy, scipy, statsmodels.api, sklearn, umap, lmfit, seaborn, Bio, pyarrow, openpyxl",
         "ok",
         lambda r: True,
     ),

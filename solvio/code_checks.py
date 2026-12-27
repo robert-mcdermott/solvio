@@ -14,7 +14,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from .code_contract import Loose, Number, cut, decoded, number, strict, table
+from . import methods
+from .code_contract import Loose, Number, cut, decoded, number, sentences_of, strict, table
 
 RUNNER = Path(__file__).with_name("code_stress.py")
 RUNS = dict(same=2, half=3, shuffle=40)
@@ -107,7 +108,7 @@ def repeat_job(run, seconds, plan, result, contents):
         dict(
             name=f["name"],
             mark=decoded(f["name"], contents[f["name"]])[1],
-            shuffle=together(result, [c["name"] for c in f["columns"]]),
+            shuffle=together(result, table(f["name"], contents[f["name"]])[0]),
         )
         for f in plan["files"]
     ]
@@ -120,7 +121,9 @@ def repeat_job(run, seconds, plan, result, contents):
         seconds=SECONDS,
         each=min(SECONDS, max(30, 4 * seconds + 20)),
     )
-    return RUNNER.read_text(), {"solvio_checks.json": json.dumps(spec).encode()}
+    beside = methods.attached(run.program) if run.language == "python" else {}
+    spec["beside"] = list(beside)
+    return RUNNER.read_text(), {"solvio_checks.json": json.dumps(spec).encode(), **beside}
 
 
 def same(a, b):
@@ -144,14 +147,15 @@ def matching(estimates, i, wanted):
 
 
 @cache
-def most_by_chance(runs, rate):
+def most_by_chance(runs, rate, tested=1):
     """The fewest effects among shuffled runs that would point to a fault.
 
-    Chance alone reaches it less than once in a thousand. It also has to be well above the
-    expected rate, because sound approximate tests can run slightly over it.
+    Chance alone reaches it less than once in a thousand answers, however many estimates are tested
+    on the same runs. It also has to be well above the expected rate, because sound approximate
+    tests can run slightly over it.
     """
     left, k = 1.0, 0
-    while left >= 0.001:
+    while left >= 0.001 / tested:
         left -= math.comb(runs, k) * rate**k * (1 - rate) ** (runs - k)
         k += 1
     return max(k, math.ceil((rate + 0.15) * runs))
@@ -252,6 +256,13 @@ def repeated(runs, result):
     return passed(REPEAT, note)
 
 
+def at_limit(e):
+    """A perfect score, such as an agreement of 1, which half of the rows can give as well."""
+    if e.low is not None:
+        return e.low == e.value == e.high and e.value in (0, 1, 100)
+    return e.value in (0, 1, 100) and bool(FITTED.search(e.name))
+
+
 def depends(runs, result):
     if len(runs) < 2:
         return untested(DEPENDS, "The program didn’t finish on part of the data.")
@@ -264,7 +275,11 @@ def depends(runs, result):
         )
 
     # A single number, such as a count of sites or a median, may well stay the same.
-    rich = [(i, e) for i, e in enumerate(result.estimates) if e.p is not None or e.low is not None]
+    rich = [
+        (i, e)
+        for i, e in enumerate(result.estimates)
+        if (e.p is not None or e.low is not None) and not at_limit(e)
+    ]
     problems = [
         f"{e.name} stayed at {number(e.value)}, with the same interval or p-value, when half of "
         "the rows were removed. It may be typed in, or not computed from the file."
@@ -341,7 +356,7 @@ def no_effect(runs, halves, planned, result, ranges):
             continue
         if not 0 < rate < 0.5:
             continue
-        if hits >= most_by_chance(n, rate):
+        if hits >= most_by_chance(n, rate, len(chosen)):
             problems.append(
                 f"{e.name}: {hits} of {n} copies with a shuffled outcome still showed an effect. "
                 f"Chance gives about {round(n * rate)}. The program may count rows more than "
@@ -374,15 +389,40 @@ TASK = """
 Another analyst has already answered this question. Check that work by writing your own program
 without seeing theirs. Choose your own steps from the question and the files. In "estimates", report
 each quantity under "report" with exactly the same name, direction and unit, and add nothing else.
+Where a definition is given, measure that, on the same scale.
 Compute every one of them. Leave out a quantity only if it cannot be computed. Draw no figures."""
+
+
+CONSTANT = {0, 1, 100, 0.01, 0.025, 0.05, 0.1, 0.5, 0.95, 0.975, 0.99}
+
+
+def definition(text, reported):
+    """What an estimate means, without any sentence that gives away a result."""
+    kept = []
+    for sentence in sentences_of(text or ""):
+        found = {m.rstrip(".") for m in re.findall(r"\d[\d,]*\.?\d*(?:e[-+]?\d+)?", sentence, re.I)}
+        told = {n: float(n.replace(",", "")) for n in found}
+        if not any(
+            v not in CONSTANT and (v in reported or re.search(r"[.e]", n, re.I))
+            for n, v in told.items()
+        ):
+            kept.append(sentence)
+    return " ".join(kept) or None
 
 
 def quantities(result):
     """What the second program must report. Names and scales only, never a value."""
+    reported = {e.value for e in result.estimates} - {None}
     return [
         {
             k: v
-            for k, v in dict(name=e.name, unit=e.unit, level=e.level, null=e.null).items()
+            for k, v in dict(
+                name=e.name,
+                unit=e.unit,
+                level=e.level,
+                null=e.null,
+                definition=definition(e.how, reported),
+            ).items()
             if v is not None
         }
         for e in result.estimates[:20]
@@ -397,6 +437,18 @@ def half_width(e):
         z = NormalDist().inv_cdf(1 - max(e.p, 1e-12) / 2)
         return 1.96 * abs(e.value - e.null) / z
     return 0
+
+
+# How well a map, a grouping or a model fits. Sound programs differ slightly in how they get there.
+INDEX = re.compile(
+    r"(?i)\b(silhouette|rand index|trustworthiness|modularity|purity|nearest neighbou?rs)\b"
+    r"|\b(permuted|shuffled|agreement (between|when))\b"
+)
+FITTED = re.compile(
+    INDEX.pattern
+    + r"|\b(eta|r)([- ]?squared|²)|\bR2\b|\bvariance\b.*\b(explained|linked|held|share)\b"
+    r"|\b(share|proportion|fraction|percent(age)?)\b.*\bvariance\b"
+)
 
 
 def close(a, b):
@@ -415,6 +467,11 @@ def close(a, b):
         return True
     if width:
         return abs(a.value - b.value) <= max(0.5 * width, 0.01 * size)
+    # Indexes and shares of variance have a fixed range, so a small gap near zero means little.
+    if FITTED.search(a.name):
+        room = 0.05 if INDEX.search(a.name) else 0.02
+        room *= 100 if size > 1 or (a.unit or b.unit or "").strip() == "%" else 1
+        return abs(a.value - b.value) <= max(room, 0.05 * size)
     loose = re.search(r"(?i)\b(sd|se|standard (deviation|error)|variance|spread)\b", a.name)
     return abs(a.value - b.value) <= (0.35 if loose else 0.05) * size
 

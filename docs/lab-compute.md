@@ -539,6 +539,8 @@ This is off by default. It lets a worker run Python and R programs, from the com
    uv run manage.py code_run cancel RUN_ID
    ```
 
+**Updating the image.** Rebuild it when `deploy/code` changes, then repeat steps 2 to 4 with the new ID. The current version adds UMAP. A worker with an older image runs everything else, and tells the researcher to use t-SNE instead.
+
 #### Offer it in chat
 
 Once a worker can run generated code, the option appears in chat for everyone who is signed in. There is nothing more to turn on. It covers personal workspaces and every lab, where owners and editors can ask using a model the lab has approved. Readers and guests never have access. If no worker has connected for a day, the option disappears until one does.

@@ -190,6 +190,9 @@ def test_the_limit_on_chance_effects():
     assert code_checks.most_by_chance(40, 0.05) == 8
     assert code_checks.most_by_chance(10, 0.05) == 5
     assert code_checks.most_by_chance(40, 0.2) == 17
+    # Among many estimates, one reaches a given count by luck more often.
+    assert code_checks.most_by_chance(40, 0.05, 23) == 10
+    assert code_checks.most_by_chance(40, 0.05, 3) == 9
 
 
 def estimate(value, low=None, high=None, p=None, null=0, name="Mean score, B minus A"):

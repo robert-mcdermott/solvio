@@ -195,7 +195,11 @@ export function CodeResult({
                 , version {plan.method.version}. No model was used.
               </>
             ) : (
-              'A model wrote this program for your question. No person has reviewed it.'
+              <>
+                A model wrote this program for your question. No person has reviewed it.
+                {!!plan.tested?.length &&
+                  ` It uses Solvio’s tested methods for ${plan.tested.join(', ')}.`}
+              </>
             )}
           </p>
           {!!plan.method?.matched?.length && (
@@ -282,7 +286,10 @@ export function CodeResult({
                 <tbody>
                   {result.estimates.map((e, i) => (
                     <tr key={i}>
-                      <td>{e.name}</td>
+                      <td>
+                        {e.name}
+                        {e.how && <small className="estimate-how">{e.how}</small>}
+                      </td>
                       <td>
                         {shown(e.value)}
                         {e.unit && ' ' + e.unit}
