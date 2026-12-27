@@ -64,6 +64,10 @@ test('an open question asks for several steps and a specific one does not', () =
     'Did the score change? Does it depend on age?',
     'Give me a full analysis of this trial',
     'Investigate whether batch explains the difference',
+    'Which conditions differ, and is it the sequencing run? Work in steps.',
+    'Work out in steps which genes respond to interferon',
+    'Do this in four steps and explain each one',
+    'Which genes respond? Compare them with published work.',
   ])
     assert.ok(asksForSteps(text), text)
   for (const text of [
@@ -72,6 +76,8 @@ test('an open question asks for several steps and a specific one does not', () =
     'Compare IL-6 between arms with a Mann-Whitney test and then plot it',
     'Plot survival by arm with a log-rank test',
     'How many patients are in each group?',
+    'Plot viability for a dose that was raised in steps of 5 mg',
+    'Compare the published dose with the measured dose',
   ])
     assert.ok(!asksForSteps(text), text)
 })

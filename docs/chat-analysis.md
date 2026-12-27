@@ -72,7 +72,7 @@ For an exact reading, put one table on each sheet, with the column names in a si
 
 ### Ask about several tables
 
-To ask about several tables, drop them together or select **Add a table**. Solvio offers to [write code](#write-code-for-a-question) that reads them all, and can join them on a shared column. Try it with this [synthetic trial workbook](examples/synthetic-trial.xlsx):
+To ask about several tables, choose or drop them together, or select **Add a table**. Solvio offers to [write code](#write-code-for-a-question) that reads them all, and can join them on a shared column. Try it with this [synthetic trial workbook](examples/synthetic-trial.xlsx):
 
 > Does the change in pain score from baseline to week 12 differ between the arms? Leave out patients who withdrew.
 

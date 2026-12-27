@@ -4055,6 +4055,12 @@ function App() {
 
   const severalTables = !!codeWorker && !!target?.version
 
+  // One question can use several tables. Other files are read one at a time.
+  function attachSeveral(files: File[]) {
+    if (files.every(f => isTable(f.name)) && draftsTable()) void attachTables(files)
+    else report('Choose one file, or several CSV, TSV or Excel tables for one question.')
+  }
+
   async function attachTables(files: File[]) {
     const before = tableDraft
     const serial = generation.current
@@ -4554,6 +4560,7 @@ function App() {
         methods={codeWorker && { count: methods.length, waiting: waitingMethods.length, open: () => showMethod() }}
         bootstrapPilot={ws.bootstrapPilot}
         startData={startData}
+        attachTables={attachSeveral}
         dismissDataset={!workflowChange && intent ? () => setSkipDataset(text) : undefined}
         plotHint={
           followup
@@ -4986,8 +4993,7 @@ function App() {
             if (!dropped.every(f => isTable(f.name))) return report('Drop a CSV, TSV or Excel table.')
             if (!tableDraft.opening && !calculating) void attachTables(dropped)
           } else if (dropped.length === 1) startData(dropped[0])
-          else if (dropped.every(f => isTable(f.name)) && draftsTable()) void attachTables(dropped)
-          else return report('Drop one dataset at a time.')
+          else attachSeveral(dropped)
         }}
       >
         {dragging && (

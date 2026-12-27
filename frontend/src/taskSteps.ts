@@ -114,10 +114,12 @@ export function asksForSteps(text: string) {
   const several = (text.match(/\?/g)?.length ?? 0) > 1
   return (
     several ||
-    /\bstep[- ]by[- ]step\b|\bin (?:several|multiple|a few) steps\b|\bresearch (?:task|project)\b/i.test(text) ||
+    /\bstep[- ]by[- ]step\b|\bin (?:(?:several|multiple|a few|separate) )?steps\b(?! of\b)|\bresearch (?:task|project)\b/i.test(text) ||
+    /\b(?:work|proceed|go|do (?:this|it))\b[^.?!]{0,60}\bin \w+ steps\b(?! of\b)/i.test(text) ||
     /\b(?:explore|investigate|look into|dig into|get to the bottom|work through|make sense of|characteri[sz]e)\b/i.test(text) ||
     /\b(?:full|complete|thorough|in[- ]depth) (?:analysis|report|investigation|workup)\b/i.test(text) ||
     /\bwhat (?:drives|explains|matters|stands out|is going on|can (?:we|i|you) (?:learn|say|conclude|find)|(?:do|does) (?:this|the|these|my|our) (?:data(?:set)?|table|file|results?) (?:say|show|tell|suggest|mean))\b/i.test(text) ||
-    /\b(?:and|then)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies|what is known)\b/i.test(text)
+    /\b(?:and|then)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies|what is known)\b/i.test(text) ||
+    /\bcompare\b[^.?!]*\b(?:with|to|against)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies)\b/i.test(text)
   )
 }
