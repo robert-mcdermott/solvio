@@ -1,0 +1,117 @@
+"""Real answers to questions about made-up data, kept for the screenshots.
+
+Export one from a local installation with
+
+    uv run --locked website/answers.py CONVERSATION_ID NAME
+
+The demo loads every file in website/answers. Nothing is recalculated or reworded there.
+"""
+
+import base64
+import gzip
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+FOLDER = Path(__file__).resolve().parent / "answers"
+# Oldest first. The last one tops the list of recent chats.
+ORDER = ("method", "cells", "genes", "task", "curves")
+# Files in the demo's library, from docs/examples.
+LIBRARY = {
+    "synthetic-air-quality.csv": "Ozone in parts per billion and temperature in °C at 16 stations",
+    "synthetic-crp.csv": "CRP in mg/L by treatment arm, with age and BMI",
+    "synthetic-imaging.csv": "Lesion diameters at three visits",
+    "synthetic-lymphocytes.csv": "Blood counts on study days 0 to 56",
+    "synthetic-spirometry.csv": "Lung function before and after three months",
+}
+TURN = (
+    "question mode provider model reasoning tools plan review usage status stage answer sources"
+    " searches notice"
+).split()
+RUN = "state note language program".split()
+
+
+def export(thread, name):
+    """Save a chat with its programs, printed output and figures. Server details stay out."""
+    from solvio.code_runs import result
+    from solvio.models import Conversation
+
+    chat = Conversation.objects.get(pk=thread)
+    turns = []
+    FOLDER.mkdir(exist_ok=True)
+    for turn in chat.turns.order_by("created"):
+        shown = (turn.plan.get("generated") or {}).get("run")
+        runs = []
+        for run in turn.code_runs.order_by("created"):
+            reply, files = result(run), []
+            for item in reply.files if reply and str(run.pk) == shown else []:
+                if item.name.endswith(".png"):
+                    (FOLDER / f"{name}-{item.name}").write_bytes(item.content())
+                    files.append(item.name)
+            runs.append(
+                dict(
+                    id=str(run.pk),
+                    purpose=run.plan.get("purpose", ""),
+                    **{field: getattr(run, field) for field in RUN},
+                    reply=reply
+                    and reply.model_dump(include={"exit", "reason", "seconds", "stdout", "stderr"}),
+                    figures=files,
+                )
+            )
+        turns.append(
+            dict(id=str(turn.pk), **{field: getattr(turn, field) for field in TURN}, runs=runs)
+        )
+    text = json.dumps(dict(title=chat.title, turns=turns), indent=1, ensure_ascii=False)
+    (FOLDER / f"{name}.json").write_text(text + "\n")
+    print("Saved", FOLDER / f"{name}.json", len(turns), "turns")
+
+
+def seed(folder, name, owner, lab, project=None):
+    """Put a saved chat in the demo database."""
+    from solvio.code_runs import Output, Reply
+    from solvio.models import CodeRun, Conversation, Turn
+
+    chat = json.loads((folder / f"{name}.json").read_text())
+    thread = Conversation.objects.create(owner=owner, title=chat["title"], project=project)
+    for saved in chat["turns"]:
+        turn = Turn.objects.create(
+            thread=thread, id=saved["id"], **{field: saved[field] for field in TURN}
+        )
+        for run in saved["runs"]:
+            files = []
+            for figure in run["figures"]:
+                data = (folder / f"{name}-{figure}").read_bytes()
+                files.append(
+                    Output(
+                        name=figure,
+                        size=len(data),
+                        sha256=hashlib.sha256(data).hexdigest(),
+                        data=base64.b64encode(data).decode(),
+                    )
+                )
+            reply = run["reply"] and Reply(
+                request="0" * 64, run=run["id"], files=files, rejected=[], **run["reply"]
+            )
+            CodeRun.objects.create(
+                id=run["id"],
+                lab=lab,
+                turn=turn,
+                author=owner,
+                plan=dict(files=[], seconds=600, purpose=run["purpose"]),
+                output=gzip.compress(reply.model_dump_json().encode()) if reply else b"",
+                **{field: run[field] for field in RUN},
+            )
+    return thread
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    sys.path.insert(0, str(FOLDER.parent.parent))
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")
+    import django
+
+    django.setup()
+    export(*sys.argv[1:])

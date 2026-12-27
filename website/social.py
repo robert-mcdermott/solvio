@@ -16,11 +16,14 @@ ALT = (
 
 
 DESCRIPTIONS = {
-    "index": "Solvio is an open-source, self-hosted AI assistant for biomedical research. Review evidence, run statistical analyses and explore interactive plots in chat.",
-    "gallery": "Explore desktop screenshots of Solvio’s interactive plots, study reviews and lab projects with synthetic examples.",
+    "index": "Solvio is an open-source, self-hosted AI assistant for biomedical research. Ask a question about your data, see how the answer was checked and review the evidence.",
+    "gallery": "Explore desktop screenshots of Solvio’s generated analyses, interactive plots, study reviews and lab projects with synthetic examples.",
     "research": "Try Solvio’s research skills with synthetic data. Explore a volcano plot, compare survival curves and ask about selected results in chat.",
     "search": "Search PubMed, follow trial registrations, check citations against source passages and prepare a research synthesis in Solvio.",
-    "chat-analysis": "Plan an analysis in Data Chat, review the inputs, run a calculation and compare results across tables.",
+    "chat-analysis": "Ask a question about a table. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there.",
+    "data-library": "Store research files in Solvio, find them by name, column or description, and analyze them in chat.",
+    "generated-analysis": "How Solvio runs a program that a model wrote, what it checks before and after the answer, and how often those checks are right.",
+    "lab-compute": "Connect your own servers as Solvio workers. Run approved R and Python comparisons and generated programs in containers.",
     "analysis": "Explore a public CSV or TSV in your browser. Check missing values, compare groups, inspect correlations and export vector figures.",
     "public-datasets": "Import a teaching dataset into Solvio, check its source and license, then reproduce the calculation with the same table.",
     "scatter-pilot": "Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman pilot.",

@@ -1,0 +1,415 @@
+{
+ "title": "Fit a four-parameter logistic curve of viability on dose for each compou…",
+ "turns": [
+  {
+   "id": "ed5c9c80-36bb-4f1f-831c-adcdfab12da3",
+   "question": "Fit a four-parameter logistic curve of viability on dose for each compound and report the IC50 with a 95% confidence interval. Show the fitted curves with the data.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "274f5cc2-1afe-4faa-bcc4-7431aeee6a82"
+     ],
+     "check": true,
+     "files": [
+      {
+       "input": "7c31f26c-3631-44d8-86a7-f30f7bedca73",
+       "name": "synthetic-dose-response.csv",
+       "original": "synthetic-dose-response.csv",
+       "size": 1972,
+       "sha256": "3a52b0c46a3a81255bb38dec9ab5f4f2e527c718f8e8b81b52d893a458b7331f",
+       "rows": 81,
+       "columns": [
+        {
+         "name": "compound",
+         "type": "text",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "plate",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "dose_nM",
+         "type": "number",
+         "blank": 0,
+         "distinct": 9
+        },
+        {
+         "name": "viability_pct",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        }
+       ]
+      }
+     ],
+     "requirements": [],
+     "steps": [
+      {
+       "text": "Checks passed",
+       "seconds": 1.658,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Compound A is the most potent, with an IC50 of about 23 nM (95% CI 18 to 29). Compound B follows at about 170 nM (129 to 223), and Compound C is the weakest at about 1,440 nM (1,133 to 1,841). Each compound has its own four-parameter logistic fit to 27 measurements, and the fitted curves are plotted over the data on a log dose axis. The intervals are Wald t-intervals computed on log10 IC50 and back-transformed, so they are asymmetric on the dose scale. Hill slopes are about 0.94 for A, 0.82 for B and 1.56 for C. Plate-to-plate variation was not modelled, so the intervals could be somewhat too narrow if plates differ. Compound C's response has not fully levelled off at the highest dose tested, so its lower plateau and IC50 depend partly on extrapolation.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "No outcome could be shuffled. This suits comparisons between groups or variables, and not one-sample, paired or descriptive results.",
+       "skipped": true
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "6 of 6 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Four-parameter logistic (bottom, top, log10 IC50, Hill slope) fitted by nonlinear least squares (scipy curve_fit) separately for each compound, pooling all plates; IC50 intervals are Wald 95% t-intervals (df = n-4) on log10 IC50, back-transformed.",
+      "rows": [
+       {
+        "file": "synthetic-dose-response.csv",
+        "read": 81,
+        "used": 81,
+        "excluded": []
+       }
+      ],
+      "groups": [
+       {
+        "label": "compound Compound A",
+        "file": "synthetic-dose-response.csv",
+        "where": {
+         "compound": "Compound A"
+        },
+        "n": 27
+       },
+       {
+        "label": "compound Compound B",
+        "file": "synthetic-dose-response.csv",
+        "where": {
+         "compound": "Compound B"
+        },
+        "n": 27
+       },
+       {
+        "label": "compound Compound C",
+        "file": "synthetic-dose-response.csv",
+        "where": {
+         "compound": "Compound C"
+        },
+        "n": 27
+       }
+      ],
+      "estimates": [
+       {
+        "name": "IC50, compound Compound A",
+        "value": 22.946912257411828,
+        "low": 17.98199111025306,
+        "high": 29.28267392197298,
+        "level": 95.0,
+        "unit": "nM",
+        "shuffle": [],
+        "how": "Dose giving the half-way response between fitted bottom and top of the 4-parameter logistic; CI is a Wald interval on log10(IC50) with t distribution, back-transformed."
+       },
+       {
+        "name": "Hill slope, compound Compound A",
+        "value": 0.9413139329318287,
+        "low": 0.7496241525349018,
+        "high": 1.1330037133287558,
+        "level": 95.0,
+        "shuffle": [],
+        "how": "Slope parameter of the fitted 4-parameter logistic curve."
+       },
+       {
+        "name": "IC50, compound Compound B",
+        "value": 169.6546444523984,
+        "low": 129.09861444575876,
+        "high": 222.95125712881196,
+        "level": 95.0,
+        "unit": "nM",
+        "shuffle": [],
+        "how": "Dose giving the half-way response between fitted bottom and top of the 4-parameter logistic; CI is a Wald interval on log10(IC50) with t distribution, back-transformed."
+       },
+       {
+        "name": "Hill slope, compound Compound B",
+        "value": 0.8235364382865397,
+        "low": 0.6358472004956528,
+        "high": 1.0112256760774265,
+        "level": 95.0,
+        "shuffle": [],
+        "how": "Slope parameter of the fitted 4-parameter logistic curve."
+       },
+       {
+        "name": "IC50, compound Compound C",
+        "value": 1443.852766304235,
+        "low": 1132.5084959501362,
+        "high": 1840.7904384111403,
+        "level": 95.0,
+        "unit": "nM",
+        "shuffle": [],
+        "how": "Dose giving the half-way response between fitted bottom and top of the 4-parameter logistic; CI is a Wald interval on log10(IC50) with t distribution, back-transformed."
+       },
+       {
+        "name": "Hill slope, compound Compound C",
+        "value": 1.5562340222156374,
+        "low": 1.0904135947461642,
+        "high": 2.0220544496851107,
+        "level": 95.0,
+        "shuffle": [],
+        "how": "Slope parameter of the fitted 4-parameter logistic curve."
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Fit a four-parameter logistic curve of viability on dose for each compound",
+        "done": true,
+        "how": "separate 4PL fit per compound"
+       },
+       {
+        "asked": "report the IC50 with a 95% confidence interval",
+        "done": true,
+        "how": "IC50 with Wald t interval on log scale"
+       },
+       {
+        "asked": "Show the fitted curves with the data",
+        "done": true,
+        "how": "scatter plus fitted curves on log dose axis"
+       }
+      ],
+      "assumptions": [
+       "residuals independent with constant variance and roughly normal",
+       "plates and replicates treated as independent observations (plate not modelled)",
+       "Wald interval relies on local linear approximation"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "curves.png",
+       "size": 94881,
+       "caption": "Viability versus dose (log axis) with fitted four-parameter logistic curves per compound",
+       "kind": "figure",
+       "width": 1050,
+       "height": 750
+      }
+     ],
+     "run": "274f5cc2-1afe-4faa-bcc4-7431aeee6a82",
+     "tested": [],
+     "image": "sha256:17cd32dfab90e647b7fc00871460f6a06c313acc582e34b086f469c62a3ee1e6",
+     "runs": 1,
+     "seconds": 1.7,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "a70b714b-62b3-4f00-9fe9-ef24b2768174",
+      "rows": [
+       {
+        "name": "IC50, compound Compound A",
+        "first": "22.95 (17.98 to 29.28)",
+        "second": "22.95 (17.98 to 29.28)",
+        "differs": ""
+       },
+       {
+        "name": "Hill slope, compound Compound A",
+        "first": "0.9413 (0.7496 to 1.133)",
+        "second": "0.9413 (0.7496 to 1.133)",
+        "differs": ""
+       },
+       {
+        "name": "IC50, compound Compound B",
+        "first": "169.7 (129.1 to 223)",
+        "second": "169.7 (129.1 to 223)",
+        "differs": ""
+       },
+       {
+        "name": "Hill slope, compound Compound B",
+        "first": "0.8235 (0.6358 to 1.011)",
+        "second": "0.8235 (0.6359 to 1.011)",
+        "differs": ""
+       },
+       {
+        "name": "IC50, compound Compound C",
+        "first": "1444 (1133 to 1841)",
+        "second": "1444 (1132 to 1841)",
+        "differs": ""
+       },
+       {
+        "name": "Hill slope, compound Compound C",
+        "first": "1.556 (1.09 to 2.022)",
+        "second": "1.556 (1.09 to 2.022)",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 4333,
+     "output": 2218,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 8445,
+     "output": 578,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 8829,
+     "output": 306,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck4",
+     "input": 3642,
+     "output": 249,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck5",
+     "input": 3902,
+     "output": 125,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck6",
+     "input": 4438,
+     "output": 1379,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** A model wrote this program for the question. No person has reviewed it.\n\nCompound A is the most potent, with an IC50 of about 23 nM (95% CI 18 to 29). Compound B follows at about 170 nM (129 to 223), and Compound C is the weakest at about 1,440 nM (1,133 to 1,841). Each compound has its own four-parameter logistic fit to 27 measurements, and the fitted curves are plotted over the data on a log dose axis. The intervals are Wald t-intervals computed on log10 IC50 and back-transformed, so they are asymmetric on the dose scale. Hill slopes are about 0.94 for A, 0.82 for B and 1.56 for C. Plate-to-plate variation was not modelled, so the intervals could be somewhat too narrow if plates differ. Compound C's response has not fully levelled off at the highest dose tested, so its lower plateau and IC50 depend partly on extrapolation.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| IC50, compound Compound A | 22.95 nM | 17.98 to 29.28 |  |\n| Hill slope, compound Compound A | 0.9413 | 0.7496 to 1.133 |  |\n| IC50, compound Compound B | 169.7 nM | 129.1 to 223 |  |\n| Hill slope, compound Compound B | 0.8235 | 0.6358 to 1.011 |  |\n| IC50, compound Compound C | 1444 nM | 1133 to 1841 |  |\n| Hill slope, compound Compound C | 1.556 | 1.09 to 2.022 |  |\n\n**Figures, shown in the original chat** · Viability versus dose (log axis) with fitted four-parameter logistic curves per compound\n\n**Method** · Four-parameter logistic (bottom, top, log10 IC50, Hill slope) fitted by nonlinear least squares (scipy curve_fit) separately for each compound, pooling all plates; IC50 intervals are Wald 95% t-intervals (df = n-4) on log10 IC50, back-transformed.\n\n**What the estimates mean** · IC50, compound Compound A: Dose giving the half-way response between fitted bottom and top of the 4-parameter logistic; CI is a Wald interval on log10(IC50) with t distribution, back-transformed. Hill slope, compound Compound A: Slope parameter of the fitted 4-parameter logistic curve. IC50, compound Compound B: Dose giving the half-way response between fitted bottom and top of the 4-parameter logistic; CI is a Wald interval on log10(IC50) with t distribution, back-transformed. Hill slope, compound Compound B: Slope parameter of the fitted 4-parameter logistic curve. IC50, compound Compound C: Dose giving the half-way response between fitted bottom and top of the 4-parameter logistic; CI is a Wald interval on log10(IC50) with t distribution, back-transformed. Hill slope, compound Compound C: Slope parameter of the fitted 4-parameter logistic curve.\n\n**Group sizes** · compound Compound A 27, compound Compound B 27, compound Compound C 27.\n\n**Rows** · synthetic-dose-response.csv: used 81 of 81.\n\n**Also checked** · Gives the same numbers when run again. Numbers come from the data. Agrees with a second program.\n\n**Not tested** · Finds no effect when the outcome is shuffled: No outcome could be shuffled. This suits comparisons between groups or variables, and not one-sample, paired or descriptive results.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "274f5cc2-1afe-4faa-bcc4-7431aeee6a82",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nfrom scipy.optimize import curve_fit\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\n\nos.makedirs(\"out\", exist_ok=True)\nd = pd.read_csv(\"in/synthetic-dose-response.csv\")\nread = len(d)\nprint(d.head(3)); print(d.groupby(\"compound\").size()); print(sorted(d.dose_nM.unique()))\nprint(\"dups\", d.duplicated().sum(), \"na\", d.isna().sum().sum())\nprint(d.groupby([\"compound\",\"dose_nM\"]).viability_pct.agg([\"count\",\"mean\"]).round(1).head(30))\n\ndef f(x, bot, top, lic, h):\n    return bot + (top-bot)/(1+np.power(x/10**lic, h))\n\nfig, ax = plt.subplots(figsize=(7,5))\ncols = [\"#0072B2\",\"#D55E00\",\"#009E73\"]\nest=[]; groups=[]; res=[]\nfor c, col in zip(sorted(d.compound.unique()), cols):\n    g = d[d.compound==c]\n    x, y = g.dose_nM.values.astype(float), g.viability_pct.values\n    pos = x[x>0]\n    p0 = [y.min(), y.max(), np.log10(np.median(pos)), 1.0]\n    p, cov = curve_fit(f, x, y, p0=p0, bounds=([-50,0,np.log10(pos.min())-3,0.1],[150,200,np.log10(pos.max())+3,10]), maxfev=20000)\n    se = np.sqrt(np.diag(cov)); df = len(y)-4; t = stats.t.ppf(.975, df)\n    lo, hi = 10**(p[2]-t*se[2]), 10**(p[2]+t*se[2])\n    r = y - f(x,*p)\n    print(c, \"n\", len(y), \"params\", p.round(3), \"se\", se.round(3), \"IC50\", 10**p[2], lo, hi, \"resid sd\", r.std(ddof=4))\n    est.append({\"name\": f\"IC50, compound {c}\", \"value\": float(10**p[2]), \"low\": float(lo), \"high\": float(hi), \"level\": 95, \"unit\": \"nM\",\n                \"how\": \"Dose giving the half-way response between fitted bottom and top of the 4-parameter logistic; CI is a Wald interval on log10(IC50) with t distribution, back-transformed.\"})\n    est.append({\"name\": f\"Hill slope, compound {c}\", \"value\": float(p[3]), \"low\": float(p[3]-t*se[3]), \"high\": float(p[3]+t*se[3]), \"level\": 95,\n                \"how\": \"Slope parameter of the fitted 4-parameter logistic curve.\"})\n    groups.append({\"label\": f\"compound {c}\", \"file\": \"synthetic-dose-response.csv\", \"where\": {\"compound\": c}, \"n\": int(len(y))})\n    ax.scatter(np.where(x>0,x,np.nan), y, s=14, color=col, alpha=.7, label=f\"{c} data\")\n    xs = np.logspace(np.log10(pos.min()/1.5), np.log10(pos.max()*1.5), 200)\n    ax.plot(xs, f(xs,*p), color=col, label=f\"{c} fit\")\n    res.append(c)\nax.set_xscale(\"log\"); ax.set_xlabel(\"Dose (nM)\"); ax.set_ylabel(\"Viability (%)\"); ax.legend(fontsize=8)\nfig.tight_layout(); fig.savefig(\"out/curves.png\", dpi=150)\n\nzero = int((d.dose_nM<=0).sum()); print(\"zero doses\", zero)\nout = {\"status\":\"answered\",\n \"method\":\"Four-parameter logistic (bottom, top, log10 IC50, Hill slope) fitted by nonlinear least squares (scipy curve_fit) separately for each compound, pooling all plates; IC50 intervals are Wald 95% t-intervals (df = n-4) on log10 IC50, back-transformed.\",\n \"rows\":[{\"file\":\"synthetic-dose-response.csv\",\"read\":read,\"used\":int(len(d)),\"excluded\":[]}],\n \"groups\":groups,\"estimates\":est,\n \"requirements\":[{\"asked\":\"Fit a four-parameter logistic curve of viability on dose for each compound\",\"done\":True,\"how\":\"separate 4PL fit per compound\"},\n  {\"asked\":\"report the IC50 with a 95% confidence interval\",\"done\":True,\"how\":\"IC50 with Wald t interval on log scale\"},\n  {\"asked\":\"Show the fitted curves with the data\",\"done\":True,\"how\":\"scatter plus fitted curves on log dose axis\"}],\n \"assumptions\":[\"residuals independent with constant variance and roughly normal\",\"plates and replicates treated as independent observations (plate not modelled)\",\"Wald interval relies on local linear approximation\"],\n \"files\":[{\"path\":\"curves.png\",\"caption\":\"Viability versus dose (log axis) with fitted four-parameter logistic curves per compound\"}]}\njson.dump(out, open(\"out/result.json\",\"w\"), indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.658,
+      "stdout": "     compound  plate  dose_nM  viability_pct\n0  Compound A      1      1.0          101.2\n1  Compound A      1      3.2           88.9\n2  Compound A      1     10.0           77.4\ncompound\nCompound A    27\nCompound B    27\nCompound C    27\ndtype: int64\n[np.float64(1.0), np.float64(3.2), np.float64(10.0), np.float64(32.0), np.float64(100.0), np.float64(320.0), np.float64(1000.0), np.float64(3200.0), np.float64(10000.0)]\ndups 0 na 0\n                    count   mean\ncompound   dose_nM              \nCompound A 1.0          3   99.3\n           3.2          3   90.4\n           10.0         3   73.4\n           32.0         3   50.4\n           100.0        3   24.7\n           320.0        3   18.3\n           1000.0       3   11.8\n           3200.0       3    6.6\n           10000.0      3   10.3\nCompound B 1.0          3  101.1\n           3.2          3   93.6\n           10.0         3   93.4\n           32.0         3   81.9\n           100.0        3   67.7\n           320.0        3   46.4\n           1000.0       3   30.1\n           3200.0       3   22.6\n           10000.0      3   17.8\nCompound C 1.0          3  100.5\n           3.2          3  103.2\n           10.0         3  104.0\n           32.0         3   99.8\n           100.0        3   99.6\n           320.0        3   93.8\n           1000.0       3   74.5\n           3200.0       3   40.3\n           10000.0      3   27.8\nCompound A n 27 params [  8.548 103.686   1.361   0.941] se [1.49  3.345 0.051 0.093] IC50 22.946912257411828 17.98199111025306 29.28267392197298 resid sd 3.773338114246141\nCompound B n 27 params [15.006 99.914  2.23   0.824] se [2.748 2.042 0.057 0.091] IC50 169.6546444523984 129.09861444575876 222.95125712881196 resid sd 3.755689114638166\nCompound C n 27 params [ 23.701 101.617   3.16    1.556] se [3.997 1.152 0.051 0.225] IC50 1443.852766304235 1132.5084959501362 1840.7904384111403 resid sd 4.280455140973469\nzero doses 0\n",
+      "stderr": ""
+     },
+     "figures": [
+      "curves.png"
+     ]
+    },
+    {
+     "id": "701f2c38-3c13-4745-abfb-c09d000a8c93",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        if (kind == \"half\" and not f.get(\"whole\")) or (kind == \"shuffle\" and f[\"shuffle\"]):\n            data = changed(data, f[\"mark\"], kind, seed, f[\"shuffle\"], f.get(\"key\"), without)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\"))))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 3.215,
+      "stdout": "{'ok': 5, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "73ca4210-3bde-4783-9e45-8bc34d222893",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd\nd=pd.read_csv('in/synthetic-dose-response.csv')\nprint(d.head(10))\nprint(d.compound.value_counts())\nprint(d.groupby('compound').dose_nM.value_counts().unstack().to_string())\nprint(d.describe())\nprint(d.isna().sum())\nprint(d.duplicated().sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 0.665,
+      "stdout": "     compound  plate  dose_nM  viability_pct\n0  Compound A      1      1.0          101.2\n1  Compound A      1      3.2           88.9\n2  Compound A      1     10.0           77.4\n3  Compound A      1     32.0           52.6\n4  Compound A      1    100.0           24.9\n5  Compound A      1    320.0           19.2\n6  Compound A      1   1000.0           14.9\n7  Compound A      1   3200.0            8.3\n8  Compound A      1  10000.0           11.6\n9  Compound A      2      1.0          103.7\ncompound\nCompound A    27\nCompound B    27\nCompound C    27\nName: count, dtype: int64\ndose_nM     1.0      3.2      10.0     32.0     100.0    320.0    1000.0   3200.0   10000.0\ncompound                                                                                   \nCompound A        3        3        3        3        3        3        3        3        3\nCompound B        3        3        3        3        3        3        3        3        3\nCompound C        3        3        3        3        3        3        3        3        3\n           plate       dose_nM  viability_pct\ncount  81.000000     81.000000      81.000000\nmean    2.000000   1629.577778      62.349383\nstd     0.821584   3136.647085      35.496782\nmin     1.000000      1.000000       4.800000\n25%     1.000000     10.000000      24.900000\n50%     2.000000    100.000000      69.800000\n75%     3.000000   1000.000000      95.700000\nmax     3.000000  10000.000000     109.500000\ncompound         0\nplate            0\ndose_nM          0\nviability_pct    0\ndtype: int64\n0\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "a70b714b-62b3-4f00-9fe9-ef24b2768174",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nfrom scipy.optimize import curve_fit\nfrom scipy import stats\nd=pd.read_csv('in/synthetic-dose-response.csv')\nos.makedirs('out',exist_ok=True)\ndef f(x,b,t,lc,h): return b+(t-b)/(1+(x/10**lc)**h)\nest=[];groups=[]\nfor c in ['Compound A','Compound B','Compound C']:\n    g=d[d.compound==c]\n    x=g.dose_nM.values;y=g.viability_pct.values\n    p0=[y.min(),y.max(),np.log10(np.median(x)),1]\n    p,cov=curve_fit(f,x,y,p0=p0,maxfev=20000)\n    df=len(y)-4;se=np.sqrt(np.diag(cov));tq=stats.t.ppf(.975,df)\n    print(c,p,se,df,np.sqrt(np.sum((y-f(x,*p))**2)/df))\n    est.append({\"name\":f\"IC50, compound {c}\",\"value\":float(10**p[2]),\"low\":float(10**(p[2]-tq*se[2])),\"high\":float(10**(p[2]+tq*se[2])),\"level\":95,\"unit\":\"nM\",\"shuffle\":[\"viability_pct\"]})\n    est.append({\"name\":f\"Hill slope, compound {c}\",\"value\":float(p[3]),\"low\":float(p[3]-tq*se[3]),\"high\":float(p[3]+tq*se[3]),\"level\":95,\"shuffle\":[\"viability_pct\"]})\n    groups.append({\"label\":c,\"file\":\"synthetic-dose-response.csv\",\"where\":{\"compound\":c},\"n\":int(len(g))})\nres={\"status\":\"answered\",\n\"method\":\"Four-parameter logistic y = bottom + (top-bottom)/(1+(dose/IC50)^hill) fitted by nonlinear least squares (scipy curve_fit) separately per compound to all replicate wells pooled across plates, parameterised by log10(IC50). 95% CI is a Wald interval on log10(IC50) using t with n-4 df, back-transformed; Hill slope CI is Wald with t. Hill slope positive for a decreasing curve.\",\n\"rows\":[{\"file\":\"synthetic-dose-response.csv\",\"read\":int(len(d)),\"used\":int(len(d)),\"excluded\":[]}],\n\"groups\":groups,\"estimates\":est,\n\"requirements\":[{\"asked\":\"Fit a four-parameter logistic curve of viability on dose for each compound\",\"done\":True,\"how\":\"separate 4PL fit per compound\"},\n{\"asked\":\"report the IC50 with a 95% confidence interval\",\"done\":True,\"how\":\"Wald CI on log10 IC50, t distribution\"},\n{\"asked\":\"Show the fitted curves with the data\",\"done\":False,\"how\":\"figures not drawn, as instructed for this check\"}],\n\"assumptions\":[\"residuals independent, roughly normal with constant variance\",\"plates treated as replicates, no plate effect\",\"bottom, top free parameters\"],\n\"files\":[]}\njson.dump(res,open('out/result.json','w'),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 0.974,
+      "stdout": "Compound A [  8.54769885 103.6863969    1.36072468   0.94131508] [1.49031517 3.34518113 0.05118625 0.09266367] 23 3.773338114228953\nCompound B [15.0060131  99.91420351  2.22956559  0.82353589] [2.74864019 2.04203073 0.05735589 0.09072713] 23 3.7556891146765885\nCompound C [ 23.70106679 101.61711674   3.15952312   1.55622946] [3.99690695 1.15209684 0.05099358 0.22516599] 23 4.280455141175996\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  }
+ ]
+}

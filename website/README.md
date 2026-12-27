@@ -20,9 +20,9 @@ Open [the local site](http://127.0.0.1:8431/solvio/). Use an HTTP server so the 
 
 ## Refresh screenshots
 
-Each named scene uses one desktop capture at 1340 × 990. The [overview](http://127.0.0.1:8431/solvio/) features a saved volcano plot, a shared-publication preview, a guided example and expandable screenshot collections. Each capture appears once on the overview. Order the entries in `FEATURES` to choose which examples lead each section, and keep the overview text in `overview.html`. The browser check verifies full coverage, expansion and zoom navigation.
+Each named scene uses one desktop capture at 1340 × 990. The [overview](http://127.0.0.1:8431/solvio/) opens with a dose–response answer, then shows generated analyses, how they were checked, a guided example and expandable screenshot collections. Each capture appears once on the overview. The `asked` and `checked` lists in `overview.html` place the generated analyses. For other sections, order the entries in `FEATURES` to choose which examples come first. Keep the overview text in `overview.html`. The browser check verifies full coverage, expansion and zoom navigation.
 
-The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides reuse those images at every width. Filter by Plots, Evidence, Data Chat or Workspace. Open a screenshot to browse the visible set with the arrow keys. Choose Actual size to inspect labels and values.
+The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides reuse those images at every width. Filter by Generated analyses, Plots, Evidence, Data Chat or Workspace. Open a screenshot to browse the visible set with the arrow keys. Choose Actual size to inspect labels and values.
 
 ```sh
 uv run --locked --group website website/capture.py evidence
@@ -34,9 +34,22 @@ uv run --locked --group website website/build.py
 
 The regression scene uses the same [synthetic CRP file](../docs/examples/synthetic-crp.csv) as the [statistics walkthrough](../docs/chat-analysis.md#try-statistics-in-chat). The capture checks the complete row count and adjusted estimate. To offer a new example for download, put it in `docs/examples/`, register its filename in `EXAMPLES` in `build.py` and link it from the guide.
 
-Use `--readme` alone to render the paired fatigue analysis and copy the desktop capture to `docs/images/solvio.png`. Omit scene names and flags to refresh all website captures. The cache at `output/website-captures/` records the source fingerprint, destination page and image digest for each scene. A normal build regenerates stale or missing scenes. The check command reports them without changing the cache.
+Use `--readme` alone to render the dose–response answer and copy the desktop capture to `docs/images/solvio.png`. Omit scene names and flags to refresh all website captures. The cache at `output/website-captures/` records the source fingerprint, destination page and image digest for each scene. A normal build regenerates stale or missing scenes. The check command reports them without changing the cache.
 
-The capture script copies application sources into a temporary directory, builds the UI using the installed frontend dependencies, migrates an empty SQLite database and creates a demonstration user. The chat answer and records are fixed teaching examples. The browser computes the oncology plots and both bootstrap intervals. The capture script does not run a container. Model choices illustrate a sample configuration. No developer database, sign-in session, model credentials or live research queries are used. The demo server listens on an ephemeral loopback port. Browser requests are limited to that origin.
+The capture script copies application sources into a temporary directory, builds the UI using the installed frontend dependencies, migrates an empty SQLite database and creates a demonstration user. The chat answer and records are fixed teaching examples. The browser computes the oncology plots and both bootstrap intervals. The capture script does not call a model or run a container. Model choices illustrate a sample configuration. No developer database, sign-in session, model credentials or live research queries are used. The demo server listens on an ephemeral loopback port. Browser requests are limited to that origin.
+
+### Saved answers
+
+The generated analyses are real answers to made-up data, saved in `website/answers/`. Each JSON file holds the questions, answers, programs, results and printed output of one chat, with its figures beside it. The demonstration also registers a worker so that the approval card appears, but nothing runs on it.
+
+To replace one, ask the question in your own Solvio with a synthetic file. Copy the conversation ID from the address and save it under the name of the file to replace.
+
+```sh
+uv run --locked website/answers.py CONVERSATION_ID curves
+uv run --locked --group website website/capture.py curves checks
+```
+
+The script leaves out worker names. Read the JSON before you commit it, because a program’s output can include values and paths. Captions in `capture.py` and `overview.html` quote these answers, so update them together.
 
 ## Social previews
 

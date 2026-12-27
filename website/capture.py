@@ -16,6 +16,61 @@ ROOT = HERE.parent
 CACHE = ROOT / "output/website-captures"
 SIZES = {"desktop": (1340, 990)}
 SCENES = {
+    "curves": (
+        "chat-analysis",
+        "Three dose–response curves with the fitted IC50 of each compound, under a label that says the checks passed.",
+        "Claude Sonnet 5.5 wrote the program for this question. The label says what was checked and that no person has reviewed the code. The data are made up.",
+    ),
+    "approve": (
+        "chat-analysis",
+        "The approval card shows the question, the file that will be sent, the limits and the choice to check the answer.",
+        "Nothing runs until you approve it. Choose one analysis or several steps, and pick a second model for the check if you like.",
+    ),
+    "checks": (
+        "chat-analysis",
+        "The list of checks on the dose–response answer, and a table comparing its estimates with a second program.",
+        "Solvio ran the program again, removed half of the rows at random and compared the estimates with a second program written without seeing the first.",
+    ),
+    "task": (
+        "chat-analysis",
+        "A research task on a synthetic trial with a tick and a one-sentence finding for every finished step.",
+        "After each result, Solvio follows the plan, changes a step or adds one, and says why. Send a message at any time to guide it.",
+    ),
+    "report": (
+        "chat-analysis",
+        "The report on the synthetic trial lists its findings, each with a link to the step that supports it.",
+        "Every finding links to its analysis. The report also lists what isn’t settled and everything that was run.",
+    ),
+    "method": (
+        "chat-analysis",
+        "A saved dose–response method gives new IC50 estimates for a repeat experiment without a model.",
+        "The program from the first experiment runs unchanged on a second file. No model receives anything.",
+    ),
+    "genes": (
+        "generated-analysis",
+        "Volcano plot of 8,441 genes from six synthetic donors, with 80 genes higher and 65 lower after interferon.",
+        "The program used Solvio’s tested method for sequencing counts, with edgeR and an adjustment for donor. The counts are simulated.",
+    ),
+    "cells": (
+        "generated-analysis",
+        "A warning above an answer about blood cells says that one program found seven groups and a second found four.",
+        "The simulated table holds six cell types. One program found seven groups and a second found four, so the answer carries a warning and a failed label.",
+    ),
+    "files": (
+        "data-library",
+        "Asking which datasets we have lists five files with their descriptions and columns.",
+        "Ask for files by name, description or column. The search reads only their names, notes and headings, and calls no model.",
+    ),
+    "gwas": (
+        "research",
+        "Manhattan plot of 600 synthetic variants with two regions above the significance line.",
+        "Select a variant to see its alleles, estimate and p-value. The plot shows 600 synthetic tests.",
+    ),
+    "protein": (
+        "research",
+        "Sample quality and abundance differences for 79 synthetic proteins in two groups of four samples.",
+        "Check how many proteins each sample detected before reading the differences. Sample B4 detected fewer than the others.",
+    ),
     "evidence": (
         "research",
         "The Sources panel displays the synthetic study protocol for citation one.",
@@ -327,9 +382,14 @@ def sources():
         if name
         and (
             name.startswith(
-                ("frontend/", "solvio/templates/", "solvio/examples/differentialabundance/")
+                (
+                    "frontend/",
+                    "solvio/templates/",
+                    "solvio/references/",
+                    "solvio/examples/differentialabundance/",
+                )
             )
-            or name.endswith(".py")
+            or name.endswith((".py", ".R"))
             or name.startswith("docs/examples/synthetic-")
             or name
             in (
@@ -344,7 +404,10 @@ def sources():
 
 def stamp():
     digest = hashlib.sha256()
-    for name in [*sources(), "website/demo.py", "website/capture.py", "uv.lock"]:
+    saved = sorted(str(f.relative_to(ROOT)) for f in (HERE / "answers").iterdir())
+    fixed = ["website/demo.py", "website/answers.py", "website/capture.py", "uv.lock"]
+    fixed.append("docs/examples/synthetic-dose-response.csv")
+    for name in [*sources(), *saved, *fixed]:
         digest.update(name.encode())
         digest.update((ROOT / name).read_bytes())
     return digest.hexdigest()
@@ -452,6 +515,57 @@ def compare_workflow_runs(page, button, start):
     start(".workflow-review .workflow-estimates")
 
 
+# The scenes that show a saved answer, with the chat each one opens.
+ANSWERS = {
+    "curves": "curves",
+    "checks": "curves",
+    "task": "task",
+    "report": "task",
+    "method": "method",
+    "genes": "genes",
+    "cells": "cells",
+}
+
+
+def saved_answer(page, name):
+    chat = ANSWERS[name]
+    saved = json.loads((HERE / f"answers/{chat}.json").read_text())
+    first = saved["turns"][0]
+    page.get_by_title(saved["title"], exact=True).click()
+    page.locator(".question").filter(has_text=first["question"]).wait_for()
+    if chat == "task":
+        task = page.get_by_role("region", name="Research task")
+        steps = first["plan"]["task"]["steps"]
+        assert task.locator(".research-steps > li[data-state=done]").count() == len(steps)
+        if name == "task":
+            page.locator(".transcript").evaluate("el => el.scrollTo(0, 0)")
+            return
+        task.get_by_role("button", name="Go to the report").click()
+        report = page.get_by_role("region", name="Research report")
+        report.get_by_role("heading", name="Findings").wait_for()
+        report.evaluate("el => el.scrollIntoView({block: 'start'})")
+        return
+    result = page.get_by_role("region", name="Result from generated code")
+    result.get_by_text(first["plan"]["generated"]["label"], exact=True).wait_for()
+    # A missing figure would leave a blank space that a screenshot can't explain.
+    page.wait_for_function(
+        """() => {
+            const shown = [...document.querySelectorAll('.code-figure img')]
+            shown.forEach((img) => (img.loading = 'eager'))
+            return shown.length && shown.every((img) => img.complete && img.naturalWidth)
+        }"""
+    )
+    if name == "checks":
+        page.get_by_text("How this was checked", exact=False).click()
+        table = result.get_by_role("table").filter(has_text="Second program")
+        table.wait_for()
+        page.get_by_text("How this was checked", exact=False).evaluate(
+            "el => el.scrollIntoView({block: 'start'})"
+        )
+    else:
+        page.locator(".question").first.evaluate("el => el.scrollIntoView({block: 'start'})")
+
+
 def scene(page, name):
     def button(label):
         return page.get_by_role("button", name=label, exact=True)
@@ -472,6 +586,52 @@ def scene(page, name):
         assert editor.locator(".identity-preview output").filter(has_text="Pass").count() == 2
         return editor
     page.locator("button.cite").first.wait_for()
+    if name in ANSWERS:
+        saved_answer(page, name)
+        return
+    if name == "approve":
+        page.get_by_role("button", name="New chat").first.click()
+        page.get_by_text("What are you researching?").wait_for()
+        table = ROOT / "docs/examples/synthetic-dose-response.csv"
+        page.locator(".composer input[type=file]").last.set_input_files(table)
+        question = page.get_by_placeholder("What would you like to find out?")
+        question.fill(
+            "Fit a four-parameter logistic curve of viability on dose for each compound and report the IC50 with a 95% confidence interval."
+        )
+        question.press("Enter")
+        card = page.get_by_role("form", name="Write code for this question")
+        card.get_by_text("synthetic-dose-response.csv (2 KB)", exact=False).wait_for()
+        assert card.get_by_role("radio", name="One analysis").is_checked()
+        assert card.get_by_role("checkbox", name="Check the answer").is_checked()
+        assert not card.get_by_role("alert").count()
+        button("Write and run code").wait_for()
+        return
+    if name == "files":
+        page.get_by_role("button", name="New chat").first.click()
+        page.get_by_text("What are you researching?").wait_for()
+        question = page.get_by_label("Ask Solvio")
+        question.fill("Which datasets do we have?")
+        question.press("Enter")
+        page.get_by_text("5 matching files", exact=False).wait_for()
+        page.get_by_text("CRP in mg/L by treatment arm, with age and BMI").wait_for()
+        return
+    if name in {"gwas", "protein"}:
+        button("Tools").click()
+        button("Research skills").click()
+        skill = "Variant associations" if name == "gwas" else "Protein abundance"
+        page.locator(".skill-item").filter(has_text=skill).click()
+        if name == "gwas":
+            button("Try synthetic association results").click()
+            page.get_by_role("checkbox", name="This table contains the full test set").check()
+            button("Plot associations").click()
+            page.get_by_text("6 at p ≤ 0.05 / 600", exact=False).first.wait_for()
+        else:
+            button("Try synthetic protein intensities").click()
+            page.get_by_role("checkbox", name="Normalized log").check()
+            page.locator("button.primary").last.click()
+            page.get_by_text("79 of 80 proteins tested", exact=False).first.wait_for()
+        start(".transcript .analysis-draft h2")
+        return
     if name == "nfcoreplot":
         draft = page.get_by_label("Ask Solvio")
         draft.fill("/nfcore differentialabundance")
@@ -834,7 +994,7 @@ def scene(page, name):
             table.wait_for()
     elif name == "reviewer":
         button("Check clinic coverage").click()
-        page.locator(".reviewer-detail").filter(has_text="claude-sonnet-4-6").wait_for()
+        page.locator(".reviewer-detail").filter(has_text="claude-haiku-5-5").wait_for()
         button("Search options").click()
         page.get_by_role("button", name="Deep research").click()
         reviewer = page.get_by_role("combobox", name="Citation reviewer")
@@ -885,7 +1045,7 @@ def scene(page, name):
         with page.expect_download() as exported:
             button("Citation CSV").click()
         csv = exported.value.path().read_text()
-        assert '"anthropic","anthropic","claude-sonnet-4-6","medium"' in csv
+        assert '"anthropic","anthropic","claude-haiku-5-5","medium"' in csv
         assert '"Adjacent site context"' in csv
         assert '"Satellite clinics did not return follow-up surveys."' in csv
         assert "Check the outcome." in csv and "Check site coverage." in csv
@@ -954,7 +1114,7 @@ def scene(page, name):
         toggle = page.locator(".web-toggle")
         assert toggle.get_attribute("aria-pressed") == "false"
         toggle.click()
-        page.locator(".review-hint").filter(has_text="PubMed, Web search").wait_for()
+        # A personal chat searches when the message is sent, so no review is offered.
         button("Web on").click()
         toggle.click()
         page.locator("button.mode").last.click()
@@ -964,7 +1124,7 @@ def scene(page, name):
         choices = page.locator(".source-choices")
         choices.get_by_role("button", name="PubMed").first.click()
         choices.get_by_role("button", name="Web search").click()
-        page.get_by_text("Review the web query", exact=False).wait_for()
+        page.get_by_text("Web searches send", exact=False).wait_for()
         choices.evaluate("el => el.scrollTop = 0")
     else:
         button("Tools").click()
@@ -1508,6 +1668,8 @@ def capture(names):
             shutil.copyfile(ROOT / name, dest)
         (root / ".demo-root").touch()
         shutil.copyfile(HERE / "demo.py", root / "demo.py")
+        shutil.copyfile(HERE / "answers.py", root / "answers.py")
+        shutil.copytree(HERE / "answers", root / "answers")
         (root / "frontend/node_modules").symlink_to(
             ROOT / "frontend/node_modules", target_is_directory=True
         )
@@ -1837,7 +1999,7 @@ def capture(names):
                             page.locator(".record.selected").filter(has_text="DEMO-01").wait_for()
                         if name == "sources":
                             page.get_by_role("button", name="Apply sources").click()
-                            page.locator(".review-hint").filter(has_text="Web search").wait_for()
+                            page.get_by_role("button", name="Web on", exact=True).wait_for()
                         if name == "adjudication":
                             page.get_by_role("button", name="Resolve disagreement").click()
                             page.get_by_text("Resolved · Verified · §3").wait_for()
@@ -1902,13 +2064,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("scenes", nargs="*")
     parser.add_argument(
-        "--readme", action="store_true", help="Refresh the README with the paired fatigue analysis"
+        "--readme", action="store_true", help="Refresh the README with the dose–response answer"
     )
     args = parser.parse_args()
     if set(args.scenes) - SCENES.keys():
         parser.error("Choose from " + ", ".join(SCENES))
     if args.readme and args.scenes:
         parser.error("Use --readme on its own")
-    capture(["paired"] if args.readme else args.scenes or SCENES)
+    capture(["curves"] if args.readme else args.scenes or SCENES)
     if args.readme:
-        shutil.copyfile(CACHE / "paired-desktop.png", ROOT / "docs/images/solvio.png")
+        shutil.copyfile(CACHE / "curves-desktop.png", ROOT / "docs/images/solvio.png")

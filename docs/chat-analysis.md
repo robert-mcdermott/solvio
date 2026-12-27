@@ -61,7 +61,9 @@ The check compares words, not meaning. It can stop on harmless phrasing it doesn
 
 When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. It is available wherever your administrator has [set up a worker](lab-compute.md#allow-generated-code-on-a-worker). To turn it off or on for yourself, use **Tools → Write and run code**. Use public data only.
 
-> Fit a four-parameter logistic curve for each compound, report IC50 with 95% confidence intervals, and test whether the two IC50s differ. Show the fitted curves with the data.
+> Fit a four-parameter logistic curve of viability on dose for each compound and report the IC50 with a 95% confidence interval. Show the fitted curves with the data.
+
+Try it with this [synthetic dose–response table](examples/synthetic-dose-response.csv). It has three made-up compounds with true IC50s of 24, 190 and 1,500 nM.
 
 1. Attach up to five CSV or TSV files, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.
 2. Read the card. It lists the files that will be sent, the model and the limits. Select **Write and run code**.
@@ -117,7 +119,9 @@ To skip these tests, clear **Check the answer** on the card. The label is then *
 
 Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs it one step at a time, adapts to what it finds and ends with a report. It needs the same [worker](lab-compute.md#allow-generated-code-on-a-worker) as generated code. Use public data only.
 
-> Look into whether the drug worked and in whom.
+> Look into whether the combination shrank tumors by week 12, and in whom.
+
+Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In the 180 made-up participants, the combination has a large effect only when the marker is positive.
 
 1. Attach up to five CSV or TSV files and ask. For an open question, the card preselects **Several steps**. To choose this yourself, use **Tools → Research a table**, or **Investigate further** below a generated result.
 2. Read the card. Choose whether Solvio may search PubMed, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.

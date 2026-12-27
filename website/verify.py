@@ -113,10 +113,17 @@ def verify(folder):
                 }
                 page.locator(".spotlight .expand").click()
                 expect(page.locator(".viewer img")).to_have_attribute(
-                    "src", base + "assets/genechat-desktop.png"
+                    "src", base + "assets/curves-desktop.png"
                 )
                 page.keyboard.press("Escape")
-                for section in ("analysis", "evidence", "workflows", "labs"):
+                for section in (
+                    "generated",
+                    "checked",
+                    "analysis",
+                    "evidence",
+                    "workflows",
+                    "labs",
+                ):
                     group = page.locator("#" + section)
                     extra = group.locator("details.more")
                     if extra.count():
@@ -167,7 +174,8 @@ def verify(folder):
                     })
                 )""")
                 assert all(tuple(size) == SIZES["desktop"] for size in dimensions)
-                for category in ("Workspace", "Evidence", "Data Chat", "Plots"):
+                categories = ("Generated analyses", "Workspace", "Evidence", "Data Chat", "Plots")
+                for category in categories:
                     page.get_by_role("button", name=category, exact=True).click()
                     names = shots.evaluate_all("items => items.map(item => item.dataset.category)")
                     assert names and set(names) == {category}

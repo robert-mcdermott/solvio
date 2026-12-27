@@ -23,16 +23,19 @@ GROUPS = {
         "research": "Your first analysis",
         "search": "Search and citations",
         "chat-analysis": "Data Chat",
+        "data-library": "Research files",
         "analysis": "Tables and figures",
         "public-datasets": "Public datasets",
         "scatter-pilot": "Synthetic 3D plots",
         "bootstrap-pilot": "Bootstrap in containers",
         "visit-pilot": "Repeated visits",
         "anndata": "Inspect AnnData",
+        "generated-analysis": "How generated analyses work",
     },
     "System guide": {
         "system": "Install Solvio",
         "models": "Models and reasoning",
+        "lab-compute": "Workers and pipelines",
         "architecture": "Services and labs",
         "oidc": "OpenID Connect",
         "entra": "Microsoft Entra ID",
@@ -54,14 +57,41 @@ class Feature(NamedTuple):
 
 
 FEATURES = {
+    "curves": Feature(
+        "Ask for an analysis no menu covers", "write-code-for-a-question", "Generated analyses"
+    ),
+    "approve": Feature(
+        "Approve before anything runs", "write-code-for-a-question", "Generated analyses"
+    ),
+    "task": Feature(
+        "Research a question in steps",
+        "research-a-question-in-several-steps",
+        "Generated analyses",
+    ),
+    "report": Feature(
+        "Read a report linked to its steps",
+        "research-a-question-in-several-steps",
+        "Generated analyses",
+    ),
+    "genes": Feature("Compare sequencing counts", "sequencing-counts", "Generated analyses"),
+    "method": Feature(
+        "Save a method and use it again", "save-a-method-and-use-it-again", "Generated analyses"
+    ),
+    "checks": Feature(
+        "See how an answer was checked", "what-the-checks-tell-you", "Generated analyses"
+    ),
+    "cells": Feature("Catch a doubtful result", "how-well-the-checks-work", "Generated analyses"),
+    "genechat": Feature("Ask about a gene in chat", "explore-a-saved-chart", "Plots"),
     "expression": Feature(
         "Differential expression volcano plot", "explore-differential-expression", "Plots"
     ),
+    "gwas": Feature("Manhattan and Q–Q plots", "explore-variant-associations", "Plots"),
     "survival": Feature("Kaplan–Meier curves", "estimate-survival-over-time", "Plots"),
     "regression": Feature(
         "Adjusted estimates and sensitivity", "adjust-for-multiple-variables", "Plots"
     ),
     "forest": Feature("Forest plot of study estimates", "compare-reported-estimates", "Plots"),
+    "protein": Feature("Protein abundance", "compare-protein-abundance", "Plots"),
     "paired": Feature("Paired fatigue scores", "measure-within-person-change", "Plots"),
     "donorchat": Feature("AnnData donor comparisons", "discuss-an-anndata-result", "Plots"),
     "fit": Feature("Linear regression and residuals", "fit-a-line-in-the-browser", "Plots"),
@@ -71,7 +101,6 @@ FEATURES = {
     "bootstrap": Feature("Bootstrap intervals", "browser-bootstrap", "Plots"),
     "cox": Feature("Log-rank test and Cox regression", "compare-survival-across-cohorts", "Plots"),
     "proof": Feature("Publication figure", "publication-figures", "Plots"),
-    "genechat": Feature("Ask about a gene in chat", "explore-a-saved-chart", "Plots"),
     "comparison": Feature("Cross-study checks", "compare-study-results", "Evidence"),
     "synthesis": Feature("Research synthesis", "prepare-a-research-synthesis", "Evidence"),
     "grantpapers": Feature(
@@ -90,6 +119,7 @@ FEATURES = {
         "Explore a verified pipeline result", "open-a-verified-result-in-chat", "Plots"
     ),
     "rerun": Feature("Compare workflow runs", "reuse-a-workflow-across-tables", "Data Chat"),
+    "files": Feature("Find a dataset", "find-and-manage-datasets-in-chat", "Data Chat"),
     "library": Feature("Project library", "keep-a-project-record", "Workspace"),
     "models": Feature("Models and reasoning", "configure-multiple-providers", "Workspace"),
     "branding": Feature("Organization branding", "organization-branding", "Workspace"),
@@ -132,6 +162,8 @@ MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 
 EXAMPLES = (
+    "synthetic-dose-response.csv",
+    "synthetic-combination-trial.csv",
     "synthetic-crp.csv",
     "synthetic-air-quality.csv",
     "synthetic-visits.csv",
@@ -190,7 +222,8 @@ def article(page, search):
     html = MD.renderer.render(tokens, MD.options, {})
     shots = {name: f.anchor for name, f in FEATURES.items() if SCENES[name][0] == page}
     shots.update(EXTRA_SHOTS.get(page, {}))
-    for name, slug in shots.items():
+    # Each picture goes right after its heading, so the last one placed comes first.
+    for name, slug in reversed(shots.items()):
         marker = re.search(rf'<h[23] id="{slug}">.*?</h[23]>(?:\s*<p>.*?</p>)?', html, re.S)
         if not marker:
             raise ValueError(f"Missing screenshot section {page}#{slug}")
