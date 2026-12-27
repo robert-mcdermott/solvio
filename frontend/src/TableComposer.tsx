@@ -1,10 +1,17 @@
 import { asksPlanner, planningGoal } from './computationalPlan'
 import { asksForCode } from './generatedCode'
+import { asksForSteps } from './taskSteps'
 import { ArrowUp, Paperclip, X } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { chatCalculationGoal, needsValidationFile } from './chatCalculation'
 
-export type TableDraft = { source?: File; validation?: File; submitted?: string }
+export type TableDraft = {
+  source?: File
+  validation?: File
+  submitted?: string
+  // The researcher chose to work in several steps.
+  steps?: boolean
+}
 
 // File-first requests wait for Send. After a goal has been submitted, the
 // explicitly labelled file picker can supply the last missing input.
@@ -44,7 +51,8 @@ export function TableComposer({
   const direct = chatCalculationGoal(text) || planningGoal(text)
   const external = direct && needsValidationFile(text)
   const missing = !source || (external && !validation)
-  const requested = direct && draft.submitted === text.trim() && !!draft.submitted
+  const steps = code && !external && (!!draft.steps || asksForSteps(text))
+  const requested = (direct || steps) && draft.submitted === text.trim() && !!draft.submitted
   async function calculate(file: File, second?: File) {
     fail('')
     try {
@@ -77,7 +85,11 @@ export function TableComposer({
     >
       <div className="row">
         <strong>
-          {source ? (external ? 'Training · ' : '') + source.name : 'Attach a public table'}
+          {source
+            ? (external ? 'Training · ' : '') + source.name
+            : draft.steps
+              ? 'Research a public table in several steps'
+              : 'Attach a public table'}
         </strong>
         <button
           className="icon"
@@ -98,7 +110,7 @@ export function TableComposer({
             title="Remove validation table"
             disabled={busy}
             onClick={() => {
-              change({ source })
+              change({ ...draft, validation: undefined })
               fail('')
             }}
           >
@@ -125,7 +137,7 @@ export function TableComposer({
           }
         }}
       />
-      {direct && !external && !/longitudinal|mixed|repeated|visits?|trajector/i.test(text) && (
+      {direct && !steps && !external && !/longitudinal|mixed|repeated|visits?|trajector/i.test(text) && (
         <small>Use independent rows. Check the study design before interpreting estimates.</small>
       )}
       {external && (
@@ -141,7 +153,9 @@ export function TableComposer({
       )}
       <small>
         Public tables only.{' '}
-        {code && (!direct || asksForCode(text))
+        {steps
+          ? 'Send to review the work before anything runs. Nothing leaves this browser until you approve.'
+          : code && (!direct || asksForCode(text))
           ? 'Send to review before a model writes code for this question. Nothing leaves this browser until you approve.'
           : (asksPlanner(text) || (planningGoal(text) && !chatCalculationGoal(text)))
           ? 'Send to review the question and eligible column names before model planning. Calculations stay in this browser.'
@@ -169,6 +183,7 @@ export function TableComposer({
                 const next = source ? { source, validation: file } : { source: file }
                 change({
                   ...next,
+                  steps: draft.steps,
                   submitted: requested && !source && external ? text.trim() : undefined,
                 })
                 if (requested && (!external || source)) void calculate(next.source, next.validation)
@@ -182,7 +197,7 @@ export function TableComposer({
               onClick={() => picker.current?.click()}
             >
               <Paperclip size={15} /> {choose}
-              {requested && (!external || source) ? ' and analyze' : ''}
+              {requested && (!external || source) ? (steps ? ' and continue' : ' and analyze') : ''}
             </button>
           </>
         )}

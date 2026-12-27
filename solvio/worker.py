@@ -19,12 +19,14 @@ from . import (
     code_chat,
     code_runs,
     finding_evidence,
+    lab_methods,
     pipeline_execution,
     pipeline_proposals,
     pipeline_readiness,
     pipeline_review,
     project_measurements,
     recovered,
+    research_tasks,
     runner_events,
     study_releases,
     watches,
@@ -41,6 +43,7 @@ from .models import (
     ArtifactRevision,
     CodeRun,
     Conversation,
+    Lab,
     PipelineExecutionPolicy,
     Project,
     QueueDispatch,
@@ -216,6 +219,7 @@ def expire():
         )
         with connection.cursor() as cursor:
             cursor.execute(PRUNE_DISPATCH)
+    research_tasks.sweep()
 
 
 class SearchChanged(Exception):
@@ -774,6 +778,18 @@ def queue_programs(turn, jobs, pending, holds):
             raise AccessChanged
 
 
+@sync_to_async
+def hand_on(turn, become, pending, holds):
+    """Queue this turn again as something else, together with its accounting."""
+    with transaction.atomic():
+        lab_id = Conversation.objects.values_list("lab_id", flat=True).get(pk=turn.thread_id)
+        if lab_id:
+            Lab.objects.select_for_update().get(pk=lab_id)
+        fields = become()
+        if not update_job.func(turn, pending=pending, holds=holds, usage=turn.usage, **fields):
+            raise AccessChanged
+
+
 async def write_code(turn, route, holds):
     saved = len(turn.usage)
     ask = partial(code_chat.ask, route, turn.reasoning, partial(beat, turn))
@@ -781,12 +797,23 @@ async def write_code(turn, route, holds):
     if turn.reviewer is not None:
         chosen = reviewer_route(turn.reviewer)
         second = partial(code_chat.ask, chosen, turn.reviewer["reasoning"], partial(beat, turn))
+    kept = turn.plan["generated"]
     try:
-        outcome = await code_chat.advance(turn, ask, second)
+        if kept.get("kind") == "method":
+            outcome = await lab_methods.prepare(turn, partial(ask, system=lab_methods.PROMPT))
+        elif kind := research_tasks.PROMPTS.get(kept.get("kind")):
+            outcome = await research_tasks.advance(turn, partial(ask, system=kind))
+        elif "method" in kept:
+            outcome = await lab_methods.advance(turn)
+        else:
+            outcome = await code_chat.advance(turn, ask, second)
         if outcome is None:
             return
         if outcome.jobs:
             await queue_programs(turn, outcome.jobs, turn.usage[saved:], holds)
+            return
+        if outcome.become:
+            await hand_on(turn, outcome.become, turn.usage[saved:], holds)
             return
         fields = outcome.fields
     except PolicyError as exc:
@@ -902,6 +929,14 @@ def shutdown_job(job):
             runner_events.finished(job, "stopped", reason="shutdown")
 
 
+async def work(turn):
+    """Do one job, then let a research task it belongs to continue."""
+    in_task = "task" in turn.plan
+    await execute(turn)
+    if in_task:
+        await research_tasks.proceed(turn.thread_id)
+
+
 async def serve():
     """Run outside request lifetimes, with atomic claims across worker processes."""
     workers = {}
@@ -942,7 +977,7 @@ async def serve():
                             del workers[key]
                 while len(workers) < settings.CONCURRENCY and (turn := await claim()):
                     # The same run can be reclaimed before its old task exits.
-                    workers[turn.pk, turn.started] = (turn, asyncio.create_task(execute(turn)))
+                    workers[turn.pk, turn.started] = (turn, asyncio.create_task(work(turn)))
             except DatabaseError as exc:
                 log.error("Queue unavailable (%s)", type(exc).__name__)
                 await asyncio.sleep(2)

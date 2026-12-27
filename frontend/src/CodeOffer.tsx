@@ -12,11 +12,21 @@ export type CodeRequest = {
   // Why the built-in analysis stopped, if it did.
   reason?: string
   project?: string
+  // Preselect several steps for an open question.
+  steps?: boolean
+  // Run one of Solvio's own methods in the browser instead, where one may fit.
+  builtIn?: () => void
   // An earlier generated analysis to change or repeat.
   parent?: { id: string; question: string; answered: boolean }
 }
 
-export type CodeOptions = { language: CodeLanguage; check: boolean; second?: ResearchModel }
+export type CodeOptions = {
+  language: CodeLanguage
+  check: boolean
+  second?: ResearchModel
+  // Work through several steps instead of one analysis.
+  steps?: { literature: boolean; review: boolean }
+}
 
 // One approval covers the whole question, including corrections.
 export function CodeOffer({
@@ -24,6 +34,7 @@ export function CodeOffer({
   model,
   models,
   worker,
+  pubmed,
   busy,
   status,
   run,
@@ -33,6 +44,8 @@ export function CodeOffer({
   model: ResearchModel
   models: ResearchModel[]
   worker: { online: boolean; seconds: number }
+  // Whether this workspace can search PubMed.
+  pubmed: boolean
   busy: boolean
   status: string
   run: (question: string, options: CodeOptions) => void
@@ -42,20 +55,35 @@ export function CodeOffer({
   const [language, choose] = useState(offer.language)
   const [check, setCheck] = useState(true)
   const [other, setOther] = useState('')
+  const [several, setSeveral] = useState(!!offer.steps)
+  const [literature, setLiterature] = useState(true)
+  const [review, setReview] = useState(false)
   const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
   const one = offer.files.length === 1
+  // A change to one analysis stays one analysis.
+  const choice = !parent?.answered
   return (
     <form
       className="task-plan"
-      aria-label="Write code for this question"
+      aria-label={several ? 'Research this question' : 'Write code for this question'}
       onSubmit={(e) => {
         e.preventDefault()
-        if (question.trim()) run(question.trim(), { language, check, second })
+        if (question.trim())
+          run(question.trim(), {
+            language,
+            check,
+            second,
+            steps: several ? { literature: pubmed && literature, review } : undefined,
+          })
       }}
     >
       <strong>
-        {parent?.answered ? 'Change this analysis' : 'Write code for this question'}
+        {parent?.answered
+          ? 'Change this analysis'
+          : several
+            ? 'Research this question'
+            : 'Write code for this question'}
       </strong>
       {parent ? (
         <>
@@ -65,7 +93,11 @@ export function CodeOffer({
             rows={2}
             maxLength={6000}
             aria-label={parent.answered ? 'What should change?' : 'Question'}
-            placeholder="What should change? For example, women only"
+            placeholder={
+              parent.answered
+                ? 'What should change? For example, women only'
+                : 'What do you want to find out?'
+            }
             value={question}
             disabled={busy}
             onChange={(e) => edit(e.target.value)}
@@ -75,9 +107,42 @@ export function CodeOffer({
         <p>{question}</p>
       )}
       {offer.reason && <p role="status">The built-in analysis can’t answer this. {offer.reason}</p>}
-      {offer.parts.length > 0 && <p>The program must cover {quoted(offer.parts)}.</p>}
+      {choice && (
+        <fieldset className="code-scope" disabled={busy} aria-label="How much to do">
+          <label>
+            <input
+              type="radio"
+              name="scope"
+              checked={!several}
+              onChange={() => setSeveral(false)}
+            />
+            <span>
+              <strong>One analysis</strong>
+              <small>Answers one question, usually in a minute or two</small>
+            </span>
+          </label>
+          <label>
+            <input type="radio" name="scope" checked={several} onChange={() => setSeveral(true)} />
+            <span>
+              <strong>Several steps</strong>
+              <small>Plans, runs, adapts and ends with a report</small>
+            </span>
+          </label>
+        </fieldset>
+      )}
+      {!several && offer.parts.length > 0 && (
+        <p>The program must cover {quoted(offer.parts)}.</p>
+      )}
+      {several && (
+        <p>
+          {model.model} plans two to six steps and runs them one after another. After each result it
+          decides whether to follow the plan, change it, add a step or stop. You see each change and
+          the reason, and you can guide or pause the work at any time. It usually takes 3 to 10
+          minutes, and you can leave this page.
+        </p>
+      )}
       <p>
-        {model.model} writes a program for {one ? 'your file' : 'your files'} and Solvio runs it on a
+        {several ? 'For each analysis, the model' : model.model} writes a program for {one ? 'your file' : 'your files'} and Solvio runs it on a
         worker server, in a container with no network. If the program fails or a check doesn’t
         pass, the model corrects it. The limit is 4 runs of{' '}
         {Math.round(worker.seconds / 60)} minutes each.
@@ -93,6 +158,33 @@ export function CodeOffer({
           No worker is connected right now. The question will wait for up to 30 minutes.
         </p>
       )}
+      {several && pubmed && (
+        <label className="code-check">
+          <input
+            type="checkbox"
+            checked={literature}
+            disabled={busy}
+            onChange={(e) => setLiterature(e.target.checked)}
+          />
+          <span>
+            <strong>Search PubMed when it helps</strong> · PubMed receives search terms that the
+            model writes, never your file.
+          </span>
+        </label>
+      )}
+      {several && (
+        <label className="code-check">
+          <input
+            type="checkbox"
+            checked={review}
+            disabled={busy}
+            onChange={(e) => setReview(e.target.checked)}
+          />
+          <span>
+            <strong>Show me the plan first</strong> · You can edit the steps before anything runs.
+          </span>
+        </label>
+      )}
       <label className="code-check">
         <input
           type="checkbox"
@@ -101,7 +193,7 @@ export function CodeOffer({
           onChange={(e) => setCheck(e.target.checked)}
         />
         <span>
-          <strong>Check the answer</strong> · Solvio runs the program again, tries it on copies with
+          <strong>{several ? 'Check each answer' : 'Check the answer'}</strong> · Solvio runs the program again, tries it on copies with
           a shuffled outcome, and compares it with a second program written without seeing the
           first. You can read the answer while these run. They take up to 4 more runs and usually a
           minute or two.
@@ -139,11 +231,16 @@ export function CodeOffer({
       ) : (
         <div className="task-actions">
           <button className="primary" type="submit" disabled={!question.trim()}>
-            Write and run code
+            {several ? (review ? 'Plan the steps' : 'Start research') : 'Write and run code'}
           </button>
           <button className="link" type="button" onClick={cancel}>
             {parent ? 'Cancel' : 'Edit question'}
           </button>
+          {offer.builtIn && (
+            <button className="link" type="button" onClick={offer.builtIn}>
+              Use a built-in method in this browser
+            </button>
+          )}
         </div>
       )}
     </form>

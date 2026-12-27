@@ -1,0 +1,561 @@
+import io
+import json
+import zipfile
+from datetime import timedelta
+
+import pytest
+from asgiref.sync import async_to_sync
+from django.contrib.auth.models import User
+from django.utils import timezone
+
+from solvio import code_chat, code_contract, code_runs, research_tasks, worker
+from solvio.catalog import routes
+from solvio.models import Preference, Turn
+from solvio.providers import ProviderError
+from solvio.sources import PUBMED
+from tests.test_code_chat import (  # noqa: F401
+    FENCE,
+    TABLE,
+    desk,
+    final,
+    native_pool,
+    program,
+    result,
+    shared,
+)
+from tests.test_lab_methods import bench  # noqa: F401
+
+pytestmark = pytest.mark.django_db
+GOAL = "Did the treatment work, and how sure can we be?"
+MAIN = "In trial.csv, does change differ between arm A and arm B? Use a Welch t-test."
+ROBUST = "In trial.csv, does change differ by arm with a Mann-Whitney test?"
+PAPERS = "What do trials report about change after this treatment?"
+ANSWER = "B exceeded A by 3.0 (95% interval −1.2 to 7.2)."
+
+
+def block(**data):
+    return f"{FENCE}json\n{json.dumps(data)}\n{FENCE}"
+
+
+def planned(*steps, **extra):
+    chosen = steps or (("Main comparison", MAIN), ("Rank test", ROBUST))
+    listed = [
+        dict(title=s[0], question=s[1], kind=s[2] if len(s) > 2 else "analysis") for s in chosen
+    ]
+    return block(approach="Compare the arms, then test the result.", steps=listed, **extra)
+
+
+def reported(**changes):
+    base = dict(
+        answer="Change was higher in arm B by 3.0, but the interval includes no effect.",
+        findings=[dict(text="B exceeded A by 3.0 (−1.2 to 7.2).", steps=[1])],
+        unsettled=["Four participants are too few for a firm answer."],
+        next=["In trial.csv, does change differ by sex?"],
+    )
+    return block(**{**base, **changes})
+
+
+@pytest.fixture
+def lead(desk, monkeypatch):  # noqa: F811
+    """A chat where a task is planned, run and reported with scripted replies."""
+    d = desk
+    real = code_chat.generate
+
+    async def generate(system, messages, **options):
+        d.systems.append(system)
+        async for chunk in real(code_chat.PROMPT, messages, **options):
+            yield chunk
+
+    d.systems = []
+    monkeypatch.setattr(code_chat, "generate", generate)
+
+    def step():
+        turn = async_to_sync(worker.claim)()
+        if turn:
+            async_to_sync(worker.work)(turn)
+        return turn
+
+    def start(headers=None, **extra):
+        file = d.upload(**(headers or {})).json()["id"]
+        data = dict(
+            question=GOAL,
+            route="default",
+            modelVersion=routes()["default"].fingerprint,
+            files=[file],
+            check=False,
+        )
+        data.update(extra)
+        return d.client.post(
+            "/api/code/tasks", data, content_type="application/json", **(headers or {})
+        )
+
+    def begin(*steps, headers=None, **extra):
+        made = start(headers, **extra)
+        assert made.status_code == 202, made.content
+        d.script = [planned(*steps)]
+        step()
+        return Turn.objects.get(pk=made.json()["id"])
+
+    def act(root, action, **extra):
+        return d.client.post(
+            f"/api/code/tasks/{root.pk}", dict(action=action, **extra), "application/json"
+        )
+
+    def analysis(answer=ANSWER, **changes):
+        """The program, its run and its answer."""
+        d.script.append(program())
+        step()
+        d.run(result(files=[], **changes))
+        d.script.append(final(answer))
+        step()
+
+    def decide(**reply):
+        d.script.append(block(**reply))
+        step()
+
+    d.step, d.start, d.begin, d.act = step, start, begin, act
+    d.analysis, d.decide = analysis, decide
+    return d
+
+
+def look(root):
+    root.refresh_from_db()
+    return root.plan["task"]
+
+
+def states(task):
+    return [(s["title"], s["state"]) for s in task["steps"]]
+
+
+def test_a_task_plans_runs_adapts_and_reports(lead):
+    d = lead
+    root = d.begin()
+    task = look(root)
+    assert d.systems == [research_tasks.PLAN]
+    assert '"goal": "Did the treatment work' in d.sent[0][0] and '"literature": ' in d.sent[0][0]
+    assert root.status == "complete" and "1. Main comparison: In trial.csv" in root.answer
+    # The first step starts at once, without another decision.
+    assert states(task) == [("Main comparison", "running"), ("Rank test", "pending")]
+    first = Turn.objects.get(pk=task["turn"])
+    assert (first.question, first.status) == (MAIN, "running")
+    assert first.plan["task"] == dict(root=str(root.pk), step="s1")
+    d.analysis()
+    assert '"goal": "Did the treatment work' in d.sent[1][0]
+    first.refresh_from_db()
+    task = look(root)
+    assert first.status == "complete" and first.unread_since is None
+    assert task["steps"][0]["state"] == "done" and task["steps"][0]["finding"] == ANSWER
+    assert task["steps"][0]["outcome"] == "Generated code · partly checked"
+    # A result can add a step that was not planned. It runs before the planned one.
+    d.decide(
+        next=dict(
+            title="Change by sex",
+            question="In trial.csv, does change differ by sex? Use a Welch t-test.",
+            why="Step 1 left an interval that includes no effect.",
+        )
+    )
+    assert d.systems[-1] == research_tasks.DECIDE
+    seen = json.loads(d.sent[-1][0])
+    assert seen["finished_steps"][0]["result"]["estimates"][0]["value"] == 3.0
+    assert seen["planned_steps"] == [
+        dict(step=2, title="Rank test", kind="analysis", question=ROBUST)
+    ]
+    task = look(root)
+    assert states(task)[1:] == [("Change by sex", "running"), ("Rank test", "pending")]
+    assert task["steps"][1]["added"] and task["steps"][1]["why"].startswith("Step 1 left")
+    second = Turn.objects.get(pk=task["turn"])
+    assert second.question.endswith("Use a Welch t-test.") and second.status == "running"
+    d.analysis("Women exceeded men by 3.0.")
+    # Earlier answers reach the next program, so that it can keep the same rules.
+    assert ANSWER[:20] in d.sent[-2][0] and "keep the exclusions" in d.sent[-2][0]
+    d.decide(next=dict(step=3, question=ROBUST + " Exclude blanks.", why="Step 1 had a blank."))
+    task = look(root)
+    assert task["steps"][2]["planned"] == ROBUST and task["steps"][2]["changed"]
+    d.analysis()
+    d.decide(next="report")
+    task = look(root)
+    last = Turn.objects.get(pk=task["turn"])
+    assert last.plan["generated"]["kind"] == "report" and last.status == "running"
+    d.script = [reported()]
+    d.step()
+    task = look(root)
+    last.refresh_from_db()
+    assert task["state"] == "done" and task["report"] == str(last.pk) and last.unread_since
+    report = last.plan["generated"]["report"]
+    assert report["tests"] == 3 and report["removed"] == 0
+    assert "| 2. Change by sex | added | Generated code · partly checked |" in last.answer
+    assert "| 3. Rank test | changed |" in last.answer and "3 p-values" in last.answer
+    assert d.step() is None
+    # Nothing but the report asks for attention.
+    assert Turn.objects.filter(unread_since__isnull=False).count() == 1
+    packed = d.client.get(f"/api/code/tasks/{root.pk}/bundle.zip")
+    names = zipfile.ZipFile(io.BytesIO(packed.content)).namelist()
+    assert "REPORT.md" in names and "step-2-change-by-sex/analysis.py" in names
+    # The report can lead to another question about the same files.
+    again = d.ask("Does change differ by sex?", files=[], thread=root.thread_id, parent=last.pk)
+    assert again.status_code == 202, again.content
+
+
+def test_the_report_may_only_use_reported_numbers(lead):
+    d = lead
+    root = d.begin(("Main comparison", MAIN))
+    d.analysis()
+    d.decide(next="report")
+    invented = dict(text="The effect was 41.5 units.", steps=[1])
+    d.script = [
+        reported(findings=[invented]),
+        reported(findings=[dict(text="Nothing.", steps=[4])]),
+        reported(findings=[invented, dict(text="B exceeded A by 3.0.", steps=[1])]),
+    ]
+    d.step()
+    turn = Turn.objects.get(pk=look(root)["report"])
+    assert "41.5" in d.sent[-2][2] and "Step 4 has no result" in d.sent[-1][4]
+    report = turn.plan["generated"]["report"]
+    assert [f["text"] for f in report["findings"]] == ["B exceeded A by 3.0."]
+    assert report["removed"] == 1 and "41.5" not in turn.answer
+
+
+def test_a_plan_can_be_reviewed_and_edited_first(lead):
+    d = lead
+    root = d.begin(review=True)
+    task = look(root)
+    assert task["state"] == "ready" and d.step() is None and root.unread_since
+    assert d.act(root, "note", text="Hurry").status_code == 409
+    assert d.act(root, "start", steps=[dict(question="short")]).status_code == 400
+    first, second = task["steps"]
+    edited = [
+        dict(id=second["id"], question=second["question"]),
+        dict(question="In trial.csv, does change depend on sex?"),
+    ]
+    assert d.act(root, "start", steps=edited).json()["state"] == "running"
+    task = look(root)
+    assert [s["question"] for s in task["steps"]] == [ROBUST, edited[1]["question"]]
+    # Changes before any result are part of the plan.
+    assert not any(s.get("added") or s.get("changed") for s in task["steps"])
+    assert Turn.objects.get(pk=task["turn"]).question == ROBUST
+    assert d.act(root, "start").status_code == 409
+
+
+def test_stop_guide_and_continue(lead):
+    d = lead
+    root = d.begin()
+    turn = Turn.objects.get(pk=look(root)["turn"])
+    assert d.client.post(f"/api/runs/{turn.pk}/stop").status_code == 200
+    task = look(root)
+    assert (task["state"], task["notice"]) == ("paused", "You paused this task.")
+    assert task["steps"][0]["state"] == "pending" and task["steps"][0]["past"] == [str(turn.pk)]
+    assert d.step() is None
+    # Without guidance the same step starts again.
+    assert d.act(root, "continue").json()["state"] == "running"
+    task = look(root)
+    assert "notice" not in task and Turn.objects.get(pk=task["turn"]).question == MAIN
+    d.analysis()
+    # Guidance reaches the decision that is already waiting, and only once as new.
+    assert d.act(root, "note", text="Look at sex as well").json()["state"] == "running"
+    d.decide(next=dict(step=2), reply="I run the rank test first. trial.csv has no sex column.")
+    assert json.loads(d.sent[-1][0])["new_guidance"] == ["Look at sex as well"]
+    assert look(root)["notes"][0]["reply"].endswith("no sex column.")
+    assert d.act(root, "stop").json()["state"] == "paused"
+    assert Turn.objects.filter(status="running").count() == 0
+    assert d.act(root, "report").json()["state"] == "running"
+    d.script = [reported()]
+    d.step()
+    task = look(root)
+    assert task["state"] == "done" and states(task)[1] == ("Rank test", "pending")
+    # A step that never ran is shown as such.
+    assert "| 2. Rank test | planned | Not run |" in Turn.objects.get(pk=task["report"]).answer
+    assert d.act(root, "continue").status_code == 409
+
+
+def test_guidance_is_never_passed_over(lead, monkeypatch):
+    d = lead
+    root = d.begin()
+    d.analysis()
+    # Guidance sent while the model was deciding is read before anything else runs.
+    real = research_tasks.apply
+
+    def late(turn, decision, seen):
+        if not look(root)["notes"]:
+            assert d.act(root, "note", text="How does change vary with age?").status_code == 200
+        return real(turn, decision, seen)
+
+    monkeypatch.setattr(research_tasks, "apply", late)
+    d.decide(next="report")
+    task = look(root)
+    assert states(task)[1] == ("Rank test", "pending") and not task["notes"][0].get("used")
+    assert Turn.objects.get(pk=task["turn"]).stage == "Reading your guidance"
+    # A decision has to say what happens with it.
+    d.script = [block(next="report"), block(next="report", reply="No column holds age.")]
+    d.step()
+    assert "what you will do about new_guidance" in d.sent[-1][2]
+    assert look(root)["notes"][0] == dict(
+        text="How does change vary with age?", after=1, used=True, reply="No column holds age."
+    )
+    # The report is being written now, so a new note would go unread.
+    refused = d.act(root, "note", text="One more thing")
+    assert refused.status_code == 409 and "Send this as a question" in refused.json()["error"]
+    d.script = [reported()]
+    d.step()
+    assert look(root)["state"] == "done"
+    assert '"your_reply": "No column holds age."' in d.sent[-1][0]
+
+
+def test_the_model_can_ask_the_researcher(lead):
+    d = lead
+    made = d.start()
+    root = Turn.objects.get(pk=made.json()["id"])
+    d.script = [block(ask="Which outcome matters most?")]
+    d.step()
+    task = look(root)
+    assert task["state"] == "paused" and task["asked"] == root.answer and root.unread_since
+    assert d.act(root, "continue").status_code == 400
+    d.act(root, "continue", text="Use change")
+    d.script = [planned()]
+    d.step()
+    assert "Which outcome matters most?" in d.sent[-1][0] and "Use change" in d.sent[-1][0]
+    d.analysis()
+    d.decide(ask="Should blanks count as zero?")
+    task = look(root)
+    asked = Turn.objects.get(pk=task["turn"])
+    assert task["state"] == "paused" and asked.answer == "Should blanks count as zero?"
+    assert asked.status == "complete" and asked.unread_since and d.step() is None
+    d.act(root, "continue", text="No, leave them out")
+    d.script = [block(ask="Are you sure?"), block(next=dict(step=2), reply="Blanks are left out.")]
+    d.step()
+    task = look(root)
+    assert "asked" not in task and states(task)[1] == ("Rank test", "running")
+
+
+def test_failures_pause_only_when_a_person_is_needed(lead):
+    d = lead
+    root = d.begin()
+    # A program that never works is a result, and the task can go around it.
+    d.script = [program()] * code_chat.MAX_RUNS
+    for _ in range(code_chat.MAX_RUNS):
+        d.step()
+        d.run(reason="error", stderr="ValueError: no")
+    d.step()
+    task = look(root)
+    assert task["state"] == "running" and states(task)[0] == ("Main comparison", "failed")
+    # There is nothing to report yet.
+    d.script = [block(next="report"), block(next=dict(step=2))]
+    d.step()
+    assert "No step has a result yet" in d.sent[-1][2]
+    d.script = [ProviderError("The model is overloaded.")]
+    d.step()
+    task = look(root)
+    assert (task["state"], task["notice"]) == ("paused", "The model is overloaded.")
+    assert states(task)[1] == ("Rank test", "pending")
+    Preference.objects.create(user=root.thread.owner, generated_code=False)
+    d.act(root, "continue")
+    task = look(root)
+    assert task["state"] == "paused" and "switched off" in task["notice"]
+
+
+def test_a_literature_step_searches_and_keeps_file_names_out(lead):
+    d = lead
+    made = d.start()
+    root = Turn.objects.get(pk=made.json()["id"])
+    leaky = ("Published trials", "Do trials like trial.csv report the same?", "literature")
+    d.script = [
+        planned(("Main comparison", MAIN), leaky),
+        planned(("Main comparison", MAIN), ("Published trials", PAPERS, "literature")),
+    ]
+    d.step()
+    assert "names “trial.csv” from the files" in d.sent[-1][2]
+    d.analysis()
+    d.decide(next=dict(step=2))
+    task = look(root)
+    turn = Turn.objects.get(pk=task["turn"])
+    assert (turn.mode, turn.tools, turn.question) == ("research", [PUBMED], PAPERS)
+    assert "generated" not in turn.plan and turn.plan["fresh"] and turn.status == "running"
+    # The search lost its place in the plan. The sweep still finds the task.
+    Turn.objects.filter(pk=turn.pk).update(
+        status="complete",
+        plan=dict(policy=turn.plan["policy"]),
+        answer="## Bottom line\nA trial of 412 people found a gain of 2.9 units [1].",
+        sources=[dict(title="A trial", kind="PubMed")],
+    )
+    research_tasks.sweep()
+    task = look(root)
+    assert task["steps"][1]["outcome"] == "1 paper from PubMed"
+    assert task["steps"][1]["finding"] == "A trial of 412 people found a gain of 2.9 units."
+    d.decide(next="report")
+    d.script = [reported(findings=[dict(text="One trial of 412 found 2.9.", steps=[2])])]
+    d.step()
+    assert "412" in Turn.objects.get(pk=look(root)["report"]).answer
+
+
+def test_steps_end_at_the_limit_and_literature_can_be_off(lead, monkeypatch):
+    d = lead
+    monkeypatch.setattr(research_tasks, "MAX_STEPS", 1)
+    root = d.begin(literature=False)
+    assert '"literature": false' in d.sent[0][0] and look(root)["literature"] is False
+    d.analysis()
+    # The report follows without another decision.
+    turn = Turn.objects.get(pk=look(root)["turn"])
+    assert turn.plan["generated"]["kind"] == "report"
+    with pytest.raises(code_chat.BadReply, match="not available"):
+        research_tasks.check_step(
+            research_tasks.Step(title="Papers", kind="literature", question=PAPERS), look(root), []
+        )
+
+
+def test_a_task_uses_a_saved_method_that_fits(bench, monkeypatch):  # noqa: F811
+    d = bench
+    method, _ = d.save(d.headers)
+    file = d.upload(**d.headers).json()["id"]
+    made = d.post("tasks", d.headers, **d.body(question=GOAL, files=[file], check=False))
+    root = Turn.objects.get(pk=made.json()["id"])
+    steps = [dict(title="Compare the arms", kind="method", method="m1", question="")]
+    d.script = [block(approach="", steps=steps)]
+    async_to_sync(worker.work)(async_to_sync(worker.claim)())
+    task = look(root)
+    assert task["methods"][0]["id"] == str(method.pk) and method.name in d.sent[-1][0]
+    turn = Turn.objects.get(pk=task["turn"])
+    assert turn.plan["generated"]["method"]["id"] == str(method.pk)
+    assert turn.question == method.question
+    calls = len(d.sent)
+    async_to_sync(worker.work)(async_to_sync(worker.claim)())
+    d.run(result(files=[]))
+    async_to_sync(worker.work)(async_to_sync(worker.claim)())
+    assert len(d.sent) == calls and look(root)["steps"][0]["outcome"].startswith("Your method")
+
+
+def test_a_task_belongs_to_one_person_and_its_files_expire(lead):
+    d = lead
+    root = d.begin()
+    d.client.force_login(User.objects.create_user("someone-else"))
+    assert d.act(root, "stop").status_code == 404
+    assert d.client.get(f"/api/code/tasks/{root.pk}/bundle.zip").status_code == 404
+    d.client.force_login(root.thread.owner)
+    d.act(root, "stop")
+    code_runs.CodeInput.objects.update(created=timezone.now() - code_runs.KEEP_INPUTS * 2)
+    code_runs.tidy(timezone.now())
+    d.act(root, "continue")
+    assert "removed after 24 hours" in look(root)["notice"]
+
+
+def test_a_finding_keeps_column_names_and_drops_markup():
+    text = "**Result**\nThe *drug* arm had lower il6_pg_ml, `crp` and __age__ [2, 3]. It was 0.7."
+    assert research_tasks.headline(text) == (
+        "The drug arm had lower il6_pg_ml, crp and age. It was 0.7."
+    )
+
+
+def test_a_method_step_names_its_file_and_keeps_its_question(bench, lead):  # noqa: F811
+    d = lead
+    method, _ = bench.save(bench.headers)
+    other = TABLE.replace(b"6.0", b"60.0")
+    files = [
+        d.upload(n, t, **d.headers).json()["id"] for n, t in (("b1.csv", TABLE), ("b2.csv", other))
+    ]
+    made = d.start(d.headers, files=files)
+    root = Turn.objects.get(pk=made.json()["id"])
+    asked = "In b2.csv, among women only, does change differ between arms A and B?"
+    d.script = [
+        block(
+            approach="", steps=[dict(title="Batch 2", kind="method", method="m2", question=asked)]
+        )
+    ]
+    d.step()
+    shown = json.loads(d.sent[-1][0])["methods"]
+    assert [(m["key"], m["reads"]) for m in shown] == [("m1", ["b1.csv"]), ("m2", ["b2.csv"])]
+    turn = Turn.objects.get(pk=look(root)["turn"])
+    assert turn.question == method.question + " (Reads b2.csv.)"
+    assert turn.plan["generated"]["files"][0]["original"] == "b2.csv"
+
+
+def test_a_method_that_could_swap_two_files_is_not_offered(bench, lead):  # noqa: F811
+    d = lead
+    method, _ = bench.save(bench.headers)
+    wanted = method.inputs[0]
+    method.inputs = [dict(wanted, name="before.csv"), dict(wanted, name="after.csv")]
+    method.save()
+
+    def offered(*names):
+        files = [d.upload(n, TABLE + n.encode() + b",9\n", **d.headers).json()["id"] for n in names]
+        root = Turn.objects.get(pk=d.start(d.headers, files=files).json()["id"])
+        return async_to_sync(research_tasks.usable_methods)(root)
+
+    # An extra arm keeps the method away too, since nobody confirms the match.
+    assert offered("x.csv", "y.csv") == []
+    TABLES = [d.upload(n, TABLE, **d.headers).json()["id"] for n in ("after.csv", "before.csv")]
+    Turn.objects.filter(status="running").update(status="stopped")
+    root = Turn.objects.get(pk=d.start(d.headers, files=TABLES).json()["id"])
+    found = async_to_sync(research_tasks.usable_methods)(root)
+    assert [m["reads"] for m in found] == [["before.csv", "after.csv"]]
+    Turn.objects.filter(status="running").update(status="stopped")
+    same = [d.upload(n, TABLE, **d.headers).json()["id"] for n in ("one.csv", "two.csv")]
+    root = Turn.objects.get(pk=d.start(d.headers, files=same).json()["id"])
+    assert async_to_sync(research_tasks.usable_methods)(root) == []
+
+
+def test_a_report_cannot_slip_in_small_numbers(lead):
+    d = lead
+    root = d.begin(("Main comparison", MAIN))
+    d.analysis()
+    d.decide(next="report")
+    d.script = [
+        reported(
+            answer="B exceeded A by 3.0. That is 9 points, an 8% lower risk of relapse.",
+            findings=[
+                dict(text="B exceeded A by 3.0 in 1 of 2 analyses (step 1).", steps=[1]),
+                dict(text="Symptoms fell 9 points.", steps=[1]),
+            ],
+        )
+    ] * 3
+    d.step()
+    assert "9" in d.sent[-1][2] and "8%" in d.sent[-1][2]
+    report = Turn.objects.get(pk=look(root)["report"]).plan["generated"]["report"]
+    assert report["answer"] == "B exceeded A by 3.0." and report["removed"] == 2
+    assert [f["text"] for f in report["findings"]] == [
+        "B exceeded A by 3.0 in 1 of 2 analyses (step 1)."
+    ]
+
+
+def test_a_published_number_must_be_called_published():
+    papers = "A trial of 412 people found a gain of 2.9 units."
+    nothing = code_contract.Result(status="answered")
+    find = research_tasks.strays_in(papers)
+    assert find("Published trials found a gain of 2.9 units.", nothing, "") == []
+    assert find("Treatment raised the score by 2.9 units.", nothing, "") == ["2.9"]
+
+
+def test_a_task_outlives_a_search_approval_that_nobody_answered(lead):
+    d = lead
+    root = d.begin(("Main comparison", MAIN), ("Published trials", PAPERS, "literature"))
+    d.analysis()
+    d.decide(next=dict(step=2))
+    then = timezone.now() - timedelta(hours=24, seconds=1)
+    Turn.objects.filter(pk=look(root)["turn"]).update(status="awaiting", started=then)
+    Turn.objects.filter(pk=root.pk).update(created=then - timedelta(hours=1))
+    async_to_sync(worker.expire)()
+    task = look(root)
+    assert task["state"] == "paused" and "approval expired" in task["notice"]
+
+
+def test_a_search_keeps_out_codes_from_the_files():
+    files = [dict(name="smith_unpublished.csv", columns=[dict(name="arm"), dict(name="il6_pg")])]
+    results = [dict(groups=[dict(where=dict(arm=v)) for v in ("KX-4471", "Placebo", "rs429358")])]
+    task = dict(literature=True, methods=[])
+
+    def ask(question, said=""):
+        step = research_tasks.Step(title="Papers", kind="literature", question=question)
+        return research_tasks.check_step(step, task, files, said=said, results=results)
+
+    for leak in ("the smith_unpublished results", "il6_pg in sepsis", "KX-4471 in melanoma"):
+        with pytest.raises(code_chat.BadReply, match="from the files"):
+            ask(f"What is known about {leak}?")
+    assert ask("What do trials report about KX-4471 in melanoma?", said="How does KX-4471 act?")
+    assert ask("What is known about rs429358 and placebo response?")
+
+
+def test_an_answer_waits_while_another_question_runs(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [block(ask="Which outcome matters most?")]
+    d.step()
+    assert d.ask("Does change differ by sex?", thread=root.thread_id).status_code == 202
+    refused = d.act(root, "continue", text="Use change")
+    assert refused.status_code == 409 and "still running" in refused.json()["error"]

@@ -40,6 +40,7 @@ from . import (
     published_points,
     pubmed_inventory,
     recovered,
+    research_tasks,
     runner_dashboard,
     runner_events,
     scatter_pilot,
@@ -2103,7 +2104,17 @@ def chat(request):
 @require_POST
 @workspace_transaction
 def stop(request, pk):
-    turn = get_object_or_404(Turn, pk=pk, thread__in=owned(request))
+    with transaction.atomic():
+        # The worker locks the lab, then the task, then the turn.
+        scope(request, lock=True)
+        turn = get_object_or_404(Turn, pk=pk, thread__in=owned(request))
+        research_tasks.hold(turn)
+        stop_turn(turn)
+        research_tasks.stopped_by_person(turn)
+    return JsonResponse({"ok": True})
+
+
+def stop_turn(turn):
     action = turn.plan.get("pipelineReview", {}).get("action")
     notice = {
         "launch": "Workflow stopped. No result saved.",
@@ -2121,4 +2132,3 @@ def stop(request, pk):
         runner_events.finished(turn, "stopped", reason="cancelled")
     if stopped and action == "execute" and "observed" in turn.plan["pipelineReview"]:
         transaction.on_commit(lambda: pipeline_execution.cancel(turn.plan["pipelineReview"]))
-    return JsonResponse({"ok": True})

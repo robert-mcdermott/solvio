@@ -253,7 +253,9 @@ def close(run, state, note, *, output=b""):
         # Hand the question back to the research worker to read the outcome.
         Turn.objects.filter(pk=run.turn_id, status="running").update(
             started=None,
-            stage="Checking the answer" if "purpose" in run.plan else "Checking the result",
+            stage="Checking the answer"
+            if run.plan.get("purpose") in ("repeat", "second")
+            else "Checking the result",
         )
 
 
@@ -305,6 +307,8 @@ def cancel(run):
 CHECKING = {
     "repeat": "Checking the answer · running it again on shuffled data",
     "second": "Checking the answer · running a second program",
+    "example": "Running the example",
+    "trial": "Running the method on the example",
 }
 REASONS = {
     "ok": "Finished.",

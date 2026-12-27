@@ -810,3 +810,85 @@ def test_workspace_settings_leave_built_in_jobs_alone(desk):
     with pytest.raises(PolicyError):
         load(desk.pool.cfg)
     assert ComputeAgent.objects.get()
+
+
+def test_a_failed_improvement_keeps_the_last_sound_result(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    for _ in range(code_chat.MAX_RUNS - 1):
+        d.script = [program()]
+        d.step()
+        d.run(result(files=[]))
+    d.script = [program("worse()")]
+    d.step()
+    d.run(reason="error", stderr="KeyError: 'arms'")
+    d.script = [final("B exceeded A by 3.0.")]
+    d.step()
+    turn.refresh_from_db()
+    plan = turn.plan["generated"]
+    assert turn.status == "complete" and plan["prose"] == "B exceeded A by 3.0."
+    runs = list(turn.code_runs.order_by("created"))
+    assert plan["run"] == str(runs[-2].pk) and plan["runs"] == code_chat.MAX_RUNS
+    assert "worse()" not in d.sent[-1][1] and "the last sound result" in d.sent[-1][2]
+    assert "stopped with an error" in d.sent[-1][2]
+
+
+def test_a_result_that_was_being_corrected_is_not_published_in_silence(desk):
+    d = desk
+
+    def fail_corrections():
+        turn = Turn.objects.get(pk=d.ask(requirements=[]).json()["id"])
+        d.script = [program("first()")]
+        d.step()
+        d.run(result(files=[]))
+        for i in range(code_chat.MAX_RUNS - 1):
+            d.script = [program(f"fix{i}()")]
+            d.step()
+            d.run(reason="error", stderr="KeyError")
+        return turn
+
+    # The model keeps sending programs, so nobody stands behind the first result.
+    turn = fail_corrections()
+    d.script = [program("again()")] * 3
+    d.step()
+    turn.refresh_from_db()
+    assert (turn.status, turn.plan["generated"]["label"]) == ("failed", "No result")
+    assert "didn’t confirm" in turn.notice and "result" not in turn.plan["generated"]
+    # It answers from the first result, and the answer says that a later version failed.
+    turn = fail_corrections()
+    d.script = [final("B exceeded A by 3.0.")]
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "complete"
+    assert "A later version of the program: It failed" in turn.answer
+
+
+def test_groups_that_differ_only_in_case_are_counted_either_way():
+    raw = b"geno,y\nBB,1\nBb,2\nbb,3\n"
+    group = lambda n: code_contract.Group(  # noqa: E731
+        label="BB", file="t.csv", where=dict(geno="BB"), n=n
+    )
+    assert code_contract.count_groups("t.csv", raw, [group(1), group(3), group(2)]) == [1, 3, 3]
+
+
+def test_values_written_the_way_r_writes_them_are_read():
+    raw = result(
+        assumptions="rows are independent",
+        estimates=[
+            dict(name="Difference", value=[3.0], low={}, high="NA", p=[], shuffle="change"),
+            dict(name="Median survival, arm B", value={}),
+        ],
+    )
+    read, problems = code_contract.read_result(json.dumps(raw).encode())
+    assert not problems and len(read.estimates) == 1
+    first = read.estimates[0]
+    assert (first.value, first.low, first.high, first.p) == (3.0, None, None, None)
+    assert first.shuffle == ["change"]
+    assert read.assumptions == ["rows are independent"]
+    assert read.missing == ["Median survival, arm B"]
+    # A test without its effect size is a mistake that the program must correct.
+    raw["estimates"].append(dict(name="Log-rank test", value=None, p=0.0002))
+    assert code_contract.read_result(json.dumps(raw).encode())[0] is None
+    # A result with no value at all still goes back to the model.
+    raw["estimates"] = [dict(name="Difference", value=None)]
+    assert code_contract.read_result(json.dumps(raw).encode())[0] is None

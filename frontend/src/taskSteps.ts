@@ -1,0 +1,108 @@
+import type { Turn } from './api'
+
+export type StepState = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
+export type ResearchStep = {
+  id: string
+  title: string
+  kind: 'analysis' | 'literature' | 'method'
+  question: string
+  why: string
+  state: StepState
+  // The question in this chat that did the step, and earlier tries that were stopped.
+  turn?: string
+  past?: string[]
+  // Set when a result, and not the first plan, led to this step.
+  added?: boolean
+  changed?: string
+  planned?: string
+  outcome?: string
+  finding?: string
+}
+export type ResearchTask = {
+  state: 'planning' | 'ready' | 'running' | 'paused' | 'done'
+  review: boolean
+  literature: boolean
+  approach: string
+  steps: ResearchStep[]
+  // What the researcher said while it ran, and what Solvio did about it.
+  notes: { text: string; after: number; used?: boolean; reply?: string }[]
+  asked?: string
+  notice?: string
+  report?: string
+}
+export type ResearchReport = {
+  answer: string
+  findings: { text: string; steps: number[] }[]
+  unsettled: string[]
+  next: string[]
+  removed: number
+  tests: number
+}
+export type TaskAction = {
+  action: 'start' | 'note' | 'continue' | 'report' | 'stop'
+  text?: string
+  steps?: { id?: string; title?: string; question: string }[]
+}
+
+// The first question of a task holds its plan. Its other questions only point to it.
+export const planOf = (turn: Turn) =>
+  turn.plan.task && 'steps' in turn.plan.task ? (turn.plan.task as ResearchTask) : undefined
+
+export const latestTask = (turns: Turn[]) => [...turns].reverse().find((t) => planOf(t))
+
+// Skipped steps have no number, so the others are counted in the order they ran.
+export function numbered(task: ResearchTask) {
+  let n = 0
+  return task.steps.map((step) => ({ step, n: step.state === 'skipped' ? undefined : ++n }))
+}
+
+export type TaskPart = {
+  root: string
+  title: string
+  n?: number
+  kind: 'step' | 'next' | 'report'
+  step?: ResearchStep
+}
+
+// Which part of a task a question in the chat is, if any.
+export function partOf(turn: Turn, turns: Turn[]): TaskPart | undefined {
+  if (planOf(turn)) return
+  for (const root of turns) {
+    const task = planOf(root)
+    if (!task) continue
+    for (const { step, n } of numbered(task))
+      if (step.turn === turn.id || step.past?.includes(turn.id))
+        return { root: root.id, title: step.title, n, kind: 'step', step }
+  }
+  const link = turn.plan.task as { root: string } | undefined
+  const kind = turn.plan.generated?.kind
+  if (!link?.root) return
+  if (kind === 'report') return { root: link.root, title: 'Report', kind }
+  if (kind === 'next') return { root: link.root, title: 'Next step', kind }
+}
+
+// Between two steps nothing runs for a moment, but the task still goes on.
+export const underWay = (turns: Turn[]) => {
+  const root = latestTask(turns)
+  return root && planOf(root)?.state === 'running' ? root : undefined
+}
+
+export function progressOf(task: ResearchTask) {
+  const steps = task.steps.filter((s) => s.state !== 'skipped')
+  const over = steps.filter((s) => s.state === 'done' || s.state === 'failed').length
+  if (task.state === 'done') return over + (over === 1 ? ' step' : ' steps') + ' finished'
+  return over + ' of ' + steps.length + ' steps finished'
+}
+
+// An open question needs more than one analysis. A specific one shouldn't become a project.
+export function asksForSteps(text: string) {
+  const several = (text.match(/\?/g)?.length ?? 0) > 1
+  return (
+    several ||
+    /\bstep[- ]by[- ]step\b|\bin (?:several|multiple|a few) steps\b|\bresearch (?:task|project)\b/i.test(text) ||
+    /\b(?:explore|investigate|look into|dig into|get to the bottom|work through|make sense of|characteri[sz]e)\b/i.test(text) ||
+    /\b(?:full|complete|thorough|in[- ]depth) (?:analysis|report|investigation|workup)\b/i.test(text) ||
+    /\bwhat (?:drives|explains|matters|stands out|is going on|can (?:we|i|you) (?:learn|say|conclude|find)|(?:do|does) (?:this|the|these|my|our) (?:data(?:set)?|table|file|results?) (?:say|show|tell|suggest|mean))\b/i.test(text) ||
+    /\b(?:and|then)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies|what is known)\b/i.test(text)
+  )
+}

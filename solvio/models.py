@@ -769,6 +769,46 @@ class CodeRun(models.Model):
     output = models.BinaryField(default=bytes, editable=False)
 
 
+class LabMethod(models.Model):
+    """A saved program that runs again without a model. A changed program is a new method."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Empty for a method that one person keeps in their own workspace.
+    lab = models.ForeignKey(Lab, null=True, related_name="methods", on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, related_name="+", on_delete=models.SET_NULL
+    )
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, related_name="+", on_delete=models.SET_NULL
+    )
+    # Names stay readable after an account is removed.
+    author_name = models.CharField(max_length=150)
+    reviewer_name = models.CharField(max_length=150, blank=True)
+    decided = models.DateTimeField(null=True)
+    review_note = models.CharField(max_length=500, blank=True)
+    # own, proposed, approved, declined or retired
+    state = models.CharField(max_length=12, db_index=True)
+    version = models.PositiveIntegerField(default=1)
+    replaces = models.ForeignKey("self", null=True, on_delete=models.SET_NULL)
+    name = models.CharField(max_length=100)
+    about = models.CharField(max_length=600)
+    question = models.CharField(max_length=600)
+    language = models.CharField(max_length=8)
+    program = models.TextField()
+    # File names, columns with their types, and the values that the program names.
+    inputs = models.JSONField()
+    # Synthetic files, the planted answer and the result the program gave for them.
+    example = models.JSONField()
+    # Analysis images that reproduced the example.
+    images = models.JSONField(default=list)
+    # Which model wrote the program and how its first answer was checked. No data.
+    origin = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-created"]
+
+
 class ComputeAgent(models.Model):
     """One enrolled installation and its durable single-job inbox."""
 

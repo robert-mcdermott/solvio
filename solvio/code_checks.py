@@ -27,6 +27,7 @@ DEPENDS = "Numbers come from the data"
 SHUFFLE = "Finds no effect when the outcome is shuffled"
 SECOND = "Agrees with a second program"
 BUILT_IN = "Compared with a built-in method"
+EXAMPLE = "Gives the reviewed result for its example"
 
 
 def passed(name, note=""):
@@ -522,6 +523,57 @@ def compare(first, second):
             notes.append(note)
     note = " ".join(notes)
     return (failed(SECOND, problems, note) if problems else passed(SECOND, note)), rows
+
+
+# A saved method
+
+
+def planted(expected, result):
+    """Compare a program's result with the answer that was built into made-up data.
+
+    Return a table for the reviewer and what went wrong.
+    """
+    rows, problems, clear = [], [], False
+    for item in expected:
+        named = [e for e in result.estimates if key(e.name) == key(item["name"])]
+        if len(named) != 1:
+            problems.append(f"The program reported no single estimate named “{item['name']}”.")
+            continue
+        (e,), value = named, item["value"]
+        width = half_width(e)
+        # Twice the margin of error, so that chance alone almost never fails a sound program.
+        # Without a margin, look for a wrong sign, scale or label and allow for noise.
+        room = max(2 * width, 1e-9) if width else 0.25 * abs(value) or 1e-6
+        rows.append(dict(name=e.name, planted=number(value), found=described(e)))
+        if abs(e.value - value) > room:
+            problems.append(
+                f"{e.name}: {number(value)} was planted and the program found {described(e)}."
+            )
+        clear = clear or (width < abs(value) / 2 if e.null is None else abs(value - e.null) > width)
+    if rows and not problems and not clear:
+        problems.append(
+            "Every planted effect is too uncertain to test the program. Plant a clearer one."
+        )
+    return rows, problems
+
+
+def repeats_example(example, result):
+    """Whether a method still gives the numbers that its reviewer saw."""
+    if not result or result.status != "answered":
+        return failed(EXAMPLE, ["The method gave no result for its own example here."])
+    wanted = [Numbers.model_validate(e) for e in example["result"]["estimates"]]
+    problems, near = [], False
+    for i, e in enumerate(wanted):
+        other = matching(result.estimates, i, wanted)
+        if not other or not math.isclose(other.value, e.value, rel_tol=1e-6, abs_tol=1e-12):
+            if other and close(e, other):
+                near = True
+                continue
+            found = number(other.value) if other else "nothing"
+            problems.append(f"{e.name}: {number(e.value)} when reviewed, {found} here.")
+    if problems:
+        return failed(EXAMPLE, problems)
+    return passed(EXAMPLE, "Some numbers differ slightly from the review." if near else "")
 
 
 # A built-in method

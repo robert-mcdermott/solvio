@@ -839,6 +839,8 @@ export type Turn = {
   exactVariantMentions?: number[] | null
   plan: {
     generated?: import('./generatedCode').GeneratedPlan
+    // The plan of a research task, or a link to it from one of its steps.
+    task?: import('./taskSteps').ResearchTask | { root: string; step?: string }
     sharedContext?: {
       id: string
       project: string

@@ -19,6 +19,7 @@ import { prompts, pipelinePrompts, searchOptions } from './prompts'
 
 export type Panel =
   | 'skills'
+  | 'methods'
   | 'context'
   | 'compact'
   | 'runs'
