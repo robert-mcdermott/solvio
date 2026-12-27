@@ -28,6 +28,7 @@ class Command(BaseCommand):
         p.add_argument("--server")
         p.add_argument("--engine", choices=["docker", "podman"], default="podman")
         p.add_argument("--gpu", type=int)
+        p.add_argument("--code-image", help="Also allow generated programs, using this image")
         p.add_argument("--output", type=Path)
 
     @transaction.atomic
@@ -50,7 +51,7 @@ class Command(BaseCommand):
                     else "online"
                 )
                 self.stdout.write(
-                    f"{agent.alias} · {status} · {agent.phase if agent.run_id else 'idle'} · {'GPU enabled' if agent.gpu else 'CPU'}"
+                    f"{agent.alias} · {status} · {agent.phase if agent.run_id or agent.code_run_id else 'idle'} · {'GPU enabled' if agent.gpu else 'CPU'}"
                 )
             return
         name = options["name"] or ""
@@ -88,6 +89,9 @@ class Command(BaseCommand):
             raise CommandError(
                 "Provide an approved image ID, a new output file and an optional GPU index."
             )
+        code = options["code_image"]
+        if code and code not in cfg.code_images:
+            raise CommandError("Approve the generated code image in the worker policy first.")
         token = secrets.token_hex(32)
         agents.create(
             lab=lab, alias=name, image=image, gpu=gpu is not None, token_hash=digest(token)
@@ -95,12 +99,13 @@ class Command(BaseCommand):
         try:
             with os.fdopen(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as f:
                 os.fchmod(f.fileno(), 0o600)
-                json.dump(
-                    dict(
-                        server=server, engine=options["engine"], token=token, image=image, gpu=gpu
-                    ),
-                    f,
+                body = dict(
+                    server=server, engine=options["engine"], token=token, image=image, gpu=gpu
                 )
+                if code:
+                    # The node's owner can lower or raise these in the private file.
+                    body["code"] = dict(image=code, cpus=4, memoryMB=8192, seconds=600)
+                json.dump(body, f)
         except OSError:
             raise CommandError(
                 "Cannot create the new private agent file. Enrollment rolled back."

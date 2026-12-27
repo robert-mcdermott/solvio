@@ -6,9 +6,14 @@ cd -- "$(dirname -- "$0")"
 root=$(pwd -P)
 [[ "$root" =~ ^/[a-zA-Z0-9_./-]+$ ]]
 engine=$1 image=$2 action=$3 key=$4 checksum=$5 device=$6
+# Only the private agent file sets these. The server names the kind and nothing else.
+kind=${7:-numeric} cpus=${8:-1} memory=${9:-768} seconds=${10:-120} runtime=${11:-default}
 [[ "$engine" == docker || "$engine" == podman ]]
 [[ "$image" =~ ^sha256:[0-9a-f]{64}$ && "$key" =~ ^[0-9a-f]{32}$ ]]
 [[ "$checksum" =~ ^[0-9a-f]{64}$ && "$device" =~ ^(cpu|[0-9]+)$ ]]
+[[ "$kind" == numeric || ( "$kind" == code && "$device" == cpu ) ]]
+[[ "$cpus" =~ ^[0-9]{1,2}$ && "$memory" =~ ^[0-9]{3,6}$ && "$seconds" =~ ^[0-9]{2,4}$ ]]
+[[ "$runtime" =~ ^[a-z][a-z0-9-]{0,31}$ ]]
 mkdir -p jobs
 exec 9>jobs/lock
 flock -w 5 9 || exit 75
@@ -50,6 +55,23 @@ function cached() {
     if grep -qx complete "$job/state"; then cat "$job/result"; fi
     exit 0
 }
+# The program has its own timer. This is the clock it cannot reach.
+function overdue() {
+    [[ ! -f "$1/started" ]] || (( $(date +%s) - $(stat -c %Y "$1/started") > $2 + 60 ))
+}
+if [[ "$action" == reap ]]; then
+    names=$("$engine" ps --filter "label=solvio.pool=$pool" --filter "label=solvio.kind=code" --format '{{.Names}}')
+    for name in $names; do
+        job="jobs/${name##*-}"
+        limit=$("$engine" inspect --format '{{index .Config.Labels "solvio.seconds"}}' "$name") || continue
+        if overdue "$job" "$limit"; then
+            "$engine" rm -f "$name" >/dev/null
+            if [[ -d "$job" ]]; then rm -f -- "$job/input"; finish failed; fi
+        fi
+    done
+    echo ready
+    exit 0
+fi
 if [[ "$action" == probe ]]; then
     "$engine" image inspect "$image" >/dev/null
     if busy || ! check_gpu; then echo busy; else echo ready; fi
@@ -96,7 +118,17 @@ if [[ "$existing" == "$name" ]]; then
         retire
         cached
     fi
-    if [[ "$state" != created ]]; then echo running; exit 0; fi
+    if [[ "$state" != created ]]; then
+        if [[ "$kind" == code ]] && overdue "$job" "$seconds"; then
+            "$engine" kill "$name" >/dev/null || true
+            "$engine" wait "$name" >/dev/null
+            finish failed
+            retire
+            cached
+        fi
+        echo running
+        exit 0
+    fi
 elif [[ -f "$job/started" ]]; then
     echo missing
     exit 0
@@ -124,11 +156,27 @@ else
     # container-specific label even though the file is read-only.
     mount_mode=ro
     if [[ -e /sys/fs/selinux/enforce ]]; then mount_mode=ro,Z; fi
+    limits=(--cpus 1 --memory 768m --pids-limit 96 --tmpfs /tmp:rw,nosuid,nodev,size=128m)
+    if [[ "$kind" == code ]]; then
+        # Scratch space counts toward memory. The log carries the reply, so bound it too.
+        scratch=$(( memory / 2 > 1024 ? 1024 : memory / 2 ))
+        limits=(--cpus "$cpus" --memory "${memory}m" --memory-swap "${memory}m" --pids-limit 256
+            --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777
+            --tmpfs "/work:rw,nosuid,nodev,size=${scratch}m,mode=1777"
+            --ulimit core=0:0 --ulimit nofile=1024:1024 --hostname solvio --user 65532:65532
+            --env "SOLVIO_SECONDS=$seconds" --env "SOLVIO_CPUS=$cpus" --log-opt max-size=64m
+            --label solvio.kind=code --label "solvio.seconds=$seconds")
+        if [[ "$engine" == docker ]]; then limits+=(--log-driver json-file)
+        else limits+=(--log-driver k8s-file); fi
+        # A missing runtime stops the job here. Never retry with another one.
+        if [[ "$runtime" != default ]]; then limits+=(--runtime "$runtime"); fi
+    fi
     "$engine" create --name "$name" --label "solvio.input=$checksum" --label "solvio.pool=$pool" \
-        --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-        --cpus 1 --memory 768m --pids-limit 96 --tmpfs /tmp:rw,nosuid,nodev,size=128m \
-        --volume "$root/$job/input:/input.json:$mount_mode" --pull never "${gpu[@]}" "$image" >/dev/null
+        --network none --read-only --cap-drop ALL --security-opt no-new-privileges "${limits[@]}" \
+        --volume "$root/$job/input:/input.json:$mount_mode" --pull never ${gpu[@]+"${gpu[@]}"} "$image" >/dev/null
 fi
 touch "$job/started"
-"$engine" start "$name" >/dev/null
+# Podman leaves a monitor process behind. It must not inherit the lock, or every
+# later lookup and stop would wait for the container to end.
+"$engine" start "$name" >/dev/null 9>&-
 echo running

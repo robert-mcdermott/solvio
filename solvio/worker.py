@@ -16,6 +16,8 @@ from django.db.models import Exists
 from django.utils import timezone
 
 from . import (
+    code_chat,
+    code_runs,
     finding_evidence,
     pipeline_execution,
     pipeline_proposals,
@@ -30,12 +32,14 @@ from . import (
 from .access import role_for, visible_threads
 from .accounting import record_calls
 from .agent import REVIEW_WINDOW, run
-from .budget import admit, settle
+from .budget import BudgetDenied, admit, settle
 from .catalog import reviewer_route, routes
+from .compute_backend import PolicyError
 from .labs import permits, permits_reviewer
 from .meter import collect_calls
 from .models import (
     ArtifactRevision,
+    CodeRun,
     Conversation,
     PipelineExecutionPolicy,
     Project,
@@ -43,6 +47,7 @@ from .models import (
     Turn,
 )
 from .outbound import AccessChanged, run_access
+from .providers import ProviderError
 from .search_policy import SearchAccess, permitted_search, search_access, signature
 
 log = logging.getLogger(__name__)
@@ -158,7 +163,15 @@ def expire():
         notice="Search approval expired. Submit the question again to start a new search.",
     )
     now = timezone.now()
-    abandoned = Turn.objects.filter(status="running", started__lt=now - timedelta(minutes=4))
+    code_runs.sweep()
+    # A question whose program is queued or running waits for that program instead.
+    abandoned = Turn.objects.filter(
+        status="running", started__lt=now - timedelta(minutes=4)
+    ).exclude(
+        pk__in=CodeRun.objects.filter(state__in=code_runs.ACTIVE)
+        .exclude(turn=None)
+        .values("turn_id")
+    )
     # A non-null retrieval checkpoint proves that synthesis has not begun.
     # Serialize sweepers and keep the same run ID, quota and saved planning call.
     with transaction.atomic():
@@ -718,7 +731,64 @@ async def execute(turn):
         holds[stage] = await reserve_call(turn, call_route(turn, route, stage))
 
     with run_access(access.services, access.review, recheck, reserve), collect_calls(turn.usage):
-        await stream_job(turn, route, holds)
+        await (write_code if "generated" in turn.plan else stream_job)(turn, route, holds)
+
+
+@sync_to_async
+def beat(turn, stage):
+    """Extend this worker's claim while the model writes. Never extend another's."""
+    now = timezone.now()
+    active = Turn.objects.filter(pk=turn.pk, status="running", started=turn.started)
+    if not active.update(started=now, stage=stage, plan=turn.plan):
+        raise AccessChanged
+    turn.started = now
+
+
+@sync_to_async
+def queue_program(turn, language, program, pending, holds):
+    """Queue the program and let go of the question in one step."""
+    with transaction.atomic():
+        run = code_runs.submit_chat(turn, language, program)
+        turn.plan["generated"]["attempts"].append(str(run.pk))
+        if not update_job.func(
+            turn,
+            pending=pending,
+            holds=holds,
+            plan=turn.plan,
+            usage=turn.usage,
+            stage="Waiting for a worker",
+        ):
+            raise AccessChanged
+
+
+async def write_code(turn, route, holds):
+    saved = len(turn.usage)
+    try:
+        outcome = await code_chat.advance(
+            turn, partial(code_chat.ask, route, turn.reasoning, partial(beat, turn))
+        )
+        if outcome is None:
+            return
+        if outcome.program:
+            await queue_program(turn, *outcome.program, turn.usage[saved:], holds)
+            return
+        fields = outcome.fields
+    except PolicyError as exc:
+        fields = dict(status="failed", notice=str(exc))
+    except (ProviderError, BudgetDenied) as exc:
+        fields = dict(status="failed", notice=str(exc))
+    except AccessChanged:
+        fields = dict(status="stopped", notice="Workspace access changed.")
+    except TimeoutError:
+        fields = dict(status="failed", notice="The model took too long. Try again.")
+    await update_job(
+        turn,
+        pending=turn.usage[saved:],
+        holds=holds,
+        plan=turn.plan,
+        usage=turn.usage,
+        **fields,
+    )
 
 
 async def stream_job(turn, route, holds):

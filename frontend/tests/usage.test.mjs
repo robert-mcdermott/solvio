@@ -7,6 +7,10 @@ test('missing rates and missing usage never look free', () => {
     callLabel({ stage: 'screen2_7', input: 100, output: 12, usd: null }),
     /Search 2 · Recover missing assessments/,
   )
+  assert.match(
+    callLabel({ stage: 'code12', input: 100, output: 12, usd: null }),
+    /^Writing and checking code · 100 input/,
+  )
   assert.equal(estimatedCost('0'), 'Est. $0.00')
   assert.equal(estimatedCost('0.000000002'), 'Est. < $0.000001')
   assert.equal(estimatedCost(null), 'Cost unavailable')

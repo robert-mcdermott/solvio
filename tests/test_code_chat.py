@@ -1,0 +1,733 @@
+import base64
+import gzip
+import hashlib
+import io
+import json
+import struct
+import zipfile
+import zlib
+from dataclasses import replace
+from datetime import timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from asgiref.sync import async_to_sync
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
+
+from solvio import code_chat, code_contract, code_runs, worker
+from solvio.catalog import routes
+from solvio.meter import Meter
+from solvio.models import (
+    CodeInput,
+    CodeRun,
+    ComputeAgent,
+    Conversation,
+    Lab,
+    LabBudget,
+    LabUsage,
+    Membership,
+    Turn,
+)
+from solvio.outbound import before_inference
+from solvio.providers import IncompleteResponse
+from tests.test_lab_compute import native_pool, shared  # noqa: F401
+
+pytestmark = pytest.mark.django_db
+IMAGE = "sha256:" + "c" * 64
+TABLE = b"arm,change,sex\nA,1.4142,F\nA,2.5,M\nB,4.0,F\nB,6.0,M\nB,,F\n"
+FENCE = "```"
+
+
+def png(width=4, height=3):
+    def chunk(kind, data):
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    head = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    rows = zlib.compress(b"".join(b"\0" + b"\0" * width for _ in range(height)))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", rows) + chunk(b"IEND", b"")
+
+
+def result(**changes):
+    base = dict(
+        status="answered",
+        method="Welch two-sample t-test",
+        rows=[
+            dict(file="trial.csv", read=5, used=4, excluded=[dict(reason="missing change", n=1)])
+        ],
+        estimates=[
+            dict(
+                name="Mean change, B minus A",
+                value=3.0,
+                low=-1.2,
+                high=7.2,
+                p=0.0871,
+                null=0,
+                statistic=dict(name="t", value=2.68),
+            ),
+        ],
+        groups=[
+            dict(label="arm A", file="trial.csv", where=dict(arm="A"), n=2),
+            dict(label="arm B", file="trial.csv", where=dict(arm="B"), n=2),
+        ],
+        requirements=[dict(asked="Mann-Whitney", done=True, how="also ran the rank test")],
+        assumptions=["rows are independent"],
+        files=[dict(path="plot.png", caption="Change by arm")],
+    )
+    return {**base, **changes}
+
+
+def program(text="print('hello')", tag="python"):
+    return f"{FENCE}{tag}\n{text}\n{FENCE}"
+
+
+def final(text):
+    return f"{FENCE}json\n{json.dumps(dict(answer=text))}\n{FENCE}"
+
+
+@pytest.fixture
+def desk(native_pool, client, monkeypatch, settings):  # noqa: F811
+    p = native_pool
+    policy = json.loads(p.cfg.read_text())
+    policy.update(code_images=[IMAGE], code_workspaces=["users", f"lab:{p.shared.lab.pk}"])
+    p.cfg.write_text(json.dumps(policy))
+    ready = dict(HTTP_X_SOLVIO_PARTS="1", HTTP_X_SOLVIO_CODE=IMAGE)
+    d = SimpleNamespace(
+        pool=p, policy=policy, client=client, script=[], sent=[], stages=[], ready=ready
+    )
+    d.user, d.lab = p.shared.editor, p.shared.lab
+    d.lab.policy = {"default": dict(fingerprint=routes()["default"].fingerprint, levels=[])}
+    d.lab.save(update_fields=["policy"])
+
+    async def generate(system, messages, **options):
+        d.sent.append([m["content"] for m in messages])
+        assert system == code_chat.PROMPT
+        d.stages.append(options["stage"])
+        # Reserve and record each call as the real one does.
+        await before_inference(options["stage"])
+        meter = Meter(options["route"], options["stage"])
+        item = d.script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        for i in range(0, len(item), 40):
+            yield item[i : i + 40]
+        meter.report(1000, 100)
+
+    monkeypatch.setattr(code_chat, "generate", generate)
+
+    def upload(name="trial.csv", data=TABLE, **headers):
+        return client.post("/api/code/inputs", {"file": SimpleUploadedFile(name, data)}, **headers)
+
+    def ask(question="Does change differ by arm? Use Mann-Whitney", files=None, headers=None, **k):
+        ids = files if files is not None else [upload(**(headers or {})).json()["id"]]
+        route = routes()["default"]
+        body = dict(question=question, route="default", modelVersion=route.fingerprint, files=ids)
+        return client.post(
+            "/api/code/analyses",
+            {**body, "requirements": ["Mann-Whitney"], **k},
+            content_type="application/json",
+            **(headers or {}),
+        )
+
+    def step():
+        """One pass of the research worker."""
+        turn = async_to_sync(worker.claim)()
+        if turn:
+            async_to_sync(worker.execute)(turn)
+        return turn
+
+    def run(output=None, *, reason="ok", stdout="", stderr="", files=()):
+        """One complete visit from a remote worker."""
+        offer = p.poll(**ready)
+        assert offer["X-Solvio-Action"] == "part", offer["X-Solvio-Action"]
+        job = json.loads(gzip.decompress(offer.content))
+        written = {"result.json": json.dumps(output).encode()} if output is not None else {}
+        written.update(files)
+        data = dict(
+            request=offer["X-Solvio-Checksum"],
+            run=job["key"],
+            exit=0 if reason == "ok" else 1,
+            reason=reason,
+            seconds=2.0,
+            stdout=stdout,
+            stderr=stderr,
+            files=[
+                dict(
+                    name=n,
+                    size=len(b),
+                    sha256=hashlib.sha256(b).hexdigest(),
+                    data=base64.b64encode(b).decode(),
+                )
+                for n, b in written.items()
+            ],
+            rejected=[],
+        )
+        done = p.poll(offer["X-Solvio-Key"], "complete", json.dumps(data).encode(), **ready)
+        assert done["X-Solvio-Action"] == "ack"
+        return job
+
+    d.upload, d.ask, d.step, d.run = upload, ask, step, run
+    return d
+
+
+def test_a_question_is_answered_with_checked_generated_code(desk):
+    d = desk
+    seen = d.upload().json()
+    assert (seen["rows"], [c["type"] for c in seen["columns"]]) == (5, ["text", "number", "text"])
+    assert seen["columns"][1]["blank"] == 1 and "1.4142" not in json.dumps(seen)
+    accepted = d.ask(files=[seen["id"]])
+    assert accepted.status_code == 202 and accepted["Cache-Control"] == "no-store"
+    d.script = [program(), final("B exceeded A by 3.0 (95% interval −1.2 to 7.2, p = 0.087).")]
+    d.step()
+    turn = Turn.objects.get(pk=accepted.json()["id"])
+    assert (turn.status, turn.stage) == ("running", "Waiting for a worker")
+    # Nothing holds the question while its program is queued or running.
+    assert d.step() is None
+    first = d.sent[0][0]
+    assert '"must_cover": ["Mann-Whitney"]' in first and "in/trial.csv" in first
+    assert "1.4142" not in first and "pandas" in first
+    job = d.run(result(), stdout="n=4", files={"plot.png": png(), "table.csv": b"a,b\n1,2\n"})
+    assert (
+        base64.b64decode(job["files"][0]["data"]) == TABLE and job["program"] == "print('hello')\n"
+    )
+    turn.refresh_from_db()
+    assert turn.started is None
+    d.step()
+    turn.refresh_from_db()
+    plan = turn.plan["generated"]
+    assert turn.status == "complete" and turn.unread_since
+    assert plan["passed"] and plan["label"] == "Generated code · checks passed"
+    assert plan["prose"].startswith("B exceeded A") and plan["runs"] == 1
+    assert [o["kind"] for o in plan["outputs"]] == ["figure", "table"]
+    assert (plan["outputs"][0]["width"], plan["outputs"][0]["caption"]) == (4, "Change by arm")
+    # Every reader of the text sees the label first.
+    assert turn.answer.startswith("**Generated code · checks passed.** A model wrote this program")
+    assert "used 4 of 5. Excluded 1 (missing change)." in turn.answer
+    assert "**Group sizes** · arm A 2, arm B 2." in turn.answer
+    assert "cannot see a number with the wrong label" in d.sent[1][2]
+    assert "**Figures, shown in the original chat** · Change by arm" in turn.answer
+    assert [c["stage"] for c in turn.usage] == ["code1", "code2"] and "n=4" in d.sent[1][2]
+    CodeRun.objects.get(state="complete")
+
+
+def test_errors_and_failed_checks_go_back_to_the_model(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    wrong = result(
+        rows=[dict(file="trial.csv", read=9, used=4)],
+        estimates=[
+            dict(name="B minus A", value=-3, null=0, statistic=dict(name="t value", value=2.68))
+        ],
+        requirements=[dict(asked="compare arms", done=True, how="t-test")],
+    )
+    d.script = [
+        program("bad"),
+        program("import pandas"),
+        program("better"),
+        final("B exceeded A by 3."),
+    ]
+    d.step()
+    d.run(reason="error", stderr="Traceback\nKeyError: 'arms'")
+    d.step()
+    assert "KeyError: 'arms'" in d.sent[1][2] and '"runs_left": 3' in d.sent[1][2]
+    assert "bad" in d.sent[1][1]
+    d.run(wrong)
+    d.step()
+    told = d.sent[2][2]
+    for part in ("It has 5", "is not 9 read", "opposite directions", "“Mann-Whitney”", "plot.png"):
+        assert part in told
+    assert "KeyError" in told and "trial.csv" in told
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "complete" and turn.plan["generated"]["runs"] == 3
+    steps = [s["text"] for s in turn.plan["generated"]["steps"]]
+    assert steps == [
+        "The program stopped with an error",
+        "Checks found 6 problems",
+        "Checks passed",
+    ]
+    listed = d.client.get(f"/api/code/analyses/{turn.pk}").json()["attempts"]
+    assert [a["program"].strip() for a in listed] == ["bad", "import pandas", "better"]
+    assert (
+        listed[0]["stderr"].endswith("'arms'")
+        and listed[1]["problems"]
+        and not listed[2]["problems"]
+    )
+
+
+def test_a_result_that_still_fails_its_checks_says_so_first(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    wrong = result(rows=[dict(file="trial.csv", read=7, used=7)], files=[])
+    d.script = [program(str(i)) for i in range(4)] + [program("one more"), final("B was higher.")]
+    for _ in range(4):
+        d.step()
+        d.run(wrong)
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "complete" and CodeRun.objects.count() == 4
+    assert turn.plan["generated"]["passed"] is False
+    assert turn.answer.startswith("**Generated code · checks failed.**")
+    assert turn.answer.index("Failed checks") < turn.answer.index("B was higher")
+
+
+def test_a_program_that_never_works_ends_without_a_number(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program(str(i)) for i in range(4)]
+    for _ in range(4):
+        d.step()
+        d.run(reason="timeout")
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "failed" and "after 4 attempts" in turn.notice and not turn.answer
+    assert not d.script and turn.plan["generated"]["run"]
+
+
+def test_the_model_can_decline(desk):
+    d = desk
+    first = Turn.objects.get(pk=d.ask("Compare smokers").json()["id"])
+    d.script = [f"{FENCE}json\n" + '{"cannot_answer": "No smoking column."}' + f"\n{FENCE}"]
+    d.step()
+    first.refresh_from_db()
+    assert first.status == "complete" and not CodeRun.objects.exists()
+    assert first.answer == "**These files can’t answer the question.** No smoking column."
+    second = Turn.objects.get(pk=d.ask("Is it unusual?").json()["id"])
+    d.script = [program()]
+    d.step()
+    d.run(dict(status="cannot_answer", reason="Only one participant."))
+    d.step()
+    second.refresh_from_db()
+    assert second.plan["generated"]["declined"] == "Only one participant."
+
+
+def test_a_model_that_runs_out_of_room_gets_one_more_chance(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [IncompleteResponse("The model reached its output limit."), program()]
+    d.step()
+    turn.refresh_from_db()
+    assert turn.stage == "Waiting for a worker" and d.sent[1][2] == code_chat.LONG
+    Turn.objects.all().delete()
+    code_runs.sweep()
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [IncompleteResponse("limit"), IncompleteResponse("limit")]
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "failed" and "without finishing" in turn.notice
+
+
+def test_prose_cannot_add_a_number(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [
+        program(),
+        final("B was 42% higher."),
+        final("B was 41% higher."),
+        final("B exceeded A by 3.0. That is a 42% rise. The interval includes no difference."),
+    ]
+    d.step()
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    turn.refresh_from_db()
+    assert "42%" in d.sent[2][4] and "not in result.json" in d.sent[2][4]
+    plan = turn.plan["generated"]
+    assert plan["prose"] == "B exceeded A by 3.0. The interval includes no difference."
+    assert plan["removed"] == 1 and "42" not in turn.answer
+    assert d.stages == ["code1", "code2", "code3", "code4"]
+
+
+def test_an_answer_that_loses_its_finding_is_not_shown():
+    parsed = code_contract.Result.model_validate(result())
+    text = "B was 42% higher. The interval still allows no difference."
+    assert code_contract.without_strays(text, parsed) == ("", 2)
+
+
+def test_a_table_read_sideways_fails_its_checks(desk):
+    # Counts of women and men, reported as counts of the two arms.
+    d = desk
+    data = b"arm,sex\n" + b"control,F\n" * 33 + b"control,M\n" * 33
+    data += b"treatment,F\n" * 31 + b"treatment,M\n" * 23
+    turn = Turn.objects.get(
+        pk=d.ask(files=[d.upload("arms.csv", data).json()["id"]], requirements=[]).json()["id"]
+    )
+
+    def arms(control, treatment):
+        return result(
+            rows=[dict(file="arms.csv", read=120, used=120, excluded=[dict(reason="none", n=0)])],
+            groups=[
+                dict(label=name, where=dict(arm=name), n=n)
+                for name, n in (("control", control), ("treatment", treatment))
+            ],
+            files=[],
+        )
+
+    d.script = [program("sideways()"), program("fixed()"), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(arms(64, 56))
+    d.step()
+    assert "“control” has 64 rows. arms.csv has 66 where arm is control" in d.sent[1][2]
+    d.run(arms(66, 54))
+    d.step()
+    turn.refresh_from_db()
+    plan = turn.plan["generated"]
+    assert plan["passed"] and [s["text"] for s in plan["steps"]][0] == "Checks found 2 problems"
+    assert plan["result"]["rows"][0]["excluded"] == []
+    listed = d.client.get(f"/api/code/analyses/{turn.pk}").json()["attempts"]
+    assert "64 rows" in listed[0]["problems"][0] and not listed[1]["problems"]
+
+
+def test_groups_are_counted_in_the_file():
+    data = b"arm,sex,dose\nA,F,1.0\nA,M,1\nB,F,2\n"
+    base = dict(rows=[dict(file="in/t.csv", read=3, used=3)], estimates=[dict(name="x", value=1)])
+
+    def problems(*groups, **extra):
+        parsed = code_contract.Result.model_validate(
+            dict(status="answered", groups=list(groups), **{**base, **extra})
+        )
+        return code_contract.check_groups(parsed, {"t.csv": data})
+
+    fine = [
+        dict(label="A", where=dict(arm="a"), n=2),
+        dict(label="women on A", file="in/t.csv", where=dict(arm="A", sex="F"), n=1),
+        dict(label="dose 1", where=dict(dose=1), n=2),
+        dict(label="over 60", n=1),
+    ]
+    assert problems(*fine) == []
+    assert "add the missing conditions" in problems(dict(label="A", where=dict(arm="A"), n=1))[0]
+    kept = [dict(file="t.csv", read=3, used=2, excluded=[dict(reason="blank", n=1)])]
+    assert problems(dict(label="A", where=dict(arm="A"), n=1), rows=kept) == []
+    assert "does not have" in problems(dict(label="A", where=dict(group="A"), n=1))[0]
+    assert "own values" in problems(dict(label="A", where=dict(arm="drug"), n=1))[0]
+    assert (
+        "names no input file"
+        in problems(dict(label="A", file="u.csv", where=dict(arm="A"), n=2))[0]
+    )
+    assert "groups is empty" in problems(estimates=[dict(name="x", value=1, null=0)])[0]
+
+
+def test_a_follow_up_revises_the_saved_program(desk):
+    d = desk
+    data = d.ask().json()
+    d.script = [program("original()"), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    change = d.ask(
+        "Women only", files=[], thread=data["thread"], parent=data["id"], requirements=[]
+    )
+    assert change.status_code == 202, change.content
+    d.script = [program("revised()")]
+    d.step()
+    assert "original()" in d.sent[-1][0] and "Mean change, B minus A" in d.sent[-1][0]
+    turn = Turn.objects.get(pk=change.json()["id"])
+    assert turn.plan["generated"]["parent"] == data["id"]
+    # One question at a time in a chat.
+    assert d.ask(thread=data["thread"], files=[], parent=data["id"]).status_code == 409
+
+
+def test_stop_withdraws_the_program_and_ignores_its_result(
+    desk, django_capture_on_commit_callbacks
+):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program()]
+    d.step()
+    offer = d.pool.poll(**d.ready)
+    turn.refresh_from_db()
+    assert turn.stage == "Running the program · attempt 1"
+    with django_capture_on_commit_callbacks(execute=True):
+        assert d.client.post(f"/api/runs/{turn.pk}/stop").status_code == 200
+    key = offer["X-Solvio-Key"]
+    assert d.pool.poll(key, "running", **d.ready)["X-Solvio-Action"] == "cancel"
+    assert d.pool.poll(key, "cancelled", **d.ready)["X-Solvio-Action"] == "ack"
+    turn.refresh_from_db()
+    assert turn.status == "stopped" and CodeRun.objects.get().state == "cancelled"
+    assert d.step() is None
+
+
+def test_deleting_the_chat_stops_and_removes_everything(desk):
+    d = desk
+    data = d.ask().json()
+    d.script = [program()]
+    d.step()
+    key = d.pool.poll(**d.ready)["X-Solvio-Key"]
+    assert d.client.delete(f"/api/conversations/{data['thread']}").status_code == 200
+    code_runs.sweep()
+    assert d.pool.poll(key, "running", **d.ready)["X-Solvio-Action"] == "cancel"
+    d.pool.poll(key, "cancelled", **d.ready)
+    code_runs.sweep()
+    assert not CodeRun.objects.exists() and not Turn.objects.filter(pk=data["id"]).exists()
+
+
+def test_waiting_survives_and_ends(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program()]
+    d.step()
+    long_ago = timezone.now() - timedelta(minutes=20)
+    Turn.objects.filter(pk=turn.pk).update(started=long_ago)
+    worker.expire.func()
+    turn.refresh_from_db()
+    assert turn.status == "running"
+    CodeRun.objects.update(created=timezone.now() - timedelta(minutes=31))
+    worker.expire.func()
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "failed" and "No worker was free" in turn.notice and not d.script
+    # A crash while the model writes is reported, never silently repeated.
+    lost = Turn.objects.get(pk=d.ask().json()["id"])
+    Turn.objects.filter(pk=lost.pk).update(started=long_ago)
+    worker.expire.func()
+    lost.refresh_from_db()
+    assert lost.status == "failed"
+
+
+def test_uploads_expire_after_a_day_unless_in_use(desk):
+    d = desk
+    old = d.upload().json()["id"]
+    turn = d.ask()
+    CodeInput.objects.update(created=timezone.now() - timedelta(hours=25))
+    code_runs.sweep()
+    assert not CodeInput.objects.filter(pk=old).exists() and CodeInput.objects.count() == 1
+    Turn.objects.filter(pk=turn.json()["id"]).update(status="stopped")
+    code_runs.sweep()
+    assert not CodeInput.objects.exists()
+    again = d.ask(files=[], thread=turn.json()["thread"], parent=turn.json()["id"])
+    assert again.status_code == 409 and "Attach them again" in again.json()["error"]
+
+
+def test_a_lab_question_records_and_pays_for_every_call(desk, monkeypatch):
+    d = desk
+    lab = {"HTTP_X_SOLVIO_LAB": str(d.lab.pk)}
+    route = replace(routes()["default"], rates=(Decimal(1), Decimal(10)))
+    for module in (worker, code_chat):
+        monkeypatch.setattr(module, "routes", lambda: {"default": route})
+    LabBudget.objects.create(
+        lab=d.lab, allowance=1_000_000, reserve=50_000, day=timezone.now().date()
+    )
+    turn = Turn.objects.get(pk=d.ask(headers=lab).json()["id"])
+    d.script = [
+        program(),
+        final("B was 42% higher."),
+        final("B was 41% higher."),
+        final("B exceeded A by 3.0."),
+    ]
+    d.step()
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "complete" and turn.plan["generated"]["passed"]
+    stages = LabUsage.objects.filter(run_id=turn.pk).values_list("stage", flat=True)
+    assert sorted(stages) == ["code1", "code2", "code3", "code4"]
+    budget = LabBudget.objects.get(lab=d.lab)
+    assert (budget.held, budget.spent) == (0, 8000)
+
+
+def test_only_listed_workspaces_and_roles_can_use_it(desk, client, settings):
+    d = desk
+    lab = {"HTTP_X_SOLVIO_LAB": str(d.lab.pk)}
+
+    def offered(**headers):
+        return client.get("/api/workspace", **headers).json()["generatedCode"]
+
+    assert offered() == {"online": False, "seconds": 600} and offered(**lab)
+    d.pool.poll(**d.ready)
+    assert offered()["online"]
+    turn = Turn.objects.get(pk=d.ask(headers=lab).json()["id"])
+    assert turn.thread.lab == d.lab
+    Lab.objects.filter(pk=d.lab.pk).update(policy={})
+    assert d.ask(headers=lab).status_code == 403
+    d.lab.save(update_fields=["policy"])
+    # Personal uploads and lab uploads don't mix.
+    assert d.ask(files=[d.upload().json()["id"]], headers=lab).status_code == 409
+    reader = User.objects.create_user("reader")
+    Membership.objects.create(lab=d.lab, user=reader, role="reader")
+    client.force_login(reader)
+    assert offered(**lab) is None and d.upload(**lab).status_code == 403
+    mine = d.upload().json()["id"]
+    client.force_login(d.user)
+    assert d.ask(files=[mine]).status_code == 409
+    other = Lab.objects.create(name="Other", owner=d.user)
+    assert offered(HTTP_X_SOLVIO_LAB=str(other.pk)) is None
+    d.policy["code_workspaces"] = ["user:someone"]
+    d.pool.cfg.write_text(json.dumps(d.policy))
+    assert offered() is None and d.upload().status_code == 403
+    d.policy["code_workspaces"] = ["user:" + d.user.username]
+    d.pool.cfg.write_text(json.dumps(d.policy))
+    assert offered() and offered(**lab) is None
+    guest = User.objects.create_user("guest-1")
+    client.force_login(guest)
+    d.policy["code_workspaces"] = ["users"]
+    d.pool.cfg.write_text(json.dumps(d.policy))
+    assert offered() is None and d.upload().status_code == 403
+    client.logout()
+    assert offered() is None and d.upload().status_code == 403
+
+
+def test_losing_access_stops_the_next_program(desk):
+    d = desk
+    lab = {"HTTP_X_SOLVIO_LAB": str(d.lab.pk)}
+    turn = Turn.objects.get(pk=d.ask(headers=lab).json()["id"])
+    d.script = [program()]
+    d.step()
+    d.pool.shared.member.role = "reader"
+    d.pool.shared.member.save()
+    assert d.pool.poll(**d.ready)["X-Solvio-Action"] == "idle"
+    assert CodeRun.objects.get().state == "failed"
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status in ("failed", "stopped") and not turn.answer
+
+
+def test_files_are_private_and_served_safely(desk, client):
+    d = desk
+    data = d.ask().json()
+    page = b"<script>alert(1)</script>"
+    d.script = [program("fit()"), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(result(), stdout="n=4", files={"plot.png": png(), "page.html": page, "fake.txt": b"x"})
+    d.step()
+    base = f"/api/code/analyses/{data['id']}"
+    image = client.get(base + "/files/plot.png")
+    assert image["Content-Type"] == "image/png" and "sandbox" in image["Content-Security-Policy"]
+    assert "attachment" in client.get(base + "/files/plot.png?download=1")["Content-Disposition"]
+    html = client.get(base + "/files/page.html")
+    assert html["Content-Type"] == "application/octet-stream" and html.content == page
+    assert (
+        "attachment" in html["Content-Disposition"] and html["X-Content-Type-Options"] == "nosniff"
+    )
+    assert client.get(base + "/files/missing.png").status_code == 404
+    packed = zipfile.ZipFile(io.BytesIO(client.get(base + "/bundle.zip").content))
+    assert set(packed.namelist()) >= {"README.md", "analysis.py", "out/plot.png", "uv.lock"}
+    readme = packed.read("README.md").decode()
+    assert hashlib.sha256(TABLE).hexdigest() in readme and IMAGE in readme
+    assert "checks passed" in readme and "trial.csv" not in " ".join(packed.namelist())
+    client.force_login(d.pool.shared.owner)
+    for path in ("", "/files/plot.png", "/bundle.zip"):
+        assert client.get(base + path).status_code == 404
+
+
+def test_lab_images_accept_the_workspace_in_the_address(desk, client):
+    d = desk
+    lab = {"HTTP_X_SOLVIO_LAB": str(d.lab.pk)}
+    data = d.ask(headers=lab).json()
+    d.script = [program(), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    path = f"/api/code/analyses/{data['id']}/files/plot.png"
+    assert client.get(path).status_code == 404
+    assert client.get(path + f"?lab={d.lab.pk}").status_code == 200
+    client.force_login(User.objects.create_user("outsider"))
+    assert client.get(path + f"?lab={d.lab.pk}").status_code == 404
+
+
+def test_rejected_requests(desk, client):
+    d = desk
+    for name, data in (
+        ("notes.txt", b"a,b\n1,2\n"),
+        ("empty.csv", b""),
+        ("header.csv", b"a,b\n"),
+        ("binary.csv", b"a,b\n\0,1\n"),
+        ("large.csv", b"a\n" + b"1\n" * 5_000_001),
+    ):
+        assert d.upload(name, data).status_code in (400, 413), name
+    assert d.ask(files=[]).status_code == 409
+    assert d.ask(question="  ").status_code == 400
+    assert d.ask(modelVersion="0" * 64).status_code == 409
+    assert d.ask(requirements=["x" * 81]).status_code == 400
+    assert not Conversation.objects.filter(turns__plan__has_key="generated").exists()
+
+
+def test_profiles_describe_columns_without_values():
+    data = "\ufeffid;when;dose;note\n1;2024-01-02;<5;x\n2;2024-02-03;7.5;\n3;2024-03-01;8;y\n\n"
+    p = code_contract.profile("a b.csv", data.encode())
+    assert p["rows"] == 3
+    assert [c["type"] for c in p["columns"]][:2] == ["number", "date"]
+    assert p["columns"][2]["type"] == "mixed, 1 of 3 entries are not plain numbers"
+    assert p["columns"][3]["blank"] == 1
+    quoted = code_contract.profile("q.csv", b'a,b\n"x\ny",2\n"p,q",3\n')
+    assert quoted["rows"] == 2
+    assert code_contract.profile("t.tsv", b"a\tb\n1\t2\n")["columns"][1]["name"] == "b"
+
+
+@pytest.mark.parametrize(
+    "text,strays",
+    [
+        ("B exceeded A by 3.0 (95% interval −1.2 to 7.2, p = 0.087).", []),
+        ("B was higher (p < 0.1) in 2 groups using 4 of 5 rows.", []),
+        ("The difference was 3 units, about 3.1 on average.", ["3.1"]),
+        ("There was a 42% rise and 1,000 patients.", ["42%", "1,000"]),
+        ("IL6 and CD4 rose at week 8.", []),
+        ("The statistic was 2.7 and later 2.68.", []),
+        ("It fell to 1.2 × 10⁻³.", ["1.2 × 10⁻³"]),
+    ],
+)
+def test_numbers_in_prose(text, strays):
+    parsed = code_contract.Result.model_validate(result())
+    assert code_contract.stray_numbers(text, parsed) == strays
+
+
+def test_a_ratio_may_be_described_as_a_percent_change():
+    ratio = dict(name="Ratio of IL-6, drug / placebo", value=0.7152, low=0.5001, high=1.023)
+    parsed = code_contract.Result.model_validate(result(estimates=[ratio]))
+    text = "IL-6 was 28% lower. The interval allows a 50% reduction. Another drug gave 41%."
+    assert code_contract.stray_numbers(text, parsed) == ["41%"]
+    ratio["name"] = "Mean change"
+    parsed = code_contract.Result.model_validate(result(estimates=[ratio]))
+    assert "28%" in code_contract.stray_numbers(text, parsed)
+
+
+def test_result_contract_explains_what_to_fix():
+    read = code_contract.read_result
+    assert "NaN is not allowed" in read(b'{"status": "answered", "estimates": [NaN]}')[1][0]
+    parsed, problems = read(json.dumps(result(estimates=[dict(name="x", value="high")])).encode())
+    assert parsed is None and "estimates.0.value" in problems[0]
+    odd = result(estimates=[dict(name="ratio", value=2, low=2.5, high=3, p=0.6, null=1)])
+    checks = code_contract.check(
+        code_contract.Result.model_validate(odd),
+        [dict(name="trial.csv", rows=5)],
+        ["rank test"],
+        {"plot.png": 1},
+    )
+    failed = {c["name"]: c["problems"] for c in checks if c["problems"]}
+    assert "outside its interval" in str(failed) and "p-value and the interval" in str(failed)
+    assert len(failed) == 2
+
+
+def test_replies_are_read_strictly():
+    parse = code_contract.parse_reply
+    assert parse(program("x = 1", "py")) == ("program", ("python", "x = 1\n"))
+    assert parse("Here it is:\n" + program("x <- 1", "R")) == ("program", ("r", "x <- 1\n"))
+    assert parse('{"answer": "Yes."}') == ("answer", "Yes.")
+    nested = program('s = """\n```json\n"""', "python")
+    assert parse(nested + "\n")[0] == "program"
+    for bad in ("", "no code", f'{FENCE}json\n{{"answer": ""}}\n{FENCE}', program("rm", "bash")):
+        with pytest.raises(code_contract.BadReply):
+            parse(bad)
+    with pytest.raises(code_contract.BadReply):
+        parse(program("x = 1"), "r")
+
+
+def test_workspace_settings_leave_built_in_jobs_alone(desk):
+    from solvio.compute_backend import PolicyError
+    from solvio.worker_pool import Pool, load
+
+    before = Pool(load(desk.pool.cfg)).environment()
+    desk.policy["code_workspaces"] = ["user:a"]
+    desk.pool.cfg.write_text(json.dumps(desk.policy))
+    assert Pool(load(desk.pool.cfg)).environment() == before
+    desk.policy["code_workspaces"] = ["everyone"]
+    desk.pool.cfg.write_text(json.dumps(desk.policy))
+    with pytest.raises(PolicyError):
+        load(desk.pool.cfg)
+    assert ComputeAgent.objects.get()

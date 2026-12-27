@@ -838,6 +838,7 @@ export type Turn = {
   genomicLinks?: { source: number; variant: boolean; genes: string[]; pathways: string[] }[]
   exactVariantMentions?: number[] | null
   plan: {
+    generated?: import('./generatedCode').GeneratedPlan
     sharedContext?: {
       id: string
       project: string
@@ -1140,6 +1141,7 @@ export type Workspace = {
   datasets?: PublicTable[]
   bootstrapPilot?: boolean
   labCompute?: boolean
+  generatedCode?: { online: boolean; seconds: number } | null
   scatterPilot?: boolean
   pipelineReview?: boolean
   measurement?: boolean

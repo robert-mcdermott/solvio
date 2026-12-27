@@ -34,7 +34,7 @@ func TestLocalPolicy(t *testing.T) {
 	c = testConfig()
 	k, h := strings.Repeat("a", 32), strings.Repeat("0", 64)
 	for _, bad := range [][]string{{"shell", k, h, "cpu"}, {"submit", "../key", h, "cpu"}, {"cancel", k, h, "gpu"}, {"submit", k, h, "0"}, {"lookup", k, "-", "cpu"}} {
-		if _, err := c.execute(bad[0], bad[1], bad[2], bad[3], nil); err == nil {
+		if _, err := c.execute(bad[0], bad[1], bad[2], bad[3], "numeric", nil); err == nil {
 			t.Fatal("invalid instruction accepted")
 		}
 	}
@@ -79,5 +79,112 @@ func TestDeviceProbeFailsClosed(t *testing.T) {
 	cmd.Env = append(os.Environ(), "PATH="+root+":"+os.Getenv("PATH"))
 	if output, err := cmd.CombinedOutput(); err != nil || string(output) != "busy\n" {
 		t.Fatalf("probe failed open: %q %v", output, err)
+	}
+}
+
+func codeConfig() config {
+	c := testConfig()
+	c.Code = &codePolicy{Image: "sha256:" + strings.Repeat("b", 64)}
+	return c
+}
+
+func TestCodePolicy(t *testing.T) {
+	c := codeConfig()
+	if !c.valid() || c.Code.CPUs != 4 || c.Code.MemoryMB != 8192 || c.Code.Seconds != 600 || c.Code.Runtime != "default" {
+		t.Fatalf("unexpected standard limits %+v", c.Code)
+	}
+	for name, change := range map[string]func(*codePolicy){
+		"mutable image":  func(p *codePolicy) { p.Image = "latest" },
+		"numeric image":  func(p *codePolicy) { p.Image = c.Image },
+		"runtime option": func(p *codePolicy) { p.Runtime = "runc --privileged" },
+		"no memory":      func(p *codePolicy) { p.MemoryMB = 1 },
+		"no limit":       func(p *codePolicy) { p.Seconds = 100000 },
+		"negative":       func(p *codePolicy) { p.CPUs = -1 },
+	} {
+		c := codeConfig()
+		change(c.Code)
+		if c.valid() {
+			t.Fatalf("accepted %s", name)
+		}
+	}
+}
+
+func TestCodeNeedsLocalPermission(t *testing.T) {
+	k, h := strings.Repeat("a", 32), strings.Repeat("0", 64)
+	c := testConfig()
+	if m, err := c.execute("submit", k, h, "cpu", "code", nil); err != nil || m.state != "failed" || m.key != k {
+		t.Fatalf("program not refused: %+v %v", m, err)
+	}
+	c = codeConfig()
+	gpu := 0
+	c.GPU = &gpu
+	if !c.valid() {
+		t.Fatal("valid registration refused")
+	}
+	for _, bad := range [][]string{{"gpu", "code"}, {"cpu", "shell"}, {"cpu", ""}} {
+		if _, err := c.execute("submit", k, h, bad[0], bad[1], nil); err == nil {
+			t.Fatalf("accepted %v", bad)
+		}
+	}
+}
+
+// Record the exact container command without a container engine.
+func TestCodeContainerLimits(t *testing.T) {
+	root := t.TempDir()
+	h := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	for name, program := range map[string]string{
+		"docker": `[ "$1" = create ] && printf '%s\n' "$@" >created
+[ "$1" = start ] && (: >&9) 2>/dev/null && touch held
+exit 0`,
+		"flock": "exit 0", "gzip": "exit 0",
+		"sha256sum": `case "$1" in -c) exit 0;; esac; cat >/dev/null; echo 1234567890abcdef`,
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("#!/bin/sh\n"+program+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(key, runtime string, extra ...string) string {
+		p := codeConfig().Code
+		p.valid("")
+		p.Runtime, p.MemoryMB = runtime, 1024
+		args := []string{"-c", driver, "driver.sh", "docker", p.Image, "submit", strings.Repeat(key, 32), h, "cpu"}
+		cmd := exec.Command("bash", append(args, extra...)...)
+		if extra == nil {
+			cmd = exec.Command("bash", append(args, p.args()...)...)
+		}
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "PATH="+root+":"+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err != nil || string(out) != "running\n" {
+			t.Fatalf("submit failed: %q %v", out, err)
+		}
+		made, err := os.ReadFile(filepath.Join(root, "created"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return " " + strings.Join(strings.Fields(string(made)), " ") + " "
+	}
+	made := run("a", "default")
+	for _, want := range []string{
+		"--network none", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--user 65532:65532",
+		"--cpus 4", "--memory 1024m", "--memory-swap 1024m", "--pids-limit 256", "size=512m", "--ulimit core=0:0",
+		"SOLVIO_SECONDS=600", "--log-opt max-size=64m", "--pull never", "solvio.kind=code",
+	} {
+		if !strings.Contains(made, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(made, "--runtime") {
+		t.Error("runtime set without being named")
+	}
+	if !strings.Contains(run("b", "runsc"), " --runtime runsc ") {
+		t.Error("named runtime ignored")
+	}
+	if _, err := os.Stat(filepath.Join(root, "held")); !os.IsNotExist(err) {
+		t.Error("container start inherited the driver lock")
+	}
+	// Built-in jobs keep their original limits.
+	numeric := run("c", "default", "numeric")
+	if !strings.Contains(numeric, "--memory 768m --pids-limit 96") || strings.Contains(numeric, "solvio.kind=code") {
+		t.Errorf("numeric limits changed: %s", numeric)
 	}
 }

@@ -23,6 +23,12 @@ from solvio.models import Turn
             "xhigh",
             {"thinking": {"type": "adaptive"}, "output_config": {"effort": "xhigh"}},
         ),
+        (
+            "anthropic",
+            "claude-sonnet-5-6",
+            "low",
+            {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}},
+        ),
         ("openai", "gpt-5.4", "xhigh", {"reasoning_effort": "xhigh"}),
         (
             "anthropic",

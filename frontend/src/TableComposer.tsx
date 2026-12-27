@@ -1,4 +1,5 @@
 import { asksPlanner, planningGoal } from './computationalPlan'
+import { asksForCode } from './generatedCode'
 import { ArrowUp, Paperclip, X } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { chatCalculationGoal, needsValidationFile } from './chatCalculation'
@@ -17,6 +18,7 @@ export function TableComposer({
   review,
   close,
   busy,
+  code,
 }: {
   draft: TableDraft
   change: (draft: TableDraft) => void
@@ -27,6 +29,8 @@ export function TableComposer({
   review: () => void
   close: () => void
   busy: boolean
+  // Solvio can offer to write a program for questions its own methods don't cover.
+  code: boolean
 }) {
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -137,7 +141,9 @@ export function TableComposer({
       )}
       <small>
         Public tables only.{' '}
-        {(asksPlanner(text) || (planningGoal(text) && !chatCalculationGoal(text)))
+        {code && (!direct || asksForCode(text))
+          ? 'Send to review before a model writes code for this question. Nothing leaves this browser until you approve.'
+          : (asksPlanner(text) || (planningGoal(text) && !chatCalculationGoal(text)))
           ? 'Send to review the question and eligible column names before model planning. Calculations stay in this browser.'
           : text.trim() && !direct
           ? 'Send to review the analysis locally.'

@@ -34,7 +34,9 @@ import { replicationRequest } from './replication'
 import { evaluateExplanations, register, registerExplanations, runExplanations } from './explanationTest'
 import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from './mappingTest'
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
-import { libraryFile, type Entry as LibraryEntry } from './libraryInput'
+import { hasMention, libraryFile, type Entry as LibraryEntry } from './libraryInput'
+import { CodeOffer, type CodeRequest } from './CodeOffer'
+import { asksForCode, keepsDataLocal, namesRunner, type CodeLanguage } from './generatedCode'
 import { TableComposer, type TableDraft } from './TableComposer'
 import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
@@ -356,6 +358,8 @@ function App() {
     // Present for a direct calculation. Otherwise the open planning offer continues.
     input?: { source: File; validation?: File; library?: LibraryRun }
   }>()
+  // Generated code waits here for one approval.
+  const [codeOffer, offerCode] = useState<CodeRequest>()
   const [computeStatus, setComputeStatus] = useState('')
   const [tableDraft, setTableDraft] = useState<TableDraft>()
   const [calculating, setCalculating] = useState(false)
@@ -1199,7 +1203,8 @@ function App() {
       // Long reports extend well past the plot. Keep the question and figure
       // in view when a new result arrives or the conversation is reopened.
       const last = turns.at(-1)
-      if (last?.plan.savedAnalysis && last.attachment?.chart && last.id) {
+      if (last?.id && ((last.plan.savedAnalysis && last.attachment?.chart) ||
+        (last.plan.generated && last.status !== 'running'))) {
         document.getElementById('run-' + last.id)?.scrollIntoView({ block: 'start' })
       } else el.scrollTop = el.scrollHeight
     }
@@ -1405,6 +1410,7 @@ function App() {
     setExportNotice('')
     setColumnReview(undefined)
     offerComputation(undefined)
+    offerCode(undefined)
     setPartial(undefined)
     setComputeStatus('')
     setWorkflowCheck(undefined)
@@ -3027,6 +3033,9 @@ function App() {
     const serial = generation.current
     const destination = inputs.find(f => f.project)?.project ?? undefined
     const question = resolved ?? text.trim()
+    // The personal runner already checks some analyses in Python and R.
+    if (!inspect && !model && asksForCode(question) && !(ws.bootstrapPilot && generatedGoal(goal, true)) &&
+      codeForLibrary(question, goal, inputs)) return
     let streamLock: string|undefined
     let prior: {kind:'trajectory'|'trajectoryAuto';roles:string[]}|undefined
     if(inputs.length===1 && trajectoryFollowup(goal)){
@@ -3599,12 +3608,109 @@ function App() {
     }
   }
 
+  const codeReady = (question: string) =>
+    !!ws.generatedCode && !!target?.version && !!question.trim() && !keepsDataLocal(question)
+
+  function proposeCode(question: string, files: CodeRequest['files'], options: Partial<CodeRequest> = {}) {
+    if (!codeReady(question) || busy || pending || files.some(f => !f.file && !f.version)) return false
+    // The server accepts 10 MB per question.
+    if (files.reduce((total, f) => total + f.size, 0) > 10_000_000) return false
+    setError('')
+    offerCode({
+      question, files, parts: [], language: asksForCode(question) ?? 'auto', ...options,
+      project: options.project ?? project?.id,
+    })
+    return true
+  }
+
+  function codeForLibrary(question: string, goal: string, inputs: LibraryEntry[]) {
+    const projects = new Set(inputs.map(f => f.project).filter(Boolean))
+    return !hasMention(goal) && !namesRunner(goal) && projects.size < 2 &&
+      new Set(inputs.map(f => f.id)).size === inputs.length &&
+      inputs.length <= 5 && inputs.every(f => /\.(csv|tsv)$/i.test(f.name)) &&
+      proposeCode(question, inputs.map(f => ({ name: f.name, size: f.versions[0].size, version: f.versions[0].id })),
+        { project: inputs.find(f => f.project)?.project ?? undefined })
+  }
+
+  function codeForPartial() {
+    if (!partial) return
+    const input = partial.input
+    const pins = input?.library?.pins ?? computeOffer?.pins
+    const files = input
+      ? [input.source, input.validation, input.library?.test].filter(f => !!f)
+      : computeOffer ? [computeOffer.source] : []
+    // A two-cohort plan keeps only the first file. Its pins identify both.
+    const inputs = pins && pins.length > files.length
+      ? pins.map((p, i) => ({ name: files[i]?.name ?? 'File ' + (i + 1), size: files[i]?.size ?? 0, version: p.id }))
+      : files.map((f, i) => ({ name: f.name, size: f.size, ...(pins ? { version: pins[i]?.id } : { file: f }) }))
+    proposeCode(partial.question, inputs, { parts: partial.parts, project: input?.library?.project ?? computeOffer?.project })
+  }
+
+  async function runCode(question: string, language: CodeLanguage) {
+    if (!codeOffer || !target || busy || pending || calculating) return
+    const { files, parts, parent, project: destination } = codeOffer
+    const serial = generation.current
+    const current = () => serial === generation.current
+    setCalculating(true)
+    setError('')
+    try {
+      const ids: string[] = []
+      if (!parent) for (const item of files) {
+        setComputeStatus('Sending ' + item.name + '…')
+        const form = new FormData()
+        if (item.file) form.append('file', item.file)
+        ids.push((await api<{ id: string }>('code/inputs', 'POST', item.file ? form : { version: item.version })).id)
+        if (!current()) return
+      }
+      const accepted = await api<Accepted & { plan: Turn['plan'] }>('code/analyses', 'POST', {
+        question, language, route, reasoning, modelVersion: target.version,
+        thread: thread || null, project: destination || null,
+        files: ids, requirements: parts, parent: parent?.id,
+      })
+      const item = {
+        id: accepted.thread, title: accepted.title, updated: accepted.created,
+        running: true, project_id: destination || null,
+      }
+      setWs((w) => ({ ...w, threads: [item, ...w.threads.filter((t) => t.id !== item.id)] }))
+      if (!current()) return
+      setTurns((old) => [...old, {
+        ...accepted, question, mode: 'chat', attachment: null, route, reasoning,
+        contextVersion: target.version, project_origin: destination ?? null, tools: [],
+        status: 'running', answer: '', notice: '', sources: [], searches: [], review: [],
+      }])
+      setProgress('Waiting to start')
+      setTableDraft(undefined)
+      setPartial(undefined)
+      offerComputation(undefined)
+      offerCode(undefined)
+      localInput.current = undefined
+      setProjectHome('')
+      setThread(accepted.thread)
+      setReading(null)
+      if (!parent) setText('')
+      atEnd.current = true
+      history.replaceState(null, '', '#' + accepted.thread)
+    } catch (e) {
+      if (current()) report(e)
+    } finally {
+      if (current()) {
+        setComputeStatus('')
+        setCalculating(false)
+      }
+    }
+  }
+
   async function runTable(source: File, validation?: File, library?: LibraryRun, accepted: string[] = []) {
     if (busy || pending || !text.trim()) return
     const goal = library?.goal ?? text.trim()
     const direct = chatCalculationGoal(goal)
     const canPlan = !validation && !library?.test && planningGoal(goal)
-    if (!direct && !canPlan && !validation) return reviewTable(source)
+    const names = [source, validation, library?.test].filter(f => !!f)
+    const code = (parts: string[] = [], reason?: string) => proposeCode(library?.question ?? text.trim(),
+      names.map((f, i) => ({ name: f.name, size: f.size, ...(library ? { version: library.pins[i]?.id } : { file: f }) })),
+      { parts, reason, project: library?.project })
+    if (asksForCode(goal) && code()) return
+    if (!direct && !canPlan && !validation) return code() ? undefined : reviewTable(source)
     const serial = generation.current
     setCalculating(true)
     try {
@@ -3619,18 +3725,30 @@ function App() {
           uncovered: uncoveredForPlanner(goal, table, fields),
           pins: library?.pins, project: library?.project ?? project?.id })
       }
-      if (canPlan && (!direct || asksPlanner(goal))) return offer()
+      // Say why the built-in methods stopped, and offer to write code instead.
+      const instead = (e: unknown) => {
+        if (e instanceof UncoveredRequest || serial !== generation.current ||
+          !code([], e instanceof Error ? e.message : undefined)) throw e
+      }
+      if (canPlan && (!direct || asksPlanner(goal))) {
+        try { return offer() } catch (e) { return instead(e) }
+      }
       const grouped = library?.pins.length === 1 && codedGroupGoal(table, goal)
-      const result = grouped
-        ? await runLibrarySteps(table, grouped)
-        : await calculateForChat(
-            table, goal, second, library?.test ? await readDataset(library.test) : undefined,
-            turns.map(t => t.attachment?.dictionaryReview),
-            accepted,
-          )
+      const third = library?.test ? await readDataset(library.test) : undefined
+      let result: ChartSnapshot | undefined
+      try {
+        result = grouped
+          ? await runLibrarySteps(table, grouped)
+          : await calculateForChat(
+              table, goal, second, third,
+              turns.map(t => t.attachment?.dictionaryReview),
+              accepted,
+            )
+      } catch (e) { return instead(e) }
       if (serial !== generation.current) return
       if (!result) {
         if (canPlan) return offer()
+        if (code()) return
         const labels = table.columns.slice(0, 12).join(', ')
         throw Error('I couldn’t safely match the full request. Name the columns or use Review settings. Available columns include ' + labels + '.')
       }
@@ -3669,7 +3787,8 @@ function App() {
     }
     if (!task && !sample && !restored && !publicSession && !tableSkill && !matchedSkill &&
         !choosingData && !browsing && !planning && !file && target && (ws.name || ws.guests) &&
-        /\.(csv|tsv)$/i.test(source.name) && (!text.trim() || chatCalculationGoal(text) || planningGoal(text))) {
+        /\.(csv|tsv)$/i.test(source.name) && (!text.trim() || chatCalculationGoal(text) || planningGoal(text) ||
+          (codeReady(text) && hint?.kind !== 'table'))) {
       setError('')
       setTableDraft({ source })
       focus()
@@ -3789,6 +3908,13 @@ function App() {
             ? ' · ~' + (estimate.base + estimate.prior).toLocaleString() + ' input tokens'
             : '')
       : undefined
+  const computeCode = computeOffer && !computeOffer.second && codeReady(computeOffer.question)
+    ? () => {
+        const { question, source, pins, uncovered, project: destination } = computeOffer
+        proposeCode(question, [{ name: source.name, size: source.size, ...(pins ? { version: pins[0].id } : { file: source }) }],
+          { parts: uncovered, project: destination })
+      }
+    : undefined
   // Do not route a first message with placeholder permissions or an empty transcript.
   const composer = startup === 'loading' ? (
     <p role="status">Opening workspace…</p>
@@ -3797,6 +3923,17 @@ function App() {
       Couldn’t open this workspace.{' '}
       <button className="link" onClick={() => location.reload()}>Retry</button>
     </p>
+  ) : codeOffer && target && ws.generatedCode ? (
+    <CodeOffer
+      key={(codeOffer.parent?.id ?? '') + codeOffer.question}
+      offer={codeOffer}
+      model={target.model}
+      worker={ws.generatedCode}
+      busy={calculating}
+      status={computeStatus}
+      run={(question, language) => void runCode(question, language)}
+      cancel={() => { offerCode(undefined); setError(''); focus() }}
+    />
   ) : partial && partial.question === text.trim() && target ? (
     <div className="task-plan" role="region" aria-label="Part of this question is not covered">
       <strong>Part of this question isn’t covered</strong>
@@ -3804,7 +3941,10 @@ function App() {
       <p role="alert">Not covered: {quoted(partial.parts)}</p>
       <p>The closest analysis here is {partial.label}. It uses every row with the needed values and leaves that part of your question out. Nothing has been calculated.</p>
       {calculating ? <p role="status">{computeStatus || 'Calculating…'}</p> : <div className="task-actions">
-        <button className="primary" disabled={busy || !!pending} onClick={() => {
+        {codeReady(partial.question) && <button className="primary" disabled={busy || !!pending} onClick={codeForPartial}>
+          Write code for the full question
+        </button>}
+        <button className={codeReady(partial.question) ? 'subtle' : 'primary'} disabled={busy || !!pending} onClick={() => {
           setError('')
           const { input, parts, selection } = partial
           void (input ? runTable(input.source, input.validation, input.library, parts) : runComputation({ parts, selection })).catch(report)
@@ -3826,7 +3966,9 @@ function App() {
       </details>
       <p>Use public data only. Calculations run here. The model receives no rows. Chat saves the question, settings, figures and results.</p>
       {calculating ? <p role="status">{computeStatus}</p> : <div className="task-actions">
-        <button className="primary" disabled={busy || !!pending} onClick={() => runComputation()}>{computeOffer.uncovered.length ? 'Plan the closest analysis' : 'Plan and analyze in chat'}</button>
+        {computeCode && computeOffer.uncovered.length > 0 && <button className="primary" disabled={busy || !!pending} onClick={computeCode}>Write code for the full question</button>}
+        <button className={computeCode && computeOffer.uncovered.length ? 'subtle' : 'primary'} disabled={busy || !!pending} onClick={() => runComputation()}>{computeOffer.uncovered.length ? 'Plan the closest analysis' : 'Plan and analyze in chat'}</button>
+        {computeCode && !computeOffer.uncovered.length && <button className="link" disabled={busy || !!pending} onClick={computeCode}>Write code instead</button>}
         <button className="link" onClick={() => { offerComputation(undefined); setError(''); focus() }}>Edit question</button>
       </div>}
     </div>
@@ -3863,6 +4005,7 @@ function App() {
       edit={setText}
       input={input}
       run={runTable}
+      code={codeReady(text)}
       busy={busy}
       review={() => reviewTable(tableDraft.source)}
       close={() => {
@@ -3924,6 +4067,7 @@ function App() {
             await persistResult(snapshot, question, '', undefined, undefined, undefined, destination)
           },
           run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved),
+          code: codeForLibrary,
         } : undefined}
         suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
@@ -4988,6 +5132,15 @@ function App() {
                       checkTrial={
                         canCheckTrial(t) ? (paper) => void followEvidence(t, paper) : undefined
                       }
+                      changeCode={ws.generatedCode && editable && (t.project_origin ?? undefined) === project?.id ? (again) => {
+                        const plan = t.plan.generated!
+                        setError('')
+                        offerCode({
+                          question: again ? t.question : '', parts: [], language: plan.language,
+                          files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                          project: project?.id, parent: { id: t.id, question: t.question, answered: !again },
+                        })
+                      } : undefined}
                       scatterPilot={ws.scatterPilot}
                       plotSource={t.id === latestPlot ? setPlotSource : undefined}
                       acknowledge={acknowledge}

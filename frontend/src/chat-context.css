@@ -691,3 +691,112 @@ dialog:has(.result-card) {
   text-align: left;
   border-bottom: 1px solid var(--line);
 }
+
+form.task-plan textarea {
+  height: auto;
+  min-height: 84px;
+}
+.code-language select {
+  font: inherit;
+  padding: 6px 8px;
+  color: var(--text);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.generated {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+.generated > * {
+  margin: 0;
+  min-width: 0;
+}
+.generated .notice ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.code-label {
+  padding: 10px 14px;
+  font-size: 13.5px;
+  background: var(--soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+}
+.code-label[data-passed='false'] {
+  border-left-color: light-dark(#a0401e, #ffbc89);
+}
+.code-label strong::after {
+  content: '.';
+}
+.code-answer {
+  line-height: 1.76;
+  font-size: 15.5px;
+}
+.code-figure a {
+  display: block;
+}
+.code-figure img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 70vh;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.code-figure figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.generated table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.generated :is(td, th) {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.generated :is(td, th):not(:first-child) {
+  white-space: nowrap;
+}
+.code-progress {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--muted);
+}
+.code-progress .loading {
+  display: inline-block;
+  margin: 0;
+}
+.code-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.code-attempts details {
+  margin-top: 10px;
+}
+.code-attempts pre {
+  max-height: 26rem;
+  overflow: auto;
+  margin: 6px 0 12px;
+  padding: 13px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--soft);
+  border-radius: 12px;
+}

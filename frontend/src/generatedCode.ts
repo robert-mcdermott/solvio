@@ -1,0 +1,140 @@
+export type CodeLanguage = 'auto' | 'python' | 'r'
+export type CodeInput = {
+  input: string
+  name: string
+  original: string
+  size: number
+  rows: number
+  columns: { name: string; type: string; blank: number }[]
+}
+export type CodeEstimate = {
+  name: string
+  value: number
+  low?: number
+  high?: number
+  level?: number
+  p?: number
+  unit?: string
+}
+export type CodeOutput = {
+  name: string
+  size: number
+  caption: string
+  kind: 'figure' | 'table' | 'file'
+  width?: number
+  height?: number
+}
+// The program itself stays out of the turn and loads when someone opens it.
+export type GeneratedPlan = {
+  files: CodeInput[]
+  requirements: string[]
+  language: CodeLanguage
+  parent?: string
+  attempts: string[]
+  // What each finished run did, oldest first.
+  steps?: { text: string; seconds: number | null; problems?: string[] }[]
+  label?: string
+  passed?: boolean
+  declined?: string
+  prose?: string
+  removed?: number
+  runs?: number
+  seconds?: number
+  problems?: string[]
+  checks?: { name: string; problems: string[] }[]
+  outputs?: CodeOutput[]
+  result?: {
+    method: string
+    assumptions: string[]
+    rows: { file: string; read: number; used: number; excluded: { reason: string; n: number }[] }[]
+    groups?: { label: string; n: number }[]
+    estimates: CodeEstimate[]
+    requirements: { asked: string; done: boolean; how: string }[]
+  }
+}
+export type CodeAttempt = {
+  id: string
+  language: 'python' | 'r'
+  program: string
+  state: string
+  note: string
+  seconds: number | null
+  stdout: string
+  stderr: string
+  problems: string[]
+}
+
+// Someone who asks for code should not be sent through a method picker first.
+export function asksForCode(text: string): CodeLanguage | undefined {
+  const named =
+    text.match(/\b(?:[Ii]n|[Ww]ith|[Uu]sing|[Uu]se) ([Pp]ython|R)\b(?!\s*[=²^])/)?.[1] ??
+    text.match(/\b([Pp]ython|R) (?:code|script|program|notebook)\b/)?.[1]
+  if (named) return named === 'R' ? 'r' : 'python'
+  return /\b(?:write|generate|create|run|use|make)\b(?:\s+[\w-]+){0,3}\s+(?:code|script|program)\b/i.test(
+    text,
+  )
+    ? 'auto'
+    : undefined
+}
+
+// These name a place to run, which generated code cannot choose.
+export const namesRunner = (text: string) =>
+  /\b(?:slurm|nextflow|nf[ -]?core|podman|docker|container|runner|gpu|from storage|on the server|without downloading|no download)\b/i.test(
+    text,
+  )
+
+// A question that asks to keep data here must never lead to an upload.
+export function keepsDataLocal(text: string) {
+  return /\b(?:private|sensitive|confidential|identifiable|phi|offline|locally|local(?! (?:regression|polynomial|smooth\w*|linear|minim\w*|maxim\w*))|(?:in|inside) (?:my|the|this) browser|(?:do not|don['’]t|never|without) (?:upload|send|shar)\w*)\b/i.test(
+    text,
+  )
+}
+
+export function shown(value: number) {
+  if (Number.isInteger(value) && Math.abs(value) < 1e6) return value.toLocaleString('en-US')
+  const size = Math.abs(value)
+  return size >= 1e6 || size < 1e-4
+    ? value.toExponential(2).replace('e+', 'e')
+    : String(Number(value.toPrecision(4)))
+}
+
+export function interval(e: CodeEstimate) {
+  if (e.low === undefined || e.high === undefined) return ''
+  return shown(e.low) + ' to ' + shown(e.high)
+}
+
+export function pValue(p?: number) {
+  if (p === undefined) return ''
+  return p < 0.0001 ? '<0.0001' : String(Number(p.toPrecision(3)))
+}
+
+export function outputLink(turn: string, name: string, lab: string | null, download = false) {
+  const query = [
+    lab === null ? '' : 'lab=' + encodeURIComponent(lab),
+    download ? 'download=1' : '',
+  ].filter(Boolean)
+  return (
+    '/api/code/analyses/' +
+    turn +
+    '/' +
+    (name === 'bundle.zip' ? name : 'files/' + encodeURIComponent(name)) +
+    (query.length ? '?' + query.join('&') : '')
+  )
+}
+
+export function excluded(items: { reason: string; n: number }[]) {
+  return items.map((x) => shown(x.n) + ' (' + x.reason.replace(/\.$/, '') + ')').join(', ')
+}
+
+export function elapsed(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
+}
+
+export function fileSize(bytes: number) {
+  return bytes < 1000
+    ? bytes + ' bytes'
+    : bytes < 1e6
+      ? Math.round(bytes / 1000) + ' KB'
+      : (bytes / 1e6).toFixed(1) + ' MB'
+}

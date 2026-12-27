@@ -1,5 +1,5 @@
 // A single-slot outbound Linux agent. The server cannot choose a command,
-// an image, a path, the container runtime or the physical GPU.
+// an image, a path, the container runtime, resource limits or the physical GPU.
 package main
 
 import (
@@ -29,12 +29,22 @@ import (
 //go:embed driver.sh
 var driver string
 
+// The owner of this machine opts in to generated programs and sets their limits.
+// Without this section the agent refuses them. The server can ask for less time.
+type codePolicy struct {
+	Image    string
+	Runtime  string
+	CPUs     int
+	MemoryMB int
+	Seconds  int
+}
 type config struct {
 	Server string
 	Token  string
 	Image  string
 	Engine string
 	GPU    *int
+	Code   *codePolicy
 }
 type message struct {
 	key, state string
@@ -44,6 +54,25 @@ type message struct {
 var client = &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 var sha = regexp.MustCompile("^[0-9a-f]{64}$")
 var job = regexp.MustCompile("^[0-9a-f]{32}$")
+var runtimeName = regexp.MustCompile("^[a-z][a-z0-9-]{0,31}$")
+
+func image(id string) bool { return strings.HasPrefix(id, "sha256:") && sha.MatchString(id[7:]) }
+
+func (p *codePolicy) valid(numeric string) bool {
+	if p == nil {
+		return true
+	}
+	for field, standard := range map[*int]int{&p.CPUs: 4, &p.MemoryMB: 8192, &p.Seconds: 600} {
+		if *field == 0 {
+			*field = standard
+		}
+	}
+	if p.Runtime == "" {
+		p.Runtime = "default"
+	}
+	return image(p.Image) && p.Image != numeric && runtimeName.MatchString(p.Runtime) && p.CPUs >= 1 && p.CPUs <= 64 &&
+		p.MemoryMB >= 512 && p.MemoryMB <= 262144 && p.Seconds >= 10 && p.Seconds <= 3600
+}
 
 func (c config) valid() bool {
 	u, e := url.Parse(c.Server)
@@ -53,10 +82,9 @@ func (c config) valid() bool {
 	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")) {
 		return false
 	}
-	return sha.MatchString(c.Token) && strings.HasPrefix(c.Image, "sha256:") &&
-		sha.MatchString(c.Image[7:]) && (c.Engine == "docker" || c.Engine == "podman") && (c.GPU == nil || (*c.GPU >= 0 && *c.GPU < 64))
+	return sha.MatchString(c.Token) && image(c.Image) && c.Code.valid(c.Image) && (c.Engine == "docker" || c.Engine == "podman") && (c.GPU == nil || (*c.GPU >= 0 && *c.GPU < 64))
 }
-func (c config) execute(action, key, hash, device string, input []byte) (message, error) {
+func (c config) execute(action, key, hash, device, kind string, input []byte) (message, error) {
 	if !job.MatchString(key) || !sha.MatchString(hash) || (action != "submit" && action != "lookup" && action != "cancel") {
 		return message{}, errors.New("invalid instruction")
 	}
@@ -65,9 +93,25 @@ func (c config) execute(action, key, hash, device string, input []byte) (message
 	} else if device != "cpu" {
 		return message{}, errors.New("unapproved device")
 	}
+	args := []string{"-c", driver, "driver.sh", c.Engine, c.Image, action, key, hash, device}
+	switch kind {
+	case "numeric":
+	case "code":
+		if c.Code == nil {
+			log.Print("generated code is not enabled on this worker")
+			return message{key, "failed", nil}, nil
+		}
+		if device != "cpu" {
+			return message{}, errors.New("unapproved device")
+		}
+		args[4] = c.Code.Image
+		args = append(args, c.Code.args()...)
+	default:
+		return message{}, errors.New("unknown job kind")
+	}
 	ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
 	defer stop()
-	cmd := exec.CommandContext(ctx, "bash", "-c", driver, "driver.sh", c.Engine, c.Image, action, key, hash, device)
+	cmd := exec.CommandContext(ctx, "bash", args...)
 	cmd.Stdin = bytes.NewReader(input)
 	stdout, err := cmd.Output()
 	if err != nil {
@@ -85,6 +129,21 @@ func (c config) execute(action, key, hash, device string, input []byte) (message
 		return message{}, errors.New("unknown local status")
 	}
 	return message{key, state, body}, nil
+}
+func (p *codePolicy) args() []string {
+	return []string{"code", strconv.Itoa(p.CPUs), strconv.Itoa(p.MemoryMB), strconv.Itoa(p.Seconds), p.Runtime}
+}
+
+// Remove generated programs that outlived their limit, even if the server is
+// unreachable or this agent was restarted while one was running.
+func (c config) reap() error {
+	if c.Code == nil {
+		return nil
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+	defer stop()
+	args := []string{"-c", driver, "driver.sh", c.Engine, c.Code.Image, "reap", strings.Repeat("0", 32), strings.Repeat("0", 64), "cpu"}
+	return exec.CommandContext(ctx, "bash", append(args, c.Code.args()...)...).Run()
 }
 func (c config) free() bool {
 	if c.GPU == nil {
@@ -119,6 +178,9 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	req.Header.Set("X-Solvio-Installation", install)
 	req.Header.Set("X-Solvio-Image", c.Image)
 	req.Header.Set("X-Solvio-Parts", "1")
+	if c.Code != nil {
+		req.Header.Set("X-Solvio-Code", c.Code.Image)
+	}
 	if last.key == "" {
 		if e := resume(req.Header); e != nil {
 			return last, e
@@ -130,7 +192,10 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	} else if gpu.ready(c) {
 		req.Header.Set("X-Solvio-Free", "yes")
 	}
-	res, e := client.Do(req)
+	// Allow for a large result on a slow connection.
+	sender := *client
+	sender.Timeout += time.Duration(len(last.data)/200_000) * time.Second
+	res, e := sender.Do(req)
 	if e != nil {
 		return last, e
 	}
@@ -166,7 +231,11 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 		return message{}, nil
 	}
 	gpu.until = time.Time{}
-	return c.execute(action, res.Header.Get("X-Solvio-Key"), res.Header.Get("X-Solvio-Checksum"), res.Header.Get("X-Solvio-Device"), data)
+	kind := res.Header.Get("X-Solvio-Kind")
+	if kind == "" {
+		kind = "numeric"
+	}
+	return c.execute(action, res.Header.Get("X-Solvio-Key"), res.Header.Get("X-Solvio-Checksum"), res.Header.Get("X-Solvio-Device"), kind, data)
 }
 func identity() string {
 	b, e := os.ReadFile("installation")
@@ -212,6 +281,19 @@ func main() {
 	defer lock.Close()
 	if exec.Command(c.Engine, "image", "inspect", c.Image).Run() != nil {
 		log.Fatal("install the approved image before starting")
+	}
+	if c.Code != nil {
+		if exec.Command(c.Engine, "image", "inspect", c.Code.Image).Run() != nil {
+			log.Fatal("install the generated code image before starting")
+		}
+		go func() {
+			for {
+				if err := c.reap(); err != nil {
+					log.Printf("overdue job check: %v", err)
+				}
+				time.Sleep(15 * time.Second)
+			}
+		}()
 	}
 	install := identity()
 	var last message

@@ -50,6 +50,18 @@ class Config(Contract):
     model_images: list[HexImage] = Field(default_factory=list, max_length=32)
     stream_images: list[HexImage] = Field(default_factory=list, max_length=32)
     gpu_min_rows: int | None = Field(default=None, ge=6, le=50000)
+    # Images that may run generated programs. Empty means the feature is off.
+    code_images: list[HexImage] = Field(default_factory=list, max_length=32)
+    # Workspaces that may use generated code in chat. "users" is every signed-in
+    # person's own workspace, "user:name" is one of them and "lab:id" is a lab.
+    code_workspaces: list[
+        Annotated[
+            str,
+            Field(
+                pattern=r"^(users|user:[^\s:]{1,150}|lab:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$"
+            ),
+        ]
+    ] = Field(default_factory=list, max_length=500)
 
 
 class Usage(Contract):
@@ -64,9 +76,11 @@ def load(path):
             if os.fstat(f.fileno()).st_mode & 0o077:
                 raise ValueError
             c = Config.model_validate_json(f.read())
-        if str(UUID(c.lab)) != c.lab or set(
-            c.stream_images + c.model_images + c.trajectory_images
-        ) - set(c.images):
+        if (
+            str(UUID(c.lab)) != c.lab
+            or set(c.stream_images + c.model_images + c.trajectory_images) - set(c.images)
+            or set(c.code_images) & set(c.images)
+        ):
             raise ValueError
         return c
     except (ValueError, OSError):
@@ -89,6 +103,8 @@ class Pool:
                             for k in ("stream_images", "model_images", "trajectory_images")
                             if not getattr(config, k)
                         }
+                        # Generated programs never share an environment with built-in ones.
+                        | {"code_images", "code_workspaces"}
                     ),
                     RESOURCES,
                     CUDA,
@@ -206,6 +222,7 @@ class Pool:
             image__in=self.config.images,
             enabled=True,
             run=None,
+            code_run=None,
             seen__gte=timezone.now() - timedelta(seconds=20),
         ).order_by(models.F("last_assigned").asc(nulls_first=True), "pk")
 
@@ -361,6 +378,7 @@ def reply(action, agent=None, payload=b"", checksum="", gpu=False):
 @transaction.atomic
 def poll(request):
     """Only bearer credentials, never a browser session. Serialize with lab edits."""
+    from .code_runs import exchange
     from .compute_service import eligible, job_for
 
     token = request.headers.get("Authorization", "")
@@ -390,7 +408,12 @@ def poll(request):
     agent.installation = install
     agent.seen = timezone.now()
     agent.gpu_free = request.headers.get("X-Solvio-Free") == "yes" and agent.gpu
-    agent.save(update_fields=["installation", "seen", "gpu_free", "multipart"])
+    image = request.headers.get("X-Solvio-Code", "")
+    agent.code_image = image if re.fullmatch(r"sha256:[0-9a-f]{64}", image) else ""
+    agent.save(update_fields=["installation", "seen", "gpu_free", "multipart", "code_image"])
+    code = exchange(request, agent, lab)
+    if code:
+        return code
     key = request.headers.get("X-Solvio-Key")
     if key:
         if not agent.run_id or agent.key != key or agent.phase in TERMINAL:

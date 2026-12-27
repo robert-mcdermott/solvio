@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
-from .catalog import Route, routes
+from .catalog import CLAUDE, Route, routes
 from .context_window import cost
 from .meter import Meter
 from .outbound import before_inference, before_request
@@ -20,7 +20,7 @@ def structured_route(route):
     return (
         getattr(route, "provider", None) == "anthropic"
         and route.base_url == "https://api.anthropic.com/v1"
-        and route.model in ("claude-haiku-5-5", "claude-sonnet-5-5")
+        and route.model in CLAUDE
     )
 
 
@@ -92,10 +92,19 @@ def reasoning_fields(route: Route, effort: str):
 
 
 def output_limit(
-    route, planning, effort, *, passages=False, extended_planning=False, screening=False
+    route,
+    planning,
+    effort,
+    *,
+    passages=False,
+    extended_planning=False,
+    screening=False,
+    program=False,
 ):
     # Some models charge hidden reasoning against the same generation budget.
-    if passages and (planning or effort in ("off", "none")):
+    if program:
+        limit = 32768 if route.levels and effort not in ("off", "none") else 16384
+    elif passages and (planning or effort in ("off", "none")):
         # Multi-record extraction can exhaust the search planner's budget before
         # a reasoning model emits even the first structured field.
         limit = 2048 if planning else 4096
@@ -212,6 +221,11 @@ async def stream_events(response, provider, meter):
                 reason = event.get("delta", {}).get("stop_reason")
                 if reason == "max_tokens":
                     raise IncompleteResponse("The model reached its output limit.")
+                if reason == "refusal":
+                    raise ProviderError(
+                        "The model declined this request under its provider’s safety policy. "
+                        "Reword the question or choose another model."
+                    )
                 if reason not in (None, "end_turn", "stop_sequence"):
                     raise ProviderError("Anthropic stopped the response early.")
             if event["type"] == "message_stop":
@@ -302,6 +316,7 @@ async def generate(
         passages=passages,
         extended_planning=extended_planning,
         screening=stage.startswith("screen"),
+        program=stage.startswith("code"),
     )
     if route.context_window:
         available = route.context_window - cost(system, messages)
