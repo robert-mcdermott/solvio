@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=864a71c5fb1c">
+<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,10 +46,10 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" aria-current="page">Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" aria-current="page">Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">Researcher guide</div>
@@ -68,7 +68,7 @@ Inspect a bar to trace the count to individual rows. Two participants lack a wee
 </figcaption>
 </figure>
 <ol>
-<li>Choose <strong>Tools → Data → Try sample data → Choose columns manually</strong>. Download the synthetic oncology cohort if you want to check the results independently.</li>
+<li>Choose <strong>Tools → Data → Example datasets → Try sample data → Choose columns manually</strong>. Download the synthetic oncology cohort if you want to check the results independently.</li>
 <li>Select <strong>Week 8 fatigue</strong>. With <strong>Blanks only</strong>, the text <code>NA</code> is an observed category. Change <strong>Missing values</strong> to <strong>Blanks, NA, N/A and NULL</strong> to treat those markers as missing, ignoring case.</li>
 <li>Confirm <strong>Numeric measurement</strong> and select <strong>Run summary</strong>. Of 16 participants, 14 have a week 8 score. The median is 43 points and the middle 50% of observations span quartiles 38 to 54.25.</li>
 <li>Select the hatched <strong>Missing</strong> bar to see data rows 5 and 14. Row numbers start at 1 after the header and refer to records, even if a quoted cell spans multiple lines.</li>
@@ -126,7 +126,7 @@ The boxes cover the middle half of each group. The lines inside them mark the me
 <p>Choose <strong>Baseline fatigue</strong> as the numeric measurement, count common missing markers as missing and choose <strong>Week 8 fatigue</strong> under <strong>Group by</strong>. Set <strong>Group definition</strong> to <strong>Follow-up recorded or missing</strong> and choose <strong>Compare groups</strong>. <a href="chat-analysis.html#compare-baseline-values-by-follow-up-status">See the expected results in chat</a>.</p>
 <p>Both columns must be numeric. The same missing rule applies to both. Zero is a recorded value. The two groups must both have rows. Each row contributes to its group's total even if its baseline value is missing. The box plot and statistics use observed baseline values. Solvio subtracts the recorded group's baseline mean from the missing group's baseline mean. If either group lacks baseline values, the difference is unavailable. The summary CSV identifies the second column as <code>follow_up_column</code>.</p>
 <h2 id="scatter-plots-and-correlation">Scatter plots and correlation</h2>
-<p>Choose <strong>Tools → Data → Try sample data → Choose columns manually</strong>. Choose <strong>Scatter &amp; correlation</strong>, select <strong>Baseline fatigue</strong> for X and <strong>Week 8 fatigue</strong> for Y, and include NA in the missing-value rule. Select <strong>Plot pairs</strong>. Of 16 participants, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.807657 and Spearman ρ ≈ 0.822559.</p><figure id="shot-figure" >
+<p>Choose <strong>Tools → Data → Example datasets → Try sample data → Choose columns manually</strong>. Choose <strong>Scatter &amp; correlation</strong>, select <strong>Baseline fatigue</strong> for X and <strong>Week 8 fatigue</strong> for Y, and include NA in the missing-value rule. Select <strong>Plot pairs</strong>. Of 16 participants, 13 have both values. Row 4 lacks X and rows 5 and 14 lack Y. The sample gives Pearson r ≈ 0.807657 and Spearman ρ ≈ 0.822559.</p><figure id="shot-figure" >
 <a class="expand" aria-label="Enlarge screenshot. Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort." href="assets/figure-desktop.png">
 <img loading="lazy" alt="Week 8 fatigue plotted against baseline fatigue in a synthetic oncology cohort." width="1340" height="990" src="assets/figure-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -180,7 +180,7 @@ Switch between analyses of the same table. Download any versions you want to kee
 <h2 id="replay-an-analysis">Replay an analysis</h2>
 <ol>
 <li>Download <strong>Analysis JSON</strong> from a numeric summary, category count, grouped comparison or scatter plot. Keep the CSV or TSV you started with. A summary CSV or figure cannot replace the input table.</li>
-<li>In chat, choose <strong>Tools → Data → Choose file</strong> and open the original table. For the current oncology example, choose <strong>Try sample data</strong>. For older reports created with the visit example, use the <a href="assets/synthetic-visits.csv">original synthetic visits CSV</a>.</li>
+<li>In chat, choose <strong>Tools → Data → Choose file</strong> and open the original table. For the current oncology example, choose <strong>Example datasets → Try sample data</strong>. For older reports created with the visit example, use the <a href="assets/synthetic-visits.csv">original synthetic visits CSV</a>.</li>
 <li>Select <strong>Replay analysis</strong> and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from <code>solvio-descriptive-1</code>, <code>solvio-grouped-1</code>, <code>solvio-followup-1</code> and <code>solvio-correlation-1</code>. Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.</li>
 <li>Review the column, groups, units and missing-value rule. Select <strong>Recalculate</strong> to compare the new results with the saved report. <strong>Edit settings</strong> starts a separate analysis using the restored choices.</li>
 <li>For grouped results or scatter plots, select <strong>Figure SVG</strong> to regenerate the figure. New figure-enabled JSON exports preserve the print width and palette at the time of download. Older exports use the current screen's default width and teal. These presentation settings are separate from the numerical comparison.</li>
@@ -197,7 +197,7 @@ Switch between analyses of the same table. Download any versions you want to kee
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4">Release notes for v0.7.0-alpha.4 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

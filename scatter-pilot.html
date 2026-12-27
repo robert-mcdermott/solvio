@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=864a71c5fb1c">
+<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,10 +46,10 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" aria-current="page">Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" aria-current="page">Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">Researcher guide</div>
@@ -57,7 +57,7 @@
 <p>This v0.6 development pilot lets the model write a small NumPy program. You can inspect and edit the code before approving a local run. Solvio renders the returned coordinates in chat. The pilot is off by default and restricted to a single-user, loopback development server. Use synthetic data only.</p>
 <h2 id="try-it">Try it</h2>
 <ol>
-<li>In a personal workspace, open a new chat and ask “Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.” Alternatively, choose <strong>Tools → Data → Try a 3D scatter plot</strong> in an empty composer. This synthetic imaging example illustrates a tilted reference plane with noise. It does not calibrate an instrument.</li>
+<li>In a personal workspace, open a new chat and ask “Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.” Alternatively, choose <strong>Tools → Data → Example datasets → Try a 3D scatter plot</strong> in an empty composer. This synthetic imaging example illustrates a tilted reference plane with noise. It does not calibrate an instrument.</li>
 <li>Look for <strong>3D Python pilot</strong> before sending. <strong>Skip pilot</strong> keeps the ordinary conversation mode. Solvio also recognizes these requests in <strong>Auto</strong> without explicit sources or plan review. For a new plot, the pilot sends the current question to the selected model without chat history, project context, files or public searches.</li>
 <li>Check the proposed count, seed and distributions. Choose <strong>Review code</strong> to validate the exact program and see the execution environment. This step does not start a container job. Choose <strong>Approve &amp; run</strong> to submit it. Editing the program clears the review. A review expires after ten minutes.</li>
 <li>Drag the plot or use the arrow keys to rotate. Hover over a point to read its row and coordinates. Change <strong>Color by</strong> or reset the view without recomputing. Each axis spans its own observed range, so apparent distances do not preserve the original units.</li>
@@ -103,7 +103,7 @@ SOLVIO_CLOUD_ONLY=1 SOLVIO_SCATTER_PILOT=1 uv run uvicorn solvio.asgi:applicatio
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4">Release notes for v0.7.0-alpha.4 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

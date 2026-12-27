@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=864a71c5fb1c">
+<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,10 +46,10 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" aria-current="page">Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" aria-current="page">Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">System guide</div>
@@ -66,8 +66,19 @@
     W[Async research worker] --&gt;|Claim and persist| DB
     W --&gt;|Search terms and record IDs| E[Enabled services including NCBI, Europe PMC and ClinicalTrials.gov]
     W --&gt;|Plan and synthesize| M[Configured model]
+    D --&gt;|Approved numeric projection| R[Private numerical runner]
+    D --&gt;|Authorized file stream| L[Private library reader]
+    Q[Lab computation worker] --&gt;|Recheck access and save checkpoints| DB
+    Q --&gt;|Approved steps and stable job IDs| R
+    A[Solvio Go agents] --&gt;|Outbound HTTPS polls and results| D
+    A --&gt;|Pinned jobs| J[Local Docker or Podman on worker nodes]
+    Q --&gt;|Allowlisted public numeric rows| P[Optional CompuFab pool]
+    R --&gt; C[Offline rootless analysis containers]
+    L --&gt; C
 </code></pre>
 <ul>
+<li><strong>Optional local computation.</strong> The <a href="bootstrap-pilot.html#managed-local-startup">local supervisor</a> builds a Python and R image and starts two private services alongside the loopback preview. Podman runs the containers. Solvio validates jobs, versions, owner permissions and approvals. The analysis services receive a restricted environment without web or model credentials. Browser workflows and chat remain available independently.</li>
+<li><strong><a href="lab-compute.html">Shared computations</a>.</strong> An explicit lab allowlist enables a persistent project queue. Django verifies the original file and derives bounded numeric inputs. A separate coordinator reconciles jobs through the approved execution backend even when no browser is connected. The default backend uses the private runner spool. For an approved <a href="lab-compute.html#let-the-model-choose-a-sensitivity-analysis">model-selected experiment</a>, the coordinator reserves lab usage and records the request before contacting the model outside the database transaction. Only qualitative flags and eligible checks leave the coordinator. On return, it rechecks permissions, reconstructs the options and accepts one index or a stop decision. Model credentials stay outside the analysis containers. The project owns the saved results and intermediate data. The submitting researcher retains their private chat.</li>
 <li><strong>Control.</strong> Django creates a turn in a transaction and returns HTTP 202 with a run ID and thread ID. A partial unique constraint permits one active turn per thread. The <a href="models.html">model catalog</a> validates each route and its effort level. Guest access begins on the first project or question. A user can view, stop or delete only their own data. Provider names and destinations are server configuration. User-supplied URLs never become tools.</li>
 <li><strong>Execution.</strong> The worker claims an unstarted turn with a conditional update. It keeps up to five completed exchanges for synthesis and at most two prior questions for the search planner. It searches at most five selected sources concurrently, records a search plan, removes exact identifier and DOI duplicates, broadens one empty query by dropping extra terms, and stores dated attempts, identifiers and truncated text. A numbered follow-up can reuse a prior set. The query planner skips attachments. Synthesis can see them.</li>
 <li><strong><a href="search.html#review-first">Lab review rules</a>.</strong> The lab source policy stores the service name for allowed routes and <code>{&quot;review&quot;: &quot;service name&quot;}</code> for routes requiring review. A missing entry in a selected policy disables the source. A null policy inherits the server catalog. The worker checks the effective routes and required reviews against the turn's policy signature. It tests the planned sources as a batch before retrieval, including automatically added sources. Recovery also checks approval before dispatch. Policy edits use the same cancellation path as source revocation. The policy signature includes each route and its record cap. See the <a href="search.html#public-request-limits">upgrade note</a>.</li>
@@ -93,6 +104,7 @@
 <pre><code class="language-sh">uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
 uv run manage.py worker
 </code></pre>
+<p>Stop the worker with SIGTERM, which systemd, Docker and Podman send by default, or with Ctrl+C. It saves its open questions before it exits. <a href="generated-analysis.html#how-a-run-works">Generated analyses continue</a> when a worker starts again. Other interrupted answers ask for a retry.</p>
 <h3 id="workspace-scheduling">Workspace scheduling</h3>
 <p>Workers share one database queue. A lab has one allocation across its members and projects. A personal workspace belongs to a single account, including a guest account. At each claim, the scheduler prefers workspaces with fewer active jobs. Among equally busy workspaces it favors the earliest waiting time, measured from the later of the request's creation and the workspace’s last claim. Jobs in each workspace keep their original submission order with ID as a tie breaker. PostgreSQL skips locked rows. Approval and recovery requeue the same job. A paused review holds no slot.</p>
 <p><code>SOLVIO_CONCURRENCY</code> controls slots per worker process. <code>SOLVIO_WORKSPACE_CONCURRENCY</code> limits active jobs per workspace across processes. Set it consistently on all workers, including inline workers. With two processes of three slots each, setting the workspace limit to two lets each lab occupy at most two of six slots. The default of zero removes this cap so one lab can use idle slots. Lowering the cap affects future claims. Running jobs finish normally. This balances job starts and concurrent work, without guaranteeing equal inference time or cost.</p>
@@ -123,17 +135,52 @@ uv run manage.py worker
 <li><strong>Add reviewed capabilities.</strong> Allow only centrally registered, typed MCP tools with per-lab credentials and bounded egress. Follow the <a href="chat-analysis.html">chat analysis design</a> for generated Python. Keep execution in isolated, disposable compute with resource limits, denied network by default and project-scoped artifacts. Add tenant-filtered pgvector only after measured retrieval gains over curated keyword baselines. Evaluate self-hosted inference behind the same provider contract.</li>
 </ol>
 <p>The lab preview enforces application access rules on both databases. The optional <a href="postgres.html">PostgreSQL profile</a> adds forced row policies for projects, papers, bookmarks, conversations, turns and lab events. The web service rebinds each stream snapshot to the session workspace. Workers claim individual runs with four-minute database leases, then recheck access before generating. Login, membership and grant administration still rely on application checks. Keep the initial pilot limited to public questions and evidence.</p>
+<h2 id="remote-compute-pools">Remote compute pools</h2>
+<p>The <a href="lab-compute.html">lab coordinator</a> owns approval, step identity, access checks, numerical verification and reporting. Each execution backend describes its environment, checks proposed inputs, submits a step and looks up its status. Changing the backend of an approved run blocks it. The managed local launcher uses rootless Podman. A separately started numerical runner has a <a href="execution-portability.html#rootless-docker">rootless Docker adapter for Linux</a>. Verification on a live Docker daemon is pending.</p>
+<p><a href="lab-compute.html#how-solvio-chooses-where-to-run">Execution selection</a> happens before project approval. The service checks the requested destination, operation, public source fingerprints, input size and worker availability. The signed proposal binds the preference, backend and execution profile. Approval rebuilds the inputs for that backend. Changes in heartbeat or capacity cannot redirect an approved computation. Both project services are optional for descriptive work in the browser.</p>
+<p>The <a href="lab-compute.html#solvio-remote-workers">built-in worker pool</a> uses the Solvio database for node registration, worker selection and durable step assignments. Each Linux agent polls the web service with a separate revocable credential. The agent runs a fixed program against compressed numeric inputs in a locally approved image. Once an offer commits, the coordinator waits for that installation to reconcile the step. Loss of a node cannot trigger a second submission.</p>
+<p>The <a href="lab-compute.html#compufab-pilot">CompuFab pilot</a> delegates scheduling and agent enrollment to an existing pool. Project chat checks have run on two physical Linux agents using Docker, one arm64 and one amd64. Each deployment pinned its native image. This tests the pool integration separately from the local runner’s Docker adapter. The <a href="hpc-testing.html">Slurm and Nextflow environment</a> is a separate developer test. Institutional submission and general multi-host scheduling remain future work.</p>
+<h3 id="proposed-production-responsibilities">Proposed production responsibilities</h3>
+<table>
+<thead>
+<tr>
+<th>Responsibility</th>
+<th>Proposed boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Solvio</td>
+<td>Own project access, scientific plan, approval, evidence, durable step identity, result verification and reporting. Match the requested runtime, data location and resource limits against administrator-approved pools.</td>
+</tr>
+<tr>
+<td>Pool manager</td>
+<td>Admit a job under a lab quota. Choose a matching worker and issue a time-limited assignment. Record status, logs, cancellation and accounting.</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Enroll with a single-use invitation. Connect outward with a revocable identity and mutual TLS. Advertise available CPU, memory, storage, accelerators and supported image digests. Enforce local ceilings, isolation and network policy. Support draining without abandoning accepted work.</td>
+</tr>
+<tr>
+<td>Slurm gateway</td>
+<td>Run at a site-approved submission point. Map submissions to an authorized account, partition, wall time, storage and approved environment. Keep site credentials there. Let Slurm allocate nodes.</td>
+</tr>
+</tbody>
+</table>
+<p>For wider deployment, validate isolation and data handling on independently operated machines. Send only a versioned job description and the approved numeric projection. Use short-lived, job-scoped access for larger inputs and outputs, verify hashes before use and delete scratch copies on expiry. Keep container sockets, database credentials, model keys and chat history private to their respective services. Recheck access at dispatch and collection. Never switch pools or transfer data across a different trust boundary silently.</p>
+<p>Persist the Solvio step ID before dispatch. Require idempotent submission or lookup by that ID, durable external IDs, and an attempt number that rejects stale results. If acknowledgement is lost, reconcile the existing job first. If its state cannot be established, pause for review. A lost heartbeat alone never justifies duplicate execution. Check cancellation, worker revocation, coordinator restarts, wrong-project artifacts and mismatched image or result hashes before enabling real workloads.</p>
+<p>For Nextflow, keep one durable workflow session and work directory on the site. The gateway tracks that session and its scheduler job IDs while Nextflow submits tasks through the site's Slurm executor. Reconnect to a running session first. Resume an interrupted workflow only after checking its state, configuration, cached inputs and authorization. Return verified artifacts, trace data and resource usage to the parent chat.</p>
 
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/architecture.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#decision">Decision</a><a href="#what-runs-today">What runs today</a><a href="#private-projects">Private projects</a><a href="#running-separate-processes">Running separate processes</a><a href="#lab-preview">Lab preview</a><a href="#identity">Identity</a><a href="#multi-lab-design-before-institutional-use">Multi-lab design before institutional use</a>
+<a href="#decision">Decision</a><a href="#what-runs-today">What runs today</a><a href="#private-projects">Private projects</a><a href="#running-separate-processes">Running separate processes</a><a href="#lab-preview">Lab preview</a><a href="#identity">Identity</a><a href="#multi-lab-design-before-institutional-use">Multi-lab design before institutional use</a><a href="#remote-compute-pools">Remote compute pools</a>
 
 </nav></aside>
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4">Release notes for v0.7.0-alpha.4 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

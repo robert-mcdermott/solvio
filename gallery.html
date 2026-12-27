@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 
 <title>Screenshot gallery · Solvio</title>
-<meta name="description" content="Explore desktop screenshots of Solvio’s interactive plots, study reviews and lab projects with synthetic examples.">
+<meta name="description" content="Explore desktop screenshots of Solvio’s generated analyses, interactive plots, study reviews and lab projects with synthetic examples.">
 <link rel="canonical" href="https://robert-mcdermott.github.io/solvio/gallery.html">
 <meta property="og:site_name" content="Solvio">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://robert-mcdermott.github.io/solvio/gallery.html">
 <meta property="og:title" content="Screenshot gallery · Solvio">
-<meta property="og:description" content="Explore desktop screenshots of Solvio’s interactive plots, study reviews and lab projects with synthetic examples.">
+<meta property="og:description" content="Explore desktop screenshots of Solvio’s generated analyses, interactive plots, study reviews and lab projects with synthetic examples.">
 <meta property="og:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -19,11 +19,11 @@
 <meta property="og:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Screenshot gallery · Solvio">
-<meta name="twitter:description" content="Explore desktop screenshots of Solvio’s interactive plots, study reviews and lab projects with synthetic examples.">
+<meta name="twitter:description" content="Explore desktop screenshots of Solvio’s generated analyses, interactive plots, study reviews and lab projects with synthetic examples.">
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=864a71c5fb1c">
+<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -45,9 +45,11 @@
 <section class="wrap showcase">
 <div class="eyebrow">Inside Solvio</div>
 <h1>Screenshot gallery</h1>
-<p class="lead">Explore 55 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
+<p class="lead">Explore 66 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
 <div class="filters" role="group" aria-label="Filter screenshots" hidden>
-<button data-filter="" aria-pressed="true">All 55</button>
+<button data-filter="" aria-pressed="true">All 66</button>
+
+<button data-filter="Generated analyses" aria-pressed="false">Generated analyses</button>
 
 <button data-filter="Plots" aria-pressed="false">Plots</button>
 
@@ -60,6 +62,105 @@
 </div>
 <div class="tiles">
 
+<figure id="shot-curves" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. Three dose–response curves with the fitted IC50 of each compound, under a label that says the checks passed." href="assets/curves-desktop.png">
+<img loading="lazy" alt="Three dose–response curves with the fitted IC50 of each compound, under a label that says the checks passed." width="1340" height="990" src="assets/curves-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#write-code-for-a-question">Ask for an analysis no menu covers <span aria-hidden="true">→</span></a>
+Claude Sonnet 5.5 wrote the program for this question. The label says what was checked and that no person has reviewed the code. The data are made up.
+</figcaption>
+</figure>
+
+<figure id="shot-approve" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. The approval card shows the question, the file that will be sent, the limits and the choice to check the answer." href="assets/approve-desktop.png">
+<img loading="lazy" alt="The approval card shows the question, the file that will be sent, the limits and the choice to check the answer." width="1340" height="990" src="assets/approve-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#write-code-for-a-question">Approve before anything runs <span aria-hidden="true">→</span></a>
+Nothing runs until you approve it. Choose one analysis or several steps, and pick a second model for the check if you like.
+</figcaption>
+</figure>
+
+<figure id="shot-task" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial with a tick and a one-sentence finding for every finished step." href="assets/task-desktop.png">
+<img loading="lazy" alt="A research task on a synthetic trial with a tick and a one-sentence finding for every finished step." width="1340" height="990" src="assets/task-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#research-a-question-in-several-steps">Research a question in steps <span aria-hidden="true">→</span></a>
+After each result, Solvio follows the plan, changes a step or adds one, and says why. Send a message at any time to guide it.
+</figcaption>
+</figure>
+
+<figure id="shot-report" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. The report on the synthetic trial lists its findings, each with a link to the step that supports it." href="assets/report-desktop.png">
+<img loading="lazy" alt="The report on the synthetic trial lists its findings, each with a link to the step that supports it." width="1340" height="990" src="assets/report-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#research-a-question-in-several-steps">Read a report linked to its steps <span aria-hidden="true">→</span></a>
+Every finding links to its analysis. The report also lists what isn’t settled and everything that was run.
+</figcaption>
+</figure>
+
+<figure id="shot-genes" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. Volcano plot of 8,441 genes from six synthetic donors, with 80 genes higher and 65 lower after interferon." href="assets/genes-desktop.png">
+<img loading="lazy" alt="Volcano plot of 8,441 genes from six synthetic donors, with 80 genes higher and 65 lower after interferon." width="1340" height="990" src="assets/genes-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="generated-analysis.html#sequencing-counts">Compare sequencing counts <span aria-hidden="true">→</span></a>
+The program used Solvio’s tested method for sequencing counts, with edgeR and an adjustment for donor. The counts are simulated.
+</figcaption>
+</figure>
+
+<figure id="shot-method" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. A saved dose–response method gives new IC50 estimates for a repeat experiment without a model." href="assets/method-desktop.png">
+<img loading="lazy" alt="A saved dose–response method gives new IC50 estimates for a repeat experiment without a model." width="1340" height="990" src="assets/method-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#save-a-method-and-use-it-again">Save a method and use it again <span aria-hidden="true">→</span></a>
+The program from the first experiment runs unchanged on a second file. No model receives anything.
+</figcaption>
+</figure>
+
+<figure id="shot-checks" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. The list of checks on the dose–response answer, and a table comparing its estimates with a second program." href="assets/checks-desktop.png">
+<img loading="lazy" alt="The list of checks on the dose–response answer, and a table comparing its estimates with a second program." width="1340" height="990" src="assets/checks-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#what-the-checks-tell-you">See how an answer was checked <span aria-hidden="true">→</span></a>
+Solvio ran the program again, removed half of the rows at random and compared the estimates with a second program written without seeing the first.
+</figcaption>
+</figure>
+
+<figure id="shot-cells" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. A warning above an answer about blood cells says that one program found seven groups and a second found four." href="assets/cells-desktop.png">
+<img loading="lazy" alt="A warning above an answer about blood cells says that one program found seven groups and a second found four." width="1340" height="990" src="assets/cells-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="generated-analysis.html#how-well-the-checks-work">Catch a doubtful result <span aria-hidden="true">→</span></a>
+The simulated table holds six cell types. One program found seven groups and a second found four, so the answer carries a warning and a failed label.
+</figcaption>
+</figure>
+
+<figure id="shot-genechat" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question." href="assets/genechat-desktop.png">
+<img loading="lazy" alt="A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question." width="1340" height="990" src="assets/genechat-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#explore-a-saved-chart">Ask about a gene in chat <span aria-hidden="true">→</span></a>
+Select a point and choose Ask about selection. The model receives a summary and the selected values as text when you send the question.
+</figcaption>
+</figure>
+
 <figure id="shot-expression" data-category="Plots">
 <a class="expand" aria-label="Enlarge screenshot. Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles." href="assets/expression-desktop.png">
 <img loading="lazy" alt="Volcano plot of 600 synthetic genes with adjusted p-values and individual GATA3 measurements in two groups of six breast tumor profiles." width="1340" height="990" src="assets/expression-desktop.png">
@@ -68,6 +169,17 @@
 <figcaption>
 <a href="research.html#explore-differential-expression">Differential expression volcano plot <span aria-hidden="true">→</span></a>
 Select a gene to inspect individual measurements. The analysis compares synthetic basal-like and luminal profiles. All 600 tests enter the adjustment.
+</figcaption>
+</figure>
+
+<figure id="shot-gwas" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Manhattan plot of 600 synthetic variants with two regions above the significance line." href="assets/gwas-desktop.png">
+<img loading="lazy" alt="Manhattan plot of 600 synthetic variants with two regions above the significance line." width="1340" height="990" src="assets/gwas-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#explore-variant-associations">Manhattan and Q–Q plots <span aria-hidden="true">→</span></a>
+Select a variant to see its alleles, estimate and p-value. The plot shows 600 synthetic tests.
 </figcaption>
 </figure>
 
@@ -101,6 +213,17 @@ Compare treatment arms on 21 complete rows. Inspect the robust interval and see 
 <figcaption>
 <a href="research.html#compare-reported-estimates">Forest plot of study estimates <span aria-hidden="true">→</span></a>
 Select a study to check its source. One of seven fictional studies lacks confidence bounds and stays in the review table.
+</figcaption>
+</figure>
+
+<figure id="shot-protein" data-category="Plots">
+<a class="expand" aria-label="Enlarge screenshot. Sample quality and abundance differences for 79 synthetic proteins in two groups of four samples." href="assets/protein-desktop.png">
+<img loading="lazy" alt="Sample quality and abundance differences for 79 synthetic proteins in two groups of four samples." width="1340" height="990" src="assets/protein-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="research.html#compare-protein-abundance">Protein abundance <span aria-hidden="true">→</span></a>
+Check how many proteins each sample detected before reading the differences. Sample B4 detected fewer than the others.
 </figcaption>
 </figure>
 
@@ -200,17 +323,6 @@ Compare the unadjusted test with the fitted hazard ratios. The cohort interval s
 <figcaption>
 <a href="search.html#publication-figures">Publication figure <span aria-hidden="true">→</span></a>
 Review the print width and labels before exporting the figure as SVG. Counts come from fictional records.
-</figcaption>
-</figure>
-
-<figure id="shot-genechat" data-category="Plots">
-<a class="expand" aria-label="Enlarge screenshot. A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question." href="assets/genechat-desktop.png">
-<img loading="lazy" alt="A saved volcano plot in chat highlights ESR1 in 600 synthetic gene expression results, with the selected gene attached to a follow-up question." width="1340" height="990" src="assets/genechat-desktop.png">
-<span aria-hidden="true">⤢</span>
-</a>
-<figcaption>
-<a href="research.html#explore-a-saved-chart">Ask about a gene in chat <span aria-hidden="true">→</span></a>
-Select a point and choose Ask about selection. The model receives a summary and the selected values as text when you send the question.
 </figcaption>
 </figure>
 
@@ -321,6 +433,17 @@ This example compares Luminal with Basal. Positive log₂ fold changes indicate 
 <figcaption>
 <a href="chat-analysis.html#reuse-a-workflow-across-tables">Compare workflow runs <span aria-hidden="true">→</span></a>
 The second table calls the week 8 score “Follow-up score”. West appears only in the second table. An absent site has no estimate.
+</figcaption>
+</figure>
+
+<figure id="shot-files" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. Asking which datasets we have lists five files with their descriptions and columns." href="assets/files-desktop.png">
+<img loading="lazy" alt="Asking which datasets we have lists five files with their descriptions and columns." width="1340" height="990" src="assets/files-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="data-library.html#find-and-manage-datasets-in-chat">Find a dataset <span aria-hidden="true">→</span></a>
+Ask for files by name, description or column. The search reads only their names, notes and headings, and calls no model.
 </figcaption>
 </figure>
 
@@ -669,7 +792,7 @@ The reviewer receives cited claims and source excerpts. Check the destination be
 </section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4">Release notes for v0.7.0-alpha.4 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

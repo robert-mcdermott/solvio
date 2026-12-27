@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=864a71c5fb1c">
+<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,10 +46,10 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" aria-current="page">Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" aria-current="page">Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">Researcher guide</div>
@@ -63,10 +63,35 @@
 <ul>
 <li><strong>Past year</strong> uses the same date one year earlier through the day the query is planned, in UTC. <strong>Last year</strong> uses the preceding calendar year. Solvio keeps both bounds on retries. PubMed uses the <a href="https://pubmed.ncbi.nlm.nih.gov/help/">publication date field</a>. Europe PMC uses the first publication date. Print and electronic dates can differ.</li>
 <li><strong>Skip search</strong> dismisses a suggestion for the current draft. <strong>No search</strong> keeps discussion with the model. Attachments and selected project context stay out of automatic public lookups.</li>
-<li><strong>Search options → Sources</strong> lets you constrain retrieval. Select <strong>Search options → Review searches</strong> to see the proposed query before it leaves Solvio. Required lab approvals still apply. Suggested inventories and investigations ask for approval before searching.</li>
+<li><strong>Search options → Sources</strong> lets you constrain retrieval. Select <strong>Search options → Review searches</strong> to see the proposed query before it leaves Solvio. Required lab approvals still apply. Ordinary inventory searches run on Send. Multi-step investigations still ask for approval.</li>
 <li>For an earlier unsourced answer, clear the composer and look for <strong>Review</strong> with the database name below that answer. The new search appears in the same chat.</li>
 <li>A narrower tool choice such as <strong>Clinical trials</strong> applies to the next request. Afterward the composer returns to <strong>Auto</strong>. <a href="#clinical-trial-inventories">Check how site and overall status differ</a>.</li>
 </ul>
+<h3 id="ask-for-records-and-follow-up-in-chat">Ask for records and follow up in chat</h3>
+<p>Describe the output you need. Solvio can select a reference database when you ask for an accession, gene location or other annotation. Here are three ways to start.</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“Find public gene expression datasets for human skin with healthy controls. Include accession numbers.”</td>
+<td>Check the GEO series descriptions for tissue, organism and comparison groups. Solvio reads dataset metadata. The expression matrix requires a separate analysis.</td>
+</tr>
+<tr>
+<td>“Where in the human genome is HBB? Include the assembly and stable ID.”</td>
+<td>Look for the Ensembl record, gene symbol, assembly, chromosome, interval and strand. Check that the build matches your data.</td>
+</tr>
+<tr>
+<td>“What is the reviewed human protein accession for transthyretin?”</td>
+<td>Inspect the UniProt citation and symbol. Search hits can include other proteins that mention the query.</td>
+</tr>
+</tbody>
+</table>
+<p>Ask “Which of those include controls?” or “Put those in a table with citations.” When the composer says <strong>Use previous sources</strong>, Solvio sends the retained records to the model with their original numbering. It makes no fresh database request. The answer covers only those records. If the original set is unavailable, reopen the original answer. A new question such as “Find recent papers about this protein” can switch sources in the same chat.</p>
 <h2 id="explore-ranked-pubmed-abstracts">Explore ranked PubMed abstracts</h2>
 <p>Ask “What evidence links shift work to sleep duration?” Open <strong>Explore ranked abstracts</strong> under the answer. The database match count covers the full query. Solvio inspects up to 48 candidates per eligible PubMed topic query and keeps up to six for the answer. The list shows the usable candidates once per PMID, with links to PubMed. Numbers identify papers retained for the answer. Filter by title, year, publication type or PMID.</p>
 <p>For ranked PubMed topic searches, Solvio keeps each original concept and adds a small set of <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/terminology.py">alternate terms</a> when the entire concept matches. For example, “RNA sequencing” also matches “RNA-seq” and “RNAseq”. Other concepts and publication date limits still apply. The search preview shows these alternatives, and <strong>Matched via</strong> identifies alternate terms in a candidate. Exact named studies, affiliation lookups and publication inventories use their existing queries.</p>
@@ -248,6 +273,7 @@
 <p>Stopping a search cancels it. A damaged checkpoint, policy change, exhausted retry or incomplete response prevents a partial chart. Submit a new search after resolving the issue. An inventory above the limit returns only a match count.</p>
 <h2 id="clinical-trial-inventories">Clinical trial inventories</h2>
 <p>Ask “What clinical trials are currently active and recruiting at Stanford University?” in <strong>Auto</strong>, <strong>Deep research</strong> or <strong>Clinical trials</strong>. With automatic source selection and registry access, Solvio recognizes a facility lookup and shows the count, searchable study list and CSV in chat. Lab review rules still apply. Explicit source selections take precedence.</p>
+<p>You can include a condition, as in “Which breast cancer trials are open at Example Hospital?” Solvio interprets “open at” and “enrolling at” as recruiting at that facility. Check the displayed condition, site and overall study status before using the list.</p>
 <p>Enable <strong>Review searches</strong> to check the site and status before choosing <strong>Approve and search</strong>. For an earlier unsourced answer or failed request, clear the composer and choose <strong>Review ClinicalTrials.gov search</strong> under the answer when available.</p>
 <p>For other inventories, choose <strong>Clinical trials</strong> or select only <strong>ClinicalTrials.gov</strong> in Auto or Deep research. Ask for a count, breakdown or export. For example, try “How many clinical trials has Stanford University sponsored? Graph the breakdown by status.” Then try “How many trials are recruiting at Stanford University?” These questions use different registry fields. Check the displayed filters before comparing counts.</p>
 <ul>
@@ -268,7 +294,7 @@ Review fiscal-year amounts and choose Find papers to check publications linked t
 </figcaption>
 </figure>
 <h3 id="recipient-awards">Recipient awards</h3>
-<p>Ask for active grants using the institution’s full name. Review the suggested <strong>NIH RePORTER</strong> search or select it as the only source. After a completed recipient search, try “Graph those for the past five years.” Verify the recipient and years before approving. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Stanford University have?” or “Graph grant counts and funding at Stanford University for the past five years.” <strong>Review searches</strong> shows the exact recipient, period and limits before a search runs.</p>
+<p>Ask “How many research grants does Stanford University have?” Solvio interprets a present-tense count as active projects and searches NIH RePORTER. Prefer a full recipient name. For a short name Solvio can check an organization prefix, but will withhold totals if the records span several recipients or fail the name check. After a completed recipient search, try “Graph those for the past five years.” Check the recipient and fiscal years shown in the result. This retrieves the recipient’s entire matching portfolio in each completed federal fiscal year, including projects that have ended. Try “Which active grants does Stanford University have?” or “Graph grant counts and funding at Stanford University for the past five years.” <strong>Review searches</strong> shows the exact recipient, period and limits before a search runs.</p>
 <ul>
 <li><strong>Active projects</strong> uses RePORTER’s active filter. An award can remain active after its last funded year. Search the table by project, investigator, year or application ID. Follow a title to the original record.</li>
 <li><strong>Past one to five years</strong> means completed US federal fiscal years ending September 30. Solvio counts distinct core project numbers within each year and adds the reported dollar amount once per application ID. A continuing award can appear in several years. Supplements can add funding without adding a new core project. A year with missing amounts has no dollar total. A year without records is labeled separately.</li>
@@ -322,7 +348,7 @@ Seven fictional records illustrate the workflow. The chart covers the entire pre
 </ol>
 <p>An ID mention alone cannot establish that a publication reports that trial or that the linked grant funded it. The current registration can differ from the original protocol. Check the registration history and full paper before drawing conclusions about outcome reporting.</p>
 <h2 id="general-web-search">General web search</h2>
-<p><strong>Web starts off.</strong> In <strong>Auto</strong> or <strong>Deep research</strong>, open the search menu and click <strong>General web search · Off</strong> to add discovery for one question. With automatic sources, this selects PubMed and, in Deep research, PubMed Central when available. To include a study registry or choose another combination, use <strong>Sources</strong>. You can choose <strong>Web search</strong> alone. The switch returns to off after submission and when you reopen a chat. No search, Literature, Clinical trials and Investigation never add a general web lookup.</p><figure id="shot-web" >
+<p><strong>Ask in chat.</strong> Try “Search the web for the latest grant application deadlines.” Auto can use web search for public information such as funding opportunities and press releases. Broad requests such as “Search for public health informatics” can combine PubMed and web results. Requests for papers, registered studies or grant counts use the relevant database. Check the source suggestion as you type. Choose <strong>Skip search</strong> to dismiss it or select specific databases under <strong>Search options → Sources</strong>. Choose <strong>No search</strong> for a discussion without public retrieval.</p><figure id="shot-web" >
 <a class="expand" aria-label="Enlarge screenshot. A research answer distinguishes a PubMed citation from an unverified web snippet." href="assets/web-desktop.png">
 <img loading="lazy" alt="A research answer distinguishes a PubMed citation from an unverified web snippet." width="1340" height="990" src="assets/web-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -332,21 +358,22 @@ Seven fictional records illustrate the workflow. The chart covers the entire pre
 The study supplies the sample size. The web result points to a page to inspect. Both records in this example are fictional.
 </figcaption>
 </figure>
+<p>To include the web manually for one question, use <strong>General web search</strong>. This can also add web results alongside the literature sources in Deep research. Investigation excludes the general web.</p>
 <p>For example, ask “Where does the funding agency post changes to grant reporting requirements? Point me to the original notices and identify what I still need to check.” Use the resulting links to read the full notices and confirm their effective dates.</p>
 <ol>
-<li>The selected model sees the question first and proposes terms. Check the terms and destinations before approval. Cancel if they contain sensitive details. Approval covers the listed searches, including any biomedical sources you selected.</li>
+<li>The model generates search terms from the current question. For a direct follow-up such as “And for a resubmission?” after an R01 deadline search, the web planner can also use the immediately preceding public web query. This requires the same provider and workspace policy. Previous chat text, file contents and result snippets stay out of the web query planner. Keep sensitive details out of your message. In a personal chat, Send starts the search. Enable <strong>Review searches</strong> for a preview. Lab web searches pause before sending terms.</li>
 <li>Solvio requests one page of results from the configured search provider. It retains up to five distinct HTTPS links with titles and snippets. Solvio never follows these links automatically. A listing count describes the returned page. Retrieval time records when Solvio searched. It cannot establish publication time or guarantee the newest result.</li>
 <li><strong>Web</strong> citations are labeled in amber. Open one to see the domain, provider, retrieval date and unverified snippet. Select <strong>Open original page</strong> to visit that site in your browser. Check authorship, publication date and subsequent changes before relying on a claim. Even a link to a journal or agency remains a web snippet when found this way.</li>
 <li><strong>PubMed</strong> marks an indexed abstract, <strong>PMC</strong> an article excerpt and <strong>Trial registry</strong> a registration. Review study quality and applicability separately. A registration describes planned work and does not establish results. Deep research leaves web citations for manual review. Publication timelines and study evidence tables exclude web snippets.</li>
 </ol>
-<p>Web-assisted answers remain visible in chat history. With Web off, Solvio excludes them from later answer context and does not silently reuse a mixed set of numbered sources. To revisit a specific source, open its citation in the original answer. Material you explicitly attach or select as project context can still include web content.</p>
+<p>Web-assisted answers remain visible in chat history. For questions without web search, Solvio excludes them from later answer context and does not silently reuse a mixed set of numbered sources. To revisit a specific source, open its citation in the original answer. Material you explicitly attach or select as project context can still include web content.</p>
 <h3 id="configure-the-web-provider">Configure the web provider</h3>
 <p>Set the same variables on the web and worker processes. Restart them together. The default is the <a href="https://duckduckgo.com/duckduckgo-help-pages/features/non-javascript/">DuckDuckGo HTML interface</a> without an API key. It is a public results page. Markup changes, throttling and challenges can interrupt retrieval. Solvio reports failures and never switches providers automatically.</p>
 <p>For <a href="https://serper.dev/">Serper</a>, configure the API key as a server secret and select the provider explicitly. Each executed query can consume credits.</p>
 <pre><code class="language-sh">SOLVIO_WEB_SEARCH_PROVIDER=serper
 SERPER_API_KEY=your-server-secret
 </code></pre>
-<p>Use <code>SOLVIO_WEB_SEARCH_PROVIDER=off</code> to remove web search for the installation. An explicit <a href="#allowed-services">service allowlist</a> must also include the selected provider for it to appear. Lab owners can disable <strong>Web search</strong> in <strong>Workspaces → Limits → Only selected sources</strong>. When enabled, web search always requires review. Changing providers invalidates a lab’s pinned selection until the owner approves the new service.</p>
+<p>Use <code>SOLVIO_WEB_SEARCH_PROVIDER=off</code> to remove web search for the installation. An explicit <a href="#allowed-services">service allowlist</a> must also include the selected provider for it to appear. Lab owners can disable <strong>Web search</strong> in <strong>Workspaces → Limits → Only selected sources</strong>. Enabled web searches in lab workspaces still require review. Changing providers invalidates a lab’s pinned selection until the owner approves the new service.</p>
 <h2 id="monitor-pubmed">Monitor PubMed</h2>
 <p>Open a project and choose <strong>Watches → New watch</strong>. For a weekly review of fatigue research, try <code>cancer survivorship, fatigue, patient reported outcomes</code>. Enter up to four public terms, separated by commas. Solvio joins them with AND, requires an abstract and filters by <a href="https://pubmed.ncbi.nlm.nih.gov/help/#pubmedhelp.Dates">PubMed record creation date</a>. An older publication may appear when its record is added.</p><figure id="shot-watches" >
 <a class="expand" aria-label="Enlarge screenshot. A weekly PubMed watch shows newly found fictional abstracts for a cancer survivorship project." href="assets/watches-desktop.png">
@@ -566,6 +593,9 @@ The fictional summary gives fatigue the value for pain. The next sentence in the
 <p>Citation review can check some ordered lists of hazard ratios, daily intake categories and multiples of a recommended minimum. It checks that a grouped estimate has its own confidence level and bounds. It also flags some switches between diagnostic tests, measures and cited papers. These checks cover explicit wording. Inspect the cited sentence for different thresholds, ambiguous order or unusual units. If one passage selection is invalid, other checks with valid source and passage numbers can still appear. A warning remains on the answer.</p>
 <h3 id="verify-a-revised-conclusion">Verify a revised conclusion</h3>
 <p>When the approval describes a revision, the chat shows progress while Solvio checks its draft privately. The review can identify a gap even when individual citations look sound. For example, an answer might describe only one study in a requested comparison. Solvio looks for up to three omitted results selected independently by two passes over the same publication. It can quote a missing interval directly or ask the writer to revise once. It uses the retained evidence and preserves supported claims. A <a href="#check-a-publication-correction">correction notice</a> cannot supply a replacement estimate. Flagged sources stay out of the revision, and unresolved corrections stay visible.</p>
+<p>For a single paper, a draft can open with an interpretation followed by one to five separately cited quantitative findings. If the checks disagree, Solvio can lock those findings and review just the interpretation. <strong>Interpretation confirmed</strong> means the original wording survived the new checks. When Solvio changes the interpretation, chat shows it above the unchanged results. Select the source number to inspect the study. The linked report repeats the evidence checks when it reconstructs the summary.</p>
+<p><strong>Study context</strong> can show the enrollment criteria and the definition of a recurring event directly below an interpretation. In some trials it also shows a separately calculated crude risk ratio if that differs from the reported estimate. Check the original method before comparing the two. The numbers alone cannot establish how the authors estimated the effect. A result can appear under <strong>Checked findings</strong> while the interpretation still needs review.</p>
+<p>The writer and the reviewer each assess whether a flagged passage supplies a requested result, adds details outside the question or exposes a gap. For example, a result for another population might be irrelevant to a narrowly framed question. Open <strong>Second reading</strong> to inspect passages marked <strong>Outside this question</strong>. Disagreement about scope, contrary evidence left unaddressed or an uncertain inference blocks the change. This is a <a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/investigation-evaluation.md#keeping-the-findings-fixed-during-review">limited single-paper check</a>. A reviewer can still miss a qualification.</p>
 <p>Solvio keeps a sentence with several verified citations together. Each citation still counts toward the review limit. For a single-study finding with an extra unclear citation at the end, it can remove that citation if the remaining paper supports every clause. A conflicting finding blocks this shortcut. When a sentence joins an observed result to an unsupported inference, Solvio can propose the paper’s exact result sentence if the independent reading and citation review selected the same passage. The citation check and whole-answer review run again before a change appears. If either check fails, inspect the warnings on the original answer.</p>
 <p>If a result sentence is copied exactly from one paper but cites another, Solvio can propose moving the citation. It requires a unique match, agreement between the original extraction, the separate reading and the claim check, and no opposing result for that claim. The proposed correction must pass fresh citation and whole-answer checks. A paraphrase, duplicate passage or unresolved alert can prevent this repair.</p>
 <p>When Solvio withholds a proposed revision because its quantities or interpretation failed checks, the chat identifies what needs review. The original answer and its checks stay visible.</p>
@@ -687,7 +717,7 @@ The fictional summary gives fatigue the value for pain. The next sentence in the
 <h4 id="include-analyses-from-this-chat">Include analyses from this chat</h4>
 <p>Open <strong>Analyses from this chat</strong> in the report. For example, after investigating walking distance, check how many participants in a public example table have a measurement at each follow-up visit.</p>
 <ol>
-<li>Choose <strong>Analyze data in chat</strong> to start a calculation in the same thread. To practice without a file, select <strong>Try cohort review</strong>, check the settings and choose <strong>Run cohort review</strong>. The example uses synthetic data. Review the result and choose <strong>Save chart to chat</strong>.</li>
+<li>Choose <strong>Analyze data in chat</strong> to start a calculation in the same thread. To practice without a file, select <strong>Example datasets → Try cohort review</strong>, check the settings and choose <strong>Run cohort review</strong>. The example uses synthetic data. Review the result and choose <strong>Save chart to chat</strong>.</li>
 <li>Choose <strong>Include summary in latest investigation report</strong> beneath the saved result. To work with a different investigation branch, open the report under that round and select the result there.</li>
 <li>Choose up to four saved results from the same chat and project of origin. <strong>Summary only</strong> includes the saved text, labels and estimates. If a full figure was saved, <strong>Summary and figure</strong> also embeds a static plot or table in HTML. Choose <strong>Leave out</strong> to remove a result. Closing the report clears these choices.</li>
 <li>When available, use <strong>Compare with a published finding</strong> to put a statement and its <strong>Passages</strong> link beside the analysis. Only publication findings with provisional support across the saved checks are offered. If a review changes, check the selection again. Compare populations, endpoints, time windows and units yourself. A selected comparison is neither a test of agreement nor evidence of replication.</li>
@@ -982,7 +1012,7 @@ Review the print width and labels before exporting the figure as SVG. Counts com
 <p>Choose 85 mm or 175 mm and a teal or monochrome palette. <strong>Enlarge</strong> changes only the on-screen preview. Check the intended venue's dimensions and inspect labels and font substitution at print size. <strong>Download SVG</strong> saves editable vector shapes and text with an accessible title and description. <strong>Alternative text</strong> shows the same description for use in a manuscript.</p>
 <p>The SVG embeds a JSON metadata block with original citation numbers grouped by year, the filter, retrieval caps, failure count and exclusions. It omits paper titles, queries, excerpts, account details and chat text. Keep the timeline CSV with the figure to trace those citation numbers back to the original records. Each CSV or SVG download rechecks access and the saved evidence. Changing the view leaves the chat unchanged.</p>
 <h2 id="review-a-search-plan">Review a search plan</h2>
-<p>Turn on <strong>Review searches</strong> beside the search mode before sending a question. The toggle starts off by default. <a href="#review-first">Lab rules</a>, general web search and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.</p><figure id="shot-sources" >
+<p>Turn on <strong>Review searches</strong> beside the search mode before sending a question. The toggle starts off by default. <a href="#review-first">Lab rules</a> and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.</p><figure id="shot-sources" >
 <a class="expand" aria-label="Enlarge screenshot. The source picker pairs PubMed with web search and shows the destination for each query." href="assets/sources-desktop.png">
 <img loading="lazy" alt="The source picker pairs PubMed with web search and shows the destination for each query." width="1340" height="990" src="assets/sources-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -1031,7 +1061,7 @@ Use PubMed for study findings and web search for recent announcements. Verify da
 </tr>
 <tr>
 <td>NIH RePORTER recipient</td>
-<td>Exact recipient name and active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded</td>
+<td>One recipient by exact name or checked prefix, plus active status or completed fiscal years. Up to eight requests of 500 records with subprojects excluded</td>
 </tr>
 <tr>
 <td>ClinicalTrials.gov topic</td>
@@ -1228,7 +1258,7 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4">Release notes for v0.7.0-alpha.4 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

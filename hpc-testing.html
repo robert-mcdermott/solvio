@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=864a71c5fb1c">
+<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,10 +46,10 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" aria-current="page">Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" aria-current="page">Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">System guide</div>
@@ -152,7 +152,7 @@
 </tbody>
 </table>
 <h2 id="try-a-sample-in-chat">Try a sample in chat</h2>
-<p>Start with <code>/pipeline</code> in a chat. Choose a method and a public CSV or TSV, or try synthetic data. Browser calculations work without a Nextflow installation. Review the settings before calculating. <a href="research.html#bring-a-result-to-chat">Save the chart and settings</a> to revise it later.</p>
+<p>Use <code>/pipelines</code> or <code>/pipeline</code> to see the runner status. In an editable project with measurement access, <strong>Choose project data</strong> opens the local workflow for a mean, paired change or repeated visits. For browser calculations, describe the analysis in chat and attach a public CSV or TSV. Browser calculations work without a Nextflow installation. Review the settings before calculating. <a href="research.html#bring-a-result-to-chat">Save the chart and settings</a> to revise it later.</p>
 <table>
 <thead>
 <tr>
@@ -164,7 +164,7 @@
 <tbody>
 <tr>
 <td>Calculate a new volcano plot</td>
-<td><code>/pipeline</code> → <strong>Differential expression</strong></td>
+<td><code>/expression</code></td>
 <td>Solvio calculates in this browser with a normalized table or a complete results table.</td>
 </tr>
 <tr>
@@ -411,7 +411,7 @@ uv run -m benchmarks.differentialabundance output/differentialabundance.tar.gz -
 <p>To test the handoff from a new benchmark, review its outputs, then copy the printed <code>SOLVIO_EXPRESSION_EXAMPLE</code> setting into the development checkout’s <code>.env</code> and restart Solvio. The setting identifies a run directory under <code>output/differentialabundance/</code> and the SHA-256 of its verification record. Only use a trusted, completed synthetic run. Its verification record will be available to every user of this development instance.</p>
 <p>The inputs, configuration, comparison statistics and full table digests must match the bundled example. A missing or mismatched pin disables the example or blocks saving. Remove the setting and restart to restore the bundled run. Production ignores this development setting.</p>
 <h2 id="reuse-a-project-measurement">Reuse a project measurement</h2>
-<p><strong>Local development in alpha.4.</strong> For example, estimate the mean fatigue score at week 8 in two independent cohorts. Use one score per participant in each table. <strong>Cohort mean</strong> assumes independent rows. For two measurements from the same participant, use <a href="#analyze-paired-visits">Paired change</a>. Neither approach adjusts for related participants or selection bias from missing assessments.</p>
+<p><strong>Local development.</strong> For example, estimate the mean fatigue score at week 8 in two independent cohorts. Use one score per participant in each table. <strong>Cohort mean</strong> assumes independent rows. For two measurements from the same participant, use <a href="#analyze-paired-visits">Paired change</a>. Neither approach adjusts for related participants or selection bias from missing assessments.</p>
 <ol>
 <li>Sign in, open a <strong>project</strong> and type <code>/workflow</code> in its chat, or choose <strong>Tools → Data → Project workflow</strong>. You can also ask “Run my project workflow with a CSV” in <strong>Auto</strong>. Clear any other attachments or selected context first.</li>
 <li>Choose <strong>New workflow</strong>. Drop a public, non-sensitive UTF-8 CSV or TSV into the workflow card. Select a measurement column, name the workflow (for example, “Week 8 fatigue”) and specify units such as “points”. Check the observed and missing counts.</li>
@@ -636,7 +636,7 @@ uv run --locked manage.py replay_comparison visit-report.json south.json north.j
 </ol>
 <p><strong>Approval records your review only.</strong> It gives no permission to launch a job. The optional launch pilot requires a second confirmation. The review does not send the plan to a model or include it in a shared chat copy.</p>
 <h2 id="launch-the-synthetic-workflow-from-chat">Launch the synthetic workflow from chat</h2>
-<p><strong>Development only in alpha.4.</strong> This pilot runs the fixed Week 8 example once per runner startup by default. <a href="#configure-repeat-runs">Repeat runs</a> are optional. It requires a local checkout, a named account, a loopback-only web server and a private operating system account. Leave the setting unset on shared systems. Lab workspaces, projects, guest sessions and production deployments cannot launch it.</p>
+<p><strong>Development only.</strong> This pilot runs the fixed Week 8 example once per runner startup by default. <a href="#configure-repeat-runs">Repeat runs</a> are optional. It requires a local checkout, a named account, a loopback-only web server and a private operating system account. Leave the setting unset on shared systems. Lab workspaces, projects, guest sessions and production deployments cannot launch it.</p>
 <ol>
 <li>
 <p>Run the <a href="#run-a-disposable-test-cluster">disposable cluster test</a> once with <code>--download</code> to prepare the archives and Podman layers. Repeat without <code>--download</code> to check the offline cache. Keep the same local figure image ID.</p>
@@ -730,7 +730,7 @@ uv run --locked manage.py replay_comparison visit-report.json south.json north.j
 <p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/slurm/submission.py">test submitter</a> records a run ID, task directory and script checksum in SQLite before calling <code>sbatch</code>. Slurm accepts the first workflow task on hold. The submitting process deliberately exits before recording the returned job ID. A second process must find one matching scheduler job by run and attempt, verify the test user, partition and working directory, then save the original job ID before releasing the hold. If the job is missing, ambiguous or mismatched, the test stops without submitting another copy.</p>
 <p>This checks loss of a submitting process while both the journal and Slurm controller survive. The journal lives in temporary container storage. It cannot recover a deleted container, a lost scheduler database or an entire deployment. The later plot failure separately tests Nextflow’s cached task recovery.</p>
 <h3 id="restart-the-job-observer">Restart the job observer</h3>
-<p><strong>Development check in alpha.4.</strong> What if the process monitoring a queued job exits before it lets that job run? After the first successful Slurm test, use the same local image and cached build inputs. Add <code>--reconnect</code> to the Slurm command.</p>
+<p><strong>Development check.</strong> What if the process monitoring a queued job exits before it lets that job run? After the first successful Slurm test, use the same local image and cached build inputs. Add <code>--reconnect</code> to the Slurm command.</p>
 <pre><code class="language-sh">env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --slurm --reconnect
 </code></pre>
 <ol>
@@ -741,7 +741,7 @@ uv run --locked manage.py replay_comparison visit-report.json south.json north.j
 </ol>
 <p>This exercises two separate observer processes in the same disposable container. The host command, Nextflow process, scheduler and journal stay alive during the handoff. The test does not cover a host restart, application permissions or a production cluster.</p>
 <h3 id="restart-the-host-command">Restart the host command</h3>
-<p><strong>Development check in alpha.4.</strong> Start a workflow and exit while the first projection job is on hold. A fresh command can recover that task while Nextflow, Slurm and the submission journal survive inside the detached Podman container.</p>
+<p><strong>Development check.</strong> Start a workflow and exit while the first projection job is on hold. A fresh command can recover that task while Nextflow, Slurm and the submission journal survive inside the detached Podman container.</p>
 <p>Prepare the <a href="#run-a-disposable-test-cluster">single-node test</a> first. Replace <code>FIGURE_IMAGE_ID</code> in both commands. The container expires <strong>120 seconds after launch</strong>, including scheduler startup. Run the second command immediately with the checkpoint ID printed by the first.</p>
 <pre><code class="language-sh">env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --slurm --pause-host
 env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m deploy.nextflow.rehearse --connection podman-machine --image FIGURE_IMAGE_ID --slurm --resume-host CHECKPOINT_ID
@@ -791,7 +791,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </table>
 <p>Run <code>uv run pytest -q tests/test_nextflow.py tests/test_slurm.py tests/test_recovered.py</code> for offline checks. These tests use simulated scheduler responses. The developer command above is the live integration check.</p>
 <h3 id="review-a-recovered-figure-in-a-project">Review a recovered figure in a project</h3>
-<p><strong>Development only in alpha.4.</strong> A trusted operator can import the synthetic Week 8 fatigue result from a successful <code>--resume-host</code> run. Keep the <strong>Recovered manifest SHA-256</strong> value printed by that command separately from the output files. A checksum calculated from a copy of the files cannot establish their origin. If you lost the trusted value, repeat the test.</p>
+<p><strong>Development only.</strong> A trusted operator can import the synthetic Week 8 fatigue result from a successful <code>--resume-host</code> run. Keep the <strong>Recovered manifest SHA-256</strong> value printed by that command separately from the output files. A checksum calculated from a copy of the files cannot establish their origin. If you lost the trusted value, repeat the test.</p>
 <p>Open the destination project. Copy the project UUID after <code>#project/</code> and, for a lab project, the lab UUID after <code>?lab=</code>. Replace the placeholders below. Use the directory name beginning with <code>run-</code> under <code>output/nextflow/</code>. Use an active lab owner or editor account with access to the project. For a personal project, use its owner and omit <code>--lab LAB_UUID</code>.</p>
 <pre><code class="language-sh">uv run manage.py import_rehearsal RUN_DIRECTORY --manifest-sha256 MANIFEST_DIGEST --user USERNAME --project PROJECT_UUID --lab LAB_UUID
 </code></pre>
@@ -856,7 +856,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.7.0-alpha.4">Release notes for v0.7.0-alpha.4 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
