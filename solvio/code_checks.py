@@ -8,6 +8,7 @@ import json
 import math
 import re
 from functools import cache
+from itertools import combinations
 from pathlib import Path
 from statistics import NormalDist
 from typing import Annotated, Literal
@@ -72,6 +73,23 @@ FIT = re.compile(
 )
 
 
+# How many of many features pass a cut-off. A few near the line change this number.
+COUNTED = re.compile(
+    r"(?i)\b(genes?|features?|transcripts?|proteins?|peptides?|metabolites?|probes|sites|pathways|terms"
+    r"|processes|sets)\b"
+    r".*\b(differ\w*|significant\w*|fdr|false discovery|adjusted|up|down|up-?regulated"
+    r"|down-?regulated|higher|lower|enriched)\b"
+)
+
+
+def counted(e):
+    if e.value is None or e.value < 0 or e.value != int(e.value) or e.low is not None:
+        return False
+    # A ratio of exactly 2 is not a number of genes.
+    ratio = e.null == 1 or re.search(r"(?i)\b(fold|ratio|share|percent\w*)\b", e.name)
+    return not ratio and bool(COUNTED.search(f"{e.name}. {e.how or ''}"))
+
+
 def shuffled(e, result):
     """Whether shuffling this estimate's outcome should remove its effect."""
     grouping = {column for g in result.groups for column in g.where}
@@ -82,7 +100,7 @@ def shuffled(e, result):
     linked = len(columns) > 1 and (
         grouping & columns or len(named) > 1 or re.search(r"(?i)\bcorrelat", e.name)
     )
-    tested = e.p is not None or e.null is not None
+    tested = e.p is not None or e.null is not None or counted(e)
     return bool(columns) and tested and not linked and not FIT.search(e.name)
 
 
@@ -100,17 +118,88 @@ def together(result, columns):
     return [sorted(s) for s in sets]
 
 
+def opened(contents):
+    found = {}
+    for name, data in contents.items():
+        header, rows = table(name, data)
+        found[name] = header, list(rows)
+    return found
+
+
+def values_of(tables):
+    """The values of each file's first columns, and whether each value is there once."""
+    found = {}
+    for name, (header, rows) in tables.items():
+        columns = {}
+        for i, column in enumerate(header[:30]):
+            cells = [row[i].strip() for row in rows if i < len(row) and row[i].strip()]
+            columns[column] = set(cells), len(set(cells)) == len(cells)
+        found[name] = columns
+    return found
+
+
+def sheets(tables, found):
+    """Pairs of a sheet and the file whose columns it describes, such as samples and their counts."""
+    return {
+        (name, other)
+        for name, columns in found.items()
+        for other, (header, _) in tables.items()
+        if other != name
+        and any(len(v & set(header)) >= max(4, 0.8 * len(v)) for v, _ in columns.values())
+    }
+
+
+def by_feature(contents):
+    """Files with a row for each gene or other feature, as far as a sample sheet shows it."""
+    tables = opened(contents) if contents and len(contents) > 1 else {}
+    return {other for _, other in sheets(tables, values_of(tables))}
+
+
+def linked(tables):
+    """How to halve files that belong together, so that they still match.
+
+    A sheet that describes the columns of another file, such as the samples of a count table,
+    stays whole. Files that share an ID lose the same ones. Other files lose any half of their rows.
+    """
+    found = values_of(tables)
+    how = {name: {} for name in tables}
+    for name, _ in sheets(tables, found):
+        how[name]["whole"] = True
+    if all(how.values()):
+        return {name: {} for name in tables}
+    names = [name for name in tables if not how[name]]
+    for a, b in combinations(names, 2):
+        pairs = [
+            (one.casefold() == two.casefold(), len(v & w), one, two)
+            for one, (v, once) in found[a].items()
+            for two, (w, unique) in found[b].items()
+            if (once or unique)
+            and len(v & w) >= max(5, 0.8 * min(len(v), len(w)))
+            and how[a].get("key", one) == one
+            and how[b].get("key", two) == two
+        ]
+        if pairs:
+            _, _, how[a]["key"], how[b]["key"] = max(pairs)
+    return how
+
+
 def repeat_job(run, seconds, plan, result, contents):
     """The program and extra input that test one finished run, or why it can't be tested."""
     if re.search(r"/work\b", run.program):
         return None, "The program uses fixed folders, so it can’t run on a changed copy."
+    tables = {}
+    for name in [f["name"] for f in plan["files"]]:
+        header, rows = table(name, contents[name])
+        tables[name] = header, list(rows) if len(plan["files"]) > 1 else []
+    halves = linked(tables)
     files = [
         dict(
-            name=f["name"],
-            mark=decoded(f["name"], contents[f["name"]])[1],
-            shuffle=together(result, table(f["name"], contents[f["name"]])[0]),
+            name=name,
+            mark=decoded(name, contents[name])[1],
+            shuffle=together(result, header),
+            **halves[name],
         )
-        for f in plan["files"]
+        for name, (header, _) in tables.items()
     ]
     runs = {**RUNS, "shuffle": RUNS["shuffle"] if any(f["shuffle"] for f in files) else 0}
     spec = dict(
@@ -123,6 +212,8 @@ def repeat_job(run, seconds, plan, result, contents):
     )
     beside = methods.attached(run.program) if run.language == "python" else {}
     spec["beside"] = list(beside)
+    # Copies share this folder, so programs that use it can't run side by side.
+    spec["alone"] = "/tmp" in run.program
     return RUNNER.read_text(), {"solvio_checks.json": json.dumps(spec).encode(), **beside}
 
 
@@ -257,7 +348,13 @@ def repeated(runs, result):
 
 
 def at_limit(e):
-    """A perfect score, such as an agreement of 1, which half of the rows can give as well."""
+    """A result that half of the rows can give as well.
+
+    That is a perfect score, such as an agreement of 1, or nothing seen at all, such as none of the
+    listed genes in a set.
+    """
+    if e.value == 0 and e.p is not None and e.p > 0.999:
+        return True
     if e.low is not None:
         return e.low == e.value == e.high and e.value in (0, 1, 100)
     return e.value in (0, 1, 100) and bool(FITTED.search(e.name))
@@ -319,6 +416,22 @@ def no_effect(runs, halves, planned, result, ranges):
         return untested(SHUFFLE, "Shuffling can’t test equivalence. Shuffled groups are alike.")
     problems, tested, faded = [], [], 0
     for i, e in chosen:
+        if counted(e):
+            # In a small study a shuffled copy keeps most labels in place now and then, and strong
+            # effects show through. So judge the typical copy, and not whether any gene remains.
+            left = sorted(r[i].value if r[i] and r[i].value is not None else 0 for r in runs)
+            if len(left) < ENOUGH:
+                continue
+            middle = left[len(left) // 2]
+            if middle > max(2, 0.1 * e.value):
+                problems.append(
+                    f"{e.name}: copies with a shuffled outcome typically still gave {number(middle)}. "
+                    "A sound comparison gives almost none. The program may count rows more than once, "
+                    "or its p-values are too small."
+                )
+            else:
+                faded += 1
+            continue
         seen = [r[i] for r in runs if r[i] and r[i].value is not None]
         if len(seen) < ENOUGH:
             continue
@@ -389,7 +502,9 @@ TASK = """
 Another analyst has already answered this question. Check that work by writing your own program
 without seeing theirs. Choose your own steps from the question and the files. In "estimates", report
 each quantity under "report" with exactly the same name, direction and unit, and add nothing else.
-Where a definition is given, measure that, on the same scale.
+Where a definition is given, measure that, on the same scale. To compare many features at once, such
+as every gene, use a package made for it and never separate t-tests: DESeq2, edgeR or limma-voom in R
+for raw counts, and limma for values on a log scale. It need not be the one a definition names.
 Compute every one of them. Leave out a quantity only if it cannot be computed. Draw no figures."""
 
 
@@ -447,7 +562,7 @@ INDEX = re.compile(
 FITTED = re.compile(
     INDEX.pattern
     + r"|\b(eta|r)([- ]?squared|²)|\bR2\b|\bvariance\b.*\b(explained|linked|held|share)\b"
-    r"|\b(share|proportion|fraction|percent(age)?)\b.*\bvariance\b"
+    r"|\b(share|proportion|fraction|percent(age)?)\b.*\b(variance|linked to|explained by)\b"
 )
 
 
@@ -466,7 +581,9 @@ def close(a, b):
         # A negative binomial model without extra variation. Its limit is infinity.
         return True
     if width:
-        return abs(a.value - b.value) <= max(0.5 * width, 0.01 * size)
+        # Fold enrichment depends on a list of genes, which differs a little between sound methods.
+        room = 0.35 if re.search(r"(?i)\benrichment\b", a.name) else 0.01
+        return abs(a.value - b.value) <= max(0.5 * width, room * size)
     # Indexes and shares of variance have a fixed range, so a small gap near zero means little.
     if FITTED.search(a.name):
         room = 0.05 if INDEX.search(a.name) else 0.02
@@ -501,6 +618,10 @@ def unlike(a, b):
 
 def clash(a, b):
     """How two estimates of one quantity disagree, or an empty string."""
+    if counted(a):
+        # Sound methods draw the line in slightly different places.
+        gap = abs(a.value - b.value)
+        return "different values" if gap > max(5, 0.4 * max(a.value, b.value)) else ""
     if re.search(r"(?i)\bp[- ]?values?\b", a.name):
         # One program may give the p-value itself and the other the statistic it belongs to.
         a, b = (e.p if e.p is not None else e.value for e in (a, b))
@@ -540,8 +661,16 @@ def shifted(a, b):
     return b is not None and abs(a.value - b.value) > 0.01 * max(abs(a.value), abs(b.value))
 
 
-def compare(first, second):
-    """Compare the two programs. Return the check and a table for the result."""
+def apart(a, b):
+    """Whether two close values differ enough for a reader to notice."""
+    return shifted(a, b) and abs(a.value - b.value) > 0.1 * half_width(a)
+
+
+def compare(first, second, features=()):
+    """Compare the two programs. Return the check and a table for the result.
+
+    features names the files whose rows are genes or the like, which programs filter differently.
+    """
     theirs = {key(e.name): e for e in second.estimates}
     rows, problems = [], []
     for e in first.estimates[:20]:
@@ -555,7 +684,7 @@ def compare(first, second):
                 f"{e.name}: this program gives {row['first']}. A second program gives "
                 f"{row['second']}."
             )
-        elif other and shifted(e, other) and abs(e.value - other.value) > 0.1 * half_width(e):
+        elif other and apart(e, other):
             row["differs"] = "slightly different"
     compared = sum("differs" in r for r in rows)
     near = sum(r.get("differs") == "slightly different" for r in rows)
@@ -566,13 +695,14 @@ def compare(first, second):
         notes.append(f"{near} differ{'s' if near == 1 else ''} slightly. See the table below.")
     used = {r.file.rsplit("/", 1)[-1]: r.used for r in second.rows}
     # Two programs that keep different rows disagree about the data, even if the results are near.
-    moved = [e for e in first.estimates[:20] if shifted(e, theirs.get(key(e.name)))]
+    pairs = [(e, theirs.get(key(e.name))) for e in first.estimates[:20]]
+    moved = [e for e, other in pairs if other and apart(e, other) and not counted(e)]
     for r in first.rows:
         name = r.file.rsplit("/", 1)[-1]
         if used.get(name, r.used) == r.used:
             continue
         note = f"This program used {r.used:,} rows of {name} and a second program {used[name]:,}."
-        if moved and not problems:
+        if moved and not problems and name not in features:
             e = moved[0]
             other = described(theirs[key(e.name)])
             problems.append(f"{note} {e.name} is {described(e)} here and {other} there.")

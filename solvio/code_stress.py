@@ -21,8 +21,8 @@ COMMANDS = {"python": ("program.py", ["python"]), "r": ("program.R", ["Rscript",
 KEPT = ("name", "value", "low", "high", "p")
 
 
-def changed(data, mark, kind, seed, together):
-    """Return a table with half of its rows, or with each set of columns shuffled as one."""
+def opened(data, mark):
+    """The rows above the data, the column names, the data and how the file is encoded."""
     encoding = "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
     try:
         text = data.decode(encoding)
@@ -33,8 +33,31 @@ def changed(data, mark, kind, seed, together):
     start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1
     header = [" ".join(label.split())[:120] for label in rows[start - 1]]
     body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]
+    return rows[:start], header, body, encoding
+
+
+def keys(rows, at):
+    return [row[at].strip() if at < len(row) else "" for row in rows]
+
+
+def left_out(files, seed):
+    """Half of the IDs that link files, so that the same ones leave every file."""
+    found = set()
+    for f in files:
+        if f.get("key"):
+            _, header, body, _ = opened((Path("in") / f["name"]).read_bytes(), f["mark"])
+            found.update(keys(body, header.index(f["key"])))
+    return set(random.Random(seed).sample(sorted(found), len(found) // 2))
+
+
+def changed(data, mark, kind, seed, together, key=None, without=()):
+    """Return a table with half of its rows, or with each set of columns shuffled as one."""
+    head, header, body, encoding = opened(data, mark)
     pick = random.Random(seed)
-    if kind == "half":
+    if kind == "half" and key:
+        known = keys(body, header.index(key))
+        body = [row for row, k in zip(body, known, strict=True) if k not in without]
+    elif kind == "half":
         body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]
     else:
         body = [r + [""] * (len(header) - len(r)) for r in body]
@@ -45,7 +68,7 @@ def changed(data, mark, kind, seed, together):
                 for p, cell in zip(places, cells, strict=True):
                     row[p] = cell
     out = io.StringIO(newline="")
-    csv.writer(out, delimiter=mark, lineterminator="\n").writerows(rows[:start] + body)
+    csv.writer(out, delimiter=mark, lineterminator="\n").writerows(head + body)
     return out.getvalue().encode(encoding)
 
 
@@ -69,10 +92,11 @@ def attempt(spec, kind, seed, end):
     folder = Path(f"{kind}{seed}")
     (folder / "in").mkdir(parents=True)
     (folder / "out").mkdir()
+    without = left_out(spec["files"], seed) if kind == "half" else ()
     for f in spec["files"]:
         data = (Path("in") / f["name"]).read_bytes()
-        if kind == "half" or (kind == "shuffle" and f["shuffle"]):
-            data = changed(data, f["mark"], kind, seed, f["shuffle"])
+        if (kind == "half" and not f.get("whole")) or (kind == "shuffle" and f["shuffle"]):
+            data = changed(data, f["mark"], kind, seed, f["shuffle"], f.get("key"), without)
         (folder / "in" / f["name"]).write_bytes(data)
     for name_kept in spec.get("beside", []):
         shutil.copy(Path("in") / name_kept, folder / "in" / name_kept)
@@ -109,6 +133,8 @@ def main():
     spec = json.loads((Path("in") / "solvio_checks.json").read_text())
     end = time.monotonic() + spec["seconds"]
     slots = max(1, min(4, int(os.environ.get("OMP_NUM_THREADS", "1"))))
+    if spec.get("alone"):
+        slots = 1
     plan = [(kind, seed) for kind, count in spec["runs"].items() for seed in range(count)]
     with ThreadPoolExecutor(slots) as pool:
         runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))

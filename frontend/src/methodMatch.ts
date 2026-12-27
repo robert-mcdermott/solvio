@@ -117,14 +117,21 @@ export function complete(input: MethodInput, m: Match) {
   )
 }
 
-const missing = new Set(['', 'na', 'nan', 'null', 'n/a', 'none'])
+const missing = new Set(['', 'na', 'nan', 'null', 'n/a'])
+
+// Among words, “none” names a group, such as a dose. Among numbers it is a blank.
+function filled(found: string[]) {
+  const held = found.filter((e) => !missing.has(e.trim().toLowerCase()))
+  const others = held.filter((e) => e.trim().toLowerCase() !== 'none')
+  return others.some((e) => !Number.isFinite(Number(e))) ? held : others
+}
 
 // What the file holds that the method was not tested with, in the words the server uses.
 export function untested(input: MethodInput, m: Match, table: MethodTable) {
   return input.columns.flatMap((c) => {
     const theirs = m.columns[c.name]
     if (!theirs) return []
-    const held = entries(table, theirs, 10_000).filter((e) => !missing.has(e.trim().toLowerCase()))
+    const held = filled(entries(table, theirs, 10_000))
     if (!c.values?.length)
       return c.groups && held.length > c.groups ? [`${held.length} groups under ${theirs}`] : []
     const chosen = Object.values(m.values[c.name] ?? {}).filter(Boolean)

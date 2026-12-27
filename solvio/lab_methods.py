@@ -55,13 +55,13 @@ from .code_chat import (
 )
 from .code_contract import (
     FENCE,
-    MISSING,
     BadReply,
     Loose,
     Number,
     Unreadable,
     cut,
     decoded,
+    filled,
     number,
     profile,
     same,
@@ -517,7 +517,7 @@ def fitted(name, data, wanted, columns, values):
         chosen, at = values.get(c["name"], {}), places[c["name"]]
         found, used = {r[at].strip() for r in rows}, set()
         if not c.get("values"):
-            held = len([n for n in found if n.casefold() not in MISSING])
+            held = len(filled(found))
             if c.get("groups") and held > c["groups"]:
                 unknown.append(f"{held} groups under {header[at]}")
             continue
@@ -532,7 +532,7 @@ def fitted(name, data, wanted, columns, values):
                 changes.append(f"{value} = {theirs}")
             used |= names
             cells.append((at, value, [r for r in rows if r[at].strip() in names]))
-        left = {n for n in found - used if n.casefold() not in MISSING}
+        left = filled(found) - used
         if taken := left & {n for v in c["values"] for n in spellings(left, v)}:
             # Renaming another entry to this one would merge two groups.
             problems.append(

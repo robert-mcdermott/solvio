@@ -143,6 +143,140 @@ def test_shuffling_keeps_linked_columns_and_the_file_format():
     assert half.startswith("é,x\n".encode("latin-1")) and half.count(b"\n") == 3
 
 
+def split(text):
+    header, *rows = [line.split(",") for line in text.split()]
+    return header, rows
+
+
+def halved(tables, seed=0):
+    """What is left of each file, by its first column."""
+    how = code_checks.linked({n: split(t) for n, t in tables.items()})
+    files = [dict(name=n, mark=",", shuffle=[], **how[n]) for n in tables]
+    without = code_stress.left_out(files, seed)
+    left = {}
+    for f in files:
+        data = tables[f["name"]].encode()
+        if not f.get("whole"):
+            data = code_stress.changed(data, ",", "half", seed, [], f.get("key"), without)
+        left[f["name"]] = [r.split(",")[0] for r in data.decode().split()[1:]]
+    return how, left
+
+
+def test_files_that_belong_together_still_match_when_halved(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "in").mkdir()
+    ids = [f"P{i}" for i in range(12)]
+    genes = "gene," + ",".join(ids) + "\n" + "\n".join(f"g{g}" + ",7" * 12 for g in range(30))
+    # Another order, as sample sheets often have.
+    sheet = "sample,arm\n" + "\n".join(f"{p},{'AB'[i % 2]}" for i, p in enumerate(ids[::-1]))
+    visits = "row,Sample\n" + "\n".join(f"{i},{p}" for i, p in enumerate(ids * 2))
+    other = "site,rain\n" + "\n".join(f"s{i},{i}" for i in range(10))
+    for name, text in dict(genes=genes, sheet=sheet, visits=visits, other=other).items():
+        (tmp_path / "in" / name).write_text(text)
+
+    files = {"genes.csv": genes, "sheet.csv": sheet, "visits.csv": visits}
+    files = {name: text.encode() for name, text in files.items()}
+    assert code_checks.by_feature(files) == {"genes.csv"}
+    del files["sheet.csv"], files["visits.csv"]
+    assert code_checks.by_feature(files) == code_checks.by_feature(None) == set()
+
+    # The columns of the count table are the samples of the sheet, so only genes are left out.
+    how, left = halved(dict(genes=genes, sheet=sheet))
+    assert how == {"genes": {}, "sheet": {"whole": True}}
+    assert len(left["genes"]) == 15 and left["sheet"] == ids[::-1]
+
+    # Both files name the patients, so the same patients leave both.
+    how, left = halved(dict(sheet=sheet, visits=visits, other=other))
+    assert how == {"sheet": {"key": "sample"}, "visits": {"key": "Sample"}, "other": {}}
+    kept = {ids[int(i) % 12] for i in left["visits"]}
+    assert kept == set(left["sheet"]) and len(kept) == 6 and len(left["visits"]) == 12
+    assert len(left["other"]) == 5
+    assert (
+        len({tuple(halved(dict(sheet=sheet, visits=visits), s)[1]["sheet"]) for s in range(5)}) > 2
+    )
+
+
+def test_programs_that_share_a_folder_run_one_at_a_time():
+    def alone(text):
+        run = SimpleNamespace(program=text, language="python")
+        plan = dict(files=[dict(name="trial.csv")])
+        _, extra = code_checks.repeat_job(run, 1.0, plan, outcome(), {"trial.csv": trial()})
+        return json.loads(extra["solvio_checks.json"])["alone"]
+
+    assert alone("open('/tmp/genes.txt', 'w')") and not alone("open('genes.txt', 'w')")
+
+
+def test_fold_enrichment_may_move_with_the_gene_list():
+    def fold(value):
+        return Estimate(name="Up, fold enrichment, response to virus", value=value, p=1e-40, null=1)
+
+    assert code_checks.clash(fold(24.6), fold(19.0)) == ""
+    assert code_checks.clash(fold(24.6), fold(6.0)) == "different values"
+
+
+def test_tiny_shares_match_and_nothing_seen_may_stay_nothing():
+    def linked_to(value, p):
+        return Estimate(name="Share of PC1 linked to condition", value=value, p=p, unit="%")
+
+    assert code_checks.clash(linked_to(0.0003, 0.979), linked_to(0.00008, 0.988)) == ""
+    assert code_checks.clash(linked_to(99.2, 0.001), linked_to(61.0, 0.001)) == "different values"
+
+    none = Estimate(name="Observed over expected, Hypoxia", value=0, p=1, null=1)
+    name = "Observed over expected, Lipid uptake"
+    result = SimpleNamespace(estimates=[none, Estimate(name=name, value=9, p=0.001, null=1)])
+    half = [none, Estimate(name=name, value=7, p=0.02, null=1)]
+    assert not code_checks.depends([half] * 3, result)["problems"]
+    # A value that was seen and never moves is still a fault.
+    problems = code_checks.depends([result.estimates] * 3, result)["problems"]
+    assert len(problems) == 1 and "Lipid uptake stayed at 9" in problems[0]
+
+
+def test_a_ratio_is_not_a_number_of_features():
+    def is_count(name, value, **more):
+        return code_checks.counted(Estimate(name=name, value=value, **more))
+
+    assert is_count("Genes that differ at a 5% false discovery rate", 154, null=0, p=0.001)
+    assert not is_count("Genes higher in treated, fold enrichment, response to virus", 2, null=1)
+    assert not is_count("Genes higher in treated, fold enrichment, response to virus", 2)
+    assert not is_count("Percentage of genes that differ", 5)
+    assert not is_count("Genes that differ, mean number per copy", 2.5)
+
+
+def test_a_number_of_features_is_checked_by_its_size():
+    def number(value, **more):
+        name = more.pop("name", "Genes up in treated at a 5% false discovery rate")
+        return Estimate(name=name, value=value, **more)
+
+    assert code_checks.counted(number(91)) and code_checks.counted(number(0))
+    assert code_checks.counted(
+        number(48, name="Higher in treated", how="Of the genes that differ.")
+    )
+    assert not code_checks.counted(number(1.5))
+    assert not code_checks.counted(number(3, name="IL6, log2 fold change, treated minus control"))
+    # Sound methods draw the line in different places. Separate t-tests miss nearly everything.
+    assert code_checks.clash(number(154, p=1e-9), number(173)) == ""
+    assert code_checks.clash(number(0, p=0.6), number(1, p=0.04)) == ""
+    assert code_checks.clash(number(89), number(4)) == "different values"
+
+    result = Result.model_validate(
+        dict(status="answered", estimates=[dict(number(91), shuffle=["arm"])])
+    )
+    e = result.estimates[0]
+    assert code_checks.shuffled(e, result)
+
+    def check(after):
+        runs = [[Estimate(name=e.name, value=after(i))] for i in range(40)]
+        return code_checks.no_effect(runs, [], 40, result, {})
+
+    assert check(lambda i: 3 * (i == 7))["note"] == "The effect faded in shuffled copies."
+    # Five of twelve small copies keep most labels, so a strong effect shows through in some.
+    assert not check(lambda i: 60 * (i % 12 < 5))["problems"]
+    assert "typically still gave 30" in check(lambda i: 30)["problems"][0]
+    # A program that lists nothing when no gene passes has found none.
+    few = [[Estimate(name=e.name, value=50)]] * 10 + [[None]] * 30
+    assert code_checks.no_effect(few, [], 40, result, {})["note"].startswith("The effect faded")
+
+
 def test_outcomes_are_shuffled_as_the_question_needs():
     def sets(*estimates, groups=()):
         found = Result.model_validate(
@@ -286,6 +420,14 @@ def test_programs_that_keep_different_rows_disagree():
     check, _ = code_checks.compare(program(-3.2, 60), program(-3.2, 58))
     assert not check["problems"] and "a second program 58." in check["note"]
     assert not code_checks.compare(program(-3.2, 60), program(-2.9, 60))[0]["problems"]
+    # Two empty rows that one program drops move a value by far less than its uncertainty.
+    check, _ = code_checks.compare(program(1.8, 8000), program(1.77, 7998))
+    assert not check["problems"] and "a second program 7,998." in check["note"]
+    # Programs leave out different numbers of genes with few counts, but not of patients.
+    pair = program(-3.2, 9000), program(-2.9, 8200)
+    assert code_checks.compare(*pair)[0]["problems"]
+    check, _ = code_checks.compare(*pair, features={"a.csv"})
+    assert not check["problems"] and "a second program 8,200." in check["note"]
 
 
 def rerun(result, shuffled, same=None):

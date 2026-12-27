@@ -2,31 +2,47 @@
 
 uv run --locked --with numpy,pandas,scipy,scikit-learn,seaborn,umap-learn \
   python -m pytest -q deploy/code/test_methods.py
+
+The tests of sequencing counts also need R with edgeR and DESeq2, as in the analysis image.
 """
 
 import importlib.util
 import json
+import shutil
+import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
+stats = pytest.importorskip("scipy.stats")
 pytest.importorskip("sklearn")
 pytest.importorskip("seaborn")
 
-SOURCE = Path(__file__).resolve().parents[2] / "solvio" / "methods" / "v1.py"
-spec = importlib.util.spec_from_file_location("solvio_v1", SOURCE)
-v1 = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(v1)
+FOLDER = Path(__file__).resolve().parents[2] / "solvio" / "methods"
 
 
-@pytest.fixture
-def study(tmp_path, monkeypatch):
+def version(number):
+    """Load a version as a program would. Later ones import the ones before them."""
+    name = f"solvio_v{number}"
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"v{number}.py")
+    sys.modules[name] = module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+v1, v2 = version(1), version(2)
+
+
+@pytest.fixture(params=[v1, v2], ids=["v1", "v2"])
+def study(request, tmp_path, monkeypatch):
     (tmp_path / "in").mkdir()
     (tmp_path / "out").mkdir()
     monkeypatch.chdir(tmp_path)
-    return v1.Study()
+    return request.param.Study()
 
 
 def put(name, table):
@@ -348,3 +364,422 @@ def test_heatmap_shows_the_most_variable(study):
     assert set(picked["feature"]) == set(top)
     assert (Path("out") / "heatmap.png").stat().st_size > 10_000
     assert result["estimates"][0]["unit"] == "%"
+
+
+# Raw sequencing counts, from version 2
+
+
+def has(package):
+    script = f"q(status = !requireNamespace('{package}', quietly = TRUE))"
+    return (
+        bool(shutil.which("Rscript")) and not subprocess.run(["Rscript", "-e", script]).returncode
+    )
+
+
+needs = {
+    "edger": pytest.mark.skipif(not has("edgeR"), reason="edgeR is not installed"),
+    "deseq2": pytest.mark.skipif(not has("DESeq2"), reason="DESeq2 is not installed"),
+}
+needs["voom"] = needs["edger"]
+each = pytest.mark.parametrize("method", [pytest.param(m, marks=k) for m, k in needs.items()])
+
+
+@pytest.fixture
+def second(tmp_path, monkeypatch):
+    (tmp_path / "in").mkdir()
+    (tmp_path / "out").mkdir()
+    monkeypatch.chdir(tmp_path)
+    return v2.Study()
+
+
+def libraries(seed=3, n=12, genes=2000, changed=200, depth=(0.4, 2.5)):
+    """Negative binomial counts. Batch moves every gene, and treatment the first ones."""
+    r = np.random.default_rng(seed)
+    arm, batch = np.arange(n) % 2, np.arange(n) // 2 % 2
+    typical = np.exp(r.normal(4.2, 1.6, genes))
+    typical[:changed] = np.exp(r.normal(5.5, 0.8, changed))
+    effect = np.where(np.arange(genes) < changed, 1.5 * np.where(np.arange(genes) % 2, 1, -1), 0)
+    moved = r.normal(0, 0.4, (2, genes))
+    size = np.exp(r.uniform(*np.log(depth), n))
+    mean = typical * 2 ** (effect * arm[:, None] + moved[batch]) * size[:, None]
+    spread = 0.08 + 1 / typical
+    table = pd.DataFrame(
+        r.negative_binomial(1 / spread, 1 / (1 + spread * mean)),
+        columns=[f"g{i}" for i in range(genes)],
+    )
+    table.insert(0, "batch", [f"B{b + 1}" for b in batch])
+    table.insert(0, "arm", np.array(["control", "treated"])[arm])
+    table.insert(0, "sample", [f"S{i}" for i in range(n)])
+    return table, list(table.columns[3:]), effect
+
+
+COMPARE = dict(group="arm", high="treated", low="control", adjust=["batch"])
+
+
+@each
+def test_counts_finds_the_planted_genes(second, method):
+    put("counts.csv", libraries()[0])
+    d = second.read("counts.csv")
+    _, x, effect = libraries()
+    found = second.counts(d, x, **COMPARE, method=method).set_index("gene")
+    result = saved(second)
+    hits = found.index[found["adjusted_p"] < 0.05]
+    planted = {f"g{i}" for i in np.flatnonzero(effect)}
+    assert len(planted & set(hits)) > 0.9 * len(planted)
+    assert len(set(hits) - planted) < 0.12 * len(hits)
+    truth = pd.Series(effect, index=x)[list(planted)]
+    assert np.corrcoef(truth, found["log2_fold_change"].reindex(truth.index).fillna(0))[0, 1] > 0.95
+    counted = values(result)
+    total = counted["Genes that differ at a 5% false discovery rate"]
+    assert total == len(hits) == counted["Higher in treated"] + counted["Lower in treated"]
+    # Intervals and p-values come from one test, so they say the same.
+    inside = (found["low"] < 0) & (found["high"] > 0)
+    assert (inside == (found["p"] > 0.05)).mean() > 0.995
+    overall = p_of(result, "Genes that differ at a 5% false discovery rate")
+    # Even shuffled labels give DESeq2 a gene or two, so this would not be a fair test.
+    assert overall is None if method == "deseq2" else overall < 1e-6
+    top = result["estimates"][3]
+    assert top["name"].endswith("log2 fold change, treated minus control") and top["p"] < 1e-6
+    assert result["estimates"][0]["shuffle"] == ["arm"]
+    assert {f["path"] for f in result["files"]} == {"genes.csv", "volcano.png"}
+    assert [g["n"] for g in result["groups"]] == [6, 6]
+
+
+@each
+def test_counts_finds_nothing_without_an_effect(second, method):
+    found = []
+    for seed in (5, 6, 7):
+        d, x, _ = libraries(seed, changed=0)
+        table = second.counts(d, x, **COMPARE, method=method)
+        found.append(int((table["adjusted_p"] < 0.05).sum()))
+        assert 0.02 < (table["p"] < 0.05).mean() < 0.09
+    assert max(found) <= 3
+
+
+# The same analysis as its users write it, with labels, factors and a formula.
+USUAL = """
+suppressPackageStartupMessages(library(PACKAGE)); d <- read.csv("t.csv")
+k <- t(as.matrix(d[, -(1:3)])); d$arm <- factor(d$arm, c("control", "treated")); d$batch <- factor(d$batch)
+"""
+USUALLY = {
+    "edger": """x <- model.matrix(~batch + arm, d); y <- DGEList(k); y <- y[filterByExpr(y, x), , keep.lib.sizes = FALSE]
+y <- estimateDisp(calcNormFactors(y), x); r <- topTags(glmQLFTest(glmQLFit(y, x, robust = TRUE), coef = "armtreated"), Inf)$table
+r <- data.frame(gene = rownames(r), fold = r$logFC, p = r$PValue, q = r$FDR)""",
+    "voom": """x <- model.matrix(~batch + arm, d); y <- DGEList(k); y <- y[filterByExpr(y, x), , keep.lib.sizes = FALSE]
+r <- topTable(eBayes(lmFit(voom(calcNormFactors(y), x), x), robust = TRUE), coef = "armtreated", number = Inf, confint = TRUE)
+r <- data.frame(gene = rownames(r), fold = r$logFC, p = r$P.Value, q = r$adj.P.Val, low = r$CI.L)""",
+    "deseq2": """colnames(k) <- d$sample; s <- DESeqDataSetFromMatrix(k[rowSums(k) >= 10, ], d[, 1:3], ~batch + arm)
+r <- results(DESeq(s, quiet = TRUE), contrast = c("arm", "treated", "control"), alpha = 0.05)
+r <- data.frame(gene = rownames(r), fold = r$log2FoldChange, p = r$pvalue, q = r$padj, low = r$log2FoldChange - qnorm(0.975) * r$lfcSE)""",
+}
+
+
+@each
+def test_counts_gives_what_the_package_gives(second, method):
+    # Sixteen samples, so that DESeq2 also replaces outliers.
+    d, x, _ = libraries(8, n=16)
+    d.loc[2, "g700"] = 90_000
+    d.to_csv("t.csv", index=False)
+    package = {"deseq2": "DESeq2"}.get(method, "edgeR")
+    script = USUAL.replace("PACKAGE", package) + USUALLY[method] + '\nwrite.csv(r, "r.csv")'
+    subprocess.run(["Rscript", "--vanilla", "-e", script], check=True, capture_output=True)
+    usual = pd.read_csv("r.csv").set_index("gene").dropna(subset="p")
+    ours = second.counts(d, x, **COMPARE, method=method).set_index("gene").loc[usual.index]
+    for a, b in (("fold", "log2_fold_change"), ("p", "p"), ("q", "adjusted_p"), ("low", "low")):
+        if a in usual:
+            np.testing.assert_allclose(ours[b], usual[a], rtol=1e-4, atol=1e-8, equal_nan=True)
+
+
+@needs["edger"]
+def test_untested_genes_are_counted_as_excluded_rows(second):
+    d, x, _ = libraries(4, genes=400, changed=20)
+    d[x[-30:]] = 0
+    genes = d.set_index("sample")[x].T.rename_axis("gene").reset_index()
+    put("counts.csv", genes)
+    put("samples.csv", d[["sample", "arm", "batch"]].iloc[::-1])
+    turned = second.turn(second.read("counts.csv"), "gene")
+    joined = second.join(turned, second.read("samples.csv"), on="sample")
+    for _ in range(2):
+        tested = len(second.counts(joined, x, **COMPARE))
+    rows = {r["file"]: r for r in saved(second)["rows"]}
+    assert tested <= 370 and rows["counts.csv"]["used"] == tested
+    assert [e["n"] for e in rows["counts.csv"]["excluded"]] == [400 - tested]
+    assert "too few counts" in rows["counts.csv"]["excluded"][0]["reason"]
+    assert rows["samples.csv"]["used"] == 12 and not any(
+        "400 genes" in n for n in second.assumptions
+    )
+    # A comparison that tests every remaining gene leaves none out.
+    second._leave_out(x, [True] * 400)
+    assert {r["file"]: r["used"] for r in saved(second)["rows"]}["counts.csv"] == 400
+
+
+@needs["edger"]
+def test_counts_uses_depth_that_a_log_scale_loses(second):
+    d, x, effect = libraries(9, n=8, depth=(0.15, 4))
+    planted = {f"g{i}" for i in np.flatnonzero(effect)}
+    ours = second.counts(d, x, **COMPARE)
+    logged = v1.Study.differential(second, second.log_cpm(d, x), x, **COMPARE)
+    found = [len(planted & set(t.iloc[:, 0][t["adjusted_p"] < 0.05])) for t in (ours, logged)]
+    assert found[0] > 1.2 * found[1]
+    assert any("times the counts of the smallest" in note for note in second.assumptions)
+
+
+@pytest.mark.parametrize(
+    "change, scale",
+    [
+        (lambda v: np.log2(v + 1), "log2(value + 1)"),
+        (np.log10, "log10(value)"),
+        (np.log1p, "ln(value + 1)"),
+        (lambda v: v, ""),
+        (lambda v: np.log2(v) - 3.3, ""),
+    ],
+)
+def test_differential_names_the_scale_of_its_values(tmp_path, monkeypatch, change, scale):
+    random = np.random.default_rng(6)
+    values = np.exp(random.normal(4, 0.5, (12, 40))).round(2)
+    values[6:, 0] *= 20
+    names = [f"g{i}" for i in range(40)]
+    d = pd.DataFrame(values, columns=names).assign(arm=["a"] * 6 + ["b"] * 6)
+    (tmp_path / "in").mkdir()
+    (tmp_path / "out").mkdir()
+    monkeypatch.chdir(tmp_path)
+    d.to_csv("in/tpm.csv", index=False)
+    for said in ("", "log2, centered"):
+        study = v2.Study()
+        d = study.read("tpm.csv")
+        # Changing the table that was read must not hide how it was changed.
+        d[names] = change(d[names])
+        study.differential(d, names, "arm", high="b", low="a", scale=said)
+        study.save()
+        result = json.loads(Path("out/result.json").read_text())
+        wanted = said or scale
+        between = f"difference in {wanted}, " if wanted else ""
+        assert result["estimates"][3]["name"] == f"g0, {between}b minus a"
+        assert (f"The values compared are {wanted}." in result["method"]) == bool(wanted)
+
+
+@pytest.mark.parametrize("order", ["after joining", "before joining", "by hand"])
+def test_a_group_named_none_and_rows_left_out_in_any_order(second, order):
+    d, x, _ = libraries(genes=60, changed=0, n=6)
+    d = d.reset_index(drop=True)
+    runs = [f"run{i}" for i in range(len(d))]
+    dose = (["none", "low", "high"] * len(d))[: len(d)]
+    d[x].T.set_axis(runs, axis=1).rename_axis("gene").to_csv("in/counts.csv")
+    sheet = pd.DataFrame(
+        dict(run_id=runs, dose=dose, score=["1", "none", *"34567890123"[: len(d) - 2]])
+    )
+    sheet.to_csv("in/runs.csv", index=False)
+    genes, sheet = second.read("counts.csv"), second.read("runs.csv")
+    assert (sheet["dose"] == "none").sum() == dose.count("none")
+    # Among numbers, none is still a blank.
+    assert sheet["score"].isna().sum() == 1 and pd.api.types.is_numeric_dtype(sheet["score"])
+    if order == "before joining":
+        sheet = second.exclude(sheet, sheet["dose"] == "low", "low dose")
+        joined = second.join(second.turn(genes, "gene"), sheet, on="sample", other="run_id")
+    elif order == "after joining":
+        joined = second.join(second.turn(genes, "gene"), sheet, on="sample", other="run_id")
+        joined = second.exclude(joined, joined["dose"] == "low", "low dose")
+    else:
+        sheet = second.exclude(sheet, sheet["dose"] == "low", "low dose")
+        turned = genes.set_index("gene").T.reset_index().rename(columns={"index": "run_id"})
+        joined = second.join(sheet, turned, on="run_id")
+    assert set(joined["dose"]) == {"none", "high"} and len(joined) == len(d) - dose.count("low")
+    rows = {r["file"]: r for r in saved(second)["rows"]}
+    assert rows["runs.csv"]["excluded"] == [dict(reason="low dose", n=dose.count("low"))]
+    assert rows["runs.csv"]["used"] == len(joined) and rows["counts.csv"]["used"] == 60
+
+
+def test_the_output_says_which_methods_ran(second, capsys):
+    d, x, _ = libraries(genes=60, changed=0)
+    second.heatmap(second.log_cpm(d, x), x)
+    saved(second)
+    assert "\nTested methods that ran: heatmap\n" in capsys.readouterr().out
+
+
+def test_a_patient_stays_until_the_last_visit_goes(second):
+    pd.DataFrame(dict(patient=list("abc"), arm=list("xyx"))).to_csv("in/patients.csv", index=False)
+    visits = pd.DataFrame(dict(visit=range(6), patient=list("aabbcc"), value=[1, 2, 3, 4, 5, 6.5]))
+    visits.to_csv("in/visits.csv", index=False)
+    both = second.read("visits.csv").merge(second.read("patients.csv"), on="patient")
+    kept = second.exclude(both, both["visit"].isin([0, 2, 3]), "too early")
+    assert list(kept["visit"]) == [1, 4, 5]
+    rows = {r["file"]: r for r in saved(second)["rows"]}
+    assert (rows["visits.csv"]["used"], rows["patients.csv"]["used"]) == (3, 2)
+
+
+def test_excluding_nothing_is_allowed_after_joining(second):
+    d = libraries(genes=60, changed=0)[0]
+    assert second.exclude(d, d["arm"].isna(), "no arm").equals(d)
+    with pytest.raises(v1.Problem, match="which rows of the files"):
+        second.exclude(d, d["arm"] == "treated", "treated")
+
+
+def test_a_table_with_genes_in_rows_is_turned_first(second):
+    d, x, _ = libraries(genes=60, changed=0)
+    genes = d.set_index("sample")[x].T.rename_axis("gene").reset_index()
+    put("counts.csv", genes)
+    put("samples.csv", d[["sample", "arm", "batch"]])
+    table, sheet = second.read("counts.csv"), second.read("samples.csv")
+    with pytest.raises(v1.Problem, match="Turn it first"):
+        second.log_cpm(table, list(sheet["sample"]))
+    right = second.log_cpm(second.turn(table, "gene"), x)
+    np.testing.assert_allclose(right[x], second.log_cpm(d, x)[x])
+    # Without a sample sheet, thousands of rows and a few columns give it away.
+    with pytest.raises(v1.Problem, match="Turn it first"):
+        v2.Study().log_cpm(pd.concat([genes] * 20), list(genes.columns[1:]))
+
+
+def test_counts_refuses_what_it_cannot_test(second):
+    d, x, _ = libraries(genes=60, changed=0)
+    logged = second.log_cpm(d, x)
+    for table, options, said in (
+        (logged, {}, "not raw counts"),
+        (logged.assign(**{f: 2 ** logged[f] for f in x}), {}, "not raw counts"),
+        (logged.assign(**{x[0]: -1.0}), {}, "can't be blank or negative"),
+        (d.assign(batch=d["arm"]), {}, "can't be separated"),
+        (d, dict(high="placebo"), "0 samples with 'placebo'"),
+        (d, dict(adjust=["site"]), "no column named 'site'"),
+        (d, dict(method="ttest"), "edger, voom, deseq2"),
+        (d.assign(**{f: d[f].where(d["sample"] != "S3", 0) for f in x}), {}, "1 samples have no"),
+    ):
+        with pytest.raises(v1.Problem, match=said):
+            second.counts(table, x, **{**COMPARE, **options})
+    with pytest.raises(v1.Problem, match="Use counts"):
+        second.differential(d, x, **COMPARE)
+    with pytest.raises(v1.Problem, match="no counts"):
+        second.log_cpm(d.assign(**{f: 0 for f in x}), x)
+
+
+GENES = [f"ENSG{i:011d}" for i in range(1, 1001)]
+
+
+@pytest.fixture
+def annotation(tmp_path, monkeypatch):
+    """A small copy of the two annotation databases. Set 1 holds the first 40 genes."""
+    folder = tmp_path / "library"
+    made = {}
+    for package, name in (("org.Hs.eg.db", "org.Hs.eg.sqlite"), ("GO.db", "GO.sqlite")):
+        (folder / package / "extdata").mkdir(parents=True)
+        made[package] = sqlite3.connect(folder / package / "extdata" / name)
+    human, terms = made.values()
+    human.executescript(
+        "CREATE TABLE ensembl (_id, ensembl_id); CREATE TABLE genes (_id, gene_id);"
+        "CREATE TABLE gene_info (_id, symbol); CREATE TABLE go_bp_all (_id, go_id, evidence);"
+    )
+    terms.execute("CREATE TABLE go_term (go_id, term)")
+    random = np.random.default_rng(1)
+    for i, g in enumerate(GENES, 1):
+        human.execute("INSERT INTO ensembl VALUES (?, ?)", (i, g))
+        human.execute("INSERT INTO genes VALUES (?, ?)", (i, str(i)))
+        human.execute("INSERT INTO gene_info VALUES (?, ?)", (i, f"SYM{i}"))
+    sets = {"GO:1": range(1, 41), "GO:all": range(1, 901), "GO:tiny": range(1, 6)}
+    sets |= {f"GO:r{s}": random.choice(np.arange(1, 901), 60, replace=False) for s in range(30)}
+    for term, members in sets.items():
+        terms.execute("INSERT INTO go_term VALUES (?, ?)", (term, f"process {term[3:]}"))
+        # Two kinds of evidence for one gene count once.
+        rows = [(int(i), term, e) for i in members for e in ("IEA", "IDA")]
+        human.executemany("INSERT INTO go_bp_all VALUES (?, ?, ?)", rows)
+    for database in made.values():
+        database.commit()
+    monkeypatch.setattr(v2, "ANNOTATION", folder)
+
+
+@pytest.mark.parametrize("kind", ["ensembl", "versions", "symbols", "entrez"])
+def test_enriched_finds_the_planted_set(second, annotation, kind):
+    write = {
+        "ensembl": lambda i: GENES[i],
+        "versions": lambda i: f"{GENES[i]}.7",
+        "symbols": lambda i: f"SYM{i + 1}",
+        "entrez": lambda i: float(i + 1),
+    }[kind]
+    listed = [*range(30), *range(400, 420), 950]
+    found = second.enriched(
+        [write(i) for i in listed], [write(i) for i in range(1000)], name="Higher", shuffle=["arm"]
+    )
+    # 900 tested genes have a set, and 50 listed ones do. All 900 and the five are out of range.
+    top = found.iloc[0]
+    assert top["name"] == "process 1" and len(found) == 31
+    assert (top["tested_genes"], top["listed_genes"]) == (40, 30)
+    assert top["fold_enrichment"] == pytest.approx((30 / 50) / (40 / 900))
+    exact = stats.fisher_exact([[30, 20], [10, 840]], alternative="greater").pvalue
+    assert top["p"] == pytest.approx(exact)
+    result = saved(second)
+    first = result["estimates"][0]
+    assert first["name"] == (
+        "Higher, number of enriched biological processes at a 5% false discovery rate"
+    )
+    assert first["value"] == 1 and first["shuffle"] == ["arm"] and first["p"] < 1e-20
+    assert result["estimates"][1]["name"] == "Higher, fold enrichment, process 1"
+    assert {f["path"] for f in result["files"]} == {"enriched.csv", "enriched.png"}
+    if kind != "entrez":
+        assert "SYM1;" in top["genes"]
+
+
+def test_enriched_reports_none_without_genes_and_takes_your_own_sets(second, annotation):
+    second.enriched([], GENES)
+    none = saved(second)["estimates"]
+    assert [(e["value"], e["p"]) for e in none] == [(0, 1)]
+    own = pd.DataFrame(dict(pathway=["A"] * 20 + ["B"] * 20, gene=[f"m{i}" for i in range(40)]))
+    found = second.enriched([f"m{i}" for i in range(12)], [f"m{i}" for i in range(200)], sets=own)
+    assert list(found["set"]) == ["A", "B"] and found["adjusted_p"][0] < 0.001
+    # Genes in none of your sets are still part of the background.
+    assert found["fold_enrichment"][0] == pytest.approx((12 / 12) / (20 / 200))
+    result = saved(second)
+    assert "The background is every tested gene (200)" in result["method"]
+    assert "which is every tested gene." in result["estimates"][-1]["how"]
+
+
+def test_enriched_refuses_a_wrong_background(second, annotation):
+    for genes, background, options, said in (
+        (["ENSG9"], GENES, {}, "not in the background"),
+        (GENES[:5], GENES[:50], {}, "every gene that was tested"),
+        (GENES[:600], GENES, {}, "most of the tested genes"),
+        (["Actb"], ["Actb", *(f"Mm{i}" for i in range(200))], {}, "known human genes"),
+        (GENES[:5], GENES, dict(sets="KEGG"), "BP, MF, CC"),
+        (GENES[:5], GENES, dict(sets=pd.DataFrame(dict(a=[1]))), "two columns"),
+    ):
+        with pytest.raises(v1.Problem, match=said):
+            second.enriched(genes, background, **options)
+
+
+def test_counts_names_human_genes(second, annotation, monkeypatch):
+    n = len(GENES)
+    found = pd.DataFrame(dict(mean=5.0, fold=np.linspace(-3, 3, n), statistic=np.linspace(-9, 9, n),
+                              df=20.0, p=np.linspace(1e-9, 1, n), adjusted_p=np.linspace(1e-6, 1, n)))  # fmt: skip
+    monkeypatch.setattr(v2.Study, "_r", staticmethod(lambda *a: found))
+    d, x, _ = libraries(genes=n, changed=0)
+    d = d.rename(columns=dict(zip(x, GENES, strict=True)))
+    table = second.counts(d, GENES, **COMPARE)
+    assert table["symbol"][0] == "SYM1" and table["gene"][0] == GENES[0]
+    top = saved(second)["estimates"][3]["name"]
+    assert top == f"SYM1 ({GENES[0]}), log2 fold change, treated minus control"
+
+
+@pytest.mark.skipif(not v2.ANNOTATION.is_dir(), reason="needs the annotation of the image")
+def test_enriched_knows_the_interferon_response(second):
+    listed = "ISG15 MX1 MX2 OAS1 OAS2 OAS3 IFIT1 IFIT2 IFIT3 STAT1 STAT2 IRF7 IFI6 RSAD2".split()
+    human = v2.Study._database("org.Hs.eg.db", "org.Hs.eg.sqlite")
+    tested = [
+        r[0]
+        for r in human.execute("SELECT DISTINCT symbol FROM gene_info JOIN go_bp_all USING (_id)")
+    ]
+    found = second.enriched(listed, tested)
+    assert any("interferon" in name or "virus" in name for name in found["name"][:5])
+    assert found["adjusted_p"][0] < 1e-10
+
+
+def test_an_older_image_says_what_to_do_instead(second, monkeypatch):
+    monkeypatch.setattr(v2, "ANNOTATION", Path("nowhere"))
+    with pytest.raises(v1.Problem, match="is older and has no gene annotation"):
+        second.enriched(GENES[:9], GENES)
+    d, x, _ = libraries(genes=60, changed=0)
+
+    def run(stderr):
+        return lambda *a, **k: subprocess.CompletedProcess(a, 1, "", stderr)
+
+    monkeypatch.setattr(subprocess, "run", run("there is no package called ‘edgeR’"))
+    with pytest.raises(v1.Problem, match="is older and has no edgeR. Use log_cpm"):
+        second.counts(d, x, **COMPARE)
+    monkeypatch.setattr(subprocess, "run", run("Error: something else"))
+    with pytest.raises(v1.Problem, match="edgeR stopped. Error: something else"):
+        second.counts(d, x, **COMPARE)

@@ -2,8 +2,11 @@ FROM ghcr.io/astral-sh/uv@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa26
 WORKDIR /opt/solvio
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources && \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      r-base-core r-cran-tidyverse r-cran-survival r-cran-lme4 r-cran-emmeans r-cran-jsonlite && \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
+      r-base-core r-cran-tidyverse r-cran-survival r-cran-lme4 r-cran-emmeans r-cran-jsonlite \
+      r-cran-lmertest r-cran-ggrepel r-cran-pheatmap \
+      r-bioc-limma r-bioc-edger r-cran-statmod r-bioc-deseq2 r-bioc-sva \
+      r-bioc-org.hs.eg.db r-bioc-go.db && \
+    apt-get clean && rm -rf /var/lib/apt/lists/* /usr/include/boost /usr/lib/R/site-library/BH/include
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache --no-build --no-python-downloads
 # UMAP compiles itself on first use, which takes up to a minute. Keep the result for every run.
