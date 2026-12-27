@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import {
   ArrowUp,
+  BookMarked,
   Check,
   ClipboardCheck,
   ChevronDown,
@@ -17,6 +18,7 @@ import {
   Wrench,
   Database,
   ListChecks,
+  ListTree,
   Route,
   Square,
   X,
@@ -165,6 +167,8 @@ export function Composer({
   anndataPilot,
   bootstrapPilot,
   code,
+  researchTable,
+  methods,
   openSkills,
   plan,
   suggestion,
@@ -193,6 +197,7 @@ export function Composer({
   busy,
   send,
   stop,
+  guide,
   stoppingPipeline,
   report,
   tools,
@@ -236,8 +241,11 @@ export function Composer({
   setMode: (m: Mode) => void
   anndataPilot?: boolean
   bootstrapPilot?: boolean
+  // Work through a question about a table in several steps.
+  researchTable?: () => void
   // Absent where no worker can run generated code.
   code?: { enabled: boolean; change: (enabled: boolean) => void }
+  methods?: { count: number; waiting: number; open: () => void }
   browsePipelines?: (query: string) => void
   measurement?: () => void
   previewPipeline?: () => void
@@ -248,6 +256,8 @@ export function Composer({
     localTable?: boolean
     action?: string
     label: string
+    // What Send does, where the usual text doesn't fit.
+    note?: string
     table: boolean
     search: boolean
     open: () => void
@@ -287,6 +297,13 @@ export function Composer({
   busy: boolean
   send: () => void
   stop: () => void
+  // A research task takes messages while it runs, and answers when it asks.
+  guide?: {
+    label: string
+    placeholder: string
+    send: (text: string) => Promise<boolean>
+    skip?: () => void
+  }
   stoppingPipeline?: boolean
   report: (s: string) => void
 }) {
@@ -312,7 +329,7 @@ export function Composer({
           allowInvestigation && !parsing,
           !!plan && !parsing,
         )
-  const choices = busy || dismissed === text ? [] : [...shortcutsList, ...files.choices]
+  const choices = busy || guide || dismissed === text ? [] : [...shortcutsList, ...files.choices]
   const selected = item < choices.length ? item : 0
   function choose(cmd: string) {
     input.current?.focus()
@@ -341,6 +358,11 @@ export function Composer({
   }
   function submit() {
     if (parsing || !text.trim()) return
+    if (guide) {
+      setParsing(true)
+      void guide.send(text.trim()).then((sent) => sent && setText('')).finally(() => setParsing(false))
+      return
+    }
     if (busy) return setUnsent(text)
     setUnsent(undefined)
     if (choices.length) return choose(choices[selected][0])
@@ -450,6 +472,16 @@ export function Composer({
       }}
     >
       {files.panel}
+      {guide?.skip && (
+        <div className="chat-skill" role="group" aria-label="Research task">
+          <strong>
+            <ListChecks size={16} /> {guide.label}
+          </strong>
+          <button type="button" className="link" onClick={guide.skip}>
+            Ask something else
+          </button>
+        </div>
+      )}
       {unsent && unsent === text && (
         <small role="status">
           {busy
@@ -483,7 +515,7 @@ export function Composer({
           ))}
         </div>
       )}
-      {!files.mentioned && suggestion && !choices.length && !parsing && (
+      {!files.mentioned && !guide && suggestion && !choices.length && !parsing && (
         <div className="chat-skill tool-preview" role="group" aria-label="Suggested research tools">
           <strong>
             <Route size={16} /> {suggestion.label}
@@ -494,7 +526,9 @@ export function Composer({
           <button type="button" className="subtle" onClick={suggestion.open}>
             {suggestion.action ?? (suggestion.localTable ? 'Review settings' : suggestion.submit ? 'Edit goal' : 'Preview plan')}
           </button>
-          {suggestion.localTable ? (
+          {suggestion.note ? (
+            <small>{suggestion.note}</small>
+          ) : suggestion.localTable ? (
             <small>Send to choose a public table and calculate in this browser. No model call.</small>
           ) : suggestion.submit && (
             <small>
@@ -683,7 +717,9 @@ export function Composer({
         maxLength={6000}
         aria-label="Ask Solvio"
         readOnly={parsing && files.mentioned}
-        placeholder={busy
+        placeholder={guide
+          ? guide.placeholder
+          : busy
           ? 'Draft a follow-up. Send it when the current task finishes.'
           : 'Ask a research question or drop a file to analyze…'}
         onChange={(e) => {
@@ -782,6 +818,15 @@ export function Composer({
               </span>
             </button>
           )}
+          {researchTable && (
+            <button type="button" disabled={busy || parsing} onClick={researchTable}>
+              <ListTree size={17} />
+              <span>
+                Research a table
+                <small>Plans steps, runs them and writes a report</small>
+              </span>
+            </button>
+          )}
           {code && (
             <button
               type="button"
@@ -795,6 +840,21 @@ export function Composer({
                 <small>When no built-in method fits. Asks you first.</small>
               </span>
               <span className="switch" aria-hidden="true" />
+            </button>
+          )}
+          {methods && (
+            <button type="button" onClick={methods.open}>
+              <BookMarked size={17} />
+              <span>
+                Saved methods
+                <small>
+                  {methods.waiting
+                    ? methods.waiting + ' waiting for your review'
+                    : methods.count
+                      ? methods.count + ' to run without a model'
+                      : 'Run a program again on new files'}
+                </small>
+              </span>
             </button>
           )}
         </ComposerMenu>
@@ -893,12 +953,12 @@ export function Composer({
             })}
           </ComposerMenu>
         )}
-        {busy ? (
+        {busy && !(guide && text.trim()) ? (
           <button
             key="stop"
             className="send"
             type="button"
-            title={stoppingPipeline ? 'Stop workflow' : 'Stop generating'}
+            title={stoppingPipeline ? 'Stop workflow' : guide ? 'Pause task' : 'Stop generating'}
             onClick={stop}
           >
             <Square size={15} fill="currentColor" />
@@ -909,6 +969,7 @@ export function Composer({
             className="send"
             type="submit"
             title={
+              guide ? guide.label :
               files.mentioned ? 'Use the data library' :
               inventoryPreview
                 ? (inventoryReview ? 'Preview ' : 'Search ') + inventoryPreview.source

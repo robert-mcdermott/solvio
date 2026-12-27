@@ -1169,7 +1169,7 @@ async def search(
                 if t.mode not in ("chat", "collection") and not t.attachment
             ]
         )
-        policy = turn.plan.get("policy")
+        policy, task = turn.plan.get("policy"), turn.plan.get("task")
         tracing = turn.plan.get("traceTrial")
         adapting = turn.plan.get("adaptive")
         multi = turn.plan.get("multiStep")
@@ -1275,6 +1275,8 @@ async def search(
             turn.plan["traceTrial" if tracing else "adaptive"] = True
             turn.plan["steps"] = [{"focus": PAPER_FOCUS, "terms": turn.plan.pop("terms")}]
         turn.plan["policy"] = policy
+        if task:
+            turn.plan["task"] = task
         # Automatic selection can add sources during planning. Pause the entire
         # batch before dispatching any public request, including parallel lookups.
         required = required_reviews(turn.plan["sources"])

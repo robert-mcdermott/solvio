@@ -1,0 +1,558 @@
+import {
+  Check,
+  ChevronDown,
+  Circle,
+  CircleSlash,
+  Copy,
+  Download,
+  LoaderCircle,
+  Minus,
+  Pause,
+  Plus,
+  X,
+} from 'lucide-react'
+import { useState } from 'react'
+import { labId, type Turn } from './api'
+import { CodeProgress } from './CodeResult'
+import { shown, type GeneratedPlan } from './generatedCode'
+import {
+  numbered,
+  progressOf,
+  type ResearchReport,
+  type ResearchTask,
+  type TaskAction,
+  type TaskPart,
+} from './taskSteps'
+
+const kinds = { analysis: 'Analysis', literature: 'PubMed search', method: 'Saved method' }
+const marks = {
+  pending: <Circle size={16} />,
+  running: <LoaderCircle size={16} className="spin" />,
+  done: <Check size={16} />,
+  failed: <X size={16} />,
+  skipped: <CircleSlash size={16} />,
+}
+const states = {
+  pending: 'Planned',
+  running: 'Running',
+  done: 'Finished',
+  failed: 'No result',
+  skipped: 'Skipped',
+}
+
+type Act = (action: TaskAction) => Promise<boolean>
+
+function Guidance({
+  label,
+  placeholder,
+  button,
+  required,
+  busy,
+  send,
+  children,
+}: {
+  label: string
+  placeholder: string
+  button: string
+  required?: boolean
+  busy: boolean
+  send: (text: string) => Promise<boolean>
+  children?: React.ReactNode
+}) {
+  const [text, setText] = useState('')
+  return (
+    <form
+      className="research-guide"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (required && !text.trim()) return
+        void send(text.trim()).then((sent) => sent && setText(''))
+      }}
+    >
+      <textarea
+        rows={1}
+        maxLength={1000}
+        aria-label={label}
+        placeholder={placeholder}
+        value={text}
+        disabled={busy}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            e.currentTarget.form?.requestSubmit()
+          }
+        }}
+      />
+      <div className="task-actions">
+        <button className="subtle" type="submit" disabled={busy || (required && !text.trim())}>
+          {button}
+        </button>
+        {children}
+      </div>
+    </form>
+  )
+}
+
+// The plan before anything runs. Changes here still count as planned.
+function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; act: Act }) {
+  const [steps, edit] = useState(
+    task.steps.map((s) => ({ id: s.id, title: s.title, question: s.question, kind: s.kind })),
+  )
+  const change = (i: number, question: string) =>
+    edit((list) => list.map((s, at) => (at === i ? { ...s, question } : s)))
+  const ready = steps.length > 0 && steps.every((s) => s.question.trim().length >= 12)
+  return (
+    <form
+      className="research-plan"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (ready)
+          void act({
+            action: 'start',
+            steps: steps.map((s) => ({ id: s.id, title: s.title, question: s.question })),
+          })
+      }}
+    >
+      <ol>
+        {steps.map((s, i) => (
+          <li key={s.id || 'new' + i}>
+            <span className="row">
+              <strong>{s.title || 'New step'}</strong>
+              <small>{kinds[s.kind]}</small>
+              <button
+                type="button"
+                className="icon"
+                title={'Remove ' + (s.title || 'this step')}
+                disabled={busy || steps.length === 1}
+                onClick={() => edit((list) => list.filter((_, at) => at !== i))}
+              >
+                <Minus size={16} />
+              </button>
+            </span>
+            <textarea
+              rows={2}
+              maxLength={2000}
+              aria-label={'Question for step ' + (i + 1)}
+              placeholder="What should this step find out? Name the file, the outcome and the groups."
+              value={s.question}
+              disabled={busy}
+              onChange={(e) => change(i, e.target.value)}
+            />
+          </li>
+        ))}
+      </ol>
+      <div className="task-actions">
+        <button className="primary" type="submit" disabled={busy || !ready}>
+          Start
+        </button>
+        {steps.length < 6 && (
+          <button
+            type="button"
+            className="subtle"
+            disabled={busy}
+            onClick={() =>
+              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis' }])
+            }
+          >
+            <Plus size={15} /> Add a step
+          </button>
+        )}
+      </div>
+    </form>
+  )
+}
+
+export function ResearchTaskCard({
+  turn,
+  task,
+  progress,
+  stage,
+  act,
+  answerBelow,
+  jump,
+}: {
+  turn: Turn
+  task: ResearchTask
+  progress: string
+  // What the current step is doing.
+  stage: string
+  // Absent for readers and where the task can't continue.
+  act?: Act
+  // The message box already takes the answer to Solvio's question.
+  answerBelow?: boolean
+  jump: (id: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const planning = task.state === 'planning'
+  const send: Act = async (action) => {
+    if (!act || busy) return false
+    setBusy(true)
+    try {
+      return await act(action)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const answered = task.steps.some((s) => s.state === 'done')
+  return (
+    <>
+      <div className="question">{turn.question}</div>
+      <small>
+        {turn.plan.generated!.files
+          .map((f) => f.original + ' · ' + shown(f.rows) + ' rows')
+          .join(', ')}
+      </small>
+      {planning && turn.status === 'running' ? (
+        <CodeProgress
+          plan={turn.plan.generated as GeneratedPlan}
+          stage={progress || 'Waiting to start'}
+          since={turn.created}
+        />
+      ) : (
+        <section className="research-task" aria-label="Research task" data-state={task.state}>
+          <header>
+            <strong>Research task</strong>
+            {task.steps.length > 0 && <small>{progressOf(task)}</small>}
+          </header>
+          {task.approach && <p>{task.approach}</p>}
+          {task.state === 'ready' && act ? (
+            <>
+              <p>
+                Change the questions, remove steps or add your own. Nothing has run yet. Solvio
+                records this as the plan, and marks steps that a result adds or changes later.
+              </p>
+              <PlanEditor task={task} busy={busy} act={send} />
+            </>
+          ) : (
+            <ol className="research-steps">
+              {numbered(task).map(({ step, n }) => (
+                <li key={step.id} data-state={step.state}>
+                  <span className="mark" title={states[step.state]}>
+                    {marks[step.state]}
+                  </span>
+                  <div>
+                    <span>
+                      {step.turn && step.state !== 'pending' ? (
+                        <button className="link" onClick={() => jump(step.turn!)}>
+                          {n && n + '. '}
+                          {step.title}
+                        </button>
+                      ) : (
+                        <strong>
+                          {n && n + '. '}
+                          {step.title}
+                        </strong>
+                      )}{' '}
+                      <small>
+                        {kinds[step.kind]}
+                        {step.state === 'skipped' && ' · skipped'}
+                        {step.outcome && ' · ' + step.outcome}
+                      </small>
+                    </span>
+                    {step.state === 'running' && stage && (
+                      <small role="status" className="loading">
+                        {stage}
+                      </small>
+                    )}
+                    {step.added && <small className="why">Added · {step.why}</small>}
+                    {step.changed && <small className="why">Changed · {step.changed}</small>}
+                    {step.state === 'skipped' && step.why && (
+                      <small className="why">{step.why}</small>
+                    )}
+                    {step.finding && <p>{step.finding}</p>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          {task.state === 'running' && !task.steps.some((s) => s.state === 'running') && (
+            <small role="status" className="loading">
+              {stage || 'Choosing the next step'}
+            </small>
+          )}
+          {turn.status !== 'complete' && planning && (
+            <p className="notice">{turn.notice || 'Stopped before a plan was ready.'}</p>
+          )}
+          {task.state === 'paused' &&
+            (task.asked ? (
+              <p className="notice">
+                <strong>Solvio asks</strong> · {task.asked}
+              </p>
+            ) : (
+              task.notice && (
+                <p className="notice">
+                  {task.notice.startsWith('You paused') ? '' : 'Paused. '}
+                  {task.notice}
+                </p>
+              )
+            ))}
+          {task.notes.length > 0 && (
+            <dl className="research-notes" aria-label="Your guidance">
+              {task.notes.map((n, i) => (
+                <div key={i}>
+                  <dt>You · {n.text}</dt>
+                  {n.reply ? (
+                    <dd>Solvio · {n.reply}</dd>
+                  ) : (
+                    !n.used && <dd>Solvio reads this when the current step finishes.</dd>
+                  )}
+                </div>
+              ))}
+            </dl>
+          )}
+          {act && task.state === 'running' && (
+            <div className="task-actions">
+              <button
+                type="button"
+                className="subtle"
+                disabled={busy}
+                onClick={() => void send({ action: 'stop' })}
+              >
+                <Pause size={15} /> Pause task
+              </button>
+              <small>Send a message below to guide the next step.</small>
+            </div>
+          )}
+          {act && answerBelow && (
+            <div className="task-actions">
+              <small>Answer in the message box below.</small>
+              {answered && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => void send({ action: 'report' })}
+                >
+                  Write the report now
+                </button>
+              )}
+            </div>
+          )}
+          {act && !answerBelow && (task.state === 'paused' || (planning && turn.status !== 'running')) && (
+            <Guidance
+              label={task.asked ? 'Your answer' : 'Guidance for the next step'}
+              placeholder={task.asked ? 'Your answer' : 'Guidance for the next step (optional)'}
+              button={planning ? 'Plan again' : 'Continue'}
+              required={!!task.asked}
+              busy={busy}
+              send={(text) => send({ action: 'continue', text })}
+            >
+              {answered && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => void send({ action: 'report' })}
+                >
+                  Write the report now
+                </button>
+              )}
+            </Guidance>
+          )}
+          {task.report && (
+            <div className="task-actions">
+              <button className="subtle" onClick={() => jump(task.report!)}>
+                Go to the report
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  )
+}
+
+export function StepSummary({ part, turn }: { part: TaskPart; turn: Turn }) {
+  const step = part.step
+  return (
+    <summary>
+      <ChevronDown size={16} />
+      <span>
+        <strong>{part.n ? 'Step ' + part.n + ' · ' + part.title : part.title}</strong>{' '}
+        <small>
+          {turn.status === 'running'
+            ? 'Running'
+            : turn.status === 'awaiting'
+              ? 'Waiting for your review'
+              : step?.past?.includes(turn.id)
+                ? 'Stopped'
+                : (step?.outcome ?? '')}
+        </small>
+      </span>
+    </summary>
+  )
+}
+
+// Deciding what to do next, or asking the researcher.
+export function NextStep({ turn, progress }: { turn: Turn; progress: string }) {
+  if (turn.status === 'running')
+    return (
+      <p role="status" className="loading">
+        {progress || 'Choosing the next step'}
+      </p>
+    )
+  return <p>{turn.answer || turn.notice || 'Stopped before the next step was chosen.'}</p>
+}
+
+export function ReportView({
+  turn,
+  report,
+  task,
+  root,
+  progress,
+  jump,
+  ask,
+}: {
+  turn: Turn
+  report?: ResearchReport
+  task?: ResearchTask
+  root?: string
+  progress: string
+  jump: (id: string) => void
+  // Run one of the suggested questions on the same files.
+  ask?: (question: string) => void
+}) {
+  const [copied, setCopied] = useState(false)
+  if (!report)
+    return turn.status === 'running' ? (
+      <p role="status" className="loading">
+        {progress || 'Writing the report'}
+      </p>
+    ) : (
+      <p className="notice">{turn.notice || 'Stopped before the report was ready.'}</p>
+    )
+  const steps = new Map(
+    (task ? numbered(task) : []).flatMap(({ step, n }) => (n ? [[n, step] as const] : [])),
+  )
+  const cite = (n: number) => {
+    const step = steps.get(n)
+    return step?.turn ? (
+      <button key={n} className="link" title={step.title} onClick={() => jump(step.turn!)}>
+        Step {n}
+      </button>
+    ) : (
+      <span key={n}>Step {n}</span>
+    )
+  }
+  const later = [...steps.values()].some((s) => s.added || s.changed)
+  return (
+    <section className="generated research-report" aria-label="Research report">
+      <p className="code-label" data-passed>
+        <strong>Research report</strong> A model planned the steps and wrote this summary. No person
+        has reviewed it.
+      </p>
+      {report.answer ? (
+        <p className="code-answer">{report.answer}</p>
+      ) : (
+        <p>
+          The summary quoted numbers that no step reported, so it isn’t shown. The findings below
+          were checked.
+        </p>
+      )}
+      {report.findings.length > 0 && (
+        <>
+          <h3>Findings</h3>
+          <ul>
+            {report.findings.map((f) => (
+              <li key={f.text}>
+                {f.text} <span className="cites">{f.steps.map(cite)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {report.unsettled.length > 0 && (
+        <>
+          <h3>Not settled</h3>
+          <ul>
+            {report.unsettled.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {task && (
+        <details className="trace">
+          <summary>
+            <ChevronDown size={15} /> Everything that was run · {progressOf(task)}
+          </summary>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Step</th>
+                  <th>Origin</th>
+                  <th>Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {numbered(task).map(({ step, n }) => (
+                  <tr key={step.id}>
+                    <td>
+                      {n && n + '. '}
+                      {step.title}
+                    </td>
+                    <td>{step.added ? 'Added' : step.changed ? 'Changed' : 'Planned'}</td>
+                    <td>
+                      {step.outcome ??
+                        (step.state === 'skipped' ? 'Skipped. ' + step.why : 'Not run')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      {report.tests > 1 && (
+        <small>
+          These steps report {report.tests} p-values, which aren’t adjusted for one another.
+          {later && ' Steps that were added or changed after seeing results are exploratory.'}
+        </small>
+      )}
+      {report.removed > 0 && (
+        <small>
+          Solvio removed {report.removed === 1 ? 'a statement' : report.removed + ' statements'} with
+          numbers that no step reported.
+        </small>
+      )}
+      {ask && report.next.length > 0 && (
+        <>
+          <h3>Ask next</h3>
+          <div className="research-next">
+            {report.next.map((q) => (
+              <button key={q} className="subtle" onClick={() => ask(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="tools">
+        {root && (
+          <a
+            className="subtle"
+            href={
+              '/api/code/tasks/' + root + '/bundle.zip' + (labId ? '?lab=' + encodeURIComponent(labId) : '')
+            }
+            download
+          >
+            <Download size={15} /> Download report, code and results
+          </a>
+        )}
+        <button
+          className="icon"
+          title={copied ? 'Copied' : 'Copy report'}
+          onClick={async () => {
+            await navigator.clipboard.writeText(turn.answer)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1800)
+          }}
+        >
+          {copied ? <Check /> : <Copy />}
+        </button>
+      </div>
+    </section>
+  )
+}

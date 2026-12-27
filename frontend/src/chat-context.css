@@ -831,3 +831,320 @@ form.task-plan textarea {
   background: var(--soft);
   border-radius: 12px;
 }
+
+/* Saved methods */
+.method-match {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.method-match legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.method-match label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  font-weight: 400;
+}
+.method-match label small {
+  display: block;
+}
+.method-match .method-value {
+  margin-top: 6px;
+  padding-left: 18px;
+}
+.method-match select {
+  width: 100%;
+  padding: 7px 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.method-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  font-weight: 400;
+}
+.method-file input {
+  max-width: 100%;
+  font: inherit;
+  font-size: 14px;
+}
+.method-field {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.method-field small {
+  font-weight: 400;
+}
+.method-field :is(input, textarea) {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.method-list ul {
+  display: grid;
+  gap: 14px;
+  margin: 8px 0 20px;
+  padding: 0;
+  list-style: none;
+}
+.method-list li {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+.method-list li small {
+  color: var(--muted);
+}
+.method-view h3 {
+  margin: 10px 0 4px;
+}
+.method-view :is(p, li) {
+  overflow-wrap: anywhere;
+}
+.method-edit {
+  display: grid;
+  gap: 14px;
+  margin: 14px 0;
+}
+.method-waiting {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+
+/* Research tasks */
+.code-scope {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.code-scope label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  font-weight: 400;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.code-scope label:has(:checked) {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.code-scope input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.code-scope small {
+  display: block;
+}
+.research-task {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  padding: clamp(14px, 3vw, 22px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.research-task > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.research-task :is(p, small) {
+  margin: 0;
+}
+.research-task small {
+  color: var(--muted);
+}
+.research-steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.research-steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+}
+.research-steps li > div {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.research-steps .link {
+  font-weight: 600;
+  text-align: left;
+}
+.research-steps p {
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.research-steps .mark {
+  display: grid;
+  height: 24px;
+  color: var(--muted);
+  place-items: center;
+}
+.research-steps [data-state='done'] .mark,
+.research-steps [data-state='running'] .mark {
+  color: var(--accent);
+}
+.research-steps [data-state='failed'] .mark {
+  color: light-dark(#a0401e, #ffbc89);
+}
+.research-steps [data-state='skipped'] strong {
+  font-weight: 400;
+  color: var(--muted);
+}
+.research-steps .spin {
+  animation: research-spin 1.4s linear infinite;
+}
+@keyframes research-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .research-steps .spin {
+    animation: none;
+  }
+}
+.research-notes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.research-notes dt {
+  font-weight: 600;
+}
+.research-notes dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.research-guide {
+  display: grid;
+  gap: 10px;
+}
+:is(.research-guide, .research-plan) textarea {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  resize: vertical;
+  field-sizing: content;
+}
+.research-plan ol {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 16px;
+  padding-left: 22px;
+}
+.research-plan .row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.research-plan .row .icon {
+  margin-left: auto;
+}
+.research-part {
+  border-top: 1px solid var(--line);
+}
+.research-part > summary {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.research-part > summary::-webkit-details-marker {
+  display: none;
+}
+.research-part > summary svg {
+  flex: none;
+  margin-top: 4px;
+  transition: transform 0.15s;
+}
+.research-part:not([open]) > summary svg {
+  transform: rotate(-90deg);
+}
+.research-part > summary small {
+  color: var(--muted);
+}
+/* A model wrote these questions, so they shouldn't look like the researcher's. */
+.research-part .question {
+  max-width: none;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 15px;
+  color: var(--muted);
+  background: none;
+  border-radius: 0;
+}
+.research-report h3 {
+  margin: 20px 0 6px;
+  font-size: 16px;
+}
+.research-report li {
+  margin: 6px 0;
+  line-height: 1.65;
+}
+.research-report .cites {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.research-next {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.research-next .subtle {
+  height: auto;
+  text-align: left;
+  white-space: normal;
+}

@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { asksForSteps, latestTask, numbered, partOf, planOf, progressOf, underWay } from '../src/taskSteps.ts'
+
+const step = (id, state, extra = {}) => ({
+  id, title: 'Title ' + id, kind: 'analysis', question: 'q', why: '', state, ...extra,
+})
+const chat = (state = 'running') => [
+  { id: 'old', plan: {} },
+  {
+    id: 'root',
+    plan: {
+      generated: { kind: 'task' },
+      task: {
+        state,
+        steps: [
+          step('s1', 'done', { turn: 'a', past: ['stopped'] }),
+          step('s4', 'skipped'),
+          step('s2', 'running', { turn: 'b' }),
+          step('s3', 'pending'),
+        ],
+        notes: [],
+      },
+    },
+  },
+  { id: 'stopped', plan: { task: { root: 'root', step: 's1' }, generated: {} } },
+  { id: 'a', plan: {} },
+  { id: 'b', plan: { task: { root: 'root', step: 's2' }, generated: {} } },
+  { id: 'n', plan: { task: { root: 'root' }, generated: { kind: 'next' } } },
+  { id: 'r', plan: { task: { root: 'root', step: 'report' }, generated: { kind: 'report' } } },
+]
+
+test('places each question of a task', () => {
+  const turns = chat()
+  const part = (id) => partOf(turns.find((t) => t.id === id), turns)
+  assert.equal(part('old'), undefined)
+  assert.equal(part('root'), undefined)
+  // A search loses its own link, so the plan decides.
+  assert.deepEqual([part('a').n, part('a').title], [1, 'Title s1'])
+  assert.deepEqual([part('stopped').n, part('stopped').root], [1, 'root'])
+  // Skipped steps have no number.
+  assert.equal(part('b').n, 2)
+  assert.equal(part('n').kind, 'next')
+  assert.equal(part('r').kind, 'report')
+})
+
+test('knows whether a task still runs', () => {
+  assert.equal(underWay(chat())?.id, 'root')
+  assert.equal(underWay(chat('paused')), undefined)
+  assert.equal(underWay([{ id: 'x', plan: {} }]), undefined)
+  assert.equal(latestTask(chat('done')).id, 'root')
+  const task = planOf(chat()[1])
+  assert.equal(planOf(chat()[4]), undefined)
+  assert.equal(progressOf(task), '1 of 3 steps finished')
+  assert.deepEqual(numbered(task).map((s) => s.n), [1, undefined, 2, 3])
+})
+
+test('an open question asks for several steps and a specific one does not', () => {
+  for (const text of [
+    'Explore this pain dataset and tell me what matters',
+    'What drives fatigue in these patients?',
+    'What does this dataset say about survival in arm B?',
+    'Which cytokines differ between groups, and what do published studies say about them?',
+    'Did the score change? Does it depend on age?',
+    'Give me a full analysis of this trial',
+    'Investigate whether batch explains the difference',
+  ])
+    assert.ok(asksForSteps(text), text)
+  for (const text of [
+    'Does change differ by arm? Use a Welch t-test',
+    'Fit a four-parameter logistic curve and report the EC50',
+    'Compare IL-6 between arms with a Mann-Whitney test and then plot it',
+    'Plot survival by arm with a log-rank test',
+    'How many patients are in each group?',
+  ])
+    assert.ok(!asksForSteps(text), text)
+})

@@ -27,6 +27,15 @@ export type CodeOutput = {
 export type CodeCheck = { name: string; problems: string[]; note?: string; skipped?: boolean }
 // The program itself stays out of the turn and loads when someone opens it.
 export type GeneratedPlan = {
+  // Preparing a saved method, or a part of a research task, rather than answering a question.
+  kind?: 'method' | 'task' | 'next' | 'report'
+  report?: import('./taskSteps').ResearchReport
+  saved?: string
+  found?: { name: string; planted: string; found: string }[]
+  // The saved method that gave this result. No model wrote it for this question.
+  method?: { id: string; name: string; version: number; label: string; matched?: string[]; unknown?: string[] }
+  // The method that this program started from.
+  base?: string
   files: CodeInput[]
   requirements: string[]
   language: CodeLanguage
@@ -55,6 +64,8 @@ export type GeneratedPlan = {
   result?: {
     method: string
     assumptions: string[]
+    // Estimates that the data gave no value for.
+    missing?: string[]
     rows: { file: string; read: number; used: number; excluded: { reason: string; n: number }[] }[]
     groups?: { label: string; n: number }[]
     estimates: CodeEstimate[]
@@ -71,7 +82,7 @@ export type CodeAttempt = {
   stdout: string
   stderr: string
   problems: string[]
-  purpose: '' | 'repeat' | 'second'
+  purpose: '' | 'repeat' | 'second' | 'example' | 'trial'
 }
 
 // Someone who asks for code should not be sent through a method picker first.

@@ -36,6 +36,11 @@ import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from 
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
 import { hasMention, libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { CodeOffer, type CodeOptions, type CodeRequest } from './CodeOffer'
+import { MethodOffer, MethodSave, type MethodChoice, type MethodFile, type MethodRequest, type SaveRequest } from './MethodOffer'
+import { LabMethods } from './LabMethods'
+import { StepSummary } from './ResearchTask'
+import { asksForSteps, latestTask, partOf, planOf, underWay, type TaskAction } from './taskSteps'
+import { readColumns, suggest, type LabMethod } from './methodMatch'
 import { builtInReference } from './builtInReference'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer, type TableDraft } from './TableComposer'
@@ -212,6 +217,7 @@ function requestedReview({ mode, plan }: Turn) {
   return plan.reviewRequested ?? !!plan.checkpoint
 }
 
+type AcceptedCode = Accepted & { question: string; plan: Turn['plan'] }
 const labels: Record<Panel, string> = {
   labs: 'Workspaces',
   createProject: 'New project',
@@ -226,6 +232,7 @@ const labels: Record<Panel, string> = {
   search: 'Search chats',
   runs: 'Research activity',
   skills: 'Research skills',
+  methods: 'Saved methods',
   context: 'Chat context',
   compact: 'Compact chat history',
   notifications: 'Notifications',
@@ -361,6 +368,14 @@ function App() {
   }>()
   // Generated code waits here for one approval.
   const [codeOffer, offerCode] = useState<CodeRequest>()
+  const [methods, setMethods] = useState<LabMethod[]>([])
+  const [methodOffer, offerMethod] = useState<MethodRequest & { another?: () => void }>()
+  const [saveOffer, offerSave] = useState<SaveRequest>()
+  const [openedMethod, openMethod] = useState<string>()
+  // The question that someone chose to answer without the suggested method.
+  const withoutMethod = useRef('')
+  const withoutSteps = useRef('')
+  const [elsewhere, askElsewhere] = useState('')
   const [computeStatus, setComputeStatus] = useState('')
   const [tableDraft, setTableDraft] = useState<TableDraft>()
   const [calculating, setCalculating] = useState(false)
@@ -420,8 +435,15 @@ function App() {
   const active = turns.find((t) => t.status === 'running')
   const [rechecking, setRechecking] = useState(false)
   const [recordingPlan, setRecordingPlan] = useState(false)
-  const busy = !!active || rechecking || recordingPlan || calculating
   const pending = turns.find((t) => t.status === 'awaiting')
+  // The server opens each step of a research task, so look for the next one.
+  const research = underWay(turns)
+  const between = !!research && !active && !pending
+  // Solvio's open question takes the next message, unless the researcher asks something else.
+  const questioned = latestTask(turns)
+  const openQuestion = questioned && questioned.id !== elsewhere && planOf(questioned)?.state === 'paused' &&
+    planOf(questioned)?.asked ? questioned : undefined
+  const busy = !!active || between || rechecking || recordingPlan || calculating
   const [studyTemplate, setStudyTemplate] = useState<StudyTemplate>('general')
   const [investigation, setInvestigation] = useState<Investigation>('compare')
   const [initialTerms, setInitialTerms] = useState<[string, string]>()
@@ -620,6 +642,10 @@ function App() {
           ws.tools.map((tool) => tool.name),
         )
       : undefined
+  // Undefined while switched off, or where no worker can run it.
+  const codeWorker = ws.generatedCode?.enabled ? ws.generatedCode : undefined
+  const openTable = hint?.kind === 'table' && !hint.evidence && !!codeWorker && !!target?.version &&
+    asksForSteps(text) && !keepsDataLocal(text)
   const combined = hint?.kind === 'table' && hint.evidence
   const planAnalysis = needsAnalysisPlan(text)
   const askForTable = !planAnalysis && asksAboutData(text)
@@ -1030,6 +1056,18 @@ function App() {
             open: () => show('sources'),
             action: 'Choose sources',
           }
+      : offerTool && openTable
+        ? {
+            label: 'Research a table in several steps',
+            note: 'Send to choose a table and review the work. Nothing leaves this browser until you approve.',
+            table: true,
+            search: false,
+            action: 'Choose a table',
+            open: () => {
+              setError('')
+              setTableDraft({ submitted: text.trim() })
+            },
+          }
       : offerTool && hint && (hint.kind === 'table' || (routeChoice && routeChoice.mode !== 'chat'))
         ? {
             label:
@@ -1249,6 +1287,46 @@ function App() {
     return () => connection.close()
   }, [active?.id])
 
+  const taskStep = active?.plan.task && 'root' in active.plan.task ? active.plan.task.step : undefined
+  useEffect(() => {
+    if (!thread || (!between && !taskStep)) return
+    let current = true
+    let timer = 0
+    async function look() {
+      const serial = generation.current
+      try {
+        const found = await api<{ turns: Turn[] }>('conversations/' + thread)
+        if (!current || serial !== generation.current) return
+        setTurns(found.turns)
+      } catch {
+        // The next look or a reload finds the step.
+      }
+      if (current && between) timer = window.setTimeout(look, 1500)
+    }
+    // A step that just began already has its new question and place in the plan.
+    void look()
+    return () => {
+      current = false
+      window.clearTimeout(timer)
+    }
+  }, [thread, between, active?.id, taskStep])
+  async function actOnTask(id: string, action: TaskAction) {
+    const serial = generation.current
+    try {
+      await api('code/tasks/' + id, 'POST', action)
+      const found = await api<{ turns: Turn[] }>('conversations/' + thread)
+      // Another chat may be open by now.
+      if (serial !== generation.current) return true
+      // A note leaves the current step running.
+      if (action.action !== 'note') setProgress('')
+      setTurns(found.turns)
+      return true
+    } catch (e) {
+      report(e)
+      return false
+    }
+  }
+
   const awaiting = !!pending
   const openCount = ws.threads.filter((t) => t.awaiting || t.running).length
   const background = ws.threads.some((t) => t.id !== thread && (t.awaiting || t.running))
@@ -1386,7 +1464,10 @@ function App() {
   }
 
   async function stop() {
-    if (!active?.id) return
+    if (!active?.id) {
+      if (research) await actOnTask(research.id, { action: 'stop' })
+      return
+    }
     try {
       await api('runs/' + active.id + '/stop', 'POST')
     } catch (e) {
@@ -1412,6 +1493,8 @@ function App() {
     setColumnReview(undefined)
     offerComputation(undefined)
     offerCode(undefined)
+    offerMethod(undefined)
+    offerSave(undefined)
     setPartial(undefined)
     setComputeStatus('')
     setWorkflowCheck(undefined)
@@ -3609,8 +3692,6 @@ function App() {
     }
   }
 
-  // Undefined while switched off, or where no worker can run it.
-  const codeWorker = ws.generatedCode?.enabled ? ws.generatedCode : undefined
   const codeHint = ws.generatedCode && !codeWorker
     ? ' To have a model write a program instead, turn on Write and run code under Tools.' : ''
   async function switchCode(enabled: boolean) {
@@ -3619,6 +3700,24 @@ function App() {
       setWs((w) => ({ ...w, ...saved }))
     } catch (e) { report(e) }
   }
+  const savedCount = turns.filter(t => t.plan.generated?.saved).length
+  useEffect(() => {
+    let current = true
+    if (!ws.generatedCode?.enabled) setMethods([])
+    else api<{ methods: LabMethod[] }>('code/methods').then(
+      found => { if (current) setMethods(found.methods) }, () => {})
+    return () => { current = false }
+  }, [ws.generatedCode?.enabled, ws.lab?.id, savedCount, panel === 'methods'])
+  async function decideMethod(method: LabMethod, action: string, extra?: object) {
+    const saved = await api<{ method?: LabMethod | null }>('code/methods/' + method.id, 'POST', { action, ...extra })
+    const next = saved.method ?? null
+    // Approving a new version retires the earlier one, so read the list again.
+    api<{ methods: LabMethod[] }>('code/methods').then(found => setMethods(found.methods), () => {})
+    return next
+  }
+  const showMethod = (id?: string) => { openMethod(id); show('methods') }
+  const waitingMethods = methods.filter(m => m.can.includes('review'))
+
   const codeReady = (question: string) =>
     !!codeWorker && !!target?.version && !!question.trim() && !keepsDataLocal(question)
 
@@ -3657,56 +3756,55 @@ function App() {
     proposeCode(partial.question, inputs, { parts: partial.parts, project: input?.library?.project ?? computeOffer?.project })
   }
 
-  async function runCode(question: string, { language, check, second }: CodeOptions) {
-    if (!codeOffer || !target || busy || pending || calculating) return
-    const { files, parts, parent, project: destination } = codeOffer
+  async function sendFiles(files: MethodFile[], current: () => boolean) {
+    const ids: string[] = []
+    for (const item of files) {
+      setComputeStatus('Sending ' + item.name + '…')
+      const form = new FormData()
+      if (item.file) form.append('file', item.file)
+      ids.push((await api<{ id: string }>('code/inputs', 'POST', item.file ? form : { version: item.version })).id)
+      if (!current()) return
+    }
+    return ids
+  }
+
+  // Show a question that the server just accepted. It runs without this page.
+  function showAccepted(accepted: AcceptedCode, destination?: string, current = () => true) {
+    const item = {
+      id: accepted.thread, title: accepted.title, updated: accepted.created,
+      running: true, project_id: destination || null,
+    }
+    setWs((w) => ({ ...w, threads: [item, ...w.threads.filter((t) => t.id !== item.id)] }))
+    if (!current()) return false
+    setTurns((old) => [...old, {
+      ...accepted, mode: 'chat', attachment: null, route, reasoning,
+      contextVersion: target?.version, project_origin: destination ?? null, tools: [],
+      status: 'running', answer: '', notice: '', sources: [], searches: [], review: [],
+    }])
+    setProgress('Waiting to start')
+    setTableDraft(undefined)
+    setPartial(undefined)
+    offerComputation(undefined)
+    offerCode(undefined)
+    offerMethod(undefined)
+    offerSave(undefined)
+    localInput.current = undefined
+    setProjectHome('')
+    setThread(accepted.thread)
+    setReading(null)
+    atEnd.current = true
+    history.replaceState(null, '', '#' + accepted.thread)
+    return true
+  }
+
+  async function submitCode(work: (current: () => boolean) => Promise<AcceptedCode | undefined>, destination?: string, keepText = false) {
     const serial = generation.current
     const current = () => serial === generation.current
     setCalculating(true)
     setError('')
     try {
-      const ids: string[] = []
-      if (!parent) for (const item of files) {
-        setComputeStatus('Sending ' + item.name + '…')
-        const form = new FormData()
-        if (item.file) form.append('file', item.file)
-        ids.push((await api<{ id: string }>('code/inputs', 'POST', item.file ? form : { version: item.version })).id)
-        if (!current()) return
-      }
-      // Give the checks the closest built-in result, calculated here from the same file.
-      const only = check && !parent && files.length === 1 ? files[0] : undefined
-      const reference = only && await (only.file ? Promise.resolve(only.file) : libraryFile({ id: only.version! } as LibraryEntry['versions'][number], only.name))
-        .then(readDataset).then(table => builtInReference(table, question)).catch(() => undefined)
-      if (!current()) return
-      const accepted = await api<Accepted & { plan: Turn['plan'] }>('code/analyses', 'POST', {
-        question, language, route, reasoning, modelVersion: target.version,
-        thread: thread || null, project: destination || null,
-        files: ids, requirements: parts, parent: parent?.id, check, reference,
-        second: second && { route: second.id, version: second.version },
-      })
-      const item = {
-        id: accepted.thread, title: accepted.title, updated: accepted.created,
-        running: true, project_id: destination || null,
-      }
-      setWs((w) => ({ ...w, threads: [item, ...w.threads.filter((t) => t.id !== item.id)] }))
-      if (!current()) return
-      setTurns((old) => [...old, {
-        ...accepted, question, mode: 'chat', attachment: null, route, reasoning,
-        contextVersion: target.version, project_origin: destination ?? null, tools: [],
-        status: 'running', answer: '', notice: '', sources: [], searches: [], review: [],
-      }])
-      setProgress('Waiting to start')
-      setTableDraft(undefined)
-      setPartial(undefined)
-      offerComputation(undefined)
-      offerCode(undefined)
-      localInput.current = undefined
-      setProjectHome('')
-      setThread(accepted.thread)
-      setReading(null)
-      if (!parent) setText('')
-      atEnd.current = true
-      history.replaceState(null, '', '#' + accepted.thread)
+      const accepted = await work(current)
+      if (accepted && showAccepted(accepted, destination, current) && !keepText) setText('')
     } catch (e) {
       if (current()) report(e)
     } finally {
@@ -3715,6 +3813,51 @@ function App() {
         setCalculating(false)
       }
     }
+  }
+
+  const readFile = (f: MethodFile) => f.file ? Promise.resolve(f.file)
+    : libraryFile({ id: f.version! } as LibraryEntry['versions'][number], f.name)
+
+  function runMethod(method: LabMethod, question: string, picks: MethodChoice[], check: boolean) {
+    if (!target?.version || busy || pending || calculating) return
+    const destination = methodOffer?.project
+    void submitCode(async current => {
+      const ids = await sendFiles(picks.map(p => p.file), current)
+      return ids && api<AcceptedCode>('code/methods/' + method.id + '/run', 'POST', {
+        question, route, reasoning, modelVersion: target.version, thread: thread || null,
+        project: destination || null, check, files: ids.map((id, i) => ({ id, ...picks[i].match })),
+      })
+    }, destination)
+  }
+
+  function saveMethod(options: { name: string; note: string; replaces: boolean }) {
+    if (!saveOffer || !target?.version || busy || pending || calculating) return
+    void submitCode(() => api<AcceptedCode>('code/methods/prepare', 'POST', {
+      ...options, turn: saveOffer.turn, thread, project: project?.id ?? null,
+      route, reasoning, modelVersion: target.version,
+    }), project?.id, true)
+  }
+
+  async function runCode(question: string, { language, check, second, steps }: CodeOptions) {
+    if (!codeOffer || !target || busy || pending || calculating) return
+    const { files, parts, parent, project: destination } = codeOffer
+    await submitCode(async current => {
+      const ids = parent ? [] : await sendFiles(files, current)
+      if (!ids) return
+      // Give the checks the closest built-in result, calculated here from the same file.
+      const only = check && !parent && files.length === 1 ? files[0] : undefined
+      const reference = only && !steps
+        ? await readFile(only).then(readDataset).then(table => builtInReference(table, question)).catch(() => undefined)
+        : undefined
+      if (!current()) return
+      return api<AcceptedCode>(steps ? 'code/tasks' : 'code/analyses', 'POST', {
+        ...steps,
+        question, language, route, reasoning, modelVersion: target.version,
+        thread: thread || null, project: destination || null,
+        files: ids, requirements: parts, parent: parent?.id, check, reference,
+        second: second && { route: second.id, version: second.version },
+      })
+    }, destination, !!parent)
   }
 
   async function runTable(source: File, validation?: File, library?: LibraryRun, accepted: string[] = []) {
@@ -3726,6 +3869,40 @@ function App() {
     const code = (parts: string[] = [], reason?: string) => proposeCode(library?.question ?? text.trim(),
       names.map((f, i) => ({ name: f.name, size: f.size, ...(library ? { version: library.pins[i]?.id } : { file: f }) })),
       { parts, reason, project: library?.project })
+    const question = library?.question ?? text.trim()
+    if ((tableDraft?.steps || asksForSteps(question)) && withoutSteps.current !== question && !namesRunner(goal) && !validation && proposeCode(question, names.map((f, i) =>
+      ({ name: f.name, size: f.size, ...(library ? { version: library.pins[i]?.id } : { file: f }) })),
+      {
+        steps: true,
+        project: library?.project,
+        // Solvio's own methods stay a click away for questions they cover.
+        builtIn: direct || canPlan
+          ? () => {
+              withoutSteps.current = question
+              offerCode(undefined)
+              void runTable(source, validation, library, accepted).catch(report)
+            }
+          : undefined,
+      })) return
+    if (methods.length && !accepted.length && withoutMethod.current !== question && codeReady(question) && !namesRunner(goal)) {
+      const serial = generation.current
+      const tables = await Promise.all(names.map(readColumns)).catch(() => undefined)
+      if (serial !== generation.current) return
+      const found = tables && suggest(question, tables, methods)
+      if (found) {
+        setError('')
+        offerMethod({
+          method: found.id, question, suggested: true, project: library?.project ?? project?.id,
+          files: names.map((f, i) => ({ name: f.name, size: f.size, ...(library ? { version: library.pins[i]?.id } : { file: f }) })),
+          another: () => {
+            withoutMethod.current = question
+            offerMethod(undefined)
+            void runTable(source, validation, library, accepted).catch(report)
+          },
+        })
+        return
+      }
+    }
     if (asksForCode(goal) && code()) return
     if (!direct && !canPlan && !validation) return code() ? undefined : reviewTable(source)
     const serial = generation.current
@@ -3806,7 +3983,7 @@ function App() {
     if (!task && !sample && !restored && !publicSession && !tableSkill && !matchedSkill &&
         !choosingData && !browsing && !planning && !file && target && (ws.name || ws.guests) &&
         /\.(csv|tsv)$/i.test(source.name) && (!text.trim() || chatCalculationGoal(text) || planningGoal(text) ||
-          (codeReady(text) && hint?.kind !== 'table'))) {
+          (codeReady(text) && (hint?.kind !== 'table' || (asksForSteps(text) && !hint.evidence))))) {
       setError('')
       setTableDraft({ source })
       focus()
@@ -3941,6 +4118,29 @@ function App() {
       Couldn’t open this workspace.{' '}
       <button className="link" onClick={() => location.reload()}>Retry</button>
     </p>
+  ) : methodOffer && target && codeWorker ? (
+    <MethodOffer
+      key={methodOffer.method + methodOffer.question}
+      offer={methodOffer}
+      methods={methods}
+      worker={codeWorker}
+      busy={calculating}
+      status={computeStatus}
+      read={readFile}
+      run={runMethod}
+      write={methodOffer.another}
+      cancel={() => { offerMethod(undefined); setError(''); focus() }}
+    />
+  ) : saveOffer && target && codeWorker ? (
+    <MethodSave
+      key={saveOffer.turn}
+      offer={saveOffer}
+      model={target}
+      lab={!!ws.lab}
+      busy={calculating}
+      save={saveMethod}
+      cancel={() => { offerSave(undefined); setError(''); focus() }}
+    />
   ) : codeOffer && target && codeWorker ? (
     <CodeOffer
       key={(codeOffer.parent?.id ?? '') + codeOffer.question}
@@ -3948,6 +4148,7 @@ function App() {
       model={target}
       models={ws.models.filter(m => m.version)}
       worker={codeWorker}
+      pubmed={!!pubmed}
       busy={calculating}
       status={computeStatus}
       run={(question, options) => void runCode(question, options)}
@@ -4181,6 +4382,20 @@ function App() {
               }
             : undefined
         }
+        guide={codeWorker && editable ? research
+          ? {
+              label: 'Guide the next step',
+              placeholder: 'Guide the next step, for example: look at women separately',
+              send: note => actOnTask(research.id, { action: 'note', text: note }),
+            }
+          : openQuestion && !busy
+            ? {
+                label: 'Answer Solvio’s question',
+                placeholder: 'Your answer',
+                send: answer => actOnTask(openQuestion.id, { action: 'continue', text: answer }),
+                skip: () => askElsewhere(openQuestion.id),
+              }
+            : undefined : undefined}
         openSkills={() => show('skills')}
         skill={pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : matchedSkill}
         shortcuts={allowSkill}
@@ -4200,6 +4415,14 @@ function App() {
         trySkill={(skill) => startData(skillExample(skill), true, undefined, undefined, skill)}
         anndataPilot={ws.anndataPilot}
         code={ws.generatedCode ? { enabled: ws.generatedCode.enabled, change: on => void switchCode(on) } : undefined}
+        researchTable={codeWorker && target?.version ? () => {
+          if (tableBlocked)
+            return report('Finish the current request or remove the active file before opening a table.')
+          setError('')
+          setTableDraft({ steps: true, submitted: text.trim() })
+          focus()
+        } : undefined}
+        methods={codeWorker && { count: methods.length, waiting: waitingMethods.length, open: () => showMethod() }}
         bootstrapPilot={ws.bootstrapPilot}
         startData={startData}
         dismissDataset={!workflowChange && intent ? () => setSkipDataset(text) : undefined}
@@ -4824,6 +5047,15 @@ function App() {
               <Helix accent={appearance.color} night={appearance.night} />
               <h1>What are you researching?</h1>
               {composer}
+              {waitingMethods.length > 0 && !methodOffer && !codeOffer && (
+                <p className="method-waiting">
+                  {waitingMethods[0].author} shared “{waitingMethods[0].name}” for review
+                  {waitingMethods.length > 1 && ' and ' + (waitingMethods.length - 1) + ' more wait'}.{' '}
+                  <button className="link" onClick={() => showMethod(waitingMethods.length > 1 ? undefined : waitingMethods[0].id)}>
+                    Review
+                  </button>
+                </p>
+              )}
               {!tableDraft && <>
               <div className="suggestion-title row">
                 <span>Suggested prompts</span>
@@ -4866,7 +5098,7 @@ function App() {
             >
               <div className="line-length">
                 <div inert={workingInChat}>
-                  {turns.flatMap((t) => [
+                  {turns.flatMap((t) => { const part = partOf(t, turns), exchange =
                     <Exchange
                       key={t.id}
                       turn={t}
@@ -5162,6 +5394,38 @@ function App() {
                           project: project?.id, parent: { id: t.id, question: t.question, answered: !again },
                         })
                       } : undefined}
+                      saveMethod={codeWorker && target && editable && (t.project_origin ?? undefined) === project?.id
+                        ? () => { setError(''); offerSave({ turn: t.id, question: t.question, base: !!t.plan.generated?.base }) }
+                        : undefined}
+                      openMethod={codeWorker && (id => showMethod(id))}
+                      investigateFurther={codeWorker && target && editable && (t.project_origin ?? undefined) === project?.id
+                        ? () => {
+                            const plan = t.plan.generated!
+                            setError('')
+                            offerCode({
+                              question: '', parts: [], language: plan.language, steps: true,
+                              files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                              project: project?.id, parent: { id: t.id, question: t.question, answered: false },
+                            })
+                          }
+                        : undefined}
+                      research={t.plan.task || part ? {
+                        root: part && turns.find(x => x.id === part.root),
+                        stage: planOf(t) && t.id === latestTask(turns)?.id ? (active && active.id !== t.id && progress) || '' : '',
+                        act: codeWorker && editable && t.id === latestTask(turns)?.id ? action => actOnTask(t.id, action) : undefined,
+                        answerBelow: t.id === openQuestion?.id,
+                        ask: codeWorker && target && editable && (t.project_origin ?? undefined) === project?.id
+                          ? question => {
+                              const plan = t.plan.generated!
+                              setError('')
+                              offerCode({
+                                question, parts: [], language: plan.language,
+                                files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                                project: project?.id, parent: { id: t.id, question, answered: false },
+                              })
+                            }
+                          : undefined,
+                      } : undefined}
                       scatterPilot={ws.scatterPilot}
                       plotSource={t.id === latestPlot ? setPlotSource : undefined}
                       acknowledge={acknowledge}
@@ -5226,7 +5490,19 @@ function App() {
                           report('Select project context again before asking to include it.')
                         focus()
                       }}
-                    />,
+                    />
+                    return [
+                    part ? (
+                      <details
+                        key={'part-' + t.id}
+                        className="research-part"
+                        // Finished steps fold away, and the report or the current step stays open.
+                        open={t.id === turns.at(-1)?.id || part.kind === 'report'}
+                      >
+                        <StepSummary part={part} turn={t} />
+                        {exchange}
+                      </details>
+                    ) : exchange,
                     cohortChoices.length >= 2 && cohortChoices.at(-1)?.turn.id === t.id &&
                       !busy && !pending && !file && !text.trim() && !reportDraft && (
                         <button
@@ -5252,7 +5528,7 @@ function App() {
                         />
                       </Suspense>
                     ),
-                  ])}
+                  ]})}
                   {turns.some(t=>t.plan.studyRelease) && <ReleaseHistory key={thread} openHistory={openReleaseHistory} turns={turns} jump={jumpToResult} />}
                   {project && ws.labCompute && ws.lab && (
                     <LabCompute key={project.id + thread} project={project.id} lab={ws.lab}
@@ -5890,6 +6166,21 @@ function App() {
               openTable={(source, sample, skill) => {
                 close()
                 startData(source, sample, undefined, undefined, skill)
+              }}
+            />
+          ) : panel === 'methods' ? (
+            <LabMethods
+              key={openedMethod}
+              methods={methods}
+              lab={!!ws.lab}
+              initial={openedMethod}
+              decide={decideMethod}
+              use={(method) => {
+                close()
+                if (busy || pending) return report('Wait for the current answer, then run the method.')
+                setError('')
+                offerCode(undefined)
+                offerMethod({ method: method.id, question: '', files: [], project: project?.id })
               }}
             />
           ) : panel === 'notifications' ? (

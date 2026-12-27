@@ -1,4 +1,14 @@
-import { Check, ChevronDown, Copy, Download, NotebookPen, Pencil, RotateCcw } from 'lucide-react'
+import {
+  BookmarkPlus,
+  Check,
+  ChevronDown,
+  Copy,
+  Download,
+  ListTree,
+  NotebookPen,
+  Pencil,
+  RotateCcw,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, labId, type Turn } from './api'
 import {
@@ -15,9 +25,15 @@ import {
 } from './generatedCode'
 import { turnCallLabel } from './usage'
 
-const purposes = { '': '', second: 'Second program · ', repeat: 'Solvio’s repeat and shuffle runs · ' }
+const purposes = {
+  '': '',
+  second: 'Second program · ',
+  repeat: 'Solvio’s repeat and shuffle runs · ',
+  example: 'Example data · ',
+  trial: 'Saved program on the example · ',
+}
 
-function Attempts({ turn, count }: { turn: string; count: number }) {
+export function Attempts({ turn, count }: { turn: string; count: number }) {
   const [attempts, load] = useState<CodeAttempt[]>()
   const [error, fail] = useState('')
   const [copied, setCopied] = useState('')
@@ -91,7 +107,7 @@ function Attempts({ turn, count }: { turn: string; count: number }) {
   )
 }
 
-function Progress({ plan, stage, since }: { plan: GeneratedPlan; stage: string; since: string }) {
+export function CodeProgress({ plan, stage, since }: { plan: GeneratedPlan; stage: string; since: string }) {
   const [now, tick] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000)
@@ -120,6 +136,9 @@ export function CodeResult({
   plan,
   progress,
   change,
+  saveMethod,
+  investigate,
+  openMethod,
   saveNote,
 }: {
   turn: Turn
@@ -127,6 +146,10 @@ export function CodeResult({
   progress: string
   // Absent while another request runs, or where code can't run.
   change?: (again: boolean) => void
+  saveMethod?: () => void
+  // Start several steps from this result.
+  investigate?: () => void
+  openMethod?: (id: string) => void
   saveNote?: () => void
 }) {
   const [copied, setCopied] = useState(false)
@@ -145,7 +168,7 @@ export function CodeResult({
         {plan.files.map((f) => f.original + ' · ' + shown(f.rows) + ' rows').join(', ')}
       </small>
       {running && !checking && (
-        <Progress plan={plan} stage={progress || 'Waiting to start'} since={turn.created} />
+        <CodeProgress plan={plan} stage={progress || 'Waiting to start'} since={turn.created} />
       )}
       {!running && turn.status !== 'complete' && (
         <p className="notice">{turn.notice || 'Stopped. Nothing was calculated.'}</p>
@@ -158,12 +181,35 @@ export function CodeResult({
       {result && (
         <section className="generated" aria-label="Result from generated code">
           <p className="code-label" data-passed={plan.passed ?? undefined}>
-            <strong>{plan.label}</strong> A model wrote this program for your question. No person
-            has reviewed it.
+            <strong>{plan.label}</strong>{' '}
+            {plan.method ? (
+              <>
+                Saved method{' '}
+                {openMethod ? (
+                  <button className="link" onClick={() => openMethod(plan.method!.id)}>
+                    {plan.method.name}
+                  </button>
+                ) : (
+                  plan.method.name
+                )}
+                , version {plan.method.version}. No model was used.
+              </>
+            ) : (
+              'A model wrote this program for your question. No person has reviewed it.'
+            )}
           </p>
+          {!!plan.method?.matched?.length && (
+            <small>Read from your file as {plan.method.matched.join('; ')}.</small>
+          )}
+          {!!plan.method?.unknown?.length && (
+            <p className="notice">
+              The method wasn’t tested with: {plan.method.unknown.join('; ')}. Check how
+              the program treats them.
+            </p>
+          )}
           {checking && (
             <div>
-              <Progress
+              <CodeProgress
                 plan={{ ...plan, steps: [] }}
                 stage={progress || 'Checking the answer'}
                 since=""
@@ -251,6 +297,11 @@ export function CodeResult({
                 </tbody>
               </table>
             </div>
+          )}
+          {!!result.missing?.length && (
+            <p>
+              <strong>No value could be calculated for</strong> {result.missing.join('; ')}.
+            </p>
           )}
           {result.method && (
             <p>
@@ -359,6 +410,16 @@ export function CodeResult({
             <button className="subtle" onClick={() => change(!result)}>
               {result ? <Pencil size={15} /> : <RotateCcw size={15} />}
               {result ? 'Change this analysis' : 'Try again'}
+            </button>
+          )}
+          {result && investigate && (
+            <button className="subtle" onClick={investigate}>
+              <ListTree size={15} /> Investigate further
+            </button>
+          )}
+          {result && saveMethod && plan.passed && !plan.method && !!result.estimates.length && (
+            <button className="subtle" onClick={saveMethod}>
+              <BookmarkPlus size={15} /> Save as a method
             </button>
           )}
           {result && (

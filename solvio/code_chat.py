@@ -7,6 +7,7 @@ import json
 import re
 import tomllib
 import zipfile
+from collections.abc import Callable
 from contextlib import aclosing
 from dataclasses import dataclass, field
 from functools import cache
@@ -56,7 +57,15 @@ from .code_contract import (
 )
 from .db_scope import bind_workspace
 from .labs import permits, reserve_request
-from .models import CodeInput, CodeRun, Conversation, LibraryVersion, Preference, Turn
+from .models import (
+    CodeInput,
+    CodeRun,
+    Conversation,
+    LabMethod,
+    LibraryVersion,
+    Preference,
+    Turn,
+)
 from .providers import IncompleteResponse, ProviderError, generate
 
 MAX_RUNS = 4
@@ -143,7 +152,8 @@ records and repeated measurements from one subject. Handle them openly and recor
 Do not drop a value such as <5 as missing. It ranks lowest in a rank test, and other methods need
 a censored model or a stated substitute with a second one to show how much the choice matters.
 9. Save figures as PNG at 150 dpi or more. Label axes with units, and keep text readable. Use
-colors that remain distinct for color-blind readers. Save tables as CSV.
+colors that remain distinct for color-blind readers. Save tables as CSV. In this Matplotlib version
+boxplot takes tick_labels, not labels.
 10. If the format is unclear, the first program may only inspect the file. It counts as a run.
 Write result.json whatever the result shows. Aim for under 20 seconds a run, with about 2,000
 resamples for a bootstrap or permutation test.
@@ -169,6 +179,9 @@ CONFIRM = """
 The program reported that these files cannot answer the question. If it only inspected them, or if
 another program could answer, send that program now. Otherwise reply with cannot_answer and say what
 is missing."""
+LOST = """
+A later program of yours failed, so this is the last sound result. If you meant to correct a wrong
+number in it, say in the answer what is wrong, or reply with cannot_answer. The later error was: """
 LONG = """Your last reply ran out of room before it was complete. Think briefly this time.
 Reply at once with one short, complete program. It may inspect the files or do only the first part."""
 
@@ -195,6 +208,8 @@ class Job:
 class Outcome:
     jobs: list = field(default_factory=list)
     fields: dict = field(default_factory=dict)
+    # Called inside the closing transaction. Returns the fields that make this turn something else.
+    become: Callable | None = None
 
 
 @dataclass
@@ -249,11 +264,16 @@ def load(turn):
         final = source and source.plan.get("generated", {}).get("run")
         run = final and source.code_runs.filter(pk=final).first()
         if run:
+            output = code_runs.result(run)
             prior = dict(
                 question=source.question,
                 language=run.language,
                 program=run.program,
-                result=source.plan["generated"].get("result"),
+                result=source.plan["generated"].get("result")
+                or dict(
+                    problems=source.plan["generated"].get("problems"),
+                    errors=output.stderr[-LOG:] if output else "",
+                ),
             )
     return runs, prior, [r for r in every if "purpose" in r.plan]
 
@@ -270,6 +290,17 @@ def originals(plan):
 @sync_to_async
 def inspect(run, plan):
     return examine(run, plan, originals(plan))
+
+
+@sync_to_async
+def sound(runs, plan):
+    """The latest run whose result passed every check, or None."""
+    contents = originals(plan)
+    for run in reversed(runs):
+        seen = examine(run, plan, contents)
+        if seen.result and not seen.problems and not seen.declined:
+            return seen
+    return None
 
 
 def task(turn, prior, runs=MAX_RUNS):
@@ -290,6 +321,13 @@ def task(turn, prior, runs=MAX_RUNS):
         limits=dict(seconds=code_runs.CHAT_SECONDS, runs=runs),
     )
     text = json.dumps(payload, ensure_ascii=False)
+    if background := plan.get("background"):
+        text += (
+            "\n\nThis question is one step of a larger piece of research. Answer only this question. Where "
+            "it does not say otherwise, keep the exclusions, codings and definitions of the earlier steps "
+            "below, so that results can be compared. Do not repeat their analyses.\n"
+            + json.dumps(background, ensure_ascii=False)
+        )
     if prior:
         text += (
             "\n\nThe researcher is changing an earlier analysis. Its question was: "
@@ -339,7 +377,7 @@ def feedback(seen, runs, left):
     return text
 
 
-async def ask(route, effort, beat, messages, stage, name):
+async def ask(route, effort, beat, messages, stage, name, system=PROMPT):
     """One model call. The claim is renewed while text arrives."""
     raw, last = "", 0.0
     pending = asyncio.create_task(keep(beat, stage))
@@ -348,7 +386,7 @@ async def ask(route, effort, beat, messages, stage, name):
             asyncio.timeout(CALL_SECONDS),
             aclosing(
                 generate(
-                    PROMPT,
+                    system,
                     messages,
                     route=route,
                     effort=effort,
@@ -407,12 +445,12 @@ async def advance(turn, call, call_second):
     runs, prior, checking = await load(turn)
     plan = turn.plan["generated"]
     if "checking" in plan:
-        return await verify(turn, runs[-1], prior, checking, call_second)
+        return await verify(turn, final_run(runs, plan), prior, checking, call_second)
     if runs and runs[-1].state in code_runs.ACTIVE:
         return None
     left = MAX_RUNS - len(runs)
     messages = [{"role": "user", "content": task(turn, prior)}]
-    stage, seen = "Writing the program", None
+    stage, seen, broken = "Writing the program", None, None
     if runs:
         seen = await inspect(runs[-1], plan)
         plan["steps"] = [*plan.get("steps", [])[: len(runs) - 1], step(seen)]
@@ -421,8 +459,13 @@ async def advance(turn, call, call_second):
             return Outcome(fields=dict(status="failed", notice=runs[-1].note))
         if seen.declined and not left:
             return Outcome(fields=decline(turn, seen.declined, runs))
+        last_error, broken = "", None
         if not left and not seen.result:
-            return Outcome(fields=exhausted(turn, runs, seen))
+            earlier = await sound(runs[:-1], plan)
+            if not earlier:
+                return Outcome(fields=exhausted(turn, runs, seen))
+            last_error, broken = " ".join(seen.problems)[:800] or "It gave no result.", seen
+            seen = earlier
         stage = (
             "Checking the result"
             if seen.result and not seen.problems
@@ -433,8 +476,12 @@ async def advance(turn, call, call_second):
             else "Correcting the program"
         )
         messages += [
-            {"role": "assistant", "content": fence(runs[-1].language, runs[-1].program)},
-            {"role": "user", "content": feedback(seen, runs, left)},
+            {"role": "assistant", "content": fence(seen.run.language, seen.run.program)},
+            {
+                "role": "user",
+                "content": feedback(seen, runs[: runs.index(seen.run) + 1], left)
+                + (LOST + last_error if last_error else ""),
+            },
         ]
     context = turn.question + " " + " ".join(c["name"] for f in plan["files"] for c in f["columns"])
     for tries in range(3):
@@ -480,6 +527,14 @@ async def advance(turn, call, call_second):
             if last and seen and seen.declined:
                 return Outcome(fields=decline(turn, seen.declined, runs))
             if last:
+                if broken:
+                    # The model never said whether the earlier result was right.
+                    fields = exhausted(turn, runs, broken)
+                    notice = (
+                        "The last version of the program failed, and the model didn’t confirm the "
+                        "result of an earlier one. Open the code to see the runs."
+                    )
+                    return Outcome(fields=dict(fields, notice=notice))
                 if seen and seen.result:
                     answered(turn, seen, runs, "", 0)
                     break
@@ -490,11 +545,23 @@ async def advance(turn, call, call_second):
                 {"role": "assistant", "content": raw[-20_000:] or "(empty)"},
                 {"role": "user", "content": str(exc)},
             ]
+    if broken:
+        plan["checks"].append(
+            code_checks.untested(
+                "A later version of the program",
+                "It failed, so this is the last version that gave a sound result.",
+            )
+        )
     if not plan["check"] or not plan["passed"]:
         return Outcome(fields=finished(turn))
     # The answer is saved and shown from here on, while the checks run.
     plan.update(checking={}, label="Generated code · checking", passed=None)
-    return await verify(turn, runs[-1], prior, [], call_second)
+    return await verify(turn, final_run(runs, plan), prior, [], call_second)
+
+
+def final_run(runs, plan):
+    """The run behind the answer. It is usually the last one."""
+    return next((r for r in runs if str(r.pk) == plan["run"]), runs[-1])
 
 
 async def verify(turn, run, prior, checking, call):
@@ -615,6 +682,9 @@ def conclude(turn, why=""):
             code_checks.untested(name, state.get("repeat") or why or note or "It didn’t finish.")
             for name in (code_checks.REPEAT, code_checks.DEPENDS, code_checks.SHUFFLE)
         ]
+    if "method" in plan:
+        plan["checks"].append(reproduced(plan, runs.get("example"), state, why))
+        return finished(turn)
     seen = examine(runs["second"], plan) if "second" in runs else None
     declined = state.get("declined") or (seen and seen.declined)
     rows = []
@@ -641,6 +711,27 @@ def conclude(turn, why=""):
     return finished(turn)
 
 
+def reproduced(plan, run, state, why=""):
+    """Whether a lab method still gives its reviewed result where it ran this time."""
+    method = LabMethod.objects.filter(pk=plan["method"]["id"]).first()
+    if not method:
+        return code_checks.untested(code_checks.EXAMPLE, "The method was removed.")
+    if state.get("example") == "known":
+        return code_checks.passed(
+            code_checks.EXAMPLE, "Tested earlier with the same analysis image."
+        )
+    seen = examine(run, dict(files=[], requirements=[])) if run else None
+    if not seen or not seen.reply:
+        note = run.note if run and run.state in code_runs.FINISHED else ""
+        return code_checks.untested(code_checks.EXAMPLE, why or note or "It didn’t finish.")
+    found = code_checks.repeats_example(method.example, seen.result)
+    image = run.plan["worker"].get("image", "")
+    if not found["problems"] and image and image not in method.images:
+        method.images = [*method.images, image][-20:]
+        method.save(update_fields=["images"])
+    return found
+
+
 def finished(turn):
     """Label the answer by its checks and return the closing fields."""
     plan = turn.plan["generated"]
@@ -648,12 +739,15 @@ def finished(turn):
     done = {c["name"] for c in plan["checks"] if not c.get("skipped")}
     # The first checks only compare the result with itself and the file. Don't call that passed.
     full = {code_checks.REPEAT, code_checks.SECOND} <= done
-    plan["label"] = "Generated code · " + (
-        "checks failed" if not plan["passed"] else "checks passed" if full else "partly checked"
-    )
+    if method := plan.get("method"):
+        plan["label"] = method["label"] + ("" if plan["passed"] else " · checks failed")
+    else:
+        plan["label"] = "Generated code · " + (
+            "checks failed" if not plan["passed"] else "checks passed" if full else "partly checked"
+        )
     return dict(
         status="complete",
-        stage="Answered with generated code",
+        stage="Answered with a lab method" if method else "Answered with generated code",
         plan=turn.plan,
         answer=write_up(plan),
     )
@@ -723,7 +817,23 @@ def described_result(result):
     kept = result.model_dump(exclude={"files", "status", "reason"}, exclude_none=True)
     for row in kept["rows"]:
         row["excluded"] = [e for e in row["excluded"] if e["n"]]
+    if not kept["missing"]:
+        del kept["missing"]
     return kept
+
+
+def provenance(plan):
+    """Who stands behind the program."""
+    method = plan.get("method")
+    if not method:
+        return "A model wrote this program for the question. No person has reviewed it."
+    text = f"This is the saved method “{method['name']}”, version {method['version']}. "
+    text += "No model was used for this answer."
+    if renamed := method.get("matched"):
+        text += " Read from the file as " + "; ".join(renamed) + "."
+    if unknown := method.get("unknown"):
+        text += " The method wasn’t tested with: " + "; ".join(unknown) + "."
+    return text
 
 
 def write_up(plan):
@@ -731,10 +841,7 @@ def write_up(plan):
     result = plan["result"]
     skipped = [r for r in result["requirements"] if not r["done"]]
     cell = lambda text: str(text).replace("|", "/")  # noqa: E731
-    lines = [
-        f"**{plan['label']}.** A model wrote this program for the question. "
-        "No person has reviewed it."
-    ]
+    lines = [f"**{plan['label']}.** " + provenance(plan)]
     if not plan["passed"]:
         failed = [p for c in plan["checks"] for p in c["problems"]]
         lines += ["", "**Failed checks** · " + " ".join(failed[:6])]
@@ -756,6 +863,8 @@ def write_up(plan):
             lines.append(
                 f"| {cell(e['name'])} | {number(e['value'])}{cell(unit)} | {interval} | {p} |"
             )
+    if missing := result.get("missing"):
+        lines += ["", "**No value could be calculated for** " + "; ".join(missing) + "."]
     if figures := [o["caption"] or o["name"] for o in plan["outputs"] if o["kind"] == "figure"]:
         lines += ["", "**Figures, shown in the original chat** · " + " ".join(figures)]
     lines += ["", "**Method** · " + result["method"]] if result["method"] else []
@@ -890,6 +999,168 @@ class Start(BaseModel):
     reference: code_checks.Reference | None = None
 
 
+class Refused(Exception):
+    """A request that stops here. Raised inside a transaction, so nothing is kept."""
+
+    def __init__(self, response):
+        self.response = response
+
+
+def model_for(data):
+    target = routes().get(data.route)
+    if not target or target.fingerprint != data.modelVersion or not target.accepts(data.reasoning):
+        raise Refused(error("The selected model changed. Review the model settings.", 409))
+    return target
+
+
+def second_model(data):
+    """The other model that writes the checking program, if the researcher chose one."""
+    if not data.check or not data.second:
+        return None
+    other = routes().get(data.second.route)
+    if (
+        not other
+        or other.fingerprint != data.second.version
+        or not other.accepts(data.second.reasoning)
+    ):
+        raise Refused(error("The second model changed. Choose it again.", 409))
+    return other
+
+
+def enter(request, target, reasoning):
+    """Lock the workspace and check that this person may run programs there."""
+    if not allowed(request.user) or is_guest(request.user):
+        raise Refused(error("Sign in to run generated code.", 401))
+    lab = scope(request, lock=True)
+    bind_workspace(request.user.pk, lab.pk if lab else None)
+    if not code_runs.ready(request.user, lab):
+        raise Refused(error("Generated code isn’t available or is switched off.", 403))
+    if not permits(lab, target, reasoning):
+        raise Refused(error("This model or reasoning level is disabled for the lab.", 403))
+    return lab
+
+
+def place(request, data):
+    """The project and chat that a question belongs to. The caller holds the workspace."""
+    project = get_object_or_404(projects(request), pk=data.project) if data.project else None
+    thread = None
+    if data.thread:
+        thread = get_object_or_404(owned(request).select_for_update(), pk=data.thread)
+        if thread.project_id != data.project:
+            raise Refused(
+                error("The project for this chat changed. Reload before continuing.", 409)
+            )
+    return project, thread
+
+
+def gather_files(request, lab, thread, data, plan):
+    """Add the approved files to a plan, or those of the earlier analysis it starts from."""
+    ids = [str(i) for i in data.files]
+    if data.parent:
+        parent = thread.turns.filter(
+            pk=data.parent,
+            project_origin=data.project,
+            status__in=("complete", "failed", "stopped"),
+            plan__has_key="generated",
+        ).first()
+        if not parent or not parent.plan["generated"]["files"]:
+            raise Refused(error("Choose a generated analysis from this chat.", 409))
+        before = parent.plan["generated"]
+        # A saved method may have read a relabeled copy. Start from the attached file.
+        ids = ids or [f.get("source", f["input"]) for f in before["files"]]
+        if before.get("result") or "method" in before:
+            plan["parent"] = str(parent.pk)
+        if base := before.get("method", {}).get("id") or before.get("base"):
+            # A program that changes a method can later become its next version.
+            plan["base"] = base
+    found = {
+        str(i.pk): i
+        for i in CodeInput.objects.filter(pk__in=ids, owner=request.user, lab=lab).defer("data")
+    }
+    if not ids or len(set(ids)) != len(ids) or set(found) != set(ids):
+        raise Refused(
+            error(
+                "The files are no longer on the server. Attach them again."
+                if data.parent
+                else "Attach a file and try again.",
+                409,
+            )
+        )
+    if sum(found[i].size for i in ids) > MAX_INPUT:
+        raise Refused(error("Use files of up to 10 MB in total.", 413))
+    plan["files"] = []
+    for i in ids:
+        name = simple_name(found[i].name, [f["name"] for f in plan["files"]])
+        plan["files"].append(pinned(found[i], name))
+
+
+def pinned(item, name, **extra):
+    return dict(
+        input=str(item.pk),
+        name=name,
+        original=item.name,
+        size=item.size,
+        sha256=item.sha256,
+        **({"version": str(item.version)} if item.version else {}),
+        **item.profile,
+        **extra,
+    )
+
+
+def queue(request, lab, target, data, question, plan, project, thread, *, other=None, model=True):
+    """Create the turn, and its chat if this is the first question."""
+    waiting = Turn.objects.filter(
+        thread__owner=request.user, status="running", plan__has_key="generated"
+    )
+    if waiting.count() >= MAX_WAITING:
+        raise Refused(
+            error(f"{MAX_WAITING} analyses are already running. Wait for one to finish.", 429)
+        )
+    if model and (failure := reserve_request(lab, target, reviewer=other)):
+        raise Refused(failure)
+    if thread:
+        thread.save(update_fields=["updated"])
+    else:
+        title = " ".join(question.split())
+        thread = Conversation.objects.create(
+            owner=request.user,
+            lab=lab,
+            project=project,
+            title=title[:72] + ("…" if len(title) > 72 else ""),
+        )
+    return Turn.objects.create(
+        thread=thread,
+        project_origin=data.project,
+        question=question,
+        mode="chat",
+        provider=target.provider,
+        model=target.model,
+        route=target.id,
+        route_fingerprint=target.fingerprint,
+        reasoning=data.reasoning,
+        reviewer=reviewer_snapshot(other, data.second.reasoning) if other else None,
+        stage="Waiting to start",
+        plan={"generated": plan},
+    )
+
+
+def accepted(turn):
+    return reply(
+        202,
+        id=turn.pk,
+        thread=turn.thread.pk,
+        title=turn.thread.title,
+        created=turn.created,
+        provider=turn.provider,
+        model=turn.model,
+        route=turn.route,
+        reasoning=turn.reasoning,
+        reviewer=turn.reviewer,
+        question=turn.question,
+        plan=turn.plan,
+    )
+
+
 @require_POST
 def start(request):
     """Record the researcher's one approval and queue the question."""
@@ -902,122 +1173,21 @@ def start(request):
     question = data.question.strip()
     if not question or bool(data.parent) and not data.thread:
         return error("Enter a question.")
-    target = routes().get(data.route)
-    if not target or target.fingerprint != data.modelVersion or not target.accepts(data.reasoning):
-        return error("The selected model changed. Review the model settings.", 409)
-    other = None
-    if data.check and data.second:
-        other = routes().get(data.second.route)
-        if (
-            not other
-            or other.fingerprint != data.second.version
-            or not other.accepts(data.second.reasoning)
-        ):
-            return error("The second model changed. Choose it again.", 409)
-    if not allowed(request.user) or is_guest(request.user):
-        return error("Sign in to run generated code.", 401)
     try:
+        target, other = model_for(data), second_model(data)
         with transaction.atomic():
-            lab = scope(request, lock=True)
-            bind_workspace(request.user.pk, lab.pk if lab else None)
-            if not code_runs.ready(request.user, lab):
-                return error("Generated code isn’t available or is switched off.", 403)
-            if not permits(lab, target, data.reasoning):
-                return error("This model or reasoning level is disabled for the lab.", 403)
+            lab = enter(request, target, data.reasoning)
             if other and not permits(lab, other, data.second.reasoning):
                 return error("The second model is disabled for the lab.", 403)
-            project = None
-            if data.project:
-                project = get_object_or_404(projects(request), pk=data.project)
-            thread = parent = None
-            if data.thread:
-                thread = get_object_or_404(owned(request).select_for_update(), pk=data.thread)
-                if thread.project_id != data.project:
-                    return error(
-                        "The project for this chat changed. Reload before continuing.", 409
-                    )
+            project, thread = place(request, data)
             plan = dict(version=1, language=data.language, attempts=[], check=data.check)
             if data.check and data.reference:
                 plan["reference"] = data.reference.model_dump(exclude_none=True)
-            ids = [str(i) for i in data.files]
-            if data.parent:
-                parent = thread.turns.filter(
-                    pk=data.parent,
-                    project_origin=data.project,
-                    status__in=("complete", "failed", "stopped"),
-                    plan__has_key="generated",
-                ).first()
-                if not parent:
-                    return error("Choose a generated analysis from this chat.", 409)
-                before = parent.plan["generated"]
-                ids = ids or [f["input"] for f in before["files"]]
-                if before.get("result"):
-                    plan["parent"] = str(parent.pk)
-            found = {
-                str(i.pk): i
-                for i in CodeInput.objects.filter(pk__in=ids, owner=request.user, lab=lab).defer(
-                    "data"
-                )
-            }
-            if not ids or len(set(ids)) != len(ids) or set(found) != set(ids):
-                return error(
-                    "The files are no longer on the server. Attach them again."
-                    if data.parent
-                    else "Attach a file and try again.",
-                    409,
-                )
-            if sum(found[i].size for i in ids) > MAX_INPUT:
-                return error("Use files of up to 10 MB in total.", 413)
-            waiting = Turn.objects.filter(
-                thread__owner=request.user, status="running", plan__has_key="generated"
-            )
-            if waiting.count() >= MAX_WAITING:
-                return error(
-                    f"{MAX_WAITING} analyses are already running. Wait for one to finish.", 429
-                )
-            plan["files"] = []
-            for i in ids:
-                item = found[i]
-                plan["files"].append(
-                    dict(
-                        input=i,
-                        name=simple_name(item.name, [f["name"] for f in plan["files"]]),
-                        original=item.name,
-                        size=item.size,
-                        sha256=item.sha256,
-                        **({"version": str(item.version)} if item.version else {}),
-                        **item.profile,
-                    )
-                )
+            gather_files(request, lab, thread, data, plan)
             plan["requirements"] = list(
                 dict.fromkeys(" ".join(r.split()) for r in data.requirements if r.strip())
             )
-            if failure := reserve_request(lab, target, reviewer=other):
-                return failure
-            if thread:
-                thread.save(update_fields=["updated"])
-            else:
-                title = " ".join(question.split())
-                thread = Conversation.objects.create(
-                    owner=request.user,
-                    lab=lab,
-                    project=project,
-                    title=title[:72] + ("…" if len(title) > 72 else ""),
-                )
-            turn = Turn.objects.create(
-                thread=thread,
-                project_origin=data.project,
-                question=question,
-                mode="chat",
-                provider=target.provider,
-                model=target.model,
-                route=target.id,
-                route_fingerprint=target.fingerprint,
-                reasoning=data.reasoning,
-                reviewer=reviewer_snapshot(other, data.second.reasoning) if other else None,
-                stage="Waiting to start",
-                plan={"generated": plan},
-            )
+            turn = queue(request, lab, target, data, question, plan, project, thread, other=other)
             record(
                 lab,
                 request.user,
@@ -1027,24 +1197,14 @@ def start(request):
                 run=str(turn.pk),
                 mode="chat",
                 tools=[],
-                files=len(ids),
+                files=len(plan["files"]),
                 **(dict(reviewer=other.id) if other else {}),
             )
     except IntegrityError:
         return error("A response is already in progress. Reload the chat in a moment.", 409)
-    return reply(
-        202,
-        id=turn.pk,
-        thread=thread.pk,
-        title=thread.title,
-        created=turn.created,
-        provider=turn.provider,
-        model=turn.model,
-        route=turn.route,
-        reasoning=turn.reasoning,
-        reviewer=turn.reviewer,
-        plan=turn.plan,
-    )
+    except Refused as exc:
+        return exc.response
+    return accepted(turn)
 
 
 def generated_turn(request, pk):
@@ -1114,12 +1274,28 @@ def output(request, pk, name):
 @workspace_transaction
 def bundle(request, pk):
     """Everything needed to repeat the final run, except the data itself."""
-    turn = generated_turn(request, pk)
-    plan = turn.plan["generated"]
-    run = turn.code_runs.filter(pk=plan.get("run")).first()
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+        if not pack(archive, generated_turn(request, pk)):
+            raise Http404
+    return HttpResponse(
+        packed.getvalue(),
+        content_type="application/zip",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": 'attachment; filename="solvio-analysis.zip"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+def pack(archive, turn, folder=""):
+    """Add the final run of one question to an archive. False if it has none."""
+    plan = turn.plan.get("generated", {})
+    run = turn.code_runs.filter(pk=plan["run"]).first() if plan.get("run") else None
     result = run and code_runs.result(run)
     if not result:
-        raise Http404
+        return False
     program = "analysis." + ("R" if run.language == "r" else "py")
     files = "\n".join(
         f"- `in/{f['name']}` · {f['rows']:,} rows · SHA-256 `{f['sha256']}`"
@@ -1139,28 +1315,18 @@ def bundle(request, pk):
 
 {files}
 
-- Model that wrote the program: {turn.model}
+- {provenance(plan) if "method" in plan else "Model that wrote the program: " + turn.model}
 - Container image: `{plan.get("image") or run.plan["worker"].get("image", "")}`
 - {R_PACKAGES if run.language == "r" else python_packages() + ". Exact versions are in `uv.lock`."}
 - Run finished {timezone.localtime(run.finished):%Y-%m-%d %H:%M %Z} in {result.seconds:g} seconds
 """
-    packed = io.BytesIO()
-    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("README.md", readme)
-        archive.writestr(program, run.program)
-        archive.writestr("printed_output.txt", result.stdout)
-        if result.stderr:
-            archive.writestr("printed_errors.txt", result.stderr)
-        for item in result.files:
-            archive.writestr("out/" + item.name, item.content())
-        if run.language != "r":
-            archive.writestr("uv.lock", LOCK.read_text())
-    return HttpResponse(
-        packed.getvalue(),
-        content_type="application/zip",
-        headers={
-            "Cache-Control": "no-store",
-            "Content-Disposition": 'attachment; filename="solvio-analysis.zip"',
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    archive.writestr(folder + "README.md", readme)
+    archive.writestr(folder + program, run.program)
+    archive.writestr(folder + "printed_output.txt", result.stdout)
+    if result.stderr:
+        archive.writestr(folder + "printed_errors.txt", result.stderr)
+    for item in result.files:
+        archive.writestr(folder + "out/" + item.name, item.content())
+    if run.language != "r":
+        archive.writestr(folder + "uv.lock", LOCK.read_text())
+    return True

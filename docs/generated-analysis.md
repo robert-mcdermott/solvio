@@ -1,6 +1,6 @@
 # Generated analysis code
 
-**Status.** Stages 1 to 3 are built. Once an administrator [sets up a worker](lab-compute.md#allow-generated-code-on-a-worker), everyone who is signed in can [ask in chat](chat-analysis.md#write-code-for-a-question) and [switch it off for themselves](lab-compute.md#offer-it-in-chat). Stage 4 is a proposal, and [some of stage 2 was left out](#left-out-of-stage-2). This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
+**Status.** Stages 1 to 3 are built, and so are [lab methods](#lab-methods) from stage 4. [Research tasks](#research-tasks) combine several analyses. Once an administrator [sets up a worker](lab-compute.md#allow-generated-code-on-a-worker), everyone who is signed in can [ask in chat](chat-analysis.md#write-code-for-a-question) and [switch it off for themselves](lab-compute.md#offer-it-in-chat). The rest of stage 4 is a proposal, and [some of stage 2 was left out](#left-out-of-stage-2). This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
 
 Solvio runs a fixed set of reviewed methods. When a question falls outside them, it [says which part isn’t covered](chat-analysis.md#when-part-of-a-question-isnt-covered) instead of answering a different question. This feature adds the next step. The model writes a Python or R program for the full question, runs it in an isolated container, fixes its own errors, and returns figures, tables, numbers and code in the chat.
 
@@ -187,11 +187,55 @@ These checks catch calculation errors. They can’t show that a method suits the
 
 Solvio saves every run’s program, input fingerprints, image digest, limits, model and output. The ZIP download contains the code and results without the source data. **Reproduce**, which would run the saved program on the same bytes and compare the results, is planned, as is a notebook in the download.
 
-## Turning good analyses into built-in methods
+## Lab methods
 
-A lab will ask the same kind of question again. Let an owner or editor propose a saved program as a lab method. It needs a description, declared inputs, a synthetic example with a known answer, and approval from a second person. It then runs without a model call under the label **Lab method · reviewed by** and the reviewer’s name.
+A lab will ask the same kind of question again. A researcher can [save a program as a method](chat-analysis.md#save-a-method-and-use-it-again) that runs on new files without a model call.
+
+- **Example with a known answer.** A model describes the inputs and writes a second program that invents example files with effects it chose. Solvio runs the saved program on them, up to three tries, and keeps the method only if it finds those effects. The example runs again the first time a worker uses a different analysis image.
+- **Inputs.** A method lists the columns it reads, their types, and any group names that its code or results spell out. When a new file uses other names, the researcher matches them. Solvio renames the columns and groups in the copy it sends, and a follow-up question reads the original file. It never merges two groups: spellings that differ only in case count as different entries, and a name that another group already has is refused. Groups that the method wasn’t tested with are listed before the run and in the answer. In a research task, where nobody confirms the match, Solvio uses a method only if the file has no such groups.
+- **Review.** A method is private to its author until it is shared. An owner or editor other than the author approves it or sends it back. The server enforces this, and sharing, approval and retirement go in the lab’s audit log. A new version needs its own approval.
+- **Label.** **Your method**, or **Lab method · reviewed by** and the reviewer’s name.
+
+The example shows that the program finds an effect of the kind it was built for. It doesn’t show that the method suits a study. That is what the reviewer is for.
 
 Later, package Solvio’s own methods so generated programs can call them. A program would then use the tested Welch comparison or Cox model and write new code only for what is missing.
+
+## Research tasks
+
+One question often needs several analyses, and the second depends on what the first one shows. A [research task](chat-analysis.md#research-a-question-in-several-steps) plans the steps, runs them and writes a report, with one approval at the start.
+
+```mermaid
+flowchart LR
+    G[Goal and files] --> P[Plan]
+    P --> S[Run a step]
+    S --> D{What next?}
+    D -->|Follow, change or add| S
+    D -->|Unclear goal| Q[Ask the researcher]
+    Q --> D
+    D -->|Answered| R[Report]
+```
+
+**Every step is an ordinary question in the chat.** It uses the same runs, checks, limits, permissions and history as a question the researcher types. An analysis step also receives a short summary of earlier steps. A literature step goes through the usual PubMed search. The planner is told to keep file and column names out of it, and Solvio refuses questions that contain a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that the researcher typed may be used. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.
+
+**Decisions are visible.** After each result, a model sees the goal, all results and the remaining plan. It can follow the plan, change a step, add one, skip some, ask the researcher or finish. A change needs a reason, which appears beside the step. Solvio keeps the original question of a changed step.
+
+**Guidance gets an answer.** The researcher can send a message while the task runs. The next decision must say what it does about it. This was added after a test task silently dropped a request about age because the file had no age column.
+
+**The report can only use reported numbers.** Solvio compares the numbers in a finding with the steps it cites, and those in the summary with all steps. A published number counts only where the text says that it was published. Solvio asks again twice, then removes what still doesn’t match. It doesn’t check the direction of a difference, or small counts such as “2 of 3 models”. The table of everything that was run comes from the record and not from the model.
+
+**Limits.** Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.
+
+**First results.** In December 2026, eight open questions on small synthetic files ran from start to report with Claude Haiku 5.5. One of them had its plan reviewed and was guided along the way. They took three to six minutes, with up to three running at once. Two examples of adapting: a failed survival model led to two narrower steps, and a single `<1.5` among numeric values led to an added sensitivity analysis. A question about correlated cytokines, asked of a file with only one, was reported as unanswerable.
+
+What the researcher knows can change the result. In a made-up trial, the treatment difference was 1.90 without adjustment and 0.09 after adjusting for age, sex and CRP. When told that CRP was measured after treatment started, Solvio estimated the difference again without it (1.88) and marked the earlier estimates as not valid for this question. The first plan should have raised that risk, so the planner now adjusts only for what the treatment can't have changed, and says so when the timing is unknown.
+
+These runs were read by the developers and not scored against an independent reference.
+
+**Still missing**
+
+- An unseen set of open questions, scored by someone else for wrong conclusions, missed problems and needless steps.
+- Adjustment for the number of tests across steps. The report only counts them.
+- Steps that use the browser’s built-in methods, public databases other than PubMed, or files made by an earlier step.
 
 ## Stages
 
@@ -200,7 +244,7 @@ Later, package Solvio’s own methods so generated programs can call them. A pro
 | 1. Contain (built) | New job type, wrapper and time limits on one server. No chat interface. | A set of hostile programs all fail safely: network access, disabling timers, exhausting processes, memory or disk, writing links, flooding output, reading host details. A worker restart leaves nothing running. |
 | 2. Answer in chat (built) | Approval card, Python and R, repairs, output contract, first checks, labels, history. | The question set below meets its targets from the browser, including after a page reload, a stop and a server restart. |
 | 3. Check (built) | Second program, repeat runs, shuffled outcomes, comparison with built-in methods. | Deliberately broken programs are flagged. The rate of false alarms is [published](#how-well-the-checks-work). |
-| 4. Reuse | Lab methods, built-in methods callable from programs, bioinformatics image. | A second lab member runs a promoted method and gets the same result. |
+| 4. Reuse (lab methods built) | Lab methods, built-in methods callable from programs, bioinformatics image. | A second lab member runs a promoted method and gets the same result. |
 | Later | GPUs, Slurm, reviewed network access. | Separate designs. |
 
 ### Left out of stage 2

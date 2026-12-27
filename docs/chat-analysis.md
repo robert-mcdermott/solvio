@@ -93,6 +93,35 @@ Open **How this was checked** for each result and the two programs side by side.
 
 To skip these tests, clear **Check the answer** on the card. The label is then **partly checked**.
 
+## Research a question in several steps
+
+Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs it one step at a time, adapts to what it finds and ends with a report. It needs the same [worker](lab-compute.md#allow-generated-code-on-a-worker) as generated code. Use public data only.
+
+> Look into whether the drug worked and in whom.
+
+1. Attach up to five CSV or TSV files and ask. For an open question, the card preselects **Several steps**. To choose this yourself, use **Tools → Research a table**, or **Investigate further** below a generated result.
+2. Read the card. Choose whether Solvio may search PubMed, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.
+3. Follow the checklist. Each step is an analysis, a PubMed search or one of your [saved methods](#save-a-method-and-use-it-again). After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change.
+4. Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.
+5. Read the report. Every finding links to the steps behind it. The report lists what isn’t settled and everything that was run, including steps that failed.
+6. Select a question under **Ask next** to continue, or download the report with the code and results of every step.
+
+You can leave the page while it works. **Pause task** keeps finished steps, and **Continue** resumes with the step that was interrupted. A task runs up to eight steps and usually takes a few minutes.
+
+**What to check.** Each analysis has its own [label and checks](#what-the-checks-tell-you). Solvio removes statements from the report if their numbers don’t appear in the steps they cite. It can’t check whether the plan was the right one or whether a sentence reads too much into a number. The report counts the p-values it covers, which aren’t adjusted for one another. Treat steps that were added or changed after a result as exploratory.
+
+## Save a method and use it again
+
+Save an analysis that you will need again. It then runs on new files with the same columns, without a model.
+
+1. Below a generated result, select **Save as a method**. A model describes the method and makes up an example file with a known answer. Solvio runs your program on it and saves the method only if it finds that answer.
+2. Next time, attach a file and ask the question. If a saved method fits, Solvio suggests it. You can also choose one under **Tools → Saved methods**.
+3. Match your columns and group names if they differ. If the file has groups that the method wasn’t tested with, Solvio lists them. Your file goes to the server and the worker. No model receives anything.
+
+Each run repeats the [checks that need no model](#what-the-checks-tell-you). Solvio tests the program on the example again whenever the worker has a new analysis image.
+
+**Share it with your lab.** Until you share a method, only you can see and run it. Open it under **Saved methods** and select **Share for review**. Another owner or editor reads the program and the example, and approves it or sends it back with a note. You can’t approve your own. Lab results carry the label **Lab method · reviewed by** and the reviewer’s name. To change a method, change the analysis and save it as a new version. The old version stays in use until the new one is approved.
+
 ## Ask Solvio to choose a statistical method
 
 Attach a public CSV or TSV, or reference one version of a [library table](data-library.md). Ask a question with one response and one main predictor. Name any adjustment variables explicitly.

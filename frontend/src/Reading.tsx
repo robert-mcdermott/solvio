@@ -1,4 +1,7 @@
 import { CodeResult } from './CodeResult'
+import { MethodSaved } from './MethodSaved'
+import { NextStep, ReportView, ResearchTaskCard } from './ResearchTask'
+import { planOf, type TaskAction } from './taskSteps'
 import { StudyCheckReport } from './StudyCheckReport'
 import { planNotes } from './computationalPlan'
 import { requestedStoredReport } from './storedRevision'
@@ -231,6 +234,10 @@ export function Exchange({
   reportPapers,
   checkTrial,
   changeCode,
+  saveMethod,
+  openMethod,
+  investigateFurther,
+  research,
   decisions,
   inventoryTurns,
   reviewInventory,
@@ -286,6 +293,17 @@ export function Exchange({
   reportPapers?: (request: PaperRequest) => void
   checkTrial?: (paper: PaperChoice) => void
   changeCode?: (again: boolean) => void
+  saveMethod?: () => void
+  openMethod?: (id: string) => void
+  investigateFurther?: () => void
+  // For the questions of a research task.
+  research?: {
+    root?: Turn
+    stage: string
+    act?: (action: TaskAction) => Promise<boolean>
+    answerBelow?: boolean
+    ask?: (question: string) => void
+  }
   scatterPilot?: boolean
   plotSource?: (source?: import('./xyz').PlotSource) => void
   acknowledge: (items: Receipt[]) => Promise<void>
@@ -427,6 +445,49 @@ export function Exchange({
       </article>
     )
   }
+  if (turn.plan.generated?.kind === 'method') {
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        <MethodSaved turn={turn} plan={turn.plan.generated} progress={progress} open={openMethod} />
+      </article>
+    )
+  }
+  const task = planOf(turn)
+  if (task) {
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        <ResearchTaskCard
+          turn={turn}
+          task={task}
+          progress={progress}
+          stage={research?.stage ?? ''}
+          act={research?.act}
+          answerBelow={research?.answerBelow}
+          jump={jump}
+        />
+      </article>
+    )
+  }
+  if (turn.plan.generated?.kind === 'next' || turn.plan.generated?.kind === 'report') {
+    const { kind, report } = turn.plan.generated
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        {kind === 'next' ? (
+          <NextStep turn={turn} progress={progress} />
+        ) : (
+          <ReportView
+            turn={turn}
+            report={report}
+            task={research?.root && planOf(research.root)}
+            root={research?.root?.id}
+            progress={progress}
+            jump={jump}
+            ask={busy ? undefined : research?.ask}
+          />
+        )}
+      </article>
+    )
+  }
   if (turn.plan.generated) {
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
@@ -435,6 +496,9 @@ export function Exchange({
           plan={turn.plan.generated}
           progress={progress}
           change={busy ? undefined : changeCode}
+          saveMethod={busy ? undefined : saveMethod}
+          investigate={busy ? undefined : investigateFurther}
+          openMethod={openMethod}
           saveNote={turn.status === 'complete' ? saveNote : undefined}
         />
       </article>

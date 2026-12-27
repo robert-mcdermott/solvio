@@ -61,7 +61,7 @@ def profile(name, data):
             count += 1
             for i in range(len(header)):
                 cell = row[i].strip() if i < len(row) else ""
-                if cell.lower() in ("", "na", "nan", "null", "n/a", "none"):
+                if cell.lower() in MISSING:
                     blank[i] += 1
                     continue
                 if len(seen[i]) <= 50:
@@ -107,10 +107,24 @@ def same(cell, value):
         return False
 
 
+MISSING = ("", "na", "nan", "null", "n/a", "none")
+
+
+def spellings(cells, value):
+    """The entries of a column that mean this value. Never guess between two spellings.
+
+    “bb” and “Bb” can be different genotypes, so case only gives way where one entry fits.
+    """
+    names, value = {c.strip() for c in cells}, str(value).strip()
+    exact = {n for n in names if n == value or n.casefold() != value.casefold() and same(n, value)}
+    loose = {n for n in names if same(n, value)}
+    return exact or (loose if len(loose) == 1 else set())
+
+
 def count_groups(name, data, groups):
     """Count the rows behind each group. None means a condition matches no column."""
     header, rows = table(name, data)
-    wanted, found = [], [0] * len(groups)
+    wanted, found, exact = [], [0] * len(groups), [0] * len(groups)
     for g in groups:
         known = all(column in header for column in g.where)
         wanted.append(
@@ -120,7 +134,12 @@ def count_groups(name, data, groups):
         for i, conditions in enumerate(wanted):
             if conditions and all(c < len(row) and same(row[c], v) for c, v in conditions):
                 found[i] += 1
-    return [None if w is None else n for w, n in zip(wanted, found, strict=True)]
+                exact[i] += all(row[c].strip() == str(v).strip() for c, v in conditions)
+    # Entries that differ only in case may be one group or several. Accept either reading.
+    return [
+        None if w is None else e if e == g.n else n
+        for w, g, n, e in zip(wanted, groups, found, exact, strict=True)
+    ]
 
 
 def cut(limit):
@@ -132,8 +151,21 @@ def cut(limit):
     return BeforeValidator(apply)
 
 
-Number = Annotated[float, Field(allow_inf_nan=False)]
-Count = Annotated[int, Field(ge=0, le=10**12)]
+def scalar(value):
+    """R writes a missing value as {} or "NA", and sometimes one value as a list of one."""
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    return None if value in ([], {}) or value in ("NA", "NaN", "") else value
+
+
+def several(value):
+    """R writes a list of one name as the name."""
+    return [value] if isinstance(value, str) else [] if value in ({}, None) else value
+
+
+Number = Annotated[float, Field(allow_inf_nan=False), BeforeValidator(scalar)]
+Optional = Annotated[float | None, Field(allow_inf_nan=False), BeforeValidator(scalar)]
+Count = Annotated[int, Field(ge=0, le=10**12), BeforeValidator(scalar)]
 
 
 class Loose(BaseModel):
@@ -161,16 +193,18 @@ class Statistic(Loose):
 class Estimate(Loose):
     name: Annotated[str, cut(200)] = Field(min_length=1)
     value: Number
-    low: Number | None = None
-    high: Number | None = None
-    level: Number | None = None
-    p: Number | None = None
+    low: Optional = None
+    high: Optional = None
+    level: Optional = None
+    p: Optional = None
     # The value that means no effect. 0 for a difference, 1 for a ratio.
-    null: Number | None = None
+    null: Optional = None
     statistic: Statistic | None = None
     unit: Annotated[str | None, cut(40)] = None
     # The outcome columns that Solvio may shuffle to make this effect disappear.
-    shuffle: list[Annotated[str, cut(120)]] = Field(default_factory=list, max_length=6)
+    shuffle: Annotated[
+        list[Annotated[str, cut(120)]], Field(max_length=6), BeforeValidator(several)
+    ] = Field(default_factory=list)
 
 
 class Group(Loose):
@@ -202,8 +236,12 @@ class Result(Loose):
     groups: list[Group] = Field(default_factory=list, max_length=60)
     estimates: list[Estimate] = Field(default_factory=list, max_length=80)
     requirements: list[Requirement] = Field(default_factory=list, max_length=30)
-    assumptions: list[Annotated[str, cut(400)]] = Field(default_factory=list, max_length=20)
+    assumptions: Annotated[
+        list[Annotated[str, cut(400)]], Field(max_length=20), BeforeValidator(several)
+    ] = Field(default_factory=list)
     files: list[Item] = Field(default_factory=list, max_length=20)
+    # Estimates that the data gave no value for. Solvio fills this in.
+    missing: list[Annotated[str, cut(200)]] = Field(default_factory=list, max_length=80)
 
 
 def strict(text):
@@ -211,6 +249,21 @@ def strict(text):
         raise ValueError(name + " is not allowed in result.json. Use null for a missing value.")
 
     return json.loads(text, parse_constant=constant)
+
+
+def set_aside(data):
+    """Name estimates without a value, such as a median that was not reached.
+
+    One that comes with a p-value or an interval is a mistake, which the program must correct.
+    """
+    rows = data.get("estimates") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(e, dict) for e in rows):
+        return
+    facts = ("value", "p", "low", "high", "statistic")
+    empty = [e for e in rows if all(scalar(e.get(k)) is None for k in facts)]
+    if empty and len(empty) < len(rows):
+        data["estimates"] = [e for e in rows if e not in empty]
+        data["missing"] = [str(e.get("name", "an estimate")) for e in empty][:80]
 
 
 def read_result(raw):
@@ -221,6 +274,7 @@ def read_result(raw):
         data = strict(raw.decode("utf-8"))
     except (ValueError, UnicodeError, RecursionError) as exc:
         return None, ["out/result.json is not valid: " + str(exc)[:200]]
+    set_aside(data)
     try:
         return Result.model_validate(data), []
     except ValidationError as exc:
@@ -386,8 +440,31 @@ def quoted_text(result):
     return " ".join(parts + [e.reason for r in result.rows for e in r.excluded])
 
 
-def stray_numbers(answer, result, context=""):
-    """Numbers in the prose that the program did not report."""
+# Small numbers that count things in a sentence rather than report a result.
+COUNTED = re.compile(
+    r"\s*(?:[a-z-]+\s+)?(?:steps?|(?:sub)?groups?|arms?|analys[ei]s|models?|tests?|checks?|"
+    r"comparisons?|interactions?|terms?|p-values?|estimates?|files?|columns?|outcomes?|"
+    r"variables?|covariates?|markers?|compounds?|doses?|visits?|sites?|batches|genotypes?|"
+    r"categories|programs?|methods?|questions?|papers?|studies|reviews?|ways?)\b",
+    re.I,
+)
+REFERRED = re.compile(r"\b(?:steps?|figure|table|file)\s+(?:\d+(?:,| and|, and| or)\s+)*$", re.I)
+
+
+def counts(answer, m):
+    """Whether a small whole number is a count or a reference, such as “two of 3 models”."""
+    return bool(
+        m[3] in ("0", "1")
+        or COUNTED.match(answer, m.end())
+        or REFERRED.search(answer[: m.start(3)])
+    )
+
+
+def stray_numbers(answer, result, context="", *, strict=False):
+    """Numbers in the prose that the program did not report.
+
+    Small whole numbers pass, or with strict only those that count things.
+    """
     values = known_numbers(result)
     # A ratio of 0.72 may be described as 28% lower.
     changes = [
@@ -397,14 +474,19 @@ def stray_numbers(answer, result, context=""):
         for v in (e.value, e.low, e.high)
         if v is not None
     ]
-    spoken = {m[3].replace(",", "") for m in NUMBER.finditer(context + " " + quoted_text(result))}
+    quoted = list(NUMBER.finditer(context + " " + quoted_text(result)))
+    spoken = {m[3].replace(",", "") for m in quoted}
+    percentages = {m[3] for m in quoted if m[6]}
     strays = []
     for m in NUMBER.finditer(answer):
         sign, digits, power, exponent, percent = m[1].strip(), m[3], m[4], m[5], m[6]
         plain = digits.replace(",", "")
         value = float(plain)
         places = len(plain.split(".")[1]) if "." in plain else 0
-        if plain in spoken or (not places and value <= 10 and not power and not exponent):
+        small = not places and value <= 10 and not power and not exponent
+        if plain in (percentages if strict and percent and small else spoken):
+            continue
+        if small and (not strict or not percent and counts(answer, m)):
             continue
         if percent and plain in ("90", "95", "99"):
             continue
@@ -428,10 +510,14 @@ def stray_numbers(answer, result, context=""):
     return list(dict.fromkeys(strays))
 
 
-def without_strays(answer, result, context=""):
+def sentences_of(text):
+    return re.split(r"(?<=[.!?])\s+(?=[A-Z“\"])", text.strip())
+
+
+def without_strays(answer, result, context="", strays=stray_numbers):
     """Drop each sentence that quotes a number the program did not report."""
-    sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z“\"])", answer.strip())
-    kept = [s for s in sentences if not stray_numbers(s, result, context)]
+    sentences = sentences_of(answer)
+    kept = [s for s in sentences if not strays(s, result, context)]
     if kept[:1] != sentences[:1]:
         # Later sentences lean on the finding. Without it they mislead.
         kept = []
