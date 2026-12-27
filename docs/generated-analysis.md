@@ -1,6 +1,6 @@
 # Generated analysis code (design draft)
 
-**Status.** Proposed. Nothing on this page is built yet. It extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
+**Status.** Stage 1 is built. [Administrators can enable it on a worker](lab-compute.md#allow-generated-code-on-a-worker) and run programs from the command line. Everything researchers would see in chat is still a proposal. This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
 
 Solvio runs a fixed set of reviewed methods. When a question falls outside them, it now [says which part isn’t covered](chat-analysis.md#when-part-of-a-question-isnt-covered) instead of answering a different question. This design adds the next step. The model writes a Python or R program for the full question, runs it in an isolated container, fixes its own errors, and returns figures, tables, numbers and code in the chat.
 
@@ -10,7 +10,7 @@ Solvio runs a fixed set of reviewed methods. When a question falls outside them,
 | --- | --- | --- |
 | What may the model see? | The program’s own printed output and errors, for public data only. Let a lab restrict this to column names and error types. | Without output the model can’t repair a failure or explain a result. This is a change. Planning sends no rows today, and printed output can contain values from the file. |
 | What does the researcher approve? | One approval per question. It covers the files, destination, limits and number of attempts. Offer **Review code first** as an option. | Approving every repair would stall the work, and most researchers can’t judge a container program line by line. The current plan asks for a new approval after each material change. |
-| Where does it run first? | A Solvio remote worker on one Linux server, CPU only, with gVisor required. | The worker already handles enrollment, leases, cancellation and reconnection. Ordinary containers share the host kernel with the program. |
+| Where does it run first? | **Decided.** A Solvio remote worker on one Linux server, CPU only, with standard Docker or Podman isolation. Public data only. | The worker already handles enrollment, leases, cancellation and reconnection. [gVisor](#gvisor-strongly-recommended) is strongly recommended and not required. |
 | Who can use it first? | Selected workspaces, including personal ones, chosen by the administrator. Off by default. | Most questions start with a file dropped into a personal chat. Remote workers currently serve lab projects only. |
 
 ## What the researcher sees
@@ -42,12 +42,12 @@ The current documentation and interface also use “generated” for programs th
 | Part | Today | Needed |
 | --- | --- | --- |
 | Model-written code | One pilot accepts a seven-line grammar for synthetic scatter plots. | Any Python or R program. |
-| Remote worker | Outbound polling, one job at a time, pinned image, no network, read-only root, dropped capabilities. | A second job type that accepts a program and files. |
+| Remote worker | Outbound polling, one job at a time, pinned image, no network, read-only root, dropped capabilities. | A second job type that accepts a program and files. Built in stage 1. |
 | Input | One JSON document of numeric rows, up to 14 MB. | Original files, including text and dates. |
 | Output | One JSON document on standard output. | Figures, tables and a structured result. |
-| Time limit | A 120-second alarm set inside the worker program. Generated code could switch it off. | Limits enforced outside the program. |
+| Time limit | Built-in programs set a 120-second alarm, which generated code could switch off. | Limits enforced outside the program. Built in stage 1. |
 | Resources | 1 CPU, 768 MB of memory. | 4 CPUs and 8 GB by default, set by the server’s administrator. |
-| Isolation | Standard container runtime. | gVisor for generated code. |
+| Isolation | Standard container runtime. | The same, with tighter limits. gVisor is strongly recommended and not required. |
 | Coordination | The lab coordinator saves checkpoints, calls models and dispatches jobs. | A new run type for chat questions, including personal chats. |
 
 ## How a run works
@@ -93,7 +93,7 @@ The program writes figures and tables to `/work/out`, along with a `result.json`
 
 `status` can also be `cannot_answer`, with a reason. Solvio displays numbers from this file. The model’s prose can’t introduce a number that isn’t in it.
 
-Accept PNG figures for display, SVG and PDF as downloads, and CSV tables. Allow 20 files and 50 MB in total. Reject links, unexpected paths and anything over the limit. Never render HTML or scripts from a run.
+Accept PNG figures for display, SVG and PDF as downloads, and CSV tables. Stage 1 allows 20 files and 12 MB in total. A higher limit needs resumable uploads from the worker. Reject links, unexpected paths and anything over the limit. Never render HTML or scripts from a run.
 
 ### Worker changes
 
@@ -102,29 +102,36 @@ Keep the rule that protects the server’s owner: **Solvio’s web server can’
 - Mount the program and inputs read-only. Give the program a size-limited scratch folder.
 - Have a small wrapper in the image start the program, then send back a bounded archive of `/work/out`. Treat every byte as untrusted, since the program can tamper with it.
 - Enforce time twice. The wrapper kills the program at the limit. The worker keeps its own clock and removes any container that overruns, including after a worker restart.
-- Refuse the job if the configured runtime is missing. Never fall back to the standard one.
-- Stream large files from the library instead of storing them in the job row. Start with a 64 MB limit per run.
+- Let the administrator name a container runtime. If one is named and missing, refuse the job. Never fall back to the standard one.
+- Stream large files from the library instead of storing them in the job row, up to 64 MB per run. Stage 1 stores them in the row and allows about 10 MB.
 - Delete inputs from the server when the run ends. Delete temporary uploads after 24 hours.
 
 ### Environments
 
-Build one CPU image from a lockfile, with Python and R. Include the current packages plus scikit-learn, lifelines, lmfit, seaborn and Biopython, and R with the tidyverse, survival, lme4, emmeans and drc. Add a bioinformatics image later.
+Build one CPU image from a lockfile, with Python and R. The stage 1 image has NumPy, pandas, SciPy, statsmodels, Matplotlib, seaborn, scikit-learn, lmfit and Biopython, and R with the tidyverse, survival, lme4 and emmeans. Packages that need a source build are excluded. Add a bioinformatics image later.
 
 Runs can’t install packages. A missing package ends the run with its name, so administrators can see what researchers need. Record the image digest and package versions with each result.
 
 ## Isolation and data
 
-| Deployment | Minimum for generated code |
-| --- | --- |
-| One researcher, public data | gVisor on a remote worker, or rootless Podman on a personal machine. |
-| A lab sharing a server | gVisor, one container per run, per-person limits. |
-| Several labs or sensitive data | Out of scope. Needs separate virtual machines and an institutional review. |
+Generated code is fully functional on standard Docker or Podman. No feature, user or stage depends on gVisor. The current limit to public, non-sensitive data applies to all of Solvio’s analysis runners and doesn’t depend on the container runtime.
 
-The container execution plan starts with rootless Podman. This design requires gVisor on servers, because they run Docker as root and other people may depend on them.
+Every generated program runs in its own container, as an unprivileged user with no network, a read-only root, no capabilities, no privilege escalation, and limits on memory, processors, processes, scratch space, output and time. The container execution plan starts with rootless Podman. This design also accepts Docker running as root.
 
-[gVisor](https://gvisor.dev/docs/architecture_guide/security/) handles a program’s system calls itself instead of passing them to the host kernel. It [runs on x86-64 and ARM64 with Linux 5.9 or later](https://gvisor.dev/docs/user_guide/install/) and [adds a Docker runtime that each container can select](https://gvisor.dev/docs/user_guide/quick_start/docker/). Installation requires a Docker restart, which stops running containers unless live restore is on. It doesn’t protect against hardware side channels.
+**Remaining risk.** A container shares the server’s kernel. A program that exploited a kernel flaw could gain root on the server. Many production services accept the same risk. Generated programs differ in one way: nobody has reviewed them, and text in a data file can influence what the model writes. The restrictions above matter for that reason. Rootless Podman or Docker lowers the risk further without new software.
 
-Start without GPUs. gVisor [officially supports a short list of models and exact driver versions](https://gvisor.dev/docs/user_guide/gpu/). Test the lab’s cards before offering them.
+A program can read the server’s kernel version, processor details and the folder path of its own input. Choose a worker state folder whose path reveals nothing private. Podman lets a program create a nested user namespace, which Docker blocks. The program gains no rights over the server or its own container that way, but it can reach more of the kernel.
+
+### gVisor (strongly recommended)
+
+Add gVisor to any server that runs generated code, especially one shared by several people or labs. Solvio works the same without it. Setup and testing are parked so that development, testing and internal evaluation can go ahead.
+
+[gVisor](https://gvisor.dev/docs/architecture_guide/security/) handles a program’s system calls itself instead of passing them to the host kernel. It [runs on x86-64 and ARM64 with Linux 5.9 or later](https://gvisor.dev/docs/user_guide/install/) and [adds a Docker runtime that each container can select](https://gvisor.dev/docs/user_guide/quick_start/docker/). It doesn’t protect against hardware side channels.
+
+- An administrator installs it once with root access and restarts Docker. The restart stops running containers unless live restore is on.
+- Name the runtime in the worker’s private file. Nothing else in Solvio changes.
+- Repeat the hostile programs from stage 1. Check that process and memory limits still hold, and measure the slowdown.
+- Test GPUs under gVisor before offering them there. It [officially supports a short list of models and exact driver versions](https://gvisor.dev/docs/user_guide/gpu/).
 
 **Instructions hidden in data.** A cell or column name can contain text aimed at the model. The container has no network, credentials or access to other files, so the likely harm is a wrong answer. Mark program output as untrusted when it goes to the model, and keep it from starting searches or other tools.
 
@@ -164,7 +171,7 @@ Later, package Solvio’s own methods so generated programs can call them. A pro
 
 | Stage | Scope | Done when |
 | --- | --- | --- |
-| 1. Contain | New job type, wrapper, gVisor and time limits on one server. No chat interface. | A set of hostile programs all fail safely: network access, disabling timers, exhausting processes, memory or disk, writing links, flooding output, reading host details. A worker restart leaves nothing running. |
+| 1. Contain (built) | New job type, wrapper and time limits on one server. No chat interface. | A set of hostile programs all fail safely: network access, disabling timers, exhausting processes, memory or disk, writing links, flooding output, reading host details. A worker restart leaves nothing running. |
 | 2. Answer in chat | Approval card, Python and R, repairs, output contract, first checks, labels, history. Selected workspaces only. | The question set below meets its targets from the browser, including after a page reload, a stop and a server restart. |
 | 3. Check | Second program, repeat runs, shuffled outcomes, comparison with built-in methods. | Deliberately broken programs are flagged. The rate of false alarms is published. |
 | 4. Reuse | Lab methods, built-in methods callable from programs, bioinformatics image. | A second lab member runs a promoted method and gets the same result. |

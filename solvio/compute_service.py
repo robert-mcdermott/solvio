@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from . import (
     analysis_plans,
+    code_runs,
     compute_checks,
     experiment_rule,
     hypothesis_rule,
@@ -525,6 +526,7 @@ def locked_tick(pk, lab_id, reply=None, usage=None, trial=None, stream=None):
 
 
 def cycle():
+    code_runs.sweep()
     pending = (
         LabComputation.objects.filter(state__in=ACTIVE)
         .order_by("updated")

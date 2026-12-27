@@ -507,6 +507,46 @@ On the node, run the following command as the worker account. Use a private pers
 
 For a persistent systemd user service, stop the foreground agent, install [solvio-agent.service](../deploy/worker/solvio-agent.service) in `~/.config/systemd/user/`, then run `systemctl --user daemon-reload` and `systemctl --user enable --now solvio-agent`. Ensure the user manager stays active after logout and can reach the intended container engine. On the server, run a single `uv run manage.py lab_compute` coordinator alongside the web service. The development launcher starts this coordinator automatically for an enabled pool unless the runner is explicitly disabled.
 
+### Allow generated code on a worker
+
+This is off by default and has no chat interface yet. It lets an administrator run a Python or R program on a worker. See the [design](generated-analysis.md) for what comes next. Use public, non-sensitive data.
+
+1. On the node, build the second image and record its full ID. The build downloads packages. Programs can’t.
+
+   ```sh
+   docker build -f deploy/code/Containerfile -t localhost/solvio-code:local deploy/code
+   docker image inspect localhost/solvio-code:local --format '{{.Id}}'
+   ```
+
+2. Check containment on that node before enabling it. The script runs network, memory, disk, process, timer and file attacks through the real driver, along with ordinary Python and R programs. Every line should start with `ok`.
+
+   ```sh
+   python3 deploy/code/check_containment.py --image 'sha256:<64 hex digits>'
+   ```
+
+3. On the Solvio server, add `"code_images": ["sha256:<64 hex digits>"]` to the private worker policy. Input files must also be listed in `public_sources`.
+4. Enroll the worker with `--code-image 'sha256:<64 hex digits>'`, or add this section to the private file of an enrolled worker and restart its agent. A worker without it refuses generated code, whatever the server sends. The server can shorten the time limit. It can’t change anything else here.
+
+   ```json
+   "code": {"image": "sha256:<64 hex digits>", "cpus": 4, "memoryMB": 8192, "seconds": 600}
+   ```
+
+5. Submit a program as a lab owner or editor. Read inputs from `in/` and write results to `out/`.
+
+   ```sh
+   uv run manage.py code_run submit --user analyst --program fit.py --input dose.csv
+   uv run manage.py code_run show RUN_ID --output results
+   uv run manage.py code_run cancel RUN_ID
+   ```
+
+**Limits.** Each program gets its own container with no network, a read-only root and an unprivileged user. A run accepts up to 20 inputs of about 10 MB in total and returns up to 20 files and 12 MB from the top level of `out/`. Links, folders and unusual names are listed and left behind. The last 20,000 characters of output and errors are kept.
+
+**Stopping.** The container stops the program at its limit. The agent also removes any container that runs a minute past it, including after an agent restart. If a worker loses a run, Solvio reports it and never starts the program again.
+
+**Stronger isolation.** [gVisor](generated-analysis.md#gvisor-strongly-recommended) is strongly recommended and not required. After installing it, add `"runtime": "runsc"` to the `code` section and repeat step 2 with `--runtime runsc`. If the named runtime is missing, the job stops.
+
+**Upgrading.** Deploy the new agent before enabling generated code. This release also fixes a fault in Podman workers, where checking or stopping a running job waited for its container to end.
+
 ### Scheduling, recovery and limits
 
 **Upgrading existing services.** Drain assigned jobs, back up the database and keep the same `SOLVIO_SECRET_KEY` for the web service and coordinator across restarts. Run `uv run manage.py migrate`, restart both services and update the local runner if enabled. For remote runs, rebuild the worker image, update the approved image IDs and deploy the matching Go agent and driver. An older agent cannot take a step above 50,000 included rows or 1.8 MB of numeric input.

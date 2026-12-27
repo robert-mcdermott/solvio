@@ -717,6 +717,28 @@ class LabComputation(models.Model):
     acknowledged = models.BooleanField(default=False)
 
 
+class CodeRun(models.Model):
+    """One attempt at one generated program. A repair is a new run."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    lab = models.ForeignKey(Lab, on_delete=models.CASCADE)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+    started = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+    state = models.CharField(max_length=20, default="queued", db_index=True)
+    note = models.CharField(max_length=240, blank=True)
+    language = models.CharField(max_length=8)
+    program = models.TextField()
+    # Input names, sizes and digests, the time limit and the worker assignment.
+    plan = models.JSONField()
+    # Packed inputs. Cleared as soon as the run ends.
+    transfer = models.BinaryField(default=bytes, editable=False)
+    # Compressed, checked reply with logs and output files.
+    output = models.BinaryField(default=bytes, editable=False)
+
+
 class ComputeAgent(models.Model):
     """One enrolled installation and its durable single-job inbox."""
 
@@ -732,9 +754,15 @@ class ComputeAgent(models.Model):
     multipart = models.BooleanField(default=False)
     last_assigned = models.DateTimeField(null=True)
     run = models.OneToOneField(LabComputation, null=True, on_delete=models.SET_NULL)
+    code_run = models.OneToOneField(CodeRun, null=True, on_delete=models.SET_NULL)
     key = models.CharField(max_length=32, blank=True)
     phase = models.CharField(max_length=16, blank=True)
     output = models.BinaryField(default=bytes)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=("lab", "alias"), name="unique_lab_agent")]
+        constraints = [
+            models.UniqueConstraint(fields=("lab", "alias"), name="unique_lab_agent"),
+            models.CheckConstraint(
+                condition=models.Q(run=None) | models.Q(code_run=None), name="one_agent_job"
+            ),
+        ]
