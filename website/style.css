@@ -376,6 +376,11 @@ figcaption {
   font-size: 2.3rem;
   margin: 18px 0;
 }
+.paths p a {
+  display: inline;
+  font-weight: inherit;
+  text-decoration: underline;
+}
 .paths p {
   font-size: 1.05rem;
   margin-bottom: 15px;
@@ -864,49 +869,55 @@ dialog [role='status'] {
 .workflow-band {
   background: #f4f7fa;
 }
-#hpc .wrap {
+.results-band .wrap:first-child {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
   align-items: center;
   gap: 32px 6%;
 }
-#hpc h2 {
+.results-band h2 {
   margin: 14px 0 20px;
 }
-#hpc p {
+.results-band p {
   color: var(--quiet);
   margin-bottom: 14px;
 }
-#hpc table {
+.results-band table {
   display: table;
   width: 100%;
   table-layout: fixed;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-#hpc caption {
+.results-band caption {
   text-align: left;
   font-size: 1.1rem;
   padding-bottom: 14px;
 }
-#hpc th,
-#hpc td {
+.results-band th,
+.results-band td {
   padding: 14px clamp(4px, 1vw, 16px);
   border-width: 0 0 1px;
 }
-#hpc th {
+.results-band th {
   color: #fff;
   background: #1d4249;
 }
-#hpc tbody th {
+.results-band tbody th {
   background: #15363d;
 }
-#hpc td:last-child {
+.results-band td:last-child {
   color: var(--accent);
   font-weight: 650;
 }
-#hpc .stopped {
+.results-band td.stopped {
   color: #ffcf90;
+}
+.results-band .pair {
+  margin-top: 48px;
+}
+.results-band .pair .tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 #labs .tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1034,7 +1045,8 @@ dialog [role='status'] {
 @media (max-width: 820px) {
   .tiles,
   #labs .tiles,
-  .highlights .tiles {
+  .highlights .tiles,
+  .results-band .pair .tiles {
     grid-template-columns: 1fr;
   }
   .filters button {

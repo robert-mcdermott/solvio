@@ -6,6 +6,12 @@ import socket
 from datetime import timedelta
 from pathlib import Path
 
+import answers
+
+# The lab that owns the demo's worker. Nothing listens there, so no program can run.
+WORKERS = "5c0e2a4e-7d0b-4f0a-9a52-8d6f1f3b7c11"
+CODE_IMAGE = "sha256:" + "c" * 64
+
 
 def main():
     root = Path(__file__).resolve().parent
@@ -25,7 +31,7 @@ levels=["none","low","medium","high","xhigh"]
 [[models]]
 id="anthropic"
 provider="anthropic"
-model="claude-sonnet-4-6"
+model="claude-haiku-5-5"
 levels=["low","medium","high"]
 [[models]]
 id="bedrock"
@@ -33,12 +39,28 @@ provider="bedrock"
 model="us.amazon.nova-2-lite-v1:0"
 """)
     os.environ["SOLVIO_MODELS_FILE"] = str(models)
+    policy = root / "demo-workers.json"
+    policy.touch(mode=0o600)
+    policy.write_text(
+        json.dumps(
+            dict(
+                lab=WORKERS,
+                public_sources=["0" * 64],
+                images=["sha256:" + "a" * 64],
+                code_images=[CODE_IMAGE],
+                r_version="4.2.2",
+            )
+        )
+    )
+    os.environ["SOLVIO_WORKER_CONFIG"] = str(policy)
+    os.environ["SOLVIO_COMPUTE_LABS"] = WORKERS
     import django
     import uvicorn
 
     django.setup()
     from django.conf import settings
     from django.contrib.auth.models import User
+    from django.core.files.uploadedfile import SimpleUploadedFile
     from django.core.management import call_command
     from django.test import Client
     from django.utils import timezone
@@ -47,7 +69,16 @@ model="us.amazon.nova-2-lite-v1:0"
     from solvio.access import Attachment
     from solvio.catalog import reviewer_snapshot, routes
     from solvio.evidence import preview_search
-    from solvio.models import Conversation, Lab, LiteratureWatch, Membership, Paper, Project, Turn
+    from solvio.models import (
+        ComputeAgent,
+        Conversation,
+        Lab,
+        LiteratureWatch,
+        Membership,
+        Paper,
+        Project,
+        Turn,
+    )
     from solvio.reporter import project as award_record
     from solvio.review import cited_claims, validate_review
     from solvio.search_policy import enabled_services, signature
@@ -758,8 +789,32 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         HTTP_X_SOLVIO_LAB=str(lab.pk),
     )
     assert result.status_code == 200
-    client = Client()
+    workers = Lab.objects.create(id=WORKERS, owner=lead, name="Analysis workers")
+    ComputeAgent.objects.create(
+        lab=workers,
+        alias="analysis-worker",
+        token_hash="0" * 64,
+        image="sha256:" + "a" * 64,
+        code_image=CODE_IMAGE,
+        multipart=True,
+        # Keep the worker online for as long as the captures take.
+        seen=timezone.now() + timedelta(hours=12),
+    )
+    client = Client(HTTP_HOST="localhost")
     client.force_login(user)
+    for name in answers.ORDER:
+        answers.seed(root / "answers", name, user, workers)
+    for name, note in answers.LIBRARY.items():
+        table = (root / "docs/examples" / name).read_bytes()
+        saved = client.post("/api/files", {"file": SimpleUploadedFile(name, table)})
+        assert saved.status_code in (200, 201), saved.content
+        file = next(f for f in saved.json()["files"] if f["name"] == name)
+        noted = client.patch(
+            "/api/files/" + file["id"],
+            dict(previous=file["versions"][0]["id"], previousDescription="", description=note),
+            content_type="application/json",
+        )
+        assert noted.status_code == 200, noted.content
     operator = Client()
     operator.force_login(User.objects.create_superuser("demo-admin"))
     with socket.socket() as sock:

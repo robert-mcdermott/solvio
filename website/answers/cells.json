@@ -1,0 +1,879 @@
+{
+ "title": "Make a UMAP of these cells and find the populations. Which proteins mark…",
+ "turns": [
+  {
+   "id": "ca22835f-016e-4a6a-919c-da8bd8b8336c",
+   "question": "Make a UMAP of these cells and find the populations. Which proteins mark each one?",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "e6b631a5-8014-488f-92cc-396f56740497",
+      "7a60c7d1-6774-40a3-8234-6f53380eb17d",
+      "057d1c8c-26d8-4ad4-b058-b67dd38fc02b",
+      "0d2d2484-b34c-420a-ba0c-17cdae3ab8d2"
+     ],
+     "check": true,
+     "files": [
+      {
+       "input": "825fa4c7-3dd6-4687-9e99-6a7fa39c2de8",
+       "name": "immune_cells.csv",
+       "original": "immune_cells.csv",
+       "size": 131703,
+       "sha256": "b52eabd7c37af0bf7e572ae7bd076795f3d87a1f0d4183c2ece49f7d60d24860",
+       "rows": 1510,
+       "columns": [
+        {
+         "name": "cell",
+         "type": "text",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "donor",
+         "type": "text",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "CD3",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD4",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD8",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD19",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD20",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD14",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD16",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD56",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD45RA",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CCR7",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "HLA-DR",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "CD11c",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        }
+       ]
+      }
+     ],
+     "requirements": [],
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 2.694,
+       "problems": []
+      },
+      {
+       "text": "Looked at the data",
+       "seconds": 27.392,
+       "problems": []
+      },
+      {
+       "text": "Checks found 1 problem",
+       "seconds": 26.089,
+       "problems": [
+        "requirements is empty. List each part of the question."
+       ]
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 52.321,
+       "problems": []
+      }
+     ],
+     "passed": false,
+     "prose": "The cells fall into seven clusters, which the marker patterns suggest are two CD4 T-cell clusters, CD8 T cells, B cells, NK cells, monocytes and a CD11c/HLA-DR population (possibly dendritic cells). The UMAP keeps local neighbourhoods well (trustworthiness 0.96), and the clusters are not tied to donor (adjusted Rand index about 0; 32.8% of nearest neighbours share a donor against 33% expected by chance). Strongest markers, as mean difference from all other cells with 95% intervals: cluster 1 (267 cells) CD3 +2.16 (2.04 to 2.27) and CD4 +1.69 (1.54 to 1.84); cluster 2 (237) CD8 +3.02 (2.93 to 3.12) and CD3 +1.95 (1.83 to 2.06); cluster 3 (220) CD19 +3.33 (3.25 to 3.41) and CD20 +3.33 (3.26 to 3.40); cluster 4 (219) CD4 +2.55 (2.45 to 2.65) and CD3 +2.15 (2.03 to 2.26); cluster 5 (197) CD56 +2.92 (2.82 to 3.02) and CD16 +2.27 (2.18 to 2.35); cluster 6 (194) CD14 +3.02 (2.87 to 3.17) and CD11c +2.36 (2.26 to 2.46); cluster 7 (176) CD11c +2.48 (2.37 to 2.58) and HLA-DR +2.26 (2.13 to 2.40). The number of populations is partly a judgement: the tool's test supported seven clusters (average silhouette width 0.34, p = 0.017) with fairly stable assignments when 20% of cells were left out (agreement 0.89), but the silhouette width was higher with fewer clusters, so some splits may be finer than the data clearly require. I did not examine which proteins separate the two CD4 clusters (such as CD45RA or CCR7). The marker intervals are descriptive only, because the clusters were defined from the same proteins being tested, and the cell-type names are my interpretation, not something the data confirm.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "0 of 32 shuffled copies showed an effect. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [
+        "Number of clusters supported: this program gives 7. A second program gives 4.",
+        "Average silhouette width: this program gives 0.3397 (p = 0.0167). A second program gives 0.6935 (p = 0.0164).",
+        "Agreement when 20% of rows are left out: this program gives 0.893. A second program gives 1.",
+        "Cluster 2: mean CD3, cluster minus other cells: this program gives 1.945 (1.829 to 2.061). A second program gives 3.376 (3.323 to 3.429)."
+       ],
+       "note": "9 of 20 estimates compared. 1 differs slightly. See the table below."
+      }
+     ],
+     "result": {
+      "method": "UMAP of 1,510 rows from 12 features, each scaled to equal variance, through 12 principal components, with 15 neighbours and a minimum distance of 0.3 and a fixed seed. K-means clustering of 1,510 rows on 3 principal components of 12 features scaled to equal variance. Two to 10 clusters were compared by their silhouette width with the same analysis of 59 simulated tables that hold a single population, and each cluster was tested the same way for populations inside it.",
+      "rows": [
+       {
+        "file": "immune_cells.csv",
+        "read": 1510,
+        "used": 1510,
+        "excluded": []
+       }
+      ],
+      "groups": [
+       {
+        "label": "donor: D1",
+        "file": "immune_cells.csv",
+        "where": {
+         "donor": "D1"
+        },
+        "n": 487
+       },
+       {
+        "label": "donor: D2",
+        "file": "immune_cells.csv",
+        "where": {
+         "donor": "D2"
+        },
+        "n": 518
+       },
+       {
+        "label": "donor: D3",
+        "file": "immune_cells.csv",
+        "where": {
+         "donor": "D3"
+        },
+        "n": 505
+       },
+       {
+        "label": "Cluster 1",
+        "file": "",
+        "where": {},
+        "n": 267
+       },
+       {
+        "label": "Cluster 2",
+        "file": "",
+        "where": {},
+        "n": 237
+       },
+       {
+        "label": "Cluster 3",
+        "file": "",
+        "where": {},
+        "n": 220
+       },
+       {
+        "label": "Cluster 4",
+        "file": "",
+        "where": {},
+        "n": 219
+       },
+       {
+        "label": "Cluster 5",
+        "file": "",
+        "where": {},
+        "n": 197
+       },
+       {
+        "label": "Cluster 6",
+        "file": "",
+        "where": {},
+        "n": 194
+       },
+       {
+        "label": "Cluster 7",
+        "file": "",
+        "where": {},
+        "n": 176
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Neighbourhoods kept by the UMAP",
+        "value": 0.9573379294578028,
+        "shuffle": [],
+        "how": "Trustworthiness, from 0 to 1. Near 1 means that rows close together on the map are also close in the data. Measured against all 12 features. Each feature is scaled to equal variance first."
+       },
+       {
+        "name": "Nearest neighbours with the same donor",
+        "value": 32.83002207505519,
+        "p": 0.908,
+        "null": 33.310424429142586,
+        "unit": "%",
+        "shuffle": [
+         "donor"
+        ],
+        "how": "Average over the 15 nearest rows, measured in the data and not on the map. Each feature is scaled to equal variance first. Chance alone gives 33%."
+       },
+       {
+        "name": "Number of clusters supported",
+        "value": 7.0,
+        "shuffle": [],
+        "how": "1 if no split stands out from a single population with the same spread. Each feature is scaled to equal variance first."
+       },
+       {
+        "name": "Average silhouette width",
+        "value": 0.33965814802563865,
+        "p": 0.016666666666666666,
+        "shuffle": [],
+        "how": "For 7 clusters. Measured on the first 3 principal components. Each feature is scaled to equal variance first. Near 1 is well separated and near 0 is not. The p-value is the chance that a single population looks at least this divided, allowing for the numbers of clusters tried."
+       },
+       {
+        "name": "Agreement when 20% of rows are left out",
+        "value": 0.892953858506389,
+        "shuffle": [],
+        "how": "Median adjusted Rand index over 20 repeats. Each feature is scaled to equal variance first. 1 means the same clusters every time and 0 means no more agreement than chance."
+       },
+       {
+        "name": "Agreement between clusters and donor",
+        "value": -0.0008295369851634202,
+        "shuffle": [],
+        "how": "Adjusted Rand index. 1 means identical groups and 0 no more than chance."
+       },
+       {
+        "name": "Cluster 1: mean CD3, cluster minus other cells",
+        "value": 2.1562227063314863,
+        "low": 2.042751672345927,
+        "high": 2.2696937403170456,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 1: mean CD4, cluster minus other cells",
+        "value": 1.689443728324309,
+        "low": 1.5363297787858587,
+        "high": 1.842557677862759,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 2: mean CD8, cluster minus other cells",
+        "value": 3.0225501539603785,
+        "low": 2.928498246401191,
+        "high": 3.116602061519566,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 2: mean CD3, cluster minus other cells",
+        "value": 1.945086751452597,
+        "low": 1.8291103444802612,
+        "high": 2.0610631584249326,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 3: mean CD19, cluster minus other cells",
+        "value": 3.3334911909795633,
+        "low": 3.2539856308313895,
+        "high": 3.412996751127737,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 3: mean CD20, cluster minus other cells",
+        "value": 3.329352325581395,
+        "low": 3.256391490429886,
+        "high": 3.402313160732904,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 4: mean CD4, cluster minus other cells",
+        "value": 2.547628499375727,
+        "low": 2.4458164599759074,
+        "high": 2.6494405387755466,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 4: mean CD3, cluster minus other cells",
+        "value": 2.1489364939571107,
+        "low": 2.034009910639425,
+        "high": 2.2638630772747965,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 5: mean CD56, cluster minus other cells",
+        "value": 2.923595304278573,
+        "low": 2.824713661008169,
+        "high": 3.022476947548977,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 5: mean CD16, cluster minus other cells",
+        "value": 2.2686356582553997,
+        "low": 2.184099744703565,
+        "high": 2.3531715718072346,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 6: mean CD14, cluster minus other cells",
+        "value": 3.01822828471156,
+        "low": 2.8664279391845082,
+        "high": 3.1700286302386114,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 6: mean CD11c, cluster minus other cells",
+        "value": 2.3614024692131736,
+        "low": 2.263218121530959,
+        "high": 2.4595868168953885,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 7: mean CD11c, cluster minus other cells",
+        "value": 2.4753770870246696,
+        "low": 2.373867312801785,
+        "high": 2.576886861247554,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       },
+       {
+        "name": "Cluster 7: mean HLA-DR, cluster minus other cells",
+        "value": 2.2634760801417473,
+        "low": 2.1270205688038395,
+        "high": 2.399931591479655,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive."
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Make a UMAP of these cells",
+        "done": true,
+        "how": "UMAP of all 12 protein columns, colored by donor, saved as umap.png"
+       },
+       {
+        "asked": "find the populations",
+        "done": true,
+        "how": "clustering of the cells on the same 12 proteins, with the number of clusters chosen by the tool and checked by silhouette width and subsampling stability"
+       },
+       {
+        "asked": "Which proteins mark each one?",
+        "done": true,
+        "how": "for each cluster, each protein compared with all other cells; the top two by difference in mean are reported with Welch intervals, and all are in cluster_markers.csv and the heatmap"
+       }
+      ],
+      "assumptions": [
+       "On a UMAP, the size of a group and the distance between groups carry little meaning, and separate islands can appear without separate populations.",
+       "Most features were skewed, so each was replaced by normal scores of its ranks. Otherwise long tails would look like clusters.",
+       "The clusters were made from these features, so testing the same features for differences between clusters would overstate the evidence.",
+       "Markers were chosen after clustering on the same data, so intervals for marker differences are descriptive, not confirmatory. Silhouette width and the tool's test do not agree on a single number of clusters, so the split into populations is partly a judgement."
+      ]
+     },
+     "outputs": [
+      {
+       "name": "cluster_marker_heatmap.png",
+       "size": 62600,
+       "caption": "Mean of each protein per cluster, standardized across clusters",
+       "kind": "figure",
+       "width": 1226,
+       "height": 782
+      },
+      {
+       "name": "cluster_markers.csv",
+       "size": 6495,
+       "caption": "Each marker in each cluster versus all other cells",
+       "kind": "table"
+      },
+      {
+       "name": "cluster_means.csv",
+       "size": 920,
+       "caption": "Mean of each feature in each cluster.",
+       "kind": "table"
+      },
+      {
+       "name": "clusters.csv",
+       "size": 16629,
+       "caption": "Cluster of each row.",
+       "kind": "table"
+      },
+      {
+       "name": "clusters.png",
+       "size": 161702,
+       "caption": "Left, rows on the first two principal components. Right, how divided the table is compared with a single population.",
+       "kind": "figure",
+       "width": 1742,
+       "height": 687
+      },
+      {
+       "name": "umap.csv",
+       "size": 38589,
+       "caption": "UMAP position of each row.",
+       "kind": "table"
+      },
+      {
+       "name": "umap.png",
+       "size": 65463,
+       "caption": "UMAP, colored by donor.",
+       "kind": "figure",
+       "width": 880,
+       "height": 688
+      }
+     ],
+     "run": "0d2d2484-b34c-420a-ba0c-17cdae3ab8d2",
+     "tested": [
+      "UMAP or t-SNE map",
+      "cluster finding"
+     ],
+     "image": "sha256:f16e5bdbd0fe1e8eed47b0e5574959c9e3d6d639157c113f53c9cd8bb9019ab1",
+     "runs": 4,
+     "seconds": 108.5,
+     "label": "Generated code · checks failed",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "eaa90441-a2d7-488a-bc2d-d128cafa28f4",
+      "rows": [
+       {
+        "name": "Neighbourhoods kept by the UMAP",
+        "first": "0.9573",
+        "second": "0.9601",
+        "differs": ""
+       },
+       {
+        "name": "Nearest neighbours with the same donor",
+        "first": "32.83 (p = 0.908)",
+        "second": "32.83",
+        "differs": ""
+       },
+       {
+        "name": "Number of clusters supported",
+        "first": "7",
+        "second": "4",
+        "differs": "different values"
+       },
+       {
+        "name": "Average silhouette width",
+        "first": "0.3397 (p = 0.0167)",
+        "second": "0.6935 (p = 0.0164)",
+        "differs": "different values"
+       },
+       {
+        "name": "Agreement when 20% of rows are left out",
+        "first": "0.893",
+        "second": "1",
+        "differs": "different values"
+       },
+       {
+        "name": "Agreement between clusters and donor",
+        "first": "-0.0008295",
+        "second": "-0.0008469",
+        "differs": "slightly different"
+       },
+       {
+        "name": "Cluster 1: mean CD3, cluster minus other cells",
+        "first": "2.156 (2.043 to 2.27)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 1: mean CD4, cluster minus other cells",
+        "first": "1.689 (1.536 to 1.843)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 2: mean CD8, cluster minus other cells",
+        "first": "3.023 (2.928 to 3.117)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 2: mean CD3, cluster minus other cells",
+        "first": "1.945 (1.829 to 2.061)",
+        "second": "3.376 (3.323 to 3.429)",
+        "differs": "different values"
+       },
+       {
+        "name": "Cluster 3: mean CD19, cluster minus other cells",
+        "first": "3.333 (3.254 to 3.413)",
+        "second": "3.346 (3.27 to 3.422)",
+        "differs": ""
+       },
+       {
+        "name": "Cluster 3: mean CD20, cluster minus other cells",
+        "first": "3.329 (3.256 to 3.402)",
+        "second": "3.341 (3.271 to 3.411)",
+        "differs": ""
+       },
+       {
+        "name": "Cluster 4: mean CD4, cluster minus other cells",
+        "first": "2.548 (2.446 to 2.649)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 4: mean CD3, cluster minus other cells",
+        "first": "2.149 (2.034 to 2.264)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 5: mean CD56, cluster minus other cells",
+        "first": "2.924 (2.825 to 3.022)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 5: mean CD16, cluster minus other cells",
+        "first": "2.269 (2.184 to 2.353)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 6: mean CD14, cluster minus other cells",
+        "first": "3.018 (2.866 to 3.17)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 6: mean CD11c, cluster minus other cells",
+        "first": "2.361 (2.263 to 2.46)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 7: mean CD11c, cluster minus other cells",
+        "first": "2.475 (2.374 to 2.577)",
+        "second": ""
+       },
+       {
+        "name": "Cluster 7: mean HLA-DR, cluster minus other cells",
+        "first": "2.263 (2.127 to 2.4)",
+        "second": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 4652,
+     "output": 242,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 4921,
+     "output": 123,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 5749,
+     "output": 362,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 5287,
+     "output": 1949,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 11156,
+     "output": 1876,
+     "usd": null
+    },
+    {
+     "stage": "code6",
+     "input": 12112,
+     "output": 1198,
+     "usd": null
+    },
+    {
+     "stage": "code7",
+     "input": 12974,
+     "output": 694,
+     "usd": null
+    },
+    {
+     "stage": "code8",
+     "input": 13703,
+     "output": 750,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck9",
+     "input": 5364,
+     "output": 2084,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck10",
+     "input": 6414,
+     "output": 4092,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck11",
+     "input": 8166,
+     "output": 3097,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks failed.** A model wrote this program for the question. No person has reviewed it.\n\n**Failed checks** · Number of clusters supported: this program gives 7. A second program gives 4. Average silhouette width: this program gives 0.3397 (p = 0.0167). A second program gives 0.6935 (p = 0.0164). Agreement when 20% of rows are left out: this program gives 0.893. A second program gives 1. Cluster 2: mean CD3, cluster minus other cells: this program gives 1.945 (1.829 to 2.061). A second program gives 3.376 (3.323 to 3.429).\n\nThe cells fall into seven clusters, which the marker patterns suggest are two CD4 T-cell clusters, CD8 T cells, B cells, NK cells, monocytes and a CD11c/HLA-DR population (possibly dendritic cells). The UMAP keeps local neighbourhoods well (trustworthiness 0.96), and the clusters are not tied to donor (adjusted Rand index about 0; 32.8% of nearest neighbours share a donor against 33% expected by chance). Strongest markers, as mean difference from all other cells with 95% intervals: cluster 1 (267 cells) CD3 +2.16 (2.04 to 2.27) and CD4 +1.69 (1.54 to 1.84); cluster 2 (237) CD8 +3.02 (2.93 to 3.12) and CD3 +1.95 (1.83 to 2.06); cluster 3 (220) CD19 +3.33 (3.25 to 3.41) and CD20 +3.33 (3.26 to 3.40); cluster 4 (219) CD4 +2.55 (2.45 to 2.65) and CD3 +2.15 (2.03 to 2.26); cluster 5 (197) CD56 +2.92 (2.82 to 3.02) and CD16 +2.27 (2.18 to 2.35); cluster 6 (194) CD14 +3.02 (2.87 to 3.17) and CD11c +2.36 (2.26 to 2.46); cluster 7 (176) CD11c +2.48 (2.37 to 2.58) and HLA-DR +2.26 (2.13 to 2.40). The number of populations is partly a judgement: the tool's test supported seven clusters (average silhouette width 0.34, p = 0.017) with fairly stable assignments when 20% of cells were left out (agreement 0.89), but the silhouette width was higher with fewer clusters, so some splits may be finer than the data clearly require. I did not examine which proteins separate the two CD4 clusters (such as CD45RA or CCR7). The marker intervals are descriptive only, because the clusters were defined from the same proteins being tested, and the cell-type names are my interpretation, not something the data confirm.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Neighbourhoods kept by the UMAP | 0.9573 |  |  |\n| Nearest neighbours with the same donor | 32.83 % |  | 0.908 |\n| Number of clusters supported | 7 |  |  |\n| Average silhouette width | 0.3397 |  | 0.0167 |\n| Agreement when 20% of rows are left out | 0.893 |  |  |\n| Agreement between clusters and donor | -0.0008295 |  |  |\n| Cluster 1: mean CD3, cluster minus other cells | 2.156 | 2.043 to 2.27 |  |\n| Cluster 1: mean CD4, cluster minus other cells | 1.689 | 1.536 to 1.843 |  |\n| Cluster 2: mean CD8, cluster minus other cells | 3.023 | 2.928 to 3.117 |  |\n| Cluster 2: mean CD3, cluster minus other cells | 1.945 | 1.829 to 2.061 |  |\n| Cluster 3: mean CD19, cluster minus other cells | 3.333 | 3.254 to 3.413 |  |\n| Cluster 3: mean CD20, cluster minus other cells | 3.329 | 3.256 to 3.402 |  |\n| Cluster 4: mean CD4, cluster minus other cells | 2.548 | 2.446 to 2.649 |  |\n| Cluster 4: mean CD3, cluster minus other cells | 2.149 | 2.034 to 2.264 |  |\n| Cluster 5: mean CD56, cluster minus other cells | 2.924 | 2.825 to 3.022 |  |\n| Cluster 5: mean CD16, cluster minus other cells | 2.269 | 2.184 to 2.353 |  |\n| Cluster 6: mean CD14, cluster minus other cells | 3.018 | 2.866 to 3.17 |  |\n| Cluster 6: mean CD11c, cluster minus other cells | 2.361 | 2.263 to 2.46 |  |\n| Cluster 7: mean CD11c, cluster minus other cells | 2.475 | 2.374 to 2.577 |  |\n| Cluster 7: mean HLA-DR, cluster minus other cells | 2.263 | 2.127 to 2.4 |  |\n\n**Figures, shown in the original chat** · Mean of each protein per cluster, standardized across clusters Left, rows on the first two principal components. Right, how divided the table is compared with a single population. UMAP, colored by donor.\n\n**Method** · UMAP of 1,510 rows from 12 features, each scaled to equal variance, through 12 principal components, with 15 neighbours and a minimum distance of 0.3 and a fixed seed. K-means clustering of 1,510 rows on 3 principal components of 12 features scaled to equal variance. Two to 10 clusters were compared by their silhouette width with the same analysis of 59 simulated tables that hold a single population, and each cluster was tested the same way for populations inside it.\n\n**Solvio’s tested methods** · UMAP or t-SNE map, cluster finding.\n\n**What the estimates mean** · Neighbourhoods kept by the UMAP: Trustworthiness, from 0 to 1. Near 1 means that rows close together on the map are also close in the data. Measured against all 12 features. Each feature is scaled to equal variance first. Nearest neighbours with the same donor: Average over the 15 nearest rows, measured in the data and not on the map. Each feature is scaled to equal variance first. Chance alone gives 33%. Number of clusters supported: 1 if no split stands out from a single population with the same spread. Each feature is scaled to equal variance first. Average silhouette width: For 7 clusters. Measured on the first 3 principal components. Each feature is scaled to equal variance first. Near 1 is well separated and near 0 is not. The p-value is the chance that a single population looks at least this divided, allowing for the numbers of clusters tried. Agreement when 20% of rows are left out: Median adjusted Rand index over 20 repeats. Each feature is scaled to equal variance first. 1 means the same clusters every time and 0 means no more agreement than chance. Agreement between clusters and donor: Adjusted Rand index. 1 means identical groups and 0 no more than chance. Cluster 1: mean CD3, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 1: mean CD4, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 2: mean CD8, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 2: mean CD3, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 3: mean CD19, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 3: mean CD20, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 4: mean CD4, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 4: mean CD3, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 5: mean CD56, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 5: mean CD16, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 6: mean CD14, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 6: mean CD11c, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 7: mean CD11c, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive. Cluster 7: mean HLA-DR, cluster minus other cells: Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\n\n**Group sizes** · donor: D1 487, donor: D2 518, donor: D3 505, Cluster 1 267, Cluster 2 237, Cluster 3 220, Cluster 4 219, Cluster 5 197, Cluster 6 194, Cluster 7 176.\n\n**Rows** · immune_cells.csv: used 1,510 of 1,510.\n\n**Also checked** · Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "e6b631a5-8014-488f-92cc-396f56740497",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v2 import Study\ns = Study()\nd = s.read(\"immune_cells.csv\")\nprint(d.shape); print(d.head(3).to_string()); print(d.describe().T.to_string())\nprint(d[\"donor\"].value_counts()); print(d[\"cell\"].duplicated().sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.694,
+      "stdout": "(1510, 14)\n    cell donor    CD3    CD4    CD8   CD19   CD20   CD14   CD16   CD56  CD45RA   CCR7  HLA-DR  CD11c\n0  c0001    D1  3.177  1.617 -0.070 -1.942 -0.564 -1.351 -1.264 -0.189   1.390  1.119  -0.820 -0.149\n1  c0002    D1  2.349 -0.775  2.886 -0.505 -2.248  0.544 -1.098  0.232   0.845  0.503  -1.420 -0.393\n2  c0003    D2  2.625  1.945 -0.792 -0.313 -0.810 -1.209  0.207 -0.813   0.338  1.324   0.194 -1.237\n         count      mean       std    min      25%     50%      75%    max\nCD3     1510.0  0.823991  1.767684 -2.431 -0.84125  0.1595  2.54675  4.035\nCD4     1510.0  0.360323  1.427236 -2.327 -0.71425 -0.1610  1.79025  3.934\nCD8     1510.0 -0.007260  1.389503 -2.366 -0.90600 -0.4640  0.15750  4.184\nCD19    1510.0 -0.369372  1.287756 -2.356 -1.14750 -0.7465 -0.24025  3.860\nCD20    1510.0 -0.385531  1.279510 -2.327 -1.14850 -0.7625 -0.31075  4.142\nCD14    1510.0 -0.251275  1.419654 -2.330 -1.13100 -0.7215 -0.17325  3.908\nCD16    1510.0 -0.308519  0.943364 -2.218 -0.91675 -0.5180 -0.02700  2.924\nCD56    1510.0 -0.229076  1.139349 -2.317 -0.90775 -0.5175 -0.04225  3.589\nCD45RA  1510.0  0.593611  0.813565 -1.922  0.04300  0.6865  1.18525  2.665\nCCR7    1510.0  0.245423  0.873451 -2.128 -0.40875  0.3155  0.91100  2.571\nHLA-DR  1510.0  0.419210  1.370217 -2.206 -0.68375 -0.0955  1.64500  4.343\nCD11c   1510.0  0.159468  1.346206 -2.359 -0.83175 -0.2940  1.03775  4.173\ndonor\nD2    518\nD3    505\nD1    487\nName: count, dtype: int64\n0\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "7a60c7d1-6774-40a3-8234-6f53380eb17d",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v2 import Study\ns = Study()\nd = s.read(\"immune_cells.csv\")\nx = [c for c in d.columns if c not in (\"cell\", \"donor\")]\ne = s.embed(d, x, by=[\"donor\"], method=\"umap\")\nc = s.clusters(d, x, by=[\"donor\"])\nprint(type(e), list(e.keys()) if hasattr(e, \"keys\") else \"\")\nprint(type(c), list(c.keys()) if hasattr(c, \"keys\") else \"\")\nfor k, v in c.items():\n    try:\n        print(k, v.shape); print(v.head(5).to_string())\n    except Exception:\n        print(k, v)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 27.392,
+      "stdout": "Silhouette width by number of clusters: 2: 0.389 (chance 0.255), 3: 0.426 (chance 0.230), 4: 0.511 (chance 0.228), 5: 0.482 (chance 0.230), 6: 0.416 (chance 0.227), 7: 0.357 (chance 0.225), 8: 0.328 (chance 0.225), 9: 0.325 (chance 0.222), 10: 0.284 (chance 0.222)\n<class 'dict'> ['points', 'scores']\n<class 'dict'> ['labels', 'supported', 'p']\nlabels (1510,)\nlabels [1 2 1 ... 1 2 7]\nsupported 7\np 0.016666666666666666\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "057d1c8c-26d8-4ad4-b058-b67dd38fc02b",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nimport numpy as np, pandas as pd\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom solvio_v2 import Study\ns = Study()\nd = s.read(\"immune_cells.csv\")\nx = [c for c in d.columns if c not in (\"cell\", \"donor\")]\ne = s.embed(d, x, by=[\"donor\"], method=\"umap\")\nc = s.clusters(d, x, by=[\"donor\"])\nd = d.reset_index(drop=True)\nd[\"cluster\"] = np.asarray(c[\"labels\"]).astype(int)\nsizes = d[\"cluster\"].value_counts().sort_index()\nprint(sizes.to_dict())\nmeans = d.groupby(\"cluster\")[x].mean()\nz = (means - means.mean()) / means.std(ddof=0)\nrows = []\nfor k in sizes.index:\n    a = d[d.cluster == k]; b = d[d.cluster != k]\n    for m in x:\n        diff = a[m].mean() - b[m].mean()\n        t = stats.ttest_ind(a[m], b[m], equal_var=False)\n        se = np.sqrt(a[m].var()/len(a) + b[m].var()/len(b))\n        p = stats.mannwhitneyu(a[m], b[m]).pvalue\n        rows.append(dict(cluster=k, marker=m, mean_in=a[m].mean(), mean_rest=b[m].mean(),\n                         difference=diff, low=diff-1.96*se, high=diff+1.96*se, p=p))\nmk = pd.DataFrame(rows)\nfrom statsmodels.stats.multitest import multipletests\nmk[\"adjusted_p\"] = multipletests(mk.p, method=\"fdr_bh\")[1]\ns.csv(mk, \"cluster_markers.csv\", \"Each marker in each cluster versus all other cells\")\nprint(means.round(2).to_string())\nfor k in sizes.index:\n    t = mk[mk.cluster == k].sort_values(\"difference\", ascending=False).head(3)\n    print(k, sizes[k], [(r.marker, round(r.difference, 2)) for r in t.itertuples()])\n    top = t.iloc[0]\n    s.estimate(f\"Cluster {k}: mean {top.marker}, cluster minus other cells\", float(top.difference),\n               low=float(top.low), high=float(top.high), null=0,\n               how=\"Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so p-values are descriptive.\")\n    s.group(f\"cluster {k}\", {}, int(sizes[k]))\nfig, ax = plt.subplots(figsize=(8, 5), dpi=150)\nim = ax.imshow(z.values, cmap=\"viridis\", aspect=\"auto\")\nax.set_xticks(range(len(x))); ax.set_xticklabels(x, rotation=60, ha=\"right\")\nax.set_yticks(range(len(z))); ax.set_yticklabels([f\"cluster {k}\" for k in z.index])\nfig.colorbar(im, label=\"z-score of cluster mean across clusters\")\nfig.tight_layout()\ns.figure(fig, \"cluster_marker_heatmap.png\", \"Mean of each protein per cluster, standardized across clusters\")\ns.note(\"Markers were chosen after clustering on the same data, so p-values are descriptive. Silhouette width peaked at 4 clusters while the tool's test supported 7.\")\ns.save()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 26.089,
+      "stdout": "Silhouette width by number of clusters: 2: 0.389 (chance 0.255), 3: 0.426 (chance 0.230), 4: 0.511 (chance 0.228), 5: 0.482 (chance 0.230), 6: 0.416 (chance 0.227), 7: 0.357 (chance 0.225), 8: 0.328 (chance 0.225), 9: 0.325 (chance 0.222), 10: 0.284 (chance 0.222)\n{1: 267, 2: 237, 3: 220, 4: 219, 5: 197, 6: 194, 7: 176}\n          CD3   CD4   CD8  CD19  CD20  CD14  CD16  CD56  CD45RA  CCR7  HLA-DR  CD11c\ncluster                                                                             \n1        2.60  1.75  0.17 -0.90 -0.95 -0.86 -0.64 -0.41    0.63  0.85   -0.66  -0.80\n2        2.46 -0.61  2.54 -0.89 -0.88 -0.95 -0.42 -0.19    1.04  0.26   -0.42  -0.77\n3       -0.87 -0.81 -0.74  2.48  2.46 -0.90 -0.76 -0.87    1.29  0.61    1.75  -0.19\n4        2.66  2.54 -0.71 -0.86 -0.82 -0.85 -1.03 -0.74    0.52  1.26   -0.61  -0.78\n5       -0.62 -0.86  0.00 -0.92 -0.91 -0.86  1.66  2.31    1.21 -0.62   -0.57   0.03\n6       -0.78  0.06 -0.85 -0.94 -1.01  2.38 -0.10 -0.71   -0.57 -0.75    1.77   2.22\n7       -0.87 -0.01 -1.01 -0.56 -0.60  0.95 -0.64 -0.90   -0.25 -0.36    2.42   2.35\n1 267 [('CD3', 2.16), ('CD4', 1.69), ('CCR7', 0.74)]\n2 237 [('CD8', 3.02), ('CD3', 1.95), ('CD45RA', 0.53)]\n3 220 [('CD19', 3.33), ('CD20', 3.33), ('HLA-DR', 1.56)]\n4 219 [('CD4', 2.55), ('CD3', 2.15), ('CCR7', 1.19)]\n5 197 [('CD56', 2.92), ('CD16', 2.27), ('CD45RA', 0.71)]\n6 194 [('CD14', 3.02), ('CD11c', 2.36), ('HLA-DR', 1.55)]\n7 176 [('CD11c', 2.48), ('HLA-DR', 2.26), ('CD14', 1.36)]\nNeighbourhoods kept by the UMAP: 0.9573. Trustworthiness, from 0 to 1. Near 1 means that rows close together on the map are also close in the data. Measured against all 12 features. Each feature is scaled to equal variance first.\nNearest neighbours with the same donor: 32.83, p = 0.908. Average over the 15 nearest rows, measured in the data and not on the map. Each feature is scaled to equal variance first. Chance alone gives 33%.\nNumber of clusters supported: 7. 1 if no split stands out from a single population with the same spread. Each feature is scaled to equal variance first.\nAverage silhouette width: 0.3397, p = 0.0167. For 7 clusters. Measured on the first 3 principal components. Each feature is scaled to equal variance first. Near 1 is well separated and near 0 is not. The p-value is the chance that a single population looks at least this divided, allowing for the numbers of clusters tried.\nAgreement when 20% of rows are left out: 0.893. Median adjusted Rand index over 20 repeats. Each feature is scaled to equal variance first. 1 means the same clusters every time and 0 means no more agreement than chance.\nAgreement between clusters and donor: -0.0008295. Adjusted Rand index. 1 means identical groups and 0 no more than chance.\nCluster 1: mean CD3, cluster minus other cells: 2.156 (2.043 to 2.27). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so p-values are descriptive.\nCluster 2: mean CD8, cluster minus other cells: 3.023 (2.928 to 3.117). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so p-values are descriptive.\nCluster 3: mean CD19, cluster minus other cells: 3.333 (3.254 to 3.413). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so p-values are descriptive.\nCluster 4: mean CD4, cluster minus other cells: 2.548 (2.446 to 2.649). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so p-values are descriptive.\nCluster 5: mean CD56, cluster minus other cells: 2.924 (2.825 to 3.022). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so p-values are descriptive.\nCluster 6: mean CD14, cluster minus other cells: 3.018 (2.866 to 3.17). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so p-values are descriptive.\nCluster 7: mean CD11c, cluster minus other cells: 2.475 (2.374 to 2.577). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so p-values are descriptive.\nNote: On a UMAP, the size of a group and the distance between groups carry little meaning, and separate islands can appear without separate populations.\nNote: Most features were skewed, so each was replaced by normal scores of its ranks. Otherwise long tails would look like clusters.\nNote: The clusters were made from these features, so testing the same features for differences between clusters would overstate the evidence.\nNote: Markers were chosen after clustering on the same data, so p-values are descriptive. Silhouette width peaked at 4 clusters while the tool's test supported 7.\nTested methods that ran: embed, clusters\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "0d2d2484-b34c-420a-ba0c-17cdae3ab8d2",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nimport numpy as np, pandas as pd\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom statsmodels.stats.multitest import multipletests\nfrom solvio_v2 import Study\ns = Study()\nd = s.read(\"immune_cells.csv\")\nx = [c for c in d.columns if c not in (\"cell\", \"donor\")]\ne = s.embed(d, x, by=[\"donor\"], method=\"umap\")\nc = s.clusters(d, x, by=[\"donor\"])\nd = d.reset_index(drop=True)\nd[\"cluster\"] = np.asarray(c[\"labels\"]).astype(int)\nsizes = d[\"cluster\"].value_counts().sort_index()\nmeans = d.groupby(\"cluster\")[x].mean()\nz = (means - means.mean()) / means.std(ddof=0)\nrows = []\nfor k in sizes.index:\n    a = d[d.cluster == k]; b = d[d.cluster != k]\n    for m in x:\n        diff = a[m].mean() - b[m].mean()\n        se = np.sqrt(a[m].var()/len(a) + b[m].var()/len(b))\n        p = stats.mannwhitneyu(a[m], b[m]).pvalue\n        rows.append(dict(cluster=k, marker=m, mean_in=a[m].mean(), mean_rest=b[m].mean(),\n                         difference=diff, low=diff-1.96*se, high=diff+1.96*se, p=p))\nmk = pd.DataFrame(rows)\nmk[\"adjusted_p\"] = multipletests(mk.p, method=\"fdr_bh\")[1]\ns.csv(mk, \"cluster_markers.csv\", \"Each marker in each cluster versus all other cells\")\nfor k in sizes.index:\n    t = mk[mk.cluster == k].sort_values(\"difference\", ascending=False).head(2)\n    for r in t.itertuples():\n        s.estimate(f\"Cluster {k}: mean {r.marker}, cluster minus other cells\", float(r.difference),\n                   low=float(r.low), high=float(r.high), null=0,\n                   how=\"Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\")\nfig, ax = plt.subplots(figsize=(8, 5), dpi=150)\nim = ax.imshow(z.values, cmap=\"viridis\", aspect=\"auto\")\nax.set_xticks(range(len(x))); ax.set_xticklabels(x, rotation=60, ha=\"right\")\nax.set_yticks(range(len(z))); ax.set_yticklabels([f\"cluster {k}\" for k in z.index])\nfig.colorbar(im, label=\"z-score of cluster mean across clusters\")\nfig.tight_layout()\ns.figure(fig, \"cluster_marker_heatmap.png\", \"Mean of each protein per cluster, standardized across clusters\")\ns.note(\"Markers were chosen after clustering on the same data, so intervals for marker differences are descriptive, not confirmatory. Silhouette width and the tool's test do not agree on a single number of clusters, so the split into populations is partly a judgement.\")\ns.covers(\"Make a UMAP of these cells\", \"UMAP of all 12 protein columns, colored by donor, saved as umap.png\")\ns.covers(\"find the populations\", \"clustering of the cells on the same 12 proteins, with the number of clusters chosen by the tool and checked by silhouette width and subsampling stability\")\ns.covers(\"Which proteins mark each one?\", \"for each cluster, each protein compared with all other cells; the top two by difference in mean are reported with Welch intervals, and all are in cluster_markers.csv and the heatmap\")\ns.save()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 52.321,
+      "stdout": "Silhouette width by number of clusters: 2: 0.389 (chance 0.255), 3: 0.426 (chance 0.230), 4: 0.511 (chance 0.228), 5: 0.482 (chance 0.230), 6: 0.416 (chance 0.227), 7: 0.357 (chance 0.225), 8: 0.328 (chance 0.225), 9: 0.325 (chance 0.222), 10: 0.284 (chance 0.222)\nNeighbourhoods kept by the UMAP: 0.9573. Trustworthiness, from 0 to 1. Near 1 means that rows close together on the map are also close in the data. Measured against all 12 features. Each feature is scaled to equal variance first.\nNearest neighbours with the same donor: 32.83, p = 0.908. Average over the 15 nearest rows, measured in the data and not on the map. Each feature is scaled to equal variance first. Chance alone gives 33%.\nNumber of clusters supported: 7. 1 if no split stands out from a single population with the same spread. Each feature is scaled to equal variance first.\nAverage silhouette width: 0.3397, p = 0.0167. For 7 clusters. Measured on the first 3 principal components. Each feature is scaled to equal variance first. Near 1 is well separated and near 0 is not. The p-value is the chance that a single population looks at least this divided, allowing for the numbers of clusters tried.\nAgreement when 20% of rows are left out: 0.893. Median adjusted Rand index over 20 repeats. Each feature is scaled to equal variance first. 1 means the same clusters every time and 0 means no more agreement than chance.\nAgreement between clusters and donor: -0.0008295. Adjusted Rand index. 1 means identical groups and 0 no more than chance.\nCluster 1: mean CD3, cluster minus other cells: 2.156 (2.043 to 2.27). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 1: mean CD4, cluster minus other cells: 1.689 (1.536 to 1.843). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 2: mean CD8, cluster minus other cells: 3.023 (2.928 to 3.117). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 2: mean CD3, cluster minus other cells: 1.945 (1.829 to 2.061). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 3: mean CD19, cluster minus other cells: 3.333 (3.254 to 3.413). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 3: mean CD20, cluster minus other cells: 3.329 (3.256 to 3.402). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 4: mean CD4, cluster minus other cells: 2.548 (2.446 to 2.649). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 4: mean CD3, cluster minus other cells: 2.149 (2.034 to 2.264). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 5: mean CD56, cluster minus other cells: 2.924 (2.825 to 3.022). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 5: mean CD16, cluster minus other cells: 2.269 (2.184 to 2.353). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 6: mean CD14, cluster minus other cells: 3.018 (2.866 to 3.17). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 6: mean CD11c, cluster minus other cells: 2.361 (2.263 to 2.46). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 7: mean CD11c, cluster minus other cells: 2.475 (2.374 to 2.577). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nCluster 7: mean HLA-DR, cluster minus other cells: 2.263 (2.127 to 2.4). Difference in mean marker value between the cluster and all other cells, Welch 95% interval; clusters were found from the same data, so the interval is descriptive.\nNote: On a UMAP, the size of a group and the distance between groups carry little meaning, and separate islands can appear without separate populations.\nNote: Most features were skewed, so each was replaced by normal scores of its ranks. Otherwise long tails would look like clusters.\nNote: The clusters were made from these features, so testing the same features for differences between clusters would overstate the evidence.\nNote: Markers were chosen after clustering on the same data, so intervals for marker differences are descriptive, not confirmatory. Silhouette width and the tool's test do not agree on a single number of clusters, so the split into populations is partly a judgement.\nTested methods that ran: embed, clusters\n",
+      "stderr": ""
+     },
+     "figures": [
+      "cluster_marker_heatmap.png",
+      "clusters.png",
+      "umap.png"
+     ]
+    },
+    {
+     "id": "9408a59f-33b1-4667-a253-9e4d9f1b9739",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        if (kind == \"half\" and not f.get(\"whole\")) or (kind == \"shuffle\" and f[\"shuffle\"]):\n            data = changed(data, f[\"mark\"], kind, seed, f[\"shuffle\"], f.get(\"key\"), without)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\"))))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 180.127,
+      "stdout": "{'ok': 37, 'error': 0, 'timeout': 3, 'skipped': 5}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "2db8ddb2-7795-449a-804f-a6ffd84f33b5",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import numpy as np, pandas as pd, json, warnings\nwarnings.filterwarnings(\"ignore\")\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import PCA\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score, adjusted_rand_score\nfrom sklearn.neighbors import NearestNeighbors\nfrom sklearn.manifold import trustworthiness\nimport umap\ndf=pd.read_csv(\"in/immune_cells.csv\")\nprint(df.shape, df.isna().sum().sum(), df.duplicated().sum(), df.cell.duplicated().sum())\nprint(df.donor.value_counts().to_dict())\nmk=[c for c in df.columns if c not in(\"cell\",\"donor\")]\nprint(df[mk].describe().loc[[\"min\",\"50%\",\"max\"]].round(2).to_string())\nX=StandardScaler().fit_transform(df[mk].values)\npca=PCA(n_components=12).fit(X); print(pca.explained_variance_ratio_.round(3))\nP=pca.transform(X)[:,:3]\nfor k in range(2,11):\n    l3=KMeans(k,n_init=5,random_state=0).fit_predict(P)\n    lf=KMeans(k,n_init=5,random_state=0).fit_predict(X)\n    print(k, round(silhouette_score(P,l3),3), round(silhouette_score(X,lf),3), round(silhouette_score(P,lf),3))\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.021,
+      "stdout": "(1510, 14) 0 0 0\n{'D2': 518, 'D3': 505, 'D1': 487}\n      CD3   CD4   CD8  CD19  CD20  CD14  CD16  CD56  CD45RA  CCR7  HLA-DR  CD11c\nmin -2.43 -2.33 -2.37 -2.36 -2.33 -2.33 -2.22 -2.32   -1.92 -2.13   -2.21  -2.36\n50%  0.16 -0.16 -0.46 -0.75 -0.76 -0.72 -0.52 -0.52    0.69  0.32   -0.10  -0.29\nmax  4.04  3.93  4.18  3.86  4.14  3.91  2.92  3.59    2.66  2.57    4.34   4.17\n[0.328 0.222 0.207 0.095 0.037 0.027 0.022 0.018 0.013 0.012 0.011 0.008]\n2 0.441 0.327 0.464\n3 0.592 0.416 0.592\n4 0.694 0.499 0.695\n5 0.643 0.514 0.638\n6 0.56 0.484 0.545\n7 0.461 0.378 0.408\n8 0.385 0.327 0.357\n9 0.34 0.237 0.242\n10 0.379 0.187 0.195\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "c7186ced-9c1a-47b1-9f35-99bfeb30ad44",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import numpy as np, pandas as pd, json, warnings, os\nwarnings.filterwarnings(\"ignore\")\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import PCA\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score, adjusted_rand_score\nfrom sklearn.neighbors import NearestNeighbors\nfrom sklearn.manifold import trustworthiness\nfrom scipy import stats\nimport umap\nos.makedirs(\"out\",exist_ok=True)\ndf=pd.read_csv(\"in/immune_cells.csv\")\nmk=[c for c in df.columns if c not in(\"cell\",\"donor\")]\nX=StandardScaler().fit_transform(df[mk].values); n=len(df)\nP=PCA(n_components=3,random_state=0).fit_transform(X)\n# UMAP + trustworthiness\nemb=umap.UMAP(n_neighbors=15,random_state=0).fit_transform(X)\ntw=trustworthiness(X,emb,n_neighbors=15)\n# donor neighbours\nnn=NearestNeighbors(n_neighbors=16).fit(X); idx=nn.kneighbors(X)[1][:,1:]\nd=df.donor.values\nsame=(d[idx]==d[:,None]).mean()*100\ncnt=df.donor.value_counts().values\nnull_same=(cnt*(cnt-1)).sum()/(n*(n-1))*100\n# k selection by silhouette on 3 PCs\ndef best(Pm,seed):\n    s={}\n    for k in range(2,11):\n        l=KMeans(k,n_init=3,random_state=seed).fit_predict(Pm); s[k]=silhouette_score(Pm,l)\n    kb=max(s,key=s.get); return kb,s[kb]\nkb,sb=best(P,0)\n# null: Gaussian with same covariance (3 PCs)\nrng=np.random.default_rng(1); mu=P.mean(0); C=np.cov(P.T)\nnull=[]\nfor i in range(60):\n    Z=rng.multivariate_normal(mu,C,size=n); null.append(best(Z,i)[1])\nnull=np.array(null); p_sil=(1+(null>=sb).sum())/(1+len(null))\nprint(\"kb\",kb,\"sil\",sb,\"null max\",null.max(),\"p\",p_sil,\"tw\",tw,\"same\",same,null_same)\nK=kb\nlab=KMeans(K,n_init=10,random_state=0).fit_predict(P)\n# stability\nrs=np.random.default_rng(2); aris=[]\nfor r in range(20):\n    sub=rs.choice(n,int(0.8*n),replace=False)\n    ls=KMeans(K,n_init=3,random_state=r).fit_predict(P[sub])\n    aris.append(adjusted_rand_score(lab[sub],ls))\nstab=float(np.median(aris))\nari_d=adjusted_rand_score(lab,d)\nprint(\"stab\",stab,\"ari donor\",ari_d,\"sizes\",np.bincount(lab))\nM=df[mk]\nprint(M.groupby(lab).mean().round(2).to_string())\nest=[\n {\"name\":\"Neighbourhoods kept by the UMAP\",\"value\":float(tw)},\n {\"name\":\"Nearest neighbours with the same donor\",\"value\":float(same),\"unit\":\"%\",\"null\":float(null_same),\"shuffle\":mk},\n {\"name\":\"Number of clusters supported\",\"value\":int(K if p_sil<0.05 else 1)},\n {\"name\":\"Average silhouette width\",\"value\":float(sb),\"p\":float(p_sil),\"null\":0},\n {\"name\":\"Agreement when 20% of rows are left out\",\"value\":stab},\n {\"name\":\"Agreement between clusters and donor\",\"value\":float(ari_d),\"null\":0,\"shuffle\":mk},\n]\ngroups=[]\nfor c in range(K):\n    groups.append({\"label\":f\"cluster {c+1}\",\"file\":\"immune_cells.csv\",\"where\":{},\"n\":int((lab==c).sum())})\n    inn=lab==c\n    dm=M[inn].mean()-M[~inn].mean()\n    for m in dm.abs().sort_values(ascending=False).index[:2]:\n        a=M.loc[inn,m]; b=M.loc[~inn,m]\n        t=stats.ttest_ind(a,b,equal_var=False); ci=t.confidence_interval(0.95)\n        est.append({\"name\":f\"Cluster {c+1}: mean {m}, cluster minus other cells\",\"value\":float(a.mean()-b.mean()),\n          \"low\":float(ci.low),\"high\":float(ci.high),\"level\":95,\"p\":float(t.pvalue),\"null\":0,\n          \"statistic\":{\"name\":\"t\",\"value\":float(t.statistic)},\"shuffle\":[m]})\nfor dn in sorted(df.donor.unique()):\n    groups.append({\"label\":f\"donor {dn}\",\"file\":\"immune_cells.csv\",\"where\":{\"donor\":dn},\"n\":int((df.donor==dn).sum())})\nres={\"status\":\"answered\",\n\"method\":\"Markers standardised to unit variance. UMAP (15 neighbours, seed 0) on all 12 features; trustworthiness with 15 neighbours. K-means on the first 3 principal components, k from 2 to 10 chosen by highest average silhouette; significance from 60 simulated single Gaussian populations with the same covariance, using the maximum silhouette over k. Stability: 20 repeats clustering a random 80% of rows, ARI against full clustering on those rows. Marker per cluster: two largest mean differences vs other cells, Welch t 95% intervals (descriptive, since clusters were derived from the same data).\",\n\"rows\":[{\"file\":\"immune_cells.csv\",\"read\":int(n),\"used\":int(n),\"excluded\":[]}],\n\"groups\":groups,\"estimates\":est,\n\"requirements\":[{\"asked\":\"Make a UMAP of these cells\",\"done\":True,\"how\":\"UMAP embedding computed and its trustworthiness reported; no figure drawn as instructed\"},\n {\"asked\":\"find the populations\",\"done\":True,\"how\":f\"k-means with silhouette-selected k={K}\"},\n {\"asked\":\"Which proteins mark each one?\",\"done\":True,\"how\":\"top two markers per cluster by mean difference with Welch intervals\"}],\n\"assumptions\":[\"rows are independent cells\",\"k-means assumes roughly compact clusters\",\"null population is Gaussian with the observed covariance\"],\n\"files\":[]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 11.996,
+      "stdout": "kb 4 sil 0.6935279279899155 null max 0.2655105950004193 p 0.01639344262295082 tw 0.9601320940424073 same 32.83002207505519 33.310424429142586\nstab 1.0 ari donor -0.0008468897799119974 sizes [370 726 220 194]\n    CD3   CD4   CD8  CD19  CD20  CD14  CD16  CD56  CD45RA  CCR7  HLA-DR  CD11c\n0 -0.82  0.03 -0.92 -0.77 -0.82  1.70 -0.36 -0.80   -0.42 -0.57    2.08   2.28\n1  2.58  1.20  0.69 -0.89 -0.89 -0.89 -0.69 -0.44    0.73  0.79   -0.56  -0.78\n2 -0.87 -0.80 -0.74  2.49  2.47 -0.90 -0.76 -0.87    1.29  0.61    1.75  -0.19\n3 -0.68 -0.84 -0.06 -0.92 -0.91 -0.86  1.71  2.38    1.22 -0.64   -0.59   0.02\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "eaa90441-a2d7-488a-bc2d-d128cafa28f4",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import numpy as np, pandas as pd, json, warnings, os\nwarnings.filterwarnings(\"ignore\")\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import PCA\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score, adjusted_rand_score\nfrom sklearn.neighbors import NearestNeighbors\nfrom sklearn.manifold import trustworthiness\nfrom scipy import stats\nimport umap\nos.makedirs(\"out\",exist_ok=True)\ndf=pd.read_csv(\"in/immune_cells.csv\")\nmk=[c for c in df.columns if c not in(\"cell\",\"donor\")]\nX=StandardScaler().fit_transform(df[mk].values); n=len(df)\nP=PCA(n_components=3,random_state=0).fit_transform(X)\nemb=umap.UMAP(n_neighbors=15,random_state=0).fit_transform(X)\ntw=trustworthiness(X,emb,n_neighbors=15)\nnn=NearestNeighbors(n_neighbors=16).fit(X); idx=nn.kneighbors(X)[1][:,1:]\nd=df.donor.values\nsame=(d[idx]==d[:,None]).mean()*100\ncnt=df.donor.value_counts().values\nnull_same=(cnt*(cnt-1)).sum()/(n*(n-1))*100\ndef best(Pm,seed):\n    s={}\n    for k in range(2,11):\n        l=KMeans(k,n_init=3,random_state=seed).fit_predict(Pm); s[k]=silhouette_score(Pm,l)\n    kb=max(s,key=s.get); return kb,s[kb]\nkb,sb=best(P,0)\nrng=np.random.default_rng(1); mu=P.mean(0); C=np.cov(P.T)\nnull=[]\nfor i in range(60):\n    Z=rng.multivariate_normal(mu,C,size=n); null.append(best(Z,i)[1])\nnull=np.array(null); p_sil=(1+(null>=sb).sum())/(1+len(null))\nK=kb\nlab=KMeans(K,n_init=10,random_state=0).fit_predict(P)\nrs=np.random.default_rng(2); aris=[]\nfor r in range(20):\n    sub=rs.choice(n,int(0.8*n),replace=False)\n    ls=KMeans(K,n_init=3,random_state=r).fit_predict(P[sub])\n    aris.append(adjusted_rand_score(lab[sub],ls))\nstab=float(np.median(aris))\nari_d=adjusted_rand_score(lab,d)\nM=df[mk]\nest=[\n {\"name\":\"Neighbourhoods kept by the UMAP\",\"value\":float(tw)},\n {\"name\":\"Nearest neighbours with the same donor\",\"value\":float(same),\"unit\":\"%\",\"null\":float(null_same),\"shuffle\":[\"donor\"]},\n {\"name\":\"Number of clusters supported\",\"value\":int(K if p_sil<0.05 else 1)},\n {\"name\":\"Average silhouette width\",\"value\":float(sb),\"p\":float(p_sil),\"null\":0},\n {\"name\":\"Agreement when 20% of rows are left out\",\"value\":stab},\n {\"name\":\"Agreement between clusters and donor\",\"value\":float(ari_d),\"null\":0,\"shuffle\":[\"donor\"]},\n]\ngroups=[]\nfor c in range(K):\n    groups.append({\"label\":f\"cluster {c+1}\",\"file\":\"immune_cells.csv\",\"where\":{},\"n\":int((lab==c).sum())})\n    inn=lab==c\n    dm=M[inn].mean()-M[~inn].mean()\n    for m in dm.abs().sort_values(ascending=False).index[:2]:\n        a=M.loc[inn,m]; b=M.loc[~inn,m]\n        t=stats.ttest_ind(a,b,equal_var=False); ci=t.confidence_interval(0.95)\n        est.append({\"name\":f\"Cluster {c+1}: mean {m}, cluster minus other cells\",\"value\":float(a.mean()-b.mean()),\n          \"low\":float(ci.low),\"high\":float(ci.high),\"level\":95,\"p\":float(t.pvalue),\"null\":0,\n          \"statistic\":{\"name\":\"t\",\"value\":float(t.statistic)}})\nfor dn in sorted(df.donor.unique()):\n    groups.append({\"label\":f\"donor {dn}\",\"file\":\"immune_cells.csv\",\"where\":{\"donor\":dn},\"n\":int((df.donor==dn).sum())})\nres={\"status\":\"answered\",\n\"method\":\"Markers standardised to unit variance. UMAP (15 neighbours, seed 0) on all 12 features; trustworthiness with 15 neighbours. K-means on the first 3 principal components, k from 2 to 10 chosen by highest average silhouette; significance from 60 simulated single Gaussian populations with the same covariance, using the maximum silhouette over k. Stability: 20 repeats clustering a random 80% of rows, ARI against full clustering on those rows. Marker per cluster: two largest mean differences vs other cells, Welch t 95% intervals (descriptive, since clusters were derived from the same data).\",\n\"rows\":[{\"file\":\"immune_cells.csv\",\"read\":int(n),\"used\":int(n),\"excluded\":[]}],\n\"groups\":groups,\"estimates\":est,\n\"requirements\":[{\"asked\":\"Make a UMAP of these cells\",\"done\":True,\"how\":\"UMAP embedding computed and its trustworthiness reported; no figure drawn as instructed\"},\n {\"asked\":\"find the populations\",\"done\":True,\"how\":f\"k-means with silhouette-selected k={K}\"},\n {\"asked\":\"Which proteins mark each one?\",\"done\":True,\"how\":\"top two markers per cluster by mean difference with Welch intervals\"}],\n\"assumptions\":[\"rows are independent cells\",\"k-means assumes roughly compact clusters\",\"null population is Gaussian with the observed covariance\"],\n\"files\":[]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\nprint(\"ok\",K,sb,p_sil,tw,same,stab,ari_d)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 12.313,
+      "stdout": "ok 4 0.6935279279899155 0.01639344262295082 0.9601320940424073 32.83002207505519 1.0 -0.0008468897799119974\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  }
+ ]
+}

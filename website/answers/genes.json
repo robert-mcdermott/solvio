@@ -1,0 +1,661 @@
+{
+ "title": "Which genes respond to interferon, allowing for donor? Use a 5% false di…",
+ "turns": [
+  {
+   "id": "ff9b76d0-cf27-47d4-9731-671f520f1f80",
+   "question": "Which genes respond to interferon, allowing for donor? Use a 5% false discovery rate and show a volcano plot.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "54196748-bb6d-4f68-96cd-205e6af120bc",
+      "ac187da2-b088-4268-a893-2f549d2586f9"
+     ],
+     "check": true,
+     "files": [
+      {
+       "input": "6b5b39c9-7256-4aa2-91fa-75be7dca7fac",
+       "name": "synthetic-interferon-counts.csv",
+       "original": "synthetic-interferon-counts.csv",
+       "size": 500224,
+       "sha256": "58d50dd1961a729aa48eeda47cfc1950e5f3633e82018b536ed923c5ffdfab98",
+       "rows": 9082,
+       "columns": [
+        {
+         "name": "gene_id",
+         "type": "text",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S01",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S02",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S03",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S04",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S05",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S06",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S07",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S08",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S09",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S10",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S11",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "S12",
+         "type": "number",
+         "blank": 0,
+         "distinct": "over 50"
+        }
+       ]
+      },
+      {
+       "input": "f8f8be39-70f8-40a0-afed-d6de9723ffbe",
+       "name": "synthetic-interferon-samples.csv",
+       "original": "synthetic-interferon-samples.csv",
+       "size": 221,
+       "sha256": "7f7db194b288a8a4060fa741b98361b35dccc0d4265506b3f0e729bd4103f5b4",
+       "rows": 12,
+       "columns": [
+        {
+         "name": "sample",
+         "type": "text",
+         "blank": 0,
+         "distinct": 12
+        },
+        {
+         "name": "donor",
+         "type": "text",
+         "blank": 0,
+         "distinct": 6
+        },
+        {
+         "name": "treatment",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        }
+       ]
+      }
+     ],
+     "requirements": [],
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 2.862,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 5.528,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Interferon changed 145 of the 8,441 genes tested at a 5% false discovery rate, adjusting for donor: 80 were higher and 65 lower in interferon than in control. The strongest responders were TYK2, IFNW1, FADD, SAMHD1 and IRF7, with log2 fold changes of about 3.0 to 3.6 (for TYK2, 3.6, 95% CI 3.1 to 4.1). The analysis used edgeR on raw counts with each donor's control and interferon samples paired, so these are differences between treatment groups in six donors, not a causal proof for every gene. The per-gene intervals are not adjusted for multiple testing, and no pathway enrichment was run. The volcano plot and a table of every gene are saved.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "The effect faded in shuffled copies."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "13 of 13 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "edgeR compared the raw counts of 8,441 genes between interferon and control after adjusting for donor, with quasi-likelihood F-tests of a negative binomial model. It allows for the size of each library. The t statistic is the signed root of F, and the interval follows from it. Benjamini-Hochberg false discovery rate, 5%.",
+      "rows": [
+       {
+        "file": "synthetic-interferon-counts.csv",
+        "read": 9082,
+        "used": 8441,
+        "excluded": [
+         {
+          "reason": "too few counts to test, or an extreme count in one sample",
+          "n": 641
+         }
+        ]
+       },
+       {
+        "file": "synthetic-interferon-samples.csv",
+        "read": 12,
+        "used": 12,
+        "excluded": []
+       }
+      ],
+      "groups": [
+       {
+        "label": "treatment: interferon",
+        "file": "synthetic-interferon-samples.csv",
+        "where": {
+         "treatment": "interferon"
+        },
+        "n": 6
+       },
+       {
+        "label": "treatment: control",
+        "file": "synthetic-interferon-samples.csv",
+        "where": {
+         "treatment": "control"
+        },
+        "n": 6
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Genes that differ at a 5% false discovery rate",
+        "value": 145.0,
+        "p": 1.4859555915070574e-16,
+        "null": 0.0,
+        "shuffle": [
+         "treatment"
+        ],
+        "how": "Of 8,441 tested, by edgeR. The p-value is the smallest one after adjustment, a test of whether any gene differs."
+       },
+       {
+        "name": "Higher in interferon",
+        "value": 80.0,
+        "shuffle": [],
+        "how": "Of the genes that differ."
+       },
+       {
+        "name": "Lower in interferon",
+        "value": 65.0,
+        "shuffle": [],
+        "how": "Of the genes that differ."
+       },
+       {
+        "name": "TYK2 (ENSG00000105397), log2 fold change, interferon minus control",
+        "value": 3.614695095093398,
+        "low": 3.0884166893374476,
+        "high": 4.1409735008493485,
+        "level": 95.0,
+        "p": 1.760402311938227e-20,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 13.72914769567968
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 1.5e-16. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "IFNW1 (ENSG00000177047), log2 fold change, interferon minus control",
+        "value": 3.2965611960550607,
+        "low": 2.7833358867429454,
+        "high": 3.809786505367176,
+        "level": 95.0,
+        "p": 3.8889279904158624e-19,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 12.839276001441823
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 1.6e-15. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "FADD (ENSG00000168040), log2 fold change, interferon minus control",
+        "value": 3.159196387188411,
+        "low": 2.661636013234165,
+        "high": 3.6567567611426566,
+        "level": 95.0,
+        "p": 6.562640136223878e-19,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 12.691656116199622
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 1.8e-15. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "SAMHD1 (ENSG00000101347), log2 fold change, interferon minus control",
+        "value": 3.1124444722377556,
+        "low": 2.6076271435860754,
+        "high": 3.6172618008894357,
+        "level": 95.0,
+        "p": 2.4442613628373005e-18,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 12.324088703441294
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 4.5e-15. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "TRIM41 (ENSG00000146063), log2 fold change, interferon minus control",
+        "value": 3.0186093858014353,
+        "low": 2.528036308065914,
+        "high": 3.509182463536957,
+        "level": 95.0,
+        "p": 2.6697621434070593e-18,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 12.29959085837218
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 4.5e-15. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "IRF7 (ENSG00000185507), log2 fold change, interferon minus control",
+        "value": 3.129550152548433,
+        "low": 2.6169767108020494,
+        "high": 3.6421235942948167,
+        "level": 95.0,
+        "p": 3.765668144425486e-18,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 12.20431120301334
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 5.3e-15. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "SP100 (ENSG00000067066), log2 fold change, interferon minus control",
+        "value": 3.110990870866267,
+        "low": 2.5973994374347065,
+        "high": 3.624582304297827,
+        "level": 95.0,
+        "p": 5.339579353575582e-18,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 12.107888786541993
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 6.4e-15. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "IFNA13 (ENSG00000233816), log2 fold change, interferon minus control",
+        "value": 3.023430323448255,
+        "low": 2.520433592198066,
+        "high": 3.5264270546984444,
+        "level": 95.0,
+        "p": 7.484414284020115e-18,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 12.01495806824237
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 7.9e-15. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "UBE2K (ENSG00000078140), log2 fold change, interferon minus control",
+        "value": 3.0012607874116557,
+        "low": 2.4991913755124737,
+        "high": 3.5033301993108377,
+        "level": 95.0,
+        "p": 9.521549980137646e-18,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 11.948886299484888
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 8.9e-15. The p-value and interval shown are not adjusted."
+       },
+       {
+        "name": "STING1 (ENSG00000184584), log2 fold change, interferon minus control",
+        "value": 3.2681851319260895,
+        "low": 2.7098359735452897,
+        "high": 3.8265342903068893,
+        "level": 95.0,
+        "p": 2.368869060966345e-17,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 11.700064119473941
+        },
+        "shuffle": [],
+        "how": "edgeR, allowing for donor. Adjusted p = 2e-14. The p-value and interval shown are not adjusted."
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Which genes respond to interferon",
+        "done": true,
+        "how": "edgeR negative binomial GLM on raw counts, interferon vs control, with donor as a term in the model; genes called at FDR 5% (Benjamini-Hochberg)"
+       },
+       {
+        "asked": "allowing for donor",
+        "done": true,
+        "how": "donor included as a blocking term in the edgeR design"
+       },
+       {
+        "asked": "Use a 5% false discovery rate",
+        "done": true,
+        "how": "Benjamini-Hochberg adjusted p-values, cutoff 0.05"
+       },
+       {
+        "asked": "show a volcano plot",
+        "done": true,
+        "how": "volcano plot saved by counts"
+       }
+      ],
+      "assumptions": [
+       "Samples are treated as independent. Repeated samples of one subject need its ID in adjust."
+      ]
+     },
+     "outputs": [
+      {
+       "name": "genes.csv",
+       "size": 716617,
+       "caption": "Every tested gene, interferon minus control, most certain first.",
+       "kind": "table"
+      },
+      {
+       "name": "volcano.png",
+       "size": 70080,
+       "caption": "Each point is a feature. Colored points pass a 5% false discovery rate.",
+       "kind": "figure",
+       "width": 1209,
+       "height": 717
+      }
+     ],
+     "run": "ac187da2-b088-4268-a893-2f549d2586f9",
+     "tested": [
+      "comparison of sequencing counts"
+     ],
+     "image": "sha256:f16e5bdbd0fe1e8eed47b0e5574959c9e3d6d639157c113f53c9cd8bb9019ab1",
+     "runs": 2,
+     "seconds": 8.4,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-haiku-5-5",
+      "run": "9ad0c442-3284-4d6c-94c9-69586d040bd9",
+      "rows": [
+       {
+        "name": "Genes that differ at a 5% false discovery rate",
+        "first": "145 (p = 1.49e-16)",
+        "second": "145 (p = 1.49e-16)",
+        "differs": ""
+       },
+       {
+        "name": "Higher in interferon",
+        "first": "80",
+        "second": "80",
+        "differs": ""
+       },
+       {
+        "name": "Lower in interferon",
+        "first": "65",
+        "second": "65",
+        "differs": ""
+       },
+       {
+        "name": "TYK2 (ENSG00000105397), log2 fold change, interferon minus control",
+        "first": "3.615 (3.088 to 4.141)",
+        "second": "3.615 (3.088 to 4.141)",
+        "differs": ""
+       },
+       {
+        "name": "IFNW1 (ENSG00000177047), log2 fold change, interferon minus control",
+        "first": "3.297 (2.783 to 3.81)",
+        "second": "3.297 (2.783 to 3.81)",
+        "differs": ""
+       },
+       {
+        "name": "FADD (ENSG00000168040), log2 fold change, interferon minus control",
+        "first": "3.159 (2.662 to 3.657)",
+        "second": "3.159 (2.662 to 3.657)",
+        "differs": ""
+       },
+       {
+        "name": "SAMHD1 (ENSG00000101347), log2 fold change, interferon minus control",
+        "first": "3.112 (2.608 to 3.617)",
+        "second": "3.112 (2.608 to 3.617)",
+        "differs": ""
+       },
+       {
+        "name": "TRIM41 (ENSG00000146063), log2 fold change, interferon minus control",
+        "first": "3.019 (2.528 to 3.509)",
+        "second": "3.019 (2.528 to 3.509)",
+        "differs": ""
+       },
+       {
+        "name": "IRF7 (ENSG00000185507), log2 fold change, interferon minus control",
+        "first": "3.13 (2.617 to 3.642)",
+        "second": "3.13 (2.617 to 3.642)",
+        "differs": ""
+       },
+       {
+        "name": "SP100 (ENSG00000067066), log2 fold change, interferon minus control",
+        "first": "3.111 (2.597 to 3.625)",
+        "second": "3.111 (2.597 to 3.625)",
+        "differs": ""
+       },
+       {
+        "name": "IFNA13 (ENSG00000233816), log2 fold change, interferon minus control",
+        "first": "3.023 (2.52 to 3.526)",
+        "second": "3.023 (2.52 to 3.526)",
+        "differs": ""
+       },
+       {
+        "name": "UBE2K (ENSG00000078140), log2 fold change, interferon minus control",
+        "first": "3.001 (2.499 to 3.503)",
+        "second": "3.001 (2.499 to 3.503)",
+        "differs": ""
+       },
+       {
+        "name": "STING1 (ENSG00000184584), log2 fold change, interferon minus control",
+        "first": "3.268 (2.71 to 3.827)",
+        "second": "3.268 (2.71 to 3.826)",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 4750,
+     "output": 741,
+     "usd": "0.0008455"
+    },
+    {
+     "stage": "code2",
+     "input": 5776,
+     "output": 1008,
+     "usd": "0.0010816"
+    },
+    {
+     "stage": "code3",
+     "input": 9540,
+     "output": 1956,
+     "usd": "0.001932"
+    },
+    {
+     "stage": "codeCheck4",
+     "input": 4584,
+     "output": 11336,
+     "usd": "0.0061264"
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** A model wrote this program for the question. No person has reviewed it.\n\nInterferon changed 145 of the 8,441 genes tested at a 5% false discovery rate, adjusting for donor: 80 were higher and 65 lower in interferon than in control. The strongest responders were TYK2, IFNW1, FADD, SAMHD1 and IRF7, with log2 fold changes of about 3.0 to 3.6 (for TYK2, 3.6, 95% CI 3.1 to 4.1). The analysis used edgeR on raw counts with each donor's control and interferon samples paired, so these are differences between treatment groups in six donors, not a causal proof for every gene. The per-gene intervals are not adjusted for multiple testing, and no pathway enrichment was run. The volcano plot and a table of every gene are saved.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Genes that differ at a 5% false discovery rate | 145 |  | <0.0001 |\n| Higher in interferon | 80 |  |  |\n| Lower in interferon | 65 |  |  |\n| TYK2 (ENSG00000105397), log2 fold change, interferon minus control | 3.615 | 3.088 to 4.141 | <0.0001 |\n| IFNW1 (ENSG00000177047), log2 fold change, interferon minus control | 3.297 | 2.783 to 3.81 | <0.0001 |\n| FADD (ENSG00000168040), log2 fold change, interferon minus control | 3.159 | 2.662 to 3.657 | <0.0001 |\n| SAMHD1 (ENSG00000101347), log2 fold change, interferon minus control | 3.112 | 2.608 to 3.617 | <0.0001 |\n| TRIM41 (ENSG00000146063), log2 fold change, interferon minus control | 3.019 | 2.528 to 3.509 | <0.0001 |\n| IRF7 (ENSG00000185507), log2 fold change, interferon minus control | 3.13 | 2.617 to 3.642 | <0.0001 |\n| SP100 (ENSG00000067066), log2 fold change, interferon minus control | 3.111 | 2.597 to 3.625 | <0.0001 |\n| IFNA13 (ENSG00000233816), log2 fold change, interferon minus control | 3.023 | 2.52 to 3.526 | <0.0001 |\n| UBE2K (ENSG00000078140), log2 fold change, interferon minus control | 3.001 | 2.499 to 3.503 | <0.0001 |\n| STING1 (ENSG00000184584), log2 fold change, interferon minus control | 3.268 | 2.71 to 3.827 | <0.0001 |\n\n**Figures, shown in the original chat** · Each point is a feature. Colored points pass a 5% false discovery rate.\n\n**Method** · edgeR compared the raw counts of 8,441 genes between interferon and control after adjusting for donor, with quasi-likelihood F-tests of a negative binomial model. It allows for the size of each library. The t statistic is the signed root of F, and the interval follows from it. Benjamini-Hochberg false discovery rate, 5%.\n\n**Solvio’s tested methods** · comparison of sequencing counts.\n\n**What the estimates mean** · Genes that differ at a 5% false discovery rate: Of 8,441 tested, by edgeR. The p-value is the smallest one after adjustment, a test of whether any gene differs. Higher in interferon: Of the genes that differ. Lower in interferon: Of the genes that differ. TYK2 (ENSG00000105397), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 1.5e-16. The p-value and interval shown are not adjusted. IFNW1 (ENSG00000177047), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 1.6e-15. The p-value and interval shown are not adjusted. FADD (ENSG00000168040), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 1.8e-15. The p-value and interval shown are not adjusted. SAMHD1 (ENSG00000101347), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 4.5e-15. The p-value and interval shown are not adjusted. TRIM41 (ENSG00000146063), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 4.5e-15. The p-value and interval shown are not adjusted. IRF7 (ENSG00000185507), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 5.3e-15. The p-value and interval shown are not adjusted. SP100 (ENSG00000067066), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 6.4e-15. The p-value and interval shown are not adjusted. IFNA13 (ENSG00000233816), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 7.9e-15. The p-value and interval shown are not adjusted. UBE2K (ENSG00000078140), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 8.9e-15. The p-value and interval shown are not adjusted. STING1 (ENSG00000184584), log2 fold change, interferon minus control: edgeR, allowing for donor. Adjusted p = 2e-14. The p-value and interval shown are not adjusted.\n\n**Group sizes** · treatment: interferon 6, treatment: control 6.\n\n**Rows** · synthetic-interferon-counts.csv: used 8,441 of 9,082. Excluded 641 (too few counts to test, or an extreme count in one sample).\n\n**Rows** · synthetic-interferon-samples.csv: used 12 of 12.\n\n**Also checked** · Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "54196748-bb6d-4f68-96cd-205e6af120bc",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v2 import Study\ns = Study()\nc = s.read(\"synthetic-interferon-counts.csv\")\nm = s.read(\"synthetic-interferon-samples.csv\")\nprint(type(c), c.shape)\nprint(c.head(3).to_string())\nprint(c.dtypes.value_counts())\nprint(type(m), m.shape)\nprint(m.to_string())\nprint(c[\"gene_id\"].duplicated().sum(), \"duplicated gene ids\")\nprint(c.iloc[:, 1:].describe().T[[\"min\", \"50%\", \"max\"]].to_string())\nprint(c.iloc[:, 1:].sum().to_string())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.862,
+      "stdout": "<class 'pandas.core.frame.DataFrame'> (9082, 13)\n           gene_id  S01  S02  S03  S04  S05  S06  S07  S08  S09  S10  S11  S12\n0  ENSG00000141873    8    4   10    3    1    9    8    1    6    5    1   10\n1  ENSG00000155380   26   21   41   32   14   25   18   35   18   24   31   23\n2  ENSG00000204131   62   25   82  117   36  133   30   50   32   42   64   46\nint64     12\nobject     1\nName: count, dtype: int64\n<class 'pandas.core.frame.DataFrame'> (12, 3)\n   sample donor   treatment\n0     S01    D1     control\n1     S02    D1  interferon\n2     S03    D2     control\n3     S04    D2  interferon\n4     S05    D3     control\n5     S06    D3  interferon\n6     S07    D4     control\n7     S08    D4  interferon\n8     S09    D5     control\n9     S10    D5  interferon\n10    S11    D6     control\n11    S12    D6  interferon\n0 duplicated gene ids\n     min   50%      max\nS01  0.0  74.0  37302.0\nS02  0.0  41.0  31639.0\nS03  0.0  65.0  23924.0\nS04  0.0  72.0  29045.0\nS05  0.0  54.0  39142.0\nS06  0.0  57.0  49175.0\nS07  0.0  61.0  34839.0\nS08  0.0  64.0  22831.0\nS09  0.0  51.0  21779.0\nS10  0.0  51.0  19725.0\nS11  0.0  53.0  24142.0\nS12  0.0  49.0  20796.0\nS01    2445072\nS02    1400065\nS03    2169952\nS04    2479662\nS05    1865072\nS06    2028643\nS07    2013687\nS08    2116567\nS09    1705746\nS10    1711501\nS11    1746467\nS12    1620424\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "ac187da2-b088-4268-a893-2f549d2586f9",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v2 import Study\ns = Study()\nc = s.read(\"synthetic-interferon-counts.csv\")\nm = s.read(\"synthetic-interferon-samples.csv\")\n\nt = s.turn(c, \"gene_id\")\nif \"sample\" not in t.columns:\n    t = t.reset_index()\n    t = t.rename(columns={t.columns[0]: \"sample\"})\nd = s.join(t, m, on=\"sample\", other=\"sample\")\nprint(d.shape)\nprint(d[[\"sample\", \"donor\", \"treatment\"]].to_string())\n\nx = [col for col in d.columns if str(col).startswith(\"ENSG\")]\nprint(len(x), \"gene columns\")\n\nres = s.counts(d, x, \"treatment\", high=\"interferon\", low=\"control\", adjust=[\"donor\"], fdr=0.05)\n\ns.covers(\"Which genes respond to interferon\", \"edgeR negative binomial GLM on raw counts, interferon vs control, with donor as a term in the model; genes called at FDR 5% (Benjamini-Hochberg)\")\ns.covers(\"allowing for donor\", \"donor included as a blocking term in the edgeR design\")\ns.covers(\"Use a 5% false discovery rate\", \"Benjamini-Hochberg adjusted p-values, cutoff 0.05\")\ns.covers(\"show a volcano plot\", \"volcano plot saved by counts\")\ns.save()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 5.528,
+      "stdout": "(12, 9085)\n   sample donor   treatment\n0     S01    D1     control\n1     S02    D1  interferon\n2     S03    D2     control\n3     S04    D2  interferon\n4     S05    D3     control\n5     S06    D3  interferon\n6     S07    D4     control\n7     S08    D4  interferon\n8     S09    D5     control\n9     S10    D5  interferon\n10    S11    D6     control\n11    S12    D6  interferon\n9082 gene columns\nGenes that differ at a 5% false discovery rate: 145, p = 1.49e-16. Of 8,441 tested, by edgeR. The p-value is the smallest one after adjustment, a test of whether any gene differs.\nHigher in interferon: 80. Of the genes that differ.\nLower in interferon: 65. Of the genes that differ.\nTYK2 (ENSG00000105397), log2 fold change, interferon minus control: 3.615 (3.088 to 4.141), p = 1.76e-20. edgeR, allowing for donor. Adjusted p = 1.5e-16. The p-value and interval shown are not adjusted.\nIFNW1 (ENSG00000177047), log2 fold change, interferon minus control: 3.297 (2.783 to 3.81), p = 3.89e-19. edgeR, allowing for donor. Adjusted p = 1.6e-15. The p-value and interval shown are not adjusted.\nFADD (ENSG00000168040), log2 fold change, interferon minus control: 3.159 (2.662 to 3.657), p = 6.56e-19. edgeR, allowing for donor. Adjusted p = 1.8e-15. The p-value and interval shown are not adjusted.\nSAMHD1 (ENSG00000101347), log2 fold change, interferon minus control: 3.112 (2.608 to 3.617), p = 2.44e-18. edgeR, allowing for donor. Adjusted p = 4.5e-15. The p-value and interval shown are not adjusted.\nTRIM41 (ENSG00000146063), log2 fold change, interferon minus control: 3.019 (2.528 to 3.509), p = 2.67e-18. edgeR, allowing for donor. Adjusted p = 4.5e-15. The p-value and interval shown are not adjusted.\nIRF7 (ENSG00000185507), log2 fold change, interferon minus control: 3.13 (2.617 to 3.642), p = 3.77e-18. edgeR, allowing for donor. Adjusted p = 5.3e-15. The p-value and interval shown are not adjusted.\nSP100 (ENSG00000067066), log2 fold change, interferon minus control: 3.111 (2.597 to 3.625), p = 5.34e-18. edgeR, allowing for donor. Adjusted p = 6.4e-15. The p-value and interval shown are not adjusted.\nIFNA13 (ENSG00000233816), log2 fold change, interferon minus control: 3.023 (2.52 to 3.526), p = 7.48e-18. edgeR, allowing for donor. Adjusted p = 7.9e-15. The p-value and interval shown are not adjusted.\nUBE2K (ENSG00000078140), log2 fold change, interferon minus control: 3.001 (2.499 to 3.503), p = 9.52e-18. edgeR, allowing for donor. Adjusted p = 8.9e-15. The p-value and interval shown are not adjusted.\nSTING1 (ENSG00000184584), log2 fold change, interferon minus control: 3.268 (2.71 to 3.827), p = 2.37e-17. edgeR, allowing for donor. Adjusted p = 2e-14. The p-value and interval shown are not adjusted.\nNote: Samples are treated as independent. Repeated samples of one subject need its ID in adjust.\nTested methods that ran: counts\n",
+      "stderr": ""
+     },
+     "figures": [
+      "volcano.png"
+     ]
+    },
+    {
+     "id": "a374f125-ad72-4b83-8bd4-d55e127a414c",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        if (kind == \"half\" and not f.get(\"whole\")) or (kind == \"shuffle\" and f[\"shuffle\"]):\n            data = changed(data, f[\"mark\"], kind, seed, f[\"shuffle\"], f.get(\"key\"), without)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\"))))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 36.545,
+      "stdout": "{'ok': 44, 'error': 1, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "9ad0c442-3284-4d6c-94c9-69586d040bd9",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "r",
+     "program": "suppressPackageStartupMessages({library(edgeR); library(jsonlite)})\ndir.create(\"out\", showWarnings = FALSE)\n\ncnt <- read.csv(\"in/synthetic-interferon-counts.csv\", check.names = FALSE, stringsAsFactors = FALSE)\nsmp <- read.csv(\"in/synthetic-interferon-samples.csv\", stringsAsFactors = FALSE)\ncat(\"counts dim:\", dim(cnt), \"\\n\"); print(head(cnt[, 1:3], 3))\nprint(smp)\nprint(sapply(cnt[, -1], class))\n\nids <- as.character(cnt$gene_id)\nm <- sapply(cnt[, -1, drop = FALSE], function(x) suppressWarnings(as.numeric(as.character(x))))\nm <- matrix(m, nrow = nrow(cnt))\ncolnames(m) <- colnames(cnt)[-1]\n\nbad <- rowSums(is.na(m)) > 0 | rowSums(m < 0, na.rm = TRUE) > 0\ndup <- duplicated(ids) & !bad\ncat(\"bad rows:\", sum(bad), \" duplicate ids:\", sum(dup), \"\\n\")\nkeep0 <- !bad & !dup\nm <- m[keep0, , drop = FALSE]\nids <- ids[keep0]\nrownames(m) <- ids\n\nif (!all(colnames(m) %in% smp$sample)) stop(\"sample names do not match samples file\")\nord <- match(colnames(m), smp$sample)\ns <- smp[ord, ]\ns$donor <- factor(s$donor)\nlv <- unique(s$treatment)\nprint(lv)\nctrl <- lv[grepl(\"ctrl|control|untreat|mock|vehicle|none|pbs\", lv, ignore.case = TRUE)]\nif (length(ctrl) != 1) ctrl <- sort(lv)[1]\ntrt_other <- setdiff(lv, ctrl)\ns$treatment <- relevel(factor(s$treatment), ref = ctrl)\ncat(\"reference (control):\", ctrl, \"\\n\")\nprint(table(s$donor, s$treatment))\n\ndesign <- model.matrix(~ donor + treatment, data = s)\nprint(colnames(design))\n\ny <- DGEList(counts = m, group = s$treatment)\nkeep <- filterByExpr(y, design)\nn_low <- sum(!keep)\ncat(\"low expression removed:\", n_low, \"\\n\")\ny <- y[keep, , keep.lib.sizes = FALSE]\ny <- calcNormFactors(y)\ny <- estimateDisp(y, design)\ncat(\"BCV trend range:\", range(sqrt(y$trended.dispersion)), \"\\n\")\nfit <- glmQLFit(y, design, robust = TRUE)\nqlf <- glmQLFTest(fit, coef = ncol(design))\nres <- qlf$table\nres$FDR <- p.adjust(res$PValue, \"BH\")\n\nused_ids <- rownames(res)\nn_used <- nrow(res)\nn_sig <- sum(res$FDR < 0.05)\nn_up <- sum(res$FDR < 0.05 & res$logFC > 0)\nn_dn <- sum(res$FDR < 0.05 & res$logFC < 0)\nminp <- min(res$FDR)\ncat(\"tested:\", n_used, \" significant FDR<0.05:\", n_sig, \" up:\", n_up, \" down:\", n_dn, \"\\n\")\n\nwrite.csv(data.frame(gene_id = used_ids, res), \"out/edger_results.csv\", row.names = FALSE)\n\npng(\"out/volcano.png\", width = 2000, height = 1600, res = 200)\ncol <- ifelse(res$FDR < 0.05 & res$logFC > 0, \"#D55E00\",\n       ifelse(res$FDR < 0.05 & res$logFC < 0, \"#0072B2\", \"grey60\"))\nplot(res$logFC, -log10(res$PValue), pch = 16, cex = 0.5, col = col,\n     xlab = \"log2 fold change, interferon minus control (donor-adjusted)\",\n     ylab = \"-log10 p-value (unadjusted)\",\n     main = \"Interferon effect by gene, edgeR QL F-test\")\nlegend(\"topright\", legend = c(\"FDR < 0.05, higher in interferon\",\n       \"FDR < 0.05, lower in interferon\", \"not significant\"),\n       col = c(\"#D55E00\", \"#0072B2\", \"grey60\"), pch = 16, bty = \"n\", cex = 0.8)\ndev.off()\n\ngenes <- data.frame(\n  sym = c(\"TYK2\", \"IFNW1\", \"FADD\", \"SAMHD1\", \"TRIM41\", \"IRF7\", \"SP100\", \"IFNA13\", \"UBE2K\", \"STING1\"),\n  ens = c(\"ENSG00000105397\", \"ENSG00000177047\", \"ENSG00000168040\", \"ENSG00000101347\", \"ENSG00000146063\",\n          \"ENSG00000185507\", \"ENSG00000067066\", \"ENSG00000233816\", \"ENSG00000078140\", \"ENSG00000184584\"),\n  stringsAsFactors = FALSE)\n\nestimates <- list(\n  list(name = \"Genes that differ at a 5% false discovery rate\", value = n_sig, null = 0,\n       p = minp, statistic = list(name = \"smallest BH-adjusted p\", value = minp),\n       shuffle = list(\"treatment\")),\n  list(name = \"Higher in interferon\", value = n_up, null = 0, shuffle = list(\"treatment\")),\n  list(name = \"Lower in interferon\", value = n_dn, null = 0, shuffle = list(\"treatment\"))\n)\n\nreq_gene_ok <- TRUE\ngene_notes <- c()\nfor (k in seq_len(nrow(genes))) {\n  i <- which(grepl(genes$ens[k], used_ids, fixed = TRUE))\n  if (length(i) == 0) i <- which(used_ids == genes$sym[k])\n  nm <- paste0(genes$sym[k], \" (\", genes$ens[k], \"), log2 fold change, interferon minus control\")\n  if (length(i) != 1) {\n    req_gene_ok <- FALSE\n    gene_notes <- c(gene_notes, paste0(genes$sym[k], \": not found in analysed rows\"))\n    next\n  }\n  lfc <- res$logFC[i]; F <- res$F[i]; p <- res$PValue[i]\n  dft <- if (!is.null(qlf$df.total)) qlf$df.total[i] else fit$df.residual[i] + fit$df.prior[1]\n  se <- abs(lfc) / sqrt(F)\n  tc <- qt(0.975, dft)\n  estimates[[length(estimates) + 1]] <- list(\n    name = nm, value = lfc, low = lfc - tc * se, high = lfc + tc * se, level = 95,\n    p = p, null = 0, statistic = list(name = \"F\", value = F), shuffle = list(\"treatment\"))\n  gene_notes <- c(gene_notes, paste0(genes$sym[k], \": FDR \", signif(res$FDR[i], 3)))\n}\ncat(gene_notes, sep = \"\\n\")\n\nresult <- list(\n  status = \"answered\",\n  method = paste0(\"Raw counts analysed with edgeR (TMM normalisation, filterByExpr low-count filter, \",\n    \"NB GLM with estimated dispersion). Design ~ donor + treatment with \", ctrl,\n    \" as reference; the interferon coefficient was tested with a quasi-likelihood F-test (glmQLFit robust, glmQLFTest). \",\n    \"Benjamini-Hochberg FDR over all tested genes; threshold 0.05. Gene-level 95% intervals are logFC +/- t(0.975, df) x SE, \",\n    \"with SE = |logFC|/sqrt(F) and df the QL denominator df; they are unadjusted for multiplicity.\"),\n  rows = list(\n    list(file = \"synthetic-interferon-counts.csv\", read = nrow(cnt), used = n_used,\n         excluded = list(\n           list(reason = \"non-numeric, missing or negative counts\", n = sum(bad)),\n           list(reason = \"duplicate gene_id\", n = sum(dup)),\n           list(reason = \"low expression (filterByExpr)\", n = n_low))),\n    list(file = \"synthetic-interferon-samples.csv\", read = nrow(smp), used = nrow(s), excluded = list())\n  ),\n  groups = list(\n    list(label = \"control\", file = \"synthetic-interferon-samples.csv\",\n         where = list(treatment = ctrl), n = sum(s$treatment == ctrl)),\n    list(label = \"interferon\", file = \"synthetic-interferon-samples.csv\",\n         where = list(treatment = trt_other), n = sum(s$treatment == trt_other))\n  ),\n  estimates = estimates,\n  requirements = list(\n    list(asked = \"Which genes respond to interferon\", done = TRUE,\n         how = paste0(n_sig, \" genes at FDR < 0.05 (\", n_up, \" up, \", n_dn, \" down)\")),\n    list(asked = \"allowing for donor\", done = TRUE,\n         how = \"donor entered as a blocking term in the edgeR design\"),\n    list(asked = \"5% false discovery rate\", done = TRUE,\n         how = \"Benjamini-Hochberg adjustment of QL F-test p-values, cut-off 0.05\"),\n    list(asked = \"volcano plot\", done = TRUE, how = \"out/volcano.png\"),\n    list(asked = \"listed genes log2 fold change\", done = req_gene_ok,\n         how = paste(gene_notes, collapse = \"; \"))\n  ),\n  assumptions = list(\n    \"each sample is one independent library; donor is the only pairing structure\",\n    \"counts follow a negative binomial model with dispersion estimated from the data\",\n    \"genes removed by filterByExpr are treated as not tested\",\n    \"gene-level intervals are unadjusted for the number of genes\"\n  ),\n  files = list(\n    list(path = \"volcano.png\", caption = paste0(\"Volcano plot of donor-adjusted log2 fold change (interferon minus control) against unadjusted -log10 p-value; orange and blue points are genes at FDR < 0.05.\")),\n    list(path = \"edger_results.csv\", caption = \"edgeR results for every tested gene: logFC, F, PValue, FDR\")\n  )\n)\nwrite_json(result, \"out/result.json\", auto_unbox = TRUE, pretty = TRUE)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.354,
+      "stdout": "counts dim: 9082 13 \n          gene_id S01 S02\n1 ENSG00000141873   8   4\n2 ENSG00000155380  26  21\n3 ENSG00000204131  62  25\n   sample donor  treatment\n1     S01    D1    control\n2     S02    D1 interferon\n3     S03    D2    control\n4     S04    D2 interferon\n5     S05    D3    control\n6     S06    D3 interferon\n7     S07    D4    control\n8     S08    D4 interferon\n9     S09    D5    control\n10    S10    D5 interferon\n11    S11    D6    control\n12    S12    D6 interferon\n      S01       S02       S03       S04       S05       S06       S07       S08 \n\"integer\" \"integer\" \"integer\" \"integer\" \"integer\" \"integer\" \"integer\" \"integer\" \n      S09       S10       S11       S12 \n\"integer\" \"integer\" \"integer\" \"integer\" \nbad rows: 0  duplicate ids: 0 \n[1] \"control\"    \"interferon\"\nreference (control): control \n    \n     control interferon\n  D1       1          1\n  D2       1          1\n  D3       1          1\n  D4       1          1\n  D5       1          1\n  D6       1          1\n[1] \"(Intercept)\"         \"donorD2\"             \"donorD3\"            \n[4] \"donorD4\"             \"donorD5\"             \"donorD6\"            \n[7] \"treatmentinterferon\"\nlow expression removed: 641 \nBCV trend range: 0.2847551 0.4046238 \ntested: 8441  significant FDR<0.05: 145  up: 80  down: 65 \nnull device \n          1 \nTYK2: FDR 1.49e-16\nIFNW1: FDR 1.64e-15\nFADD: FDR 1.85e-15\nSAMHD1: FDR 4.51e-15\nTRIM41: FDR 4.51e-15\nIRF7: FDR 5.3e-15\nSP100: FDR 6.44e-15\nIFNA13: FDR 7.9e-15\nUBE2K: FDR 8.93e-15\nSTING1: FDR 2e-14\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  }
+ ]
+}
