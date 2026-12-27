@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import re
+from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -340,8 +341,9 @@ async def prepare(turn, call):
     if any(r.state in code_runs.ACTIVE for r in runs):
         return None
     messages = [{"role": "user", "content": brief(source, plan.get("note", ""))}]
-    steps = plan.setdefault("steps", [])
     if runs:
+        # A question that resumes after a restart may have noted its last run already.
+        steps = plan["steps"] = plan.get("steps", [])[: len(runs) - 1]
         run, draft = runs[-1], plan["draft"]
         output = code_runs.result(run)
         if not output:
@@ -361,7 +363,8 @@ async def prepare(turn, call):
             steps.append(dict(text=text, seconds=output.seconds, problems=problems[:4]))
             if not problems:
                 plan["found"] = rows
-                return Outcome(fields=await keep(turn, source, draft, files, result, rows, run))
+                # Saved together with the end of the question, so never twice.
+                return Outcome(become=partial(keep, turn, source, draft, files, result, rows, run))
         if len(examples) >= MAX_TRIES:
             plan["label"] = "Method not saved"
             return Outcome(
@@ -415,7 +418,6 @@ async def prepare(turn, call):
         return Outcome(jobs=[Job("python", program, "example")])
 
 
-@sync_to_async
 def keep(turn, source, draft, files, result, rows, run):
     """Save the tested method for its author. Nobody else sees it until they share it."""
     plan = turn.plan["generated"]

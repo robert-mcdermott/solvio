@@ -738,7 +738,8 @@ async def execute(turn):
         except SearchChanged:
             return False
 
-    holds = {}
+    # Kept on the turn so that a shutdown can still account for an interrupted call.
+    holds = turn._holds = {}
 
     async def reserve(stage):
         holds[stage] = await reserve_call(turn, call_route(turn, route, stage))
@@ -909,10 +910,47 @@ async def stream_job(turn, route, holds):
             last_write, last_stage = now, snapshot.stage
 
 
+# Each restart repeats the interrupted model call, which may already have been billed.
+RESTARTS = 3
+SHUT_DOWN = "The worker shut down. Please retry."
+
+
+def release(job):
+    """Let another worker continue a generated question from its last saved step."""
+    saved = (
+        Turn.objects.select_for_update()
+        .filter(pk=job.pk, started=job.started, status="running", plan__has_key="generated")
+        .first()
+    )
+    if not saved:
+        return False
+    if saved.code_runs.filter(state__in=code_runs.ACTIVE).exists():
+        # It waits for its program, which hands the question back when it ends.
+        return True
+    kept = saved.plan["generated"]
+    kept["restarts"] = kept.get("restarts", 0) + 1
+    if kept["restarts"] <= RESTARTS:
+        fields = dict(started=None, stage="Resuming after a restart", plan=saved.plan)
+    elif "checking" in kept:
+        fields = code_chat.conclude(saved, "The worker was interrupted.")
+    else:
+        fields = dict(status="stopped", notice=SHUT_DOWN)
+    update_job.func(
+        job,
+        pending=job.usage[len(saved.usage) :],
+        holds=getattr(job, "_holds", {}),
+        usage=job.usage,
+        **fields,
+    )
+    return True
+
+
 @sync_to_async
 def shutdown_job(job):
     # Use committed state, since cancellation may interrupt a checkpoint write.
     with job_scope(job), transaction.atomic():
+        if release(job):
+            return
         active = Turn.objects.filter(
             pk=job.pk, started=job.started, status="running", retrieval__isnull=True
         )
@@ -925,7 +963,7 @@ def shutdown_job(job):
         ):
             runner_events.finished(job, "failed", reason="shutdown")
             return
-        if active.update(status="stopped", notice="The worker shut down. Please retry."):
+        if active.update(status="stopped", notice=SHUT_DOWN):
             runner_events.finished(job, "stopped", reason="shutdown")
 
 
@@ -993,4 +1031,8 @@ async def serve():
             task.cancel()
         await asyncio.gather(*(task for _, task in workers.values()), return_exceptions=True)
         for job, _ in workers.values():
-            await shutdown_job(job)
+            try:
+                await shutdown_job(job)
+            except Exception as exc:
+                # One question must not keep the others from being saved.
+                log.error("Shutdown failed (%s)", type(exc).__name__)

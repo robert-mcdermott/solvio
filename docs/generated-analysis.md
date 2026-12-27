@@ -64,7 +64,13 @@ flowchart LR
 
 **Reread.** Passing checks can’t show that a number has the right label. Before it answers, the model rereads its program against the printed counts and can send a correction. It also confirms before telling the researcher that the files can’t answer the question, because a first program may only have looked at them.
 
-**Stay durable.** The research worker saves its state after each step and lets go while a program runs, so a long program doesn’t hold up literature questions. A restart resumes the question. Access is checked again before dispatch, before saving and on download.
+**Stay durable.** The research worker saves its state after each step and lets go while a program runs, so a long program doesn’t hold up literature questions. Access is checked again before dispatch, before saving and on download.
+
+**Restarts.** Stopping the worker normally doesn’t lose a question. The next worker continues from the last saved step, and finished programs don’t run again.
+
+- **A model that was writing is asked again.** Both calls count toward usage, because the provider may charge for the first one. This happens up to three times for each question or task step. After that, the question stops, or keeps its answer if only the checks were left.
+- **After a crash**, a question whose model was writing ends after about four minutes and asks the researcher to retry. If only the checks were left, it keeps its answer. A question that was waiting for its program continues.
+- **In a research task**, planning, analyses and the report continue in the same way. An interrupted literature step can pause the task until the researcher chooses **Continue**.
 
 ### Output contract
 

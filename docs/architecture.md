@@ -68,6 +68,8 @@ uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-
 uv run manage.py worker
 ```
 
+Stop the worker with SIGTERM, which systemd, Docker and Podman send by default, or with Ctrl+C. It saves its open questions before it exits. [Generated analyses continue](generated-analysis.md#how-a-run-works) when a worker starts again. Other interrupted answers ask for a retry.
+
 ### Workspace scheduling
 
 Workers share one database queue. A lab has one allocation across its members and projects. A personal workspace belongs to a single account, including a guest account. At each claim, the scheduler prefers workspaces with fewer active jobs. Among equally busy workspaces it favors the earliest waiting time, measured from the later of the request's creation and the workspace’s last claim. Jobs in each workspace keep their original submission order with ID as a tie breaker. PostgreSQL skips locked rows. Approval and recovery requeue the same job. A paused review holds no slot.
