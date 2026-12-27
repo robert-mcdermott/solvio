@@ -52,9 +52,19 @@ writeLines(jsonlite::toJSON(list(slope = coef(lm(y ~ x, d))[['x']]), auto_unbox 
         lambda r: json.loads(content(r, "result.json"))["slope"] == 2,
     ),
     (
-        "all packages load",
+        "all python packages load",
         "python",
         "import numpy, scipy, statsmodels.api, sklearn, umap, lmfit, seaborn, Bio, pyarrow, openpyxl",
+        "ok",
+        lambda r: True,
+    ),
+    (
+        "all r packages load",
+        "r",
+        """
+for (p in c("tidyverse", "lmerTest", "ggrepel", "pheatmap", "statmod", "limma", "edgeR", "DESeq2",
+            "sva", "org.Hs.eg.db", "GO.db")) library(p, character.only = TRUE)
+""",
         "ok",
         lambda r: True,
     ),

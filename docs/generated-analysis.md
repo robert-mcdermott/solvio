@@ -106,7 +106,13 @@ Keep the rule that protects the server’s owner: **Solvio’s web server can’
 
 ### Environments
 
-Build one CPU image from a lockfile, with Python and R. The stage 1 image has NumPy, pandas, SciPy, statsmodels, Matplotlib, seaborn, scikit-learn, umap-learn, lmfit and Biopython, and R with the tidyverse, survival, lme4 and emmeans. Packages that need a source build are excluded. Add a bioinformatics image later.
+One CPU image, built from a lockfile and Debian packages, has everything:
+
+- **Python:** NumPy, pandas, SciPy, statsmodels, Matplotlib, seaborn, scikit-learn, umap-learn, lmfit and Biopython.
+- **R:** the tidyverse, survival, lme4, lmerTest, emmeans, ggrepel and pheatmap.
+- **Bioinformatics in R:** limma, edgeR, DESeq2 and sva, with human gene and Gene Ontology annotation (org.Hs.eg.db and GO.db).
+
+The first proposal had a separate bioinformatics image. These packages add about 0.7 GB, for 2.9 GB in total, and one image means nothing extra to set up and no choice of worker. Packages that need a source build are excluded, so there is no apeglm, ashr, fgsea, clusterProfiler or mouse annotation. The model is told so.
 
 Runs can’t install packages. A missing package ends the run with its name, so administrators can see what researchers need. Record the image digest and package versions with each result.
 
@@ -152,9 +158,9 @@ Checks look for wrong answers that run without errors. In a small trial of model
 | Check | How it works | Fails when |
 | --- | --- | --- |
 | **Same numbers when run again** | Solvio runs the program twice more on the same files. | A value moves by more than 1% of its interval, or a p-value by more than a fifth. |
-| **Numbers come from the data** | It runs on three random halves of the rows. | An estimate and its interval or p-value never change. |
-| **No effect when shuffled** | It runs on 40 copies with the outcome column shuffled. Survival time and event move together. | Effects appear far more often than chance allows, such as 8 of 40 at the 5% level (10 of 40 when many estimates are tested), or a prediction stays strong. |
-| **Second program** | A model gets the question, the files’ column descriptions, and the names and definitions of the quantities to report. It never sees the first program or its values. Solvio removes any sentence of a definition that contains a result. | Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. Test statistics are compared by their p-values. Scores such as silhouette width may differ by 0.05, and shares of variance by 2 percentage points. Smaller differences are marked in the table. |
+| **Numbers come from the data** | It runs on three random halves of the rows. Files that share an ID lose the same rows. A sheet that describes the columns of another file, such as samples and their counts, stays whole. | An estimate and its interval or p-value never change. |
+| **No effect when shuffled** | It runs on 40 copies with the outcome column shuffled. Survival time and event move together. | Effects appear far more often than chance allows, such as 8 of 40 at the 5% level (10 of 40 when many estimates are tested), a prediction stays strong, or a typical copy still finds more than a few of the genes. |
+| **Second program** | A model gets the question, the files’ column descriptions, and the names and definitions of the quantities to report. It never sees the first program or its values. Solvio removes any sentence of a definition that contains a result. | Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. When each row is a gene, programs may filter differently. Test statistics are compared by their p-values. Scores such as silhouette width may differ by 0.05, and shares of variance by 2 percentage points. Smaller differences are marked in the table. |
 | **Built-in method** | The browser calculates the closest built-in result, as it would without generated code. | The direction is reversed. Otherwise both results are shown, because the methods differ. |
 
 The first three share one container run of up to three minutes, so a slow program gets fewer copies. With fewer than ten shuffled copies the check is marked **Not tested**. The second program has up to three runs. By default the same model writes it in a separate request. The researcher can pick another model on the card, which makes a shared mistake less likely.
@@ -214,13 +220,15 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 | **UMAP or t-SNE** | Draws the map with a fixed seed. | How well known groups separate **in the data**, not on the map, and how much of each neighborhood the map keeps. |
 | **Clusters** | Finds the number of groups, which can be one. | How stable the groups are and whether they are clearer than in tables without groups. |
 | **Differences** | Compares every feature between two groups, with adjustment for batch. | Difference, interval and adjusted p-value for each feature, and a volcano plot. Uses moderated t-tests, as in limma. |
+| **Sequencing counts** | Compares raw RNA-seq counts between two groups, with adjustment for batch. Runs edgeR, or DESeq2 or limma-voom on request. | Log2 fold change, interval and adjusted p-value for each gene, how many genes had too few counts to test, and a volcano plot. |
+| **Enriched sets** | Finds the Gene Ontology processes, functions or locations that a list of human genes shares, or sets from an attached table. | Fold enrichment and adjusted p-value for each set, the genes in it, and a chart. Uses the tested genes as the background. |
 | **Heatmap** | Shows the features that vary most. | The share of the variance they hold. |
 
 - **They stay in the chat.** There is no panel to set up. The model decides which method fits, calls it and adds its own code for anything else.
 - **Welch, Cox and other common tests are not wrapped.** SciPy, statsmodels and R already provide tested versions, and models use them well. This departs from the first proposal.
 - **The second program doesn’t get them.** It writes its own calculation, so it can still catch a fault in a method.
-- **Versions.** A program names its version, such as `solvio_v1`, in its import, and Solvio sends that file with it. A released version never changes, so saved methods keep giving the same result. The ZIP download includes the file.
-- **R has none yet.**
+- **Versions.** A program names its version, such as `solvio_v2`, in its import, and Solvio sends that file with it, along with the versions it builds on. A released version never changes, so saved methods keep giving the same result. The ZIP download includes the files.
+- **Programs in R have none yet.** The sequencing method runs R itself but is called from Python.
 
 **How they were tested.** Differences match limma 3.54 to six digits on a reference table. The other methods are tested on made-up tables with known structure. For clusters, with 30 tables of each kind:
 
@@ -242,6 +250,41 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 | UMAP | Not available. Drew a t-SNE and said so. | Available |
 
 These questions were also used to improve the methods, so expect more false alarms on new ones. In an earlier round the second program found a real fault: the UMAP score compared the map with a simplified copy of the data and came out too high. It now compares the map with every feature.
+
+### Sequencing counts
+
+Version 1 compared groups on log counts per million, which misses real differences when libraries differ in size. Version 2 hands raw counts to edgeR. On 10 made-up studies of each kind, with 6 to 12 samples and 8,000 genes, at a 5% false discovery rate:
+
+| Studies | Method | Share of real differences found | False findings |
+| --- | --- | --- | --- |
+| 300 genes differ, similar libraries | Log scale (version 1) | 45% | 4% |
+| | edgeR | 55% | 6% |
+| | DESeq2 | 58% | 10% |
+| | limma-voom | 52% | 5% |
+| 300 genes differ, libraries up to 16-fold apart | Log scale (version 1) | 39% | 2% |
+| | edgeR | 56% | 4% |
+| | DESeq2 | 60% | 10% |
+| | limma-voom | 55% | 5% |
+
+edgeR is the default because it found nearly as much as DESeq2 with fewer false findings. The result says so when a researcher asks for DESeq2. The made-up counts follow the model that edgeR and DESeq2 assume, so real data can differ. All three give the same numbers as the usual R commands for each package.
+
+**Shuffled groups.** In a small study, some shuffled copies keep most samples in their real group, and strong effects show through. DESeq2 also reports a gene or two in about four of ten copies. So for a number of genes, the check looks at how many a typical copy still finds, not at whether any copy finds one.
+
+**A group named “none”.** Among words, `none` is a group, such as an untreated dose. Among numbers it is a blank. Version 1 read it as a blank everywhere, which removed the group.
+
+**Pathways.** For the Gene Ontology, the background is the tested genes that have an annotation. For your own sets it is every tested gene. Enrichment tests ignore that genes in a set tend to change together, so their p-values are too small when a list is weak. The annotation dates from 2022.
+
+**What it changes.** Claude Haiku 5.5 answered six questions on made-up RNA-seq studies before and after, in December 2026.
+
+| | Before | After |
+| --- | --- | --- |
+| Checks passed | 3 of 6. One false alarm, one partly checked and one weak result. | 6 of 6 |
+| Genes found in the smallest study, of 200 that differ | 89, compared on a log scale | 154, of which 148 are right |
+| False findings in a study with no differences | None | None |
+
+The after column counts one PCA that was flagged wrongly at first. The check was then fixed and applied again to the saved runs. The amount of model output stayed about the same.
+
+**Six new questions** covered paired tumors, a drug that can’t be separated from the sequencing run, TPM, FPKM with age, an untreated group named `none`, and a lab’s own pathways. Haiku refused the drug question, as it should. The others found three faults in Solvio, which are fixed: the group named `none` was dropped, a lab’s own pathways were compared with too few genes, and results on a log scale didn’t say so. After the fixes, all six gave the right answer. One was still flagged wrongly, and that check is fixed too.
 
 ### Wide tables
 
@@ -291,7 +334,7 @@ These runs were read by the developers and not scored against an independent ref
 | 1. Contain (built) | New job type, wrapper and time limits on one server. No chat interface. | A set of hostile programs all fail safely: network access, disabling timers, exhausting processes, memory or disk, writing links, flooding output, reading host details. A worker restart leaves nothing running. |
 | 2. Answer in chat (built) | Approval card, Python and R, repairs, output contract, first checks, labels, history. | The question set below meets its targets from the browser, including after a page reload, a stop and a server restart. |
 | 3. Check (built) | Second program, repeat runs, shuffled outcomes, comparison with built-in methods. | Deliberately broken programs are flagged. The rate of false alarms is [published](#how-well-the-checks-work). |
-| 4. Reuse (lab methods and tested methods built) | Lab methods, tested methods that programs can call, bioinformatics image. | A second lab member runs a promoted method and gets the same result. |
+| 4. Reuse (built) | Lab methods, tested methods that programs can call, bioinformatics packages. | A second lab member runs a promoted method and gets the same result. |
 | Later | GPUs, Slurm, reviewed network access. | Separate designs. |
 
 ### Left out of stage 2

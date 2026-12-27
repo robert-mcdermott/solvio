@@ -54,18 +54,19 @@ def test_a_released_version_never_changes():
     }
     assert sums == {
         "v1.py": "ba11c05df5fd9c64508aa1f1a45752330e4fe748fcd4032e758c3fa026eb7677",
+        "v2.py": "7f83ea5ba71de659b2e785419e844ca21dac275a3150f757cf07b40029b665fe",
     }
 
 
 def test_the_guide_matches_the_methods():
     """Every call and argument that a model is shown must exist."""
-    tree = ast.parse((methods.FOLDER / f"v{methods.CURRENT}.py").read_text())
-    study = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Study")
-    known = {
-        f.name: {a.arg for a in f.args.args + f.args.kwonlyargs}
-        for f in study.body
-        if isinstance(f, ast.FunctionDef)
-    }
+    known = {}
+    for v in range(1, methods.CURRENT + 1):
+        tree = ast.parse((methods.FOLDER / f"v{v}.py").read_text())
+        study = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Study")
+        for f in study.body:
+            if isinstance(f, ast.FunctionDef):
+                known[f.name] = {a.arg for a in f.args.args + f.args.kwonlyargs}
     calls = re.findall(r"\bs\.(\w+)\(((?:[^()]|\([^()]*\))*)\)", methods.GUIDE)
     assert {name for name, _ in calls} >= {*methods.NAMES, "read", "save", "covers", "estimate"}
     for name, given in calls:
@@ -81,7 +82,7 @@ def test_the_methods_travel_with_the_program(desk):  # noqa: F811
     d.script = [program(USES), final("B exceeded A by 3.0 (95% interval −1.2 to 7.2, p = 0.087).")]
     d.step()
     # The question reaches the model with the guide, and the job with the file.
-    assert "from solvio_v1 import Study" in d.sent[0][0] and "umap-learn" in d.sent[0][0]
+    assert "from solvio_v2 import Study" in d.sent[0][0] and "umap-learn" in d.sent[0][0]
     job = d.run(result(), files={"plot.png": png()})
     sent = {f["name"]: base64.b64decode(f["data"]) for f in job["files"]}
     assert list(sent) == ["trial.csv", "solvio_v1.py"]
@@ -98,12 +99,36 @@ def test_the_methods_travel_with_the_program(desk):  # noqa: F811
     assert "in/solvio_v1.py" in names and "analysis.py" in names
 
 
+def test_a_version_brings_the_ones_it_builds_on():
+    newest = USES.replace("solvio_v1", "solvio_v2") + "\ns.counts(d, x)\nt.value_counts()"
+    assert list(methods.attached(newest)) == ["solvio_v1.py", "solvio_v2.py"]
+    assert methods.used(newest) == ["principal components", "comparison of sequencing counts"]
+    assert methods.used(newest.replace("s.counts(d, x)", "")) == ["principal components"]
+    # A branch for other data was not used. The output can't add a method that the text lacks.
+    ran = "a table\nTested methods that ran: counts, heatmap\n"
+    assert methods.used(newest, ran) == ["comparison of sequencing counts"]
+
+
+def test_the_model_is_told_which_r_packages_the_image_has():
+    """The Containerfile installs what the model is told, and the check loads it."""
+    folder = code_chat.LOCK.parent
+    installed = (folder / "Containerfile").read_text()
+    loaded = (folder / "check_containment.py").read_text()
+    for (
+        name
+    ) in "lmerTest ggrepel pheatmap limma statmod edgeR DESeq2 sva org.Hs.eg.db GO.db".split():
+        assert re.search(rf"{re.escape(name)} \d", code_chat.R_PACKAGES), name
+        assert re.search(rf"\br-(cran|bioc)-{re.escape(name.lower())}\b", installed), name
+        assert f'"{name}"' in loaded, name
+
+
 def test_an_r_question_gets_no_python_methods(desk):  # noqa: F811
     d = desk
     d.ask(language="r")
     d.script = [program("print('hello')", tag="r")]
     d.step()
-    assert "solvio_v1" not in d.sent[0][0]
+    assert "import Study" not in d.sent[0][0]
+    assert "DESeq2 1.38.3" in d.sent[0][0] and "not installed in R: apeglm" in d.sent[0][0]
     assert [f["name"] for f in d.run(result())["files"]] == ["trial.csv"]
 
 
@@ -112,7 +137,7 @@ def test_a_saved_method_keeps_its_version(bench, monkeypatch):  # noqa: F811
     code = 'import sys; sys.path.insert(0, "in")\nfrom solvio_v1 import Study\n' + PROGRAM
     monkeypatch.setattr("tests.test_lab_methods.PROGRAM", code)
     # A newer version changes nothing for a method that was saved with this one.
-    monkeypatch.setattr(methods, "CURRENT", 2)
+    assert methods.CURRENT > 1
     method, _ = d.save()
     assert "solvio_v1" in method.program
     assert d.use(method).status_code == 202
@@ -131,7 +156,9 @@ def test_the_second_program_is_written_without_them(desk):  # noqa: F811
     d.step()
     d.step()
     second = d.sent[-1][0]
-    assert "Another analyst has already answered" in second and "solvio_v1" not in second
+    assert "Another analyst has already answered" in second and "import Study" not in second
+    # Many features need a method that borrows strength between them, whatever the first one used.
+    assert "never separate t-tests" in second
     assert '"definition": "Hodges-Lehmann estimate of the shift."' in second
     turn.refresh_from_db()
     words = code_chat.write_up(turn.plan["generated"])

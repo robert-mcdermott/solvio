@@ -61,7 +61,7 @@ def profile(name, data, *, every=False):
     try:
         header, rows = table(name, data)
         blank, numeric, dated = ([0] * len(header) for _ in range(3))
-        seen = [set() for _ in header]
+        seen, nones = [set() for _ in header], [[] for _ in header]
         count = 0
         for row in rows:
             count += 1
@@ -70,9 +70,12 @@ def profile(name, data, *, every=False):
                 if cell.lower() in MISSING:
                     blank[i] += 1
                     continue
+                if cell.lower() == "none":
+                    nones[i].append(cell)
+                    continue
                 if len(seen[i]) <= 50:
                     seen[i].add(cell)
-                if re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", cell):
+                if re.fullmatch(NUMERAL, cell):
                     numeric[i] += 1
                 elif re.match(r"\d{4}-\d{2}-\d{2}(\D|$)|\d{1,2}/\d{1,2}/\d{2,4}$", cell):
                     dated[i] += 1
@@ -82,7 +85,17 @@ def profile(name, data, *, every=False):
         raise Unreadable("This file has column names but no rows.")
     columns = []
     for i, label in enumerate(header):
-        filled = count - blank[i]
+        note = {}
+        filled = count - blank[i] - len(nones[i])
+        if nones[i] and numeric[i] < filled:
+            filled += len(nones[i])
+            seen[i].update(nones[i])
+            word = nones[i][0]
+            note["note"] = f"{word} is an entry here and not a blank." + (
+                " pandas.read_csv needs keep_default_na=False to keep it." * (word == "None")
+            )
+        else:
+            blank[i] += len(nones[i])
         kind = "empty" if not filled else "text"
         if filled and numeric[i] == filled:
             kind = "number"
@@ -97,6 +110,7 @@ def profile(name, data, *, every=False):
                 type=kind,
                 blank=blank[i],
                 distinct=distinct if distinct <= 50 else "over 50",
+                **note,
             )
         )
     if every or len(columns) <= LISTED:
@@ -140,7 +154,22 @@ def same(cell, value):
         return False
 
 
-MISSING = ("", "na", "nan", "null", "n/a", "none")
+MISSING = ("", "na", "nan", "null", "n/a")
+NUMERAL = r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?"
+
+
+def filled(cells):
+    """The entries of a column that aren't blank.
+
+    Among words, “none” names a group, such as a dose or a treatment. Among numbers it is a blank.
+    """
+    held = {c for c in cells if c.strip().casefold() not in MISSING}
+    others = [c for c in held if c.strip().casefold() != "none"]
+    return held if any(not numeral(c) for c in others) else {*others}
+
+
+def numeral(cell):
+    return bool(re.fullmatch(NUMERAL, cell.strip()))
 
 
 def spellings(cells, value):
@@ -577,6 +606,8 @@ class BadReply(ValueError):
 
 
 FENCE = re.compile(r"^```[ \t]*([\w+-]*)[^\n]*\n(.*?)^```[ \t]*$", re.S | re.M)
+# Some models leave the end of a tool call behind their program, which is a syntax error.
+STRAY = re.compile(r"(\s*^[ \t]*</(?:\w+:)?(?:parameter|invoke|function_calls)>[ \t]*)+\s*\Z", re.M)
 LANGUAGES = {"python": "python", "py": "python", "python3": "python", "r": "r"}
 
 
@@ -587,6 +618,7 @@ def parse_reply(raw, language="auto"):
     programs = [(LANGUAGES[tag], code) for tag, code in blocks if tag in LANGUAGES]
     if programs:
         chosen, code = max(programs, key=lambda item: len(item[1]))
+        code = STRAY.sub("\n", code)
         if language != "auto" and chosen != language:
             raise BadReply(f"Write the program in {'R' if language == 'r' else 'Python'}.")
         if len(code) > 200_000:

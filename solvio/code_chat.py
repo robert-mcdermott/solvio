@@ -83,8 +83,12 @@ LOCK = Path(__file__).resolve().parents[1] / "deploy/code/uv.lock"
 R_PACKAGES = (
     "R 4.2.2, ggplot2 3.4.1, dplyr 1.0.10, tidyr 1.3.0, readr 2.1.4, purrr 1.0.1, stringr 1.5.0, "
     "lubridate 1.9.2, survival 3.5-3, lme4 1.1-31, nlme 3.1-162, mgcv 1.8-41, MASS 7.3-58.2, "
-    "boot 1.3-28.1, emmeans 1.8.4, jsonlite 1.8.4"
+    "boot 1.3-28.1, emmeans 1.8.4, jsonlite 1.8.4, lmerTest 3.1-3, ggrepel 0.9.3, pheatmap 1.0.12, "
+    "limma 3.54.1, statmod 1.5.0, edgeR 3.40.2, DESeq2 1.38.3, sva 3.46.0, org.Hs.eg.db 3.16.0 and "
+    "GO.db 3.16.0 (human genes and Gene Ontology)"
 )
+# Models reach for these in R. None has a Debian package.
+R_MISSING = "not installed in R: apeglm, ashr, fgsea, clusterProfiler, org.Mm.eg.db"
 PYTHON_PACKAGES = (
     "numpy pandas scipy statsmodels matplotlib seaborn scikit-learn umap-learn lmfit biopython "
     "pyarrow openpyxl"
@@ -147,7 +151,8 @@ Give "shuffle" for every estimate of how an outcome differs between groups or re
 variables. It lists the file columns that hold the outcome, such as ["score"], or ["months", "died"]
 for survival, and never the groups or predictors. For a link between two columns, such as a
 correlation, list only one of them. When many features are tested together, such as every gene, list
-the group column instead, and never the features. Your program is run again on copies of the file with
+the group column instead, and never the features. For the number of features that pass a cut-off, give
+null 0 and the smallest adjusted p-value as its p. Your program is run again on copies of the file with
 those columns shuffled, where the effect should disappear. Leave it out for one-sample and paired
 tests, group means, intercepts, checks of assumptions and descriptive numbers.
 7. Check the assumptions of the method. Print short diagnostics that help you judge the result.
@@ -323,7 +328,7 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE):
         language={"python": "Python", "r": "R"}.get(language, "Python or R, whichever suits"),
         installed=[
             *([python_packages()] if language != "r" else []),
-            *([R_PACKAGES] if language != "python" else []),
+            *([R_PACKAGES, R_MISSING] if language != "python" else []),
         ],
         limits=dict(seconds=code_runs.CHAT_SECONDS, runs=runs),
     )
@@ -715,7 +720,8 @@ def conclude(turn, why=""):
             ["A second program found that these files can’t answer the question. " + declined],
         )
     elif seen and seen.result and not seen.problems and "second" not in state:
-        found, rows = code_checks.compare(first, seen.result)
+        features = code_checks.by_feature(originals(plan))
+        found, rows = code_checks.compare(first, seen.result, features)
     else:
         found = code_checks.untested(
             code_checks.SECOND, state.get("second") or why or "It didn’t finish."
@@ -829,7 +835,9 @@ def answered(turn, seen, runs, prose, removed):
         result=described_result(result),
         outputs=shown,
         run=str(seen.run.pk),
-        tested=methods.used(seen.run.program) if seen.run.language == "python" else [],
+        tested=methods.used(seen.run.program, seen.reply.stdout)
+        if seen.run.language == "python"
+        else [],
         image=seen.run.plan["worker"].get("image", ""),
         **used(runs),
     )

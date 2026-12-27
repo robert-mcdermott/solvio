@@ -71,6 +71,12 @@ test('a third group keeps a method from being suggested, and one entry fills one
   // A program that reads its two groups from the file has no names to compare.
   const two = { ...input, columns: [{ name: 'arm', about: '', type: 'text', groups: 2 }] }
   assert.deepEqual(untested(two, match(two, third), third), ['3 groups under arm'])
+  // An untreated group can be called none. Among numbers, none is a blank.
+  const dose = { ...input, columns: [{ name: 'dose', about: '', type: 'text', groups: 2 }] }
+  const words = await table('dose\nnone\nlow\nhigh\nNA\n')
+  assert.deepEqual(untested(dose, match(dose, words), words), ['3 groups under dose'])
+  const numbers = await table('dose\nnone\n1\n2\n')
+  assert.deepEqual(untested(dose, match(dose, numbers), numbers), [])
   const both = { columns: { arm: 'arm', change: 'change' }, values: { arm: { treated: 'placebo', control: 'placebo' } } }
   assert.ok(!complete(input, both))
 })

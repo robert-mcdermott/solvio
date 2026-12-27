@@ -82,11 +82,21 @@ If the files can’t answer the question, Solvio says what is missing instead of
 
 For these questions the program calls [methods that Solvio maintains and tests](generated-analysis.md#tested-methods). The result names the ones it used.
 
+**RNA-seq counts.** Attach the raw count table, with one row per gene and one column per sample, and a sample sheet:
+
+> Which genes respond to the treatment, allowing for batch? Show a volcano plot.
+
+> Run DESeq2 to compare treated with control, adjusting for batch.
+
+> Which biological processes are enriched among the genes that go up?
+
+Solvio uses edgeR unless you name DESeq2 or limma-voom. Use raw counts if you have them. With TPM or FPKM, Solvio compares log values instead and says so. Human Ensembl IDs are shown with their gene symbols. Pathway questions use the Gene Ontology for human genes. For another species or your own gene sets, attach a table with one column for the set and one for the gene.
+
 ### What the checks tell you
 
 Solvio compares row counts, group sizes, intervals and reported numbers with each other and with your file. Then it tests the program itself:
 
-- **Runs it again** on the same data, on half of the rows, and on 40 copies with the outcome shuffled. A sound program repeats its numbers, reacts to the data and finds no effect in shuffled copies.
+- **Runs it again** on the same data, on half of the rows, and on 40 copies with the outcome shuffled. A sound program repeats its numbers, reacts to the data and finds no effect in shuffled copies. When files belong together, such as counts and a sample sheet, the halves still match.
 - **Has a second program written** by a model that doesn’t see the first. You can pick a different model on the card.
 - **Shows the closest built-in result** beside the answer, if there is one.
 

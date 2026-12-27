@@ -9,13 +9,15 @@ import re
 from pathlib import Path
 
 FOLDER = Path(__file__).parent
-CURRENT = 1
+CURRENT = 2
 IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+solvio_v(\d{1,3})\b", re.M)
 NAMES = {
     "pca": "principal components",
     "embed": "UMAP or t-SNE map",
     "clusters": "cluster finding",
     "differential": "comparison of many features",
+    "counts": "comparison of sequencing counts",
+    "enriched": "enriched gene sets",
     "heatmap": "clustered heatmap",
 }
 
@@ -29,7 +31,7 @@ analysis yourself, in the same program if you like. Do not use them for ordinary
 or a few outcomes.
 
 import sys; sys.path.insert(0, "in")
-from solvio_v1 import Study
+from solvio_v2 import Study
 s = Study()
 d = s.read("data.csv")                        # a DataFrame. Use this and not pandas, to count rows
 d = s.exclude(d, d["arm"].isna(), "no arm")   # records the rows left out
@@ -38,17 +40,29 @@ s.pca(d, x, by=["arm", "batch"])              # map, and variance linked to each
 s.embed(d, x, by=["type"], method="umap")     # or "tsne". Measures separation in the data
 s.clusters(d, x, by=["type"])                 # finds the number, which may be 1. k=4 sets it
 s.differential(d, x, "arm", high="treated", low="control", adjust=["batch"], fdr=0.05)
+s.counts(d, x, "arm", high="treated", low="control", adjust=["batch"], fdr=0.05)  # raw counts only
+s.enriched(genes, background=tested, name="Genes higher in treated", shuffle=["arm"])  # human GO processes
 s.heatmap(d, x, by=["arm"], most=40)          # the features that vary most
 s.covers("phrase from the question", "how it was handled")   # one for each part of the question
-s.save()                                      # writes out/result.json and prints it
+s.save()                                      # writes a complete out/result.json. Never edit it
 
 - Keep the file's own column names. The names arm, batch and type above are examples.
 - Keep IDs, ages, group codes and other annotations out of the features.
 - To report more components, each with its link to every column in by: s.pca(..., components=10).
 - Each method returns its tables for further work, such as s.pca(...)["scores"] or ["components"]. Never
   repeat a method with your own code. Two versions that scale the data differently confuse the reader.
-- One row per gene: d = s.turn(table, "gene"), then d = s.join(d, sheet, on="sample", other="sample_id").
-- Raw sequencing counts: d = s.log_cpm(d, x) first. The other methods expect values on a log scale.
+- One row per gene: first d = s.turn(table, "gene"), then d = s.join(d, sheet, on="sample", other="sample_id").
+- Raw sequencing counts, such as RNA-seq: compare groups with counts, on the raw values. It runs edgeR,
+  or method="deseq2" or "voom" if the question names one. The other methods expect a log scale, so give
+  them logged = s.log_cpm(d, x). Never use differential on logged counts.
+- TPM, FPKM, intensities and concentrations: take a logarithm first, then use differential. If you do
+  more than that, such as centering each sample, say so with scale="log2, median-centered".
+- counts and differential already report the group sizes, how many genes differ, higher and lower, the ten
+  strongest with intervals, a table of every gene and a volcano plot. Do not report any of these again.
+- counts returns gene, log2_fold_change, p and adjusted_p for every tested gene, and differential returns
+  feature, difference, p and adjusted_p. For enriched, choose genes from that table and give its whole
+  gene column as the background. sets="MF" or "CC" tests other parts of the Gene Ontology, and a
+  DataFrame with columns for the set and the gene tests your own sets, such as from an attached file.
 - Your own additions: s.estimate(name, value, low=, high=, p=, null=, statistic=("t", 2.1), unit=,
   shuffle=["outcome"], how="definition"), s.group(label, {"arm": "treated"}, n),
   s.figure(fig, "plot.png", caption), s.csv(table, "t.csv", caption), s.note(limit), s.describe(method).
@@ -63,14 +77,21 @@ def version(program):
 
 
 def attached(program):
-    """The file that this program needs beside its inputs."""
-    v = version(program)
-    return {f"solvio_v{v}.py": (FOLDER / f"v{v}.py").read_bytes()} if v else {}
+    """The files that this program needs beside its inputs. A version builds on the ones before it."""
+    return {
+        f"solvio_v{v}.py": (FOLDER / f"v{v}.py").read_bytes()
+        for v in range(1, (version(program) or 0) + 1)
+    }
 
 
-def used(program):
-    """The tested methods a program calls, in order. Read from its text and not from its result."""
+def used(program, output=""):
+    """The tested methods a program calls, in order. Read from its text and not from its result.
+
+    From version 2 the output says which of them ran, because a program can hold a branch for other data.
+    """
     if not version(program):
         return []
     calls = re.findall(rf"\.({'|'.join(NAMES)})\(", program)
+    if ran := re.findall(r"^Tested methods that ran: (.*)$", output, re.M):
+        calls = [c for c in calls if c in ran[-1].split(", ")]
     return [NAMES[c] for c in dict.fromkeys(calls)]

@@ -727,6 +727,19 @@ def test_rejected_requests(desk, client):
     assert not Conversation.objects.filter(turns__plan__has_key="generated").exists()
 
 
+def test_none_is_a_group_among_words_and_a_blank_among_numbers():
+    data = b"dose,score,note\nnone,1\nlow,none\nhigh,3\nnone,\n"
+    dose, score, note = code_contract.profile("d.csv", data)["columns"]
+    assert (dose["type"], dose["blank"], dose["distinct"]) == ("text", 0, 3)
+    assert dose["note"] == "none is an entry here and not a blank."
+    assert (score["type"], score["blank"], "note" in score) == ("number", 2, False)
+    assert note["type"] == "empty"
+    capital = code_contract.profile("d.csv", b"dose\nNone\nlow\n")["columns"][0]
+    assert "keep_default_na=False" in capital["note"]
+    assert code_contract.filled({"none", "low", "NA", ""}) == {"none", "low"}
+    assert code_contract.filled({"none", "1.5", "2"}) == {"1.5", "2"}
+
+
 def test_profiles_describe_columns_without_values():
     data = "\ufeffid;when;dose;note\n1;2024-01-02;<5;x\n2;2024-02-03;7.5;\n3;2024-03-01;8;y\n\n"
     p = code_contract.profile("a b.csv", data.encode())
@@ -788,6 +801,11 @@ def test_replies_are_read_strictly():
     assert parse(program("x = 1", "py")) == ("program", ("python", "x = 1\n"))
     assert parse("Here it is:\n" + program("x <- 1", "R")) == ("program", ("r", "x <- 1\n"))
     assert parse('{"answer": "Yes."}') == ("answer", "Yes.")
+    # The end of a tool call after the program goes. The same text inside it stays.
+    left = program("x = 1\n</parameter>\n</invoke>\n")
+    assert parse(left) == ("program", ("python", "x = 1\n"))
+    kept = 's = """\n</parameter>\n"""\n'
+    assert parse(program(kept)) == ("program", ("python", kept))
     nested = program('s = """\n```json\n"""', "python")
     assert parse(nested + "\n")[0] == "program"
     for bad in ("", "no code", f'{FENCE}json\n{{"answer": ""}}\n{FENCE}', program("rm", "bash")):

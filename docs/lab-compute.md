@@ -539,7 +539,7 @@ This is off by default. It lets a worker run Python and R programs, from the com
    uv run manage.py code_run cancel RUN_ID
    ```
 
-**Updating the image.** Rebuild it when `deploy/code` changes, then repeat steps 2 to 4 with the new ID. The current version adds UMAP. A worker with an older image runs everything else, and tells the researcher to use t-SNE instead.
+**Updating the image.** Rebuild it when `deploy/code` changes, then repeat steps 2 to 4 with the new ID. The image takes about 3 GB. The current version adds UMAP, limma, edgeR, DESeq2, sva and human gene annotation. A worker with an older image runs everything else. It uses t-SNE in place of UMAP, compares sequencing counts on a log scale, can’t test Gene Ontology sets, and says so. Update every worker, because a question goes to whichever one is free.
 
 #### Offer it in chat
 
