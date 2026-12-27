@@ -132,8 +132,12 @@ def profile(name, data, *, every=False):
 
 
 def columns_of(file):
-    """What a model is told about the columns of a file, and how they were read from a workbook."""
+    """What a model is told about a file: its columns, how it was read and which step made it."""
     said = dict(notes=file["notes"]) if file.get("notes") else {}
+    if made := file.get("made"):
+        said["made_by"] = f"step {made['step']} of this research, “{made['title']}”"
+        if made["caption"]:
+            said["holds"] = made["caption"]
     if not (wide := file.get("wide")):
         return dict(columns=file["columns"], **said)
     names = ", ".join(wide["first"]) + " … " + ", ".join(wide["last"])

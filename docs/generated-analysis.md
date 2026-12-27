@@ -328,6 +328,8 @@ flowchart LR
 
 **Every step is an ordinary question in the chat.** It uses the same runs, checks, limits, permissions and history as a question the researcher types. An analysis step also receives a short summary of earlier steps. A literature step goes through the usual PubMed search. The planner is told to keep file and column names out of it, and Solvio refuses questions that contain a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that the researcher typed may be used. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.
 
+**Steps can share a table.** When several steps need files that are joined or cleaned in the same way, the plan has one step build that table and save it under a name. A run that doesn’t save it is sent back for correction. After each step the planner sees every CSV and TSV file that finished steps saved, with its columns and whether that step passed its checks, and chooses which files the next step reads. A table that a step made is handled like an uploaded file: its name can’t replace one of yours, it is removed after 24 hours, and its column names stay out of PubMed searches. The answer names the step that made it. Its checks start from that table, so an error in the table needs to be caught by the checks of the step that made it.
+
 **Decisions are visible.** After each result, a model sees the goal, all results and the remaining plan. It can follow the plan, change a step, add one, skip some, ask the researcher or finish. A change needs a reason, which appears beside the step. Solvio keeps the original question of a changed step.
 
 **Guidance gets an answer.** The researcher can send a message while the task runs. The next decision must say what it does about it. This was added after a test task silently dropped a request about age because the file had no age column.
@@ -346,7 +348,8 @@ These runs were read by the developers and not scored against an independent ref
 
 - An unseen set of open questions, scored by someone else for wrong conclusions, missed problems and needless steps.
 - Adjustment for the number of tests across steps. The report only counts them.
-- Steps that use the browser’s built-in methods, public databases other than PubMed, or files made by an earlier step.
+- Steps that use the browser’s built-in methods or public databases other than PubMed.
+- Passing on anything but a table, such as a fitted model.
 
 ## Stages
 

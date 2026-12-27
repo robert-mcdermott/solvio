@@ -349,6 +349,15 @@ export function CodeResult({
                 <strong>Read from Excel</strong> · {f.name}: {f.notes!.join(' ')}
               </p>
             ))}
+          {plan.files
+            .filter((f) => f.made)
+            .map((f) => (
+              <p key={f.input}>
+                <strong>Made by an earlier step</strong> · {f.name}: From step {f.made!.step}, “
+                {f.made!.title}” ({f.made!.checks.toLowerCase()}). The checks of this answer start from
+                that table.
+              </p>
+            ))}
           {others.length > 0 && (
             <p className="code-files">
               {others.map((f) => (

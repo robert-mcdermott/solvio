@@ -17,6 +17,9 @@ export type ResearchStep = {
   planned?: string
   outcome?: string
   finding?: string
+  // A table that this step saves for later ones, and those that it read from earlier ones.
+  saves?: string
+  from?: { name: string; step: number }[]
 }
 export type ResearchTask = {
   state: 'planning' | 'ready' | 'running' | 'paused' | 'done'
@@ -49,6 +52,18 @@ export const planOf = (turn: Turn) =>
   turn.plan.task && 'steps' in turn.plan.task ? (turn.plan.task as ResearchTask) : undefined
 
 export const latestTask = (turns: Turn[]) => [...turns].reverse().find((t) => planOf(t))
+
+// How a step passes tables on, in a few words.
+export function shares(step: ResearchStep) {
+  const read = step.from?.map((f) => f.name + ' from step ' + f.step)
+  return [
+    read?.length && 'Reads ' + read.join(' and '),
+    step.saves && step.state !== 'failed' && step.state !== 'skipped' &&
+      (step.state === 'done' ? 'Saved ' : 'Saves ') + step.saves + ' for later steps',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 
 // Skipped steps have no number, so the others are counted in the order they ran.
 export function numbered(task: ResearchTask) {

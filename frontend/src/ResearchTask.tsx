@@ -18,6 +18,7 @@ import { shown, type GeneratedPlan } from './generatedCode'
 import {
   numbered,
   progressOf,
+  shares,
   type ResearchReport,
   type ResearchTask,
   type TaskAction,
@@ -97,7 +98,9 @@ function Guidance({
 // The plan before anything runs. Changes here still count as planned.
 function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; act: Act }) {
   const [steps, edit] = useState(
-    task.steps.map((s) => ({ id: s.id, title: s.title, question: s.question, kind: s.kind })),
+    task.steps.map((s) => ({
+      id: s.id, title: s.title, question: s.question, kind: s.kind, saves: s.saves,
+    })),
   )
   const change = (i: number, question: string) =>
     edit((list) => list.map((s, at) => (at === i ? { ...s, question } : s)))
@@ -139,6 +142,7 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
               disabled={busy}
               onChange={(e) => change(i, e.target.value)}
             />
+            {s.saves && <small>Saves {s.saves} for later steps</small>}
           </li>
         ))}
       </ol>
@@ -152,7 +156,7 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
             className="subtle"
             disabled={busy}
             onClick={() =>
-              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis' }])
+              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis', saves: undefined }])
             }
           >
             <Plus size={15} /> Add a step
@@ -257,6 +261,7 @@ export function ResearchTaskCard({
                     )}
                     {step.added && <small className="why">Added · {step.why}</small>}
                     {step.changed && <small className="why">Changed · {step.changed}</small>}
+                    {shares(step) && <small className="why">{shares(step)}</small>}
                     {step.state === 'skipped' && step.why && (
                       <small className="why">{step.why}</small>
                     )}

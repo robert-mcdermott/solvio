@@ -269,6 +269,8 @@ def examine(run, plan, contents=None):
     seen.checks = check(seen.result, plan["files"], plan["requirements"], outputs, contents)
     seen.problems = [p for c in seen.checks for p in c["problems"]]
     seen.advice = advice(seen.result, plan["files"], contents)
+    if (wanted := plan.get("saves")) and wanted not in outputs and "purpose" not in run.plan:
+        seen.problems.append(f"out/{wanted} was not written. Later steps read it.")
     for name, item in outputs.items():
         if name.lower().endswith(".png") and not png_size(item.content()):
             seen.problems.append(f"{name} is not a readable PNG.")
@@ -361,6 +363,17 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE):
             + json.dumps(prior["result"], ensure_ascii=False)
         )
     return text
+
+
+def to_save(plan):
+    """What the program is told about a table that later steps of a task read."""
+    if not (name := plan.get("saves")):
+        return ""
+    return (
+        f"\n\nSave the table that the question describes as out/{name}, a CSV with one header row and "
+        "plain column names. List it in files, with a caption that says what one row is. Later steps "
+        "read it, so keep every row and column that the question asks for, and leave blanks empty."
+    )
 
 
 def fence(language, program):
@@ -485,7 +498,7 @@ async def advance(turn, call, call_second):
     if runs and runs[-1].state in code_runs.ACTIVE:
         return None
     left = MAX_RUNS - len(runs)
-    messages = [{"role": "user", "content": task(turn, prior)}]
+    messages = [{"role": "user", "content": task(turn, prior) + to_save(plan)}]
     stage, seen, broken = "Writing the program", None, None
     if runs:
         seen = await inspect(runs[-1], plan)
@@ -855,6 +868,14 @@ def answered(turn, seen, runs, prose, removed):
     )
 
 
+def origin(made):
+    """Where a table came from that an earlier step of a task made."""
+    return (
+        f"From step {made['step']}, “{made['title']}” ({made['checks'].casefold()}). The checks of "
+        "this answer start from that table."
+    )
+
+
 def described_result(result):
     kept = result.model_dump(exclude={"files", "status", "reason"}, exclude_none=True)
     for row in kept["rows"]:
@@ -932,6 +953,8 @@ def write_up(plan):
     for f in plan["files"]:
         if f.get("notes"):
             lines += ["", f"**Read from Excel** · {f['name']}: " + " ".join(f["notes"])]
+        if made := f.get("made"):
+            lines += ["", f"**Made by an earlier step** · {f['name']}: {origin(made)}"]
     extra = [c for c in plan["checks"] if c.get("note")]
     if done := [c["name"] for c in extra if not c.get("skipped") and not c["problems"]]:
         lines += ["", "**Also checked** · " + ". ".join(done) + "."]
@@ -1369,6 +1392,7 @@ def pack(archive, turn, folder=""):
         f"- `in/{f['name']}` · {f['rows']:,} rows · SHA-256 `{f['sha256']}`"
         + (f" · uploaded as {f['original']}" if f["original"] != f["name"] else "")
         + "".join(f"\n  - {note}" for note in f.get("notes", ()))
+        + (f"\n  - {origin(f['made'])}" if f.get("made") else "")
         for f in plan["files"]
     )
     command = ("Rscript " if run.language == "r" else "python ") + program

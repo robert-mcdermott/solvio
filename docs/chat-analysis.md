@@ -72,7 +72,7 @@ To ask about several tables, drop them together or select **Add a table**. Solvi
 
 > Does the change in pain score from baseline to week 12 differ between the arms? Leave out patients who withdrew.
 
-The arms are on one sheet and the scores on another, with patient numbers written differently. The planted difference is −2.0 points for the active arm. If a built-in method covers the question, the card also offers it. Solvio then uses the one table that holds every column it needs, or says that none does.
+The arms are on one sheet and the scores on another, with patient numbers written differently. The difference planted in the data is about −2 points for the active arm. If a built-in method covers the question, the card also offers it. Solvio then uses the one table that holds every column it needs, or says that none does.
 
 ### When part of a question isn’t covered
 
@@ -156,7 +156,7 @@ Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In
 
 1. Attach up to five CSV, TSV or Excel tables and ask. For an open question, the card preselects **Several steps**. To choose this yourself, use **Tools → Research a table**, or **Investigate further** below a generated result.
 2. Read the card. Choose whether Solvio may search PubMed, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.
-3. Follow the checklist. Each step is an analysis, a PubMed search or one of your [saved methods](#save-a-method-and-use-it-again). After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change.
+3. Follow the checklist. Each step is an analysis, a PubMed search or one of your [saved methods](#save-a-method-and-use-it-again). After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.
 4. Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.
 5. Read the report. Every finding links to the steps behind it. The report lists what isn’t settled and everything that was run, including steps that failed.
 6. Select a question under **Ask next** to continue, or download the report with the code and results of every step.

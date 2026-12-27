@@ -8,6 +8,8 @@ export type CodeInput = {
   columns: { name: string; type: string; blank: number }[]
   // How the browser read this table from a workbook.
   notes?: string[]
+  // The step of a research task that made this table.
+  made?: { step: number; title: string; turn: string; file: string; caption: string; checks: string }
   // Sums up a table with too many columns to list.
   wide?: { columns: number }
 }

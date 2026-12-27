@@ -4,6 +4,7 @@ The first question of a task holds its plan. Every step is an ordinary question 
 analyses, saved methods and searches keep their own checks, limits and approvals.
 """
 
+import hashlib
 import io
 import itertools
 import json
@@ -27,6 +28,8 @@ from .audit import record
 from .catalog import routes
 from .code_chat import (
     LONG,
+    MAX_FILES,
+    MAX_INPUT,
     Outcome,
     Refused,
     Start,
@@ -35,10 +38,12 @@ from .code_chat import (
     gather_files,
     model_for,
     pack,
+    pinned,
     place,
     queue,
     reply,
     second_model,
+    simple_name,
 )
 from .code_contract import (
     FENCE,
@@ -49,6 +54,7 @@ from .code_contract import (
     Requirement,
     Result,
     Rows,
+    Unreadable,
     columns_of,
     cut,
     number,
@@ -95,6 +101,7 @@ Reply with exactly one ```json block and nothing else:
     "why": "Answers the main question"}}
  ]
 }}
+A step that builds a table for later steps also has "saves", such as "saves": "patients.csv".
 If the goal cannot be planned without a choice that only the researcher can make, reply with
 {{"ask": "one short question"}} instead. Use this rarely.
 
@@ -116,7 +123,11 @@ A table with a column for each gene, protein or marker needs steps that treat th
 see what drives the samples apart, including batch, a comparison of every feature at a false discovery
 rate, or a search for groups. Never plan one step for each feature.
 6. Do not plan what these files cannot show. Subgroups and extra outcomes need a reason in the goal.
-7. Titles have at most 60 characters. {DATA}"""
+7. If more than one later step needs files joined or cleaned in the same way, let one step build that
+table. Name it in "saves", say in the question what one row is and which columns it holds, and ask for
+the counts that show the join is right. Later steps name that file and read it. They can read no other
+table that a step makes. Do this only for a table that later steps need.
+8. Titles have at most 60 characters. {DATA}"""
 
 DECIDE = f"""You lead a piece of research that is under way. You receive the goal, the finished steps
 with their results, the steps still planned, and any guidance from the researcher. Decide what happens
@@ -127,6 +138,8 @@ Reply with exactly one ```json block and nothing else. Use one of these forms:
 {{"next": {{"step": 3, "question": "the new question", "why": "the result that calls for this"}}}} changes it.
 {{"next": {{"title": "...", "kind": "analysis", "question": "...", "why": "the result that calls for this"}}}}
 adds a step and runs it now.
+Add "files": ["patients.csv"] inside "next" to choose what an analysis reads, from "files" and
+"files_made". Without it, the step reads everything in "files" and no table that a step made.
 {{"next": "report"}} ends the work and writes the report.
 {{"ask": "one short question"}} asks the researcher. Use this only for a choice that neither the goal nor
 the data can settle.
@@ -148,7 +161,10 @@ beside "next": one or two plain sentences that tell the researcher what you will
 files cannot answer it, for example because no column holds what they ask about, say that. Never pass
 over guidance in silence, and never test something similar in its place without saying so.
 7. Choose the report once the goal is answered as well as these files allow. Do not fill the steps left.
-8. {DATA}"""
+8. "files_made" lists the tables that finished steps saved. If a step needs one, list it in "files", and
+name it in the question if you write one. Never ask for the same table to be built again. If the checks
+of the step that made a table failed, use the table only if the failure can't affect it.
+9. {DATA}"""
 
 REPORT = f"""You write the report of a piece of research for the scientist who asked for it. You receive
 the goal and every step with its result.
@@ -191,6 +207,8 @@ class Step(Loose):
     question: Annotated[str, cut(2000)] = ""
     why: Annotated[str, cut(400)] = ""
     method: Annotated[str, cut(12)] = ""
+    # The name of a table that later steps read.
+    saves: Annotated[str, cut(80)] = ""
 
 
 class Plan(Loose):
@@ -210,6 +228,9 @@ class Next(Loose):
     question: Annotated[str, cut(2000)] = ""
     why: Annotated[str, cut(400)] = ""
     method: Annotated[str, cut(12)] = ""
+    saves: Annotated[str, cut(80)] = ""
+    # What the step reads. Nothing means the researcher's files.
+    files: list[Annotated[str, cut(120)]] = Field(default_factory=list, max_length=12)
 
 
 class Decision(Loose):
@@ -364,6 +385,99 @@ def finished_steps(task, turns):
     ]
 
 
+def tables_made(root, turns):
+    """The tables that finished steps saved, under names that no other file of the task has."""
+    taken = [f["name"] for f in root.plan["generated"]["files"]]
+    found = []
+    for n, step in numbered(root.plan["task"]).items():
+        turn = turns.get(step.get("turn"))
+        plan = turn.plan.get("generated", {}) if turn and step["state"] == "done" else {}
+        run = turn.code_runs.filter(pk=plan["run"]).first() if plan.get("result") else None
+        output = run and code_runs.result(run)
+        captions = {o["name"]: o.get("caption", "") for o in plan.get("outputs", [])}
+        for item in output.files if output else ():
+            if not re.search(r"(?i)\.(csv|tsv)$", item.name) or item.size > MAX_INPUT:
+                continue
+            data = item.content()
+            try:
+                about = profile(item.name, data)
+            except Unreadable:
+                continue
+            name = simple_name(item.name, taken)
+            taken.append(name)
+            made = dict(
+                step=n,
+                title=step["title"],
+                turn=str(turn.pk),
+                file=item.name,
+                caption=captions.get(item.name, "")[:300],
+                checks=plan["label"].partition(" · ")[2] or plan["label"],
+            )
+            found.append(dict(name=name, size=len(data), data=data, made=made, **about))
+    return found[:20]
+
+
+def named_in(text, names):
+    """The file names that a text mentions."""
+    return [n for n in names if re.search(rf"(?i)(?<![\w-]){re.escape(n)}(?!\w)", text)]
+
+
+def reads(step, question, files, made, promised):
+    """The files that a step reads, or a reason that the model can act on."""
+    names = {f["name"].casefold(): f for f in [*made, *files]}
+    chosen = []
+    for name in step.files:
+        file = names.get(name.rpartition("/")[2].casefold())
+        if not file:
+            raise BadReply(
+                f"There is no file named “{name}”. These can be read: "
+                + ", ".join(f["name"] for f in names.values())
+                + "."
+            )
+        chosen.append(file["name"])
+    chosen = chosen or [f["name"] for f in files]
+    there = [f["name"] for f in made]
+    chosen = list(dict.fromkeys([*chosen, *named_in(question, there)]))
+    for name in named_in(question, promised):
+        if name not in there:
+            raise BadReply(
+                f"The question names {name}, but no finished step made that table. Change the "
+                "question so that it starts from files that exist."
+            )
+    if len(chosen) > MAX_FILES or sum(names[n.casefold()]["size"] for n in chosen) > MAX_INPUT:
+        raise BadReply(
+            f"A step can read up to {MAX_FILES} files and 10 MB. List only the ones that it needs in "
+            "“files”."
+        )
+    # The researcher's files are what a step reads anyway.
+    return [] if chosen == [f["name"] for f in files] else chosen
+
+
+def attached(root, names, turns):
+    """The chosen files as a program receives them. A table that a step made is kept like an upload."""
+    given = {f["name"]: f for f in root.plan["generated"]["files"]}
+    made = {f["name"]: f for f in tables_made(root, turns)}
+    owner, lab = root.thread.owner, root.thread.lab
+    files = []
+    for name in names:
+        if name in given or name not in made:
+            files += [given[name]] if name in given else []
+            continue
+        about = {k: v for k, v in made[name].items() if k not in ("name", "size", "data")}
+        data = made[name]["data"]
+        item = CodeInput.objects.create(
+            owner=owner,
+            lab=lab,
+            name=name,
+            size=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+            profile=about,
+            data=data,
+        )
+        files.append(pinned(item, name))
+    return files
+
+
 def background(root, turns):
     """What the program for one step should know about the others."""
     task = root.plan["task"]
@@ -480,6 +594,15 @@ def check_step(step, task, files, *, said="", results=()):
         step.question = method["question"]
     if len(step.question) < 12:
         raise BadReply(f"Write a complete question for the step “{step.title}”.")
+    if step.saves:
+        name = step.saves.rpartition("/")[2]
+        step.saves = simple_name(name if name.lower().endswith(".csv") else name + ".csv")
+        if step.kind != "analysis":
+            step.saves = ""
+        elif step.saves.casefold() in [f["name"].casefold() for f in files]:
+            raise BadReply(
+                f"A file is already named {step.saves}. Choose another name for “saves”."
+            )
     if step.kind == "literature":
         if not task["literature"]:
             raise BadReply("Literature steps are not available here. Leave them out.")
@@ -505,6 +628,7 @@ def as_step(step, task, **extra):
         why=step.why,
         state="pending",
         **({"method": step.method} if step.kind == "method" else {}),
+        **({"saves": step.saves} if step.saves else {}),
         **extra,
     )
 
@@ -564,6 +688,7 @@ async def plan_task(turn, call):
     task.update(
         approach=found.approach,
         steps=[as_step(s, task) for s in found.steps],
+        promised=[s.saves for s in found.steps if s.saves],
         state="ready" if task["review"] else "running",
     )
     return Outcome(
@@ -588,6 +713,7 @@ def plan_text(task):
 async def decide(turn, call):
     root, turns = await view(turn)
     task, files = root.plan["task"], root.plan["generated"]["files"]
+    made = await sync_to_async(tables_made)(root, turns)
     steps = numbered(task)
     pending = {n: s for n, s in steps.items() if s["state"] == "pending"}
     fresh = [n["text"] for n in task["notes"] if not n.get("used")]
@@ -604,6 +730,11 @@ async def decide(turn, call):
         literature=task["literature"],
         methods=[{k: m[k] for k in ("key", "name", "question", "reads")} for m in task["methods"]],
     )
+    if made:
+        payload["files_made"] = [
+            dict(d, checks_of_that_step=f["made"]["checks"])
+            for d, f in zip(described(made), made, strict=True)
+        ]
     if skipped := [
         dict(title=s["title"], why=s["why"]) for s in task["steps"] if s["state"] == "skipped"
     ]:
@@ -618,7 +749,7 @@ async def decide(turn, call):
     checked = partial(
         check_step,
         task=task,
-        files=files,
+        files=[*files, *made],
         said=" ".join([root.question, *(n["text"] for n in task["notes"])]),
         results=[r for t in turns.values() if (r := t.plan.get("generated", {}).get("result"))],
     )
@@ -639,6 +770,7 @@ async def decide(turn, call):
                 raise BadReply("No step has a result yet. Choose another step or ask.")
             return found
         chosen = found.next
+        question, kind = chosen.question, chosen.kind
         if chosen.step is not None:
             if chosen.step not in pending or chosen.step in [s.step for s in found.skip]:
                 raise BadReply(f"Step {chosen.step} is not a planned step. Add a new one instead.")
@@ -650,10 +782,14 @@ async def decide(turn, call):
                 chosen.kind = "analysis" if kind == "method" else kind
                 chosen.title = chosen.title or pending[chosen.step]["title"]
                 checked(chosen)
+            question = chosen.question or pending[chosen.step]["question"]
+            kind = chosen.kind if chosen.question else pending[chosen.step]["kind"]
         else:
             if len(chosen.title) < 3 or not chosen.why:
                 raise BadReply("A new step needs a title, a question and a reason in “why”.")
             checked(chosen)
+        if kind == "analysis":
+            chosen.files = reads(chosen, question, files, made, task.get("promised", []))
         return found
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
@@ -710,6 +846,8 @@ def apply(turn, decision, seen):
                 kind=chosen.kind,
                 changed=chosen.why,
             )
+    if chosen.files and step["kind"] == "analysis":
+        step["files"] = chosen.files
     fields = start_step(root, step, turn)
     save(root)
     return dict(fields, started=None)
@@ -767,7 +905,15 @@ def step_fields(root, step):
             step["kind"] = "analysis"
     if not plan:
         plan = blank(root)
-        plan["background"] = background(root, turns_of(root))
+        turns = turns_of(root)
+        if step.get("files"):
+            plan["files"] = attached(root, step["files"], turns)
+            step["from"] = [
+                dict(name=f["name"], step=f["made"]["step"]) for f in plan["files"] if f.get("made")
+            ]
+        if step.get("saves"):
+            plan["saves"] = step["saves"]
+        plan["background"] = background(root, turns)
         if before := earlier_result(root):
             plan["background"]["before_this_task"] = {
                 k: before[k] for k in ("question", "answer", "method", "rows") if k in before
@@ -820,7 +966,9 @@ def context_of(root, turns):
     """Text whose numbers may be repeated: the goal, the guidance, the questions and the columns."""
     parts = [root.question, *(n["text"] for n in root.plan["task"]["notes"])]
     parts += [t.question for t in turns]
-    parts += [c["name"] for f in root.plan["generated"]["files"] for c in f["columns"]]
+    given = [root, *turns]
+    files = [f for t in given for f in t.plan.get("generated", {}).get("files", [])]
+    parts += [c["name"] for f in files for c in f["columns"]]
     return " ".join(parts)
 
 
@@ -1102,6 +1250,12 @@ def move_on(thread_id, *, stop=""):
 LIMIT = f"The task had reached its limit of {MAX_STEPS} steps, so no step was added for this."
 
 
+def early(task, step):
+    """Whether a step reads a table that another one was to make, which the researcher removed."""
+    promised = [n for n in task.get("promised", []) if n != step.get("saves")]
+    return bool(named_in(step["question"], promised))
+
+
 def begin(root, lab):
     """Open the next turn. Return the reason if that isn't possible."""
     task = root.plan["task"]
@@ -1118,7 +1272,7 @@ def begin(root, lab):
             if not note.get("used"):
                 note.update(used=True, reply=LIMIT if len(done) >= MAX_STEPS else "")
         fields = report_fields(root)
-    elif not done and pending and not fresh:
+    elif not done and pending and not fresh and not early(task, pending[0]):
         fields = start_step(root, pending[0])
     else:
         plan = {"task": link(root), "generated": blank(root, "next")}

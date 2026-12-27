@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import zipfile
@@ -559,3 +560,166 @@ def test_an_answer_waits_while_another_question_runs(lead):
     assert d.ask("Does change differ by sex?", thread=root.thread_id).status_code == 202
     refused = d.act(root, "continue", text="Use change")
     assert refused.status_code == 409 and "still running" in refused.json()["error"]
+
+
+BUILD = "In trial.csv, build one row per participant with arm and change, without blanks."
+READS = "In people.csv, does change differ between arm A and arm B? Use a Welch t-test."
+PEOPLE = b"arm,change\nA,1.4142\nA,2.5\nB,4.0\nB,6.0\n"
+
+
+def linking(*later):
+    first = dict(title="Build the table", question=BUILD, saves="people.csv")
+    later = later or (dict(title="Main comparison", question=READS),)
+    return block(approach="Build one table, then compare the arms.", steps=[first, *later])
+
+
+def build(d, table=PEOPLE, **extra):
+    """The first step of a plan, up to its answer."""
+    d.script.append(program())
+    d.step()
+    kept = dict(
+        result(files=[dict(path="people.csv", caption="One row per participant")]), estimates=[]
+    )
+    d.run(kept, files={"people.csv": table, **extra})
+    d.script.append(final("The table has four participants."))
+    d.step()
+
+
+def test_a_later_step_reads_a_table_that_an_earlier_step_made(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [linking()]
+    d.step()
+    task = look(root)
+    assert task["steps"][0]["saves"] == "people.csv" and "saves" not in task["steps"][1]
+    # The program is told to save the table, and a run without it isn't accepted.
+    d.script = [program()]
+    d.step()
+    assert "Save the table that the question describes as out/people.csv" in d.sent[-1][0]
+    d.run(result(files=[]))
+    d.script = [program()]
+    d.step()
+    assert "out/people.csv was not written" in d.sent[-1][2]
+    d.run(
+        dict(result(files=[dict(path="people.csv", caption="One row per participant")])),
+        files={"people.csv": PEOPLE, "notes.txt": b"x", "odd.csv": b"only,names\n"},
+    )
+    d.script = [final(ANSWER)]
+    d.step()
+    # The next decision sees the table, its columns and who made it, and never its values.
+    d.script = [block(next=dict(step=2, files=["people.csv"]))]
+    d.step()
+    seen = json.loads(d.sent[-1][0])
+    (made,) = seen["files_made"]
+    assert (made["path"], made["rows"], made["holds"]) == (
+        "people.csv",
+        4,
+        "One row per participant",
+    )
+    assert made["made_by"] == "step 1 of this research, “Build the table”"
+    assert [c["name"] for c in made["columns"]] == ["arm", "change"] and "1.4142" not in str(made)
+    task = look(root)
+    assert task["steps"][1]["from"] == [dict(name="people.csv", step=1)]
+    turn = Turn.objects.get(pk=task["turn"])
+    assert [f["name"] for f in turn.plan["generated"]["files"]] == ["people.csv"]
+    d.script = [program()]
+    d.step()
+    asked = d.sent[-1][0]
+    assert (
+        "in/people.csv" in asked and "in/trial.csv" not in asked and "Save the table" not in asked
+    )
+    job = d.run(
+        result(
+            files=[],
+            rows=[dict(file="people.csv", read=4, used=4, excluded=[])],
+            groups=[dict(label="arm A", file="people.csv", where=dict(arm="A"), n=2)],
+        )
+    )
+    assert [(f["name"], base64.b64decode(f["data"])) for f in job["files"]] == [
+        ("people.csv", PEOPLE)
+    ]
+    d.script = [final(ANSWER)]
+    d.step()
+    turn.refresh_from_db()
+    assert "**Made by an earlier step** · people.csv: From step 1, “Build the table”" in turn.answer
+    assert "start from that table" in turn.answer
+    d.decide(next="report")
+    d.script = [reported()]
+    d.step()
+    packed = d.client.get(f"/api/code/tasks/{root.pk}/bundle.zip")
+    archive = zipfile.ZipFile(io.BytesIO(packed.content))
+    readme = archive.read("step-2-main-comparison/README.md").decode()
+    assert "From step 1, “Build the table”" in readme
+    assert archive.read("step-1-build-the-table/out/people.csv") == PEOPLE
+    # A question about that step still finds its table.
+    again = d.ask("Does change differ by arm?", files=[], thread=root.thread_id, parent=turn.pk)
+    assert again.status_code == 202, again.content
+    follow = Turn.objects.get(pk=again.json()["id"]).plan["generated"]["files"]
+    assert [f["name"] for f in follow] == ["people.csv"] and follow[0]["made"]["step"] == 1
+
+
+def test_a_step_gets_only_tables_that_exist(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [linking()]
+    d.step()
+    build(d, **{"trial.csv": PEOPLE})
+    # A name that no file has is refused, and a table named in the question needs no list.
+    d.script = [
+        block(next=dict(step=2, files=["cohort.csv"])),
+        block(next=dict(step=2)),
+    ]
+    d.step()
+    assert (
+        "no file named “cohort.csv”. These can be read: people.csv, trial_2.csv, trial.csv"
+        in (d.sent[-1][2])
+    )
+    task = look(root)
+    assert task["steps"][1]["files"] == ["trial.csv", "people.csv"]
+    files = Turn.objects.get(pk=task["turn"]).plan["generated"]["files"]
+    # An output with the name of an uploaded file never takes its place.
+    assert [f["name"] for f in files] == ["trial.csv", "people.csv"] and "made" not in files[0]
+
+
+def test_a_table_that_was_never_made_is_not_promised(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start(review=True).json()["id"])
+    d.script = [
+        linking(dict(title="Main comparison", question=READS), dict(title="Again", question=MAIN))
+    ]
+    d.step()
+    # The researcher removes the step that builds the table, so the next one is chosen again.
+    kept = [dict(id=s["id"], question=s["question"]) for s in look(root)["steps"][1:]]
+    assert d.act(root, "start", steps=kept).status_code == 200
+    d.script = [
+        block(next=dict(step=1)),
+        block(next=dict(step=1, question=MAIN, why="No table was built.")),
+    ]
+    d.step()
+    assert "no finished step made that table" in d.sent[-1][2]
+    task = look(root)
+    assert task["steps"][0]["question"] == MAIN and "files" not in task["steps"][0]
+
+
+def test_a_plan_cannot_reuse_the_name_of_a_file(lead):
+    d = lead
+    d.start()
+    taken = linking().replace("people.csv", "trial.csv")
+    d.script = [taken, linking()]
+    d.step()
+    assert "A file is already named trial.csv" in d.sent[-1][2]
+
+
+def test_the_columns_of_a_made_table_stay_out_of_a_search(lead):
+    d = lead
+    root = Turn.objects.get(pk=d.start().json()["id"])
+    d.script = [linking()]
+    d.step()
+    build(d, b"arm,il6_ratio\nA,1\nB,2\n")
+    leak = dict(
+        title="Literature", kind="literature", question="What is known about il6_ratio?", why="Ask."
+    )
+    d.script = [block(next=leak), block(next=dict(step=2))]
+    d.step()
+    assert "names “il6_ratio” from the files" in d.sent[-1][2]
+    assert look(root)["steps"][1]["state"] == "running"

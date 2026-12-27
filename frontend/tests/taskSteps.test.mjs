@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { asksForSteps, latestTask, numbered, partOf, planOf, progressOf, underWay } from '../src/taskSteps.ts'
+import { asksForSteps, latestTask, numbered, partOf, planOf, progressOf, shares, underWay } from '../src/taskSteps.ts'
 
 const step = (id, state, extra = {}) => ({
   id, title: 'Title ' + id, kind: 'analysis', question: 'q', why: '', state, ...extra,
@@ -74,4 +74,13 @@ test('an open question asks for several steps and a specific one does not', () =
     'How many patients are in each group?',
   ])
     assert.ok(!asksForSteps(text), text)
+})
+
+test('says which tables a step reads and saves', () => {
+  assert.equal(shares(step('s1', 'pending')), '')
+  assert.equal(shares(step('s1', 'pending', { saves: 'people.csv' })), 'Saves people.csv for later steps')
+  assert.equal(shares(step('s1', 'done', { saves: 'people.csv' })), 'Saved people.csv for later steps')
+  assert.equal(shares(step('s1', 'failed', { saves: 'people.csv' })), '')
+  const from = [{ name: 'people.csv', step: 1 }, { name: 'visits.csv', step: 2 }]
+  assert.equal(shares(step('s3', 'done', { from })), 'Reads people.csv from step 1 and visits.csv from step 2')
 })
