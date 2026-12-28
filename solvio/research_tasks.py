@@ -1190,7 +1190,7 @@ async def write_report(turn, call):
             status="complete",
             stage="Report ready",
             plan=turn.plan,
-            answer=report_text(report, task),
+            answer=report_text(report, task, root.model, turn.model),
         )
     )
 
@@ -1201,11 +1201,12 @@ def standing(step):
     return origin, step.get("outcome") or dict(skipped="Skipped").get(step["state"], "Not run")
 
 
-def report_text(report, task):
+def report_text(report, task, planner, writer):
     """The report for follow-up questions, copies and downloads."""
     lines = [
-        "**Research report.** A model planned the steps and wrote this summary. No person has "
-        "reviewed it.",
+        f"**Research report.** {planner} planned the steps and "
+        + (f"{writer} " if writer != planner else "")
+        + "wrote this summary. No person has reviewed it.",
         "",
         report["answer"]
         or "The summary quoted numbers that no step reported, so it was left out. See the findings.",
@@ -1662,7 +1663,13 @@ def bundle(request, pk):
     report = task.get("report") and root.thread.turns.filter(pk=task["report"]).first()
     packed = io.BytesIO()
     with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
-        text = [f"# {' '.join(root.question.split())[:300]}", "", root.answer]
+        text = [
+            f"# {' '.join(root.question.split())[:300]}",
+            "",
+            f"Planned by {root.model}.",
+            "",
+            root.answer,
+        ]
         if report:
             text += ["", report.answer]
         archive.writestr("REPORT.md", "\n".join(text) + "\n")
@@ -1678,7 +1685,8 @@ def bundle(request, pk):
                     for i, s in enumerate(turn.sources, 1)
                 )
                 archive.writestr(
-                    folder + "README.md", f"# {turn.question}\n\n{turn.answer}\n\n{sources}\n"
+                    folder + "README.md",
+                    f"# {turn.question}\n\nWritten by {turn.model}.\n\n{turn.answer}\n\n{sources}\n",
                 )
     return HttpResponse(
         packed.getvalue(),

@@ -217,6 +217,7 @@ export function ResearchTaskCard({
         <section className="research-task" aria-label="Research task" data-state={task.state}>
           <header>
             <strong>Research task</strong>
+            {task.steps.length > 0 && <small>Planned by {turn.model}</small>}
             {task.steps.length > 0 && <small>{progressOf(task)}</small>}
           </header>
           {task.approach && <p>{task.approach}</p>}
@@ -405,6 +406,7 @@ export function ReportView({
   report,
   task,
   root,
+  planner,
   progress,
   jump,
   ask,
@@ -413,6 +415,8 @@ export function ReportView({
   report?: ResearchReport
   task?: ResearchTask
   root?: string
+  // The model that planned the task.
+  planner?: string
   progress: string
   jump: (id: string) => void
   // Run one of the suggested questions on the same files.
@@ -444,8 +448,9 @@ export function ReportView({
   return (
     <section className="generated research-report" aria-label="Research report">
       <p className="code-label" data-passed>
-        <strong>Research report</strong> A model planned the steps and wrote this summary. No person
-        has reviewed it.
+        <strong>Research report</strong> {planner || turn.model} planned the steps and{' '}
+        {planner && planner !== turn.model && turn.model + ' '}wrote this summary. No person has
+        reviewed it.
       </p>
       {report.answer ? (
         <p className="code-answer">{report.answer}</p>

@@ -933,7 +933,7 @@ def conclude(turn, why=""):
             plan["checks"].append(code_checks.untested(code_tables.MATCHES, why_not))
     if rows:
         plan["second"] = dict(
-            model=(turn.reviewer or {}).get("model", turn.model),
+            model=writer(turn, "second"),
             run=str(seen.run.pk),
             rows=rows,
         )
@@ -985,7 +985,7 @@ def finished(turn):
         status="complete",
         stage="Answered with a lab method" if method else "Answered with generated code",
         plan=turn.plan,
-        answer=write_up(plan),
+        answer=write_up(plan, turn.model),
     )
 
 
@@ -1073,12 +1073,26 @@ def described_result(result):
     return kept
 
 
-def provenance(plan):
+def writer(turn, purpose=""):
+    """The model that wrote one of the programs that a question ran."""
+    plan = turn.plan["generated"]
+    if purpose == "second":
+        return (turn.reviewer or {}).get("model", turn.model)
+    if purpose == "trial":
+        return plan.get("writer", "")
+    if purpose != "example" and "method" in plan:
+        return plan["method"].get("writer", "")
+    return turn.model
+
+
+def provenance(plan, model):
     """Who stands behind the program."""
     method = plan.get("method")
     if not method:
-        return "A model wrote this program for the question. No person has reviewed it."
+        return f"{model} wrote this program for the question. No person has reviewed it."
     text = f"This is the saved method “{method['name']}”, version {method['version']}. "
+    if wrote := method.get("writer"):
+        text += f"{wrote} wrote its program. "
     text += "No model was used for this answer."
     if renamed := method.get("matched"):
         text += " Read from the file as " + "; ".join(renamed) + "."
@@ -1087,12 +1101,12 @@ def provenance(plan):
     return text
 
 
-def write_up(plan):
+def write_up(plan, model):
     """Text for follow-up questions, copies and shared chats. The label goes first."""
     result = plan["result"]
     skipped = [r for r in result["requirements"] if not r["done"]]
     cell = lambda text: str(text).replace("|", "/")  # noqa: E731
-    lines = [f"**{plan['label']}.** " + provenance(plan)]
+    lines = [f"**{plan['label']}.** " + provenance(plan, model)]
     if not plan["passed"]:
         failed = [p for c in plan["checks"] for p in c["problems"]]
         lines += ["", "**Failed checks** · " + " ".join(failed[:6])]
@@ -1578,6 +1592,7 @@ def attempts(request, pk):
                 stderr=output.stderr if output else "",
                 problems=problems,
                 purpose=purpose,
+                model=writer(turn, purpose),
             )
         )
     return reply(attempts=listed)
@@ -1659,7 +1674,7 @@ def pack(archive, turn, folder=""):
 
 {files}
 
-- {provenance(plan) if "method" in plan else "Model that wrote the program: " + turn.model}
+- {provenance(plan, turn.model) if "method" in plan else "Model that wrote the program: " + turn.model}
 - Container image: `{plan.get("image") or run.plan["worker"].get("image", "")}`
 - {R_PACKAGES if run.language == "r" else python_packages() + ". Exact versions are in `uv.lock`."}
 - Run finished {timezone.localtime(run.finished):%Y-%m-%d %H:%M %Z} in {result.seconds:g} seconds

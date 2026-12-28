@@ -26,10 +26,25 @@ SCENES = {
         "The approval card shows the question, the file that will be sent, the limits and the choice to check the answer.",
         "Nothing runs until you approve it. Choose one analysis or several steps, and pick a second model for the check if you like.",
     ),
+    "workbook": (
+        "chat-analysis",
+        "An Excel workbook attached to a chat, with three of its sheets listed as tables and two named as not read.",
+        "Solvio reads each visible sheet in your browser and names whatever it left out, here a page of text and a hidden sheet. The trial is made up.",
+    ),
+    "trial": (
+        "chat-analysis",
+        "Pain fell about 2 points more in the active arm of a synthetic trial, with a figure of every patient’s change.",
+        "Claude Sonnet 5.5 joined two sheets that write patient numbers differently and listed the rows it left out. The data were made with a difference of about 2 points.",
+    ),
+    "workers": (
+        "chat-analysis",
+        "The Tools menu lists two workers. One is ready and the other is not connected.",
+        "See whether a server can run your question before you ask. The list updates while it is open.",
+    ),
     "checks": (
         "chat-analysis",
-        "The list of checks on the dose–response answer, and a table comparing its estimates with a second program.",
-        "Solvio ran the program again, removed half of the rows at random and compared the estimates with a second program written without seeing the first.",
+        "The list of checks on the trial answer, and a table comparing its estimates with a second program.",
+        "The model looked at its figure. Solvio then ran the program again, removed half of the rows, shuffled the outcome and compared the estimates with a second program.",
     ),
     "task": (
         "chat-analysis",
@@ -283,7 +298,7 @@ SCENES = {
     ),
     "models": (
         "models",
-        "The model selector lists four providers and shows answer reasoning options.",
+        "The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options.",
         "An example configuration offers several model routes. The selected route determines which reasoning levels are available.",
     ),
     "sample": (
@@ -406,7 +421,7 @@ def stamp():
     digest = hashlib.sha256()
     saved = sorted(str(f.relative_to(ROOT)) for f in (HERE / "answers").iterdir())
     fixed = ["website/demo.py", "website/answers.py", "website/capture.py", "uv.lock"]
-    fixed.append("docs/examples/synthetic-dose-response.csv")
+    fixed += ["docs/examples/synthetic-dose-response.csv", "docs/examples/synthetic-trial.xlsx"]
     for name in [*sources(), *saved, *fixed]:
         digest.update(name.encode())
         digest.update((ROOT / name).read_bytes())
@@ -518,7 +533,8 @@ def compare_workflow_runs(page, button, start):
 # The scenes that show a saved answer, with the chat each one opens.
 ANSWERS = {
     "curves": "curves",
-    "checks": "curves",
+    "trial": "trial",
+    "checks": "trial",
     "task": "task",
     "report": "task",
     "method": "method",
@@ -533,6 +549,8 @@ def saved_answer(page, name):
     first = saved["turns"][0]
     page.get_by_title(saved["title"], exact=True).click()
     page.locator(".question").filter(has_text=first["question"]).wait_for()
+    # The header must name the model that wrote the answer.
+    page.get_by_title("Model and reasoning").filter(has_text=first["model"]).wait_for()
     if chat == "task":
         task = page.get_by_role("region", name="Research task")
         steps = first["plan"]["task"]["steps"]
@@ -562,6 +580,9 @@ def saved_answer(page, name):
         page.get_by_text("How this was checked", exact=False).evaluate(
             "el => el.scrollIntoView({block: 'start'})"
         )
+    elif name == "trial":
+        # Show the whole figure and the estimates below it.
+        result.locator(".code-figure").evaluate("el => el.scrollIntoView({block: 'start'})")
     else:
         page.locator(".question").first.evaluate("el => el.scrollIntoView({block: 'start'})")
 
@@ -589,9 +610,14 @@ def scene(page, name):
     if name in ANSWERS:
         saved_answer(page, name)
         return
-    if name == "approve":
+    if name in {"approve", "workbook"}:
         page.get_by_role("button", name="New chat").first.click()
         page.get_by_text("What are you researching?").wait_for()
+        # Ask with the model that wrote the saved answers to these questions.
+        page.get_by_title("Model and reasoning").click()
+        page.get_by_role("button", name="claude-sonnet-5-5").click()
+        button("Use model").click()
+    if name == "approve":
         table = ROOT / "docs/examples/synthetic-dose-response.csv"
         page.locator(".composer input[type=file]").last.set_input_files(table)
         question = page.get_by_placeholder("What would you like to find out?")
@@ -604,7 +630,26 @@ def scene(page, name):
         assert card.get_by_role("radio", name="One analysis").is_checked()
         assert card.get_by_role("checkbox", name="Check the answer").is_checked()
         assert not card.get_by_role("alert").count()
+        card.get_by_text("claude-sonnet-5-5 writes a program", exact=False).wait_for()
         button("Write and run code").wait_for()
+        return
+    if name == "workbook":
+        workbook = ROOT / "docs/examples/synthetic-trial.xlsx"
+        page.locator(".composer input[type=file]").last.set_input_files(workbook)
+        page.get_by_text("80 rows and 6 columns", exact=False).wait_for()
+        page.get_by_text("Not read:", exact=False).wait_for()
+        page.get_by_text("How this sheet was read", exact=True).first.click()
+        page.get_by_placeholder("What would you like to find out?").fill(
+            "Does the change in pain score from baseline to week 12 differ between the arms? Leave out patients who withdrew."
+        )
+        return
+    if name == "workers":
+        page.get_by_role("button", name="New chat").first.click()
+        page.get_by_text("What are you researching?").wait_for()
+        button("Tools").click()
+        shown = page.get_by_role("list", name="Workers")
+        shown.get_by_text("analysis-worker ready").wait_for()
+        shown.get_by_text("gpu-worker not connected").wait_for()
         return
     if name == "files":
         page.get_by_role("button", name="New chat").first.click()
@@ -1013,7 +1058,7 @@ def scene(page, name):
         page.get_by_label("Ask Solvio").blur()
     elif name == "models":
         page.get_by_title("Model and reasoning").click()
-        page.get_by_role("button", name="gpt-5.4").click()
+        page.get_by_role("button", name="gpt-6.2-sol").click()
         button("Medium").click()
     elif name == "citations":
         button("Check assessment timing").click()

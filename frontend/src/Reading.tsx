@@ -480,6 +480,7 @@ export function Exchange({
             report={report}
             task={research?.root && planOf(research.root)}
             root={research?.root?.id}
+            planner={research?.root?.model}
             progress={progress}
             jump={jump}
             ask={busy ? undefined : research?.ask}

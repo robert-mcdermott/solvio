@@ -98,7 +98,13 @@ def test_a_sound_program_passes_every_repeat_check(tmp_path, monkeypatch):
         # Counting each row four times makes chance look like an effect.
         (4, "", code_checks.SHUFFLE, "may count rows more than once"),
         (1, "gap, low, high, p = 1.2, 0.8, 1.6, 0.001", code_checks.DEPENDS, "typed in"),
-        (1, "low -= random.random() * 0.3", code_checks.REPEAT, "without a fixed seed"),
+        # A large shift, so that two draws are never close enough to pass by chance.
+        (
+            1,
+            "s = 1000 * random.random(); gap, low, high = gap + s, low + s, high + s",
+            code_checks.REPEAT,
+            "without a fixed seed",
+        ),
     ],
 )
 def test_broken_programs_are_flagged(tmp_path, monkeypatch, copies, change, name, words):
@@ -688,6 +694,7 @@ def test_an_answer_is_shown_while_its_checks_run(desk):  # noqa: F811
     assert [c["stage"] for c in turn.usage] == ["code1", "code2", "codeCheck3"]
     listed = d.client.get(f"/api/code/analyses/{turn.pk}").json()["attempts"]
     assert [a["purpose"] for a in listed] == ["", "repeat", "second"]
+    assert {a["model"] for a in listed} == {turn.model}
 
 
 def test_a_disagreement_or_a_false_effect_comes_first(desk):  # noqa: F811

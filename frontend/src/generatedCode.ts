@@ -56,9 +56,11 @@ export type GeneratedPlan = {
   kind?: 'method' | 'task' | 'next' | 'report'
   report?: import('./taskSteps').ResearchReport
   saved?: string
+  // Which model wrote the program that was saved.
+  writer?: string
   found?: { name: string; planted: string; found: string }[]
   // The saved method that gave this result. No model wrote it for this question.
-  method?: { id: string; name: string; version: number; label: string; matched?: string[]; unknown?: string[] }
+  method?: { id: string; name: string; version: number; label: string; writer?: string; matched?: string[]; unknown?: string[] }
   // Solvio's own tested methods that the program calls.
   tested?: string[]
   // The method that this program started from.
@@ -110,6 +112,8 @@ export type CodeAttempt = {
   stderr: string
   problems: string[]
   purpose: '' | 'repeat' | 'second' | 'example' | 'trial'
+  // Which model wrote this program.
+  model: string
 }
 
 // Someone who asks for code should not be sent through a method picker first.

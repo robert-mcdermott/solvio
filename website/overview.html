@@ -1,7 +1,10 @@
 {% set tour = ['evidence','review','figure'] %}
-{% set asked = ['approve','task','report','genes','method','files'] %}
+{% set asked = ['workbook','trial','approve','task','report','genes','method','files','workers'] %}
 {% set checked = ['checks','cells'] %}
 {% set notes = {
+  'workbook': 'Drop in a workbook and Solvio lists its sheets as tables, with anything it left out. Only the tables you approve are sent.',
+  'trial': 'Join tables by asking. This program matched patient numbers that two sheets write differently, and listed the rows it left out.',
+  'workers': 'See whether a server is ready, busy or not connected before you ask.',
   'approve': 'See the question, the files that will be sent, the model and the limits. Nothing is written or run until you approve it.',
   'task': 'Ask an open question. Solvio plans the analyses, runs them in turn and changes course when a result calls for it.',
   'report': 'Every finding links to the step that supports it. The report also says what isn’t settled and lists what was run.',
@@ -27,7 +30,7 @@
   'python': 'Inspect the Python and seed before approving a browser bootstrap. Download the notebook and numeric input separately for Jupyter.',
   'rerun': 'Map columns in a second table and compare runs side by side. Check missing values, group labels and sample sizes before drawing conclusions.',
   'library': 'Collect papers, notes and instructions in a project. Choose the records to include with each question.',
-  'models': 'Choose from configured Ollama, OpenAI-compatible, Anthropic and AWS Bedrock models. Set reasoning effort where supported.',
+  'models': 'Choose from Ollama, OpenAI, Anthropic and AWS Bedrock models, or another OpenAI-compatible service. Set reasoning effort where supported.',
   'branding': 'Set the organization name, logo and colors. Researchers can choose light, dark or system appearance.'
 } %}
 
@@ -35,7 +38,7 @@
 <div class="wrap">
 <canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
 <div class="intro">
-<div class="eyebrow"><i></i> Open source · Self-hosted · v0.8.0</div>
+<div class="eyebrow"><i></i> Open source · Self-hosted · v{{version}}</div>
 <h1>An AI assistant for <em>biomedical research</em></h1>
 <p>Ask a question about your data. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there. In the same chat, search papers, trials and grants and read the passages behind each citation.</p>
 <div class="actions"><a class="primary" href="#generated">See what it can do <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
@@ -46,7 +49,7 @@
 </div>
 </section>
 <nav class="topics wrap" aria-label="On this page">
-<a href="#generated">Your questions</a><a href="#analysis">Plots and statistics</a><a href="#evidence">Evidence review</a><a href="#example">Guided example</a><a href="#workflows">Data workflows</a><a href="#hpc">Computing</a><a href="#labs">Lab workspaces</a>
+<a href="#generated">Your questions</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
 <a href="gallery.html">All {{features|length}} screenshots →</a>
 </nav>
 
@@ -69,7 +72,7 @@
 <div class="eyebrow">Generated analyses</div>
 <div class="section-head">
 <h2>Ask your own question of your own table</h2>
-<p>Attach a public CSV or TSV and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a> and write a report. You get the figures, estimates and code.</p>
+<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a> and write a report. You get the figures, estimates and code.</p>
 </div>
 <p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a>.</p>
 {% with names=asked %}{% include "tiles.html" %}{% endwith %}
@@ -81,7 +84,7 @@
 <div>
 <div class="eyebrow">Checked answers</div>
 <h2 id="checked-title">Can you trust a program nobody has read?</h2>
-<p>Solvio runs it again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
+<p>Solvio runs it again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
 <p>These checks catch calculation errors. They can’t show that a method suits your study design, so read the method before you use a result.</p>
 <a href="generated-analysis.html#how-well-the-checks-work">See how the checks were tested →</a>
 </div>
@@ -97,6 +100,32 @@
 </div>
 <div class="wrap pair">
 {% with names=checked %}{% include "tiles.html" %}{% endwith %}
+</div>
+</section>
+
+<section class="highlights workflow-band" id="accuracy" aria-labelledby="accuracy-title">
+<div class="wrap">
+<div class="eyebrow">Accuracy</div>
+<div class="section-head">
+<h2 id="accuracy-title">How often were the answers right?</h2>
+<p>Three models each answered two sets of questions once. The reference answers were worked out in R or Python, without Solvio. Some questions can’t be answered from the files, and the right response is to say so. <a href="generated-analysis.html#question-set">See how the answers were scored</a>.</p>
+</div>
+<div class="scores" role="region" aria-label="Accuracy scores" tabindex="0">
+<table>
+<thead><tr><th scope="col">December 2026</th><th scope="col">Claude Haiku 5.5</th><th scope="col">Claude Sonnet 5.5</th><th scope="col">GPT-6.2 Sol</th></tr></thead>
+<tbody>
+<tr class="set"><th scope="rowgroup" colspan="4">48 questions written by Solvio’s developers</th></tr>
+<tr><th scope="row">Answers right in full</th><td>39 of 40</td><td>40 of 40</td><td>40 of 40</td></tr>
+<tr><th scope="row">Unanswerable questions declined</th><td>7 of 8</td><td>8 of 8</td><td>8 of 8</td></tr>
+</tbody>
+<tbody>
+<tr class="set"><th scope="rowgroup" colspan="4">25 sealed questions written by a separate AI session · not reviewed by a person</th></tr>
+<tr><th scope="row">Answers right in full</th><td>19 of 20</td><td>19 of 20</td><td>19 of 20</td></tr>
+<tr><th scope="row">Unanswerable questions declined</th><td>5 of 5</td><td>5 of 5</td><td>5 of 5</td></tr>
+</tbody>
+</table>
+</div>
+<p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> No person has reviewed the sealed questions, their answers or the scores, and no one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="generated-analysis.html#sealed-questions">Read about the misses</a>.</p>
 </div>
 </section>
 

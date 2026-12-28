@@ -65,6 +65,7 @@ export function Attempts({ turn, count }: { turn: string; count: number }) {
             <summary>
               {a.purpose ? purposes[a.purpose] : own.length > 1 && 'Run ' + (own.length - i) + ' · '}
               {name[a.language]}
+              {a.model && ' by ' + a.model}
               {a.seconds !== null && ' · ' + shown(Math.round(a.seconds * 10) / 10) + ' s'}
               {i && !a.purpose ? ' · replaced' : ''}
             </summary>
@@ -193,11 +194,13 @@ export function CodeResult({
                 ) : (
                   plan.method.name
                 )}
-                , version {plan.method.version}. No model was used.
+                , version {plan.method.version}.
+                {plan.method.writer && ` ${plan.method.writer} wrote its program.`} No model was used
+                for this answer.
               </>
             ) : (
               <>
-                A model wrote this program for your question. No person has reviewed it.
+                {turn.model} wrote this program for your question. No person has reviewed it.
                 {!!plan.tested?.length &&
                   ` It uses Solvio’s tested methods for ${plan.tested.join(', ')}.`}
               </>

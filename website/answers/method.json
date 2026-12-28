@@ -58,7 +58,8 @@
       "name": "Four-parameter logistic IC50 per group with Wald CI",
       "version": 1,
       "state": "own",
-      "label": "Your method"
+      "label": "Your method",
+      "writer": "claude-sonnet-5-5"
      },
      "check": true,
      "steps": [

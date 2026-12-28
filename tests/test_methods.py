@@ -168,7 +168,7 @@ def test_the_second_program_is_written_without_them(desk):  # noqa: F811
     assert "never separate t-tests" in second
     assert '"definition": "Hodges-Lehmann estimate of the shift."' in second
     turn.refresh_from_db()
-    words = code_chat.write_up(turn.plan["generated"])
+    words = code_chat.write_up(turn.plan["generated"], turn.model)
     assert "**What the estimates mean** · Mean change, B minus A: Hodges-Lehmann" in words
     # Repeat runs need the file as well.
     repeat = CodeRun.objects.get(turn=turn, plan__purpose="repeat")

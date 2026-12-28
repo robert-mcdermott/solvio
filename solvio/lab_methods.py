@@ -472,7 +472,7 @@ def keep(turn, source, draft, files, result, rows, run):
         origin=dict(model=source["model"], checks=source["checks"], example=turn.model),
     )
     plan.pop("draft", None)
-    plan.update(saved=str(method.pk), label="Method saved")
+    plan.update(saved=str(method.pk), label="Method saved", writer=source["model"])
     facts = "; ".join(f"{r['name']}: planted {r['planted']}, found {r['found']}" for r in rows)
     return dict(
         status="complete",
@@ -1011,6 +1011,7 @@ def method_plan(user, lab, found, chosen):
             version=found.version,
             state=found.state,
             label=label(found),
+            writer=found.origin.get("model", ""),
             **({"matched": matched} if matched else {}),
             **({"unknown": unknown} if unknown else {}),
         ),
