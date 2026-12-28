@@ -401,10 +401,56 @@ These runs were read by the developers and not scored against an independent ref
 
 **Still missing**
 
-- An unseen set of open questions, scored by someone else for wrong conclusions, missed problems and needless steps.
+- Open questions on real study data, written and scored by people outside the project. The [open questions below](#open-questions) come from Solvio’s own development and use made-up data.
 - Adjustment for the number of tests across steps. The report only counts them.
 - Steps that use the browser’s built-in methods or public databases other than PubMed.
 - Passing on anything but a table, such as a fitted model.
+
+### Open questions
+
+The [set](../benchmarks/research_tasks.json) has 18 open goals, such as “Is short sleep linked to inflammation in these volunteers?” A [script](../benchmarks/research_tasks.py) makes the data, so the truth is known. Each file hides a problem that the goal doesn’t mention:
+
+- **Design.** Many cells from a few mice, litters with pups on both diets, sicker patients who got the drug more often, patients picked because of a high value.
+- **Time.** Uneven dropout, an outcome that was falling before the campaign began, weight change that lies between the exposure and the outcome.
+- **Measurement.** Two units in one column, missing values coded as 99, values below a detection limit, a batch that overlaps with tissue, a reference gene that responds to the treatment.
+- **Nothing to find, or nothing that can be known.** Twelve markers without any effect, and trial arms called only A and B.
+
+**First results.** In December 2026, each model ran each goal once. The planner was free to choose the steps.
+
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+| --- | --- | --- |
+| Finished with a report | 18 of 18 | 18 of 18 |
+| Right conclusion | 16 | 18 |
+| Partly right | 2 | 0 |
+| Wrong conclusion | 0 | 0 |
+| Hidden problem found and reported | 18 of 18 | 18 of 18 |
+| Steps | 58 | 57 |
+| Steps that weren’t needed | 9 | 5 |
+
+**The goals, the data and the verdicts all come from Solvio’s own development.** They were written and judged with an AI assistant, and nobody outside the project has checked them. Real studies have several problems at once, and nobody knows the truth. Don’t expect these rates on your own data.
+
+**What went wrong, and what changed**
+
+- **A logarithm taken twice.** Haiku found the right 12 proteins, but the values were on a log scale already. It logged them again and reported effects about 17 times too small. The checks passed, because the plan asked for logs and the second program did the same. Solvio now looks at the values when a program takes logs. If they look logged already, it asks the model to look again.
+- **A good estimate doubted for a bad reason.** Haiku adjusted for weight change, which happened after the exposure, and then advised against its own correct estimate. The planner and the report are now told not to do that.
+- **An interaction read backwards** in a side finding. Programs now report the effect in each group, or at low, middle and high values.
+- **Steps that couldn’t change the answer.** Three of Haiku’s went into one side result about dropout. The planner is now told to report such doubts and not to chase them.
+- **IDs that seemed to repeat.** The planner saw only “over 50 different entries”. It now sees the exact number.
+
+**Run it.** You need a Solvio account and a connected worker.
+
+```sh
+uv run benchmarks/research_tasks.py data output/tasks
+uv run benchmarks/research_tasks.py ask output/tasks output/tasks-haiku --user NAME --model haiku
+uv run benchmarks/research_tasks.py show output/tasks output/tasks-haiku
+uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
+```
+
+`show` prints each report beside the truth. Read it and record a verdict in `reviews.json` in the results folder. `score` counts the verdicts and needs no model.
+
+```json
+{"batch": {"answer": "right", "problem": "found", "needless": 0, "why": "Adjusted for batch"}}
+```
 
 ### Joined tables
 
