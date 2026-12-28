@@ -22,6 +22,18 @@ ENDPOINTS = {
 STANDARD = ("low", "medium", "high")
 # Direct Anthropic models tested with every effort level and structured output.
 CLAUDE = ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6")
+# Levels that Chat Completions reported for each OpenAI model in December 2026.
+GPT = {
+    ("none", *STANDARD): ("gpt-5.1",),
+    ("none", *STANDARD, "xhigh"): (
+        *("gpt-5.2", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.5"),
+        *("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"),
+        *("gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra"),
+    ),
+    (*STANDARD, "xhigh"): (
+        *("gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-astra"),
+    ),
+}
 
 
 def capabilities(provider, model):
@@ -36,8 +48,8 @@ def capabilities(provider, model):
             return STANDARD
         if re.fullmatch(r"gpt-5(?:-mini|-nano)?(?:-\d{4}-\d\d-\d\d)?", model):
             return ("minimal", *STANDARD)
-        if model in ("gpt-5.2", "gpt-5.4", "gpt-5.5"):
-            return ("none", *STANDARD, "xhigh")
+        base = re.sub(r"-\d{4}-\d\d-\d\d$", "", model)
+        return next((levels for levels, models in GPT.items() if base in models), ())
     if provider == "anthropic" and model in CLAUDE:
         return (*STANDARD, "xhigh", "max")
     if provider in ("anthropic", "bedrock"):
@@ -57,7 +69,7 @@ def views_images(provider, model, url):
     if provider in ("anthropic", "bedrock"):
         return "claude" in model
     # A compatible gateway can serve any model, so its operator says so.
-    return url == ENDPOINTS["openai"] and bool(re.match(r"gpt-5|o3(?!-mini)|o4-mini", model))
+    return url == ENDPOINTS["openai"] and bool(re.match(r"gpt-[56]|o3(?!-mini)|o4-mini", model))
 
 
 @dataclass(frozen=True)
@@ -206,24 +218,34 @@ def make_route(
     )
 
 
-def load_routes(path, region, *, anthropic_models=""):
-    """Add explicitly enabled Claude models to any operator-managed routes."""
+# Settings that enable models at a provider's own endpoint, and the IDs each one takes.
+ENABLED = {
+    "anthropic": r"claude-[a-z0-9][a-z0-9.-]{0,46}",
+    "openai": r"(?:gpt-|o)\d[a-z0-9.-]{0,46}",
+}
+
+
+def load_routes(path, region, *, anthropic_models="", openai_models=""):
+    """Add explicitly enabled Claude and OpenAI models to any operator-managed routes."""
     items = []
     if path:
         with Path(path).open("rb") as f:
             items.extend(tomllib.load(f)["models"])
-    for value in anthropic_models.split(",") if anthropic_models.strip() else ():
-        model = value.strip()
-        if not re.fullmatch(r"claude-[a-z0-9][a-z0-9.-]{0,46}", model):
-            raise ImproperlyConfigured("Check the model IDs in SOLVIO_ANTHROPIC_MODELS.")
-        items.append(
-            {
-                "id": f"anthropic-{model}",
-                "model": model,
-                "provider": "anthropic",
-                "api_key_env": "ANTHROPIC_API_KEY",
-            }
-        )
+    enabled = {"anthropic": anthropic_models, "openai": openai_models}
+    for provider, names in enabled.items():
+        for value in names.split(",") if names.strip() else ():
+            model = value.strip()
+            if not re.fullmatch(ENABLED[provider], model):
+                name = f"SOLVIO_{provider.upper()}_MODELS"
+                raise ImproperlyConfigured(f"Check the model IDs in {name}.")
+            items.append(
+                {
+                    "id": f"{provider}-{model}",
+                    "model": model,
+                    "provider": provider,
+                    "api_key_env": f"{provider.upper()}_API_KEY",
+                }
+            )
     routes = {}
     for item in items:
         key_name = item.pop("api_key_env", None)

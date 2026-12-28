@@ -30,6 +30,9 @@ from solvio.models import Turn
             {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}},
         ),
         ("openai", "gpt-5.4", "xhigh", {"reasoning_effort": "xhigh"}),
+        ("openai", "gpt-5.1", "none", {"reasoning_effort": "none"}),
+        ("openai", "gpt-6.2-sol", "xhigh", {"reasoning_effort": "xhigh"}),
+        ("openai", "gpt-6-luna-2026-09-01", "none", {"reasoning_effort": "none"}),
         (
             "anthropic",
             "claude-sonnet-4-6",
@@ -167,6 +170,35 @@ def test_bedrock_envelope(monkeypatch):
     )
 
 
+def test_only_known_levels_are_offered():
+    def levels(model):
+        return make_route(id="x", provider="openai", model=model).levels
+
+    # These always reason, so they reject "none".
+    assert levels("gpt-6.2-sol") == levels("gpt-6.3-astra") == ("low", "medium", "high", "xhigh")
+    assert levels("gpt-6-luna")[0] == "none" and levels("gpt-5.1")[-1] == "high"
+    assert levels("gpt-7") == levels("gpt-6.2-sol-healthcare") == ()
+
+
+def test_enable_openai_from_environment(monkeypatch):
+    ids = "gpt-6.2-sol, o4-mini"
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(ImproperlyConfigured, match="OPENAI_API_KEY"):
+        load_routes(None, "", openai_models=ids)
+    monkeypatch.setenv("OPENAI_API_KEY", "hidden-test-token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "other-test-token")
+    assert not load_routes(None, "")
+    options = load_routes(None, "", openai_models=ids, anthropic_models="claude-haiku-5-5")
+    assert set(options) == {"openai-gpt-6.2-sol", "openai-o4-mini", "anthropic-claude-haiku-5-5"}
+    route = options["openai-gpt-6.2-sol"]
+    assert (route.base_url, route.api_key) == ("https://api.openai.com/v1", "hidden-test-token")
+    assert route.cloud and route.stream_usage and route.images
+    assert "test-token" not in repr(options)
+    for invalid in ("claude-haiku-5-5", "gpt-5.4,gpt-5.4", "gpt-5.4,", "omni"):
+        with pytest.raises(ImproperlyConfigured):
+            load_routes(None, "", openai_models=invalid)
+
+
 def test_enable_claude_from_environment(tmp_path, monkeypatch):
     ids = "claude-haiku-5-5, claude-sonnet-5-5"
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -194,6 +226,7 @@ def test_enable_claude_from_environment(tmp_path, monkeypatch):
         (dict(provider="bedrock", model="amazon.nova-2-lite-v1:0"), False),
         (dict(provider="openai", model="gpt-5.4"), True),
         (dict(provider="openai", model="gpt-5-mini"), True),
+        (dict(provider="openai", model="gpt-6.2-sol"), True),
         (dict(provider="openai", model="o3-mini"), False),
         (dict(provider="openai", model="gpt-5.4", base_url="https://gw.example.org/v1"), False),
         (
