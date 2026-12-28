@@ -485,7 +485,7 @@ The [first batch](../benchmarks/generated_questions.json) has 48 questions on pu
 
 #### Sealed questions
 
-**The questions have since been reviewed**, in December 2026. The scores below are from the run before that review. A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.
+**The questions have been reviewed since the run**, in December 2026. The scores are the ones from before. A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.
 
 The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once, on a development version between v0.10.0 and v0.10.1.
 
