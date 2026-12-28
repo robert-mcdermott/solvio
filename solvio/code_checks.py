@@ -98,6 +98,9 @@ COUNTED = re.compile(
 def counted(e):
     if e.value is None or e.value < 0 or e.value != int(e.value) or e.low is not None:
         return False
+    # Chance alone gives some, such as half of the genes with the same sign in two batches.
+    if e.null:
+        return False
     # A ratio of exactly 2 is not a number of genes.
     ratio = e.null == 1 or re.search(r"(?i)\b(fold|ratio|share|percent\w*)\b", e.name)
     return not ratio and bool(COUNTED.search(f"{e.name}. {e.how or ''}"))
