@@ -431,11 +431,20 @@ The [set](../benchmarks/research_tasks.json) has 18 open goals, such as “Is sh
 
 **What went wrong, and what changed**
 
-- **A logarithm taken twice.** Haiku found the right 12 proteins, but the values were on a log scale already. It logged them again and reported effects about 17 times too small. The checks passed, because the plan asked for logs and the second program did the same. Solvio now looks at the values when a program takes logs. If they look logged already, it asks the model to look again.
+- **A logarithm taken twice.** Haiku found the right 12 proteins, but the values were on a log scale already. It logged them again and reported effects about 17 times too small. The checks passed, because the plan asked for logs and the second program did the same. Solvio now looks at the values when a program takes logs. If they look logged already, it asks the model to look again. This applies to the second program too.
 - **A good estimate doubted for a bad reason.** Haiku adjusted for weight change, which happened after the exposure, and then advised against its own correct estimate. The planner and the report are now told not to do that.
 - **An interaction read backwards** in a side finding. Programs now report the effect in each group, or at low, middle and high values.
 - **Steps that couldn’t change the answer.** Three of Haiku’s went into one side result about dropout. The planner is now told to report such doubts and not to chase them.
 - **IDs that seemed to repeat.** The planner saw only “over 50 different entries”. It now sees the exact number.
+
+Haiku then answered new and repeated goals with these changes, 19 runs in all. That showed four more problems, which are fixed as well:
+
+- **No sizes.** Asked how strongly genes respond, two reports gave only how many. Comparisons of many features now report the ten clearest effects with intervals.
+- **A check that couldn’t succeed.** With six samples in each group and 400 genes, a rank test finds nothing in any data. One report took that as a reason to doubt a right result. The planner now leaves such checks out.
+- **Two models with the same names.** One program reported a comparison with and without an adjustment for batch. Solvio compared the wrong pairs with the second program and failed a right answer. It now matches them in order and asks for names that tell them apart.
+- **Counts that are half by chance.** Of all genes, about half change in the same direction in two batches even without an effect. The shuffle check expected none, and flagged two right counts.
+
+In the last round, all four answers were right and gave the sizes. One goal on drug effects took 4 minutes and two steps, down from 13 minutes and four.
 
 **Run it.** You need a Solvio account and a connected worker.
 

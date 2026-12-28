@@ -284,6 +284,8 @@ def test_a_ratio_is_not_a_number_of_features():
     assert not is_count("Genes higher in treated, fold enrichment, response to virus", 2)
     assert not is_count("Percentage of genes that differ", 5)
     assert not is_count("Genes that differ, mean number per copy", 2.5)
+    # Half of them agree by chance, so shuffling shouldn't bring this down to none.
+    assert not is_count("Genes higher or lower in both batches alike", 120, null=120, p=1.0)
 
 
 def test_a_number_of_features_is_checked_by_its_size():
