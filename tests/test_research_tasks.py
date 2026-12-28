@@ -1097,8 +1097,8 @@ def test_a_new_name_for_a_table_reaches_its_question(lead):
 
 
 def test_a_file_that_does_not_fit_is_not_dropped_in_silence(lead):
-    files = [dict(name="trial.csv", size=9_000_000)]
-    made = [dict(name="people.csv", size=2_000_000)]
+    files = [dict(name="trial.csv", size=45_000_000)]
+    made = [dict(name="people.csv", size=8_000_000)]
     step = research_tasks.Next(step=2, files=["people.csv"])
     both = "Join people.csv to trial.csv by participant."
     with pytest.raises(code_chat.BadReply, match="also names trial.csv"):

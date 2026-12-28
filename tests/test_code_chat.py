@@ -959,7 +959,7 @@ def test_rejected_requests(desk, client):
         ("empty.csv", b""),
         ("header.csv", b"a,b\n"),
         ("binary.csv", b"a,b\n\0,1\n"),
-        ("large.csv", b"a\n" + b"1\n" * 5_000_001),
+        ("large.csv", b"a\n" + b"1\n" * 25_000_000),
     ):
         assert d.upload(name, data).status_code in (400, 413), name
     assert d.ask(files=[]).status_code == 409

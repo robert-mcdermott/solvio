@@ -3742,8 +3742,7 @@ function App() {
 
   function proposeCode(question: string, files: CodeRequest['files'], options: Partial<CodeRequest> = {}) {
     if (!codeReady(question) || busy || pending || files.some(f => !f.file && !f.version)) return false
-    // The server accepts 10 MB per question.
-    if (files.reduce((total, f) => total + f.size, 0) > 10_000_000) return false
+    if (bytes(files) > MAX_BYTES) return false
     setError('')
     offerCode({
       question, files, parts: [], language: asksForCode(question) ?? 'auto', ...options,
@@ -4009,7 +4008,7 @@ function App() {
         void runOneOf([source, ...more], goal, accepted).catch(report)
       } : undefined
       if (code([], undefined, fits)) return
-      if (bytes(names) > MAX_BYTES) throw Error('Use tables of up to 10 MB in total.')
+      if (bytes(names) > MAX_BYTES) throw Error('Use tables of up to 50 MB in total.')
       if (fits) return runOneOf([source, ...more], goal, accepted)
       throw Error('Solvio’s built-in methods read one table at a time. Remove the tables this question doesn’t need.' + codeHint)
     }

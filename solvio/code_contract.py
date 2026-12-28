@@ -27,6 +27,8 @@ def decoded(name, data):
     """Return the text of a table and the mark that separates its columns."""
     if not name.lower().endswith(KINDS):
         raise Unreadable("Use a CSV or TSV file.")
+    if data.startswith(b"\x1f\x8b"):
+        raise Unreadable("This file is compressed. Unpack it and attach the table inside.")
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:

@@ -47,7 +47,7 @@ Use a public, non-sensitive CSV, TSV or [Excel workbook](#use-an-excel-workbook)
 
 Attach an `.xlsx` or `.xlsm` file of up to 25 MB as you would a CSV. Your browser reads each visible sheet as a separate table. The workbook itself is never sent. Anything you later approve for a program goes as CSV, one file per sheet.
 
-The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 10 MB limit, and any others wait below them. If a program can’t be used, one sheet is attached at a time.
+The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 50 MB limit, and any others wait below them. If a program can’t be used, one sheet is attached at a time.
 
 | In the workbook | In the table |
 | --- | --- |
@@ -100,7 +100,7 @@ When no built-in method covers a question, Solvio can have the model write a Pyt
 
 Try it with this [synthetic dose–response table](examples/synthetic-dose-response.csv). It has three made-up compounds with true IC50s of 24, 190 and 1,500 nM.
 
-1. Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.
+1. Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. They can have 50 MB in total. Above 10 MB, Solvio compresses them, and says so if they are still too large to send. To skip the built-in methods, ask Solvio to write code.
 2. Read the card. It lists the files that will be sent, the model, the limits and the [workers](#see-which-workers-are-connected) that can run it. Select **Write and run code**.
 3. Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.
 4. Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP with a Jupyter notebook.
@@ -119,7 +119,7 @@ To repeat or extend the analysis outside Solvio, select **Download code and resu
 
 Open **Tools**. Under **Write and run code**, Solvio lists each worker and whether it is ready, running a job or not connected. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.
 
-**Many genes, proteins or cells.** Attach a table with up to 60,000 columns, within the 10 MB limit, and ask in your own words:
+**Many genes, proteins or cells.** Attach a table with up to 60,000 columns, within the 50 MB limit, and ask in your own words:
 
 > Run a PCA of the expression data. Do the samples separate by condition or by batch?
 

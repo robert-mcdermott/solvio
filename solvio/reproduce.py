@@ -12,12 +12,11 @@ from django.db import IntegrityError, transaction
 from django.views.decorators.http import require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_runs, research_files
+from . import code_files, code_runs, research_files
 from . import library_storage as storage
 from .access import body, error, limited
 from .audit import record
 from .code_chat import (
-    MAX_INPUT,
     Job,
     Outcome,
     Refused,
@@ -33,6 +32,7 @@ from .code_chat import (
 )
 from .code_checks import described, failed, matching, passed, untested
 from .code_contract import Unreadable, png_size, profile, read_result
+from .code_files import MAX_INPUT
 from .models import CodeInput, LibraryVersion, Turn
 
 ESTIMATES = "Estimates"
@@ -376,7 +376,7 @@ def from_library(request, lab, file):
         sha256=file["sha256"],
         profile=about,
         version=version.pk,
-        data=data,
+        data=code_files.packed(data),
     )
 
 

@@ -592,14 +592,14 @@ Once a worker can run generated code, the option appears in chat for everyone wh
   `users` covers every signed-in person’s own workspace, `user:<name>` covers one person and `lab:<lab ID>` covers one lab.
 - **Approval.** Researchers approve each question and confirm that the data is public. That approval replaces the `public_sources` list, so limit the option to workspaces whose members can make that judgment.
 - **What leaves the browser.** The files go to Solvio and the worker. The configured model receives the question, column names and types, and whatever the program prints, reports or [draws](generated-analysis.md#figures).
-- **Limits.** A question can use five files, about 10 MB in total and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.
+- **Limits.** A question can use five files, up to 50 MB in total (10 MB after compression), and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.
 - **Research tasks and saved methods.** The same switch and worker cover [research in several steps](chat-analysis.md#research-a-question-in-several-steps) and [saved methods](chat-analysis.md#save-a-method-and-use-it-again). A task runs up to eight steps, one after another, and counts as one question in progress. The limits above apply to each step. Unless the researcher clears **Search PubMed when it helps**, PubMed also receives search terms that the model writes.
 - **Capacity.** An agent runs one program at a time. On a larger server, enroll several agents, each with its own folder and private file, so that checks don’t queue behind each other.
 - **Worker images.** Built-in analyses and generated code use separate images. A worker that serves both needs both, and Solvio rejects a policy that lists one image for both.
 
 #### Limits and recovery
 
-**Limits.** Each program gets its own container with no network, a read-only root and an unprivileged user. A run accepts up to 20 inputs of about 10 MB in total and returns up to 20 files and 12 MB from the top level of `out/`. Links, folders and unusual names are listed and left behind. The last 20,000 characters of output and errors are kept.
+**Limits.** Each program gets its own container with no network, a read-only root and an unprivileged user. A run accepts up to 20 inputs of 50 MB in total (10 MB after compression) and returns up to 20 files and 12 MB from the top level of `out/`. Links, folders and unusual names are listed and left behind. The last 20,000 characters of output and errors are kept.
 
 **Stopping.** The container stops the program at its limit. The agent also removes any container that runs a minute past it, including after an agent restart. If a worker loses a run, Solvio reports it and never starts the program again.
 

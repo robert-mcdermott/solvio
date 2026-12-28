@@ -32,6 +32,8 @@ RUNNER = Path(__file__).with_name("code_stress.py")
 RUNS = dict(same=2, half=3, shuffle=40)
 # Time for all of them together. Slow programs finish fewer.
 SECONDS = 180
+# Copies of larger files are tested two at a time.
+LARGE = 10_000_000
 # Fewer shuffled runs than this can't tell chance from a fault.
 ENOUGH = 10
 REPEAT = "Gives the same numbers when run again"
@@ -224,6 +226,9 @@ def repeat_job(run, seconds, plan, result, contents):
     spec["beside"] = list(beside)
     # Copies share this folder, so programs that use it can't run side by side.
     spec["alone"] = "/tmp" in run.program
+    if sum(map(len, contents.values())) > LARGE:
+        # Every copy is read into memory, by the check and by the program.
+        spec["slots"] = 2
     return RUNNER.read_text(), {"solvio_checks.json": json.dumps(spec).encode(), **beside}
 
 

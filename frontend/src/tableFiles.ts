@@ -18,7 +18,7 @@ export type TableDraft = {
 
 export const tableTypes = '.csv,.tsv,.xlsx,.xlsm'
 export const MAX_TABLES = 5
-export const MAX_BYTES = 10_000_000
+export const MAX_BYTES = 50_000_000
 
 export const isTable = (name: string) => /\.(csv|tsv)$/i.test(name) || isWorkbook(name)
 export const bytes = (files: { size: number }[]) => files.reduce((total, f) => total + f.size, 0)

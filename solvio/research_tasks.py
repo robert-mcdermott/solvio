@@ -21,14 +21,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
-from . import code_runs, lab_methods
+from . import code_files, code_runs, lab_methods
 from .access import body, error, limited, owned, scope, workspace_transaction
 from .audit import record
 from .catalog import routes
 from .code_chat import (
     LONG,
     MAX_FILES,
-    MAX_INPUT,
+    MAX_TABLE,
     Outcome,
     Refused,
     Start,
@@ -64,6 +64,7 @@ from .code_contract import (
     stray_numbers,
     without_strays,
 )
+from .code_files import MAX_INPUT
 from .labs import permits, reserve_request
 from .models import CodeInput, Conversation, Lab, Turn
 from .providers import IncompleteResponse, ProviderError
@@ -427,7 +428,7 @@ def tables_made(root, turns):
         names = sorted((f.name for f in output.files), key=wanted.__ne__) if output else []
         kept = next((n for n in names if n.casefold() == wanted.casefold()), None)
         for item in output.files if output else ():
-            if not re.search(r"(?i)\.(csv|tsv)$", item.name) or item.size > MAX_INPUT:
+            if not re.search(r"(?i)\.(csv|tsv)$", item.name) or item.size > MAX_TABLE:
                 continue
             data = item.content()
             try:
@@ -474,7 +475,7 @@ def named_in(text, names):
 def reads(step, question, files, made, promised, last=False):
     """The files that a step reads, or a reason that the model can act on."""
     names = {f["name"].casefold(): f for f in [*made, *files]}
-    limit = f"A step can read up to {MAX_FILES} files and 10 MB."
+    limit = f"A step can read up to {MAX_FILES} files and 50 MB."
 
     def fit(chosen):
         size = sum(names[n.casefold()]["size"] for n in chosen)
@@ -621,7 +622,9 @@ def fits(wanted, file, item):
     if not item or any(len(m) != 1 for m in match):
         return None
     columns = {c["name"]: m[0] for c, m in zip(wanted["columns"], match, strict=True)}
-    data, _, wrong, unknown = lab_methods.fitted(item.name, bytes(item.data), wanted, columns, {})
+    data, _, wrong, unknown = lab_methods.fitted(
+        item.name, code_files.contents(item), wanted, columns, {}
+    )
     if wrong or unknown or lab_methods.suits(wanted, profile(wanted["name"], data, every=True)):
         return None
     return dict(id=file["input"], name=file["name"], columns=columns)
