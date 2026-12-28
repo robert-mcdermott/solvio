@@ -75,8 +75,14 @@ def tokens(text):
     return (len(text.encode("utf-8")) + 2) // 3
 
 
+# The most that one figure costs on current models. Larger ones are scaled down first.
+IMAGE_TOKENS = 4800
+
+
 def cost(system, messages):
-    return 32 + tokens(system) + sum(12 + tokens(m["content"]) for m in messages)
+    images = sum(len(m.get("images", ())) for m in messages)
+    text = sum(12 + tokens(m["content"]) for m in messages)
+    return 32 + tokens(system) + text + images * IMAGE_TOKENS
 
 
 def fit_history(system, messages, window, reserve):

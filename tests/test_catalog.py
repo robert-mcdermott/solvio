@@ -184,3 +184,34 @@ def test_enable_claude_from_environment(tmp_path, monkeypatch):
     for invalid in ("unrelated", "claude-a,claude-a", "claude-name,"):
         with pytest.raises(ImproperlyConfigured):
             load_routes(None, "", anthropic_models=invalid)
+
+
+@pytest.mark.parametrize(
+    ("route", "expected"),
+    [
+        (dict(provider="anthropic", model="claude-haiku-5-5"), True),
+        (dict(provider="bedrock", model="us.anthropic.claude-sonnet-4-6"), True),
+        (dict(provider="bedrock", model="amazon.nova-2-lite-v1:0"), False),
+        (dict(provider="openai", model="gpt-5.4"), True),
+        (dict(provider="openai", model="gpt-5-mini"), True),
+        (dict(provider="openai", model="o3-mini"), False),
+        (dict(provider="openai", model="gpt-5.4", base_url="https://gw.example.org/v1"), False),
+        (
+            dict(provider="openai", model="m", base_url="https://g.example.org/v1", images=True),
+            True,
+        ),
+        (dict(provider="anthropic", model="claude-haiku-5-5", images=False), False),
+        # Ollama reports it for each model.
+        (dict(provider="ollama", model="kimi:cloud"), None),
+    ],
+)
+def test_which_models_get_figures(route, expected):
+    made = make_route(id="x", **route)
+    assert made.images is expected
+    # A lab's approval of a model doesn't depend on this setting.
+    assert made.fingerprint == make_route(id="x", **{**route, "images": True}).fingerprint
+
+
+def test_the_image_setting_is_yes_or_no():
+    with pytest.raises(ImproperlyConfigured, match="images"):
+        make_route(id="x", provider="openai", model="m", images="yes")

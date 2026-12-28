@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from solvio import providers
-from solvio.catalog import ENDPOINTS
+from solvio.catalog import ENDPOINTS, make_route
 
 
 @pytest.mark.parametrize(
@@ -34,6 +34,68 @@ async def test_adapters(settings, provider, path, wire):
     assert ("system" in body) == (provider == "anthropic")
     response = httpx.Response(200, text=wire)
     assert [chunk async for chunk in providers.read_stream(response, provider)] == ["ok"]
+
+
+@pytest.mark.parametrize("provider", ["ollama", "openai", "anthropic", "bedrock"])
+def test_images_take_the_form_each_provider_expects(provider):
+    sent = [
+        {"role": "user", "content": "first"},
+        {"role": "user", "content": "look", "images": [b"one", b"two"]},
+    ]
+    plain, shown = (providers.wire(provider, m) for m in sent)
+    if provider == "bedrock":
+        assert plain["content"] == [{"text": "first"}]
+        assert [p["image"]["source"]["bytes"] for p in shown["content"][:2]] == [b"one", b"two"]
+        assert shown["content"][2] == {"text": "look"}
+        return
+    assert plain == sent[0]
+    if provider == "ollama":
+        assert shown == {"role": "user", "content": "look", "images": ["b25l", "dHdv"]}
+        return
+    assert shown["content"][2] == {"type": "text", "text": "look"}
+    first = shown["content"][0]
+    if provider == "anthropic":
+        source = {"type": "base64", "media_type": "image/png", "data": "b25l"}
+        assert first == {"type": "image", "source": source}
+    else:
+        assert first["image_url"] == {"url": "data:image/png;base64,b25l"}
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        (httpx.Response(200, json={"capabilities": ["completion", "vision"]}), True),
+        (httpx.Response(200, json={"capabilities": ["completion"]}), False),
+        (httpx.Response(200, json={"capabilities": None}), False),
+        (httpx.Response(200, json=[]), False),
+        (httpx.Response(404), False),
+        (httpx.ConnectError("off"), False),
+    ],
+)
+async def test_ollama_says_which_models_can_see(monkeypatch, reply, expected):
+    route = make_route(id="x", provider="ollama", model="m:cloud")
+    asked = []
+
+    def answer(request):
+        asked.append((request.url.path, request.content))
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        providers.httpx,
+        "AsyncClient",
+        lambda **k: real(transport=httpx.MockTransport(answer)),
+    )
+    assert route.images is None and await providers.sees(route) is expected
+    assert asked == [("/api/show", b'{"model":"m:cloud"}')]
+
+
+async def test_other_routes_are_not_asked(monkeypatch):
+    monkeypatch.setattr(providers.httpx, "AsyncClient", lambda **k: pytest.fail("no request"))
+    claude = make_route(id="x", provider="anthropic", model="claude-haiku-5-5", api_key="k")
+    assert await providers.sees(claude)
 
 
 async def test_truncated_response():

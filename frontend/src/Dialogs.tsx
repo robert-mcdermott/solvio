@@ -460,7 +460,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <p>
         {ws.provider === 'ollama' && ws.cloud ? 'This Ollama route uses a remote model. ' : ''}
         The model receives questions, recent context from this model route, attached text (including
-        PDF extracts) and retrieved records. Keep patient data, confidential material and
+        PDF extracts), retrieved records, and the output and figures of the programs it writes. Keep patient data, confidential material and
         unpublished results out of Solvio.
       </p>
       <p>

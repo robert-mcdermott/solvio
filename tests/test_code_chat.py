@@ -32,7 +32,7 @@ from solvio.models import (
     Turn,
 )
 from solvio.outbound import before_inference
-from solvio.providers import IncompleteResponse
+from solvio.providers import IncompleteResponse, Rejected
 from tests.test_lab_compute import native_pool, shared  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -102,6 +102,8 @@ def desk(native_pool, client, monkeypatch, settings):  # noqa: F811
     d = SimpleNamespace(
         pool=p, policy=policy, client=client, script=[], sent=[], stages=[], ready=ready
     )
+    # Figures sent with each call, and whether the model can see them.
+    d.images, d.sees = [], False
     d.user, d.lab = p.shared.editor, p.shared.lab
     # This worker ran generated code a few minutes ago.
     ComputeAgent.objects.update(code_image=IMAGE, seen=timezone.now() - timedelta(minutes=5))
@@ -110,6 +112,7 @@ def desk(native_pool, client, monkeypatch, settings):  # noqa: F811
 
     async def generate(system, messages, **options):
         d.sent.append([m["content"] for m in messages])
+        d.images.append([data for m in messages for data in m.get("images", ())])
         assert system == code_chat.PROMPT
         d.stages.append(options["stage"])
         # Reserve and record each call as the real one does.
@@ -122,7 +125,12 @@ def desk(native_pool, client, monkeypatch, settings):  # noqa: F811
             yield item[i : i + 40]
         meter.report(1000, 100)
 
+    async def sees(route):
+        assert route.id == "default"
+        return d.sees
+
     monkeypatch.setattr(code_chat, "generate", generate)
+    monkeypatch.setattr(code_chat, "sees", sees)
 
     def upload(name="trial.csv", data=TABLE, **headers):
         return client.post("/api/code/inputs", {"file": SimpleUploadedFile(name, data)}, **headers)
@@ -217,6 +225,107 @@ def test_a_question_is_answered_with_checked_generated_code(desk):
     assert "**Figures, shown in the original chat** · Change by arm" in turn.answer
     assert [c["stage"] for c in turn.usage] == ["code1", "code2"] and "n=4" in d.sent[1][2]
     CodeRun.objects.get(state="complete")
+
+
+def figure_check(turn):
+    turn.refresh_from_db()
+    checks = turn.plan["generated"].get("checks", [])
+    return next((c for c in checks if c["name"] == code_chat.FIGURES), None)
+
+
+def test_the_model_looks_at_its_figures_and_can_redraw_them(desk):
+    d = desk
+    d.sees = True
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program("first"), program("redrawn"), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(result(), files={"plot.png": png(), "extra.png": png(5, 5)})
+    d.step()
+    # The main figure goes first. The text says which is which and what to look for.
+    assert d.images == [[], [png(), png(5, 5)]]
+    assert "this run saved: plot.png, extra.png." in d.sent[1][2]
+    assert "Take no numbers from an image" in d.sent[1][2]
+    d.run(result(), files={"plot.png": png(9, 9)})
+    d.step()
+    # Only the figures of the latest run are shown again.
+    assert d.images[2] == [png(9, 9)]
+    assert figure_check(turn)["note"] == "1 figure, before it answered."
+    assert turn.status == "complete" and turn.plan["generated"]["passed"]
+    assert "**Also checked** · The model looked at its figures." in turn.answer
+    # The images themselves are not kept with the question.
+    assert "images" not in json.dumps(turn.plan)
+
+
+def test_figures_stay_back_when_the_model_cannot_see(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program(), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    assert d.images == [[], []] and "images above" not in d.sent[1][2]
+    found = figure_check(turn)
+    assert found["skipped"] and found["note"] == "This model can’t see images."
+    assert turn.plan["generated"]["passed"]
+
+
+def test_a_result_without_figures_says_nothing_about_them(desk):
+    d = desk
+    d.sees = True
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program(), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(result(files=[]), files={"table.csv": b"a,b\n1,2\n"})
+    d.step()
+    assert d.images == [[], []] and figure_check(turn) is None and turn.status == "complete"
+
+
+def test_large_and_surplus_figures_are_left_out(desk, monkeypatch):
+    d = desk
+    d.sees = True
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program(), final("B exceeded A by 3.0.")]
+    d.step()
+    more = {f"f{i}.png": png(4, 4 + i) for i in range(4)}
+    d.run(result(), files={"plot.png": png(9000, 1), **more})
+    d.step()
+    assert d.images[1] == list(more.values())
+    assert figure_check(turn)["note"] == "4 of 5 figures, before it answered."
+
+
+def test_an_oversized_figure_alone_is_not_sent(desk, monkeypatch):
+    d = desk
+    d.sees = True
+    monkeypatch.setattr(code_chat, "MAX_IMAGE", 10)
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program(), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    assert d.images[1] == [] and figure_check(turn)["note"] == "They are too large to send."
+
+
+def test_refused_images_do_not_cost_the_answer(desk):
+    d = desk
+    d.sees = True
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program(), Rejected("No images."), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    assert [len(i) for i in d.images] == [0, 1, 0] and "images above" not in d.sent[2][2]
+    assert figure_check(turn)["note"] == "The provider didn’t accept the images."
+    assert turn.status == "complete"
+
+
+def test_a_refused_request_without_images_still_fails(desk):
+    d = desk
+    d.sees = True
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [Rejected("Too long.")]
+    d.step()
+    turn.refresh_from_db()
+    assert (turn.status, turn.notice) == ("failed", "Too long.")
 
 
 def test_errors_and_failed_checks_go_back_to_the_model(desk):

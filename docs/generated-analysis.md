@@ -8,7 +8,7 @@ Solvio runs a fixed set of reviewed methods. When a question falls outside them,
 
 | Question | Decision | Why |
 | --- | --- | --- |
-| What may the model see? | The question, column names and types, and the program’s own printed output, errors and result. Public data only. | Without output the model can’t repair a failure or explain a result. This differs from planning, which sends no rows. Printed output can contain values from the file, and the approval card says so. |
+| What may the model see? | The question, column names and types, and the program’s own printed output, errors, result and [figures](#figures). Public data only. | Without output the model can’t repair a failure or explain a result. This differs from planning, which sends no rows. Printed output and figures can contain values from the file, and the approval card says so. |
 | What does the researcher approve? | One approval per question. It covers the files, destination, limits and number of runs. | Approving every repair would stall the work, and most researchers can’t judge a container program line by line. A follow-up that changes the analysis asks again. |
 | Where does it run first? | A Solvio remote worker on a Linux server, CPU only, with standard Docker or Podman isolation. Public data only. | The worker already handles enrollment, leases, cancellation and reconnection. [gVisor](#gvisor-strongly-recommended) is strongly recommended and not required. |
 | Who can use it? | Everyone who is signed in, in personal workspaces and labs, wherever a worker can run it. Each person has a switch under **Tools**. An administrator can limit it to some workspaces. | Questions outside the built-in methods are too common for the answer to depend on a setting few people know about. |
@@ -152,6 +152,25 @@ Checks look for wrong answers that run without errors. In a small trial of model
 - Numbers are finite, intervals contain their estimate and p-values lie between 0 and 1.
 - Estimates, test statistics and stated directions agree in sign.
 - Every requirement has an answer. Every number in the answer is in the result.
+
+### Figures
+
+Before it answers, the model looks at the figures that its program drew. It looks for text that is cut off or overlaps, legends that hide data, empty panels, misleading scales, missing or wrong labels and units, and anything that disagrees with the result. It can then send a corrected program, which counts towards the limit of four runs. If a fault is left when the runs are used up, the model is told to name it in the answer.
+
+- The look is part of the request that writes the answer, so an answer without a redraw needs no extra model call. A figure adds up to about 4,800 input tokens.
+- The model sees up to four PNG figures of the latest sound run, the main one first. It doesn’t see SVG or PDF files, or figures over 3.5 MB or 8,000 pixels a side.
+- The result lists this under its checks. It says **Not tested** if [the model can’t see images](models.md#models-that-can-see-figures), the figures are too large or the provider doesn’t accept them. The answer is still given.
+- Text inside a figure is treated as data. The model is told not to follow it and to take no numbers from an image.
+
+**Tested in December 2026** on one synthetic trial, with ten figures that each had one fault built in and three sound ones. The faults were swapped group names, a cut-off label, a bar chart that didn’t start at zero, a legend over the data, a wrong unit, missing labels, an empty panel, a squeezed scale, overlapping labels and a title that contradicted the result.
+
+| Model | Faulty figures sent back | Sound figures sent back |
+| --- | --- | --- |
+| Claude Haiku 5.5, reading only its program | 17 of 30 | 0 of 9 |
+| Claude Haiku 5.5, looking at the figure | 30 of 30 | 0 of 9 |
+| Claude Sonnet 5.5, looking at the figure | 20 of 20 | 2 of 6 |
+
+One redrawn figure for each fault and model was inspected, and the fault was gone in all 20. Sonnet’s two extra redraws replaced a sound bar chart with individual points. These faults are easy to see, so expect a lower rate on real figures. A look can miss a fault. Check that a figure supports the conclusion before you use it.
 
 **Built in stage 3**, after the answer appears. Clear **Check the answer** on the card to skip them.
 
@@ -370,7 +389,6 @@ These runs were read by the developers and not scored against an independent ref
 - **Review code first.** The code is shown with the result, not before it runs.
 - **Limiting what the model sees** to column names and error types.
 - **Larger files and notebooks.** The limit is 10 MB. [Excel workbooks](chat-analysis.md#use-an-excel-workbook) are read in the browser and sent as CSV.
-- **Figures.** The model that writes the answer can’t see them, so check that a figure matches the numbers.
 - **The [restricted PostgreSQL profile](postgres.md#upgrade-to-v080).** Solvio doesn’t offer generated code there yet.
 - **Questions written by someone else.** The [question set below](#question-set) has a first batch, written by the developers.
 
