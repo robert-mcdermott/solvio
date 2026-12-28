@@ -123,6 +123,11 @@ if "SOLVIO_CONTEXT_WINDOW" in os.environ:
         CONTEXT_WINDOW = int(os.environ["SOLVIO_CONTEXT_WINDOW"])
     except ValueError as exc:
         raise ImproperlyConfigured("Set SOLVIO_CONTEXT_WINDOW to a token count.") from exc
+MODEL_IMAGES = None
+if "SOLVIO_MODEL_IMAGES" in os.environ:
+    if os.environ["SOLVIO_MODEL_IMAGES"] not in {"0", "1"}:
+        raise ImproperlyConfigured("Set SOLVIO_MODEL_IMAGES to 0 or 1.")
+    MODEL_IMAGES = os.environ["SOLVIO_MODEL_IMAGES"] == "1"
 STREAM_USAGE = None
 if "SOLVIO_STREAM_USAGE" in os.environ:
     if PROVIDER != "openai":

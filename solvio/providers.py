@@ -1,6 +1,7 @@
 """Provider-specific wire formats terminate here. Only public answer text is returned."""
 
 import asyncio
+import base64
 import ipaddress
 import json
 import socket
@@ -35,6 +36,10 @@ class IncompleteResponse(ProviderError):
         self, message="The model response was interrupted. No complete answer was received."
     ):
         super().__init__(message)
+
+
+class Rejected(ProviderError):
+    """The provider refused the request itself, for example because of an image."""
 
 
 # Some compatible gateways put an error in the assistant text and still send "stop".
@@ -121,11 +126,45 @@ def output_limit(
     return min(limit, route.context_window // 2) if route.context_window else limit
 
 
+async def sees(route):
+    """Whether this model can look at figures. Ollama reports it for each model."""
+    if route.images is not None:
+        return route.images
+    try:
+        async with httpx.AsyncClient(timeout=6, trust_env=False) as client:
+            reply = await client.post(route.base_url + "/api/show", json={"model": route.model})
+            reply.raise_for_status()
+            return "vision" in (reply.json().get("capabilities") or ())
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def wire(provider, message):
+    """One message as its provider expects it. Images are PNG files and go before the text."""
+    role, text, images = message["role"], message["content"], message.get("images") or ()
+    if provider == "bedrock":
+        shown = [{"image": {"format": "png", "source": {"bytes": data}}} for data in images]
+        return {"role": role, "content": [*shown, {"text": text}]}
+    if not images:
+        return {"role": role, "content": text}
+    encoded = [base64.b64encode(data).decode() for data in images]
+    if provider == "ollama":
+        return {"role": role, "content": text, "images": encoded}
+    if provider == "anthropic":
+        source = {"type": "base64", "media_type": "image/png"}
+        shown = [{"type": "image", "source": {**source, "data": data}} for data in encoded]
+    else:
+        urls = [{"url": "data:image/png;base64," + data} for data in encoded]
+        shown = [{"type": "image_url", "image_url": url} for url in urls]
+    return {"role": role, "content": [*shown, {"type": "text", "text": text}]}
+
+
 def request_data(system, messages, planning, route=None, effort="default", limit=None):
     route = route or routes()["default"]
     limit = limit or output_limit(route, planning, effort)
     provider = route.provider
     headers = {}
+    messages = [wire(provider, m) for m in messages]
     body = {"model": route.model, "stream": True, "messages": messages}
     body.update(reasoning_fields(route, effort))
     if provider == "anthropic":
@@ -268,7 +307,7 @@ def open_bedrock(system, messages, planning, route, effort, limit=None):
     return client.converse_stream(
         modelId=route.model,
         system=[{"text": system}],
-        messages=[{"role": m["role"], "content": [{"text": m["content"]}]} for m in messages],
+        messages=[wire("bedrock", m) for m in messages],
         **options,
     )["stream"]
 
@@ -333,6 +372,9 @@ async def generate(
             async for chunk in bedrock(system, messages, planning, route, effort, stage, limit):
                 yield chunk
         except (BotoCoreError, ClientError) as exc:
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+            if code == "ValidationException":
+                raise Rejected("Bedrock rejected this request. Check the model’s limits.") from exc
             raise ProviderError("Check Bedrock access, model ID and region.") from exc
         return
 
@@ -365,7 +407,7 @@ async def generate(
                         "Model or endpoint unavailable. Check the configured model name and URL."
                     )
                 if response.status_code in (400, 422):
-                    raise ProviderError(
+                    raise Rejected(
                         "The model rejected this request. Check context size and reasoning settings."
                     )
                 response.raise_for_status()

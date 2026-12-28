@@ -25,6 +25,8 @@ model = "your-model-id"
 levels = []
 # Set only for gateways supporting stream_options.include_usage
 # stream_usage = true
+# Set to true if this model can look at the figures its programs draw.
+# images = true
 # Example rates only. Replace both with your contract rates.
 # input_usd_per_million = "1.25"
 # output_usd_per_million = "5.00"

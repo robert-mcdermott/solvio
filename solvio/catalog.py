@@ -50,6 +50,16 @@ def capabilities(provider, model):
     return ()
 
 
+def views_images(provider, model, url):
+    """Whether the model can look at a figure. None means that Ollama has to be asked."""
+    if provider == "ollama":
+        return None
+    if provider in ("anthropic", "bedrock"):
+        return "claude" in model
+    # A compatible gateway can serve any model, so its operator says so.
+    return url == ENDPOINTS["openai"] and bool(re.match(r"gpt-5|o3(?!-mini)|o4-mini", model))
+
+
 @dataclass(frozen=True)
 class Route:
     id: str
@@ -62,6 +72,7 @@ class Route:
     rates: tuple[Decimal, Decimal] | None
     stream_usage: bool
     context_window: int | None = None
+    images: bool | None = False
 
     @property
     def cloud(self):
@@ -130,6 +141,7 @@ def make_route(
     output_usd_per_million=None,
     stream_usage=None,
     context_window=None,
+    images=None,
 ):
     if context_window is not None and (
         type(context_window) is not int or not 4096 <= context_window <= 10_000_000
@@ -151,6 +163,10 @@ def make_route(
         or parts.fragment
     ):
         raise ImproperlyConfigured(f"Invalid inference endpoint for {id}.")
+    if images is None:
+        images = views_images(provider, model, url)
+    elif type(images) is not bool:
+        raise ImproperlyConfigured(f"Set images to true or false for {id}.")
     supported = capabilities(provider, model)
     if levels is None:
         levels = supported
@@ -186,6 +202,7 @@ def make_route(
         rates_for(input_usd_per_million, output_usd_per_million),
         stream_usage,
         context_window,
+        images,
     )
 
 
@@ -236,6 +253,7 @@ def routes():
         output_usd_per_million=settings.OUTPUT_USD_PER_MILLION,
         stream_usage=settings.STREAM_USAGE,
         context_window=settings.CONTEXT_WINDOW,
+        images=settings.MODEL_IMAGES,
     )
     if settings.CLOUD_ONLY and not primary.cloud:
         raise ImproperlyConfigured("The default model must be remote with SOLVIO_CLOUD_ONLY=1.")
