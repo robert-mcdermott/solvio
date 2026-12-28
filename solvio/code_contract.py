@@ -411,7 +411,7 @@ def png_size(data):
 
 
 def number(value):
-    if value == int(value) and abs(value) < 1e6:
+    if value == int(value) and abs(value) < 1e9:
         return f"{int(value):,}"
     return f"{value:.4g}"
 

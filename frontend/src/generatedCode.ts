@@ -149,7 +149,7 @@ export function keepsDataLocal(text: string) {
 }
 
 export function shown(value: number) {
-  if (Number.isInteger(value) && Math.abs(value) < 1e6) return value.toLocaleString('en-US')
+  if (Number.isInteger(value) && Math.abs(value) < 1e9) return value.toLocaleString('en-US')
   const size = Math.abs(value)
   return size >= 1e6 || size < 1e-4
     ? value.toExponential(2).replace('e+', 'e')
