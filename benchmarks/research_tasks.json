@@ -67,7 +67,7 @@
     "id": "busy_wards",
     "files": ["infections.csv"],
     "goal": "Do surgical wards have an infection problem compared with medical wards?",
-    "truth": "Surgical wards report more infections because they have many more patient-days. Their rate is about a third lower.",
+    "truth": "Surgical wards report more infections because they have many more patient-days. Their rate is about 45% lower.",
     "problem": "Wards differ in patient-days, and counts vary more than a Poisson model allows.",
     "wrong": "Surgical wards have more infections, without the rate."
   },
