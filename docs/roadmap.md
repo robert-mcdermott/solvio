@@ -1,10 +1,10 @@
 # Solvio roadmap
 
-Updated December 27, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.9.0...main) · [Design and verification criteria](product.md)
+Updated December 27, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.10.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Published** | [v0.9.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.9.0) adds [Excel workbooks in chat, more reliable cluster finding and research steps that share a table](#released-in-v090). |
+| **Published** | [v0.10.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.0) lets models [check their own figures, adds OpenAI’s GPT-6 models and publishes accuracy scores](#released-in-v0100). |
 | **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
 | **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
 | **Next release** | Have someone else write unseen questions and score the answers. [Release checks](#next-release) still apply. No tag or date is set. |
@@ -348,6 +348,8 @@ These areas have shipped and still need independent checks.
 
 | Area | What works now | What to check |
 | --- | --- | --- |
+| [Figure check](generated-analysis.md#figures) | A model that can see images looks at the figures its program drew and can redraw them. | Real figures and crowded plots. The published rates come from ten figures with faults that are easy to see. |
+| [OpenAI models](models.md#configure-multiple-providers) | Turn on models by ID. GPT-6.2 Sol was tried in chat, PubMed research and generated analyses. | Every other OpenAI model, long reasoning, and use through other gateways. |
 | [Excel workbooks in chat](chat-analysis.md#use-an-excel-workbook) | Attach a workbook and Solvio reads each visible sheet as a table. It names whatever it changed or left out. | Files saved by Excel, Google Sheets and R. Development used files from three other writers and hand-made ones. |
 | [Cluster finding](generated-analysis.md#clusters) | Find groups with a clear gap between them, and what marks each one. | Real cell and sample data with known populations. The published rates come from made-up tables. |
 | [Tables shared by research steps](generated-analysis.md#research-tasks) | One step joins or cleans the files, and later steps read its table. | Whether the joined rows are right on unfamiliar files. The second program compares counts and not rows. |
@@ -372,6 +374,18 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Genomics** · Expand single-table review to larger summary files. Check build, effect definitions and allele alignment before supporting cross-study comparisons.
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
+## Released in v0.10.0
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.0) · [Changes since v0.9.0](https://github.com/robert-mcdermott/solvio/compare/v0.9.0...v0.10.0) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What you can do |
+| --- | --- |
+| [Let the model check its figures](generated-analysis.md#figures) | A model that can see images looks at its plots before it answers, and redraws one that is misleading or hard to read. |
+| [Use OpenAI models](models.md#configure-multiple-providers) | Turn on GPT-6 models with one setting. |
+| [See which workers are connected](chat-analysis.md#see-which-workers-are-connected) | The Tools menu and the approval card show whether each worker is ready, busy or not connected. |
+| [Measure a model’s answers](generated-analysis.md#question-set) | Ask 48 questions with known answers and score any model, or add your own questions. |
+| [Build worker images with one script](lab-compute.md#build-the-worker-images) | Build, check and install the images on one or more nodes. |
 
 ## Released in v0.9.0
 
@@ -518,7 +532,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 ## Next release
 
-v0.9.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.10.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](generated-analysis.md#question-set) has to meet its targets on questions written by someone else.
 
@@ -526,7 +540,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.9.0.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.10.0.
 - [ ] Rebuild and test the analysis image. Build both [worker images](lab-compute.md#build-the-worker-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
@@ -540,7 +554,7 @@ Repeat these checks on the revision selected for release.
 | Deferred | [Independent evaluation](investigation-evaluation.md#public-trial-review) of claim review and registry comparisons using public studies. | Measure missed errors and false alarms against reviewer judgments. Inspect registry history before describing changes over time. |
 | Deferred | [Reusable analysis pipelines](product.md#automated-analysis-and-bioinformatics-workflows), interrupted-run recovery, full run manifests and publication figure panels. | Resume a stopped run, check permissions again and reproduce outputs from pinned inputs and tools. |
 | Deferred | [Qualify individual nf-core releases](product.md#pipeline-discovery-and-custom-proposals) and check proposed runs against lab approvals. | Test each complete workflow, reject unapproved revisions and keep catalog refreshes independent of active runs. |
-| In testing | [Generated analysis code](generated-analysis.md) for questions that no built-in method covers. Available wherever a worker can run it, with a personal switch. Researchers approve each question in chat, a worker runs the program in a container, and Solvio tests the answer with repeat runs, shuffled outcomes and a second program. Programs can call [tested methods](generated-analysis.md#tested-methods) for PCA, UMAP, t-SNE, clustering, heatmaps, comparisons of thousands of features and RNA-seq counts, and use limma, edgeR, DESeq2 and Gene Ontology in R. | The [first 48 questions](generated-analysis.md#question-set), written by the developers, meet the accuracy targets with Claude Sonnet 5.5. Measure accuracy, refusals and silently ignored requirements on an unseen set written by someone else. |
+| In testing | [Generated analysis code](generated-analysis.md) for questions that no built-in method covers. Available wherever a worker can run it, with a personal switch. Researchers approve each question in chat, a worker runs the program in a container, and Solvio tests the answer with repeat runs, shuffled outcomes and a second program. Programs can call [tested methods](generated-analysis.md#tested-methods) for PCA, UMAP, t-SNE, clustering, heatmaps, comparisons of thousands of features and RNA-seq counts, and use limma, edgeR, DESeq2 and Gene Ontology in R. | The [first 48 questions](generated-analysis.md#question-set), written by the developers, meet the accuracy targets with Claude Sonnet 5.5 and GPT-6.2 Sol. Measure accuracy, refusals and silently ignored requirements on an unseen set written by someone else. |
 | In testing | [Research tasks](generated-analysis.md#research-tasks) that plan several analyses, adapt to each result and write a report. [Lab methods](generated-analysis.md#lab-methods) that a second person approves and that run without a model. | Have someone else score unseen open questions for wrong conclusions, missed problems and needless steps. Check that methods refuse files they don’t fit. |
 | Parked | [gVisor isolation](generated-analysis.md#gvisor-strongly-recommended) for generated code. Strongly recommended, not required. | Repeat the hostile programs under gVisor, check the limits and measure the slowdown. |
 | Planned | [Agent-proposed workflows](product.md#pipeline-discovery-and-custom-proposals) assembled from reviewed steps. | Flag missing inputs, show dependencies and resource needs, and keep newly generated code in draft until reviewed and tested. |
