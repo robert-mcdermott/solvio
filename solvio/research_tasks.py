@@ -115,7 +115,7 @@ Rules
 the files give a reason, such as mixed types, many blanks, repeated subjects or an unclear format.
 3. Fix the outcome, the groups and the method now, before anyone has seen a result. You see column
 names, types and counts, not the entries. Never state a label, a level or a time point as if you had
-seen it.
+seen it, or how an ID is built, such as its length. Say what to match, and let the program look.
 4. Match the method to the design. Repeated measurements of a subject are not independent. Counts,
 survival times, proportions and dose-response data each need their own kind of model.
 Adjust only for what the exposure or treatment cannot have changed. If the files don't say when a

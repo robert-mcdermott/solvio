@@ -26,7 +26,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_checks, code_runs, methods, research_files
+from . import code_checks, code_runs, code_tables, methods, research_files
 from . import library_storage as storage
 from .access import (
     allowed,
@@ -281,12 +281,13 @@ def examine(run, plan, contents=None):
         seen.declined = seen.result.reason or "The program found that these files can’t answer it."
         return seen
     seen.checks = check(seen.result, plan["files"], plan["requirements"], outputs, contents)
-    if plan.get("saves") and "purpose" not in run.plan:
+    if plan.get("saves"):
         if seen.result.rows:
             # Building a table is the whole task. The row counts describe it.
             for item in seen.checks:
                 item["problems"] = [p for p in item["problems"] if p != NO_NUMBERS]
-        seen.checks.append(saved_table(plan["saves"], outputs.get(plan["saves"])))
+        if "purpose" not in run.plan:
+            seen.checks.append(saved_table(plan["saves"], outputs.get(plan["saves"])))
     seen.problems = [p for c in seen.checks for p in c["problems"]]
     seen.advice = advice(seen.result, plan["files"], contents)
     for name, item in outputs.items():
@@ -411,7 +412,10 @@ def to_save(plan):
         f"\n\nSave the table that the question describes as out/{name}, a CSV with one header row and "
         "plain column names. List it in files, with a caption that says what one row is. Later steps "
         "read it, so keep every row and column that the question asks for, and leave blanks empty. "
-        "Report the number of rows in it and the counts that show it is right as estimates."
+        "Keep IDs, labels and units as the files spell them unless the question says otherwise, and "
+        "write dates as YYYY-MM-DD. "
+        "Report the number of rows in it and the counts that show it is right as estimates. In rows "
+        "and groups, count the rows of the input files and not those of this table."
     )
 
 
@@ -714,12 +718,12 @@ async def verify(turn, run, prior, checking, call):
             jobs.append(Job("python", program, "repeat", extra))
         else:
             state["repeat"] = extra
-    if not plan["result"]["estimates"]:
+    if not plan["result"]["estimates"] and not plan.get("saves"):
         state.setdefault("second", "This answer has no numbers that a second program could repeat.")
     if "second" not in state:
         try:
             job = await second(
-                turn, prior, [r for r in checking if r.plan["purpose"] == "second"], call
+                turn, prior, [r for r in checking if r.plan["purpose"] == "second"], call, run
             )
         except (ProviderError, BudgetDenied) as exc:
             job, state["second"] = None, str(exc)
@@ -742,20 +746,45 @@ def repeat(run, plan):
     )
 
 
-async def second(turn, prior, runs, call):
+def table_of(run, plan):
+    """The table that a step was asked to save, as one run wrote it."""
+    output = code_runs.result(run) if plan.get("saves") else None
+    return (
+        next((f.content() for f in output.files if f.name == plan["saves"]), None)
+        if output
+        else None
+    )
+
+
+def usable(seen):
+    return bool(seen.result and not seen.problems and not seen.declined)
+
+
+async def second(turn, prior, runs, call, final):
     """Have a model answer again without the first program. Return its next program, if any."""
     plan = turn.plan["generated"]
     state = plan["checking"]
     left = SECOND_RUNS - len(runs)
-    messages = [{"role": "user", "content": second_task(turn, prior)}]
+    made = table_of(final, plan)
+    messages = [{"role": "user", "content": second_task(turn, prior, made)}]
+    # Once a run is sound, later ones only correct its table, and their failures cost nothing.
+    sound = any([usable(await inspect(r, plan)) for r in runs])
     if runs:
         seen = await inspect(runs[-1], plan)
         if not seen.reply:
-            state["second"] = runs[-1].note
+            if not sound:
+                state["second"] = runs[-1].note
             return None
         if seen.result and not seen.problems and not (seen.declined and left):
-            return None
-        if not left:
+            faults = []
+            if made and not seen.declined:
+                faults = code_tables.lacking(plan["saves"], made, table_of(runs[-1], plan))
+            if not faults or not left:
+                return None
+            seen.advice = faults
+        elif not left:
+            if sound:
+                return None
             state["second"] = f"It had no sound result after {SECOND_RUNS} runs."
             return None
         messages += [
@@ -769,6 +798,8 @@ async def second(turn, prior, runs, call):
             kind, value = parse_reply(raw, plan["language"])
             if kind == "program":
                 return Job(*value, "second")
+            if sound:
+                return None
             if kind == "cannot_answer":
                 state["declined"] = value
                 return None
@@ -783,19 +814,27 @@ async def second(turn, prior, runs, call):
                 {"role": "assistant", "content": raw[-20_000:] or "(empty)"},
                 {"role": "user", "content": str(exc)},
             ]
-    state["second"] = "The model didn’t return a usable program."
+    if not sound:
+        state["second"] = "The model didn’t return a usable program."
     return None
 
 
-def second_task(turn, prior):
+def second_task(turn, prior, made=None):
     """The same question and files. The first program and its numbers stay out."""
     plan = turn.plan["generated"]
     # Leave out the tested methods, so that the two programs share as little as possible.
     text = task(turn, None, SECOND_RUNS, guide="")
     if prior:
         text += "\n\nIt changes an earlier question, which was: " + prior["question"]
-    wanted = dict(report=code_checks.quantities(saved_result(plan)))
-    return text + code_checks.TASK + "\n" + json.dumps(wanted, ensure_ascii=False)
+    result = saved_result(plan)
+    wanted = dict(report=code_checks.quantities(result))
+    text += code_checks.TASK + "\n" + json.dumps(wanted, ensure_ascii=False)
+    if made:
+        captions = {o["name"]: o.get("caption", "") for o in plan["outputs"]}
+        reported = {e.value for e in result.estimates} | {g.n for g in result.groups}
+        reported |= {n for r in result.rows for n in (r.read, r.used)}
+        text += code_tables.asked(plan["saves"], made, captions.get(plan["saves"]), reported)
+    return text
 
 
 def saved_result(plan):
@@ -807,7 +846,8 @@ def conclude(turn, why=""):
     plan = turn.plan["generated"]
     state = plan.pop("checking")
     first = saved_result(plan)
-    runs = {r.plan["purpose"]: r for r in turn.code_runs.order_by("created") if "purpose" in r.plan}
+    every = list(turn.code_runs.order_by("created"))
+    runs = {r.plan["purpose"]: r for r in every if "purpose" in r.plan}
     reply = code_runs.result(runs["repeat"]) if "repeat" in runs else None
     raw = (
         next((f.content() for f in reply.files if f.name == "checks.json"), None) if reply else None
@@ -825,7 +865,10 @@ def conclude(turn, why=""):
     if "method" in plan:
         plan["checks"].append(reproduced(plan, runs.get("example"), state, why))
         return finished(turn)
-    seen = examine(runs["second"], plan) if "second" in runs else None
+    tried = [examine(r, plan) for r in every if r.plan.get("purpose") == "second"]
+    # A later run that only corrected the table may have failed. Prefer one with the table.
+    good = sorted((s for s in tried if usable(s)), key=lambda s: table_of(s.run, plan) is not None)
+    seen = good[-1] if good else tried[-1] if tried else None
     declined = state.get("declined") or (seen and seen.declined)
     rows = []
     if declined:
@@ -833,20 +876,29 @@ def conclude(turn, why=""):
             code_checks.SECOND,
             ["A second program found that these files can’t answer the question. " + declined],
         )
-    elif seen and seen.result and not seen.problems and "second" not in state:
+    elif good and not first.estimates:
+        found = code_checks.untested(code_checks.SECOND, "This answer has no numbers to compare.")
+    elif good:
         features = code_checks.by_feature(originals(plan))
         found, rows = code_checks.compare(first, seen.result, features)
-        if plan.get("saves") and rows:
-            found["note"] += f" Only these numbers were compared, not the rows of {plan['saves']}."
     else:
         found = code_checks.untested(
             code_checks.SECOND, state.get("second") or why or "It didn’t finish."
         )
     plan["checks"].append(found)
+    if name := plan.get("saves"):
+        made = next((table_of(r, plan) for r in every if str(r.pk) == plan["run"]), None)
+        again = table_of(seen.run, plan) if good else None
+        if made and again:
+            plan["checks"].append(code_tables.compare(name, made, again, originals(plan)))
+        else:
+            missing = "The second program didn’t save its table." if good else ""
+            why_not = missing or found["note"] or "The second program made no table."
+            plan["checks"].append(code_checks.untested(code_tables.MATCHES, why_not))
     if rows:
         plan["second"] = dict(
             model=(turn.reviewer or {}).get("model", turn.model),
-            run=str(runs["second"].pk),
+            run=str(seen.run.pk),
             rows=rows,
         )
     if plan.get("reference"):
@@ -881,7 +933,10 @@ def finished(turn):
     plan["passed"] = not any(c["problems"] for c in plan["checks"])
     done = {c["name"] for c in plan["checks"] if not c.get("skipped")}
     # The first checks only compare the result with itself and the file. Don't call that passed.
-    full = {code_checks.REPEAT, code_checks.SECOND} <= done
+    needed = {code_tables.MATCHES if plan.get("saves") else code_checks.SECOND}
+    if plan["result"]["estimates"]:
+        needed.add(code_checks.REPEAT)
+    full = needed <= done
     if method := plan.get("method"):
         plan["label"] = method["label"] + ("" if plan["passed"] else " · checks failed")
     else:

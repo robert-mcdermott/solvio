@@ -10,7 +10,15 @@ from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from solvio import code_chat, code_contract, code_runs, research_tasks, worker
+from solvio import (
+    code_chat,
+    code_checks,
+    code_contract,
+    code_runs,
+    code_tables,
+    research_tasks,
+    worker,
+)
 from solvio.catalog import routes
 from solvio.models import CodeInput, Preference, Turn
 from solvio.providers import ProviderError
@@ -1131,3 +1139,122 @@ def test_a_rewritten_step_no_longer_owes_a_table(lead):
 )
 def test_a_table_without_column_names_is_found(text, bad):
     assert code_contract.headerless("t.csv", text.encode()) is bad
+
+
+BOTH = b"id,arm,change\np1,A,1.4142\np2,A,2.5\np3,B,4.0\np4,B,6.0\n"
+AGAIN = b"change,arm,id\n6,B,p4\n4,B,p3\n2.5,A,p2\n1.4142,A,p1\n"
+
+
+def checking_a_table(d, table=BOTH, **changes):
+    """A step that builds a table, answered, with its two checks queued."""
+    root = Turn.objects.get(pk=d.start(check=True).json()["id"])
+    d.script = [linking(), program()]
+    d.step()
+    d.step()
+    kept = result(
+        files=[dict(path="people.csv", caption="One row per participant. It keeps 4 of them.")],
+        **changes,
+    )
+    d.run(kept, files={"people.csv": table})
+    d.script = [final("The table has four participants."), program("print('second')")]
+    d.step()
+    return root, Turn.objects.get(pk=look(root)["steps"][0]["turn"]), kept
+
+
+def table_check(turn):
+    turn.refresh_from_db()
+    (found,) = [c for c in turn.plan["generated"]["checks"] if c["name"] == code_tables.MATCHES]
+    return turn.plan["generated"], found
+
+
+@pytest.mark.parametrize("numbers", [{}, dict(estimates=[])])
+def test_a_table_is_compared_with_one_that_a_second_program_made(lead, numbers):
+    d = lead
+    _, turn, kept = checking_a_table(d, **numbers)
+    # The second program is told the columns and what a row is, and never an entry or a count.
+    asked = d.sent[-1][0]
+    assert "out/people.csv, a CSV with one header row and exactly these columns" in " ".join(
+        asked.split()
+    )
+    assert '["id", "arm", "change"]. About its rows: One row per participant.' in asked
+    assert "1.4142" not in asked and "It keeps" not in asked and "print('hello')" not in asked
+    d.run()
+    d.run(kept, files={"people.csv": AGAIN})
+    d.step()
+    plan, found = table_check(turn)
+    assert not found["problems"] and not found.get("skipped")
+    assert found["note"] == "4 rows and 3 columns compared, matched by id."
+    # The first run of these checks gave no report, so only a table without numbers is checked.
+    label = "partly checked" if not numbers else "checks passed"
+    assert plan["label"] == "Generated code · " + label
+
+
+def test_a_wrong_join_fails_the_step_and_the_next_decision_sees_why(lead):
+    d = lead
+    root, turn, kept = checking_a_table(d, BOTH.replace(b"2.5", b"4.1").replace(b"4.0", b"2.5"))
+    d.run()
+    d.run(kept, files={"people.csv": AGAIN})
+    d.step()
+    plan, found = table_check(turn)
+    said = "change differs in 2 of 4 rows. For id p2 it is 4.1 here and 2.5 in the second table."
+    assert found["problems"] == [said] and plan["passed"] is False
+    # The numbers agree, which is why counts alone would have passed.
+    (numbers,) = [c for c in plan["checks"] if c["name"] == code_checks.SECOND]
+    assert not numbers["problems"] and not numbers.get("skipped")
+    assert said in turn.answer and plan["label"] == "Generated code · checks failed"
+    d.script = [block(next=dict(step=2, files=["people.csv"]))]
+    d.step()
+    seen = json.loads(d.sent[-1][0])
+    assert seen["files_made"][0]["checks_of_that_step"] == "checks failed"
+    assert said in json.dumps(seen["finished_steps"], ensure_ascii=False)
+
+
+def test_a_missing_second_table_is_asked_for(lead):
+    d = lead
+    _, turn, kept = checking_a_table(d)
+    d.run()
+    d.run(dict(kept, files=[]))
+    d.script = [program("print('with a table')")]
+    d.step()
+    assert "out/people.csv was not written" in d.sent[-1][2]
+    # Its corrections fail. The numbers of the sound run still count.
+    d.run(reason="error", stderr="KeyError: 'id'")
+    d.script = [program("print('once more')")]
+    d.step()
+    assert "KeyError" in d.sent[-1][2]
+    d.run(reason="error", stderr="KeyError: 'id'")
+    d.step()
+    plan, found = table_check(turn)
+    assert turn.status == "complete" and plan["passed"] and not d.script
+    assert found["skipped"] and found["note"] == "The second program didn’t save its table."
+    assert plan["second"]["rows"][0]["second"] and plan["label"].endswith("partly checked")
+
+
+@pytest.mark.parametrize(
+    "reply", [ProviderError("Overloaded."), final("Done."), block(cannot_answer="No such column.")]
+)
+def test_a_second_program_that_cannot_add_the_table_keeps_its_numbers(lead, reply):
+    d = lead
+    _, turn, kept = checking_a_table(d)
+    d.run()
+    d.run(kept, files={"people.csv": b"id,arm\np1,A\n"})
+    d.script = [reply]
+    d.step()
+    plan, found = table_check(turn)
+    assert "has no column named change" in d.sent[-1][2]
+    # Its first table is compared as far as it goes.
+    assert "people.csv has 4 rows here and 1" in found["problems"][0]
+    assert plan["second"]["rows"] and "No such column" not in turn.answer
+
+
+def test_a_second_program_without_a_result_leaves_the_table_untested(lead):
+    d = lead
+    _, turn, _ = checking_a_table(d)
+    d.run()
+    d.script = [program("print(2)"), program("print(3)")]
+    for _ in range(3):
+        d.run(reason="error", stderr="KeyError: 'id'")
+        d.step()
+    plan, found = table_check(turn)
+    assert found["skipped"] and found["note"] == "It had no sound result after 3 runs."
+    assert plan["passed"]
