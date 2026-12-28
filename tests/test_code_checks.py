@@ -284,6 +284,16 @@ def test_a_ratio_is_not_a_number_of_features():
     assert not is_count("Genes higher in treated, fold enrichment, response to virus", 2)
     assert not is_count("Percentage of genes that differ", 5)
     assert not is_count("Genes that differ, mean number per copy", 2.5)
+    # Here the ratio is a cut-off, and the number still counts genes.
+    for name in (
+        "Proteins with absolute log2 fold change of at least 1 and FDR < 0.05",
+        "Genes with FDR < 0.05 and |log2 fold change| >= 1, inhibitor vs DMSO",
+        "Genes with FDR < 0.05 at any fold change",
+    ):
+        assert is_count(name, 17, null=0, p=1e-9)
+        first, second = Estimate(name=name, value=17), Estimate(name=name, value=16)
+        assert not code_checks.clash(first, second)
+    assert not is_count("IL6 gene, log2 fold change, higher in treated", 2, null=0)
     # Half of them agree by chance, so shuffling shouldn't bring this down to none.
     assert not is_count("Genes higher or lower in both batches alike", 120, null=120, p=1.0)
 
