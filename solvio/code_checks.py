@@ -7,6 +7,7 @@ method suits a study. Everything a run reports is untrusted, so it is read and b
 import json
 import math
 import re
+from collections import Counter
 from functools import cache
 from itertools import combinations
 from pathlib import Path
@@ -719,15 +720,37 @@ def apart(a, b):
     return shifted(a, b) and abs(a.value - b.value) > 0.1 * half_width(a)
 
 
+def counterparts(first, second):
+    """The second program's estimate for each one of the first, or None.
+
+    Estimates of two models can share a name. They are matched in order, and left out if the two
+    programs don't report equally many, because a wrong pair looks like a disagreement.
+    """
+    mine, theirs = {}, {}
+    for estimates, found in ((first, mine), (second, theirs)):
+        for e in estimates:
+            found.setdefault(key(e.name), []).append(e)
+    taken, pairs = Counter(), []
+    for e in first:
+        name = key(e.name)
+        others = theirs.get(name, [])
+        if len({o.value for o in others}) == 1 == len(mine[name]):
+            others = others[:1]
+        pairs.append(others[taken[name]] if len(others) == len(mine[name]) else None)
+        taken[name] += 1
+    return pairs
+
+
 def compare(first, second, features=()):
     """Compare the two programs. Return the check and a table for the result.
 
     features names the files whose rows are genes or the like, which programs filter differently.
     """
-    theirs = {key(e.name): e for e in second.estimates}
+    # The second program was asked for the first twenty.
+    asked = first.estimates[:20]
+    pairs = list(zip(asked, counterparts(asked, second.estimates), strict=True))
     rows, problems = [], []
-    for e in first.estimates[:20]:
-        other = theirs.get(key(e.name))
+    for e, other in pairs:
         row = dict(name=e.name, first=described(e), second=described(other) if other else "")
         if other:
             row["differs"] = clash(e, other)
@@ -748,17 +771,15 @@ def compare(first, second, features=()):
         notes.append(f"{near} differ{'s' if near == 1 else ''} slightly. See the table below.")
     used = {r.file.rsplit("/", 1)[-1]: r.used for r in second.rows}
     # Two programs that keep different rows disagree about the data, even if the results are near.
-    pairs = [(e, theirs.get(key(e.name))) for e in first.estimates[:20]]
-    moved = [e for e, other in pairs if other and apart(e, other) and not counted(e)]
+    moved = [p for p in pairs if p[1] and apart(*p) and not counted(p[0])]
     for r in first.rows:
         name = r.file.rsplit("/", 1)[-1]
         if used.get(name, r.used) == r.used:
             continue
         note = f"This program used {r.used:,} rows of {name} and a second program {used[name]:,}."
         if moved and not problems and name not in features:
-            e = moved[0]
-            other = described(theirs[key(e.name)])
-            problems.append(f"{note} {e.name} is {described(e)} here and {other} there.")
+            e, other = moved[0]
+            problems.append(f"{note} {e.name} is {described(e)} here and {described(other)} there.")
         else:
             notes.append(note)
     note = " ".join(notes)

@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from solvio import code_checks, code_scales, code_stress, worker
 from solvio.catalog import routes
-from solvio.code_contract import Estimate, Result
+from solvio.code_contract import Estimate, Result, same_names
 from solvio.models import CodeRun, Turn
 from solvio.providers import ProviderError
 from tests.test_code_chat import FENCE, desk, final, png, program, result  # noqa: F401
@@ -600,6 +600,29 @@ def test_a_list_of_top_results_is_matched_by_label():
     check, *_ = code_checks.read_repeats(rerun(found, again, same=again), found)
     assert not check["problems"]
     assert "g9 difference (q=0.7) was not reported every time" in check["note"]
+
+
+def test_two_models_with_the_same_names_are_not_mixed_up():
+    def program(*values, name="Features that differ"):
+        found = [estimate(v, name=name) for v in values]
+        return SimpleNamespace(estimates=found, rows=[])
+
+    # With and without an adjustment, in the same order.
+    check, rows = code_checks.compare(program(13, 114), program(13, 114))
+    assert not check["problems"] and [r["second"] for r in rows] == ["13", "114"]
+    check, _ = code_checks.compare(program(13, 114), program(13, 60))
+    assert "gives 114" in check["problems"][0] and len(check["problems"]) == 1
+    # It can't be known which of the two a single number belongs to.
+    check, rows = code_checks.compare(program(13, 114), program(114))
+    assert check["skipped"] and not rows
+    check, _ = code_checks.compare(program(13), program(13, 13))
+    assert not check["problems"] and not check.get("skipped")
+    result = Result.model_validate(
+        dict(status="answered", estimates=[dict(name=n, value=v) for n, v in (("A", 1), ("a", 2))])
+    )
+    assert "“A”: several estimates share a name" in same_names(result)[0]
+    result.estimates[1].value = 1
+    assert not same_names(result)
 
 
 def test_a_small_difference_is_shown_without_failing():

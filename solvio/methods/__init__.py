@@ -55,7 +55,11 @@ s.save()                                      # writes a complete out/result.jso
 - Raw sequencing counts, such as RNA-seq: compare groups with counts, on the raw values. It runs edgeR,
   or method="deseq2" or "voom" if the question names one. The other methods expect a log scale, so give
   them logged = s.log_cpm(d, x). Never use differential on logged counts.
-- TPM, FPKM, intensities and concentrations: take a logarithm first, then use differential. If you do
+- If you call differential or counts twice, such as with and without an adjustment, the names repeat.
+  Set n = len(s.estimates) before the second call. After it, say in each name what is different:
+  for e in s.estimates[n:]: e["name"] += ", not adjusted for batch"
+- TPM, FPKM, intensities and concentrations: take a logarithm first, then use differential. Leave out
+  the logarithm if the values are on a log scale already, which means between about 0 and 40. If you do
   more than that, such as centering each sample, say so with scale="log2, median-centered".
 - clusters already reports how many rows each cluster has, the features that are high or low in it, a
   heatmap and a table of every feature. That answers which features mark each one. Never compare
