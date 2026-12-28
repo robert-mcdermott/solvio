@@ -179,8 +179,10 @@ a value, its raw entry and a mark for "below the limit", list all of them. Never
 file's own column that it came from. For a link between two columns, such as a
 correlation, list only one of them. When many features are tested together, such as every gene, list
 the group column instead, and never the features. For the number of features that pass a cut-off, give
-null 0 and the smallest adjusted p-value as its p. Your program is run again on copies of the file with
-those columns shuffled, where the effect should disappear. Leave it out for one-sample and paired
+null 0 and the smallest adjusted p-value as its p. Beside that number, always give the five features
+with the smallest p-values in each direction as estimates of their own, each with its effect, interval
+and p, and leave out their "shuffle". Readers and later steps see only the estimates, not saved tables. Your program is run again on copies of the file with
+the columns in "shuffle" shuffled, where the effect should disappear. Leave it out for one-sample and paired
 tests, group means, intercepts, checks of assumptions and descriptive numbers.
 7. Check the assumptions of the method. Print short diagnostics that help you judge the result.
 Printed output comes back to you, up to the last 6,000 characters. Do not print whole tables.
