@@ -50,8 +50,12 @@ def left_out(files, seed):
     return set(random.Random(seed).sample(sorted(found), len(found) // 2))
 
 
-def changed(data, mark, kind, seed, together, key=None, without=()):
-    """Return a table with half of its rows, or with each set of columns shuffled as one."""
+def changed(data, mark, kind, seed, together, key=None, without=(), samples=()):
+    """Return a table with half of its rows, or with each set of columns shuffled as one.
+
+    samples are the places of columns that swap their contents as a whole. The names stay in place,
+    so this also works for a program that finds its columns by position.
+    """
     head, header, body, encoding = opened(data, mark)
     pick = random.Random(seed)
     if kind == "half" and key:
@@ -66,6 +70,12 @@ def changed(data, mark, kind, seed, together, key=None, without=()):
             moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]
             for row, cells in zip(body, moved, strict=True):
                 for p, cell in zip(places, cells, strict=True):
+                    row[p] = cell
+        if samples:
+            order = pick.sample(samples, len(samples))
+            for row in body:
+                cells = [row[p] for p in order]
+                for p, cell in zip(samples, cells, strict=True):
                     row[p] = cell
     out = io.StringIO(newline="")
     csv.writer(out, delimiter=mark, lineterminator="\n").writerows(head + body)
@@ -95,8 +105,13 @@ def attempt(spec, kind, seed, end):
     without = left_out(spec["files"], seed) if kind == "half" else ()
     for f in spec["files"]:
         data = (Path("in") / f["name"]).read_bytes()
-        if (kind == "half" and not f.get("whole")) or (kind == "shuffle" and f["shuffle"]):
-            data = changed(data, f["mark"], kind, seed, f["shuffle"], f.get("key"), without)
+        samples = f.get("samples", [])
+        if (kind == "half" and not f.get("whole")) or (
+            kind == "shuffle" and (f["shuffle"] or samples)
+        ):
+            data = changed(
+                data, f["mark"], kind, seed, f["shuffle"], f.get("key"), without, samples
+            )
         (folder / "in" / f["name"]).write_bytes(data)
     for name_kept in spec.get("beside", []):
         shutil.copy(Path("in") / name_kept, folder / "in" / name_kept)

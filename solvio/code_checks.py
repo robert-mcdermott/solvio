@@ -94,6 +94,13 @@ COUNTED = re.compile(
     r"|down-?regulated|higher|lower|enriched)\b"
 )
 
+# A cut-off for the size of the effect, such as "|log2 fold change| >= 1". It names no ratio.
+CUTOFF = re.compile(
+    r"(?i)\bany fold[- ]?change"
+    r"|\bfold[- ]?changes?\b\W{0,3}(?:(?:of|is|was)\s+)?"
+    r"(?:at least|above|over|more than|greater than|beyond|>=|≥|>)\s*\d"
+)
+
 
 def counted(e):
     if e.value is None or e.value < 0 or e.value != int(e.value) or e.low is not None:
@@ -102,7 +109,9 @@ def counted(e):
     if e.null:
         return False
     # A ratio of exactly 2 is not a number of genes.
-    ratio = e.null == 1 or re.search(r"(?i)\b(fold|ratio|share|percent\w*)\b", e.name)
+    ratio = e.null == 1 or re.search(
+        r"(?i)\b(fold|ratio|share|percent\w*)\b", CUTOFF.sub("", e.name)
+    )
     return not ratio and bool(COUNTED.search(f"{e.name}. {e.how or ''}"))
 
 
@@ -132,6 +141,66 @@ def together(result, columns):
             sets.remove(other)
         sets.append(wanted)
     return [sorted(s) for s in sets]
+
+
+BLANK = {"", "na", "n/a", "nan", "null", "none"}
+
+
+def measured(cells):
+    """Whether a column holds numbers, apart from blanks."""
+    cells = [c for c in (c.strip() for c in cells) if c.casefold() not in BLANK]
+    try:
+        return bool(cells) and all(math.isfinite(float(c)) for c in cells)
+    except ValueError:
+        return False
+
+
+def series(names):
+    """Ways to sort column names into groups by the numbers in them, such as ctrl_1 and ctrl_2."""
+    last, first, every = r"\d+(?=\D*$)", r"^(\D*)\d+", r"\d+"
+    for swap in (
+        lambda n: re.sub(last, "#", n),
+        lambda n: re.sub(first, r"\1#", n),
+        lambda n: re.sub(every, "#", n),
+    ):
+        found = {}
+        for i, name in names:
+            if (stem := swap(name)) != name:
+                found.setdefault(stem.casefold(), []).append(i)
+        yield list(found.values())
+
+
+def swapped(result, contents):
+    """Results that depend on which sample is in which group, and the places of the sample columns.
+
+    With a row for each gene, the column names alone may give the groups, such as ctrl_1 to ctrl_5
+    and drug_1 to drug_5. There is no outcome column to shuffle then, but whole samples can swap
+    places. Only a single file is safe: another one could hold results from an earlier step, which
+    stay as they are. The samples are the numbered columns that match the reported group sizes.
+    """
+    tests = [i for i, e in enumerate(result.estimates) if counted(e) and e.p is not None]
+    if not tests or not contents or len(contents) != 1:
+        return [], []
+    ((name, data),) = contents.items()
+    header, rows = table(name, data)
+    if together(result, header) or any(c in header for g in result.groups for c in g.where):
+        return [], []
+    sizes = {g.n for g in result.groups if g.n >= 3}
+    numbered = [(i, c) for i, c in enumerate(header) if re.search(r"\d", c)]
+    if not sizes or not numbered:
+        return [], []
+    rows = [r + [""] * (len(header) - len(r)) for r in rows]
+    names = [(i, c) for i, c in numbered if measured(r[i] for r in rows)]
+    for groups in series(names):
+        alike = [places for places in groups if len(places) in sizes]
+        if len(alike) < 2:
+            # Samples numbered throughout, such as S1 to S12 for two groups of six.
+            alike = [p for p in groups if any(len(p) == a + b for a in sizes for b in sizes)]
+            alike = alike if len(alike) == 1 else []
+        places = sorted(p for group in alike for p in group)
+        if places and len(rows) >= 2 * len(places):
+            return tests, places
+    return [], []
 
 
 def opened(contents):
@@ -208,16 +277,21 @@ def repeat_job(run, seconds, plan, result, contents):
         header, rows = table(name, contents[name])
         tables[name] = header, list(rows) if len(plan["files"]) > 1 else []
     halves = linked(tables)
+    _, samples = swapped(result, {name: contents[name] for name in tables})
     files = [
         dict(
             name=name,
             mark=decoded(name, contents[name])[1],
             shuffle=together(result, header),
+            **(dict(samples=samples) if samples else {}),
             **halves[name],
         )
         for name, (header, _) in tables.items()
     ]
-    runs = {**RUNS, "shuffle": RUNS["shuffle"] if any(f["shuffle"] for f in files) else 0}
+    runs = {
+        **RUNS,
+        "shuffle": RUNS["shuffle"] if samples or any(f["shuffle"] for f in files) else 0,
+    }
     spec = dict(
         language=run.language,
         program=run.program,
@@ -318,9 +392,12 @@ def read_repeats(raw, result, contents=None):
     # A column that the program made was never shuffled, so its estimate can't have faded.
     made = not_in_files(result, [], contents) if contents else []
     halves = linked(opened(contents)) if contents and len(contents) > 1 else {}
+    whole = [name for name, how in halves.items() if how.get("whole")]
     return [
         repeated(found["same"], result),
-        depends(found["half"], result, [name for name, how in halves.items() if how.get("whole")]),
+        depends(
+            found["half"], result, whole, lambda: about_one_row(result, opened(contents or {}))
+        ),
         no_effect(
             found["shuffle"],
             found["half"],
@@ -328,6 +405,7 @@ def read_repeats(raw, result, contents=None):
             result,
             spans(result, contents),
             made,
+            swapped(result, contents)[0],
         ),
     ]
 
@@ -385,8 +463,29 @@ def at_limit(e):
     return e.value in (0, 1, 100) and bool(FITTED.search(e.name))
 
 
-def depends(runs, result, whole=()):
-    """Whether the numbers change with the data. whole names the sheets that kept all their rows."""
+def about_one_row(result, tables):
+    """Results that name one row of a file, such as a gene. Other rows needn't change them."""
+    known = {
+        value.casefold()
+        for columns in values_of(tables).values()
+        for values, once in columns.values()
+        if once
+        for value in values
+        if len(value) > 1 and re.search(r"[^\W\d]", value)
+    }
+    return {
+        i
+        for i, e in enumerate(result.estimates)
+        if known & {word.strip(".") for word in re.split(r"[\s,;:()“”]+", e.name.casefold())}
+    }
+
+
+def depends(runs, result, whole=(), alone=set):
+    """Whether the numbers change with the data.
+
+    whole names the sheets that kept all their rows. alone finds the results about one row. It reads
+    the files, so it is called only if a number stayed the same.
+    """
     if len(runs) < 2:
         return untested(DEPENDS, "The program didn’t finish on part of the data.")
 
@@ -403,7 +502,15 @@ def depends(runs, result, whole=()):
         for i, e in enumerate(result.estimates)
         if (e.p is not None or e.low is not None) and not at_limit(e)
     ]
-    still = [e for i, e in rich if fixed(i, e)]
+    stuck = [(i, e) for i, e in rich if fixed(i, e)]
+    about = alone() if stuck else ()
+    still = [e for i, e in stuck if i not in about]
+    rows = [e for i, e in stuck if i in about]
+    if rows and len(rows) == len(rich):
+        return untested(
+            DEPENDS,
+            "Each result is about one row of the file, so it stays the same when others are removed.",
+        )
     if whole and still and len(still) < len(rich):
         # A comparison of treatment with batch, for example, uses nothing but the sample sheet.
         names = listed([e.name for e in still])
@@ -429,7 +536,14 @@ def depends(runs, result, whole=()):
         )
     if problems:
         return failed(DEPENDS, problems)
-    return passed(DEPENDS, "They changed when Solvio removed half of the rows at random.")
+    note = "They changed when Solvio removed half of the rows at random."
+    if rows:
+        names = listed([e.name for e in rows])
+        note = (
+            "The others changed when Solvio removed half of the rows at random. Not tested: "
+            f"{names}. Each is about one row, so removing others doesn’t change it."
+        )
+    return passed(DEPENDS, note)
 
 
 def listed(items, most=3):
@@ -439,8 +553,12 @@ def listed(items, most=3):
     return " and ".join(filter(None, [", ".join(items[:-1]), items[-1]]))
 
 
-def no_effect(runs, halves, planned, result, ranges, made=()):
-    chosen = [(i, e) for i, e in enumerate(result.estimates) if shuffled(e, result)]
+def no_effect(runs, halves, planned, result, ranges, made=(), samples=()):
+    """samples lists the results that were tested by swapping samples between the groups."""
+    if samples:
+        chosen, made = [(i, result.estimates[i]) for i in samples], ()
+    else:
+        chosen = [(i, e) for i, e in enumerate(result.estimates) if shuffled(e, result)]
     chosen = [(i, e) for i, e in chosen if all(e is not other for other, _ in made)]
     # A reader could take a check that passed for one of every estimate.
     apart = ""
@@ -542,6 +660,8 @@ def no_effect(runs, halves, planned, result, ranges, made=()):
             f"{hits} of {n} shuffled copies showed an effect{which}. Chance gives about {chance}."
             + apart,
         )
+    if faded and samples:
+        return passed(SHUFFLE, "The effect faded when samples swapped places between the groups.")
     if faded:
         return passed(SHUFFLE, "The effect faded in shuffled copies." + apart)
     if len(runs) < ENOUGH:
