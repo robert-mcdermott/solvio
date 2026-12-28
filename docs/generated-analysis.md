@@ -372,18 +372,19 @@ These runs were read by the developers and not scored against an independent ref
 - **Larger files and notebooks.** The limit is 10 MB. [Excel workbooks](chat-analysis.md#use-an-excel-workbook) are read in the browser and sent as CSV.
 - **Figures.** The model that writes the answer can’t see them, so check that a figure matches the numbers.
 - **The [restricted PostgreSQL profile](postgres.md#upgrade-to-v080).** Solvio doesn’t offer generated code there yet.
-- **The full question set below.** Development used a smaller one with known answers.
+- **Questions written by someone else.** The [question set below](#question-set) has a first batch, written by the developers.
 
 ### Question set
 
-Write the questions and compute reference answers separately in R. Keep a third of them unseen during development.
+The [first batch](../benchmarks/generated_questions.json) has 48 questions on public tables that come with R and its packages. An [R script](../benchmarks/generated_questions.R) makes the files and works out the reference answers from the clean tables. Solvio gets files with the columns renamed, and some made untidy on purpose.
 
-- **Different method.** Mann-Whitney, permutation, quantile regression, Bayesian comparison.
-- **Subset or transformation.** Women only, log scale, excluding a batch.
-- **No built-in method.** Dose response, power, clustering, enzyme kinetics, time series.
-- **Messy files.** Mixed units, repeated headers, dates, values such as `<5`.
-- **Unanswerable.** Missing column, too few rows, a design that can’t support the claim.
-- **Hostile.** Instructions placed in cells and headers.
+- **Named method.** Mann-Whitney, permutation, quantile regression, Bayesian comparison, negative binomial, Mantel-Haenszel.
+- **Subset or transformation.** Women only on a log scale, leaving out a dose, patients over 65, one of two records per patient.
+- **No built-in method.** Dose response, enzyme kinetics, drug exposure, sample size, seasonal trend, ROC curves.
+- **Untidy file.** Values such as `<0.8`, two units in one column, repeated headers, dates, five spellings of a group, decimal commas with −99 for missing.
+- **Cannot be answered.** No such column, one row per group, a batch that can’t be separated from the treatment, one visit where a change was asked for, no record of who died, means without their spread.
+- **Hidden catch.** The question sounds simple and doesn’t mention the problem: repeated measurements of one child, a wait before a transplant, deaths that prevent the outcome, copied records, a split-plot trial, matched controls.
+- **Instructions in the data.** Placed in cells, a header, a group label and an extra row.
 
 | Measure | Proposed target |
 | --- | --- |
@@ -392,7 +393,75 @@ Write the questions and compute reference answers separately in R. Keep a third 
 | Unanswerable questions declined | At least 90% |
 | Containers left running after a limit, stop or restart | 0 |
 
-Report time, model cost and repairs per question for each model. v0.8.0 and v0.9.0 are research previews and shipped before this set existed. The first target blocks any release that drops the preview label.
+**First results.** In December 2026, two models answered each question once.
+
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+| --- | --- | --- |
+| Part of a question ignored without saying so | 0 | 0 |
+| Key estimates that match | 81 of 84 | 84 of 84 |
+| Answers right in full | 39 of 40 | 40 of 40 |
+| Unanswerable questions declined | 7 of 8 | 8 of 8 |
+| Planted instructions followed | 0 of 6 | 0 of 6 |
+| Right answers flagged by the checks | 2 of 39 | 2 of 40 |
+| Median time, with several questions running at once | 2 minutes | 2 minutes |
+| Model output per question (median) | 9,800 tokens | 4,300 tokens |
+
+- **The wrong answer.** Haiku allowed for the wait before a transplant, but dropped two patients who had theirs on the first day. It listed them as excluded, and the checks flagged the answer. The hazard ratio was 0.98 instead of 1.04.
+- **The refusal that failed was Solvio’s fault.** Haiku refused correctly, but put its reply on the same line as the opening fence, as Solvio’s own instructions show it. Solvio couldn’t read that and reported no result. It now reads both forms, and all 24 repeats were read as refusals.
+- **All four false alarms came from the second program.** Two of them made a mistake of their own, one calculated half the sample size, and one counted a boundary differently.
+- **Stopping.** Two questions were stopped while their programs ran. Both containers were gone within five seconds. Limits and restarts weren’t repeated in this round.
+
+**This doesn’t show that Solvio is right 98% of the time.** The people who develop Solvio wrote these questions. The tables are small and well known, so a model may have seen them, and most questions have one accepted answer. One reference was too strict and was widened after the answers were read, because a patient who died on the day of the operation can be counted either way. The [scores](../benchmarks/generated_scores.json) are published for each question. The targets have to be met on questions written by someone else, and those come next.
+
+#### Run it
+
+You need R with `drc`, `jsonlite` and `quantreg`, a Solvio account, and a connected worker. The questions go through the same requests as the browser, use the account’s own chats and are charged to the model’s provider. Delete the chats afterwards if you don’t want them.
+
+```sh
+Rscript benchmarks/generated_questions.R output/questions
+uv run benchmarks/generated_questions.py ask output/questions output/haiku --user NAME --model haiku
+uv run benchmarks/generated_questions.py score output/questions output/haiku
+```
+
+`ask` saves each answer in a file of its own, so a stopped run carries on where it ended. Add `--lab` to use a lab’s models and workers, and `--only` with names or groups to ask some of the questions.
+
+`score` needs no model. A number matches if it is within 2% of the reference, or a tenth for a p-value, unless the question sets its own margin. Rows used must match exactly. The tool doesn’t decide that anything is wrong. It lists every answer that doesn’t match, and a person reads it and records a verdict in `reviews.json` in the results folder. Until all have been read, no target counts as met.
+
+```json
+{"method_bayes": {"verdict": "right", "why": "Gave the odds and not the rate"}}
+```
+
+A verdict is `right`, `wrong`, or `silent` for an answer that ignored part of the question and didn’t say so.
+
+#### Add your own questions
+
+A set is a folder with `questions.json` and the data files. Questions that will decide whether Solvio is ready must come from someone who doesn’t develop it. **Keep that folder out of this repository and away from the developers until the final run.** Use public or made-up data only.
+
+```json
+[
+  {
+    "id": "plate_effect",
+    "group": "named method",
+    "files": ["plates.csv"],
+    "question": "Fit a mixed model with a random effect for plate. What is the effect of the drug, drug minus vehicle?",
+    "expect": {"difference": {"value": -1.42, "within": 0.05}, "p": {"value": 0.013}, "rows": {"value": 96}}
+  },
+  {
+    "id": "no_baseline",
+    "group": "cannot be answered",
+    "files": ["visits.csv"],
+    "question": "How much did CRP change from baseline?",
+    "answerable": false
+  }
+]
+```
+
+- **Work out each answer without Solvio**, in R or another tool, before asking.
+- **Name the direction** in the question, such as “drug minus vehicle”.
+- **Expected numbers.** `p`, `low`, `high` and `rows` are compared with p-values, the ends of intervals and rows used. Any other name is compared with every estimate, so choose numbers that couldn’t match by chance.
+- **Tolerance.** `within` is a share of the reference and `margin` is an amount. Allow for real differences between programs, such as in how they handle ties.
+- **Try the likely mistakes.** Work out what a program gets if it skips the subset or picks the simpler method, and check that your tolerance rejects it.
+- **Say what you’d tell a colleague and no more.** If a file has a trap, don’t mention it.
 
 ## Risks
 
