@@ -324,6 +324,8 @@ def read_repeats(raw, result, contents=None):
 
 
 def repeated(runs, result):
+    if not result.estimates:
+        return untested(REPEAT, "This answer has no numbers to repeat.")
     if not runs:
         return untested(REPEAT, "The program couldn’t be repeated in time or in a new folder.")
     problems = []

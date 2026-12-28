@@ -180,6 +180,7 @@ One redrawn figure for each fault and model was inspected, and the fault was gon
 | **Numbers come from the data** | It runs on three random halves of the rows. Files that share an ID lose the same rows. A sheet that describes the columns of another file, such as samples and their counts, stays whole. A number that may come from that sheet alone, such as treatment against batch, is then noted as not tested. | An estimate and its interval or p-value never change. |
 | **No effect when shuffled** | It runs on 40 copies with the outcome column shuffled. Survival time and event move together. | Effects appear far more often than chance allows, such as 8 of 40 at the 5% level (10 of 40 when many estimates are tested), a prediction stays strong, or a typical copy still finds more than a few of the genes. |
 | **Second program** | A model gets the question, the files’ column descriptions, and the names and definitions of the quantities to report. It never sees the first program or its values. Solvio removes any sentence of a definition that contains a result. | Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. When each row is a gene, programs may filter differently. Test statistics are compared by their p-values. Scores such as silhouette width may differ by 0.05, and shares of variance by 2 percentage points. A number of groups must be the same in both. Smaller differences are marked in the table. |
+| **[Joined table](#joined-tables)** | For a step that saves a table for later steps. The second program builds it too, and Solvio compares the two row by row. | Rows or entries differ by more than rounding or spelling. |
 | **Built-in method** | The browser calculates the closest built-in result, as it would without generated code. | The direction is reversed. Otherwise both results are shown, because the methods differ. |
 
 The first three share one container run of up to three minutes, so a slow program gets fewer copies. With fewer than ten shuffled copies the check is marked **Not tested**. The second program has up to three runs. By default the same model writes it in a separate request. The researcher can pick another model on the card, which makes a shared mistake less likely.
@@ -351,7 +352,7 @@ flowchart LR
 
 A table that a step made can’t take the name of one of your files, and its column names stay out of PubMed searches. Solvio keeps a copy for 24 hours, like an upload. Later, a follow-up question gets the table back from the step that made it.
 
-The checks of a step that builds a table cover its row counts and the numbers it reports. The second program repeats those numbers, but Solvio doesn’t compare the two tables row by row. The answers that use the table start from it, so look at the table yourself if much depends on it. Each answer names the step that made it.
+Because later answers start from that table, [a second program builds it too](#joined-tables), and Solvio compares the two row by row.
 
 **Decisions are visible.** After each result, a model sees the goal, all results and the remaining plan. It can follow the plan, change a step, add one, skip some, ask the researcher or finish. A change needs a reason, which appears beside the step. Solvio keeps the original question of a changed step.
 
@@ -373,6 +374,25 @@ These runs were read by the developers and not scored against an independent ref
 - Adjustment for the number of tests across steps. The report only counts them.
 - Steps that use the browser’s built-in methods or public databases other than PubMed.
 - Passing on anything but a table, such as a fitted model.
+
+### Joined tables
+
+**A second program builds the same table, and Solvio compares the two row by row.** A wrong join often has the right number of rows, so counts can’t show it. The second program gets the question, the column names and what one row is. It never sees the first table or its counts.
+
+- **Lining up.** Solvio looks for the columns that identify a row, such as a patient, or a patient and a visit. If there are none, it counts the rows of each table that the other one doesn’t have.
+- **What fails.** Rows that only one table has, an ID with more rows in one of them, and entries that differ. The check names the column, how many rows differ and one example, such as “crp differs in 12 of 80 rows. For patient_id P07 it is 3.1 here and 8.2 in the second table.”
+- **What doesn’t.** Another order of rows or columns, rounding, the spelling of IDs, blanks and dates, and other labels for the same groups. If the labels differ, the check shows which one stands for which. Look at that line, because Solvio can’t tell if a program renamed two groups and also swapped them.
+- **Not tested.** The check says so if the second program had no sound result or didn’t save its table. It can correct a table that is missing, empty or blank in a whole column while it has runs left.
+
+A difference doesn’t show which table is right. Both programs can also share a mistake, so look at the table yourself if much depends on it. The answers that use the table start from it, and each one names the step that made it.
+
+**First results.** In December 2026, Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol joined small synthetic files whose IDs were spelled in different ways.
+
+- **Planted mistakes: all 3,396 caught.** They were put into 43 tables that the models had made: a column moved by one row, two entries swapped, a row repeated and a row lost.
+- **Last round: 10 of 12 tables matched**, on files that weren’t used to develop the check. One of the other two was a real fault: the second program had written the wrong thing in a whole column. The other was a false alarm over rounding to six digits, which was then fixed.
+- **A choice that nobody had made.** In an earlier round, some patients had two values for one week. One program averaged them and the other kept the first. The question didn’t say which to do, and the row counts were the same.
+
+Expect more differences on real files, mostly where the question leaves a choice open.
 
 ## Stages
 
