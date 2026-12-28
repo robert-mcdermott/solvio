@@ -173,7 +173,7 @@ test('attaches what one question can use and keeps the rest beside it', async ()
   const less = removeTable(addTables({}, found, 5), found.tables[1], true)
   assert.deepEqual(names(less), ['AC', 'B'])
   assert.deepEqual(names(removeTable(less, found.tables[0], false)), ['C', 'B'])
-  const large = { tables: [{ name: 'study_D', size: 9_999_995 }], left: [] }
+  const large = { tables: [{ name: 'study_D', size: 49_999_995 }], left: [] }
   assert.deepEqual(names(addTables(addTables({}, large, 5), found, 5)), ['D', 'ABC'])
 })
 
