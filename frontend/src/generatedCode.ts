@@ -42,7 +42,14 @@ export type CodeOutput = {
   height?: number
 }
 export type CodeWorker = { name: string; state: 'ready' | 'busy' | 'offline' }
-export type CodeCheck = { name: string; problems: string[]; note?: string; skipped?: boolean }
+export type CodeCheck = {
+  name: string
+  problems: string[]
+  note?: string
+  skipped?: boolean
+  // Something for the reader to judge. It doesn’t fail the answer.
+  warning?: string
+}
 // The program itself stays out of the turn and loads when someone opens it.
 export type GeneratedPlan = {
   // Preparing a saved method, or a part of a research task, rather than answering a question.
@@ -183,9 +190,11 @@ export function fileSize(bytes: number) {
 export function checkCounts(checks: CodeCheck[]) {
   const failed = checks.filter((c) => c.problems.length).length
   const skipped = checks.filter((c) => c.skipped).length
+  const warned = checks.filter((c) => c.warning).length
   return [
-    checks.length - failed - skipped + ' passed',
+    checks.length - failed - skipped - warned + ' passed',
     failed && failed + ' failed',
+    warned && warned + (warned === 1 ? ' warning' : ' warnings'),
     skipped && skipped + ' not tested',
   ]
     .filter(Boolean)

@@ -158,6 +158,7 @@ export function CodeResult({
   const checking = running && !!plan.checking
   const result = turn.status === 'complete' || checking ? plan.result : undefined
   const failed = plan.checks?.filter((c) => c.problems.length) ?? []
+  const warned = plan.checks?.filter((c) => c.warning) ?? []
   const skipped = result?.requirements.filter((r) => !r.done) ?? []
   const figures = plan.outputs?.filter((f) => f.kind === 'figure') ?? []
   const others = plan.outputs?.filter((f) => f.kind !== 'figure') ?? []
@@ -221,11 +222,14 @@ export function CodeResult({
               <small>The checks can still find a problem. Stopping them keeps the answer.</small>
             </div>
           )}
-          {failed.length > 0 && (
+          {failed.length + warned.length > 0 && (
             <div className="notice" role="alert">
               <strong>Check before using this result</strong>
               <ul>
                 {failed.flatMap((c) => c.problems.map((p) => <li key={c.name + p}>{p}</li>))}
+                {warned.map((c) => (
+                  <li key={c.name}>{c.warning}</li>
+                ))}
               </ul>
             </div>
           )}
@@ -375,7 +379,14 @@ export function CodeResult({
             <ul>
               {plan.checks?.map((c) => (
                 <li key={c.name}>
-                  {c.problems.length ? 'Failed' : c.skipped ? 'Not tested' : 'Passed'} · {c.name}
+                  {c.problems.length
+                    ? 'Failed'
+                    : c.warning
+                      ? 'Warning'
+                      : c.skipped
+                        ? 'Not tested'
+                        : 'Passed'}{' '}
+                  · {c.name}
                   {c.note && <small className="code-note">{c.note}</small>}
                 </li>
               ))}

@@ -192,7 +192,7 @@ p-value with an estimate. Never calculate a new number, and never compare number
 effect and results that disagree.
 3. Do not let a finding sound stronger than its step. An association is not a cause unless the design
 shows it. A large p-value does not show that there is no effect. A step with failed checks supports a
-finding only if you say that its checks failed.
+finding only if you say that its checks failed. If a step has a warning, say so where you use it.
 4. If a step was added or changed after results were seen, call its finding exploratory.
 5. Keep published findings apart from findings in the researcher's data, and say which is which.
 6. "unsettled" has one to four points. Name steps that failed or were skipped if they matter, and any
@@ -353,6 +353,7 @@ def digest(turn):
             answer=plan["prose"],
             checks=plan["label"],
             failed_checks=[p for c in plan["checks"] for p in c["problems"]][:6],
+            warnings=[c["warning"] for c in plan["checks"] if c.get("warning")],
             not_covered=[
                 f"{r['asked']}: {r['how']}" for r in result["requirements"] if not r["done"]
             ],

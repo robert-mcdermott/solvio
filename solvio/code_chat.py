@@ -26,7 +26,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_checks, code_runs, code_tables, methods, research_files
+from . import code_checks, code_duplicates, code_runs, code_tables, methods, research_files
 from . import library_storage as storage
 from .access import (
     allowed,
@@ -70,7 +70,15 @@ from .models import (
     Preference,
     Turn,
 )
-from .providers import IncompleteResponse, ProviderError, Rejected, generate, sees
+from .providers import (
+    IncompleteResponse,
+    LostConnection,
+    ProviderError,
+    Rejected,
+    Unreachable,
+    generate,
+    sees,
+)
 
 MAX_RUNS = 4
 # The second program that checks an answer gets its own, smaller allowance.
@@ -80,6 +88,8 @@ MAX_INPUT = 10_000_000
 MAX_KEPT = 100_000_000
 MAX_WAITING = 3
 CALL_SECONDS = 360
+# Seconds to wait before asking again after a lost connection.
+WAITS = (3, 15)
 LOG = 6000
 LOCK = Path(__file__).resolve().parents[1] / "deploy/code/uv.lock"
 # Debian 12 packages in deploy/code/Containerfile.
@@ -164,6 +174,11 @@ tests, group means, intercepts, checks of assumptions and descriptive numbers.
 Printed output comes back to you, up to the last 6,000 characters. Do not print whole tables.
 8. Look for units mixed within a column, repeated header rows, values such as <5, duplicate
 records and repeated measurements from one subject. Handle them openly and record what you did.
+Rows are copies only if the question or the file shows it, such as a record number that repeats.
+Equal values are no proof, and neither is a shared key when other columns differ. If you do remove
+rows as duplicates, say "duplicate" in the reason, calculate every estimate a second time with those
+rows kept, and add that value to the estimate as "with_duplicates". Say in the answer if it changes
+the finding.
 Do not drop a value such as <5 as missing. It ranks lowest in a rank test, and other methods need
 a censored model or a stated substitute with a second one to show how much the choice matters.
 When you join files, first compare how each one spells the keys and look for keys that repeat. Print
@@ -193,8 +208,8 @@ the program and compare its result with the printed counts. Check rows against c
 table, which group is subtracted from which, units, and which rows each estimate uses. If anything is
 wrong or missing, send a corrected program."""
 ADVICE = """
-One check can't run yet. Follow the advice and send the program again. If the advice can't be
-followed, answer."""
+The result needs one more thing. Follow the advice and send the program again. If the advice can't
+be followed, answer."""
 CONFIRM = """
 The program reported that these files cannot answer the question. If it only inspected them, or if
 another program could answer, send that program now. Otherwise reply with cannot_answer and say what
@@ -258,6 +273,8 @@ class Seen:
     # Corrections that would let a later check run. They don't make a result wrong.
     advice: list = field(default_factory=list)
     declined: str = ""
+    # What to say about rows removed as duplicates.
+    duplicates: dict | None = None
     # A result file was present but did not follow the contract.
     unreadable: bool = False
 
@@ -290,6 +307,8 @@ def examine(run, plan, contents=None):
             seen.checks.append(saved_table(plan["saves"], outputs.get(plan["saves"])))
     seen.problems = [p for c in seen.checks for p in c["problems"]]
     seen.advice = advice(seen.result, plan["files"], contents)
+    seen.advice += code_duplicates.advice(seen.result, contents)
+    seen.duplicates = code_duplicates.check(seen.result, contents)
     for name, item in outputs.items():
         if name.lower().endswith(".png") and not png_size(item.content()):
             seen.problems.append(f"{name} is not a readable PNG.")
@@ -460,6 +479,8 @@ def feedback(seen, runs, left):
     report["failed_checks" if seen.result else "problems"] = seen.problems
     if seen.advice:
         report["advice"] = seen.advice[:6]
+    if seen.duplicates and "warning" in seen.duplicates and not seen.advice:
+        report["shown_to_the_reader"] = seen.duplicates["warning"]
     report["files_written"] = [f.name for f in reply.files]
     if reply.rejected:
         report["files_left_behind"] = [dict(name=r.name, why=r.why) for r in reply.rejected]
@@ -489,7 +510,20 @@ def feedback(seen, runs, left):
 
 
 async def ask(route, effort, beat, messages, stage, name, system=PROMPT):
-    """One model call. The claim is renewed while text arrives."""
+    """One model call, sent again if the connection is lost. Each try is counted as usage."""
+    for wait in (*WAITS, None):
+        try:
+            return await ask_once(route, effort, beat, messages, stage, name, system)
+        except (Unreachable, LostConnection):
+            if wait is None:
+                raise
+        # This also notices if the researcher stopped the question.
+        await beat("Lost the connection to the model · trying again")
+        await asyncio.sleep(wait)
+
+
+async def ask_once(route, effort, beat, messages, stage, name, system):
+    """The claim is renewed while text arrives."""
     raw, last = "", 0.0
     pending = asyncio.create_task(keep(beat, stage))
     try:
@@ -881,6 +915,8 @@ def conclude(turn, why=""):
     elif good:
         features = code_checks.by_feature(originals(plan))
         found, rows = code_checks.compare(first, seen.result, features)
+        if found["problems"] and (why := code_duplicates.explains(first, seen.result)):
+            found["problems"] = [*found["problems"][:5], why]
     else:
         found = code_checks.untested(
             code_checks.SECOND, state.get("second") or why or "It didn’t finish."
@@ -943,6 +979,8 @@ def finished(turn):
         plan["label"] = "Generated code · " + (
             "checks failed" if not plan["passed"] else "checks passed" if full else "partly checked"
         )
+        if any(c.get("warning") for c in plan["checks"]):
+            plan["label"] += ", with a warning"
     return dict(
         status="complete",
         stage="Answered with a lab method" if method else "Answered with generated code",
@@ -998,6 +1036,9 @@ def answered(turn, seen, runs, prose, removed):
             entry["kind"] = "table" if name.lower().endswith(".csv") else "file"
         shown.append(entry)
     checks.append(dict(name="Every number in the answer comes from the result", problems=[]))
+    # Someone reviewed how a lab method treats duplicates.
+    if seen.duplicates and "method" not in turn.plan["generated"]:
+        checks.append(seen.duplicates)
     turn.plan["generated"].update(
         passed=not any(c["problems"] for c in checks),
         prose=prose,
@@ -1055,6 +1096,8 @@ def write_up(plan):
     if not plan["passed"]:
         failed = [p for c in plan["checks"] for p in c["problems"]]
         lines += ["", "**Failed checks** · " + " ".join(failed[:6])]
+    if warnings := [c["warning"] for c in plan["checks"] if c.get("warning")]:
+        lines += ["", "**Check before using this result** · " + " ".join(warnings)]
     if skipped:
         lines += [
             "",

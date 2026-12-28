@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import gzip
 import hashlib
@@ -32,7 +33,13 @@ from solvio.models import (
     Turn,
 )
 from solvio.outbound import before_inference
-from solvio.providers import IncompleteResponse, Rejected
+from solvio.providers import (
+    IncompleteResponse,
+    LostConnection,
+    ProviderError,
+    Rejected,
+    Unreachable,
+)
 from tests.test_lab_compute import native_pool, shared  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -444,7 +451,7 @@ def test_a_shuffle_column_the_program_made_is_advice_and_not_a_failure(desk):
     # The model is told what to name instead, and may answer all the same.
     told = d.sent[1][2]
     assert "shuffle names “is_population”, which is not a column of the file" in told
-    assert "One check can't run yet" in told
+    assert "The result needs one more thing" in told
     turn.refresh_from_db()
     plan = turn.plan["generated"]
     assert turn.status == "complete" and plan["passed"] and "checks failed" not in turn.answer
@@ -1145,3 +1152,102 @@ def test_values_written_the_way_r_writes_them_are_read():
     # A result with no value at all still goes back to the model.
     raw["estimates"] = [dict(name="Difference", value=None)]
     assert code_contract.read_result(json.dumps(raw).encode())[0] is None
+
+
+@pytest.mark.parametrize("lost", [Unreachable("Could not reach the model."), LostConnection()])
+def test_a_lost_connection_is_tried_again(desk, monkeypatch, lost):
+    d = desk
+    monkeypatch.setattr(code_chat, "WAITS", (0, 0))
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [lost, lost, program(), lost, final("B exceeded A by 3.0.")]
+    d.step()
+    # The same request goes out again. It isn't told that its reply was too long.
+    assert d.sent[0] == d.sent[1] == d.sent[2]
+    d.run(result(), files={"plot.png": png()})
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "complete" and turn.plan["generated"]["prose"] == "B exceeded A by 3.0."
+    assert turn.plan["generated"]["runs"] == 1
+    # The provider may charge for a lost call, so each one is on record.
+    assert len(turn.usage) == 5 and sum(u["output"] is None for u in turn.usage) == 3
+
+
+def test_a_connection_that_stays_lost_ends_the_question(desk, monkeypatch):
+    d = desk
+    monkeypatch.setattr(code_chat, "WAITS", (0, 0))
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [Unreachable("Could not reach the model.")] * 4
+    d.step()
+    turn.refresh_from_db()
+    assert (turn.status, turn.notice) == ("failed", "Could not reach the model.")
+    assert len(d.script) == 1
+
+
+def test_other_model_errors_are_not_tried_again(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [ProviderError("Model access denied."), program()]
+    d.step()
+    turn.refresh_from_db()
+    assert (turn.status, turn.notice) == ("failed", "Model access denied.") and len(d.sent) == 1
+
+
+def test_a_question_stopped_during_the_wait_stays_stopped(desk, monkeypatch):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+
+    async def stop(seconds):
+        await Turn.objects.filter(pk=turn.pk).aupdate(status="stopped")
+
+    monkeypatch.setattr(code_chat, "asyncio", SimpleNamespace(**{**vars(asyncio), "sleep": stop}))
+    d.script = [Unreachable("Could not reach the model."), program()]
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "stopped" and not CodeRun.objects.exists()
+
+
+REPEATED = b"arm,change,sex\nA,1.4142,F\nA,1.4142,F\nB,4.0,F\nB,6.0,M\nB,6.5,F\n"
+
+
+def dropped(n=1, **kept):
+    base = result(files=[])
+    left = [dict(reason="duplicate records", n=n)]
+    rows = [dict(file="trial.csv", read=5, used=5 - n, excluded=left)]
+    groups = [dict(g, where={}) for g in base["groups"]]
+    return {**base, "rows": rows, "groups": groups, "estimates": [base["estimates"][0] | kept]}
+
+
+def test_a_program_that_removes_duplicates_shows_the_result_with_them(desk):
+    d = desk
+    seen = d.upload(data=REPEATED).json()
+    turn = Turn.objects.get(pk=d.ask(files=[seen["id"]]).json()["id"])
+    d.script = [program("one"), program("two"), final("B exceeded A by 3.0, or 5.5 with the copy.")]
+    d.step()
+    d.run(dropped())
+    d.step()
+    told = d.sent[1][2]
+    assert "1 row of trial.csv was removed as duplicates." in told and "with_duplicates" in told
+    assert "The result needs one more thing" in told
+    d.run(dropped(with_duplicates=5.5))
+    d.step()
+    assert "5.5 instead of 3" in d.sent[2][2] and "one more thing" not in d.sent[2][2]
+    turn.refresh_from_db()
+    plan = turn.plan["generated"]
+    assert plan["passed"] and plan["label"] == "Generated code · partly checked, with a warning"
+    warning = next(c["warning"] for c in plan["checks"] if c.get("warning"))
+    assert "Mean change, B minus A: 5.5 instead of 3." in warning
+    assert "**Check before using this result** · 1 row of trial.csv" in turn.answer
+    assert plan["prose"].endswith("5.5 with the copy.")
+
+
+def test_a_program_that_never_shows_it_still_gets_a_warning(desk):
+    d = desk
+    seen = d.upload(data=REPEATED).json()
+    turn = Turn.objects.get(pk=d.ask(files=[seen["id"]]).json()["id"])
+    d.script = [program(), final("B exceeded A by 3.0.")]
+    d.step()
+    d.run(dropped())
+    d.step()
+    turn.refresh_from_db()
+    assert turn.status == "complete" and turn.plan["generated"]["label"].endswith("with a warning")
+    assert "didn’t work out every result with them kept" in turn.answer

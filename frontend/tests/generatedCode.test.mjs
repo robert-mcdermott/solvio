@@ -82,6 +82,8 @@ test('counts passed, failed and untested checks', () => {
   assert.equal(checkCounts([passed, passed]), '2 passed')
   assert.equal(checkCounts([passed, failed, skipped]), '1 passed, 1 failed, 1 not tested')
   assert.equal(checkCounts([passed, skipped, skipped]), '1 passed, 2 not tested')
+  const warned = { name: 'd', problems: [], warning: '3 rows were removed.' }
+  assert.equal(checkCounts([passed, warned]), '1 passed, 1 warning')
 })
 
 test('describes a worker in words, not only by color', () => {

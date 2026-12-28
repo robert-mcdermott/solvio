@@ -724,6 +724,23 @@ def test_a_second_program_gets_corrected_then_given_up(desk):  # noqa: F811
     assert "It had no sound result after 3 runs." in turn.answer
 
 
+def test_a_disagreement_says_if_only_the_second_program_removed_duplicates(desk):  # noqa: F811
+    d = desk
+    turn = begin(d)
+    d.run(files={"checks.json": report()})
+    other = checked(files=[])
+    other["rows"][0]["excluded"] = [dict(reason="duplicate rows", n=1)]
+    other["estimates"][0].update(value=30.0, low=25.0, high=35.0, p=0.0001)
+    d.run(other)
+    d.step()
+    turn.refresh_from_db()
+    plan = turn.plan["generated"]
+    problems = next(c for c in plan["checks"] if c["name"] == code_checks.SECOND)["problems"]
+    assert problems[-1].startswith("Only the second program removed 1 row of trial.csv")
+    # The warning is about the rows of the answer itself.
+    assert not any(c.get("warning") for c in plan["checks"])
+
+
 @pytest.mark.parametrize("reply", [ProviderError("The model declined."), TimeoutError()])
 def test_a_model_that_fails_does_not_cost_the_answer(desk, reply):  # noqa: F811
     d = desk

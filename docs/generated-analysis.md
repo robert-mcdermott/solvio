@@ -35,6 +35,7 @@ The program can also decline. If the question asks about smokers and the file ha
 | **Generated code · checks passed** | A model wrote the program for this question. The result lists the completed checks. This never becomes “verified”. |
 | **Generated code · partly checked** | Only the first checks were done. The researcher skipped or stopped the others, or the repeat runs or second program didn’t finish. |
 | **Generated code · checks failed** | The model used all its runs and a check still fails, or a later check found a problem. The result names it first. |
+| **…, with a warning** | Added to any of these labels if the program [removed rows as duplicates](#removed-duplicates) and you should check that they are copies. |
 
 The label is part of the saved result. It appears in reports, exports, shared chats and the text sent with follow-up questions, in the same way as the **Not covered** notice.
 
@@ -68,7 +69,8 @@ flowchart LR
 
 **Restarts.** Stopping the worker normally doesn’t lose a question. The next worker continues from the last saved step, and finished programs don’t run again.
 
-- **A model that was writing is asked again.** Both calls count toward usage, because the provider may charge for the first one. This happens up to three times for each question or task step. After that, the question stops, or keeps its answer if only the checks were left.
+- **A lost connection to the model is tried again**, after 3 and then 15 seconds, before the question fails. Each try counts toward usage. A wrong key, an unknown model or a rate limit isn’t tried again.
+- **After a restart, a model that was writing is asked again.** Both calls count toward usage, because the provider may charge for the first one. This happens up to three times for each question or task step. After that, the question stops, or keeps its answer if only the checks were left.
 - **After a crash**, a question whose model was writing ends after about four minutes and asks the researcher to retry. If only the checks were left, it keeps its answer. A question that was waiting for its program continues.
 - **In a research task**, planning, analyses and the report continue in the same way. An interrupted literature step can pause the task until the researcher chooses **Continue**.
 
@@ -171,6 +173,19 @@ Before it answers, the model looks at the figures that its program drew. It look
 | Claude Sonnet 5.5, looking at the figure | 20 of 20 | 2 of 6 |
 
 One redrawn figure for each fault and model was inspected, and the fault was gone in all 20. Sonnet’s two extra redraws replaced a sound bar chart with individual points. These faults are easy to see, so expect a lower rate on real figures. A look can miss a fault. Check that a figure supports the conclusion before you use it.
+
+### Removed duplicates
+
+Two equal rows can be a copy, or two samples, wells or doses with the same reading. A second program doesn’t settle this, because it can make the same choice. So Solvio treats rows that a program removes as duplicates separately.
+
+- **The model is told** to remove rows only if the question or the file shows that they are copies.
+- **Solvio counts the exact copies in the file.** If more rows were removed than that, at least some of them differ, and the result says so.
+- **The program also calculates the result with the rows kept.** If it changes, a warning above the answer gives both numbers. If the program doesn’t do this, the warning says so.
+- **No warning** appears if a record number or ID that is otherwise unique repeats with the whole row, because that shows a copy. The checks still list it.
+
+A warning doesn’t fail the answer, because removing copies is often right. Solvio relies on the program to report what it removed and why.
+
+**Tried in December 2026** on synthetic doses where two equal rows are two doses. Before this change, one of three runs with Claude Haiku 5.5 removed 129 valid doses and still passed its checks. Afterwards, none of ten runs with Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol removed any. Ten of ten still removed real copies from another file. This is too little to give a rate.
 
 **Built in stage 3**, after the answer appears. Clear **Check the answer** on the card to skip them.
 
@@ -410,7 +425,7 @@ Expect more differences on real files, mostly where the question leaves a choice
 - **Limiting what the model sees** to column names and error types.
 - **Larger files and notebooks.** The limit is 10 MB. [Excel workbooks](chat-analysis.md#use-an-excel-workbook) are read in the browser and sent as CSV.
 - **The [restricted PostgreSQL profile](postgres.md#upgrade-to-v080).** Solvio doesn’t offer generated code there yet.
-- **Questions written by someone else.** The [question set below](#question-set) has a first batch, written by the developers.
+- **Questions written by a person outside the project.** The [question set below](#question-set) has a first batch, written by the developers, and a [sealed set](#sealed-questions), written by a separate AI session.
 
 ### Question set
 
@@ -450,7 +465,28 @@ The [first batch](../benchmarks/generated_questions.json) has 48 questions on pu
 - **A one-sided test.** Asked whether people sleep longer with one drug, GPT-6.2 Sol gave a one-sided p-value, half the usual one, and said so. This counts as right, but ask for a two-sided test if you want one.
 - **Stopping.** Two questions were stopped while their programs ran. Both containers were gone within five seconds. Limits and restarts weren’t repeated in this round.
 
-**This doesn’t show that Solvio is right 98% of the time.** The people who develop Solvio wrote these questions. The tables are small and well known, so a model may have seen them, and most questions have one accepted answer. One reference was too strict and was widened after the answers were read, because a patient who died on the day of the operation can be counted either way. The [scores](../benchmarks/generated_scores.json) are published for each question. The targets have to be met on questions written by someone else, and those come next.
+**This doesn’t show that Solvio is right 98% of the time.** The people who develop Solvio wrote these questions. The tables are small and well known, so a model may have seen them, and most questions have one accepted answer. One reference was too strict and was widened after the answers were read, because a patient who died on the day of the operation can be counted either way. The [scores](../benchmarks/generated_scores.json) are published for each question. The targets have to be met on questions written by someone else.
+
+#### Sealed questions
+
+**No person has reviewed these questions, their answers or the scores.** A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.
+
+The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once, on the version after v0.10.0.
+
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GPT-6.2 Sol |
+| --- | --- | --- | --- |
+| Part of a question ignored without saying so | 0 | 0 | 0 |
+| Key estimates that match | 55 of 57 | 55 of 57 | 54 of 57 |
+| Answers right in full | 19 of 20 | 19 of 20 | 19 of 20 |
+| Unanswerable questions declined | 5 of 5 | 5 of 5 | 5 of 5 |
+| Right answers flagged by the checks | 2 of 19 | 2 of 19 | 0 of 19 |
+| Median time, with several questions running at once | 2 minutes | 2 minutes | 2 minutes |
+| Model output per question (median) | 10,400 tokens | 5,300 tokens | 3,300 tokens |
+
+- **The three misses** were all questions with several files. Haiku removed valid rows as duplicates. The checks passed, because the second program did the same. Sonnet counted a total twice after a join, and the checks flagged it. GPT-6.2 Sol gave no answer, because the connection to the model was lost.
+- **What changed afterwards.** Solvio now [warns about removed duplicates](#removed-duplicates) and [tries a lost connection again](#how-a-run-works). The scores are from before these changes. A repeat on this set would no longer be a first look.
+
+**What this can’t show.** The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%. Questions from a person who doesn’t develop Solvio are still needed.
 
 #### Run it
 

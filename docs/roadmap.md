@@ -6,9 +6,10 @@ Updated December 27, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | --- | --- |
 | **Published** | [v0.10.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.0) lets models [check their own figures, adds OpenAI’s GPT-6 models and publishes accuracy scores](#released-in-v0100). |
 | **Done on main** | [Joined tables are compared row by row](generated-analysis.md#joined-tables) with one that a second program builds, so a wrong join can’t pass on its row count alone. |
+| **Done on main** | A warning when a program [removes rows as duplicates](generated-analysis.md#removed-duplicates), with the result if they are kept. A [lost connection to the model](generated-analysis.md#how-a-run-works) is tried again. Scores on [25 sealed questions](generated-analysis.md#sealed-questions), written by a separate AI session and not reviewed by a person. |
 | **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
 | **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
-| **Next release** | Have someone else write unseen questions and score the answers. [Release checks](#next-release) still apply. No tag or date is set. |
+| **Next release** | Have a person outside the project review the [sealed questions](generated-analysis.md#sealed-questions) or write new ones, and score the answers. [Release checks](#next-release) still apply. No tag or date is set. |
 | **Deferred** | Additional scientific domains, catalog expansion and institutional execution until the core chat workflow is dependable. |
 
 All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.

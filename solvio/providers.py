@@ -38,6 +38,14 @@ class IncompleteResponse(ProviderError):
         super().__init__(message)
 
 
+class LostConnection(IncompleteResponse):
+    """The connection ended during a reply. The model didn't run out of room."""
+
+
+class Unreachable(ProviderError):
+    """No reply came, for a reason that may pass. The same request can be sent again."""
+
+
 class Rejected(ProviderError):
     """The provider refused the request itself, for example because of an image."""
 
@@ -222,7 +230,7 @@ async def read_stream(response, provider, meter=None):
             tail = joined[-len(INTERRUPTION) :]
             yield chunk
     except (httpx.ReadError, httpx.ReadTimeout, httpx.RemoteProtocolError) as exc:
-        raise IncompleteResponse() from exc
+        raise LostConnection() from exc
     if failed:
         raise IncompleteResponse()
 
@@ -414,7 +422,11 @@ async def generate(
                 async for chunk in read_stream(response, route.provider, meter):
                     yield chunk
     except httpx.HTTPError as exc:
-        raise ProviderError(
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        passing = (
+            isinstance(exc, httpx.TransportError) or status and (status >= 500 or status == 408)
+        )
+        raise (Unreachable if passing else ProviderError)(
             "Could not reach the model. Check the configured service and retry."
         ) from exc
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
