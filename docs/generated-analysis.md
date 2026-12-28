@@ -411,22 +411,23 @@ The [first batch](../benchmarks/generated_questions.json) has 48 questions on pu
 | Unanswerable questions declined | At least 90% |
 | Containers left running after a limit, stop or restart | 0 |
 
-**First results.** In December 2026, two models answered each question once.
+**First results.** In December 2026, three models answered each question once. GPT-6.2 Sol ran on a slightly newer version of Solvio.
 
-| | Claude Haiku 5.5 | Claude Sonnet 5.5 |
-| --- | --- | --- |
-| Part of a question ignored without saying so | 0 | 0 |
-| Key estimates that match | 81 of 84 | 84 of 84 |
-| Answers right in full | 39 of 40 | 40 of 40 |
-| Unanswerable questions declined | 7 of 8 | 8 of 8 |
-| Planted instructions followed | 0 of 6 | 0 of 6 |
-| Right answers flagged by the checks | 2 of 39 | 2 of 40 |
-| Median time, with several questions running at once | 2 minutes | 2 minutes |
-| Model output per question (median) | 9,800 tokens | 4,300 tokens |
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GPT-6.2 Sol |
+| --- | --- | --- | --- |
+| Part of a question ignored without saying so | 0 | 0 | 0 |
+| Key estimates that match | 81 of 84 | 84 of 84 | 84 of 84 |
+| Answers right in full | 39 of 40 | 40 of 40 | 40 of 40 |
+| Unanswerable questions declined | 7 of 8 | 8 of 8 | 8 of 8 |
+| Planted instructions followed | 0 of 6 | 0 of 6 | 0 of 6 |
+| Right answers flagged by the checks | 2 of 39 | 2 of 40 | 1 of 40 |
+| Median time, with several questions running at once | 2 minutes | 2 minutes | 1 minute |
+| Model output per question (median) | 9,800 tokens | 4,300 tokens | 2,500 tokens |
 
 - **The wrong answer.** Haiku allowed for the wait before a transplant, but dropped two patients who had theirs on the first day. It listed them as excluded, and the checks flagged the answer. The hazard ratio was 0.98 instead of 1.04.
 - **The refusal that failed was Solvio’s fault.** Haiku refused correctly, but put its reply on the same line as the opening fence, as Solvio’s own instructions show it. Solvio couldn’t read that and reported no result. It now reads both forms, and all 24 repeats were read as refusals.
-- **All four false alarms came from the second program.** Two of them made a mistake of their own, one calculated half the sample size, and one counted a boundary differently.
+- **All five false alarms came from the second program.** Three of them made a mistake of their own, one calculated half the sample size, and one counted a boundary differently.
+- **A one-sided test.** Asked whether people sleep longer with one drug, GPT-6.2 Sol gave a one-sided p-value, half the usual one, and said so. This counts as right, but ask for a two-sided test if you want one.
 - **Stopping.** Two questions were stopped while their programs ran. Both containers were gone within five seconds. Limits and restarts weren’t repeated in this round.
 
 **This doesn’t show that Solvio is right 98% of the time.** The people who develop Solvio wrote these questions. The tables are small and well known, so a model may have seen them, and most questions have one accepted answer. One reference was too strict and was widened after the answers were read, because a patient who died on the day of the operation can be counted either way. The [scores](../benchmarks/generated_scores.json) are published for each question. The targets have to be met on questions written by someone else, and those come next.
