@@ -47,7 +47,6 @@ from .code_chat import (
     simple_name,
 )
 from .code_contract import (
-    FENCE,
     BadReply,
     Estimate,
     Group,
@@ -58,6 +57,7 @@ from .code_contract import (
     Unreadable,
     columns_of,
     cut,
+    json_blocks,
     number,
     profile,
     sentences_of,
@@ -275,7 +275,7 @@ class Report(Loose):
 def read(raw, model):
     """Return the model's reply as data, or say what it must fix."""
     text = raw.strip()
-    for block in [code for tag, code in FENCE.findall(text) if tag in ("json", "")] or [text]:
+    for block in json_blocks(text):
         try:
             data = json.loads(block)
         except (ValueError, RecursionError):

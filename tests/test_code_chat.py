@@ -923,6 +923,10 @@ def test_replies_are_read_strictly():
     assert parse(program("x = 1", "py")) == ("program", ("python", "x = 1\n"))
     assert parse("Here it is:\n" + program("x <- 1", "R")) == ("program", ("r", "x <- 1\n"))
     assert parse('{"answer": "Yes."}') == ("answer", "Yes.")
+    # Solvio's own prompt shows JSON on the same line as the fence.
+    refusal = '{"cannot_answer": "No control group."}'
+    for text in (f"{FENCE}json {refusal}\n{FENCE}", f"{FENCE}json {refusal} {FENCE}"):
+        assert parse(text) == ("cannot_answer", "No control group.")
     # The end of a tool call after the program goes. The same text inside it stays.
     left = program("x = 1\n</parameter>\n</invoke>\n")
     assert parse(left) == ("program", ("python", "x = 1\n"))

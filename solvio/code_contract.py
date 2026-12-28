@@ -667,9 +667,17 @@ class BadReply(ValueError):
 
 
 FENCE = re.compile(r"^```[ \t]*([\w+-]*)[^\n]*\n(.*?)^```[ \t]*$", re.S | re.M)
+# The prompts show JSON on the same line as its fence, and models copy that.
+INLINE = re.compile(r"^```[ \t]*json[ \t]*(\{.*?\})\s*```[ \t]*$", re.S | re.M | re.I)
 # Some models leave the end of a tool call behind their program, which is a syntax error.
 STRAY = re.compile(r"(\s*^[ \t]*</(?:\w+:)?(?:parameter|invoke|function_calls)>[ \t]*)+\s*\Z", re.M)
 LANGUAGES = {"python": "python", "py": "python", "python3": "python", "r": "r"}
+
+
+def json_blocks(text):
+    """Every fenced block that may hold JSON, or the whole reply if there is none."""
+    blocks = [code for tag, code in FENCE.findall(text) if tag.casefold() in ("json", "")]
+    return blocks + INLINE.findall(text) or [text]
 
 
 def parse_reply(raw, language="auto"):
@@ -685,8 +693,7 @@ def parse_reply(raw, language="auto"):
         if len(code) > 200_000:
             raise BadReply("Shorten the program to under 200,000 characters.")
         return "program", (chosen, code.strip() + "\n")
-    candidates = [code for tag, code in blocks if tag in ("json", "")] or [text]
-    for item in candidates:
+    for item in json_blocks(text):
         try:
             data = json.loads(item)
         except (ValueError, RecursionError):
