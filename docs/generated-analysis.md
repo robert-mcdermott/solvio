@@ -236,7 +236,21 @@ These checks catch calculation errors. They can’t show that a method suits the
 
 ## Reproducing a result
 
-Solvio saves every run’s program, input fingerprints, image digest, limits, model and output. The ZIP download contains the code and results without the source data. **Reproduce**, which would run the saved program on the same bytes and compare the results, is planned, as is a notebook in the download.
+Solvio saves every run’s program, input fingerprints, image digest, limits, model and output. There are two ways to repeat a result, and neither uses a model.
+
+**Reproduce** below an answer runs the saved program again on a worker and adds the comparison to the chat.
+
+- **Same files.** Solvio compares SHA-256 fingerprints and uses only files with the same contents. Uploads are removed after a day, so it may ask you to attach a file again. It brings back project files and tables made by an earlier step itself.
+- **What is compared.** Estimates with their intervals and p-values, rows and group sizes, and every entry of the tables that the program saved.
+- **Reproduced** means equal to about six digits, since processors round differently. **With small differences** means that a number moved by up to 2% of its interval, as in a bootstrap without a fixed seed. Anything more is **Not reproduced**, and the comparison lists what differs.
+- **Figures** are compared byte for byte. One that isn’t identical is marked **Not compared** and doesn’t count against the result, because fonts and software versions change the file. Compare it by eye.
+- **Analysis image.** The comparison says so if the program ran on another build of the image, where package versions can differ.
+
+A reproduced result can still be wrong. It shows that the calculation can be repeated, not that the method is right.
+
+**Download code and results** gives a ZIP with the program, results, package versions and a Jupyter notebook, `analysis.ipynb`, in Python or R. The notebook shows the saved output and figures before you run anything. To run it, add your files, which the ZIP leaves out. Its first cell checks that they are the same, and a later one compares the new numbers with the saved ones.
+
+**Tried in December 2026** on a synthetic trial. Answers in Python and R were the same on a second run, and one ran on x86 and Arm servers with the same numbers. A bootstrap that was asked to use no seed was labeled **with small differences**. Both programs also gave the saved numbers outside Solvio, on a Mac.
 
 ## Lab methods
 
@@ -471,7 +485,7 @@ The [first batch](../benchmarks/generated_questions.json) has 48 questions on pu
 
 #### Sealed questions
 
-**No person has reviewed these questions, their answers or the scores.** A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.
+**The questions have since been reviewed**, in December 2026. The scores below are from the run before that review. A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.
 
 The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once, on a development version between v0.10.0 and v0.10.1.
 
@@ -488,7 +502,7 @@ The set has 5 ordinary questions, 4 with untidy files, 5 with several files to j
 - **The three misses** were all questions with several files. Haiku removed valid rows as duplicates. The checks passed, because the second program did the same. Sonnet counted a total twice after a join, and the checks flagged it. GPT-6.2 Sol gave no answer, because the connection to the model was lost.
 - **What changed afterwards.** Solvio now [warns about removed duplicates](#removed-duplicates) and [tries a lost connection again](#how-a-run-works). The scores are from before these changes. A repeat on this set would no longer be a first look.
 
-**What this can’t show.** The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%. Questions from a person who doesn’t develop Solvio are still needed.
+**What this can’t show.** The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%. New questions from people who don’t develop Solvio would still add evidence.
 
 #### Run it
 

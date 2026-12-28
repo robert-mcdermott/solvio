@@ -26,7 +26,15 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_checks, code_duplicates, code_runs, code_tables, methods, research_files
+from . import (
+    code_checks,
+    code_duplicates,
+    code_runs,
+    code_tables,
+    methods,
+    notebooks,
+    research_files,
+)
 from . import library_storage as storage
 from .access import (
     allowed,
@@ -236,11 +244,13 @@ Reply at once with one short, complete program. It may inspect the files or do o
 
 
 @cache
-def python_packages():
+def versions():
     found = {p["name"]: p["version"] for p in tomllib.loads(LOCK.read_text())["package"]}
-    return "Python 3.12, " + ", ".join(
-        f"{name} {found[name]}" for name in PYTHON_PACKAGES if name in found
-    )
+    return [f"{name} {found[name]}" for name in PYTHON_PACKAGES if name in found]
+
+
+def python_packages():
+    return "Python 3.12, " + ", ".join(versions())
 
 
 @dataclass
@@ -1076,6 +1086,8 @@ def described_result(result):
 def writer(turn, purpose=""):
     """The model that wrote one of the programs that a question ran."""
     plan = turn.plan["generated"]
+    if plan.get("kind") == "reproduce":
+        return plan.get("writer", "")
     if purpose == "second":
         return (turn.reviewer or {}).get("model", turn.model)
     if purpose == "trial":
@@ -1366,7 +1378,8 @@ def gather_files(request, lab, thread, data, plan):
             status__in=("complete", "failed", "stopped"),
             plan__has_key="generated",
         ).first()
-        if not parent or not parent.plan["generated"]["files"]:
+        made = parent.plan["generated"] if parent else {}
+        if not made.get("files") or made.get("kind") == "reproduce":
             raise Refused(error("Choose a generated analysis from this chat.", 409))
         before = parent.plan["generated"]
         # A saved method may have read a relabeled copy. Start from the attached file.
@@ -1642,9 +1655,33 @@ def bundle(request, pk):
     )
 
 
+def needs(plan, run):
+    """What a program needs that its own language doesn't bring along."""
+    calls = set(plan.get("tested") or ()) & {methods.NAMES[n] for n in ("counts", "enriched")}
+    if run.language == "r" or not calls:
+        return ""
+    return f"- For {' and '.join(sorted(calls))}, the program also calls R: {R_PACKAGES}\n"
+
+
+def start_with(run):
+    """A command that opens the notebook with the same package versions."""
+    if run.language == "r":
+        return ""
+    packages = " ".join(f"--with {p.replace(' ', '==')}" for p in versions())
+    return f"""
+With [uv](https://docs.astral.sh/uv/) you can open the notebook with the same package versions:
+
+```sh
+uv run --no-project --python 3.12 --with jupyterlab {packages} jupyter lab analysis.ipynb
+```
+"""
+
+
 def pack(archive, turn, folder=""):
     """Add the final run of one question to an archive. False if it has none."""
     plan = turn.plan.get("generated", {})
+    if plan.get("kind") == "reproduce":
+        return False
     run = turn.code_runs.filter(pk=plan["run"]).first() if plan.get("run") else None
     result = run and code_runs.result(run)
     if not result:
@@ -1662,24 +1699,40 @@ def pack(archive, turn, folder=""):
         for f in plan["files"]
     )
     command = ("Rscript " if run.language == "r" else "python ") + program
-    readme = f"""# {" ".join(turn.question.split())[:200]}
+    wrote = (
+        provenance(plan, turn.model)
+        if "method" in plan
+        else "Model that wrote the program: " + turn.model
+    )
+    title = " ".join(turn.question.split())[:200]
+    saved = next((f for f in result.files if f.name == "result.json"), None)
+    about = f"""{files}
+
+- {wrote}
+- Container image: `{plan.get("image") or run.plan["worker"].get("image", "")}`
+- {R_PACKAGES if run.language == "r" else python_packages() + ". Exact versions are in `uv.lock`."}
+- Run finished {timezone.localtime(run.finished):%Y-%m-%d %H:%M %Z} in {result.seconds:g} seconds
+{needs(plan, run)}"""
+    readme = f"""# {title}
 
 {turn.answer}
 
 ## Repeat this analysis
 
 1. Place the input files in {"the" if methods.attached(run.program) else "a"} folder named `in`. They are not included here.
-2. Create an empty folder named `out`.
-3. Run `{command}` with the packages below.
-
-{files}
-
-- {provenance(plan, turn.model) if "method" in plan else "Model that wrote the program: " + turn.model}
-- Container image: `{plan.get("image") or run.plan["worker"].get("image", "")}`
-- {R_PACKAGES if run.language == "r" else python_packages() + ". Exact versions are in `uv.lock`."}
-- Run finished {timezone.localtime(run.finished):%Y-%m-%d %H:%M %Z} in {result.seconds:g} seconds
-"""
+2. Run `{command}` with the packages below, or open `analysis.ipynb` in Jupyter to see the results and carry on from them. Both replace the saved files in `out`.
+{f"3. Compare `out/result.json` with `{notebooks.SAVED}`. The notebook does this for you." if saved else ""}
+{start_with(run)}
+{about}"""
     archive.writestr(folder + "README.md", readme)
+    archive.writestr(
+        folder + "analysis.ipynb",
+        notebooks.build(
+            title, turn.answer, about, run.language, run.program, plan["files"], result
+        ),
+    )
+    if saved:
+        archive.writestr(folder + notebooks.SAVED, saved.content())
     archive.writestr(folder + program, run.program)
     beside = methods.attached(run.program) if run.language == "python" else {}
     for name, data in beside.items():

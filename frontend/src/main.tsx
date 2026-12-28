@@ -36,6 +36,7 @@ import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from 
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
 import { hasMention, libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { CodeOffer, type CodeOptions, type CodeRequest } from './CodeOffer'
+import { ReproduceOffer, type ReproduceRequest } from './Reproduced'
 import { MethodOffer, MethodSave, type MethodChoice, type MethodFile, type MethodRequest, type SaveRequest } from './MethodOffer'
 import { LabMethods } from './LabMethods'
 import { StepSummary } from './ResearchTask'
@@ -373,6 +374,7 @@ function App() {
   const [methods, setMethods] = useState<LabMethod[]>([])
   const [methodOffer, offerMethod] = useState<MethodRequest & { another?: () => void }>()
   const [saveOffer, offerSave] = useState<SaveRequest>()
+  const [repeatOffer, offerRepeat] = useState<ReproduceRequest>()
   const [openedMethod, openMethod] = useState<string>()
   // The question that someone chose to answer without the suggested method.
   const withoutMethod = useRef('')
@@ -1499,6 +1501,7 @@ function App() {
     offerCode(undefined)
     offerMethod(undefined)
     offerSave(undefined)
+    offerRepeat(undefined)
     setPartial(undefined)
     setComputeStatus('')
     setWorkflowCheck(undefined)
@@ -3839,6 +3842,7 @@ function App() {
     offerCode(undefined)
     offerMethod(undefined)
     offerSave(undefined)
+    offerRepeat(undefined)
     localInput.current = undefined
     setProjectHome('')
     setThread(accepted.thread)
@@ -3887,6 +3891,21 @@ function App() {
       ...options, turn: saveOffer.turn, thread, project: project?.id ?? null,
       route, reasoning, modelVersion: target.version,
     }), project?.id, true)
+  }
+
+  // Asks for the files only when the server no longer has them.
+  function runAgain(turn: string, question: string, files: File[] = []) {
+    if (!target?.version || busy || pending || calculating) return
+    void submitCode(async current => {
+      const ids = await sendFiles(files.map(file => ({ name: file.name, size: file.size, file })), current)
+      if (!ids) return
+      const found = await api<AcceptedCode | Pick<ReproduceRequest, 'missing'>>('code/reproduce', 'POST', {
+        turn, thread, project: project?.id ?? null, route, reasoning, modelVersion: target.version,
+        attached: !!files.length,
+      })
+      if (!('missing' in found)) return found
+      if (current()) offerRepeat({ turn, question, missing: found.missing })
+    }, project?.id, true)
   }
 
   async function runCode(question: string, { language, check, second, steps }: CodeOptions) {
@@ -4298,6 +4317,17 @@ function App() {
       status={computeStatus}
       run={(question, options) => void runCode(question, options)}
       cancel={() => { offerCode(undefined); setError(''); focus() }}
+    />
+  ) : repeatOffer && target && codeWorker ? (
+    <ReproduceOffer
+      key={repeatOffer.turn}
+      offer={repeatOffer}
+      worker={codeWorker}
+      refresh={checkWorkers}
+      busy={calculating}
+      status={computeStatus}
+      run={files => runAgain(repeatOffer.turn, repeatOffer.question, files)}
+      cancel={() => { offerRepeat(undefined); setError(''); focus() }}
     />
   ) : partial && partial.question === text.trim() && target ? (
     <div className="task-plan" role="region" aria-label="Part of this question is not covered">
@@ -5557,6 +5587,10 @@ function App() {
                             })
                           }
                         : undefined}
+                      reproduceCode={codeWorker && target && editable && (t.project_origin ?? undefined) === project?.id
+                        ? () => { setError(''); offerCode(undefined); offerMethod(undefined); offerSave(undefined); runAgain(t.id, t.question) }
+                        : undefined}
+                      repeats={t.plan.generated?.result && turns.filter(x => x.plan.generated?.of === t.id)}
                       research={t.plan.task || part ? {
                         root: part && turns.find(x => x.id === part.root),
                         stage: planOf(t) && t.id === latestTask(turns)?.id ? (active && active.id !== t.id && progress) || '' : '',
