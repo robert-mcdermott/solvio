@@ -458,21 +458,58 @@ Researchers use [project chat](#in-project-chat). For example, ask “Verify sur
 
 ### Build on each node
 
-Use the same Solvio revision as the web service. Use a dedicated account with Bash, flock, gzip, coreutils, Go 1.22 or later and a working Linux Docker or Podman CLI. Anyone with access to the container engine may see job inputs. Keep that access restricted. These instructions use Docker.
+Use the same Solvio revision as the web service. Use a dedicated account with Bash, flock, gzip, coreutils, Python 3.9 or later, Go 1.22 or later and a working Linux Docker or Podman CLI. Anyone with access to the container engine may see job inputs. Keep that access restricted.
+
+Build the images with [one script](#build-the-worker-images), then build the agent:
 
 ```sh
-docker build -f deploy/analysis/Containerfile --build-arg WITH_R=1 \
-  -t localhost/solvio-base:local deploy/analysis
-docker build -f deploy/worker/Containerfile --network=none \
-  --build-arg BASE=localhost/solvio-base:local -t localhost/solvio-worker:local deploy/worker
-docker image inspect localhost/solvio-worker:local --format '{{.Id}}'
-docker run --rm --network none --entrypoint Rscript localhost/solvio-worker:local \
-  --vanilla -e 'cat(as.character(getRversion()))'
+python3 deploy/build_images.py worker
 install -d -m 700 "$HOME/.config/solvio" "$HOME/.local/bin"
 (cd deploy/worker && CGO_ENABLED=0 go build -o "$HOME/.local/bin/solvio-agent" .)
 ```
 
-Record the full image ID for each architecture and the common R version. For Podman, substitute `podman` and include the `sha256:` prefix on the image ID. The agent needs the preloaded image and its private enrollment file at runtime. It does not need a source checkout, database password or model credentials.
+The script prints the image ID and the R version for the worker policy. An ID belongs to one build, so expect a different one on each node. The R version has to be the same on all of them. The agent needs the preloaded image and its private enrollment file at runtime. It does not need a source checkout, database password or model credentials.
+
+### Build the worker images
+
+[`deploy/build_images.py`](../deploy/build_images.py) builds, checks and installs the images that a worker needs. There are two:
+
+| Image | What it runs | Checks before it is installed |
+| --- | --- | --- |
+| `worker` | Built-in analyses verified in R and Python | A survival analysis with a known answer, sent through the worker driver |
+| `code` | [Generated programs](#allow-generated-code-on-a-worker) and Solvio's tested methods | The containment check, then the method tests inside the image |
+
+On the node, from a Solvio checkout:
+
+```sh
+python3 deploy/build_images.py worker code
+```
+
+To build on several nodes at once from another computer, name each one. Nothing has to be installed on them beyond the [worker requirements](#build-on-each-node), and no checkout.
+
+```sh
+uv run deploy/build_images.py worker code --host USER@NODE --host USER@OTHER
+```
+
+This connects with SSH keys, sends the tracked files under `deploy/` and `solvio/methods/` from your checkout, builds there and removes the copy. Uncommitted edits to tracked files are included, so check out the release you want first. Solvio itself never uses SSH.
+
+- **Podman.** Add `--engine podman`.
+- **Security updates.** Builds reuse cached layers. Add `--fresh` to download the operating system packages again. Python packages stay at the versions in the lockfiles.
+- **Network.** Building downloads packages from Debian and PyPI, and the method tests download pytest into a temporary container. Programs that run in the finished images have no network.
+- **If a check fails.** The script stops with an error and `:local` still points at the image you had. The failed one is tagged `:new` so you can look into it.
+- **After it succeeds.** The new image becomes `:local` and the one it replaces becomes `:previous`. The image before that loses its tag, so a cleanup such as `docker image prune` can remove it.
+
+**Point Solvio at the new images.** Workers run an image by its full ID, never by its tag. A rebuild therefore changes nothing until you update the settings, and the script prints the lines to use. It never edits them itself.
+
+1. Add the new IDs to the worker policy on the Solvio server, under `images` for `worker` and `code_images` for `code`. If the policy also has `stream_images`, `model_images` or `trajectory_images`, add the new `worker` ID there too. Leave the old IDs in place.
+2. Wait until the worker is idle, then update it:
+   - **`code`.** Put that node's own ID under `code` in its private agent file and restart the agent.
+   - **`worker`.** A worker is enrolled for one image, and Solvio refuses it if that ID changes. Stop the agent, revoke the old enrollment and [enroll the node again](#enroll-on-the-solvio-server) with the new ID and a new name. If it also runs generated code, include `--code-image`.
+3. Once every worker has moved, remove the old IDs from the policy.
+
+To go back to an earlier `code` image, use the ID of `:previous` in the same places.
+
+Other images have their own steps. The local preview [builds the analysis image itself](bootstrap-pilot.md#managed-local-startup). See also the [Seaborn extension](analysis-environments.md), the [CompuFab image](#configure-a-dedicated-lab) and the [Nextflow and Slurm images](hpc-testing.md).
 
 ### Enroll on the Solvio server
 
@@ -511,14 +548,13 @@ For a persistent systemd user service, stop the foreground agent, install [solvi
 
 This is off by default. It lets a worker run Python and R programs, from the command line or [from chat](#offer-it-in-chat). See the [design](generated-analysis.md) for how it works. Use public, non-sensitive data.
 
-1. On the node, build the second image and record its full ID. The build downloads packages. Programs can’t.
+1. On the node, [build the second image](#build-the-worker-images). The script prints its full ID.
 
    ```sh
-   docker build -f deploy/code/Containerfile -t localhost/solvio-code:local deploy/code
-   docker image inspect localhost/solvio-code:local --format '{{.Id}}'
+   python3 deploy/build_images.py code
    ```
 
-2. Check containment on that node before enabling it. The script runs network, memory, disk, process, timer and file attacks through the real driver, along with ordinary Python and R programs. Every line should start with `ok`.
+2. The script also checks containment, and installs the image only if every check passes. It runs network, memory, disk, process, timer and file attacks through the real driver, along with ordinary Python and R programs. To see each result, or to check again after changing the container engine, run the check on its own. Every line should start with `ok`.
 
    ```sh
    python3 deploy/code/check_containment.py --image 'sha256:<64 hex digits>'
@@ -539,7 +575,7 @@ This is off by default. It lets a worker run Python and R programs, from the com
    uv run manage.py code_run cancel RUN_ID
    ```
 
-**Updating the image.** Rebuild it when `deploy/code` changes, then repeat steps 2 to 4 with the new ID. The image takes about 3 GB. The current version adds UMAP, limma, edgeR, DESeq2, sva and human gene annotation. A worker with an older image runs everything else. It uses t-SNE in place of UMAP, compares sequencing counts on a log scale, can’t test Gene Ontology sets, and says so. Update every worker, because a question goes to whichever one is free.
+**Updating the image.** [Rebuild it](#build-the-worker-images) when `deploy/code` changes, then update the settings with the new ID. The image takes about 3 GB. The current version adds UMAP, limma, edgeR, DESeq2, sva and human gene annotation. A worker with an older image runs everything else. It uses t-SNE in place of UMAP, compares sequencing counts on a log scale, can’t test Gene Ontology sets, and says so. Update every worker, because a question goes to whichever one is free.
 
 #### Offer it in chat
 
