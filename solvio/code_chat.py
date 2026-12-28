@@ -23,7 +23,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.http import content_disposition_header
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
 from . import code_checks, code_runs, methods, research_files
@@ -1019,10 +1019,15 @@ def simple_name(name, taken=()):
     return chosen
 
 
-@require_POST
+@require_http_methods(["GET", "POST"])
 @workspace_transaction
 def switch(request):
-    """Turn generated code on or off for the person who asks. A running question continues."""
+    """Turn generated code on or off for the person who asks. A running question continues.
+
+    Reading it gives the current state of the workers.
+    """
+    if request.method == "GET":
+        return reply(generatedCode=code_runs.available(request.user, scope(request)))
     enabled = body(request).get("enabled")
     if type(enabled) is not bool:
         return error("Choose on or off.")

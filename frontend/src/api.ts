@@ -1144,7 +1144,12 @@ export type Workspace = {
   bootstrapPilot?: boolean
   labCompute?: boolean
   // Present wherever a worker can run generated code. The person can switch it off.
-  generatedCode?: { online: boolean; seconds: number; enabled: boolean } | null
+  generatedCode?: {
+    online: boolean
+    workers: import('./generatedCode').CodeWorker[]
+    seconds: number
+    enabled: boolean
+  } | null
   scatterPilot?: boolean
   pipelineReview?: boolean
   measurement?: boolean

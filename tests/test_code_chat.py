@@ -638,7 +638,13 @@ def test_only_listed_workspaces_and_roles_can_use_it(desk, client, settings):
     def offered(**headers):
         return client.get("/api/workspace", **headers).json()["generatedCode"]
 
-    assert offered() == {"online": False, "seconds": 600, "enabled": True} and offered(**lab)
+    waiting = [{"name": "first", "state": "offline"}]
+    assert offered() == {
+        "online": False,
+        "workers": waiting,
+        "seconds": 600,
+        "enabled": True,
+    } and offered(**lab)
     d.pool.poll(**d.ready)
     assert offered()["online"]
     turn = Turn.objects.get(pk=d.ask(headers=lab).json()["id"])
@@ -697,6 +703,45 @@ def test_it_is_on_wherever_a_worker_can_run_it(desk, client):
     assert offered() is None
     ComputeAgent.objects.update(seen=timezone.now(), code_image="")
     assert offered() is None
+
+
+def test_people_see_which_workers_are_connected(desk, client):
+    d = desk
+    now = timezone.now()
+
+    def workers():
+        found = client.get("/api/code/settings").json()["generatedCode"]
+        return found["online"], {w["name"]: w["state"] for w in found["workers"]}
+
+    first = ComputeAgent.objects.get()
+    image = first.code_image
+    for name, seen, code in (
+        ("second", now - timedelta(minutes=5), image),
+        ("long-gone", now - timedelta(days=2), image),
+        ("no-code", now, ""),
+    ):
+        ComputeAgent.objects.create(
+            lab=d.lab, alias=name, image=first.image, code_image=code, seen=seen, token_hash=name
+        )
+    ComputeAgent.objects.create(
+        lab=d.lab, alias="revoked", code_image=image, seen=now, token_hash="r", enabled=False
+    )
+    ComputeAgent.objects.filter(pk=first.pk).update(seen=now)
+    assert workers() == (True, {first.alias: "ready", "second": "offline"})
+    d.ask()
+    d.script = [program()]
+    d.step()
+    d.pool.poll(**d.ready)
+    assert workers() == (True, {first.alias: "busy", "second": "offline"})
+    ComputeAgent.objects.filter(pk=first.pk).update(seen=now - timedelta(minutes=2))
+    assert workers() == (False, {first.alias: "offline", "second": "offline"})
+    # Names and states only, and only for people who can use them.
+    text = client.get("/api/code/settings").content.decode()
+    assert image not in text and "token" not in text
+    client.force_login(User.objects.create_user("guest-1"))
+    assert client.get("/api/code/settings").json()["generatedCode"] is None
+    client.logout()
+    assert client.get("/api/code/settings").json()["generatedCode"] is None
 
 
 def test_each_person_can_switch_it_off(desk, client):

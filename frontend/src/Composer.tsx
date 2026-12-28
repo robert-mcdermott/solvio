@@ -26,6 +26,8 @@ import {
 } from 'lucide-react'
 import { api, databases } from './api'
 import type { Catalog } from './bootstrap'
+import type { CodeWorker } from './generatedCode'
+import { WorkerStatus } from './WorkerStatus'
 import { engineName, generatedRunner } from './runner'
 import type { Attachment, Mode, Tool, Investigation, Discovery, PublicationScreen } from './api'
 import { fastaFile, fastaTypes } from './fasta'
@@ -246,7 +248,12 @@ export function Composer({
   // Work through a question about a table in several steps.
   researchTable?: () => void
   // Absent where no worker can run generated code.
-  code?: { enabled: boolean; change: (enabled: boolean) => void }
+  code?: {
+    enabled: boolean
+    workers: CodeWorker[]
+    change: (enabled: boolean) => void
+    refresh: () => Promise<unknown>
+  }
   methods?: { count: number; waiting: number; open: () => void }
   browsePipelines?: (query: string) => void
   measurement?: () => void
@@ -809,6 +816,22 @@ export function Composer({
               <small>Choose a statistical method or figure</small>
             </span>
           </button>
+          {code && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={code.enabled}
+              onClick={() => code.change(!code.enabled)}
+            >
+              <CodeXml size={17} />
+              <span>
+                Write and run code
+                <small>When no built-in method fits. Asks you first.</small>
+              </span>
+              <span className="switch" aria-hidden="true" />
+            </button>
+          )}
+          {code?.enabled && <WorkerStatus workers={code.workers} refresh={code.refresh} />}
           {plan && (
             <button
               type="button"
@@ -831,21 +854,6 @@ export function Composer({
                 Research a table
                 <small>Plans steps, runs them and writes a report</small>
               </span>
-            </button>
-          )}
-          {code && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={code.enabled}
-              onClick={() => code.change(!code.enabled)}
-            >
-              <CodeXml size={17} />
-              <span>
-                Write and run code
-                <small>When no built-in method fits. Asks you first.</small>
-              </span>
-              <span className="switch" aria-hidden="true" />
             </button>
           )}
           {methods && (

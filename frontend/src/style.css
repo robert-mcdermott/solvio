@@ -525,6 +525,38 @@ textarea::placeholder {
 .catalog svg {
   color: var(--accent);
 }
+.workers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.workers li::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  content: '';
+  background: var(--accent);
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+}
+.workers li[data-state='busy']::before {
+  background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+}
+.workers li[data-state='offline']::before {
+  background: transparent;
+  border-color: var(--muted);
+}
+.mode-menu .workers {
+  flex-direction: column;
+  padding: 0 12px 10px 41px;
+  font-size: 12px;
+}
 .mode-menu .switch {
   flex: none;
   width: 34px;

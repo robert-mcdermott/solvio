@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ResearchModel } from './api'
-import { fileSize, type CodeLanguage } from './generatedCode'
+import { fileSize, type CodeLanguage, type CodeWorker } from './generatedCode'
+import { WorkerStatus } from './WorkerStatus'
 import { quoted } from './requestMatch'
 
 export type CodeRequest = {
@@ -34,6 +35,7 @@ export function CodeOffer({
   model,
   models,
   worker,
+  refresh,
   pubmed,
   busy,
   status,
@@ -43,7 +45,8 @@ export function CodeOffer({
   offer: CodeRequest
   model: ResearchModel
   models: ResearchModel[]
-  worker: { online: boolean; seconds: number }
+  worker: { online: boolean; workers: CodeWorker[]; seconds: number }
+  refresh: () => Promise<unknown>
   // Whether this workspace can search PubMed.
   pubmed: boolean
   busy: boolean
@@ -153,6 +156,7 @@ export function CodeOffer({
         your question, the column names and types, and whatever the program prints or reports, which can include
         values from {one ? 'the file' : 'the files'}.
       </p>
+      <WorkerStatus workers={worker.workers} refresh={refresh} />
       {!worker.online && (
         <p role="alert">
           No worker is connected right now. The question will wait for up to 30 minutes.

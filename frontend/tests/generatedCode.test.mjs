@@ -11,6 +11,7 @@ import {
   outputLink,
   pValue,
   shown,
+  workerState,
 } from '../src/generatedCode.ts'
 
 test('recognizes a request for code and its language', () => {
@@ -81,4 +82,8 @@ test('counts passed, failed and untested checks', () => {
   assert.equal(checkCounts([passed, passed]), '2 passed')
   assert.equal(checkCounts([passed, failed, skipped]), '1 passed, 1 failed, 1 not tested')
   assert.equal(checkCounts([passed, skipped, skipped]), '1 passed, 2 not tested')
+})
+
+test('describes a worker in words, not only by color', () => {
+  assert.deepEqual(['ready', 'busy', 'offline'].map(workerState), ['ready', 'running a job', 'not connected'])
 })
