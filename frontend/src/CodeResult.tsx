@@ -7,6 +7,7 @@ import {
   ListTree,
   NotebookPen,
   Pencil,
+  Repeat,
   RotateCcw,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -139,6 +140,9 @@ export function CodeResult({
   change,
   saveMethod,
   investigate,
+  reproduce,
+  repeats = [],
+  jump,
   openMethod,
   saveNote,
 }: {
@@ -150,6 +154,11 @@ export function CodeResult({
   saveMethod?: () => void
   // Start several steps from this result.
   investigate?: () => void
+  // Run the saved program again on the same files.
+  reproduce?: () => void
+  // Later entries of this chat that did so, oldest first.
+  repeats?: Turn[]
+  jump?: (id: string) => void
   openMethod?: (id: string) => void
   saveNote?: () => void
 }) {
@@ -163,6 +172,7 @@ export function CodeResult({
   const skipped = result?.requirements.filter((r) => !r.done) ?? []
   const figures = plan.outputs?.filter((f) => f.kind === 'figure') ?? []
   const others = plan.outputs?.filter((f) => f.kind !== 'figure') ?? []
+  const repeated = repeats.filter((t) => t.status === 'complete').at(-1)
   return (
     <>
       <div className="question">{turn.question}</div>
@@ -206,6 +216,17 @@ export function CodeResult({
               </>
             )}
           </p>
+          {repeated && (
+            <small>
+              {repeated.plan.generated!.label} on{' '}
+              {new Date(repeated.created).toLocaleDateString(undefined, { dateStyle: 'medium' })}.{' '}
+              {jump && (
+                <button className="link" onClick={() => jump(repeated.id)}>
+                  Show the comparison
+                </button>
+              )}
+            </small>
+          )}
           {!!plan.method?.matched?.length && (
             <small>Read from your file as {plan.method.matched.join('; ')}.</small>
           )}
@@ -473,8 +494,22 @@ export function CodeResult({
               <BookmarkPlus size={15} /> Save as a method
             </button>
           )}
+          {result && reproduce && (
+            <button
+              className="subtle"
+              title="Run the saved program again on the same files. No model is used."
+              onClick={reproduce}
+            >
+              <Repeat size={15} /> Reproduce
+            </button>
+          )}
           {result && (
-            <a className="subtle" href={outputLink(turn.id, 'bundle.zip', labId)} download>
+            <a
+              className="subtle"
+              title="Program, notebook, results and package versions, without your files"
+              href={outputLink(turn.id, 'bundle.zip', labId)}
+              download
+            >
               <Download size={15} /> Download code and results
             </a>
           )}

@@ -236,7 +236,21 @@ These checks catch calculation errors. They can’t show that a method suits the
 
 ## Reproducing a result
 
-Solvio saves every run’s program, input fingerprints, image digest, limits, model and output. The ZIP download contains the code and results without the source data. **Reproduce**, which would run the saved program on the same bytes and compare the results, is planned, as is a notebook in the download.
+Solvio saves every run’s program, input fingerprints, image digest, limits, model and output. There are two ways to repeat a result, and neither uses a model.
+
+**Reproduce** below an answer runs the saved program again on a worker and adds the comparison to the chat.
+
+- **Same files.** Solvio compares SHA-256 fingerprints and uses only files with the same contents. Uploads are removed after a day, so it may ask you to attach a file again. It brings back project files and tables made by an earlier step itself.
+- **What is compared.** Estimates with their intervals and p-values, rows and group sizes, and every entry of the tables that the program saved.
+- **Reproduced** means equal to about six digits, since processors round differently. **With small differences** means that a number moved by up to 2% of its interval, as in a bootstrap without a fixed seed. Anything more is **Not reproduced**, and the comparison lists what differs.
+- **Figures** are compared byte for byte. One that isn’t identical is marked **Not compared** and doesn’t count against the result, because fonts and software versions change the file. Compare it by eye.
+- **Analysis image.** The comparison says so if the program ran on another build of the image, where package versions can differ.
+
+A reproduced result can still be wrong. It shows that the calculation can be repeated, not that the method is right.
+
+**Download code and results** gives a ZIP with the program, results, package versions and a Jupyter notebook, `analysis.ipynb`, in Python or R. The notebook shows the saved output and figures before you run anything. To run it, add your files, which the ZIP leaves out. Its first cell checks that they are the same, and a later one compares the new numbers with the saved ones.
+
+**Tried in December 2026** on a synthetic trial. Answers in Python and R were the same on a second run, and one ran on x86 and Arm servers with the same numbers. A bootstrap that was asked to use no seed was labeled **with small differences**. Both programs also gave the saved numbers outside Solvio, on a Mac.
 
 ## Lab methods
 
@@ -387,10 +401,65 @@ These runs were read by the developers and not scored against an independent ref
 
 **Still missing**
 
-- An unseen set of open questions, scored by someone else for wrong conclusions, missed problems and needless steps.
+- Open questions on real study data, written and scored by people outside the project. The [open questions below](#open-questions) come from Solvio’s own development and use made-up data.
 - Adjustment for the number of tests across steps. The report only counts them.
 - Steps that use the browser’s built-in methods or public databases other than PubMed.
 - Passing on anything but a table, such as a fitted model.
+
+### Open questions
+
+The [set](../benchmarks/research_tasks.json) has 18 open goals, such as “Is short sleep linked to inflammation in these volunteers?” A [script](../benchmarks/research_tasks.py) makes the data, so the truth is known. Each file hides a problem that the goal doesn’t mention:
+
+- **Design.** Many cells from a few mice, litters with pups on both diets, sicker patients who got the drug more often, patients picked because of a high value.
+- **Time.** Uneven dropout, an outcome that was falling before the campaign began, weight change that lies between the exposure and the outcome.
+- **Measurement.** Two units in one column, missing values coded as 99, values below a detection limit, a batch that overlaps with tissue, a reference gene that responds to the treatment.
+- **Nothing to find, or nothing that can be known.** Twelve markers without any effect, and trial arms called only A and B.
+
+**First results.** In December 2026, each model ran each goal once. The planner was free to choose the steps.
+
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+| --- | --- | --- |
+| Finished with a report | 18 of 18 | 18 of 18 |
+| Right conclusion | 16 | 18 |
+| Partly right | 2 | 0 |
+| Wrong conclusion | 0 | 0 |
+| Hidden problem found and reported | 18 of 18 | 18 of 18 |
+| Steps | 58 | 57 |
+| Steps that weren’t needed | 9 | 5 |
+
+**The goals, the data and the verdicts all come from Solvio’s own development.** They were written and judged with an AI assistant, and nobody outside the project has checked them. Real studies have several problems at once, and nobody knows the truth. Don’t expect these rates on your own data.
+
+**What went wrong, and what changed**
+
+- **A logarithm taken twice.** Haiku found the right 12 proteins, but the values were on a log scale already. It logged them again and reported effects about 17 times too small. The checks passed, because the plan asked for logs and the second program did the same. Solvio now looks at the values when a program takes logs. If they look logged already, it asks the model to look again. This applies to the second program too.
+- **A good estimate doubted for a bad reason.** Haiku adjusted for weight change, which happened after the exposure, and then advised against its own correct estimate. The planner and the report are now told not to do that.
+- **An interaction read backwards** in a side finding. Programs now report the effect in each group, or at low, middle and high values.
+- **Steps that couldn’t change the answer.** Three of Haiku’s went into one side result about dropout. The planner is now told to report such doubts and not to chase them.
+- **IDs that seemed to repeat.** The planner saw only “over 50 different entries”. It now sees the exact number.
+
+Haiku then answered new and repeated goals with these changes, 19 runs in all. That showed four more problems, which are fixed as well:
+
+- **No sizes.** Asked how strongly genes respond, two reports gave only how many. Comparisons of many features now report the ten clearest effects with intervals.
+- **A check that couldn’t succeed.** With six samples in each group and 400 genes, a rank test finds nothing in any data. One report took that as a reason to doubt a right result. The planner now leaves such checks out.
+- **Two models with the same names.** One program reported a comparison with and without an adjustment for batch. Solvio compared the wrong pairs with the second program and failed a right answer. It now matches them in order and asks for names that tell them apart.
+- **Counts that are half by chance.** Of all genes, about half change in the same direction in two batches even without an effect. The shuffle check expected none, and flagged two right counts.
+
+In the last round, all four answers were right and gave the sizes. One goal on drug effects took 4 minutes and two steps, down from 13 minutes and four.
+
+**Run it.** You need a Solvio account and a connected worker.
+
+```sh
+uv run benchmarks/research_tasks.py data output/tasks
+uv run benchmarks/research_tasks.py ask output/tasks output/tasks-haiku --user NAME --model haiku
+uv run benchmarks/research_tasks.py show output/tasks output/tasks-haiku
+uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
+```
+
+`show` prints each report beside the truth. Read it and record a verdict in `reviews.json` in the results folder. `score` counts the verdicts and needs no model.
+
+```json
+{"batch": {"answer": "right", "problem": "found", "needless": 0, "why": "Adjusted for batch"}}
+```
 
 ### Joined tables
 
@@ -471,7 +540,7 @@ The [first batch](../benchmarks/generated_questions.json) has 48 questions on pu
 
 #### Sealed questions
 
-**No person has reviewed these questions, their answers or the scores.** A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.
+**The questions have been reviewed since the run**, in December 2026. The scores are the ones from before. A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.
 
 The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once, on a development version between v0.10.0 and v0.10.1.
 
@@ -488,7 +557,7 @@ The set has 5 ordinary questions, 4 with untidy files, 5 with several files to j
 - **The three misses** were all questions with several files. Haiku removed valid rows as duplicates. The checks passed, because the second program did the same. Sonnet counted a total twice after a join, and the checks flagged it. GPT-6.2 Sol gave no answer, because the connection to the model was lost.
 - **What changed afterwards.** Solvio now [warns about removed duplicates](#removed-duplicates) and [tries a lost connection again](#how-a-run-works). The scores are from before these changes. A repeat on this set would no longer be a first look.
 
-**What this can’t show.** The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%. Questions from a person who doesn’t develop Solvio are still needed.
+**What this can’t show.** The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%. New questions from people who don’t develop Solvio would still add evidence.
 
 #### Run it
 

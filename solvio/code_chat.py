@@ -26,7 +26,16 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_checks, code_duplicates, code_runs, code_tables, methods, research_files
+from . import (
+    code_checks,
+    code_duplicates,
+    code_runs,
+    code_scales,
+    code_tables,
+    methods,
+    notebooks,
+    research_files,
+)
 from . import library_storage as storage
 from .access import (
     allowed,
@@ -159,16 +168,22 @@ control". Give "null" (0 for differences, 1 for ratios) and "statistic" when the
 matching direction. Use null for values that do not exist. Give "how", one sentence, when the name
 leaves open what was measured, such as an index, a score or a share of variance. Say there what it was
 measured on and how the data were scaled. Never put a result in "how".
+For an interaction, report the effect in each group, or at a low, middle and high value of the other
+variable, and describe those. The sign of an interaction term is easily read the wrong way round.
 Leave out "low", "high", "p" and "statistic" where they do not apply. Give a unit only if a file or
 the question states it. Never assume one, in the answer or on a figure.
 Give "shuffle" for every estimate of how an outcome differs between groups or relates to other
 variables. It lists the file columns that hold the outcome, such as ["score"], or ["months", "died"]
-for survival, and never the groups or predictors. Never list a column that the program made: list the
+for survival, and never the groups or predictors. If several columns come from one measurement, such as
+a value, its raw entry and a mark for "below the limit", list all of them. Never list a column that the program made: list the
 file's own column that it came from. For a link between two columns, such as a
 correlation, list only one of them. When many features are tested together, such as every gene, list
 the group column instead, and never the features. For the number of features that pass a cut-off, give
-null 0 and the smallest adjusted p-value as its p. Your program is run again on copies of the file with
-those columns shuffled, where the effect should disappear. Leave it out for one-sample and paired
+null 0 and the smallest adjusted p-value as its p. Beside that number, always give the ten features
+with the smallest p-values as estimates of their own, each with its effect, interval and p, unless a
+tested method has done so. Leave out their "shuffle", and say in "how" which of them pass the cut-off.
+Readers and later steps see only the estimates, not saved tables. Your program is run again on copies of the file with
+the columns in "shuffle" shuffled, where the effect should disappear. Leave it out for one-sample and paired
 tests, group means, intercepts, checks of assumptions and descriptive numbers.
 7. Check the assumptions of the method. Print short diagnostics that help you judge the result.
 Printed output comes back to you, up to the last 6,000 characters. Do not print whole tables.
@@ -181,6 +196,8 @@ rows kept, and add that value to the estimate as "with_duplicates". Say in the a
 the finding.
 Do not drop a value such as <5 as missing. It ranks lowest in a rank test, and other methods need
 a censored model or a stated substitute with a second one to show how much the choice matters.
+Print the range of measurements before you take logs. Expression or abundance values that lie between
+about 0 and 40 are on a log scale already. Never log them again, even if the question asks for logs.
 When you join files, first compare how each one spells the keys and look for keys that repeat. Print
 the number of rows before and after. Rows without a partner count as excluded.
 9. Save figures as PNG at 150 dpi or more. Label axes with units, and keep text readable. Use
@@ -236,11 +253,13 @@ Reply at once with one short, complete program. It may inspect the files or do o
 
 
 @cache
-def python_packages():
+def versions():
     found = {p["name"]: p["version"] for p in tomllib.loads(LOCK.read_text())["package"]}
-    return "Python 3.12, " + ", ".join(
-        f"{name} {found[name]}" for name in PYTHON_PACKAGES if name in found
-    )
+    return [f"{name} {found[name]}" for name in PYTHON_PACKAGES if name in found]
+
+
+def python_packages():
+    return "Python 3.12, " + ", ".join(versions())
 
 
 @dataclass
@@ -272,6 +291,8 @@ class Seen:
     problems: list = field(default_factory=list)
     # Corrections that would let a later check run. They don't make a result wrong.
     advice: list = field(default_factory=list)
+    # The part of it about values that look logged already.
+    scales: list = field(default_factory=list)
     declined: str = ""
     # What to say about rows removed as duplicates.
     duplicates: dict | None = None
@@ -308,6 +329,8 @@ def examine(run, plan, contents=None):
     seen.problems = [p for c in seen.checks for p in c["problems"]]
     seen.advice = advice(seen.result, plan["files"], contents)
     seen.advice += code_duplicates.advice(seen.result, contents)
+    seen.scales = code_scales.advice(run.program, contents)
+    seen.advice += seen.scales
     seen.duplicates = code_duplicates.check(seen.result, contents)
     for name, item in outputs.items():
         if name.lower().endswith(".png") and not png_size(item.content()):
@@ -813,6 +836,9 @@ async def second(turn, prior, runs, call, final):
             faults = []
             if made and not seen.declined:
                 faults = code_tables.lacking(plan["saves"], made, table_of(runs[-1], plan))
+            if len(runs) == 1 and not seen.declined:
+                # Asked once, because the logarithm may be of something else.
+                faults = faults + seen.scales
             if not faults or not left:
                 return None
             seen.advice = faults
@@ -1076,6 +1102,8 @@ def described_result(result):
 def writer(turn, purpose=""):
     """The model that wrote one of the programs that a question ran."""
     plan = turn.plan["generated"]
+    if plan.get("kind") == "reproduce":
+        return plan.get("writer", "")
     if purpose == "second":
         return (turn.reviewer or {}).get("model", turn.model)
     if purpose == "trial":
@@ -1366,7 +1394,8 @@ def gather_files(request, lab, thread, data, plan):
             status__in=("complete", "failed", "stopped"),
             plan__has_key="generated",
         ).first()
-        if not parent or not parent.plan["generated"]["files"]:
+        made = parent.plan["generated"] if parent else {}
+        if not made.get("files") or made.get("kind") == "reproduce":
             raise Refused(error("Choose a generated analysis from this chat.", 409))
         before = parent.plan["generated"]
         # A saved method may have read a relabeled copy. Start from the attached file.
@@ -1642,9 +1671,33 @@ def bundle(request, pk):
     )
 
 
+def needs(plan, run):
+    """What a program needs that its own language doesn't bring along."""
+    calls = set(plan.get("tested") or ()) & {methods.NAMES[n] for n in ("counts", "enriched")}
+    if run.language == "r" or not calls:
+        return ""
+    return f"- For {' and '.join(sorted(calls))}, the program also calls R: {R_PACKAGES}\n"
+
+
+def start_with(run):
+    """A command that opens the notebook with the same package versions."""
+    if run.language == "r":
+        return ""
+    packages = " ".join(f"--with {p.replace(' ', '==')}" for p in versions())
+    return f"""
+With [uv](https://docs.astral.sh/uv/) you can open the notebook with the same package versions:
+
+```sh
+uv run --no-project --python 3.12 --with jupyterlab {packages} jupyter lab analysis.ipynb
+```
+"""
+
+
 def pack(archive, turn, folder=""):
     """Add the final run of one question to an archive. False if it has none."""
     plan = turn.plan.get("generated", {})
+    if plan.get("kind") == "reproduce":
+        return False
     run = turn.code_runs.filter(pk=plan["run"]).first() if plan.get("run") else None
     result = run and code_runs.result(run)
     if not result:
@@ -1662,24 +1715,40 @@ def pack(archive, turn, folder=""):
         for f in plan["files"]
     )
     command = ("Rscript " if run.language == "r" else "python ") + program
-    readme = f"""# {" ".join(turn.question.split())[:200]}
+    wrote = (
+        provenance(plan, turn.model)
+        if "method" in plan
+        else "Model that wrote the program: " + turn.model
+    )
+    title = " ".join(turn.question.split())[:200]
+    saved = next((f for f in result.files if f.name == "result.json"), None)
+    about = f"""{files}
+
+- {wrote}
+- Container image: `{plan.get("image") or run.plan["worker"].get("image", "")}`
+- {R_PACKAGES if run.language == "r" else python_packages() + ". Exact versions are in `uv.lock`."}
+- Run finished {timezone.localtime(run.finished):%Y-%m-%d %H:%M %Z} in {result.seconds:g} seconds
+{needs(plan, run)}"""
+    readme = f"""# {title}
 
 {turn.answer}
 
 ## Repeat this analysis
 
 1. Place the input files in {"the" if methods.attached(run.program) else "a"} folder named `in`. They are not included here.
-2. Create an empty folder named `out`.
-3. Run `{command}` with the packages below.
-
-{files}
-
-- {provenance(plan, turn.model) if "method" in plan else "Model that wrote the program: " + turn.model}
-- Container image: `{plan.get("image") or run.plan["worker"].get("image", "")}`
-- {R_PACKAGES if run.language == "r" else python_packages() + ". Exact versions are in `uv.lock`."}
-- Run finished {timezone.localtime(run.finished):%Y-%m-%d %H:%M %Z} in {result.seconds:g} seconds
-"""
+2. Run `{command}` with the packages below, or open `analysis.ipynb` in Jupyter to see the results and carry on from them. Both replace the saved files in `out`.
+{f"3. Compare `out/result.json` with `{notebooks.SAVED}`. The notebook does this for you." if saved else ""}
+{start_with(run)}
+{about}"""
     archive.writestr(folder + "README.md", readme)
+    archive.writestr(
+        folder + "analysis.ipynb",
+        notebooks.build(
+            title, turn.answer, about, run.language, run.program, plan["files"], result
+        ),
+    )
+    if saved:
+        archive.writestr(folder + notebooks.SAVED, saved.content())
     archive.writestr(folder + program, run.program)
     beside = methods.attached(run.program) if run.language == "python" else {}
     for name, data in beside.items():

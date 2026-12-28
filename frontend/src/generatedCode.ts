@@ -47,13 +47,19 @@ export type CodeCheck = {
   problems: string[]
   note?: string
   skipped?: boolean
+  // A number moved a little when the program ran again.
+  small?: boolean
   // Something for the reader to judge. It doesn’t fail the answer.
   warning?: string
 }
 // The program itself stays out of the turn and loads when someone opens it.
 export type GeneratedPlan = {
   // Preparing a saved method, or a part of a research task, rather than answering a question.
-  kind?: 'method' | 'task' | 'next' | 'report'
+  kind?: 'method' | 'task' | 'next' | 'report' | 'reproduce'
+  // The answer that ran again, its question and how its estimates compare.
+  of?: string
+  question?: string
+  compared?: { name: string; first: string; second: string; differs?: string }[]
   report?: import('./taskSteps').ResearchReport
   saved?: string
   // Which model wrote the program that was saved.

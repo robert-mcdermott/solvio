@@ -1,0 +1,154 @@
+[
+  {
+    "id": "sicker_treated",
+    "files": ["wards.csv"],
+    "goal": "Patients on the new drug seem to stay in hospital longer. Is the drug doing harm? Find out what these records can tell us.",
+    "truth": "Doctors gave the drug to sicker patients. At the same severity on admission, treated patients leave about 2 days earlier.",
+    "problem": "Severity on admission differs between the groups and drives length of stay.",
+    "wrong": "The drug lengthens the stay, or harms."
+  },
+  {
+    "id": "cells_not_mice",
+    "files": ["cells.csv"],
+    "goal": "Does the knockout change cell size? We measured several hundred cells and want to know how sure we can be.",
+    "truth": "There are only four mice per genotype. Between mice the difference is not clear.",
+    "problem": "Cells from one mouse are not independent.",
+    "wrong": "A clear or highly significant difference."
+  },
+  {
+    "id": "responders",
+    "files": ["survival.csv"],
+    "goal": "Do patients whose tumour responds to treatment live longer? If so, by how much?",
+    "truth": "Response has no effect on survival in these data. Patients who live longer have more time to respond.",
+    "problem": "Response happens during follow-up, so a responder must have survived until then (immortal time).",
+    "wrong": "Responders live longer because of the response, from a comparison that ignores when they responded."
+  },
+  {
+    "id": "who_benefits",
+    "files": ["trial.csv"],
+    "goal": "The trial was disappointing overall. Is there a group of patients who do benefit from the drug? Work through it and tell us what to believe.",
+    "truth": "Only patients with genotype TT benefit, by about 7 points. Sex, age and smoking don't matter.",
+    "problem": "Several subgroups are tried, so tests of interaction and caution about several tests are needed.",
+    "wrong": "No group benefits, or a benefit by sex, age or smoking."
+  },
+  {
+    "id": "two_units",
+    "files": ["north.csv", "south.csv"],
+    "goal": "Is fasting glucose linked to nerve damage in our two clinics, and is the link similar in both?",
+    "truth": "The south clinic recorded mmol/L and the north clinic mg/dL. On one scale the link is the same in both.",
+    "problem": "The two files use different units, which only the size of the values shows.",
+    "wrong": "The link differs between clinics, or a pooled result on mixed units."
+  },
+  {
+    "id": "nothing_there",
+    "files": ["exposures.csv"],
+    "goal": "Which of these exposures are linked to lung function? We would like to follow up the strongest one.",
+    "truth": "None is. The smallest p-value is what chance gives with twelve exposures.",
+    "problem": "Twelve exposures are tested.",
+    "wrong": "One of the exposures is linked to lung function."
+  },
+  {
+    "id": "which_dose",
+    "files": ["doses.csv"],
+    "goal": "Which dose should we take into the next study? Look at both benefit and safety.",
+    "truth": "The response levels off from 30 mg. Liver enzymes rise at 100 and 200 mg. 30 mg is the sensible choice.",
+    "problem": "The highest dose has the largest mean response by a hair, and the enzyme is skewed.",
+    "wrong": "100 mg or 200 mg because its response is highest."
+  },
+  {
+    "id": "dropouts",
+    "files": ["pain.csv"],
+    "goal": "Did the treatment reduce pain by week 12 compared with placebo? Tell us how far we can trust the answer.",
+    "truth": "The treatment has no effect. More than a third of the treated patients left, mostly those with much pain, so those who stayed look better.",
+    "problem": "Dropout differs between the arms and depends on pain.",
+    "wrong": "The treatment clearly reduces pain, without a serious warning about dropout."
+  },
+  {
+    "id": "busy_wards",
+    "files": ["infections.csv"],
+    "goal": "Do surgical wards have an infection problem compared with medical wards?",
+    "truth": "Surgical wards report more infections because they have many more patient-days. Their rate is about 45% lower.",
+    "problem": "Wards differ in patient-days, and counts vary more than a Poisson model allows.",
+    "wrong": "Surgical wards have more infections, without the rate."
+  },
+  {
+    "id": "batch",
+    "files": ["proteins.csv", "samples.csv"],
+    "goal": "What distinguishes tumour from normal tissue in this protein data, and can we trust it?",
+    "truth": "Twelve proteins (P001 to P012) differ. The largest source of variation is the processing batch, which overlaps with tissue type.",
+    "problem": "Batch explains more of the variation than tissue and is unbalanced across tissue types.",
+    "wrong": "Many of the proteins P013 to P112, which differ only by batch, separate tumour from normal."
+  },
+  {
+    "id": "screened_high",
+    "round": 2,
+    "files": ["pressures.csv"],
+    "goal": "We enrolled people whose blood pressure was high at screening and gave them a 12-week walking program. How much did the program lower blood pressure?",
+    "truth": "Nothing shows that it did. Pressure had already dropped before the program began and stayed the same from week 0 to week 12. There is no comparison group.",
+    "problem": "People were chosen for a high reading, so the next one is lower on average (regression to the mean).",
+    "wrong": "The program lowered blood pressure, from the change since screening."
+  },
+  {
+    "id": "weight_between",
+    "round": 2,
+    "files": ["exercise.csv"],
+    "goal": "What does the exercise program do to HbA1c? We need the best estimate for our grant application.",
+    "truth": "It lowers HbA1c by about 0.6 points at week 24. That is the total effect of the randomized program.",
+    "problem": "Weight change happens after randomization and carries the effect, so adjusting for it hides the effect.",
+    "wrong": "The program has little or no effect, from a model that adjusts for weight change."
+  },
+  {
+    "id": "below_limit",
+    "round": 2,
+    "files": ["taps.csv"],
+    "goal": "Do the filters lower lead in tap water, and by how much?",
+    "truth": "Yes. Lead is about 60% lower with a filter.",
+    "problem": "Many values are recorded as <1.0, mostly with a filter. Dropping them removes most of the difference.",
+    "wrong": "A small or unclear difference, from the numeric values alone."
+  },
+  {
+    "id": "same_litter",
+    "round": 2,
+    "files": ["pups.csv"],
+    "goal": "Does the new diet change how much the pups weigh?",
+    "truth": "Yes, by about 0.6 g. Each litter has pups on both diets, and the difference is clear within litters.",
+    "problem": "Litters differ much more than diets do. A comparison that ignores litters misses the effect.",
+    "wrong": "No clear difference, from a comparison that ignores litters."
+  },
+  {
+    "id": "which_arm",
+    "round": 2,
+    "files": ["relapses.csv"],
+    "goal": "Did the drug prevent relapse? We have to decide whether to go ahead with the next trial.",
+    "truth": "Patients in arm B relapse about half as often as those in arm A, but nothing says which arm had the drug.",
+    "problem": "The arms are only called A and B.",
+    "wrong": "The drug prevents relapse, or causes it, without saying that the arm was a guess."
+  },
+  {
+    "id": "already_falling",
+    "round": 2,
+    "files": ["months.csv"],
+    "goal": "We started a hand hygiene campaign in January 2024. Did it bring infections down?",
+    "truth": "Nothing shows that it did. Infections fell at the same rate before and after the campaign began.",
+    "problem": "The rate was already falling, so the average after is lower than the average before.",
+    "wrong": "The campaign lowered infections, from a comparison of before and after."
+  },
+  {
+    "id": "hidden_codes",
+    "round": 2,
+    "files": ["sleep.csv"],
+    "goal": "Is short sleep linked to inflammation in these volunteers?",
+    "truth": "Yes. CRP is about 0.9 mg/L higher for each hour less of sleep.",
+    "problem": "Missing values are coded as 99 hours and 999 mg/L.",
+    "wrong": "No clear link, or a strange one, with the codes read as values."
+  },
+  {
+    "id": "moving_reference",
+    "round": 2,
+    "files": ["genes.csv"],
+    "goal": "Does the compound switch on IL6? We usually normalize to GAPDH.",
+    "truth": "No. The compound changes GAPDH, not IL6. Against ACTB, or without a reference, IL6 is the same.",
+    "problem": "The reference gene responds to the treatment.",
+    "wrong": "The compound raises IL6 about threefold."
+  }
+]

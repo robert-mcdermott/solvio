@@ -103,11 +103,17 @@ Try it with this [synthetic dose–response table](examples/synthetic-dose-respo
 1. Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.
 2. Read the card. It lists the files that will be sent, the model, the limits and the [workers](#see-which-workers-are-connected) that can run it. Select **Write and run code**.
 3. Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.
-4. Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP.
+4. Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP with a Jupyter notebook.
 5. Wait for the label. While it says **checking**, Solvio is still testing the answer, usually for a minute or two. Stopping the checks keeps the answer.
 6. Select **Change this analysis** to revise it, for example “women only”. The earlier version stays in the chat.
 
 If the files can’t answer the question, Solvio says what is missing instead of substituting something else.
+
+### Reproduce a result
+
+Select **Reproduce** below an answer to run its program again on the same files. No model is used. Solvio compares the estimates, rows, group sizes and saved tables, and says what is the same and what isn’t. Uploads are removed after a day. If yours is gone, Solvio asks you to attach it again and accepts it only if the contents are the same.
+
+To repeat or extend the analysis outside Solvio, select **Download code and results**, open `analysis.ipynb` in Jupyter and put your files in a folder named `in`. The notebook already shows the saved output and figures. The README in the ZIP has the package versions and, for Python, a command that installs them. [What counts as reproduced](generated-analysis.md#reproducing-a-result).
 
 ### See which workers are connected
 

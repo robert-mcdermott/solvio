@@ -1,5 +1,6 @@
 import { CodeResult } from './CodeResult'
 import { MethodSaved } from './MethodSaved'
+import { Reproduced } from './Reproduced'
 import { NextStep, ReportView, ResearchTaskCard } from './ResearchTask'
 import { planOf, type TaskAction } from './taskSteps'
 import { StudyCheckReport } from './StudyCheckReport'
@@ -237,6 +238,8 @@ export function Exchange({
   saveMethod,
   openMethod,
   investigateFurther,
+  reproduceCode,
+  repeats,
   research,
   decisions,
   inventoryTurns,
@@ -296,6 +299,8 @@ export function Exchange({
   saveMethod?: () => void
   openMethod?: (id: string) => void
   investigateFurther?: () => void
+  reproduceCode?: () => void
+  repeats?: Turn[]
   // For the questions of a research task.
   research?: {
     root?: Turn
@@ -452,6 +457,13 @@ export function Exchange({
       </article>
     )
   }
+  if (turn.plan.generated?.kind === 'reproduce') {
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        <Reproduced turn={turn} plan={turn.plan.generated} progress={progress} jump={jump} />
+      </article>
+    )
+  }
   const task = planOf(turn)
   if (task) {
     return (
@@ -499,6 +511,9 @@ export function Exchange({
           change={busy ? undefined : changeCode}
           saveMethod={busy ? undefined : saveMethod}
           investigate={busy ? undefined : investigateFurther}
+          reproduce={busy ? undefined : reproduceCode}
+          repeats={repeats}
+          jump={jump}
           openMethod={openMethod}
           saveNote={turn.status === 'complete' ? saveNote : undefined}
         />

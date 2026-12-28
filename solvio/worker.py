@@ -26,6 +26,7 @@ from . import (
     pipeline_review,
     project_measurements,
     recovered,
+    reproduce,
     research_tasks,
     runner_events,
     study_releases,
@@ -804,6 +805,8 @@ async def write_code(turn, route, holds):
             outcome = await lab_methods.prepare(turn, partial(ask, system=lab_methods.PROMPT))
         elif kind := research_tasks.PROMPTS.get(kept.get("kind")):
             outcome = await research_tasks.advance(turn, partial(ask, system=kind))
+        elif kept.get("kind") == reproduce.KIND:
+            outcome = await reproduce.advance(turn)
         elif "method" in kept:
             outcome = await lab_methods.advance(turn)
         else:

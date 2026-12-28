@@ -113,17 +113,25 @@ Rules
 1. Use two to five steps, and no more than the goal needs. Every step must help to answer the goal.
 2. Put the analysis that answers the goal most directly early. Start with a check of the data only if
 the files give a reason, such as mixed types, many blanks, repeated subjects or an unclear format.
+"distinct" counts the different entries of a column. An ID with as many as there are rows never repeats,
+so no step needs to look for repeats or allow for them.
 3. Fix the outcome, the groups and the method now, before anyone has seen a result. You see column
 names, types and counts, not the entries. Never state a label, a level or a time point as if you had
 seen it, or how an ID is built, such as its length. Say what to match, and let the program look.
+You can't see whether values are logged already. Ask for a log scale and never for a logarithm.
 4. Match the method to the design. Repeated measurements of a subject are not independent. Counts,
 survival times, proportions and dose-response data each need their own kind of model.
 Adjust only for what the exposure or treatment cannot have changed. If the files don't say when a
 covariate was measured, plan the main estimate without it and treat the adjusted one as a second view.
+Never adjust an effect for something that is measured after the treatment starts, not even as a second
+view, unless the goal asks how the effect comes about.
 5. Plan at most one step that tests how much the main result depends on a choice.
 A table with a column for each gene, protein or marker needs steps that treat them together: a PCA to
 see what drives the samples apart, including batch, a comparison of every feature at a false discovery
-rate, or a search for groups. Never plan one step for each feature.
+rate, or a search for groups. Never plan one step for each feature. Ask such a comparison for the number
+of features that differ and for the sizes and intervals of the clearest ones. Never check it with a rank
+or permutation test if the groups have fewer than ten samples. The smallest p-value that test can give
+doesn't survive the correction for many features, so it would find nothing in any data.
 6. Do not plan what these files cannot show. Subgroups and extra outcomes need a reason in the goal.
 7. If more than one later step needs files joined or cleaned in the same way, let one step build that
 table. Name it in "saves", with plain letters and digits and ending in .csv. Say in the question what
@@ -161,12 +169,16 @@ sentence that the researcher can check. Refer only to finished steps by number.
 3. Never add or change a step to reach a smaller p-value, to repeat a test until it is significant, or to
 search subgroups that the goal does not mention. A result with no clear effect is a result.
 4. If a step failed, try another approach to it at most once, and only if a different question could work.
+Never add a step to settle a side result that can't change the answer, such as a tipping point or a second
+way of testing the same effect. Report what is uncertain about it.
+Drop a planned check that couldn't succeed with so few samples, whatever the data hold.
 5. If two results disagree, find out why before going on.
 6. Guidance from the researcher comes before the plan. When "new_guidance" is present, add "reply"
 beside "next": one or two plain sentences that tell the researcher what you will do about it. If these
 files cannot answer it, for example because no column holds what they ask about, say that. Never pass
 over guidance in silence, and never test something similar in its place without saying so.
 7. Choose the report once the goal is answered as well as these files allow. Do not fill the steps left.
+If the goal asks how much or how strongly, the report needs a step that gives the sizes with intervals.
 8. "files_made" lists the tables that finished steps saved. If a step needs one, list it in "files", and
 name it in the question if you write one. If the checks of the step that made a table failed, use the
 table only if the failure can't affect it. Build a table again only if it is wrong, and then under a
@@ -193,6 +205,11 @@ effect and results that disagree.
 3. Do not let a finding sound stronger than its step. An association is not a cause unless the design
 shows it. A large p-value does not show that there is no effect. A step with failed checks supports a
 finding only if you say that its checks failed. If a step has a warning, say so where you use it.
+An estimate that is adjusted for something measured after the treatment started answers another question.
+Never give it as a reason to doubt the main one. Say that an effect grows or shrinks with another variable only if a step reports the effect at several
+of its values, never from an interaction term alone.
+A check with too little power to succeed doesn't weaken the main result. Say that it couldn't tell, and
+keep it out of the answer.
 4. If a step was added or changed after results were seen, call its finding exploratory.
 5. Keep published findings apart from findings in the researcher's data, and say which is which.
 6. "unsettled" has one to four points. Name steps that failed or were skipped if they matter, and any
@@ -1164,7 +1181,7 @@ async def write_report(turn, call):
     task = root.plan["task"]
     payload = dict(
         goal=root.question,
-        approach=task["approach"],
+        your_approach=task["approach"],
         files=described(root.plan["generated"]["files"]),
         steps=finished_steps(task, turns),
     )
