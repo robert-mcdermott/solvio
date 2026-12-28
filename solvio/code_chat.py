@@ -18,7 +18,6 @@ from uuid import UUID
 
 from asgiref.sync import sync_to_async
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -29,6 +28,7 @@ from pydantic import BaseModel, Field, ValidationError
 from . import (
     code_checks,
     code_duplicates,
+    code_files,
     code_runs,
     code_scales,
     code_tables,
@@ -68,6 +68,7 @@ from .code_contract import (
     stray_numbers,
     without_strays,
 )
+from .code_files import MAX_INPUT, MAX_PACKED
 from .db_scope import bind_workspace
 from .labs import permits, reserve_request
 from .models import (
@@ -93,7 +94,8 @@ MAX_RUNS = 4
 # The second program that checks an answer gets its own, smaller allowance.
 SECOND_RUNS = 3
 MAX_FILES = 5
-MAX_INPUT = 10_000_000
+# A table that a step makes for later ones.
+MAX_TABLE = 10_000_000
 MAX_KEPT = 100_000_000
 MAX_WAITING = 3
 CALL_SECONDS = 360
@@ -368,7 +370,8 @@ def originals(plan):
     """The uploaded files, which stay on the server until the question finishes."""
     ids = {f["input"]: f["name"] for f in plan["files"]}
     contents = {
-        ids[str(i.pk)]: bytes(i.data) for i in CodeInput.objects.filter(pk__in=ids).only("data")
+        ids[str(i.pk)]: code_files.contents(i)
+        for i in CodeInput.objects.filter(pk__in=ids).only("data")
     }
     return contents if len(contents) == len(ids) else None
 
@@ -434,7 +437,7 @@ def saved_table(name, item):
     problems = []
     if not item:
         problems.append(f"out/{name} was not written. Later steps read it.")
-    elif item.size > MAX_INPUT:
+    elif item.size > MAX_TABLE:
         problems.append(f"out/{name} is larger than 10 MB. Keep only what later steps need.")
     else:
         try:
@@ -1272,7 +1275,7 @@ def inputs(request):
                 return error("Choose an available file.", 404)
     name, size = (version.file.name, version.size) if version else (upload.name, upload.size)
     if not size or size > MAX_INPUT:
-        return error("Use a file of up to 10 MB.", 413)
+        return error("Use a file of up to 50 MB.", 413)
     try:
         data = storage.read(version) if version else upload.read()
         described_as = profile(name, data)
@@ -1280,20 +1283,23 @@ def inputs(request):
         return error("File unavailable or checksum mismatch.", 503)
     except Unreadable as exc:
         return error(str(exc))
+    data, raw = code_files.packed(data), data
+    if len(data) > MAX_PACKED:
+        return error(code_files.TOO_DENSE, 413)
     if upload and (notes := told(request.POST.get("notes") or "[]")):
         described_as["notes"] = notes
     with transaction.atomic():
         lab = scope(request, lock=True)
         bind_workspace(request.user.pk, lab.pk if lab else None)
         kept = CodeInput.objects.filter(owner=request.user).exclude(profile__has_key="made")
-        if (kept.aggregate(total=Sum("size"))["total"] or 0) + size > MAX_KEPT:
+        if code_files.stored(kept) + len(data) > MAX_KEPT:
             return error("Too many recent uploads. They are removed after 24 hours.", 413)
         item = CodeInput.objects.create(
             owner=request.user,
             lab=lab,
             name=" ".join(name.split())[:120],
-            size=len(data),
-            sha256=hashlib.sha256(data).hexdigest(),
+            size=len(raw),
+            sha256=hashlib.sha256(raw).hexdigest(),
             profile=described_as,
             version=version.pk if version else None,
             data=data,
@@ -1419,7 +1425,9 @@ def gather_files(request, lab, thread, data, plan):
             )
         )
     if sum(found[i].size for i in ids) > MAX_INPUT:
-        raise Refused(error("Use files of up to 10 MB in total.", 413))
+        raise Refused(error(code_files.TOO_LARGE, 413))
+    if code_files.stored(CodeInput.objects.filter(pk__in=ids)) > MAX_PACKED:
+        raise Refused(error(code_files.TOO_DENSE, 413))
     plan["files"] = []
     for i in ids:
         name = simple_name(found[i].name, [f["name"] for f in plan["files"]])
@@ -1460,7 +1468,13 @@ def keep_table(owner, lab, name, data, about):
         if room < 0:
             CodeInput.objects.filter(pk=pk).delete()
     return CodeInput.objects.create(
-        owner=owner, lab=lab, name=name, size=len(data), sha256=digest, profile=about, data=data
+        owner=owner,
+        lab=lab,
+        name=name,
+        size=len(data),
+        sha256=digest,
+        profile=about,
+        data=code_files.packed(data),
     )
 
 

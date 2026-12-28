@@ -14,7 +14,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from pydantic import Field, model_validator
 
-from . import methods
+from . import code_files, methods
 from .access import denied_projects, is_guest, role_for
 from .compute_backend import PolicyError
 from .db_scope import bind_workspace
@@ -225,6 +225,7 @@ def submit(user, lab, language, program, files, *, seconds=600, turn=None, purpo
         raise PolicyError(
             "This lab, account or file is not approved for generated code on remote workers."
         )
+    language, program, files = code_files.job(language, program, files)
     request = json.dumps(
         dict(
             key=run.pk.hex,
@@ -239,10 +240,10 @@ def submit(user, lab, language, program, files, *, seconds=600, turn=None, purpo
         separators=(",", ":"),
     )
     if len(request) > MAX_REQUEST:
-        raise PolicyError("Reduce the inputs to about 10 MB in total.")
+        raise PolicyError(code_files.TOO_DENSE)
     packed = gzip.compress(request.encode(), compresslevel=6, mtime=0)
     if len(packed) > MAX_REQUEST:
-        raise PolicyError("Reduce the inputs to about 10 MB in total.")
+        raise PolicyError(code_files.TOO_DENSE)
     run.transfer = packed
     run.plan.update(
         remote_run=run.pk.hex,
@@ -284,7 +285,7 @@ def submit_chat(turn, language, program, purpose="", extra=None):
         saved = next((i for k, i in inputs.items() if str(k) == f["input"]), None)
         if not saved or saved.sha256 != f["sha256"]:
             raise PolicyError("The uploaded files were removed. Attach them and ask again.")
-        files[f["name"]] = bytes(saved.data)
+        files[f["name"]] = code_files.contents(saved)
     files.update(extra or {})
     if language == "python":
         files.update(methods.attached(program))

@@ -53,6 +53,7 @@ test('never offers an upload when the question asks to keep data here', () => {
 
 test('formats numbers without hiding size or precision', () => {
   assert.equal(shown(1200), '1,200')
+  assert.equal(shown(1_100_000), '1,100,000')
   assert.equal(shown(11.2874), '11.29')
   assert.equal(shown(0.000012), '1.20e-5')
   assert.equal(shown(-3), '-3')

@@ -105,7 +105,7 @@ Keep the rule that protects the server’s owner: **Solvio’s web server can’
 - Have a small wrapper in the image start the program, then send back a bounded archive of `/work/out`. Treat every byte as untrusted, since the program can tamper with it.
 - Enforce time twice. The wrapper kills the program at the limit. The worker keeps its own clock and removes any container that overruns, including after a worker restart.
 - Let the administrator name a container runtime. If one is named and missing, refuse the job. Never fall back to the standard one.
-- Files travel in the job row, which allows five files and about 10 MB per question. Streaming larger files from the library is planned.
+- Files travel in the job row, which allows five files and 50 MB per question. Above 10 MB in total they are sent compressed, and may take up 10 MB in that form. Text tables shrink to between a half and a fifth, so most tables of 25 MB fit, and many of 50 MB. A short program unpacks them in the container and then starts the generated one. Streaming larger files from the library is planned.
 - The job’s copy of the inputs is deleted when the run ends. Uploads are deleted after 24 hours. Deleting a chat stops its program and removes the code and results.
 
 ### Environments
@@ -360,7 +360,7 @@ The after column counts one PCA that was flagged wrongly at first. The check was
 
 ### Wide tables
 
-A table can have up to 60,000 columns, such as one for each gene, within the 10 MB limit. Above 400 columns, the model sees the first 30, every column that isn’t numeric (up to 100 in total), and a summary of the rest. Wide tables can’t be saved as a lab method yet.
+A table can have up to 60,000 columns, such as one for each gene, within the [size limit](chat-analysis.md#write-code-for-a-question). Above 400 columns, the model sees the first 30, every column that isn’t numeric (up to 100 in total), and a summary of the rest. Wide tables can’t be saved as a lab method yet.
 
 ## Research tasks
 
@@ -494,7 +494,7 @@ Expect more differences on real files, mostly where the question leaves a choice
 
 - **Review code first.** The code is shown with the result, not before it runs.
 - **Limiting what the model sees** to column names and error types.
-- **Larger files and notebooks.** The limit is 10 MB. [Excel workbooks](chat-analysis.md#use-an-excel-workbook) are read in the browser and sent as CSV.
+- **Still larger files.** The limit is 50 MB, and 10 MB after compression. [Excel workbooks](chat-analysis.md#use-an-excel-workbook) are read in the browser and sent as CSV.
 - **The [restricted PostgreSQL profile](postgres.md#upgrade-to-v080).** Solvio doesn’t offer generated code there yet.
 - **Questions written by a person outside the project.** The [question set below](#question-set) has a first batch, written by the developers, and a [sealed set](#sealed-questions), written by a separate AI session.
 

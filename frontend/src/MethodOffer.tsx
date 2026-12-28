@@ -3,7 +3,7 @@ import type { CodeRequest } from './CodeOffer'
 import type { ResearchModel } from './api'
 import { fileSize, type CodeWorker } from './generatedCode'
 import { WorkerStatus } from './WorkerStatus'
-import { openTables, tableTypes } from './tableFiles'
+import { MAX_BYTES, openTables, tableTypes } from './tableFiles'
 import {
   complete,
   entries,
@@ -200,7 +200,7 @@ export function MethodOffer({
   const picked = inputs.map((_, i) => files[i])
   const total = picked.reduce((sum, f) => sum + (f?.size ?? 0), 0)
   const fits =
-    total <= 10_000_000 &&
+    total <= MAX_BYTES &&
     inputs.every((input, i) => files[i] && matches[i] && complete(input, matches[i]!))
   const others = methods.filter((m) => m.can.includes('run'))
   return (
@@ -275,7 +275,7 @@ export function MethodOffer({
           )}
         </div>
       ))}
-      {total > 10_000_000 && <p role="alert">Use files of up to 10 MB in total.</p>}
+      {total > MAX_BYTES && <p role="alert">Use files of up to 50 MB in total.</p>}
       {error && <p role="alert">{error}</p>}
       <p>
         <strong>Public data only.</strong> The {inputs.length > 1 ? 'files go' : 'file goes'} to the

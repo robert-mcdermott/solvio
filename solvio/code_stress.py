@@ -132,7 +132,7 @@ def attempt(spec, kind, seed, end):
 def main():
     spec = json.loads((Path("in") / "solvio_checks.json").read_text())
     end = time.monotonic() + spec["seconds"]
-    slots = max(1, min(4, int(os.environ.get("OMP_NUM_THREADS", "1"))))
+    slots = max(1, min(4, int(os.environ.get("OMP_NUM_THREADS", "1")), spec.get("slots", 4)))
     if spec.get("alone"):
         slots = 1
     plan = [(kind, seed) for kind, count in spec["runs"].items() for seed in range(count)]

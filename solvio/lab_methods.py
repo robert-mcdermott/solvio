@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_checks, code_runs
+from . import code_checks, code_files, code_runs
 from .access import (
     allowed,
     body,
@@ -30,7 +30,6 @@ from .access import (
 )
 from .audit import record
 from .code_chat import (
-    MAX_INPUT,
     Job,
     Outcome,
     Refused,
@@ -68,6 +67,7 @@ from .code_contract import (
     spellings,
     table,
 )
+from .code_files import MAX_INPUT
 from .db_scope import bind_workspace
 from .models import CodeInput, LabMethod, Turn
 from .providers import IncompleteResponse, ProviderError
@@ -966,11 +966,11 @@ def method_plan(user, lab, found, chosen):
     if len(stored) != len(chosen):
         raise Refused(error("The files are no longer on the server. Attach them again.", 409))
     if sum(i.size for i in stored.values()) > MAX_INPUT:
-        raise Refused(error("Use files of up to 10 MB in total.", 413))
+        raise Refused(error(code_files.TOO_LARGE, 413))
     files, matched, problems, unknown = [], [], [], []
     for wanted, choice in zip(found.inputs, chosen, strict=True):
         item = stored[choice.id]
-        raw = bytes(item.data)
+        raw = code_files.contents(item)
         data, changes, wrong, extra = fitted(item.name, raw, wanted, choice.columns, choice.values)
         described = item.profile
         if not wrong:
@@ -994,7 +994,7 @@ def method_plan(user, lab, found, chosen):
                 sha256=hashlib.sha256(data).hexdigest(),
                 profile=described,
                 version=item.version,
-                data=data,
+                data=code_files.packed(data),
             )
         files.append(pinned(item, wanted["name"], **source))
     if problems:
