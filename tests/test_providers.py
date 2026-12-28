@@ -209,3 +209,44 @@ async def test_gateway_interruption_can_split_inside_a_successful_stream():
         async for _ in providers.read_stream(httpx.Response(200, text=wire), "openai", meter):
             pass
     assert meter.entry["output"] == 12
+
+
+@pytest.mark.parametrize(
+    ("reply", "passing"),
+    [
+        (httpx.ConnectError("off"), True),
+        (httpx.ConnectTimeout("slow"), True),
+        (httpx.ReadError("cut"), True),
+        (httpx.Response(503), True),
+        (httpx.Response(529), True),
+        (httpx.Response(401), False),
+        (httpx.Response(402), False),
+        (httpx.Response(404), False),
+        (httpx.Response(429), False),
+    ],
+)
+async def test_only_passing_faults_can_be_sent_again(monkeypatch, settings, reply, passing):
+    def answer(request):
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    real = httpx.AsyncClient
+    client = lambda **k: real(transport=httpx.MockTransport(answer))  # noqa: E731
+    monkeypatch.setattr(providers.httpx, "AsyncClient", client)
+    settings.CLOUD_ONLY = False
+    route = make_route(id="x", provider="anthropic", model="claude-haiku-5-5", api_key="k")
+    with pytest.raises(providers.ProviderError) as exc:
+        async for _ in providers.generate("sys", [{"role": "user", "content": "hi"}], route=route):
+            pass
+    assert isinstance(exc.value, providers.Unreachable) == passing
+
+
+async def test_a_reply_cut_off_by_the_network_is_not_a_long_one():
+    async def body():
+        yield b'data: {"choices":[{"delta":{"content":"Yes"}}]}\n\n'
+        raise httpx.ReadError("cut")
+
+    with pytest.raises(providers.LostConnection):
+        async for _ in providers.read_stream(httpx.Response(200, content=body()), "openai"):
+            pass

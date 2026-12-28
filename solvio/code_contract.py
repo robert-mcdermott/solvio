@@ -312,6 +312,8 @@ class Estimate(Loose):
     shuffle: Annotated[
         list[Annotated[str, cut(120)]], AfterValidator(few), BeforeValidator(several)
     ] = Field(default_factory=list)
+    # The same number with the rows kept that the program removed as duplicates.
+    with_duplicates: Optional = None
     # What the number means, where its name leaves that open.
     how: Annotated[str, cut(500)] = ""
 
@@ -564,7 +566,8 @@ def known_numbers(result):
         found += [r.read, r.used, r.read - r.used, *(e.n for e in r.excluded)]
     found += [g.n for g in result.groups]
     for e in result.estimates:
-        found += [v for v in (e.value, e.low, e.high, e.p, e.level, e.null) if v is not None]
+        said = (e.value, e.low, e.high, e.p, e.level, e.null, e.with_duplicates)
+        found += [v for v in said if v is not None]
         if e.statistic:
             found.append(e.statistic.value)
     return [abs(v) for v in found]

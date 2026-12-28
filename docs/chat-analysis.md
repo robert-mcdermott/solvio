@@ -148,6 +148,7 @@ Open **How this was checked** for each result and the two programs side by side.
 | **Checks passed** | Read the method and exclusions before you use the result. The checks can’t show that the method suits your study design, and no person has reviewed the program. |
 | **Partly checked** | Solvio only compared the result with itself and your file. The other checks were skipped, stopped or didn’t finish. |
 | **Checks failed** | Read the reasons at the top. The answer may be wrong, the second program may be wrong, or the two may have answered slightly different questions. In testing, about one correct answer in seven was flagged. |
+| **With a warning** | The program [removed rows as duplicates](generated-analysis.md#removed-duplicates). Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept. |
 | **Not tested** | A check didn’t apply, for example shuffling a sample size calculation. This doesn’t fail the answer. |
 
 [How often the checks catch faults and raise false alarms](generated-analysis.md#how-well-the-checks-work).
