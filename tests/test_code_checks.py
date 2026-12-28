@@ -12,7 +12,7 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.utils import timezone
 
-from solvio import code_checks, code_stress, worker
+from solvio import code_checks, code_scales, code_stress, worker
 from solvio.catalog import routes
 from solvio.code_contract import Estimate, Result
 from solvio.models import CodeRun, Turn
@@ -729,6 +729,28 @@ def test_a_second_program_gets_corrected_then_given_up(desk):  # noqa: F811
     # Its failure says nothing about the answer.
     assert turn.status == "complete" and plan["passed"] and "second" not in plan
     assert "It had no sound result after 3 runs." in turn.answer
+
+
+@pytest.mark.parametrize("corrected", [True, False])
+def test_a_second_program_is_asked_once_about_logging_twice(desk, monkeypatch, corrected):  # noqa: F811
+    monkeypatch.setattr(
+        code_scales, "advice", lambda text, _: ["Logged already."] * ("log2(" in text)
+    )
+    d = desk
+    turn = begin(d, "fit(np.log2(d))")
+    d.run(files={"checks.json": report()})
+    tiny = result(estimates=[dict(name="Mean change, B minus A", value=0.2, low=0.1, high=0.3)])
+    d.run(tiny, files={"plot.png": png()})
+    d.script = [program("fit(d)" if corrected else "fit(np.log2(d + 0))")]
+    d.step()
+    assert "Logged already." in d.sent[-1][2]
+    right = result(estimates=[dict(name="Mean change, B minus A", value=3.1, low=-1, high=7)])
+    d.run(right if corrected else tiny, files={"plot.png": png()})
+    d.step()
+    turn.refresh_from_db()
+    # It isn't asked again, and its last program is the one that counts.
+    assert turn.status == "complete" and turn.plan["generated"]["passed"] is corrected
+    assert not d.script
 
 
 def test_a_disagreement_says_if_only_the_second_program_removed_duplicates(desk):  # noqa: F811

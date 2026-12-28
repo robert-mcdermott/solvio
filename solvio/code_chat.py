@@ -290,6 +290,8 @@ class Seen:
     problems: list = field(default_factory=list)
     # Corrections that would let a later check run. They don't make a result wrong.
     advice: list = field(default_factory=list)
+    # The part of it about values that look logged already.
+    scales: list = field(default_factory=list)
     declined: str = ""
     # What to say about rows removed as duplicates.
     duplicates: dict | None = None
@@ -326,7 +328,8 @@ def examine(run, plan, contents=None):
     seen.problems = [p for c in seen.checks for p in c["problems"]]
     seen.advice = advice(seen.result, plan["files"], contents)
     seen.advice += code_duplicates.advice(seen.result, contents)
-    seen.advice += code_scales.advice(run.program, contents)
+    seen.scales = code_scales.advice(run.program, contents)
+    seen.advice += seen.scales
     seen.duplicates = code_duplicates.check(seen.result, contents)
     for name, item in outputs.items():
         if name.lower().endswith(".png") and not png_size(item.content()):
@@ -832,6 +835,9 @@ async def second(turn, prior, runs, call, final):
             faults = []
             if made and not seen.declined:
                 faults = code_tables.lacking(plan["saves"], made, table_of(runs[-1], plan))
+            if len(runs) == 1 and not seen.declined:
+                # Asked once, because the logarithm may be of something else.
+                faults = faults + seen.scales
             if not faults or not left:
                 return None
             seen.advice = faults
