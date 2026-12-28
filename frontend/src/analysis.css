@@ -97,7 +97,8 @@
 .analysis-picker .primary {
   margin-top: 8px;
 }
-.data-analysis .primary:disabled {
+.data-analysis .primary:disabled,
+.task-actions .primary:disabled {
   opacity: 0.5;
 }
 .sample-data {

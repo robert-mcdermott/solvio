@@ -969,6 +969,16 @@ def test_rejected_requests(desk, client):
     assert not Conversation.objects.filter(turns__plan__has_key="generated").exists()
 
 
+def test_different_entries_are_counted_to_show_whether_an_id_repeats(monkeypatch):
+    rows = "".join(f"P{i // 2},R{i},{i % 3}\n" for i in range(300))
+    columns = code_contract.profile("d.csv", f"patient,record,arm\n{rows}".encode())["columns"]
+    assert [c["distinct"] for c in columns] == [150, 300, 3]
+    # Files with a great many entries are counted up to a point.
+    monkeypatch.setattr(code_contract, "MAX_SEEN", 600)
+    columns = code_contract.profile("d.csv", f"patient,record,arm\n{rows}".encode())["columns"]
+    assert [c["distinct"] for c in columns] == [150, "over 200", 3]
+
+
 def test_none_is_a_group_among_words_and_a_blank_among_numbers():
     data = b"dose,score,note\nnone,1\nlow,none\nhigh,3\nnone,\n"
     dose, score, note = code_contract.profile("d.csv", data)["columns"]
