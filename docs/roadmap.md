@@ -527,7 +527,7 @@ Repeat these checks on the revision selected for release.
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
 - [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.9.0.
-- [ ] Rebuild and test the analysis image and the [image for generated code](lab-compute.md#allow-generated-code-on-a-worker), including containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
+- [ ] Rebuild and test the analysis image. Build both [worker images](lab-compute.md#build-the-worker-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
 
