@@ -471,9 +471,25 @@ def not_in_files(result, files, contents=None):
     ]
 
 
+def same_names(result):
+    """Names that stand for two results, such as those of two models."""
+    values = {}
+    for e in result.estimates:
+        values.setdefault(" ".join(e.name.casefold().split()), []).append(e)
+    found = [v for v in values.values() if len({e.value for e in v}) > 1]
+    if not found:
+        return []
+    more = f" and {len(found) - 1} more" if len(found) > 1 else ""
+    return [
+        f"“{found[0][0].name}”{more}: several estimates share a name and have different values. A "
+        "reader can't tell them apart. Give each one a name that says which model, group or scale it "
+        "comes from, such as “…, adjusted for batch” and “…, not adjusted for batch”."
+    ]
+
+
 def advice(result, files, contents=None):
     """What would let a later check run. The numbers can be right without it."""
-    return [
+    return same_names(result) + [
         f"{e.name}: shuffle names “{column}”, which is not a column of the file, so Solvio can’t test "
         "this estimate by shuffling. Name the file’s own column that it was made from. If it was made "
         "from several columns, or from clusters, leave shuffle out."

@@ -12,9 +12,9 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.utils import timezone
 
-from solvio import code_checks, code_stress, worker
+from solvio import code_checks, code_scales, code_stress, worker
 from solvio.catalog import routes
-from solvio.code_contract import Estimate, Result
+from solvio.code_contract import Estimate, Result, same_names
 from solvio.models import CodeRun, Turn
 from solvio.providers import ProviderError
 from tests.test_code_chat import FENCE, desk, final, png, program, result  # noqa: F401
@@ -602,6 +602,29 @@ def test_a_list_of_top_results_is_matched_by_label():
     assert "g9 difference (q=0.7) was not reported every time" in check["note"]
 
 
+def test_two_models_with_the_same_names_are_not_mixed_up():
+    def program(*values, name="Features that differ"):
+        found = [estimate(v, name=name) for v in values]
+        return SimpleNamespace(estimates=found, rows=[])
+
+    # With and without an adjustment, in the same order.
+    check, rows = code_checks.compare(program(13, 114), program(13, 114))
+    assert not check["problems"] and [r["second"] for r in rows] == ["13", "114"]
+    check, _ = code_checks.compare(program(13, 114), program(13, 60))
+    assert "gives 114" in check["problems"][0] and len(check["problems"]) == 1
+    # It can't be known which of the two a single number belongs to.
+    check, rows = code_checks.compare(program(13, 114), program(114))
+    assert check["skipped"] and not rows
+    check, _ = code_checks.compare(program(13), program(13, 13))
+    assert not check["problems"] and not check.get("skipped")
+    result = Result.model_validate(
+        dict(status="answered", estimates=[dict(name=n, value=v) for n, v in (("A", 1), ("a", 2))])
+    )
+    assert "“A”: several estimates share a name" in same_names(result)[0]
+    result.estimates[1].value = 1
+    assert not same_names(result)
+
+
 def test_a_small_difference_is_shown_without_failing():
     def program(value, low, high):
         found = [estimate(value, low, high, name="Hazard ratio", null=1)]
@@ -729,6 +752,28 @@ def test_a_second_program_gets_corrected_then_given_up(desk):  # noqa: F811
     # Its failure says nothing about the answer.
     assert turn.status == "complete" and plan["passed"] and "second" not in plan
     assert "It had no sound result after 3 runs." in turn.answer
+
+
+@pytest.mark.parametrize("corrected", [True, False])
+def test_a_second_program_is_asked_once_about_logging_twice(desk, monkeypatch, corrected):  # noqa: F811
+    monkeypatch.setattr(
+        code_scales, "advice", lambda text, _: ["Logged already."] * ("log2(" in text)
+    )
+    d = desk
+    turn = begin(d, "fit(np.log2(d))")
+    d.run(files={"checks.json": report()})
+    tiny = result(estimates=[dict(name="Mean change, B minus A", value=0.2, low=0.1, high=0.3)])
+    d.run(tiny, files={"plot.png": png()})
+    d.script = [program("fit(d)" if corrected else "fit(np.log2(d + 0))")]
+    d.step()
+    assert "Logged already." in d.sent[-1][2]
+    right = result(estimates=[dict(name="Mean change, B minus A", value=3.1, low=-1, high=7)])
+    d.run(right if corrected else tiny, files={"plot.png": png()})
+    d.step()
+    turn.refresh_from_db()
+    # It isn't asked again, and its last program is the one that counts.
+    assert turn.status == "complete" and turn.plan["generated"]["passed"] is corrected
+    assert not d.script
 
 
 def test_a_disagreement_says_if_only_the_second_program_removed_duplicates(desk):  # noqa: F811
