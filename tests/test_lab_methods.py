@@ -144,6 +144,7 @@ def test_an_analysis_becomes_a_method_that_found_a_known_answer(bench):
     assert "0.0871" not in told and "3.0" not in told
     trial = CodeRun.objects.order_by("created").last()
     assert trial.plan["purpose"] == "trial" and trial.program.strip() == PROGRAM
+    assert plan["writer"] == method.origin["model"] == turn.model
     assert not Turn.objects.filter(status="running").exists()
     # Personal and lab methods stay apart.
     assert d.client.get("/api/code/methods").json()["methods"] == []
@@ -224,7 +225,9 @@ def test_a_second_person_reviews_and_reuses_it(bench):
     assert turn.status == "complete" and len(d.sent) == calls and not turn.usage
     assert plan["label"] == f"Lab method · reviewed by {d.lab.owner.username}"
     assert turn.answer.startswith(f"**{plan['label']}.** This is the saved method “Two arms”")
-    assert "No model was used" in turn.answer and "A model wrote" not in turn.answer
+    assert "No model was used" in turn.answer and "for the question" not in turn.answer
+    # The answer still names the model that wrote the program that was saved.
+    assert f"{method.origin['model']} wrote its program." in turn.answer
     assert plan["prose"] == (
         f"{NAME}: 3 (95% interval -1.2 to 7.2, p = 0.0871). The interval includes no effect."
     )
@@ -262,7 +265,7 @@ def test_columns_and_entries_are_matched_to_the_method(bench):
     assert plan["method"]["matched"] == ["arm = Group", "change = delta", "A = placebo", "B = drug"]
     # “Placebo” may be another group than “placebo”. The method says so and does not guess.
     assert plan["method"]["unknown"] == ["Group: Placebo"]
-    assert "wasn’t tested with: Group: Placebo" in code_chat.provenance(plan)
+    assert "wasn’t tested with: Group: Placebo" in code_chat.provenance(plan, turn.model)
 
 
 def test_a_column_of_words_cannot_stand_in_for_numbers(bench):

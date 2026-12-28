@@ -27,8 +27,9 @@ export function MethodSaved({
       {plan.saved && (
         <section className="generated" aria-label="Saved method">
           <p className="code-label" data-passed>
-            <strong>{plan.label}</strong> It found the known answer in made-up data and now runs on
-            new files without a model.
+            <strong>{plan.label}</strong>{' '}
+            {plan.writer && plan.writer + ' wrote this program. '}It found the known answer in
+            made-up data and now runs on new files without a model.
           </p>
           <div className="table-wrap">
             <table>

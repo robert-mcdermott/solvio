@@ -103,7 +103,7 @@ Try it with this [synthetic dose–response table](examples/synthetic-dose-respo
 1. Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.
 2. Read the card. It lists the files that will be sent, the model, the limits and the [workers](#see-which-workers-are-connected) that can run it. Select **Write and run code**.
 3. Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.
-4. Read the answer, figures, estimates, group sizes and excluded rows. Open the code and each run’s output, or download everything as a ZIP.
+4. Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP.
 5. Wait for the label. While it says **checking**, Solvio is still testing the answer, usually for a minute or two. Stopping the checks keeps the answer.
 6. Select **Change this analysis** to revise it, for example “women only”. The earlier version stays in the chat.
 

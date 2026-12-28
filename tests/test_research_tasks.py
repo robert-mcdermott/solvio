@@ -201,6 +201,11 @@ def test_a_task_plans_runs_adapts_and_reports(lead):
     packed = d.client.get(f"/api/code/tasks/{root.pk}/bundle.zip")
     names = zipfile.ZipFile(io.BytesIO(packed.content)).namelist()
     assert "REPORT.md" in names and "step-2-change-by-sex/analysis.py" in names
+    assert last.answer.startswith(
+        f"**Research report.** {root.model} planned the steps and wrote this summary."
+    )
+    words = zipfile.ZipFile(io.BytesIO(packed.content)).read("REPORT.md").decode()
+    assert f"Planned by {root.model}." in words
     # The report can lead to another question about the same files.
     again = d.ask("Does change differ by sex?", files=[], thread=root.thread_id, parent=last.pk)
     assert again.status_code == 202, again.content

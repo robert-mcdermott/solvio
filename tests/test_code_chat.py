@@ -225,7 +225,11 @@ def test_a_question_is_answered_with_checked_generated_code(desk):
     assert [o["kind"] for o in plan["outputs"]] == ["figure", "table"]
     assert (plan["outputs"][0]["width"], plan["outputs"][0]["caption"]) == (4, "Change by arm")
     # Every reader of the text sees the label first.
-    assert turn.answer.startswith("**Generated code · partly checked.** A model wrote this program")
+    assert turn.answer.startswith(
+        f"**Generated code · partly checked.** {turn.model} wrote this program for the question."
+    )
+    listed = d.client.get(f"/api/code/analyses/{turn.pk}").json()["attempts"]
+    assert [a["model"] for a in listed] == [turn.model]
     assert "used 4 of 5. Excluded 1 (missing change)." in turn.answer
     assert "**Group sizes** · arm A 2, arm B 2." in turn.answer
     assert "cannot see a number with the wrong label" in d.sent[1][2]
