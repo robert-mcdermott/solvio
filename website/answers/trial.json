@@ -1,0 +1,610 @@
+{
+ "title": "Does the change in pain score from baseline to week 12 differ between th…",
+ "turns": [
+  {
+   "id": "66ddb0fd-6ce8-4bb0-83d6-e6b8793a21ce",
+   "question": "Does the change in pain score from baseline to week 12 differ between the arms? Leave out patients who withdrew. Show every patient’s change in a figure.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "0d717dd2-ee4f-4765-9911-02d4486ae759",
+      "043dca03-383e-47bd-8b9d-7754bc92b404",
+      "4c66c524-0f7a-46aa-8657-377de6e88387",
+      "e8543e13-81a5-48f8-88c6-2c3a68a668c0"
+     ],
+     "check": true,
+     "files": [
+      {
+       "input": "e2f3206f-01aa-40b3-a1ee-b0778836986f",
+       "name": "synthetic-trial_Patients.csv",
+       "original": "synthetic-trial_Patients.csv",
+       "size": 2642,
+       "sha256": "7eb700f105852029dc748b7f4914b787ee55ac54a56618708938b3a7d82ad94e",
+       "rows": 80,
+       "columns": [
+        {
+         "name": "Patient",
+         "type": "text",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "Arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "Age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 46
+        },
+        {
+         "name": "Sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "Enrolled",
+         "type": "date",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "Withdrew",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        }
+       ],
+       "notes": [
+        "Sheet “Patients” of synthetic-trial.xlsx · 80 rows and 6 columns.",
+        "1 row above the column names was left out."
+       ]
+      },
+      {
+       "input": "eec2b576-8542-40b8-921a-f25d6c7f2b73",
+       "name": "synthetic-trial_Visits.csv",
+       "original": "synthetic-trial_Visits.csv",
+       "size": 4655,
+       "sha256": "72994cbda888d672174dede5c7e6bdab2e4fc4ffac3023aeb6497713a83ba685",
+       "rows": 157,
+       "columns": [
+        {
+         "name": "Patient ID",
+         "type": "text",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "Visit",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "Date",
+         "type": "date",
+         "blank": 0,
+         "distinct": "over 50"
+        },
+        {
+         "name": "Pain score",
+         "type": "number",
+         "blank": 1,
+         "distinct": "over 50"
+        },
+        {
+         "name": "Note",
+         "type": "text",
+         "blank": 155,
+         "distinct": 2
+        }
+       ],
+       "notes": [
+        "Sheet “Visits” of synthetic-trial.xlsx · 157 rows and 5 columns."
+       ]
+      },
+      {
+       "input": "f0930afc-9e34-4b32-a599-cd99dd0d4b36",
+       "name": "synthetic-trial_Dictionary.csv",
+       "original": "synthetic-trial_Dictionary.csv",
+       "size": 126,
+       "sha256": "aea9d73d9faac4331dea4867e943c160dc166cfba3b7c0d60d167059d864d6c9",
+       "rows": 3,
+       "columns": [
+        {
+         "name": "Column",
+         "type": "text",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "Meaning",
+         "type": "text",
+         "blank": 0,
+         "distinct": 3
+        }
+       ],
+       "notes": [
+        "Sheet “Dictionary” of synthetic-trial.xlsx · 3 rows and 2 columns."
+       ]
+      }
+     ],
+     "requirements": [],
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 1.068,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 1.612,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 2.831,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 1.608,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Pain fell more in the Active arm than in the Placebo arm. Mean change from baseline to week 12 was about -3.10 in Active (n=37) and -1.12 in Placebo (n=38), a difference (Active minus Placebo) of -1.98 with a 95% CI of -2.44 to -1.53 (Welch t = -8.68, p < 0.001). A rank-based Mann-Whitney check agreed, and changes looked roughly normal within each arm. Four patients who withdrew were left out, as were one patient with a missing visit and one visit row whose ID matched no patient, leaving 75 patients. The figure shows every patient's change; no check failed and I found no fault in it. The result is an association between arm and change, and the analysis did not adjust for age or sex.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "0 of 40 shuffled copies showed an effect at most, across 2 estimates. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "6 of 6 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Change = week 12 minus baseline pain score per patient, after matching visit IDs to patients (format normalised) and leaving out patients who withdrew. Arms compared with Welch two-sample t-test; 95% CI from the Welch t distribution. Mann-Whitney test as a check.",
+      "rows": [
+       {
+        "file": "synthetic-trial_Patients.csv",
+        "read": 80,
+        "used": 75,
+        "excluded": [
+         {
+          "reason": "patient withdrew",
+          "n": 4
+         },
+         {
+          "reason": "no complete baseline and week 12 pair (missed visit)",
+          "n": 1
+         }
+        ]
+       },
+       {
+        "file": "synthetic-trial_Visits.csv",
+        "read": 157,
+        "used": 150,
+        "excluded": [
+         {
+          "reason": "ID not in patient list (wrong ID)",
+          "n": 1
+         },
+         {
+          "reason": "patient withdrew",
+          "n": 4
+         },
+         {
+          "reason": "missing pain score (missed visit)",
+          "n": 1
+         },
+         {
+          "reason": "other visit of the pair missing",
+          "n": 1
+         }
+        ]
+       },
+       {
+        "file": "synthetic-trial_Dictionary.csv",
+        "read": 3,
+        "used": 0,
+        "excluded": [
+         {
+          "reason": "descriptive metadata only",
+          "n": 3
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "Active",
+        "file": "synthetic-trial_Patients.csv",
+        "where": {
+         "Arm": "Active"
+        },
+        "n": 37
+       },
+       {
+        "label": "Placebo",
+        "file": "synthetic-trial_Patients.csv",
+        "where": {
+         "Arm": "Placebo"
+        },
+        "n": 38
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Mean change in pain score, Active minus Placebo",
+        "value": -1.9816500711237561,
+        "low": -2.436670079300921,
+        "high": -1.5266300629465914,
+        "level": 95.0,
+        "p": 7.553590786752552e-13,
+        "null": 0.0,
+        "statistic": {
+         "name": "Welch t",
+         "value": -8.680006118438072
+        },
+        "shuffle": [
+         "Pain score"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Mean change, Active",
+        "value": -3.1027027027027034,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Mean change, Placebo",
+        "value": -1.1210526315789473,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Mann-Whitney p (check), Active vs Placebo",
+        "value": 5.77529819760971e-10,
+        "p": 5.77529819760971e-10,
+        "shuffle": [
+         "Pain score"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Shapiro-Wilk p of changes, Active",
+        "value": 0.7222016609816864,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Shapiro-Wilk p of changes, Placebo",
+        "value": 0.28966920921235917,
+        "shuffle": [],
+        "how": ""
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "change in pain score from baseline to week 12 differ between the arms",
+        "done": true,
+        "how": "Welch t-test on week 12 minus baseline change"
+       },
+       {
+        "asked": "Leave out patients who withdrew",
+        "done": true,
+        "how": "removed 4 patients with Withdrew = yes"
+       },
+       {
+        "asked": "Show every patient's change in a figure",
+        "done": true,
+        "how": "dot plot of all 75 changes by arm"
+       }
+      ],
+      "assumptions": [
+       "patients independent",
+       "approximately normal changes within arms (Shapiro-Wilk p-values reported), unequal variances allowed; Mann-Whitney as a rank-based check",
+       "patients with a missed visit have no change and are left out",
+       "a visit row whose ID matches no patient is left out"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "change_by_arm.png",
+       "size": 79081,
+       "caption": "Each patient's change in pain score (week 12 minus baseline) by arm; bar is the arm mean.",
+       "kind": "figure",
+       "width": 1300,
+       "height": 1100
+      },
+      {
+       "name": "changes.csv",
+       "size": 2558,
+       "caption": "Per-patient changes",
+       "kind": "table"
+      }
+     ],
+     "run": "e8543e13-81a5-48f8-88c6-2c3a68a668c0",
+     "tested": [],
+     "image": "sha256:ed47524d57ef4f3187cb56778d0d173190e375b66fb493abb5c9ceb95a766658",
+     "runs": 4,
+     "seconds": 7.1,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "5885b47e-bdea-43df-9312-2189983803d1",
+      "rows": [
+       {
+        "name": "Mean change in pain score, Active minus Placebo",
+        "first": "-1.982 (-2.437 to -1.527)",
+        "second": "-1.982 (-2.437 to -1.527)",
+        "differs": ""
+       },
+       {
+        "name": "Mean change, Active",
+        "first": "-3.103",
+        "second": "-3.103",
+        "differs": ""
+       },
+       {
+        "name": "Mean change, Placebo",
+        "first": "-1.121",
+        "second": "-1.121",
+        "differs": ""
+       },
+       {
+        "name": "Mann-Whitney p (check), Active vs Placebo",
+        "first": "5.775e-10 (p = 5.78e-10)",
+        "second": "5.775e-10 (p = 5.78e-10)",
+        "differs": ""
+       },
+       {
+        "name": "Shapiro-Wilk p of changes, Active",
+        "first": "0.7222",
+        "second": "0.7222",
+        "differs": ""
+       },
+       {
+        "name": "Shapiro-Wilk p of changes, Placebo",
+        "first": "0.2897",
+        "second": "0.2897",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 5287,
+     "output": 367,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 6649,
+     "output": 3023,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 11490,
+     "output": 2764,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 11080,
+     "output": 3031,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 11240,
+     "output": 268,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck6",
+     "input": 4077,
+     "output": 322,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck7",
+     "input": 5637,
+     "output": 2352,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** A model wrote this program for the question. No person has reviewed it.\n\nPain fell more in the Active arm than in the Placebo arm. Mean change from baseline to week 12 was about -3.10 in Active (n=37) and -1.12 in Placebo (n=38), a difference (Active minus Placebo) of -1.98 with a 95% CI of -2.44 to -1.53 (Welch t = -8.68, p < 0.001). A rank-based Mann-Whitney check agreed, and changes looked roughly normal within each arm. Four patients who withdrew were left out, as were one patient with a missing visit and one visit row whose ID matched no patient, leaving 75 patients. The figure shows every patient's change; no check failed and I found no fault in it. The result is an association between arm and change, and the analysis did not adjust for age or sex.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Mean change in pain score, Active minus Placebo | -1.982 | -2.437 to -1.527 | <0.0001 |\n| Mean change, Active | -3.103 |  |  |\n| Mean change, Placebo | -1.121 |  |  |\n| Mann-Whitney p (check), Active vs Placebo | 5.775e-10 |  | <0.0001 |\n| Shapiro-Wilk p of changes, Active | 0.7222 |  |  |\n| Shapiro-Wilk p of changes, Placebo | 0.2897 |  |  |\n\n**Figures, shown in the original chat** · Each patient's change in pain score (week 12 minus baseline) by arm; bar is the arm mean.\n\n**Method** · Change = week 12 minus baseline pain score per patient, after matching visit IDs to patients (format normalised) and leaving out patients who withdrew. Arms compared with Welch two-sample t-test; 95% CI from the Welch t distribution. Mann-Whitney test as a check.\n\n**Group sizes** · Active 37, Placebo 38.\n\n**Rows** · synthetic-trial_Patients.csv: used 75 of 80. Excluded 4 (patient withdrew), 1 (no complete baseline and week 12 pair (missed visit)).\n\n**Rows** · synthetic-trial_Visits.csv: used 150 of 157. Excluded 1 (ID not in patient list (wrong ID)), 4 (patient withdrew), 1 (missing pain score (missed visit)), 1 (other visit of the pair missing).\n\n**Rows** · synthetic-trial_Dictionary.csv: used 0 of 3. Excluded 3 (descriptive metadata only).\n\n**Read from Excel** · synthetic-trial_Patients.csv: Sheet “Patients” of synthetic-trial.xlsx · 80 rows and 6 columns. 1 row above the column names was left out.\n\n**Read from Excel** · synthetic-trial_Visits.csv: Sheet “Visits” of synthetic-trial.xlsx · 157 rows and 5 columns.\n\n**Read from Excel** · synthetic-trial_Dictionary.csv: Sheet “Dictionary” of synthetic-trial.xlsx · 3 rows and 2 columns.\n\n**Also checked** · The model looked at its figures. Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "0d717dd2-ee4f-4765-9911-02d4486ae759",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd\nfor f in [\"Patients\",\"Visits\",\"Dictionary\"]:\n    d=pd.read_csv(f\"in/synthetic-trial_{f}.csv\")\n    print(d.head(8).to_string()); print(d.shape)\nv=pd.read_csv(\"in/synthetic-trial_Visits.csv\")\np=pd.read_csv(\"in/synthetic-trial_Patients.csv\")\nprint(v.Visit.value_counts()); print(v.Note.dropna())\nprint(v[\"Patient ID\"].duplicated().sum(), p.Patient.duplicated().sum())\nprint(p.Arm.value_counts(), p.Withdrew.value_counts())\nprint(v[v[\"Pain score\"].isna()])\nprint(sorted(set(v[\"Patient ID\"])-set(p.Patient))[:10], sorted(p.Patient)[:5], sorted(v[\"Patient ID\"].unique())[:5])\nprint(v.groupby([\"Patient ID\",\"Visit\"]).size().value_counts())\nprint(v.dtypes)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.068,
+      "stdout": "  Patient      Arm  Age Sex    Enrolled Withdrew\n0   P-001   Active   27   F  2024-01-09       no\n1   P-002  Placebo   51   F  2024-01-10       no\n2   P-003   Active   32   M  2024-01-11       no\n3   P-004  Placebo   50   M  2024-01-12       no\n4   P-005   Active   43   F  2024-01-13      yes\n5   P-006  Placebo   65   M  2024-01-14       no\n6   P-007   Active   62   M  2024-01-15       no\n7   P-008  Placebo   78   M  2024-01-16       no\n(80, 6)\n  Patient ID     Visit        Date  Pain score Note\n0       p001  Baseline  2024-01-09         6.5  NaN\n1       p001   Week 12  2024-04-02         4.7  NaN\n2       p002  Baseline  2024-01-10         7.2  NaN\n3       p002   Week 12  2024-04-03         8.1  NaN\n4       p003  Baseline  2024-01-11         5.9  NaN\n5       p003   Week 12  2024-04-04         1.2  NaN\n6       p004  Baseline  2024-01-12         7.5  NaN\n7       p004   Week 12  2024-04-05         6.5  NaN\n(157, 5)\n       Column                                 Meaning\n0  Pain score                0 to 10, higher is worse\n1    Withdrew  yes if the patient left before week 12\n2         Arm                    randomized treatment\n(3, 2)\nVisit\nBaseline    81\nWeek 12     76\nName: count, dtype: int64\n78       missed\n156    wrong ID\nName: Note, dtype: object\n76 0\nArm\nActive     40\nPlacebo    40\nName: count, dtype: int64 Withdrew\nno     76\nyes     4\nName: count, dtype: int64\n   Patient ID    Visit        Date  Pain score    Note\n78       p041  Week 12  2024-05-12         NaN  missed\n['p001', 'p002', 'p003', 'p004', 'p005', 'p006', 'p007', 'p008', 'p009', 'p010'] ['P-001', 'P-002', 'P-003', 'P-004', 'P-005'] ['p001', 'p002', 'p003', 'p004', 'p005']\n1    157\nName: count, dtype: int64\nPatient ID     object\nVisit          object\nDate           object\nPain score    float64\nNote           object\ndtype: object\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "043dca03-383e-47bd-8b9d-7754bc92b404",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, re\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\np=pd.read_csv(\"in/synthetic-trial_Patients.csv\")\nv=pd.read_csv(\"in/synthetic-trial_Visits.csv\")\nnorm=lambda s: re.sub(r\"[^0-9]\",\"\",str(s)).zfill(3)\np[\"key\"]=p.Patient.map(norm); v[\"key\"]=v[\"Patient ID\"].map(norm)\nprint(v[v.Note.notna()])\nprint(\"unmatched keys:\",sorted(set(v.key)-set(p.key)), \"dup keys p:\",p.key.duplicated().sum())\nexcl=[]\nvv=v.copy(); n0=len(vv)\nm=~vv.key.isin(p.key); excl.append((\"ID not in patient list (wrong ID)\",int(m.sum()))); vv=vv[~m]\nwd=set(p.key[p.Withdrew==\"yes\"])\nm=vv.key.isin(wd); excl.append((\"patient withdrew\",int(m.sum()))); vv=vv[~m]\nm=vv[\"Pain score\"].isna(); excl.append((\"missing pain score (missed visit)\",int(m.sum()))); vv=vv[~m]\nw=vv.pivot(index=\"key\",columns=\"Visit\",values=\"Pain score\")\nfull=w.dropna(subset=[\"Baseline\",\"Week 12\"])\nbad=set(w.index)-set(full.index)\nm=vv.key.isin(bad); excl.append((\"other visit of the pair missing\",int(m.sum()))); vv=vv[~m]\nd=full.reset_index().merge(p[[\"key\",\"Arm\"]],on=\"key\")\nd[\"change\"]=d[\"Week 12\"]-d[\"Baseline\"]\nprint(len(d), d.groupby(\"Arm\").change.agg([\"count\",\"mean\",\"std\"]))\na=d.change[d.Arm==\"Active\"]; b=d.change[d.Arm==\"Placebo\"]\nt=stats.ttest_ind(a,b,equal_var=False)\ndiff=a.mean()-b.mean()\nse=np.sqrt(a.var()/len(a)+b.var()/len(b)); df=t.df\nci=stats.t.ppf(.975,df)*se\nprint(diff,ci,t, stats.shapiro(a).pvalue, stats.shapiro(b).pvalue, stats.levene(a,b).pvalue)\nmw=stats.mannwhitneyu(a,b)\nprint(mw)\nfig,ax=plt.subplots(figsize=(6,5))\nrng=np.random.default_rng(1)\ncols={\"Active\":\"#0072B2\",\"Placebo\":\"#E69F00\"}\nfor i,g in enumerate([\"Active\",\"Placebo\"]):\n    y=d.change[d.Arm==g]\n    ax.scatter(i+rng.uniform(-.12,.12,len(y)),y,color=cols[g],alpha=.8,edgecolor=\"k\",lw=.4)\n    ax.hlines(y.mean(),i-.25,i+.25,color=\"k\",lw=2)\nax.axhline(0,color=\"grey\",ls=\"--\",lw=1)\nax.set_xticks([0,1]); ax.set_xticklabels([f\"Active (n={len(a)})\",f\"Placebo (n={len(b)})\"])\nax.set_ylabel(\"Change in pain score, week 12 minus baseline (points on 0-10 scale)\")\nax.set_title(\"Each patient's change (bar = arm mean)\",fontsize=10)\nfig.tight_layout(); fig.savefig(\"out/change_by_arm.png\",dpi=200)\nd.to_csv(\"out/changes.csv\",index=False)\nnw=int((p.Withdrew==\"yes\").sum())\nres={\"status\":\"answered\",\n\"method\":\"Change = week 12 minus baseline pain score per patient, after matching visit IDs to patients (case/format normalised, e.g. p001 = P-001) and leaving out patients who withdrew. Arms compared with Welch two-sample t-test; 95% CI from Welch t distribution. Mann-Whitney test as a check.\",\n\"rows\":[{\"file\":\"synthetic-trial_Patients.csv\",\"read\":len(p),\"used\":len(d),\"excluded\":[{\"reason\":\"patient withdrew\",\"n\":nw},{\"reason\":\"no complete baseline and week 12 pair (missed visit)\",\"n\":len(p)-nw-len(d)}]},\n{\"file\":\"synthetic-trial_Visits.csv\",\"read\":n0,\"used\":int(len(vv)),\"excluded\":[{\"reason\":r,\"n\":k} for r,k in excl]},\n{\"file\":\"synthetic-trial_Dictionary.csv\",\"read\":3,\"used\":0,\"excluded\":[{\"reason\":\"descriptive metadata only\",\"n\":3}]}],\n\"groups\":[{\"label\":\"Active\",\"file\":\"synthetic-trial_Patients.csv\",\"where\":{\"Arm\":\"Active\"},\"n\":int(len(a))},\n{\"label\":\"Placebo\",\"file\":\"synthetic-trial_Patients.csv\",\"where\":{\"Arm\":\"Placebo\"},\"n\":int(len(b))}],\n\"estimates\":[{\"name\":\"Mean change in pain score, Active minus Placebo\",\"value\":float(diff),\"low\":float(diff-ci),\"high\":float(diff+ci),\"level\":95,\"p\":float(t.pvalue),\"null\":0,\"statistic\":{\"name\":\"Welch t\",\"value\":float(t.statistic)},\"shuffle\":[\"Pain score\"]},\n{\"name\":\"Mean change, Active\",\"value\":float(a.mean())},{\"name\":\"Mean change, Placebo\",\"value\":float(b.mean())},\n{\"name\":\"Mann-Whitney p (check)\",\"value\":float(mw.pvalue),\"p\":float(mw.pvalue),\"null\":None,\"shuffle\":[\"Pain score\"]}],\n\"requirements\":[{\"asked\":\"change in pain score from baseline to week 12 differ between the arms\",\"done\":True,\"how\":\"Welch t-test on week 12 minus baseline change\"},\n{\"asked\":\"Leave out patients who withdrew\",\"done\":True,\"how\":f\"removed {nw} patients with Withdrew = yes\"},\n{\"asked\":\"Show every patient's change in a figure\",\"done\":True,\"how\":f\"dot plot of all {len(d)} changes by arm\"}],\n\"assumptions\":[\"patients independent\",\"approximately normal changes (Shapiro checked), unequal variances allowed\",\"patients with a missed visit have no change and are left out\",\"visit ID 'wrong ID' row has no matching patient and is left out\"],\n\"files\":[{\"path\":\"change_by_arm.png\",\"caption\":\"Each patient's change in pain score (week 12 minus baseline) by arm; bar is the arm mean.\"},{\"path\":\"changes.csv\",\"caption\":\"Per-patient changes\"}]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\nprint(json.dumps(res[\"rows\"]))\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.612,
+      "stdout": "    Patient ID     Visit        Date  Pain score      Note  key\n78        p041   Week 12  2024-05-12         NaN    missed  041\n156       p199  Baseline  2024-02-02         7.1  wrong ID  199\nunmatched keys: ['199'] dup keys p: 0\n75          count      mean       std\nArm                               \nActive      37 -3.102703  0.951165\nPlacebo     38 -1.121053  1.025396\n-1.9816500711237561 0.4550200081771647 TtestResult(statistic=np.float64(-8.680006118438072), pvalue=np.float64(7.553590786752552e-13), df=np.float64(72.83191745777742)) 0.7222016609816864 0.28966920921235917 0.6623892179508468\nMannwhitneyuResult(statistic=np.float64(118.0), pvalue=np.float64(5.77529819760971e-10))\n[{\"file\": \"synthetic-trial_Patients.csv\", \"read\": 80, \"used\": 75, \"excluded\": [{\"reason\": \"patient withdrew\", \"n\": 4}, {\"reason\": \"no complete baseline and week 12 pair (missed visit)\", \"n\": 1}]}, {\"file\": \"synthetic-trial_Visits.csv\", \"read\": 157, \"used\": 150, \"excluded\": [{\"reason\": \"ID not in patient list (wrong ID)\", \"n\": 1}, {\"reason\": \"patient withdrew\", \"n\": 4}, {\"reason\": \"missing pain score (missed visit)\", \"n\": 1}, {\"reason\": \"other visit of the pair missing\", \"n\": 1}]}, {\"file\": \"synthetic-trial_Dictionary.csv\", \"read\": 3, \"used\": 0, \"excluded\": [{\"reason\": \"descriptive metadata only\", \"n\": 3}]}]\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "4c66c524-0f7a-46aa-8657-377de6e88387",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, re\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\np=pd.read_csv(\"in/synthetic-trial_Patients.csv\")\nv=pd.read_csv(\"in/synthetic-trial_Visits.csv\")\nprint(pd.read_csv(\"in/synthetic-trial_Dictionary.csv\").to_string())\nnorm=lambda s: re.sub(r\"[^0-9]\",\"\",str(s)).zfill(3)\np[\"key\"]=p.Patient.map(norm); v[\"key\"]=v[\"Patient ID\"].map(norm)\nexcl=[]\nvv=v.copy(); n0=len(vv)\nm=~vv.key.isin(p.key); excl.append((\"ID not in patient list (wrong ID)\",int(m.sum()))); vv=vv[~m]\nwd=set(p.key[p.Withdrew==\"yes\"])\nm=vv.key.isin(wd); excl.append((\"patient withdrew\",int(m.sum()))); vv=vv[~m]\nm=vv[\"Pain score\"].isna(); excl.append((\"missing pain score (missed visit)\",int(m.sum()))); vv=vv[~m]\nw=vv.pivot(index=\"key\",columns=\"Visit\",values=\"Pain score\")\nfull=w.dropna(subset=[\"Baseline\",\"Week 12\"])\nbad=set(w.index)-set(full.index)\nm=vv.key.isin(bad); excl.append((\"other visit of the pair missing\",int(m.sum()))); vv=vv[~m]\nd=full.reset_index().merge(p[[\"key\",\"Arm\"]],on=\"key\")\nd[\"change\"]=d[\"Week 12\"]-d[\"Baseline\"]\na=d.change[d.Arm==\"Active\"]; b=d.change[d.Arm==\"Placebo\"]\nt=stats.ttest_ind(a,b,equal_var=False)\ndiff=a.mean()-b.mean()\nse=np.sqrt(a.var()/len(a)+b.var()/len(b)); ci=stats.t.ppf(.975,t.df)*se\nmw=stats.mannwhitneyu(a,b)\nfig,ax=plt.subplots(figsize=(6.5,5.5))\nrng=np.random.default_rng(1)\ncols={\"Active\":\"#0072B2\",\"Placebo\":\"#E69F00\"}\nfor i,g in enumerate([\"Active\",\"Placebo\"]):\n    y=d.change[d.Arm==g]\n    ax.scatter(i+rng.uniform(-.12,.12,len(y)),y,color=cols[g],alpha=.8,edgecolor=\"k\",lw=.4)\n    ax.hlines(y.mean(),i-.25,i+.25,color=\"k\",lw=2)\nax.axhline(0,color=\"grey\",ls=\"--\",lw=1)\nax.set_xticks([0,1]); ax.set_xticklabels([f\"Active (n={len(a)})\",f\"Placebo (n={len(b)})\"])\nax.set_ylabel(\"Change in pain score\\n(week 12 minus baseline)\")\nax.set_title(\"Each patient's change (bar = arm mean)\",fontsize=10)\nfig.tight_layout(); fig.savefig(\"out/change_by_arm.png\",dpi=200)\nd.to_csv(\"out/changes.csv\",index=False)\nnw=int((p.Withdrew==\"yes\").sum())\nres={\"status\":\"answered\",\n\"method\":\"Change = week 12 minus baseline pain score per patient, after matching visit IDs to patients (format normalised) and leaving out patients who withdrew. Arms compared with Welch two-sample t-test; 95% CI from the Welch t distribution. Mann-Whitney test as a check.\",\n\"rows\":[{\"file\":\"synthetic-trial_Patients.csv\",\"read\":len(p),\"used\":len(d),\"excluded\":[{\"reason\":\"patient withdrew\",\"n\":nw},{\"reason\":\"no complete baseline and week 12 pair (missed visit)\",\"n\":len(p)-nw-len(d)}]},\n{\"file\":\"synthetic-trial_Visits.csv\",\"read\":n0,\"used\":int(len(vv)),\"excluded\":[{\"reason\":r,\"n\":k} for r,k in excl]},\n{\"file\":\"synthetic-trial_Dictionary.csv\",\"read\":3,\"used\":0,\"excluded\":[{\"reason\":\"descriptive metadata only\",\"n\":3}]}],\n\"groups\":[{\"label\":\"Active\",\"file\":\"synthetic-trial_Patients.csv\",\"where\":{\"Arm\":\"Active\"},\"n\":int(len(a))},\n{\"label\":\"Placebo\",\"file\":\"synthetic-trial_Patients.csv\",\"where\":{\"Arm\":\"Placebo\"},\"n\":int(len(b))}],\n\"estimates\":[{\"name\":\"Mean change in pain score, Active minus Placebo\",\"value\":float(diff),\"low\":float(diff-ci),\"high\":float(diff+ci),\"level\":95,\"p\":float(t.pvalue),\"null\":0,\"statistic\":{\"name\":\"Welch t\",\"value\":float(t.statistic)},\"shuffle\":[\"Pain score\"]},\n{\"name\":\"Mean change, Active\",\"value\":float(a.mean())},{\"name\":\"Mean change, Placebo\",\"value\":float(b.mean())},\n{\"name\":\"Mann-Whitney p (check), Active vs Placebo\",\"value\":float(mw.pvalue),\"p\":float(mw.pvalue),\"shuffle\":[\"Pain score\"]}],\n\"requirements\":[{\"asked\":\"change in pain score from baseline to week 12 differ between the arms\",\"done\":True,\"how\":\"Welch t-test on week 12 minus baseline change\"},\n{\"asked\":\"Leave out patients who withdrew\",\"done\":True,\"how\":f\"removed {nw} patients with Withdrew = yes\"},\n{\"asked\":\"Show every patient's change in a figure\",\"done\":True,\"how\":f\"dot plot of all {len(d)} changes by arm\"}],\n\"assumptions\":[\"patients independent\",\"approximately normal changes (Shapiro-Wilk checked), unequal variances allowed\",\"patients with a missed visit have no change and are left out\",\"a visit row whose ID matches no patient is left out\"],\n\"files\":[{\"path\":\"change_by_arm.png\",\"caption\":\"Each patient's change in pain score (week 12 minus baseline) by arm; bar is the arm mean.\"},{\"path\":\"changes.csv\",\"caption\":\"Per-patient changes\"}]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\nprint(len(d),diff)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.831,
+      "stdout": "       Column                                 Meaning\n0  Pain score                0 to 10, higher is worse\n1    Withdrew  yes if the patient left before week 12\n2         Arm                    randomized treatment\n75 -1.9816500711237561\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "e8543e13-81a5-48f8-88c6-2c3a68a668c0",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, re\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\np=pd.read_csv(\"in/synthetic-trial_Patients.csv\")\nv=pd.read_csv(\"in/synthetic-trial_Visits.csv\")\nnorm=lambda s: re.sub(r\"[^0-9]\",\"\",str(s)).zfill(3)\np[\"key\"]=p.Patient.map(norm); v[\"key\"]=v[\"Patient ID\"].map(norm)\nexcl=[]\nvv=v.copy(); n0=len(vv)\nm=~vv.key.isin(p.key); excl.append((\"ID not in patient list (wrong ID)\",int(m.sum()))); vv=vv[~m]\nwd=set(p.key[p.Withdrew==\"yes\"])\nm=vv.key.isin(wd); excl.append((\"patient withdrew\",int(m.sum()))); vv=vv[~m]\nm=vv[\"Pain score\"].isna(); excl.append((\"missing pain score (missed visit)\",int(m.sum()))); vv=vv[~m]\nw=vv.pivot(index=\"key\",columns=\"Visit\",values=\"Pain score\")\nfull=w.dropna(subset=[\"Baseline\",\"Week 12\"])\nbad=set(w.index)-set(full.index)\nm=vv.key.isin(bad); excl.append((\"other visit of the pair missing\",int(m.sum()))); vv=vv[~m]\nd=full.reset_index().merge(p[[\"key\",\"Arm\"]],on=\"key\")\nd[\"change\"]=d[\"Week 12\"]-d[\"Baseline\"]\na=d.change[d.Arm==\"Active\"]; b=d.change[d.Arm==\"Placebo\"]\nt=stats.ttest_ind(a,b,equal_var=False)\ndiff=a.mean()-b.mean()\nse=np.sqrt(a.var()/len(a)+b.var()/len(b)); ci=stats.t.ppf(.975,t.df)*se\nmw=stats.mannwhitneyu(a,b)\nsa=stats.shapiro(a).pvalue; sb=stats.shapiro(b).pvalue\nprint(\"shapiro\",sa,sb,\"sd\",a.std(),b.std())\nfig,ax=plt.subplots(figsize=(6.5,5.5))\nrng=np.random.default_rng(1)\ncols={\"Active\":\"#0072B2\",\"Placebo\":\"#E69F00\"}\nfor i,g in enumerate([\"Active\",\"Placebo\"]):\n    y=d.change[d.Arm==g]\n    ax.scatter(i+rng.uniform(-.12,.12,len(y)),y,color=cols[g],alpha=.8,edgecolor=\"k\",lw=.4)\n    ax.hlines(y.mean(),i-.25,i+.25,color=\"k\",lw=2)\nax.axhline(0,color=\"grey\",ls=\"--\",lw=1)\nax.set_xticks([0,1]); ax.set_xticklabels([f\"Active (n={len(a)})\",f\"Placebo (n={len(b)})\"])\nax.set_ylabel(\"Change in pain score\\n(week 12 minus baseline)\")\nax.set_title(\"Each patient's change (bar = arm mean)\",fontsize=10)\nfig.tight_layout(); fig.savefig(\"out/change_by_arm.png\",dpi=200)\nd.to_csv(\"out/changes.csv\",index=False)\nnw=int((p.Withdrew==\"yes\").sum())\nres={\"status\":\"answered\",\n\"method\":\"Change = week 12 minus baseline pain score per patient, after matching visit IDs to patients (format normalised) and leaving out patients who withdrew. Arms compared with Welch two-sample t-test; 95% CI from the Welch t distribution. Mann-Whitney test as a check.\",\n\"rows\":[{\"file\":\"synthetic-trial_Patients.csv\",\"read\":len(p),\"used\":len(d),\"excluded\":[{\"reason\":\"patient withdrew\",\"n\":nw},{\"reason\":\"no complete baseline and week 12 pair (missed visit)\",\"n\":len(p)-nw-len(d)}]},\n{\"file\":\"synthetic-trial_Visits.csv\",\"read\":n0,\"used\":int(len(vv)),\"excluded\":[{\"reason\":r,\"n\":k} for r,k in excl]},\n{\"file\":\"synthetic-trial_Dictionary.csv\",\"read\":3,\"used\":0,\"excluded\":[{\"reason\":\"descriptive metadata only\",\"n\":3}]}],\n\"groups\":[{\"label\":\"Active\",\"file\":\"synthetic-trial_Patients.csv\",\"where\":{\"Arm\":\"Active\"},\"n\":int(len(a))},\n{\"label\":\"Placebo\",\"file\":\"synthetic-trial_Patients.csv\",\"where\":{\"Arm\":\"Placebo\"},\"n\":int(len(b))}],\n\"estimates\":[{\"name\":\"Mean change in pain score, Active minus Placebo\",\"value\":float(diff),\"low\":float(diff-ci),\"high\":float(diff+ci),\"level\":95,\"p\":float(t.pvalue),\"null\":0,\"statistic\":{\"name\":\"Welch t\",\"value\":float(t.statistic)},\"shuffle\":[\"Pain score\"]},\n{\"name\":\"Mean change, Active\",\"value\":float(a.mean())},{\"name\":\"Mean change, Placebo\",\"value\":float(b.mean())},\n{\"name\":\"Mann-Whitney p (check), Active vs Placebo\",\"value\":float(mw.pvalue),\"p\":float(mw.pvalue),\"shuffle\":[\"Pain score\"]},\n{\"name\":\"Shapiro-Wilk p of changes, Active\",\"value\":float(sa)},{\"name\":\"Shapiro-Wilk p of changes, Placebo\",\"value\":float(sb)}],\n\"requirements\":[{\"asked\":\"change in pain score from baseline to week 12 differ between the arms\",\"done\":True,\"how\":\"Welch t-test on week 12 minus baseline change\"},\n{\"asked\":\"Leave out patients who withdrew\",\"done\":True,\"how\":f\"removed {nw} patients with Withdrew = yes\"},\n{\"asked\":\"Show every patient's change in a figure\",\"done\":True,\"how\":f\"dot plot of all {len(d)} changes by arm\"}],\n\"assumptions\":[\"patients independent\",\"approximately normal changes within arms (Shapiro-Wilk p-values reported), unequal variances allowed; Mann-Whitney as a rank-based check\",\"patients with a missed visit have no change and are left out\",\"a visit row whose ID matches no patient is left out\"],\n\"files\":[{\"path\":\"change_by_arm.png\",\"caption\":\"Each patient's change in pain score (week 12 minus baseline) by arm; bar is the arm mean.\"},{\"path\":\"changes.csv\",\"caption\":\"Per-patient changes\"}]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\nprint(len(d),diff)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.608,
+      "stdout": "shapiro 0.7222016609816864 0.28966920921235917 sd 0.9511649250864515 1.0253958747029135\n75 -1.9816500711237561\n",
+      "stderr": ""
+     },
+     "figures": [
+      "change_by_arm.png"
+     ]
+    },
+    {
+     "id": "ec0bbda2-1938-4338-bed1-5fdbdb109211",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        if (kind == \"half\" and not f.get(\"whole\")) or (kind == \"shuffle\" and f[\"shuffle\"]):\n            data = changed(data, f[\"mark\"], kind, seed, f[\"shuffle\"], f.get(\"key\"), without)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\"))))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 31.73,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "f4ced60e-a2ef-4cca-b718-3f9482685fe7",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd\np=pd.read_csv('in/synthetic-trial_Patients.csv');v=pd.read_csv('in/synthetic-trial_Visits.csv');d=pd.read_csv('in/synthetic-trial_Dictionary.csv')\nprint(p.head(8));print(p.Arm.value_counts(),p.Withdrew.value_counts(),p.Sex.value_counts())\nprint(v.head(8));print(v.Visit.value_counts());print(v.Note.value_counts());print(v[v['Pain score'].isna()])\nprint(d.to_string())\nprint(p.Patient.duplicated().sum(), v.duplicated(['Patient ID','Visit']).sum())\nprint(set(v['Patient ID'])-set(p.Patient), len(set(p.Patient)-set(v['Patient ID'])))\nprint(v.dtypes)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 0.651,
+      "stdout": "  Patient      Arm  Age Sex    Enrolled Withdrew\n0   P-001   Active   27   F  2024-01-09       no\n1   P-002  Placebo   51   F  2024-01-10       no\n2   P-003   Active   32   M  2024-01-11       no\n3   P-004  Placebo   50   M  2024-01-12       no\n4   P-005   Active   43   F  2024-01-13      yes\n5   P-006  Placebo   65   M  2024-01-14       no\n6   P-007   Active   62   M  2024-01-15       no\n7   P-008  Placebo   78   M  2024-01-16       no\nArm\nActive     40\nPlacebo    40\nName: count, dtype: int64 Withdrew\nno     76\nyes     4\nName: count, dtype: int64 Sex\nF    45\nM    35\nName: count, dtype: int64\n  Patient ID     Visit        Date  Pain score Note\n0       p001  Baseline  2024-01-09         6.5  NaN\n1       p001   Week 12  2024-04-02         4.7  NaN\n2       p002  Baseline  2024-01-10         7.2  NaN\n3       p002   Week 12  2024-04-03         8.1  NaN\n4       p003  Baseline  2024-01-11         5.9  NaN\n5       p003   Week 12  2024-04-04         1.2  NaN\n6       p004  Baseline  2024-01-12         7.5  NaN\n7       p004   Week 12  2024-04-05         6.5  NaN\nVisit\nBaseline    81\nWeek 12     76\nName: count, dtype: int64\nNote\nmissed      1\nwrong ID    1\nName: count, dtype: int64\n   Patient ID    Visit        Date  Pain score    Note\n78       p041  Week 12  2024-05-12         NaN  missed\n       Column                                 Meaning\n0  Pain score                0 to 10, higher is worse\n1    Withdrew  yes if the patient left before week 12\n2         Arm                    randomized treatment\n0 0\n{'p053', 'p020', 'p076', 'p055', 'p199', 'p049', 'p039', 'p036', 'p001', 'p063', 'p037', 'p077', 'p069', 'p033', 'p047', 'p030', 'p017', 'p073', 'p059', 'p007', 'p054', 'p043', 'p015', 'p075', 'p078', 'p032', 'p038', 'p044', 'p050', 'p026', 'p005', 'p004', 'p060', 'p066', 'p009', 'p042', 'p061', 'p072', 'p041', 'p048', 'p057', 'p071', 'p045', 'p067', 'p035', 'p070', 'p065', 'p056', 'p024', 'p016', 'p040', 'p022', 'p062', 'p006', 'p052', 'p028', 'p019', 'p029', 'p027', 'p008', 'p023', 'p018', 'p003', 'p034', 'p051', 'p010', 'p046', 'p014', 'p011', 'p058', 'p002', 'p021', 'p012', 'p025', 'p079', 'p013', 'p074', 'p064', 'p068', 'p031', 'p080'} 80\nPatient ID     object\nVisit          object\nDate           object\nPain score    float64\nNote           object\ndtype: object\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "5885b47e-bdea-43df-9312-2189983803d1",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nfrom scipy import stats\nos.makedirs('out',exist_ok=True)\np=pd.read_csv('in/synthetic-trial_Patients.csv');v=pd.read_csv('in/synthetic-trial_Visits.csv')\np['key']=p.Patient.str.lower().str.replace(r'[^a-z0-9]','',regex=True)\nv['key']=v['Patient ID'].str.lower().str.replace(r'[^a-z0-9]','',regex=True)\nv['matched']=v.key.isin(p.key)\nwd=set(p.key[p.Withdrew=='yes'])\nv['wd']=v.key.isin(wd)\nv['miss']=v['Pain score'].isna()\nok=v[v.matched&~v.wd&~v.miss]\nw=ok.pivot(index='key',columns='Visit',values='Pain score').dropna()\nw['change']=w['Week 12']-w['Baseline']\nw=w.join(p.set_index('key')[['Arm']])\nprint(len(w),w.Arm.value_counts())\na=w.change[w.Arm=='Active'];b=w.change[w.Arm=='Placebo']\nt=stats.ttest_ind(a,b,equal_var=False)\nci=t.confidence_interval(0.95)\nmw=stats.mannwhitneyu(a,b)\nsa=stats.shapiro(a);sb=stats.shapiro(b)\nprint(a.mean(),b.mean(),t,ci,mw.pvalue,sa.pvalue,sb.pvalue)\nused_keys=set(w.index)\nvused=v[v.key.isin(used_keys)]\nnv_used=len(vused)\nv_rest=v[~v.key.isin(used_keys)]\nr1=int((~v_rest.matched).sum())\nr2=int((v_rest.matched&v_rest.wd).sum())\nr3=int((v_rest.matched&~v_rest.wd).sum())\nprint(len(v),nv_used,r1,r2,r3)\nvex=[{\"reason\":\"ID matches no patient (wrong ID)\",\"n\":r1},{\"reason\":\"patient withdrew\",\"n\":r2},{\"reason\":\"missing week 12 score or incomplete visit pair\",\"n\":r3}]\nvex=[e for e in vex if e['n']>0]\npw=int((p.Withdrew=='yes').sum())\npinc=int(((p.Withdrew!='yes')&~p.key.isin(used_keys)).sum())\npex=[{\"reason\":\"withdrew\",\"n\":pw}]\nif pinc:pex.append({\"reason\":\"no complete baseline and week 12 pair\",\"n\":pinc})\nres={\"status\":\"answered\",\n\"method\":\"Change = Week 12 minus Baseline pain score per patient, after matching visit IDs to patients by lower-casing and stripping dashes (P-001 = p001). Withdrawn patients and incomplete pairs excluded. Arms compared with Welch two-sample t-test (95% CI from Welch df); Mann-Whitney U and Shapiro-Wilk per arm as checks.\",\n\"rows\":[{\"file\":\"synthetic-trial_Patients.csv\",\"read\":len(p),\"used\":len(used_keys),\"excluded\":pex},\n{\"file\":\"synthetic-trial_Visits.csv\",\"read\":len(v),\"used\":nv_used,\"excluded\":vex},\n{\"file\":\"synthetic-trial_Dictionary.csv\",\"read\":3,\"used\":0,\"excluded\":[{\"reason\":\"documentation only, not needed\",\"n\":3}]}],\n\"groups\":[{\"label\":\"Active\",\"file\":\"synthetic-trial_Patients.csv\",\"where\":{\"Arm\":\"Active\"},\"n\":len(a)},\n{\"label\":\"Placebo\",\"file\":\"synthetic-trial_Patients.csv\",\"where\":{\"Arm\":\"Placebo\"},\"n\":len(b)}],\n\"estimates\":[\n{\"name\":\"Mean change in pain score, Active minus Placebo\",\"value\":float(a.mean()-b.mean()),\"low\":float(ci.low),\"high\":float(ci.high),\"level\":95,\"p\":float(t.pvalue),\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":float(t.statistic)},\"shuffle\":[\"Pain score\"]},\n{\"name\":\"Mean change, Active\",\"value\":float(a.mean())},\n{\"name\":\"Mean change, Placebo\",\"value\":float(b.mean())},\n{\"name\":\"Mann-Whitney p (check), Active vs Placebo\",\"value\":float(mw.pvalue),\"p\":float(mw.pvalue),\"shuffle\":[\"Pain score\"]},\n{\"name\":\"Shapiro-Wilk p of changes, Active\",\"value\":float(sa.pvalue)},\n{\"name\":\"Shapiro-Wilk p of changes, Placebo\",\"value\":float(sb.pvalue)}],\n\"requirements\":[{\"asked\":\"change in pain score from baseline to week 12 differ between the arms\",\"done\":True,\"how\":\"Welch t-test on week 12 minus baseline\"},\n{\"asked\":\"Leave out patients who withdrew\",\"done\":True,\"how\":\"excluded patients with Withdrew == yes\"},\n{\"asked\":\"Show every patient's change in a figure\",\"done\":False,\"how\":\"figures not drawn in this check run\"}],\n\"assumptions\":[\"patients independent\",\"one baseline and one week 12 visit per patient\",\"approximate normality of changes (Shapiro-Wilk reported); Mann-Whitney as a check\"],\n\"files\":[]}\njson.dump(res,open('out/result.json','w'),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.628,
+      "stdout": "75 Arm\nPlacebo    38\nActive     37\nName: count, dtype: int64\n-3.1027027027027034 -1.1210526315789473 TtestResult(statistic=np.float64(-8.680006118438072), pvalue=np.float64(7.553590786752552e-13), df=np.float64(72.83191745777742)) ConfidenceInterval(low=np.float64(-2.436670079300921), high=np.float64(-1.5266300629465914)) 5.77529819760971e-10 0.7222016609816747 0.2896692092123566\n157 150 1 4 2\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  }
+ ]
+}

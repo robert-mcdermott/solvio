@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import tempfile
+import tomllib
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import NamedTuple
@@ -60,6 +61,8 @@ FEATURES = {
     "curves": Feature(
         "Ask for an analysis no menu covers", "write-code-for-a-question", "Generated analyses"
     ),
+    "workbook": Feature("Attach an Excel workbook", "use-an-excel-workbook", "Generated analyses"),
+    "trial": Feature("Ask about several tables", "ask-about-several-tables", "Generated analyses"),
     "approve": Feature(
         "Approve before anything runs", "write-code-for-a-question", "Generated analyses"
     ),
@@ -76,6 +79,9 @@ FEATURES = {
     "genes": Feature("Compare sequencing counts", "sequencing-counts", "Generated analyses"),
     "method": Feature(
         "Save a method and use it again", "save-a-method-and-use-it-again", "Generated analyses"
+    ),
+    "workers": Feature(
+        "See which workers are connected", "see-which-workers-are-connected", "Generated analyses"
     ),
     "checks": Feature(
         "See how an answer was checked", "what-the-checks-tell-you", "Generated analyses"
@@ -170,6 +176,7 @@ EXAMPLES = (
     "synthetic-imaging.csv",
     "synthetic-spirometry.csv",
     "synthetic-lymphocytes.csv",
+    "synthetic-trial.xlsx",
 )
 
 
@@ -335,11 +342,13 @@ def generate(folder):
         "gallery": "Screenshot gallery",
         **PAGES,
     }
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     for page, title in pages.items():
         body, toc = article(page, search) if page in PAGES else ("", [])
         group = next((g for g, items in GROUPS.items() if page in items), None)
         result = ENV.get_template("layout.html").render(
             repo=REPO,
+            version=version,
             canonical=SITE if page == "index" else f"{SITE}{page}.html",
             preview_image=SITE + "assets/social.png",
             preview_alt=ALT,

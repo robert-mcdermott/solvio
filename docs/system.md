@@ -109,6 +109,11 @@ For your own public numeric column, [enable project measurements](hpc-testing.md
 
 ## Back up and upgrade
 
+**Upgrading from v0.10.0 to v0.10.1.** There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
+
+- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.10.1 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
+- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0.
+
 **Upgrading from v0.9.0 to v0.10.0.** There are no new migrations or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
 
 - **Figures now go to the model.** When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, [turn this off for a model](models.md#models-that-can-see-figures).

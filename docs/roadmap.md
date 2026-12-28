@@ -1,12 +1,10 @@
 # Solvio roadmap
 
-Updated December 27, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.10.0...main) · [Design and verification criteria](product.md)
+Updated December 28, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.10.1...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Published** | [v0.10.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.0) lets models [check their own figures, adds OpenAI’s GPT-6 models and publishes accuracy scores](#released-in-v0100). |
-| **Done on main** | [Joined tables are compared row by row](generated-analysis.md#joined-tables) with one that a second program builds, so a wrong join can’t pass on its row count alone. |
-| **Done on main** | A warning when a program [removes rows as duplicates](generated-analysis.md#removed-duplicates), with the result if they are kept. A [lost connection to the model](generated-analysis.md#how-a-run-works) is tried again. Scores on [25 sealed questions](generated-analysis.md#sealed-questions), written by a separate AI session and not reviewed by a person. |
+| **Published** | [v0.10.1](https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1) [catches more wrong joins and removed rows, tries lost connections again, names the model behind each generated answer and adds scores on sealed questions](#released-in-v0101). |
 | **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
 | **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
 | **Next release** | Have a person outside the project review the [sealed questions](generated-analysis.md#sealed-questions) or write new ones, and score the answers. [Release checks](#next-release) still apply. No tag or date is set. |
@@ -350,6 +348,7 @@ These areas have shipped and still need independent checks.
 
 | Area | What works now | What to check |
 | --- | --- | --- |
+| [Removed duplicates](generated-analysis.md#removed-duplicates) | The model is told when rows count as copies, and a warning appears if removing them changes the result. | Real files with repeated readings. Solvio relies on the program to report what it removed. The trial was small and used made-up doses. |
 | [Figure check](generated-analysis.md#figures) | A model that can see images looks at the figures its program drew and can redraw them. | Real figures and crowded plots. The published rates come from ten figures with faults that are easy to see. |
 | [OpenAI models](models.md#configure-multiple-providers) | Turn on models by ID. GPT-6.2 Sol was tried in chat, PubMed research and generated analyses. | Every other OpenAI model, long reasoning, and use through other gateways. |
 | [Excel workbooks in chat](chat-analysis.md#use-an-excel-workbook) | Attach a workbook and Solvio reads each visible sheet as a table. It names whatever it changed or left out. | Files saved by Excel, Google Sheets and R. Development used files from three other writers and hand-made ones. |
@@ -376,6 +375,18 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Genomics** · Expand single-table review to larger summary files. Check build, effect definitions and allele alignment before supporting cross-study comparisons.
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
+## Released in v0.10.1
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1) · [Changes since v0.10.0](https://github.com/robert-mcdermott/solvio/compare/v0.10.0...v0.10.1) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What changed |
+| --- | --- |
+| [Joined tables](generated-analysis.md#joined-tables) | When a research step joins or cleans files, a second program builds the same table and Solvio compares them row by row. |
+| [Removed duplicates](generated-analysis.md#removed-duplicates) | A warning above the answer if a program removed rows as duplicates and keeping them changes the result. |
+| [Lost connections](generated-analysis.md#how-a-run-works) | Solvio tries again twice before a question fails. |
+| [The model is named](generated-analysis.md#labels) | Generated answers, programs and research reports say which model wrote them, also in copies and downloads. |
+| [Sealed questions](generated-analysis.md#sealed-questions) | Scores for three models on 25 questions written by a separate AI session. No person has reviewed them. |
 
 ## Released in v0.10.0
 
@@ -534,7 +545,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 ## Next release
 
-v0.10.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.10.1 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](generated-analysis.md#question-set) has to meet its targets on questions written by someone else.
 
@@ -542,7 +553,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.10.0.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.10.1.
 - [ ] Rebuild and test the analysis image. Build both [worker images](lab-compute.md#build-the-worker-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.

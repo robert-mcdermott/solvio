@@ -26,17 +26,18 @@ def main():
     models.write_text("""[[models]]
 id="openai"
 provider="openai"
-model="gpt-5.4"
-levels=["none","low","medium","high","xhigh"]
+model="gpt-6.2-sol"
+levels=["low","medium","high","xhigh"]
 [[models]]
 id="anthropic"
 provider="anthropic"
 model="claude-haiku-5-5"
 levels=["low","medium","high"]
 [[models]]
-id="bedrock"
-provider="bedrock"
-model="us.amazon.nova-2-lite-v1:0"
+id="sonnet"
+provider="anthropic"
+model="claude-sonnet-5-5"
+levels=["low","medium","high"]
 """)
     os.environ["SOLVIO_MODELS_FILE"] = str(models)
     policy = root / "demo-workers.json"
@@ -799,6 +800,15 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         multipart=True,
         # Keep the worker online for as long as the captures take.
         seen=timezone.now() + timedelta(hours=12),
+    )
+    ComputeAgent.objects.create(
+        lab=workers,
+        alias="gpu-worker",
+        token_hash="1" * 64,
+        image="sha256:" + "a" * 64,
+        code_image=CODE_IMAGE,
+        multipart=True,
+        seen=timezone.now() - timedelta(hours=2),
     )
     client = Client(HTTP_HOST="localhost")
     client.force_login(user)

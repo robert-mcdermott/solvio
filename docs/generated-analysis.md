@@ -1,6 +1,6 @@
 # Generated analysis code
 
-**Status.** Released in v0.8.0. v0.9.0 adds [Excel workbooks](chat-analysis.md#use-an-excel-workbook), [better cluster finding](#clusters) and [tables that research steps share](#research-tasks). v0.10.0 lets the model [look at its figures](#figures) and publishes a [question set](#question-set) with scores. All four [stages](#stages) are built, including [lab methods](#lab-methods) and [tested methods](#tested-methods). [Research tasks](#research-tasks) combine several analyses. Once an administrator [sets up a worker](lab-compute.md#allow-generated-code-on-a-worker), everyone who is signed in can [ask in chat](chat-analysis.md#write-code-for-a-question) and [switch it off for themselves](lab-compute.md#offer-it-in-chat). [Some of stage 2 was left out](#left-out-of-stage-2). This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
+**Status.** Released in v0.8.0. v0.9.0 adds [Excel workbooks](chat-analysis.md#use-an-excel-workbook), [better cluster finding](#clusters) and [tables that research steps share](#research-tasks). v0.10.0 lets the model [look at its figures](#figures) and publishes a [question set](#question-set) with scores. v0.10.1 compares [joined tables](#joined-tables) row by row and warns about [removed duplicates](#removed-duplicates). All four [stages](#stages) are built, including [lab methods](#lab-methods) and [tested methods](#tested-methods). [Research tasks](#research-tasks) combine several analyses. Once an administrator [sets up a worker](lab-compute.md#allow-generated-code-on-a-worker), everyone who is signed in can [ask in chat](chat-analysis.md#write-code-for-a-question) and [switch it off for themselves](lab-compute.md#offer-it-in-chat). [Some of stage 2 was left out](#left-out-of-stage-2). This design extends the [container execution plan](chat-analysis.md#container-execution) and marks where it departs from it.
 
 Solvio runs a fixed set of reviewed methods. When a question falls outside them, it [says which part isn’t covered](chat-analysis.md#when-part-of-a-question-isnt-covered) instead of answering a different question. This feature adds the next step. The model writes a Python or R program for the full question, runs it in an isolated container, fixes its own errors, and returns figures, tables, numbers and code in the chat.
 
@@ -32,7 +32,7 @@ The program can also decline. If the question asks about smokers and the file ha
 | --- | --- |
 | **Verified method** | A built-in method, tested against independent references. |
 | **Generated code · checking** | The answer passed its first checks. The program is being tested. |
-| **Generated code · checks passed** | A model wrote the program for this question. The result lists the completed checks. This never becomes “verified”. |
+| **Generated code · checks passed** | The model named after the label wrote the program for this question. The result lists the completed checks. This never becomes “verified”. |
 | **Generated code · partly checked** | Only the first checks were done. The researcher skipped or stopped the others, or the repeat runs or second program didn’t finish. |
 | **Generated code · checks failed** | The model used all its runs and a check still fails, or a later check found a problem. The result names it first. |
 | **…, with a warning** | Added to any of these labels if the program [removed rows as duplicates](#removed-duplicates) and you should check that they are copies. |
@@ -40,6 +40,8 @@ The program can also decline. If the question asks about smokers and the file ha
 The label is part of the saved result. It appears in reports, exports, shared chats and the text sent with follow-up questions, in the same way as the **Not covered** notice.
 
 Programs that Solvio assembles from fixed templates are called **built-in**, in the app and in the guides. **Generated** always means that a model wrote the program.
+
+**The model is named.** Every generated answer says which model wrote its program. **Code and output** names the model for each program, including the second one, and a research report names the model that planned the steps and wrote the summary. A saved method names the model that wrote it, and says that no model was used to run it. Copies and ZIP downloads carry the same names.
 
 ## How a run works
 
@@ -471,7 +473,7 @@ The [first batch](../benchmarks/generated_questions.json) has 48 questions on pu
 
 **No person has reviewed these questions, their answers or the scores.** A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.
 
-The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once, on the version after v0.10.0.
+The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once, on a development version between v0.10.0 and v0.10.1.
 
 | | Claude Haiku 5.5 | Claude Sonnet 5.5 | GPT-6.2 Sol |
 | --- | --- | --- | --- |
