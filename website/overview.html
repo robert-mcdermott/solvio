@@ -72,7 +72,7 @@
 <div class="eyebrow">Generated analyses</div>
 <div class="section-head">
 <h2>Ask your own question of your own table</h2>
-<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a> and write a report. You get the figures, estimates and code.</p>
+<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a> and write a report. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
 </div>
 <p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a>.</p>
 {% with names=asked %}{% include "tiles.html" %}{% endwith %}
@@ -119,13 +119,14 @@
 <tr><th scope="row">Unanswerable questions declined</th><td>7 of 8</td><td>8 of 8</td><td>8 of 8</td></tr>
 </tbody>
 <tbody>
-<tr class="set"><th scope="rowgroup" colspan="4">25 sealed questions written by a separate AI session · not reviewed by a person</th></tr>
+<tr class="set"><th scope="rowgroup" colspan="4">25 sealed questions written by a separate AI session</th></tr>
 <tr><th scope="row">Answers right in full</th><td>19 of 20</td><td>19 of 20</td><td>19 of 20</td></tr>
 <tr><th scope="row">Unanswerable questions declined</th><td>5 of 5</td><td>5 of 5</td><td>5 of 5</td></tr>
 </tbody>
 </table>
 </div>
-<p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> No person has reviewed the sealed questions, their answers or the scores, and no one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="generated-analysis.html#sealed-questions">Read about the misses</a>.</p>
+<p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="generated-analysis.html#sealed-questions">Read about the misses</a>.</p>
+<p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="generated-analysis.html#open-questions">See what went wrong and what changed</a>.</p>
 </div>
 </section>
 

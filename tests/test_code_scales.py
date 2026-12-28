@@ -59,9 +59,11 @@ def test_other_scales_are_not_mistaken_for_logs(value):
 
 
 def test_ordinary_tables_are_not_mistaken_for_logs():
-    row = lambda i: (
-        f"{i},{PICK.gauss(60, 9):.0f},{PICK.gauss(27, 3):.1f},{PICK.gauss(5, 1):.1f},{PICK.gauss(130, 9):.0f}"
-    )  # noqa: E731
+    def row(i):
+        age, bmi = PICK.gauss(60, 9), PICK.gauss(27, 3)
+        glucose, pressure = PICK.gauss(5, 1), PICK.gauss(130, 9)
+        return f"{i},{age:.0f},{bmi:.1f},{glucose:.1f},{pressure:.0f}"
+
     table = "id,age,bmi,glucose,sbp\n" + "\n".join(map(row, range(600)))
     assert code_scales.logged("t.csv", table.encode()) is None
     assert code_scales.logged("t.txt", b"x") is None

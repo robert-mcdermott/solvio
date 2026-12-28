@@ -1,10 +1,10 @@
 # Solvio roadmap
 
-Updated December 28, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.10.1...main) · [Design and verification criteria](product.md)
+Updated December 28, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.11.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Published** | [v0.10.1](https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1) [catches more wrong joins and removed rows, tries lost connections again, names the model behind each generated answer and adds scores on sealed questions](#released-in-v0101). |
+| **Published** | [v0.11.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0) [repeats saved results, adds a notebook to each download, takes files of up to 50 MB and makes research tasks more reliable](#released-in-v0110). |
 | **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
 | **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
 | **Next release** | Have a person outside the project write [open questions](generated-analysis.md#open-questions) on real studies and score the reports. [Release checks](#next-release) still apply. No tag or date is set. |
@@ -376,6 +376,17 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
 
+## Released in v0.11.0
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0) · [Changes since v0.10.1](https://github.com/robert-mcdermott/solvio/compare/v0.10.1...v0.11.0) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What changed |
+| --- | --- |
+| [Reproduce a result](chat-analysis.md#reproduce-a-result) | Run a saved program again on the same files, without a model, and compare every number. |
+| [A notebook in the download](generated-analysis.md#reproducing-a-result) | The ZIP has a Jupyter notebook in Python or R that checks your files and compares new numbers with the saved ones. |
+| [Larger files](chat-analysis.md#write-code-for-a-question) | Up to 50 MB for one question, if the files are under 10 MB after compression. |
+| [Open questions](generated-analysis.md#open-questions) | Scores for research tasks on 18 goals with known answers, and fixes for what went wrong. |
+
 ## Released in v0.10.1
 
 [Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1) · [Changes since v0.10.0](https://github.com/robert-mcdermott/solvio/compare/v0.10.0...v0.10.1) · [Upgrade guide](system.md#back-up-and-upgrade)
@@ -545,7 +556,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 ## Next release
 
-v0.10.1 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.11.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](generated-analysis.md#question-set) has to meet its targets on questions written by someone else.
 
@@ -553,7 +564,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.10.1.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.11.0.
 - [ ] Rebuild and test the analysis image. Build both [worker images](lab-compute.md#build-the-worker-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
