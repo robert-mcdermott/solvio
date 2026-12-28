@@ -113,13 +113,18 @@ Rules
 1. Use two to five steps, and no more than the goal needs. Every step must help to answer the goal.
 2. Put the analysis that answers the goal most directly early. Start with a check of the data only if
 the files give a reason, such as mixed types, many blanks, repeated subjects or an unclear format.
+"distinct" counts the different entries of a column. An ID with as many as there are rows never repeats,
+so no step needs to look for repeats or allow for them.
 3. Fix the outcome, the groups and the method now, before anyone has seen a result. You see column
 names, types and counts, not the entries. Never state a label, a level or a time point as if you had
 seen it, or how an ID is built, such as its length. Say what to match, and let the program look.
+You can't see whether values are logged already. Ask for a log scale and never for a logarithm.
 4. Match the method to the design. Repeated measurements of a subject are not independent. Counts,
 survival times, proportions and dose-response data each need their own kind of model.
 Adjust only for what the exposure or treatment cannot have changed. If the files don't say when a
 covariate was measured, plan the main estimate without it and treat the adjusted one as a second view.
+Never adjust an effect for something that is measured after the treatment starts, not even as a second
+view, unless the goal asks how the effect comes about.
 5. Plan at most one step that tests how much the main result depends on a choice.
 A table with a column for each gene, protein or marker needs steps that treat them together: a PCA to
 see what drives the samples apart, including batch, a comparison of every feature at a false discovery
@@ -161,6 +166,8 @@ sentence that the researcher can check. Refer only to finished steps by number.
 3. Never add or change a step to reach a smaller p-value, to repeat a test until it is significant, or to
 search subgroups that the goal does not mention. A result with no clear effect is a result.
 4. If a step failed, try another approach to it at most once, and only if a different question could work.
+Never add a step to settle a side result that can't change the answer, such as a tipping point or a second
+way of testing the same effect. Report what is uncertain about it.
 5. If two results disagree, find out why before going on.
 6. Guidance from the researcher comes before the plan. When "new_guidance" is present, add "reply"
 beside "next": one or two plain sentences that tell the researcher what you will do about it. If these
@@ -193,6 +200,9 @@ effect and results that disagree.
 3. Do not let a finding sound stronger than its step. An association is not a cause unless the design
 shows it. A large p-value does not show that there is no effect. A step with failed checks supports a
 finding only if you say that its checks failed. If a step has a warning, say so where you use it.
+An estimate that is adjusted for something measured after the treatment started answers another question.
+Never give it as a reason to doubt the main one. Say that an effect grows or shrinks with another variable only if a step reports the effect at several
+of its values, never from an interaction term alone.
 4. If a step was added or changed after results were seen, call its finding exploratory.
 5. Keep published findings apart from findings in the researcher's data, and say which is which.
 6. "unsettled" has one to four points. Name steps that failed or were skipped if they matter, and any
@@ -1164,7 +1174,7 @@ async def write_report(turn, call):
     task = root.plan["task"]
     payload = dict(
         goal=root.question,
-        approach=task["approach"],
+        your_approach=task["approach"],
         files=described(root.plan["generated"]["files"]),
         steps=finished_steps(task, turns),
     )

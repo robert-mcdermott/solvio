@@ -30,6 +30,7 @@ from . import (
     code_checks,
     code_duplicates,
     code_runs,
+    code_scales,
     code_tables,
     methods,
     notebooks,
@@ -167,11 +168,14 @@ control". Give "null" (0 for differences, 1 for ratios) and "statistic" when the
 matching direction. Use null for values that do not exist. Give "how", one sentence, when the name
 leaves open what was measured, such as an index, a score or a share of variance. Say there what it was
 measured on and how the data were scaled. Never put a result in "how".
+For an interaction, report the effect in each group, or at a low, middle and high value of the other
+variable, and describe those. The sign of an interaction term is easily read the wrong way round.
 Leave out "low", "high", "p" and "statistic" where they do not apply. Give a unit only if a file or
 the question states it. Never assume one, in the answer or on a figure.
 Give "shuffle" for every estimate of how an outcome differs between groups or relates to other
 variables. It lists the file columns that hold the outcome, such as ["score"], or ["months", "died"]
-for survival, and never the groups or predictors. Never list a column that the program made: list the
+for survival, and never the groups or predictors. If several columns come from one measurement, such as
+a value, its raw entry and a mark for "below the limit", list all of them. Never list a column that the program made: list the
 file's own column that it came from. For a link between two columns, such as a
 correlation, list only one of them. When many features are tested together, such as every gene, list
 the group column instead, and never the features. For the number of features that pass a cut-off, give
@@ -189,6 +193,8 @@ rows kept, and add that value to the estimate as "with_duplicates". Say in the a
 the finding.
 Do not drop a value such as <5 as missing. It ranks lowest in a rank test, and other methods need
 a censored model or a stated substitute with a second one to show how much the choice matters.
+Print the range of measurements before you take logs. Expression or abundance values that lie between
+about 0 and 40 are on a log scale already. Never log them again, even if the question asks for logs.
 When you join files, first compare how each one spells the keys and look for keys that repeat. Print
 the number of rows before and after. Rows without a partner count as excluded.
 9. Save figures as PNG at 150 dpi or more. Label axes with units, and keep text readable. Use
@@ -318,6 +324,7 @@ def examine(run, plan, contents=None):
     seen.problems = [p for c in seen.checks for p in c["problems"]]
     seen.advice = advice(seen.result, plan["files"], contents)
     seen.advice += code_duplicates.advice(seen.result, contents)
+    seen.advice += code_scales.advice(run.program, contents)
     seen.duplicates = code_duplicates.check(seen.result, contents)
     for name, item in outputs.items():
         if name.lower().endswith(".png") and not png_size(item.content()):
