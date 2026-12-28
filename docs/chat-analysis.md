@@ -101,13 +101,17 @@ When no built-in method covers a question, Solvio can have the model write a Pyt
 Try it with this [synthetic dose–response table](examples/synthetic-dose-response.csv). It has three made-up compounds with true IC50s of 24, 190 and 1,500 nM.
 
 1. Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.
-2. Read the card. It lists the files that will be sent, the model and the limits. Select **Write and run code**.
+2. Read the card. It lists the files that will be sent, the model, the limits and the [workers](#see-which-workers-are-connected) that can run it. Select **Write and run code**.
 3. Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.
 4. Read the answer, figures, estimates, group sizes and excluded rows. Open the code and each run’s output, or download everything as a ZIP.
 5. Wait for the label. While it says **checking**, Solvio is still testing the answer, usually for a minute or two. Stopping the checks keeps the answer.
 6. Select **Change this analysis** to revise it, for example “women only”. The earlier version stays in the chat.
 
 If the files can’t answer the question, Solvio says what is missing instead of substituting something else.
+
+### See which workers are connected
+
+Open **Tools**. Under **Write and run code**, Solvio lists each worker and whether it is ready, running a job or not connected. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.
 
 **Many genes, proteins or cells.** Attach a table with up to 60,000 columns, within the 10 MB limit, and ask in your own words:
 

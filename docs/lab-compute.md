@@ -582,6 +582,7 @@ This is off by default. It lets a worker run Python and R programs, from the com
 Once a worker can run generated code, the option appears in chat for everyone who is signed in. There is nothing more to turn on. It covers personal workspaces and every lab, where owners and editors can ask using a model the lab has approved. Readers and guests never have access. If no worker has connected for a day, the option disappears until one does.
 
 - **Personal switch.** Anyone can turn it off or on for themselves under **Tools → Write and run code**. The choice follows their account.
+- **Worker status.** Everyone who is offered generated code sees the names of its workers and [whether each is connected](chat-analysis.md#see-which-workers-are-connected). Choose names at enrollment that are fine to show. A worker that hasn’t connected for a day leaves the list.
 - **Limiting it.** To offer it only in some workspaces, list them in the private worker policy. Solvio rereads the file, so no restart is needed. An empty list turns it off for everyone.
 
   ```json

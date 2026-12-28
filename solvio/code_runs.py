@@ -30,6 +30,7 @@ MAX_SECONDS = 3600
 FINISHED = ("complete", "failed", "cancelled")
 ACTIVE = ("queued", "running")
 CHAT_SECONDS = 600
+SHOWN_WORKERS = 20
 # A question waits this long for a free worker.
 QUEUE = timedelta(minutes=30)
 KEEP_INPUTS = timedelta(hours=24)
@@ -126,21 +127,32 @@ def available(user, lab):
         return None
     # A worker that hasn't connected for a day no longer counts as available.
     now = timezone.now()
-    seen = (
+    agents = list(
         ComputeAgent.objects.filter(
             lab_id=config.lab,
             enabled=True,
             code_image__in=config.code_images,
             seen__gt=now - timedelta(days=1),
         )
-        .order_by("-seen")
-        .values_list("seen", flat=True)
-        .first()
+        .defer("output")
+        .order_by("-seen")[:SHOWN_WORKERS]
     )
-    if not seen:
+    if not agents:
         return None
+    workers = [
+        dict(
+            name=agent.alias,
+            state="offline"
+            if agent.seen <= now - timedelta(seconds=60)
+            else "busy"
+            if agent.run_id or agent.code_run_id
+            else "ready",
+        )
+        for agent in agents
+    ]
     return dict(
-        online=seen > now - timedelta(seconds=60),
+        online=any(w["state"] != "offline" for w in workers),
+        workers=sorted(workers, key=lambda w: w["name"]),
         seconds=CHAT_SECONDS,
         enabled=not Preference.objects.filter(user=user, generated_code=False).exists(),
     )

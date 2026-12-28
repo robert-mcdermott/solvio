@@ -3706,6 +3706,16 @@ function App() {
       setWs((w) => ({ ...w, ...saved }))
     } catch (e) { report(e) }
   }
+  async function checkWorkers() {
+    const lab = ws.lab?.id
+    const { generatedCode: now } = await api<Pick<Workspace, 'generatedCode'>>('code/settings')
+    setWs((w) => {
+      if (w.lab?.id !== lab || !w.generatedCode) return w
+      // The switch may have changed while this was on its way.
+      const next = now && { ...now, enabled: w.generatedCode.enabled }
+      return JSON.stringify(next) === JSON.stringify(w.generatedCode) ? w : { ...w, generatedCode: next }
+    })
+  }
   const savedCount = turns.filter(t => t.plan.generated?.saved).length
   useEffect(() => {
     let current = true
@@ -4257,6 +4267,7 @@ function App() {
       offer={methodOffer}
       methods={methods}
       worker={codeWorker}
+      refresh={checkWorkers}
       busy={calculating}
       status={computeStatus}
       read={readFile}
@@ -4281,6 +4292,7 @@ function App() {
       model={target}
       models={ws.models.filter(m => m.version)}
       worker={codeWorker}
+      refresh={checkWorkers}
       pubmed={!!pubmed}
       busy={calculating}
       status={computeStatus}
@@ -4549,7 +4561,12 @@ function App() {
         }}
         trySkill={(skill) => startData(skillExample(skill), true, undefined, undefined, skill)}
         anndataPilot={ws.anndataPilot}
-        code={ws.generatedCode ? { enabled: ws.generatedCode.enabled, change: on => void switchCode(on) } : undefined}
+        code={ws.generatedCode ? {
+          enabled: ws.generatedCode.enabled,
+          workers: ws.generatedCode.workers,
+          change: on => void switchCode(on),
+          refresh: checkWorkers,
+        } : undefined}
         researchTable={codeWorker && target?.version ? () => {
           if (tableBlocked)
             return report('Finish the current request or remove the active file before opening a table.')

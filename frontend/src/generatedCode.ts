@@ -41,6 +41,7 @@ export type CodeOutput = {
   width?: number
   height?: number
 }
+export type CodeWorker = { name: string; state: 'ready' | 'busy' | 'offline' }
 export type CodeCheck = { name: string; problems: string[]; note?: string; skipped?: boolean }
 // The program itself stays out of the turn and loads when someone opens it.
 export type GeneratedPlan = {
@@ -190,3 +191,6 @@ export function checkCounts(checks: CodeCheck[]) {
     .filter(Boolean)
     .join(', ')
 }
+
+export const workerState = (state: CodeWorker['state']) =>
+  ({ ready: 'ready', busy: 'running a job', offline: 'not connected' })[state]

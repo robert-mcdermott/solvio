@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { CodeRequest } from './CodeOffer'
 import type { ResearchModel } from './api'
-import { fileSize } from './generatedCode'
+import { fileSize, type CodeWorker } from './generatedCode'
+import { WorkerStatus } from './WorkerStatus'
 import { openTables, tableTypes } from './tableFiles'
 import {
   complete,
@@ -131,6 +132,7 @@ export function MethodOffer({
   offer,
   methods,
   worker,
+  refresh,
   busy,
   status,
   read,
@@ -140,7 +142,8 @@ export function MethodOffer({
 }: {
   offer: MethodRequest
   methods: LabMethod[]
-  worker: { online: boolean }
+  worker: { online: boolean; workers: CodeWorker[] }
+  refresh: () => Promise<unknown>
   busy: boolean
   status: string
   // Open a project file here to look at its columns. Nothing is sent.
@@ -279,6 +282,7 @@ export function MethodOffer({
         server and a worker, which runs the saved program in a container with no network. No model
         receives anything.
       </p>
+      <WorkerStatus workers={worker.workers} refresh={refresh} />
       {!worker.online && (
         <p role="alert">
           No worker is connected right now. The run will wait for up to 30 minutes.
