@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
+<link rel="stylesheet" href="assets/style.css?v=820d11f5d822">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -45,9 +45,9 @@
 <section class="wrap showcase">
 <div class="eyebrow">Inside Solvio</div>
 <h1>Screenshot gallery</h1>
-<p class="lead">Explore 66 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
+<p class="lead">Explore 69 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
 <div class="filters" role="group" aria-label="Filter screenshots" hidden>
-<button data-filter="" aria-pressed="true">All 66</button>
+<button data-filter="" aria-pressed="true">All 69</button>
 
 <button data-filter="Generated analyses" aria-pressed="false">Generated analyses</button>
 
@@ -70,6 +70,28 @@
 <figcaption>
 <a href="chat-analysis.html#write-code-for-a-question">Ask for an analysis no menu covers <span aria-hidden="true">→</span></a>
 Claude Sonnet 5.5 wrote the program for this question. The label says what was checked and that no person has reviewed the code. The data are made up.
+</figcaption>
+</figure>
+
+<figure id="shot-workbook" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. An Excel workbook attached to a chat, with three of its sheets listed as tables and two named as not read." href="assets/workbook-desktop.png">
+<img loading="lazy" alt="An Excel workbook attached to a chat, with three of its sheets listed as tables and two named as not read." width="1340" height="990" src="assets/workbook-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#use-an-excel-workbook">Attach an Excel workbook <span aria-hidden="true">→</span></a>
+Solvio reads each visible sheet in your browser and names whatever it left out, here a page of text and a hidden sheet. The trial is made up.
+</figcaption>
+</figure>
+
+<figure id="shot-trial" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. Pain fell about 2 points more in the active arm of a synthetic trial, with a figure of every patient’s change." href="assets/trial-desktop.png">
+<img loading="lazy" alt="Pain fell about 2 points more in the active arm of a synthetic trial, with a figure of every patient’s change." width="1340" height="990" src="assets/trial-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#ask-about-several-tables">Ask about several tables <span aria-hidden="true">→</span></a>
+Claude Sonnet 5.5 joined two sheets that write patient numbers differently and listed the rows it left out. The data were made with a difference of about 2 points.
 </figcaption>
 </figure>
 
@@ -128,14 +150,25 @@ The program from the first experiment runs unchanged on a second file. No model 
 </figcaption>
 </figure>
 
+<figure id="shot-workers" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. The Tools menu lists two workers. One is ready and the other is not connected." href="assets/workers-desktop.png">
+<img loading="lazy" alt="The Tools menu lists two workers. One is ready and the other is not connected." width="1340" height="990" src="assets/workers-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#see-which-workers-are-connected">See which workers are connected <span aria-hidden="true">→</span></a>
+See whether a server can run your question before you ask. The list updates while it is open.
+</figcaption>
+</figure>
+
 <figure id="shot-checks" data-category="Generated analyses">
-<a class="expand" aria-label="Enlarge screenshot. The list of checks on the dose–response answer, and a table comparing its estimates with a second program." href="assets/checks-desktop.png">
-<img loading="lazy" alt="The list of checks on the dose–response answer, and a table comparing its estimates with a second program." width="1340" height="990" src="assets/checks-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. The list of checks on the trial answer, and a table comparing its estimates with a second program." href="assets/checks-desktop.png">
+<img loading="lazy" alt="The list of checks on the trial answer, and a table comparing its estimates with a second program." width="1340" height="990" src="assets/checks-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 <a href="chat-analysis.html#what-the-checks-tell-you">See how an answer was checked <span aria-hidden="true">→</span></a>
-Solvio ran the program again, removed half of the rows at random and compared the estimates with a second program written without seeing the first.
+The model looked at its figure. Solvio then ran the program again, removed half of the rows, shuffled the outcome and compared the estimates with a second program.
 </figcaption>
 </figure>
 
@@ -459,8 +492,8 @@ Choose which excerpts to share with the model. The rest of the project library s
 </figure>
 
 <figure id="shot-models" data-category="Workspace">
-<a class="expand" aria-label="Enlarge screenshot. The model selector lists four providers and shows answer reasoning options." href="assets/models-desktop.png">
-<img loading="lazy" alt="The model selector lists four providers and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options." href="assets/models-desktop.png">
+<img loading="lazy" alt="The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
@@ -792,7 +825,7 @@ The reviewer receives cited claims and source excerpts. Check the destination be
 </section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1">Release notes for v0.10.1 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

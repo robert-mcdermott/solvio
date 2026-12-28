@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
+<link rel="stylesheet" href="assets/style.css?v=820d11f5d822">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -70,8 +70,8 @@ uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-
 <p>Open <a href="http://127.0.0.1:8430">Solvio on this computer</a>. Try the <a href="research.html#check-the-inputs">oncology example</a> and confirm that 13 of 16 synthetic participants appear in the plot. Test model access separately with a short <strong>No search</strong> question using public information.</p>
 <h2 id="configure-providers">Configure providers</h2>
 <p>Copy <a href="https://github.com/robert-mcdermott/solvio/blob/main/.env.example">the environment example</a> to <code>.env</code> and edit only the settings you need. Keep credentials out of version control. To use only cloud models on a small development machine, set <code>SOLVIO_CLOUD_ONLY=1</code>. This still requires the local gateway for Ollama.</p><figure id="shot-models" >
-<a class="expand" aria-label="Enlarge screenshot. The model selector lists four providers and shows answer reasoning options." href="assets/models-desktop.png">
-<img loading="lazy" alt="The model selector lists four providers and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options." href="assets/models-desktop.png">
+<img loading="lazy" alt="The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
@@ -173,6 +173,22 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <p>Solvio requires no cluster account. To evaluate pipeline recovery, follow the <a href="hpc-testing.html">Nextflow and Slurm developer guide</a>. It uses the optional Seaborn image and a disposable single-node scheduler in Podman. The command-line tests use synthetic data. An <a href="hpc-testing.html#launch-the-synthetic-workflow-from-chat">optional chat pilot</a> supports one synthetic launch per runner startup by default. A local superuser and the runner operator can <a href="hpc-testing.html#configure-repeat-runs">allow repeat runs</a>. It requires the separate <code>deploy.nextflow.runner</code> process. Set <code>SOLVIO_NEXTFLOW_PILOT_USER_ID</code> to the designated local account’s numeric ID on the web service and worker. Leave it unset on shared systems. No institutional scheduler is connected.</p>
 <p>For your own public numeric column, <a href="hpc-testing.html#enable-the-measurement-runner">enable project measurements</a> with a separate offline Nextflow service. Set <code>SOLVIO_MEASUREMENT_USER_ID</code> on web and worker. An optional <code>SOLVIO_MEASUREMENT_LAB_ID</code> restricts the account to that lab instead of personal projects. The default is review only. Project members can download saved inputs, so include them in backup and retention planning.</p>
 <h2 id="back-up-and-upgrade">Back up and upgrade</h2>
+<p><strong>Upgrading from v0.10.0 to v0.10.1.</strong> There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.</p>
+<ul>
+<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.10.1 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
+<li><strong>Remote workers.</strong> Keep the agent and both images. They haven’t changed since v0.8.0.</li>
+</ul>
+<p><strong>Upgrading from v0.9.0 to v0.10.0.</strong> There are no new migrations or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.</p>
+<ul>
+<li><strong>Figures now go to the model.</strong> When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, <a href="models.html#models-that-can-see-figures">turn this off for a model</a>.</li>
+<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.10.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
+<li><strong>Remote workers.</strong> Keep the agent and both images. They haven’t changed since v0.8.0. If the image for generated code is older than that, <a href="lab-compute.html#build-the-worker-images">rebuild it</a>.</li>
+</ul>
+<p><strong>Upgrading from v0.8.0 to v0.9.0.</strong> There are no new migrations or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.</p>
+<ul>
+<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.9.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
+<li><strong>Remote workers.</strong> Keep the agent and both images from v0.8.0. If the image for generated code is older than that, <a href="lab-compute.html#build-the-worker-images">rebuild it</a> to get UMAP and the sequencing methods.</li>
+</ul>
 <p><strong>Upgrading from alpha.4 to v0.8.0.</strong> Run the 16 migrations from <code>0035_research_library</code> through <code>0050_lab_methods</code>. They add tables for the data library, project computations, remote workers, study releases and generated analyses. Existing chats and projects stay as they are.</p>
 <ul>
 <li><strong>Data library.</strong> Files are stored under <code>.solvio/</code> unless you <a href="data-library.html#configure-storage">configure private or S3-compatible storage</a>. Add that storage to your backups.</li>
@@ -208,7 +224,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1">Release notes for v0.10.1 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

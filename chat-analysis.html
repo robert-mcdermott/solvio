@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=223b26d867cd">
+<link rel="stylesheet" href="assets/style.css?v=820d11f5d822">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -71,7 +71,7 @@
 <p>Solvio shows a dataset card with the columns, types, dimensions and missingness. It asks whether a row represents a visit or a participant if that changes the analysis. The review shows which fields leave the device, which rows qualify, units, the proposed method and where it will run. The answer includes an interactive chart, a short interpretation with limitations, and links to exact counts, methods and code. Selecting a point highlights its rows in the adjacent table. Saving a figure retains its data lineage.</p>
 <p>“Split this by cohort and use the same axes” creates a second version. The researcher can compare the two plots, inspect what changed and restore either one. A caption or palette edit should render immediately without another model call or statistical run. A changed cohort definition creates a new calculation with new denominators.</p>
 <h2 id="ask-and-calculate-in-chat">Ask and calculate in chat</h2>
-<p>Use a public, non-sensitive CSV or TSV. Attach it with <strong>+</strong> or drop it in the conversation, ask a question using the header names and press <strong>Send</strong>. For a recognized question sent first, choose <strong>Choose CSV or TSV and analyze</strong>. The result appears below the original question. No model call or separate save step is needed for a matched calculation.</p>
+<p>Use a public, non-sensitive CSV, TSV or <a href="#use-an-excel-workbook">Excel workbook</a>. Attach it with <strong>+</strong> or drop it in the conversation, ask a question using the header names and press <strong>Send</strong>. For a recognized question sent first, choose <strong>Choose CSV, TSV or Excel and analyze</strong>. The result appears below the original question. No model call or separate save step is needed for a matched calculation.</p>
 <ul>
 <li>Ask “Does CRP differ by treatment arm?” for a group comparison, or “Plot CRP versus age” for a scatter plot. For correlations, ask “Is CRP associated with age?” Check the missing observations and sampling unit. These analyses assume independent rows.</li>
 <li>Ask “Regress CRP on treatment arm, adjusting for age and BMI.” Specify the adjustment variables. Solvio uses a continuous outcome or a binary outcome with recognizable event labels. Inspect the direction, reference level and number of observations before interpreting the figure.</li>
@@ -79,6 +79,101 @@
 <li>While the original file remains available in this tab, supported follow-ups such as “Adjust for age and BMI” verify the original fit and save a separate result. <strong>Review first</strong> opens a preview. After reload, use <strong>Reproduce analysis</strong> with the unchanged input files.</li>
 </ul>
 <p><strong>What gets saved.</strong> Solvio runs these calculations in the browser. The chat stores the question, result, labels, figure, settings and fingerprints. Plots may contain individual values, including scatter coordinates. The original files stay in the tab. To inspect locally before saving, choose <strong>Review settings</strong> or <strong>Tools → Data</strong>. For ambiguous questions, name the columns in the same composer or open the reviewed controls. Requests for other methods, generated code, external searches or project jobs can still require review.</p>
+<h3 id="use-an-excel-workbook">Use an Excel workbook</h3>
+<p>Attach an <code>.xlsx</code> or <code>.xlsm</code> file of up to 25 MB as you would a CSV. Your browser reads each visible sheet as a separate table. The workbook itself is never sent. Anything you later approve for a program goes as CSV, one file per sheet.</p><figure id="shot-workbook" >
+<a class="expand" aria-label="Enlarge screenshot. An Excel workbook attached to a chat, with three of its sheets listed as tables and two named as not read." href="assets/workbook-desktop.png">
+<img loading="lazy" alt="An Excel workbook attached to a chat, with three of its sheets listed as tables and two named as not read." width="1340" height="990" src="assets/workbook-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Solvio reads each visible sheet in your browser and names whatever it left out, here a page of text and a hidden sheet. The trial is made up.
+</figcaption>
+</figure>
+<p>The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 10 MB limit, and any others wait below them. If a program can’t be used, one sheet is attached at a time.</p>
+<table>
+<thead>
+<tr>
+<th>In the workbook</th>
+<th>In the table</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Titles above the column names, remarks below the table</td>
+<td>Left out</td>
+</tr>
+<tr>
+<td>Notes or a small summary beside the table, after an empty column</td>
+<td>Left out and named</td>
+</tr>
+<tr>
+<td>Headings that span several columns</td>
+<td>Joined to the names below them, such as “Week 12 Score”</td>
+</tr>
+<tr>
+<td>A row of units under the column names</td>
+<td>Joined to the names, such as “Dose mg”</td>
+</tr>
+<tr>
+<td>A range formatted as an Excel table</td>
+<td>Read exactly. Its total row and anything outside it are left out</td>
+</tr>
+<tr>
+<td>Merged cells that span several rows</td>
+<td>Repeated in each row</td>
+</tr>
+<tr>
+<td>Dates and times</td>
+<td><code>2024-03-01</code>, <code>2024-03-01 14:30:00</code> or <code>14:30:00</code>, with thousandths of a second if there are any</td>
+</tr>
+<tr>
+<td>IDs that a number format completes</td>
+<td>As Excel shows them, such as <code>00042</code> or <code>PT-007</code></td>
+</tr>
+<tr>
+<td>Percentages</td>
+<td>Fractions, so 25% becomes 0.25</td>
+</tr>
+<tr>
+<td>Formulas</td>
+<td>The value that Excel last saved. Blank if the program that wrote the file never calculated them</td>
+</tr>
+<tr>
+<td>Errors such as <code>#DIV/0!</code></td>
+<td>Blank</td>
+</tr>
+<tr>
+<td>Hidden rows and columns</td>
+<td>Included</td>
+</tr>
+<tr>
+<td>Hidden sheets, and sheets with no table</td>
+<td>Left out and named</td>
+</tr>
+<tr>
+<td>Colors, comments and charts</td>
+<td>Ignored</td>
+</tr>
+</tbody>
+</table>
+<p>Open <strong>How this sheet was read</strong> to see which of these applied. Whatever could change a result is always shown. This includes columns without a name, rows above the names that hold more than a title, an empty row or column inside the table, a summary row at the end, hidden rows, error cells, formulas without a saved value and numbers with more digits than Excel keeps. A gene column that holds dates is also named, because Excel changes names such as SEPT2 and MARCH1. When a model writes a program, it receives the same notes, and they stay with the answer.</p>
+<p>For an exact reading, put one table on each sheet, with the column names in a single row, or select it in Excel and choose <strong>Insert → Table</strong>. If you marked something with a color, add a column that says it in words.</p>
+<h3 id="ask-about-several-tables">Ask about several tables</h3>
+<p>To ask about several tables, choose or drop them together, or select <strong>Add a table</strong>. Solvio offers to <a href="#write-code-for-a-question">write code</a> that reads them all, and can join them on a shared column. Try it with this <a href="assets/synthetic-trial.xlsx">synthetic trial workbook</a>:</p><figure id="shot-trial" >
+<a class="expand" aria-label="Enlarge screenshot. Pain fell about 2 points more in the active arm of a synthetic trial, with a figure of every patient’s change." href="assets/trial-desktop.png">
+<img loading="lazy" alt="Pain fell about 2 points more in the active arm of a synthetic trial, with a figure of every patient’s change." width="1340" height="990" src="assets/trial-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Claude Sonnet 5.5 joined two sheets that write patient numbers differently and listed the rows it left out. The data were made with a difference of about 2 points.
+</figcaption>
+</figure>
+<blockquote>
+<p>Does the change in pain score from baseline to week 12 differ between the arms? Leave out patients who withdrew.</p>
+</blockquote>
+<p>The arms are on one sheet and the scores on another, with patient numbers written differently. The difference planted in the data is about −2 points for the active arm. If a built-in method covers the question, the card also offers it. Solvio then uses the one table that holds every column it needs, or says that none does.</p>
 <h3 id="when-part-of-a-question-isnt-covered">When part of a question isn’t covered</h3>
 <p>Before calculating, Solvio checks that every word of the question is accounted for by the selected method, its columns and categories, or ordinary phrasing. If something is left over, it stops and shows what the calculation would leave out.</p>
 <blockquote>
@@ -113,14 +208,25 @@ Nothing runs until you approve it. Choose one analysis or several steps, and pic
 </blockquote>
 <p>Try it with this <a href="assets/synthetic-dose-response.csv">synthetic dose–response table</a>. It has three made-up compounds with true IC50s of 24, 190 and 1,500 nM.</p>
 <ol>
-<li>Attach up to five CSV or TSV files, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.</li>
-<li>Read the card. It lists the files that will be sent, the model and the limits. Select <strong>Write and run code</strong>.</li>
+<li>Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.</li>
+<li>Read the card. It lists the files that will be sent, the model, the limits and the <a href="#see-which-workers-are-connected">workers</a> that can run it. Select <strong>Write and run code</strong>.</li>
 <li>Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.</li>
-<li>Read the answer, figures, estimates, group sizes and excluded rows. Open the code and each run’s output, or download everything as a ZIP.</li>
+<li>Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP.</li>
 <li>Wait for the label. While it says <strong>checking</strong>, Solvio is still testing the answer, usually for a minute or two. Stopping the checks keeps the answer.</li>
 <li>Select <strong>Change this analysis</strong> to revise it, for example “women only”. The earlier version stays in the chat.</li>
 </ol>
 <p>If the files can’t answer the question, Solvio says what is missing instead of substituting something else.</p>
+<h3 id="see-which-workers-are-connected">See which workers are connected</h3>
+<p>Open <strong>Tools</strong>. Under <strong>Write and run code</strong>, Solvio lists each worker and whether it is ready, running a job or not connected. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.</p><figure id="shot-workers" >
+<a class="expand" aria-label="Enlarge screenshot. The Tools menu lists two workers. One is ready and the other is not connected." href="assets/workers-desktop.png">
+<img loading="lazy" alt="The Tools menu lists two workers. One is ready and the other is not connected." width="1340" height="990" src="assets/workers-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+See whether a server can run your question before you ask. The list updates while it is open.
+</figcaption>
+</figure>
 <p><strong>Many genes, proteins or cells.</strong> Attach a table with up to 60,000 columns, within the 10 MB limit, and ask in your own words:</p>
 <blockquote>
 <p>Run a PCA of the expression data. Do the samples separate by condition or by batch?</p>
@@ -145,13 +251,13 @@ Nothing runs until you approve it. Choose one analysis or several steps, and pic
 <p>Solvio uses edgeR unless you name DESeq2 or limma-voom. Use raw counts if you have them. With TPM or FPKM, Solvio compares log values instead and says so. Human Ensembl IDs are shown with their gene symbols. Pathway questions use the Gene Ontology for human genes. For another species or your own gene sets, attach a table with one column for the set and one for the gene.</p>
 <h3 id="what-the-checks-tell-you">What the checks tell you</h3>
 <p>Solvio compares row counts, group sizes, intervals and reported numbers with each other and with your file. Then it tests the program itself:</p><figure id="shot-checks" >
-<a class="expand" aria-label="Enlarge screenshot. The list of checks on the dose–response answer, and a table comparing its estimates with a second program." href="assets/checks-desktop.png">
-<img loading="lazy" alt="The list of checks on the dose–response answer, and a table comparing its estimates with a second program." width="1340" height="990" src="assets/checks-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. The list of checks on the trial answer, and a table comparing its estimates with a second program." href="assets/checks-desktop.png">
+<img loading="lazy" alt="The list of checks on the trial answer, and a table comparing its estimates with a second program." width="1340" height="990" src="assets/checks-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 
-Solvio ran the program again, removed half of the rows at random and compared the estimates with a second program written without seeing the first.
+The model looked at its figure. Solvio then ran the program again, removed half of the rows, shuffled the outcome and compared the estimates with a second program.
 </figcaption>
 </figure>
 <ul>
@@ -179,6 +285,10 @@ Solvio ran the program again, removed half of the rows at random and compared th
 <tr>
 <td><strong>Checks failed</strong></td>
 <td>Read the reasons at the top. The answer may be wrong, the second program may be wrong, or the two may have answered slightly different questions. In testing, about one correct answer in seven was flagged.</td>
+</tr>
+<tr>
+<td><strong>With a warning</strong></td>
+<td>The program <a href="generated-analysis.html#removed-duplicates">removed rows as duplicates</a>. Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept.</td>
 </tr>
 <tr>
 <td><strong>Not tested</strong></td>
@@ -213,9 +323,9 @@ Every finding links to its analysis. The report also lists what isn’t settled 
 </blockquote>
 <p>Try it with this <a href="assets/synthetic-combination-trial.csv">synthetic trial</a>. In the 180 made-up participants, the combination has a large effect only when the marker is positive.</p>
 <ol>
-<li>Attach up to five CSV or TSV files and ask. For an open question, the card preselects <strong>Several steps</strong>. To choose this yourself, use <strong>Tools → Research a table</strong>, or <strong>Investigate further</strong> below a generated result.</li>
+<li>Attach up to five CSV, TSV or Excel tables and ask. For an open question, the card preselects <strong>Several steps</strong>. To choose this yourself, use <strong>Tools → Research a table</strong>, or <strong>Investigate further</strong> below a generated result.</li>
 <li>Read the card. Choose whether Solvio may search PubMed, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.</li>
-<li>Follow the checklist. Each step is an analysis, a PubMed search or one of your <a href="#save-a-method-and-use-it-again">saved methods</a>. After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change.</li>
+<li>Follow the checklist. Each step is an analysis, a PubMed search or one of your <a href="#save-a-method-and-use-it-again">saved methods</a>. After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.</li>
 <li>Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.</li>
 <li>Read the report. Every finding links to the steps behind it. The report lists what isn’t settled and everything that was run, including steps that failed.</li>
 <li>Select a question under <strong>Ask next</strong> to continue, or download the report with the code and results of every step.</li>
@@ -1507,7 +1617,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.8.0">Release notes for v0.8.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1">Release notes for v0.10.1 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

@@ -922,6 +922,27 @@ dialog [role='status'] {
 #labs .tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.scores {
+  overflow-x: auto;
+  margin-bottom: 28px;
+}
+.scores table {
+  display: table;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.scores th,
+.scores td {
+  min-width: 0;
+  padding: 0.55em clamp(5px, 1vw, 0.85em);
+}
+.scores th[scope='row'] {
+  font-weight: 400;
+}
+.scores .set th {
+  text-align: left;
+  background: #e6eef2;
+}
 .section-head {
   display: grid;
   grid-template-columns: 42% 1fr;
