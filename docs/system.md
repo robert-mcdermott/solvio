@@ -109,6 +109,12 @@ For your own public numeric column, [enable project measurements](hpc-testing.md
 
 ## Back up and upgrade
 
+**Upgrading from v0.11.0 to v0.12.0.** There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are. Reports written before the upgrade stay uncorrected.
+
+- **Public databases in research tasks.** Research tasks could only search PubMed. With the same checkbox on the approval card, they can now also send names, such as genes and drugs, to [eight more databases](chat-analysis.md#look-up-genes-drugs-trials-and-datasets). If your server or a lab shouldn’t reach some of them, [limit the services](search.md#configure-retrieval).
+- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.12.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
+- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0.
+
 **Upgrading from v0.10.1 to v0.11.0.** There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
 
 - **Larger files.** Uploads can now be up to 50 MB. If a proxy in front of Solvio limits the size of requests, raise its limit.
