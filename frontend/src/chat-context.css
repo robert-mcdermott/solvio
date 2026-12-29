@@ -1047,6 +1047,23 @@ form.task-plan textarea {
     animation: none;
   }
 }
+.data-notes {
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.data-notes ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.data-notes li + li {
+  margin-top: 6px;
+}
+.data-notes small {
+  color: var(--muted);
+}
 .research-notes {
   display: grid;
   gap: 10px;

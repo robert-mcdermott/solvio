@@ -211,6 +211,40 @@ def test_near_misses_do_not_count_as_disagreement():
     assert several_tests.disagree(0.001, 0.4) and several_tests.disagree(0.3, 0.04)
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Change in Harrell's C-index, with CLR minus baseline",
+        "Net reclassification improvement at 5 years",
+        "Gain in AUC",
+        "R² added by the marker",
+        "Likelihood ratio, quartile terms beyond the linear term",
+    ],
+)
+def test_a_test_of_something_else_is_no_contradiction(name):
+    tested = made(0.0002, 0.27)
+    found = dict(questions=[asked("the marker", "t1", main=True, again=["t2"])])
+    (row,) = sort(found, tested)["rows"]
+    assert row["other"] == 0.27
+    tested[1]["name"] = name
+    allowance = sort(found, tested)
+    assert "other" not in allowance["rows"][0]
+    assert "different picture" not in several_tests.summary(allowance)
+
+
+def test_the_number_of_features_is_not_made_up():
+    """Beside a count of genes, a step lists only the ten clearest."""
+    tested = [dict(t, name=f"Gene {i}") for i, t in enumerate(made(*[0.001] * 11))]
+    tested[0].update(name="Genes with FDR below 0.05", count=True)
+    wide = dict(asks="Which genes differ?", main=True, tests=["t1-t11"])
+    for said, shown in ((10, "many comp"), (None, "many comp"), (19434, "19,434 comp")):
+        allowance = sort(dict(wide=[dict(wide, tested=said)]), tested)
+        assert shown in several_tests.summary(allowance)
+        assert f"Covers {shown}" in "\n".join(several_tests.as_table(allowance))
+        assert ("tested" in allowance["rows"][0]) is (said == 19434)
+    assert several_tests.for_writer(allowance)[0]["comparisons"] == 19434
+
+
 # In a research task
 
 

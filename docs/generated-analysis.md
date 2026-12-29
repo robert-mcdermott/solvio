@@ -35,7 +35,7 @@ The program can also decline. If the question asks about smokers and the file ha
 | **Generated code · checks passed** | The model named after the label wrote the program for this question. The result lists the completed checks. This never becomes “verified”. |
 | **Generated code · partly checked** | Only the first checks were done. The researcher skipped or stopped the others, or the repeat runs or second program didn’t finish. |
 | **Generated code · checks failed** | The model used all its runs and a check still fails, or a later check found a problem. The result names it first. |
-| **…, with a warning** | Added to any of these labels if the program [removed rows as duplicates](#removed-duplicates) and you should check that they are copies. |
+| **…, with a warning** | Added to any of these labels if the program [removed rows as duplicates](#removed-duplicates) and you should check that they are copies, or if it passed over [a problem in the data](#problems-in-the-data). |
 
 The label is part of the saved result. It appears in reports, exports, shared chats and the text sent with follow-up questions, in the same way as the **Not covered** notice.
 
@@ -59,7 +59,7 @@ flowchart LR
     C --> R[Checked result in chat]
 ```
 
-**Write.** The model receives the question, column names and types, the number of blank and distinct entries, the list of installed packages with versions, and the output contract. It replies with one program. It often looks at the data first and analyses it in a second run. This works over plain text, so it needs no vendor-specific tool calling and can use any configured provider.
+**Write.** The model receives the question, column names and types, the number of blank and distinct entries, any [problems found in the files](#problems-in-the-data), the list of installed packages with versions, and the output contract. It replies with one program. It often looks at the data first and analyses it in a second run. This works over plain text, so it needs no vendor-specific tool calling and can use any configured provider.
 
 **Carry the requirements forward.** The coverage check already finds the words a built-in method would ignore. Solvio passes those to the model as requirements. The result must say how it handled each one, for example “smokers: kept rows where `smoker` is yes, 41 of 120”. A requirement without an answer fails the run’s checks.
 
@@ -207,6 +207,37 @@ Shuffling needs a column of the file. If a program names one that it made, such 
 **Samples in columns.** A table with a row for each gene often names the groups only in its headings, such as `ctrl_1` to `ctrl_5` and `drug_1` to `drug_5`, so there is no outcome column. Solvio then finds the numbered columns that match the reported group sizes and swaps whole samples between the groups. A sound comparison finds almost no genes in such a copy. This tests the number of genes that differ, not each gene. It needs a single file and at least three samples in each group. A question that also uses a table from an earlier step isn’t tested this way, because results in that table don’t change.
 
 **Not tested** never fails an answer. Shuffling doesn’t apply to paired, one-sample and descriptive results, to equivalence tests, or to measures of fit such as AIC and calibration. It also doesn’t apply to Poisson models, where mixing groups with different rates produces effects even if the program is sound.
+
+### Problems in the data
+
+Two programs that read the wrong column agree with each other, so a second program can’t show it. Solvio looks at each table itself when it is attached, and tells the model what it found before anything is planned.
+
+| Pattern | Example | Why it matters |
+| --- | --- | --- |
+| **Two times** | A day of death that is filled only for people who died, beside days of follow-up for everyone | With follow-up as the survival time, every death comes too late. |
+| **Uneven blanks** | Education is blank for 45% of people who declined a trial and 1% of those who enrolled | Leaving these rows out removes mostly one group. |
+| **Jumps from zero** | A gene that is exactly 0 in all untreated samples and in the thousands in all treated ones | This is often a value that could not be measured. It leads any ranking by p-value. |
+
+- **The model is told** which columns are concerned and what to do. For uneven blanks the note gives the two entries of the group column, such as “Yes” and “No”. For jumps it gives the number of features and no names.
+- **A note about one event is only about that event.** In a trial on kidney disease, the note on the day of dialysis led Claude Haiku 5.5 to stop following patients there. That lost 81 of 217 deaths and hid a link. The note and the planner now say to follow everyone to the event in question.
+- **A program that passes over the time of an event** gets one request to look again. So does a result that is led by features that jump from zero.
+- **The reader is warned** above the answer if the final program still does so, or if it left out rows whose blanks are uneven. A warning doesn’t fail the answer, because there can be a good reason.
+- **A research task lists what matters for its steps** under **Check in the data**, in the plan and in the report.
+
+**What the files don’t hold.** The planner also names up to three facts that a reader would ask about and no column holds, such as age in a study of survival. Solvio drops one if a column has that name. The report must mention each, and lists them in any case. This is the model’s judgment, so it can miss one or name one that doesn’t matter.
+
+**Limits.** Solvio looks for these three patterns only. It compares blanks between two groups, not three or more. Times must be numbers in columns with a name such as `death_day` or `followup_months`, so dates aren’t compared. A gene on the Y chromosome or a deleted gene also jumps from zero, and the note says so. Tables with more than 200,000 rows or 30 million cells aren’t looked at.
+
+**Tried in December 2026.** Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol worked through public data from published studies, before and after these checks and the related fixes were added. Ten of the first reports were repeated, mostly the weak ones.
+
+| Study | Reports | Before | After |
+| --- | --- | --- | --- |
+| Survival in chronic kidney disease | 3 | 2 partly right, 1 wrong | 2 right, 1 partly right |
+| Joining a trial on stopping smoking | 3 | 1 right, 2 partly right | 2 right, 1 partly right |
+| Airway cells with and without dexamethasone | 3 | 1 right, 1 partly right, 1 wrong | 2 right, 1 partly right |
+| Survival after kidney cancer surgery | 1 | 1 partly right | 1 right |
+
+The checks were designed on these same studies, the developers judged the reports, and the numbers count one run of each. The kidney disease and airway reports were repeated twice, because the first repeat showed faults in the notes, and the second repeat is counted. So this shows that the checks do what they were built for. It isn’t a rate to expect on new data. The smoking and kidney cancer reports were made before the last changes to the notes. In 18 other public datasets, two got a note, both on uneven blanks that were really there.
 
 ### How well the checks work
 
@@ -413,6 +444,7 @@ These runs were read by the developers and not scored against an independent ref
 
 - Open questions on real study data, written and scored by people outside the project. The [open questions below](#open-questions) come from Solvio’s own development and use made-up data.
 - Counting tests outside a task, such as earlier questions about the same file.
+- Other [problems in the data](#problems-in-the-data), such as dates in the wrong order or units that differ between sites.
 - Steps that use the browser’s built-in methods.
 - Lookups for other species. Gene, protein and pathway records are human.
 - Passing on anything but a table, such as a fitted model.
@@ -436,6 +468,8 @@ Of 20 tests without any real effect, one is expected to give p < 0.05 by chance.
 **The main question has to be planned.** A test counts as the main one only if its step was planned before any test had a result. Otherwise it is a further question, and the report says so.
 
 **An interval counts too.** For an estimate with a 95% interval and no p-value, Solvio works the p-value back from the interval.
+
+**Only like is compared with like.** How well a model predicts, such as a C-index, is another question than whether a factor is linked to the outcome. A factor can do the second and add little to the first, so Solvio doesn’t call that a disagreement.
 
 **What it can’t do.** The model can sort a test wrongly, so read the questions in the table. Tests outside the task aren’t counted, nor are tests that a program ran and didn’t report. If the model can’t sort the tests, the report gives the number of p-values and says that they aren’t corrected.
 

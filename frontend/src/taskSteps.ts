@@ -26,7 +26,7 @@ export type ResearchStep = {
   saved?: boolean
   from?: { name: string; step: number }[]
 }
-export type ResearchTask = {
+export type ResearchTask = DataNotes & {
   state: 'planning' | 'ready' | 'running' | 'paused' | 'done'
   review: boolean
   literature: boolean
@@ -38,7 +38,12 @@ export type ResearchTask = {
   notice?: string
   report?: string
 }
-export type ResearchReport = {
+// What Solvio noticed in the files, and what they don't hold. Older tasks and reports have neither.
+export type DataNotes = {
+  look?: { file: string; text: string }[]
+  absent?: { name: string; why: string }[]
+}
+export type ResearchReport = DataNotes & {
   answer: string
   findings: { text: string; steps: number[] }[]
   unsettled: string[]
@@ -54,6 +59,8 @@ export type ResearchReport = {
       main: boolean
       // One comparison over many features. Its p-value already allows for them.
       tested?: number
+      // As above, where the number of features isn't known.
+      many?: boolean
       steps: number[]
       shown: [string, string]
       result: 'holds' | 'lost' | 'none'
