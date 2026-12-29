@@ -916,9 +916,6 @@ dialog [role='status'] {
 .results-band .pair {
   margin-top: 48px;
 }
-.results-band .pair .tiles {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 #labs .tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -1066,8 +1063,7 @@ dialog [role='status'] {
 @media (max-width: 820px) {
   .tiles,
   #labs .tiles,
-  .highlights .tiles,
-  .results-band .pair .tiles {
+  .highlights .tiles {
     grid-template-columns: 1fr;
   }
   .filters button {

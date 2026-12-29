@@ -93,6 +93,9 @@ FEATURES = {
     "workers": Feature(
         "See which workers are connected", "see-which-workers-are-connected", "Workspace"
     ),
+    "noticed": Feature(
+        "Spot problems in the data first", "problems-in-the-data", "Generated analyses"
+    ),
     "checks": Feature(
         "See how an answer was checked", "what-the-checks-tell-you", "Generated analyses"
     ),
