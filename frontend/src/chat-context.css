@@ -1138,6 +1138,12 @@ form.task-plan textarea {
   margin: 6px 0;
   line-height: 1.65;
 }
+.research-report .tests th:first-child {
+  width: 60%;
+}
+.research-report .tests :is(th, td):not(:first-child) {
+  min-width: 0;
+}
 .research-report .cites {
   display: inline-flex;
   flex-wrap: wrap;

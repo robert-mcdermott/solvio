@@ -412,10 +412,41 @@ These runs were read by the developers and not scored against an independent ref
 **Still missing**
 
 - Open questions on real study data, written and scored by people outside the project. The [open questions below](#open-questions) come from Solvio’s own development and use made-up data.
-- Adjustment for the number of tests across steps. The report only counts them.
+- Counting tests outside a task, such as earlier questions about the same file.
 - Steps that use the browser’s built-in methods.
 - Lookups for other species. Gene, protein and pathway records are human.
 - Passing on anything but a table, such as a fitted model.
+
+### Allowing for the number of tests
+
+Of 20 tests without any real effect, one is expected to give p < 0.05 by chance. A research task can easily run that many, so before the report is written, Solvio corrects them for one another.
+
+1. **The model that writes the report sorts the tests** by the question they answer. It sees what each step asked and tested. It doesn’t see p-values, intervals or results, so it can’t call the best result the main one.
+2. **Solvio does the arithmetic.** It uses Holm’s method at 0.05.
+3. **The report uses the outcome.** It must say so if a result doesn’t hold up, and may not present it as an effect. A table shows each question with its original and corrected p-value.
+
+| Kind of test | How it counts |
+| --- | --- |
+| **Main question** | Not corrected for the other questions. If the goal has several main questions, they are corrected for one another. |
+| **Further question**, such as a subgroup or a second outcome | Corrected for all further questions |
+| **The same question tested another way** | Not counted again. The report says if another way gave a clearly different picture. |
+| **One comparison over many features**, such as genes | Counts once, with a p-value that allows for the number of features. Testing the winners again in a later step isn’t a new question. |
+| **Check of an assumption**, such as normality, or a variable that is only adjusted for | Not counted |
+
+**The main question has to be planned.** A test counts as the main one only if its step was planned before any test had a result. Otherwise it is a further question, and the report says so.
+
+**An interval counts too.** For an estimate with a 95% interval and no p-value, Solvio works the p-value back from the interval.
+
+**What it can’t do.** The model can sort a test wrongly, so read the questions in the table. Tests outside the task aren’t counted, nor are tests that a program ran and didn’t report. If the model can’t sort the tests, the report gives the number of p-values and says that they aren’t corrected.
+
+**First results.** In December 2026, Claude Haiku 5.5 sorted the tests of 76 stored tasks twice with the same instructions. These tasks had 2 to 156 tests each. The main verdict was the same in 74. In the other two, one round counted one more part of the goal as a main question, and no single result changed its verdict. The developers read the sorted lists, but nobody scored them against an independent reference. Earlier rounds led to four changes:
+
+- For “Which patients benefit?”, one round took the best subgroup as the main question, which would have left it uncorrected. All subgroups now count as one question.
+- One step listed eight outcomes with their own and their corrected p-values, and Solvio took the smallest uncorrected one. An entry now counts as corrected only if its definition says so.
+- The clearest of 12 exposures was tested again in a later step and counted as a new question. It no longer does.
+- The effect of age counted as a question although the model was only adjusted for it.
+
+Four runs on a made-up trial without any effect found a subgroup with p of about 0.02. After the correction it didn’t hold up in any of them, and each report said so.
 
 ### Open questions
 

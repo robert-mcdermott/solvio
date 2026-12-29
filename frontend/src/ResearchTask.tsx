@@ -487,6 +487,55 @@ export function ReportView({
           </ul>
         </>
       )}
+      {report.allowance && (
+        <>
+          <h3>Allowing for the number of tests</h3>
+          <p>{report.allowance.summary}</p>
+          <details
+            className="trace"
+            open={report.allowance.rows.some((r) => r.result === 'lost')}
+          >
+            <summary>
+              <ChevronDown size={15} /> Each question and its p-value
+            </summary>
+            <div className="table-wrap">
+              <table className="tests">
+                <thead>
+                  <tr>
+                    <th>Question</th>
+                    <th>Step</th>
+                    <th>p</th>
+                    <th>Corrected p</th>
+                    <th>After correction</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.allowance.rows.map((r, i) => (
+                    <tr key={i}>
+                      <td>
+                        {r.asks}
+                        {r.main && (
+                          <>
+                            {' '}
+                            <strong>Main question</strong>
+                          </>
+                        )}
+                        {(r.tested ?? 0) > 1 && (
+                          <small> Covers {r.tested!.toLocaleString('en')} comparisons.</small>
+                        )}
+                      </td>
+                      <td>{r.steps.join(', ')}</td>
+                      <td>{r.shown[0]}</td>
+                      <td>{r.shown[1]}</td>
+                      <td>{r.verdict}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
+      )}
       {task && (
         <details className="trace">
           <summary>
@@ -520,7 +569,7 @@ export function ReportView({
           </div>
         </details>
       )}
-      {report.tests > 1 && (
+      {!report.allowance && report.tests > 1 && (
         <small>
           These steps report {report.tests} p-values, which aren’t adjusted for one another.
           {later && ' Steps that were added or changed after seeing results are exploratory.'}

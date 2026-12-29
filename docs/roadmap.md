@@ -5,7 +5,7 @@ Updated December 28, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.11.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0) [repeats saved results, adds a notebook to each download, takes files of up to 50 MB and makes research tasks more reliable](#released-in-v0110). |
-| **Done on main** | Research tasks can [look up genes, drugs, trials and datasets](chat-analysis.md#look-up-genes-drugs-trials-and-datasets) in eight public databases. Generated answers [swap sample names](generated-analysis.md#checks) when each row of a table is a gene. |
+| **Done on main** | Research tasks can [look up genes, drugs, trials and datasets](chat-analysis.md#look-up-genes-drugs-trials-and-datasets) in eight public databases. Generated answers [swap sample names](generated-analysis.md#checks) when each row of a table is a gene. Research reports [allow for the number of tests](generated-analysis.md#allowing-for-the-number-of-tests) that a task ran. |
 | **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
 | **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
 | **Next release** | Have a person outside the project write [open questions](generated-analysis.md#open-questions) on real studies and score the reports. [Release checks](#next-release) still apply. No tag or date is set. |
