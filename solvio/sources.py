@@ -8,6 +8,7 @@ from xml.etree.ElementTree import ParseError
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
+from .gene_symbols import is_gene
 from .ncbi import NCBI
 from .outbound import services
 
@@ -61,7 +62,7 @@ TOOLS = {
         Tool("search_openalex", ALEX, "Publication discovery and citation counts"),
         Tool("search_semantic_scholar", SEMANTIC, "Papers and citation counts"),
         Tool("search_gene", GENE, "Human gene summaries", single=True),
-        Tool("search_uniprot", UNIPROT, "Reviewed human protein functions", single=True),
+        Tool("search_uniprot", UNIPROT, "Reviewed human protein functions", single=True, version=2),
         Tool(
             "search_ensembl",
             ENSEMBL,
@@ -73,7 +74,7 @@ TOOLS = {
         Tool("search_reactome", REACTOME, "Human pathway summaries", single=True),
         Tool("search_open_targets", TARGETS, "Target and disease descriptions", single=True),
         Tool("search_chembl", CHEMBL, "Compound identifiers and classifications", single=True),
-        Tool("search_geo", GEO, "Public expression dataset descriptions"),
+        Tool("search_geo", GEO, "Public expression dataset descriptions", 6, version=2),
     ]
 }
 
@@ -208,6 +209,27 @@ def literature(kind, data, limit):
     return int(data.get("total", 0)), items
 
 
+def without_text(what):
+    """Text for a record that exists but describes nothing. Without text it would seem missing."""
+    return f"This record exists but has no {what}."
+
+
+def samples(row):
+    """How many samples a GEO series has, or 0 if the record doesn't say."""
+    n = str(row.get("n_samples", ""))
+    return int(n) if re.fullmatch(r"[0-9]{1,7}", n) else 0
+
+
+def dataset(row):
+    """What decides whether a finding can be checked in a GEO series, then its summary."""
+    n = samples(row)
+    facts = [f"{n:,} sample{'s' if n > 1 else ''}"] if n else []
+    facts += [row["gdstype"]] if row.get("gdstype") else []
+    if re.fullmatch(r"\d{4}/\d\d/\d\d", str(row.get("pdat", ""))):
+        facts.append("Released " + row["pdat"].replace("/", "-"))
+    return " ".join(f"{fact}." for fact in facts) + " " + (row.get("summary") or "")
+
+
 def summaries_for(kind, ids, summaries):
     items = []
     for uid in ids:
@@ -219,7 +241,7 @@ def summaries_for(kind, ids, summaries):
                     "Gene " + uid,
                     f"https://www.ncbi.nlm.nih.gov/gene/{uid}",
                     f"{row['name']} · {row['description']}",
-                    row.get("summary"),
+                    row.get("summary") or without_text("summary"),
                     "Homo sapiens · " + row.get("maplocation", ""),
                     category="Gene summary",
                 )
@@ -232,7 +254,7 @@ def summaries_for(kind, ids, summaries):
                     acc,
                     f"https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={acc}",
                     row.get("title"),
-                    row.get("summary"),
+                    dataset(row),
                     row.get("taxon"),
                     category="Dataset description",
                 )
@@ -293,7 +315,7 @@ def annotation(kind, data, limit):
                 uid,
                 f"https://www.uniprot.org/uniprotkb/{uid}/entry",
                 name,
-                summary,
+                summary or without_text("description of the protein's function"),
                 "Reviewed · Homo sapiens",
                 category="Protein function",
             )
@@ -330,7 +352,7 @@ def annotation(kind, data, limit):
                         "OT " + uid,
                         f"https://platform.opentargets.org/{entity}/{uid}",
                         row["name"],
-                        row.get("description"),
+                        row.get("description") or without_text("description"),
                         entity,
                         category="Knowledge base",
                     )
@@ -357,13 +379,41 @@ def annotation(kind, data, limit):
     return len(items), items[:limit]
 
 
+def exact_query(kind, terms):
+    """A narrow first query for a lookup, or nothing if the ordinary one is narrow already.
+
+    A registry or dataset search otherwise matches records that mention a word anywhere.
+    """
+    if kind == TRIALS:
+        return " AND ".join(
+            f"(AREA[ConditionSearch]({t}) OR AREA[InterventionSearch]({t}))" for t in terms
+        )
+    if kind == GEO:
+        return " AND ".join(f"{t}[Title]" for t in terms) + " AND gse[Entry Type]"
+    return ""
+
+
+def called(name, records):
+    """The record that has exactly this name, or all of them if none does."""
+
+    def names(row):
+        if row["kind"] == GENE:
+            return [row["title"].split(" · ")[0]]
+        return [row["title"], row.get("primaryGene", "")]
+
+    same = [r for r in records if name.casefold() in [n.casefold() for n in names(r)]]
+    return same[:1] or records
+
+
 def query_for(kind, terms, *, service=None):
     if kind == GENE:
         return f"{terms[0]}[Gene Name] AND human[Organism]"
     if kind == GEO:
         return " AND ".join(terms) + " AND gse[Entry Type]"
     if kind == UNIPROT:
-        return f"({terms[0]}) AND organism_id:9606 AND reviewed:true"
+        # Words alone rank the relatives of TNF above TNF itself.
+        name = f"gene_exact:{terms[0]}" if is_gene(terms[0]) else f"({terms[0]})"
+        return f"{name} AND organism_id:9606 AND reviewed:true"
     if kind == PUBMED and (service or services().get(PUBMED)) == NCBI:
         return "(" + " AND ".join(terms) + ") AND hasabstract"
     if kind in (PMC, PUBMED):

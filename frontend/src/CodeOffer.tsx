@@ -26,8 +26,11 @@ export type CodeOptions = {
   check: boolean
   second?: ResearchModel
   // Work through several steps instead of one analysis.
-  steps?: { literature: boolean; review: boolean }
+  steps?: { literature: boolean; databases: boolean; review: boolean }
 }
+
+const listed = (names: string[]) =>
+  names.length < 2 ? names.join() : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
 
 // One approval covers the whole question, including corrections.
 export function CodeOffer({
@@ -36,7 +39,7 @@ export function CodeOffer({
   models,
   worker,
   refresh,
-  pubmed,
+  searches,
   busy,
   status,
   run,
@@ -47,8 +50,8 @@ export function CodeOffer({
   models: ResearchModel[]
   worker: { online: boolean; workers: CodeWorker[]; seconds: number }
   refresh: () => Promise<unknown>
-  // Whether this workspace can search PubMed.
-  pubmed: boolean
+  // The public databases that a task may search in this workspace.
+  searches: string[]
   busy: boolean
   status: string
   run: (question: string, options: CodeOptions) => void
@@ -59,7 +62,7 @@ export function CodeOffer({
   const [check, setCheck] = useState(true)
   const [other, setOther] = useState('')
   const [several, setSeveral] = useState(!!offer.steps)
-  const [literature, setLiterature] = useState(true)
+  const [search, setSearch] = useState(true)
   const [review, setReview] = useState(false)
   const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
@@ -77,7 +80,13 @@ export function CodeOffer({
             language,
             check,
             second,
-            steps: several ? { literature: pubmed && literature, review } : undefined,
+            steps: several
+              ? {
+                  literature: search && searches.includes('PubMed'),
+                  databases: search && searches.some((s) => s !== 'PubMed'),
+                  review,
+                }
+              : undefined,
           })
       }}
     >
@@ -162,17 +171,18 @@ export function CodeOffer({
           No worker is connected right now. The question will wait for up to 30 minutes.
         </p>
       )}
-      {several && pubmed && (
+      {several && searches.length > 0 && (
         <label className="code-check">
           <input
             type="checkbox"
-            checked={literature}
+            checked={search}
             disabled={busy}
-            onChange={(e) => setLiterature(e.target.checked)}
+            onChange={(e) => setSearch(e.target.checked)}
           />
           <span>
-            <strong>Search PubMed when it helps</strong> · PubMed receives search terms that the
-            model writes, never your file.
+            <strong>Search public databases when it helps</strong> · {listed(searches)} can receive
+            search terms that the model writes. These can include gene or drug names from your
+            results, never your file.
           </span>
         </label>
       )}

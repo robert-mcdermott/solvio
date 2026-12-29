@@ -170,8 +170,8 @@ Some questions need more than one analysis. Ask an open question about a table, 
 Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In the 180 made-up participants, the combination has a large effect only when the marker is positive.
 
 1. Attach up to five CSV, TSV or Excel tables and ask. For an open question, the card preselects **Several steps**. To choose this yourself, use **Tools → Research a table**, or **Investigate further** below a generated result.
-2. Read the card. Choose whether Solvio may search PubMed, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.
-3. Follow the checklist. Each step is an analysis, a PubMed search or one of your [saved methods](#save-a-method-and-use-it-again). After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.
+2. Read the card. Choose whether Solvio may search public databases, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.
+3. Follow the checklist. Each step is an analysis, a PubMed search, a [lookup in another public database](#look-up-genes-drugs-trials-and-datasets) or one of your [saved methods](#save-a-method-and-use-it-again). After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.
 4. Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.
 5. Read the report. Every finding links to the steps behind it. The report lists what isn’t settled and everything that was run, including steps that failed.
 6. Select a question under **Ask next** to continue, or download the report with the code and results of every step.
@@ -179,6 +179,31 @@ Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In
 You can leave the page while it works. **Pause task** keeps finished steps, and **Continue** resumes with the step that was interrupted. A task runs up to eight steps and usually takes a few minutes.
 
 **What to check.** Each analysis has its own [label and checks](#what-the-checks-tell-you). Solvio removes statements from the report if their numbers don’t appear in the steps they cite. It can’t check whether the plan was the right one or whether a sentence reads too much into a number. The report counts the p-values it covers, which aren’t adjusted for one another. Treat steps that were added or changed after a result as exploratory.
+
+### Look up genes, drugs, trials and datasets
+
+A goal can ask for more than your file holds. Solvio then adds a step that reads a public database.
+
+> Which proteins differ between psoriasis and healthy skin, and what do the clearest ones normally do?
+
+> Does metformin lower CRP in these patients, and which registered trials have tested it for inflammation?
+
+> Which genes change here, and is there a public dataset where I could check this again?
+
+| Database | What a step can look up |
+| --- | --- |
+| ClinicalTrials.gov | Registered trials of a treatment in a condition, with status, phase and planned outcomes |
+| GEO | Public expression datasets on a condition and a tissue or treatment |
+| UniProt, NCBI Gene | What a human protein or gene does |
+| Ensembl | Type and position of a human gene |
+| Reactome | Human pathways |
+| Open Targets | Short descriptions of diseases and drug targets |
+| ChEMBL | Type and drug class of a compound |
+
+- **What is sent.** Up to six names for each lookup, or up to three that a trial or dataset must all match. The names can come from your results, such as the genes that changed most. The checklist shows them, and the step’s search history shows the exact queries. Your file is never sent.
+- **Your own codes stay here.** Solvio refuses a file name, a column name with an underscore or a digit, and a label that looks like a code, unless you typed it yourself. Standard gene symbols are allowed, even if a column has the same name.
+- **How to read it.** A record is background. It doesn’t test your data, and a registered trial is a plan and not a result. Gene, protein and pathway records are for humans, so take care with data from other species.
+- **Turn it off.** Clear **Search public databases when it helps** on the card. An administrator can also [limit the services](search.md#configure-retrieval) for a lab.
 
 ## Save a method and use it again
 

@@ -33,11 +33,13 @@ from .sources import (
     annotation,
     full_text,
     literature,
+    samples,
     summaries_for,
 )
 from .web_search import DUCK, SERPER, listings
 
 EUROPE = "Europe PMC"
+LARGEST = 100
 EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 TARGET_QUERY = """query Find($q:String!){search(queryString:$q,entityNames:["target","disease"],page:{index:0,size:3}){total hits{id name description entity}}}"""
@@ -189,7 +191,21 @@ VARIATION = {
 class PublicSearch:
     """One attempt, including only follow-ups derived from its own search response."""
 
-    def __init__(self, client, kind, service, query, *, linked=False, watch=False, screen=False):
+    def __init__(
+        self,
+        client,
+        kind,
+        service,
+        query,
+        *,
+        linked=False,
+        watch=False,
+        screen=False,
+        largest=False,
+    ):
+        if largest and kind != GEO:
+            raise AccessChanged
+        self.largest = largest
         if screen and (watch or linked or kind != PUBMED):
             raise AccessChanged
         if watch and (linked or kind != PUBMED or service != NCBI):
@@ -336,7 +352,9 @@ class PublicSearch:
                 yield row, alerts
 
     async def _ncbi(self):
-        params = {"term": self.query, "retmax": self.limit}
+        # GEO lists the newest series first. A lookup reads more and keeps the largest.
+        read = LARGEST if self.largest else self.limit
+        params = {"term": self.query, "retmax": read}
         if self.kind == PUBMED:
             params["sort"] = "relevance"
         found = (await self._send(params=params))["esearchresult"]
@@ -349,7 +367,7 @@ class PublicSearch:
         ids = list(
             dict.fromkeys(
                 uid
-                for uid in found["idlist"][: self.limit]
+                for uid in found["idlist"][:read]
                 if isinstance(uid, str) and re.fullmatch(pattern, uid)
             )
         )
@@ -373,7 +391,10 @@ class PublicSearch:
         data = await self._send(identifier=",".join(ids), xml=self.kind == PUBMED)
         if self.kind == PUBMED:
             return count, [row for row, _ in self._screen(ncbi.articles(data, ids))]
-        return count, summaries_for(self.kind, ids, data["result"])
+        rows = data["result"]
+        if self.largest:
+            ids = sorted((uid for uid in ids if uid in rows), key=lambda uid: -samples(rows[uid]))
+        return count, summaries_for(self.kind, ids[: self.limit], rows)
 
     async def _europe(self):
         data = await self._send(

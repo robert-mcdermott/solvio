@@ -1194,7 +1194,10 @@ async def search(
             if prior and history[0].searches
             else None
         )
-        if prior and (spec := funding.followup(turn.question, prior, resolved)):
+        if "lookups" in turn.plan:
+            # The step already says what to look up, so no model chooses the words.
+            turn.plan["sources"] = list(dict.fromkeys(r["kind"] for r in turn.plan["lookups"]))
+        elif prior and (spec := funding.followup(turn.question, prior, resolved)):
             turn.plan = {"terms": [spec["recipient"]], "sources": [REPORTER], "portfolio": spec}
         else:
             turn.plan = await prepare(mode, turn.question, previous, turn.tools, route)
@@ -1763,6 +1766,21 @@ verdict. Do not transfer another table's cutoff or assume a default.
 Keep groups, endpoints and contrasts separate, even within a publication. Do not
 infer independence, pool scores, interpret rounded zero as certainty, or conclude
 agreement or conflict from score signs alone. State what the excerpts cannot resolve."""
+    if "lookups" in turn.plan:
+        found = {s["focus"] for s in turn.searches if s.get("citations")}
+        missing = [n for n, _, _ in lookups(turn.plan) if n not in found]
+        system += """
+This is a lookup in a reference database for a researcher who is analyzing their own data.
+Take the requested names in order and say in one to three sentences each what the records state
+that bears on the question. Say when a record is about something else than the requested name.
+These records give background. They show nothing about the researcher's data, so never say
+that they confirm, explain or support a result. A registered trial is a plan, and a dataset
+description is not a finding. If a record exists but describes nothing, say that and not that
+it is missing. Give the search in plain words, such as "metformin and sepsis", never as query
+syntax. If more records matched than you received, say how many you received. End with at most
+one sentence on what the records leave open. Stay under 250 words."""
+        if missing:
+            system += "\nNo record was found for: " + ", ".join(missing) + ". Say so."
     if any(
         row.get("matchedVariants")
         for search in turn.searches

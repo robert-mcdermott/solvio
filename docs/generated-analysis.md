@@ -379,7 +379,9 @@ flowchart LR
     D -->|Answered| R[Report]
 ```
 
-**Every step is an ordinary question in the chat.** It uses the same runs, checks, limits, permissions and history as a question the researcher types. An analysis step also receives a short summary of earlier steps. A literature step goes through the usual PubMed search. The planner is told to keep file and column names out of it, and Solvio refuses questions that contain a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that the researcher typed may be used. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.
+**Every step is an ordinary question in the chat.** It uses the same runs, checks, limits, permissions and history as a question the researcher types. An analysis step also receives a short summary of earlier steps. A literature step goes through the usual PubMed search. The planner is told to keep file and column names out of it, and Solvio refuses questions that contain a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that the researcher typed may be used, and so may standard human gene symbols, which often match a column. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.
+
+**A lookup reads one public database.** For a goal that asks what a gene or drug does, which trials exist or where to check a finding again, a step can read [ClinicalTrials.gov, GEO, UniProt and five others](chat-analysis.md#look-up-genes-drugs-trials-and-datasets). The researcher allows this on the approval card. The planner can leave the names open until a result supplies them. No model rewrites them into a search: Solvio checks the names with the same rules as a PubMed question and sends them as they are. For trials and datasets it first asks for records that are about every name, and only searches the full text if there are none. GEO returns the newest datasets first, so Solvio reads up to 100 matches and keeps the six with the most samples. The report must treat a record as background and not as support for a result.
 
 **Steps can share a table.** When several steps need files that are joined or cleaned in the same way, the plan has one step build that table and save it under a name. A run whose table is missing, unreadable, over 10 MB or without column names is sent back for correction. If it stays that way, the step’s checks fail. After each step the planner sees the tables that finished steps saved and whether each step passed its checks, and chooses which files the next step reads. It sees the column names of a table that was built for later steps, and only the size and caption of any other CSV or TSV output.
 
@@ -399,13 +401,20 @@ Because later answers start from that table, [a second program builds it too](#j
 
 What the researcher knows can change the result. In a made-up trial, the treatment difference was 1.90 without adjustment and 0.09 after adjusting for age, sex and CRP. When told that CRP was measured after treatment started, Solvio estimated the difference again without it (1.88) and marked the earlier estimates as not valid for this question. The first plan should have raised that risk, so the planner now adjusts only for what the treatment can't have changed, and says so when the timing is unknown.
 
+**First lookups.** In December 2026, Claude Haiku 5.5 worked on five goals with made-up data. Three needed a lookup, and each got the right kind: UniProt for six skin proteins, ClinicalTrials.gov for metformin and GEO for psoriasis. The sleep study got none, and neither did a study with markers named only `LX301` to `LX320`. That report said that their function can’t be known from the file, and no code was sent. The runs also led to three changes:
+
+- UniProt has an entry for S100A7 without a description of its function. Solvio dropped it and the report said that there was no record. Such an entry is now kept and described as it is.
+- GEO returned 105 datasets, and the three newest were mostly from mice. Solvio now keeps the largest and shows the number of samples, the study type and the release date.
+- When the plan left the names open, filling them in was reported as a change of plan. It no longer is.
+
 These runs were read by the developers and not scored against an independent reference.
 
 **Still missing**
 
 - Open questions on real study data, written and scored by people outside the project. The [open questions below](#open-questions) come from Solvio’s own development and use made-up data.
 - Adjustment for the number of tests across steps. The report only counts them.
-- Steps that use the browser’s built-in methods or public databases other than PubMed.
+- Steps that use the browser’s built-in methods.
+- Lookups for other species. Gene, protein and pathway records are human.
 - Passing on anything but a table, such as a fitted model.
 
 ### Open questions

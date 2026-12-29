@@ -177,7 +177,10 @@ async def test_ncbi_only_returns_valid_ids_to_same_database(monkeypatch):
             return httpx.Response(
                 200,
                 json={
-                    "esearchresult": {"count": "4", "idlist": ["42", "bad&term=extra", "42", "99"]}
+                    "esearchresult": {
+                        "count": "9",
+                        "idlist": ["42", "bad&term=extra", *["42"] * 4, "99"],
+                    }
                 },
             )
         assert "term" not in req.url.params and req.url.params["id"] == "42"

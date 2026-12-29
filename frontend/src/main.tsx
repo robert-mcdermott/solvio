@@ -40,7 +40,7 @@ import { ReproduceOffer, type ReproduceRequest } from './Reproduced'
 import { MethodOffer, MethodSave, type MethodChoice, type MethodFile, type MethodRequest, type SaveRequest } from './MethodOffer'
 import { LabMethods } from './LabMethods'
 import { StepSummary } from './ResearchTask'
-import { asksForSteps, latestTask, partOf, planOf, underWay, type TaskAction } from './taskSteps'
+import { asksForSteps, latestTask, partOf, planOf, taskSearches, underWay, type TaskAction } from './taskSteps'
 import { readColumns, suggest, type LabMethod } from './methodMatch'
 import { builtInReference } from './builtInReference'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
@@ -4311,7 +4311,7 @@ function App() {
       models={ws.models.filter(m => m.version)}
       worker={codeWorker}
       refresh={checkWorkers}
-      pubmed={!!pubmed}
+      searches={taskSearches(ws.tools)}
       busy={calculating}
       status={computeStatus}
       run={(question, options) => void runCode(question, options)}
