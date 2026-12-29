@@ -829,6 +829,30 @@ EFFECT = re.compile(
 CLUSTERS = re.compile(r"(?i)\bnumber of (clusters|groups|populations|components)\b")
 
 
+# How many events there are for each column of a model, and how many resampling runs were usable.
+PER_COLUMN = re.compile(
+    r"(?i)\bEPV\b|\b(events?|deaths?|cases?) per ((adjust\w*|model|fitted|estimated|candidate|slope|regression) )?"
+    r"(columns?|parameters?|variables?|predictors?|covariates?|coefficients?|slopes?|degrees? of freedom"
+    r"|(?<=model )terms?|(?<=regression )terms?)\b"
+)
+RESAMPLED = re.compile(r"(?i)\b(bootstrap\w*|resampl\w*|permutations?)\b")
+RUNS_KEPT = re.compile(
+    r"(?i)\b(attempts|attempted|usable|unusable|successful|failed|failures|rejected|omitted|excluded|used)\b"
+)
+
+
+def about_the_method(e):
+    """Whether a number describes how the analysis was set up or run, and not what the data show.
+
+    Sound programs count these differently. One counts a grouping with four levels as one column of
+    a model and the other as three. Numbers of rows, people or events do come from the data.
+    """
+    if e.shuffle or not (e.p is e.low is e.high is None):
+        return False
+    runs = RESAMPLED.search(e.name) and RUNS_KEPT.search(e.name) and e.value == int(e.value)
+    return bool(PER_COLUMN.search(e.name) or runs)
+
+
 def unlike(a, b):
     """Whether two probabilities would be read differently. 0.0003 and 0.0004 would not."""
     low, high = sorted((a, b))
@@ -916,13 +940,20 @@ def compare(first, second, features=()):
     # The second program was asked for the first twenty.
     asked = first.estimates[:20]
     pairs = list(zip(asked, counterparts(asked, second.estimates), strict=True))
-    rows, problems = [], []
+    # Such a number can only be set aside if there is a result to compare.
+    aside = {id(e) for e, other in pairs if other and about_the_method(e)}
+    if not any(other and id(e) not in aside for e, other in pairs):
+        aside = set()
+    rows, problems, counts = [], [], []
     for e, other in pairs:
         row = dict(name=e.name, first=described(e), second=described(other) if other else "")
         if other:
             row["differs"] = clash(e, other)
         rows.append(row)
-        if other and row["differs"]:
+        if other and row["differs"] and id(e) in aside:
+            row["differs"] = "counted differently"
+            counts.append(e.name)
+        elif other and row["differs"]:
             problems.append(
                 f"{e.name}: this program gives {row['first']}. A second program gives "
                 f"{row['second']}."
@@ -936,9 +967,15 @@ def compare(first, second, features=()):
     notes = [f"{compared} of {len(first.estimates)} estimates compared."]
     if near:
         notes.append(f"{near} differ{'s' if near == 1 else ''} slightly. See the table below.")
+    if counts:
+        this, it = ("this", "It describes") if len(counts) == 1 else ("these", "They describe")
+        notes.append(
+            f"The programs count {this} differently: {listed(counts)}. {it} how the analysis was done,"
+            " not what the data show."
+        )
     used = {r.file.rsplit("/", 1)[-1]: r.used for r in second.rows}
     # Two programs that keep different rows disagree about the data, even if the results are near.
-    moved = [p for p in pairs if p[1] and apart(*p) and not counted(p[0])]
+    moved = [p for p in pairs if p[1] and apart(*p) and not counted(p[0]) and id(p[0]) not in aside]
     for r in first.rows:
         name = r.file.rsplit("/", 1)[-1]
         if used.get(name, r.used) == r.used:

@@ -170,7 +170,7 @@ empty. Compute each n from the rows you analyse, by name and not by position in 
 control". Give "null" (0 for differences, 1 for ratios) and "statistic" when there is a test, with
 matching direction. Use null for values that do not exist. Give "how", one sentence, when the name
 leaves open what was measured, such as an index, a score or a share of variance. Say there what it was
-measured on and how the data were scaled. Never put a result in "how".
+measured on and how the data were scaled. For events per column of a model, say what counts as a column. Never put a result in "how".
 For an interaction, report the effect in each group, or at a low, middle and high value of the other
 variable, and describe those. The sign of an interaction term is easily read the wrong way round.
 Leave out "low", "high", "p" and "statistic" where they do not apply. Give a unit only if a file or

@@ -706,6 +706,63 @@ def test_a_small_difference_is_shown_without_failing():
     assert rows[0]["differs"] == ""
 
 
+def test_a_number_about_the_method_is_shown_without_failing():
+    def program(columns, ratio=2.13, used=512, name="Deaths per adjustment column"):
+        found = [
+            estimate(ratio, 1.47, 3.08, name="Hazard ratio, high CEA", null=1),
+            estimate(columns, null=None, name=name),
+        ]
+        return SimpleNamespace(estimates=found, rows=[SimpleNamespace(file="a.csv", used=used)])
+
+    # One program counts each level of a grouping and the other counts the grouping once.
+    check, rows = code_checks.compare(program(222 / 9), program(222 / 7))
+    assert not check["problems"] and rows[1]["differs"] == "counted differently"
+    assert "count this differently: Deaths per adjustment column. It describes" in check["note"]
+    check, rows = code_checks.compare(program(24.67), program(24.67))
+    assert "differently" not in check["note"] and not rows[1]["differs"]
+    # It can't hide a difference in a result, or in the data.
+    check, _ = code_checks.compare(program(222 / 9), program(222 / 7, ratio=4))
+    assert len(check["problems"]) == 1 and "Hazard ratio" in check["problems"][0]
+    name = "Deaths in the adjusted model"
+    check, _ = code_checks.compare(program(241, name=name), program(204, name=name))
+    assert "gives 241" in check["problems"][0]
+    # Different rows are only a problem if a result moved with them.
+    check, _ = code_checks.compare(program(222 / 9), program(222 / 7, used=500))
+    assert not check["problems"] and "used 512 rows" in check["note"]
+    # If nothing else was asked for, it is the answer.
+    alone = [SimpleNamespace(estimates=program(v).estimates[1:], rows=[]) for v in (24.7, 31.7)]
+    assert code_checks.compare(*alone)[0]["problems"]
+
+
+@pytest.mark.parametrize(
+    "name, value, answer",
+    [
+        ("Events per parameter, interaction model", 4.67, True),
+        ("Day-365 deaths per slope degree of freedom in the largest model", 12.7, True),
+        ("EPV, adjusted model", 9.5, True),
+        ("Point-correction bootstrap unusable draws", 101, True),
+        ("Successful joint optimism bootstrap replicates", 1145, True),
+        ("AUC: point optimism usable resamples", 2000, True),
+        # These come from the data.
+        ("Deaths, NLR per 1 SD of log, adjusted", 239, False),
+        ("Deaths in multiple-imputation analysis", 280, False),
+        ("Rows lost to blanks in covariates", 133, False),
+        ("Cases per 1,000 person-years", 31, False),
+        ("Events per patient", 2.4, False),
+        ("Deaths per term birth", 0.02, False),
+        ("Mean correlation between replicates used", 1, False),
+        ("AUC, bootstrap excluded", 0.61, False),
+        ("Bootstrap selection frequency, arm x sex", 0.03, False),
+    ],
+)
+def test_which_numbers_are_about_the_method(name, value, answer):
+    plain = Estimate(name=name, value=value)
+    assert code_checks.about_the_method(plain) == answer
+    # With an interval, a p-value or an outcome to shuffle, it is a result.
+    for more in (dict(low=0, high=5000), dict(p=0.2), dict(shuffle=["died"])):
+        assert not code_checks.about_the_method(Estimate(name=name, value=value, **more))
+
+
 def test_a_p_value_is_compared_with_a_p_value():
     mine = estimate(0.882, p=0.668, name="F-test p-value for the variance ratio")
     for theirs in (estimate(0.6676, p=0.6676, name=mine.name), estimate(0.67, name=mine.name)):
