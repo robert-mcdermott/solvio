@@ -177,7 +177,8 @@ Leave out "low", "high", "p" and "statistic" where they do not apply. Give a uni
 the question states it. Never assume one, in the answer or on a figure.
 Give "shuffle" for every estimate of how an outcome differs between groups or relates to other
 variables. It lists the file columns that hold the outcome, such as ["score"], or ["months", "died"]
-for survival, and never the groups or predictors. If several columns come from one measurement, such as
+for survival, and never the groups or predictors. If the program works out a survival time from two dates,
+list both, such as ["diagnosed", "last_seen", "died"]. If several columns come from one measurement, such as
 a value, its raw entry and a mark for "below the limit", list all of them. Never list a column that the program made: list the
 file's own column that it came from. For a link between two columns, such as a
 correlation, list only one of them. When many features are tested together, such as every gene, list

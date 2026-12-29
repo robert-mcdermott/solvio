@@ -9,7 +9,7 @@ import math
 import re
 from collections import Counter
 from functools import cache
-from itertools import combinations
+from itertools import combinations, islice
 from pathlib import Path
 from statistics import NormalDist
 from typing import Annotated, Literal
@@ -125,17 +125,54 @@ def shuffled(e, result):
     linked = len(columns) > 1 and (
         grouping & columns or len(named) > 1 or re.search(r"(?i)\bcorrelat", e.name)
     )
+    # The dates of a survival time move together, so an effect of calendar time stays in place.
+    linked = linked or len(columns) > 1 and CALENDAR.search(e.name)
     tested = e.p is not None or e.null is not None or counted(e)
     return bool(columns) and tested and not linked and not FIT.search(e.name)
 
 
-def together(result, columns):
-    """Sets of columns to shuffle as one. A survival time stays with its event."""
+BEGINS = r"diagnosis|surgery|operation|transplant\w*|treatment|admission|enrol\w*|inclusion|scan"
+CALENDAR = re.compile(
+    rf"(?i)\bcalendar\b|\b(year|date|period|era) of ({BEGINS})\b|\b({BEGINS}) (year|date|period|era)\b"
+)
+DATE = re.compile(
+    r"(?i)(\d{4}([-/.])\d{1,2}\2\d{1,2}|\d{1,2}([-/.])\d{1,2}\3\d{2,4}"
+    r"|\d{1,2}[ -][a-z]{3,9}\.?[ -]\d{2,4})([ T]\d{1,2}:\d{2}.*)?"
+)
+
+
+def dated(result, header, rows, program):
+    """The columns with a person's dates that a program reads, apart from the date of birth.
+
+    A survival time is often worked out from two dates. If only the last one were shuffled, the time
+    would still depend on when each person started, and so on whatever changed over the years.
+    """
+    grouping = {column for g in result.groups for column in g.where}
+    found = []
+    for at, name in enumerate(header):
+        cells = [c for r in rows if at < len(r) and (c := r[at].strip()).casefold() not in BLANK]
+        if not cells or sum(bool(DATE.fullmatch(c)) for c in cells) < 0.9 * len(cells):
+            continue
+        # R turns "last seen" into last.seen.
+        read = any(
+            re.search(rf"(?<!\w){re.escape(n)}(?!\w)", program)
+            for n in {name, re.sub(r"\W", ".", name)}
+        )
+        if read and name not in grouping and not re.search(r"(?i)birth|born|dob(?![a-z])", name):
+            found.append(name)
+    return found
+
+
+def together(result, columns, dates=()):
+    """Sets of columns to shuffle as one. A survival time stays with its event, and a date with the
+    other `dates` of the same person."""
     sets = []
     for e in result.estimates:
         wanted = set(e.shuffle)
         if not shuffled(e, result) or not wanted <= set(columns):
             continue
+        if wanted & set(dates):
+            wanted |= set(dates)
         for other in [s for s in sets if s & wanted]:
             wanted |= other
             sets.remove(other)
@@ -272,17 +309,19 @@ def repeat_job(run, seconds, plan, result, contents):
     """The program and extra input that test one finished run, or why it can't be tested."""
     if re.search(r"/work\b", run.program):
         return None, "The program uses fixed folders, so it can’t run on a changed copy."
-    tables = {}
+    tables, dates = {}, {}
     for name in [f["name"] for f in plan["files"]]:
         header, rows = table(name, contents[name])
-        tables[name] = header, list(rows) if len(plan["files"]) > 1 else []
+        rows = list(rows if len(plan["files"]) > 1 else islice(rows, 500))
+        dates[name] = dated(result, header, rows[:500], run.program)
+        tables[name] = header, rows if len(plan["files"]) > 1 else []
     halves = linked(tables)
     _, samples = swapped(result, {name: contents[name] for name in tables})
     files = [
         dict(
             name=name,
             mark=decoded(name, contents[name])[1],
-            shuffle=together(result, header),
+            shuffle=together(result, header, dates[name]),
             **(dict(samples=samples) if samples else {}),
             **halves[name],
         )

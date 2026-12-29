@@ -5,7 +5,7 @@ import random
 import subprocess
 import sys
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from solvio import code_checks, code_scales, code_stress, worker
 from solvio.catalog import routes
-from solvio.code_contract import Estimate, Result, same_names
+from solvio.code_contract import Estimate, Group, Result, same_names
 from solvio.models import CodeRun, Turn
 from solvio.providers import ProviderError
 from tests.test_code_chat import FENCE, desk, final, png, program, result  # noqa: F401
@@ -374,6 +374,63 @@ def test_only_effects_that_shuffling_removes_are_tested(name, columns, tested):
     # Columns move together, so an effect between them would stay in place. A model's fit is no effect.
     found = outcome(name=name, value=0.3, p=0.01, shuffle=columns.split())
     assert bool(code_checks.shuffled(found.estimates[0], found)) == bool(tested)
+
+
+DATED = """
+import csv, json, statistics as st
+from datetime import date
+rows = list(csv.DictReader(open("in/trial.csv")))
+time = [(date.fromisoformat(r["last_seen"]) - date.fromisoformat(r["diagnosed"])).days for r in rows]
+marker = [float(r["marker"]) for r in rows]
+r = st.correlation(marker, time)
+half = 1.96 / len(rows) ** 0.5
+json.dump(dict(status="answered", estimates=[dict(name="Link of the marker with survival", value=r,
+    low=r - half, high=r + half, null=0, shuffle=["last_seen"])]), open("out/result.json", "w"))
+"""
+
+
+def cohort(rows=150):
+    """Survival that has nothing to do with a marker, which rose over the years of diagnosis."""
+    pick, lines = random.Random(3), ["patient,born,diagnosed,last_seen,marker"]
+    for i in range(rows):
+        start = date(2010, 1, 1) + timedelta(days=pick.randrange(3000))
+        end = start + timedelta(days=pick.randrange(100, 900))
+        marker = start.toordinal() / 1000 + pick.gauss(0, 1)
+        lines.append(f"{i},{date(1950, 1, 1 + i % 28)},{start},{end},{marker:.2f}")
+    return ("\n".join(lines) + "\n").encode()
+
+
+def test_the_start_of_a_survival_time_moves_with_its_end(tmp_path, monkeypatch):
+    for name in "ab":
+        (tmp_path / name).mkdir()
+    check = repeats(tmp_path / "a", monkeypatch, DATED, data=cohort())[code_checks.SHUFFLE]
+    assert "shuffled copies showed an effect" in check["note"] and not check["problems"]
+    # Without the start date, a sound program looks faulty.
+    monkeypatch.setattr(code_checks, "dated", lambda *_: [])
+    check = repeats(tmp_path / "b", monkeypatch, DATED, data=cohort())[code_checks.SHUFFLE]
+    assert "still showed an effect" in check["problems"][0]
+
+
+def test_which_dates_move_with_an_outcome():
+    header = ["born", "first scan", "last_seen", "relapse", "unread", "marker", "died"]
+    rows = [["1950-02-01", "03/04/2015", "2016-05-06", "", "2015-01-01", "1.5", "1"]] * 40
+    program = 'd["born"]; d$first.scan; d.last_seen; d["relapse"]; d["marker"]; d["died"]'
+    found = outcome(shuffle=["last_seen", "died"])
+    dates = code_checks.dated(found, header, rows, program)
+    assert dates == ["first scan", "last_seen"]
+    assert code_checks.together(found, header, dates) == [["died", "first scan", "last_seen"]]
+    # An outcome without a date moves alone.
+    assert code_checks.together(outcome(shuffle=["marker"]), header, dates) == [["marker"]]
+    # A date that defines the groups stays in place, or the effect would move with it.
+    group = dict(label="g", n=1, where={"first scan": "03/04/2015"})
+    split = found.model_copy(update=dict(groups=[Group.model_validate(group)]))
+    assert code_checks.dated(split, header, rows, program) == ["last_seen"]
+
+
+def test_an_effect_of_calendar_time_on_survival_is_not_tested():
+    for name in ("Hazard ratio per calendar year", "Hazard ratio per year of diagnosis"):
+        found = outcome(name=name, value=0.9, p=0.01, shuffle=["last_seen", "died"])
+        assert not code_checks.shuffled(found.estimates[0], found)
 
 
 def test_the_limit_on_chance_effects():
