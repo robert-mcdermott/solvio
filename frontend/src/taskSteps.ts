@@ -45,6 +45,21 @@ export type ResearchReport = {
   next: string[]
   removed: number
   tests: number
+  // The p-values by question, corrected for how many questions there were. Older reports have none.
+  allowance?: {
+    summary: string
+    checks: number
+    rows: {
+      asks: string
+      main: boolean
+      // One comparison over many features. Its p-value already allows for them.
+      tested?: number
+      steps: number[]
+      shown: [string, string]
+      result: 'holds' | 'lost' | 'none'
+      verdict: string
+    }[]
+  }
 }
 export type TaskAction = {
   action: 'start' | 'note' | 'continue' | 'report' | 'stop'

@@ -65,6 +65,15 @@ def reported(**changes):
     return block(**{**base, **changes})
 
 
+def one_by_one(n):
+    """Sort each test as a question of its own, the first as the main one."""
+    return block(
+        questions=[
+            dict(asks=f"Question number {i}?", main=i == 1, test=f"t{i}") for i in range(1, n + 1)
+        ]
+    )
+
+
 @pytest.fixture
 def lead(desk, monkeypatch):  # noqa: F811
     """A chat where a task is planned, run and reported with scripted replies."""
@@ -186,7 +195,7 @@ def test_a_task_plans_runs_adapts_and_reports(lead):
     task = look(root)
     last = Turn.objects.get(pk=task["turn"])
     assert last.plan["generated"]["kind"] == "report" and last.status == "running"
-    d.script = [reported()]
+    d.script = [one_by_one(3), reported()]
     d.step()
     task = look(root)
     last.refresh_from_db()
@@ -194,7 +203,8 @@ def test_a_task_plans_runs_adapts_and_reports(lead):
     report = last.plan["generated"]["report"]
     assert report["tests"] == 3 and report["removed"] == 0
     assert "| 2. Change by sex | added | Generated code · partly checked |" in last.answer
-    assert "| 3. Rank test | changed |" in last.answer and "3 p-values" in last.answer
+    assert "| 3. Rank test | changed |" in last.answer
+    assert "The 2 further questions are corrected" in last.answer
     assert d.step() is None
     # Nothing but the report asks for attention.
     assert Turn.objects.filter(unread_since__isnull=False).count() == 1
@@ -676,7 +686,7 @@ def test_a_later_step_reads_a_table_that_an_earlier_step_made(lead):
     assert "**Made by an earlier step** · people.csv: From step 1, “Build the table”" in turn.answer
     assert "start from that table" in turn.answer
     d.decide(next="report")
-    d.script = [reported()]
+    d.script = [one_by_one(2), reported()]
     d.step()
     packed = d.client.get(f"/api/code/tasks/{root.pk}/bundle.zip")
     archive = zipfile.ZipFile(io.BytesIO(packed.content))

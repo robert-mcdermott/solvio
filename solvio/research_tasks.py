@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
-from . import code_files, code_runs, lab_methods
+from . import code_files, code_runs, lab_methods, several_tests
 from .access import body, error, limited, owned, scope, workspace_transaction
 from .audit import record
 from .catalog import routes
@@ -263,7 +263,14 @@ guidance from the researcher that could not be followed. The researcher wrote on
 "guidance_from_the_researcher". The approach and the questions of the steps are yours.
 7. "next" has at most three questions that can be answered with the columns listed in "files". Leave it
 empty if there are none.
-8. No headings or markup inside the text. {DATA}"""
+8. "number_of_tests" lists the questions that were tested, with p-values corrected for how many there
+were. A result that "Doesn't hold up" may be chance. Say so in its finding, and never give it in the
+answer as an effect. If a question has "another_way_gave_p", say that the ways of testing it disagree,
+and explain why if the steps show it. Use the corrected p-values only to say whether a result holds up.
+A question with "comparisons" covers that many, and "p_for_all_comparisons" already allows for them, as in
+the step's own correction. "corrected_p" then also allows for the other questions of this task, so it can
+be larger. That is not a disagreement: both are right, and "corrected_p" decides.
+9. No headings or markup inside the text. {DATA}"""
 
 
 PROMPTS = dict(task=PLAN, next=DECIDE, report=REPORT)
@@ -353,7 +360,7 @@ def read(raw, model):
             continue
         if not isinstance(data, dict):
             continue
-        if model is not Report and isinstance(data.get("ask"), str) and data["ask"].strip():
+        if model in (Plan, Decision) and isinstance(data.get("ask"), str) and data["ask"].strip():
             return " ".join(data["ask"].split())[:500]
         try:
             return model.model_validate(data)
@@ -1299,22 +1306,30 @@ def strays_in(papers, only=False):
     return find
 
 
+HELD = re.compile(
+    r"(?i)hold(s|ing)?[- ]up|correct(ed|ion|ing)|number of (tests|questions|comparisons)|by chance"
+    r"|multiple (tests|testing|comparisons)|disagree|exploratory"
+)
+
+
 def published(turns):
     return " ".join(t.answer for t in turns if "generated" not in t.plan)
 
 
-def check_report(report, root, turns, last):
+def check_report(report, root, turns, last, allowance=None):
     """Compare every number with the steps it is said to come from."""
     steps = numbered(root.plan["task"])
     sources = {n: turns[s["turn"]] for n, s in steps.items() if s["state"] == "done"}
     problems, kept, removed = [], [], 0
+    # The writer has seen the corrected p-values, so it may quote them.
+    told = several_tests.quoted(allowance) if allowance else ""
     for finding in report.findings:
         cited = [sources[n] for n in finding.steps if n in sources]
         if len(cited) != len(finding.steps):
             wrong = [n for n in finding.steps if n not in sources]
             problems.append(f"Step {wrong[0]} has no result, so a finding cannot cite it.")
         elif strays := strays_in(published(cited), only=all(t.sources for t in cited))(
-            finding.text, merged(cited), context_of(root, cited)
+            finding.text, merged(cited), context_of(root, cited) + told
         ):
             problems.append(
                 f"The finding for step {', '.join(map(str, finding.steps))} has numbers that are "
@@ -1323,13 +1338,19 @@ def check_report(report, root, turns, last):
         else:
             kept.append(finding)
     everything = list(sources.values())
-    whole, context = merged(everything), context_of(root, everything)
+    whole, context = merged(everything), context_of(root, everything) + told
     unreported = strays_in(published(everything))
     answer = report.answer
     if strays := unreported(answer, whole, context):
         problems.append("The answer has numbers that no step reported: " + ", ".join(strays[:6]))
         answer, removed = without_strays(answer, whole, context, unreported)
     unsettled = [t for t in report.unsettled if not unreported(t, whole, context)]
+    lost = [r["asks"] for r in allowance["rows"] if r["result"] == "lost"] if allowance else []
+    if lost and not HELD.search(" ".join([answer, *(f.text for f in kept), *unsettled])):
+        problems.append(
+            f"The report must say that this doesn't hold up after allowing for the number of tests: "
+            f"{lost[0]}"
+        )
     if problems and not last:
         raise BadReply(" ".join(problems) + " Use only numbers from the steps you cite.")
     return dict(
@@ -1339,6 +1360,42 @@ def check_report(report, root, turns, last):
         next=report.next[:3],
         removed=removed + len(report.findings) - len(kept),
     )
+
+
+def before_results(task, tested):
+    """The steps that were planned before any test gave a result."""
+    early, seen = set(), False
+    for n, step in numbered(task).items():
+        if not seen or not (step.get("added") or step.get("changed")):
+            early.add(n)
+        seen = seen or n in tested
+    return early
+
+
+async def count_tests(turn, call, root, turns):
+    """Sort the tests by the question they answer and correct them, or nothing if that fails."""
+    task = root.plan["task"]
+    steps = numbered(task)
+    results = {
+        n: turns[s["turn"]].plan["generated"]["result"]
+        for n, s in steps.items()
+        if s["state"] == "done" and turns[s["turn"]].plan.get("generated", {}).get("result")
+    }
+    tests = several_tests.tests_in(results)
+    if len(tests) < 2:
+        return None
+    payload = dict(goal=root.question, steps=several_tests.shown(tests, steps))
+    messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+
+    def parse(raw, last):
+        return several_tests.placed(read(raw, several_tests.Sorted), tests, last)
+
+    try:
+        placed = await converse(turn, call, messages, "Counting the tests", parse)
+    except (ProviderError, TimeoutError):
+        # The report is worth more than this. It then says that nothing was corrected.
+        return None
+    return several_tests.allow(*placed, before_results(task, {t["step"] for t in tests}))
 
 
 async def write_report(turn, call):
@@ -1358,14 +1415,20 @@ async def write_report(turn, call):
             dict(guidance=n["text"], your_reply=n.get("reply", "")) for n in task["notes"]
         ]
 
+    allowance = await count_tests(turn, partial(call, system=several_tests.SORT), root, turns)
+    if allowance:
+        payload["number_of_tests"] = several_tests.for_writer(allowance)
+
     def parse(raw, last):
-        return check_report(read(raw, Report), root, turns, last)
+        return check_report(read(raw, Report), root, turns, last, allowance)
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     report = await converse(turn, call, messages, "Writing the report", parse)
     done = [turns[s["turn"]] for s in task["steps"] if s["state"] == "done"]
     results = [t.plan["generated"]["result"] for t in done if t.plan.get("generated")]
     report["tests"] = sum(e.get("p") is not None for r in results for e in r["estimates"])
+    if allowance:
+        report["allowance"] = dict(allowance, summary=several_tests.summary(allowance))
     turn.plan["generated"].update(report=report, label="Research report")
     return Outcome(
         fields=dict(
@@ -1416,7 +1479,9 @@ def report_text(report, task, planner, writer):
     for s in task["steps"]:
         if s["state"] == "skipped":
             lines.append(f"| {cell(s['title'])} | {standing(s)[0]} | Skipped. {cell(s['why'])} |")
-    if report["tests"] > 1:
+    if allowance := report.get("allowance"):
+        lines += ["", *several_tests.as_table(allowance)]
+    elif report["tests"] > 1:
         lines += [
             "",
             f"These steps report {number(report['tests'])} p-values, which are not adjusted for "
