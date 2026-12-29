@@ -327,14 +327,79 @@ Every finding links to its analysis. The report also lists what isn’t settled 
 <p>Try it with this <a href="assets/synthetic-combination-trial.csv">synthetic trial</a>. In the 180 made-up participants, the combination has a large effect only when the marker is positive.</p>
 <ol>
 <li>Attach up to five CSV, TSV or Excel tables and ask. For an open question, the card preselects <strong>Several steps</strong>. To choose this yourself, use <strong>Tools → Research a table</strong>, or <strong>Investigate further</strong> below a generated result.</li>
-<li>Read the card. Choose whether Solvio may search PubMed, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.</li>
-<li>Follow the checklist. Each step is an analysis, a PubMed search or one of your <a href="#save-a-method-and-use-it-again">saved methods</a>. After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.</li>
+<li>Read the card. Choose whether Solvio may search public databases, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.</li>
+<li>Follow the checklist. Each step is an analysis, a PubMed search, a <a href="#look-up-genes-drugs-trials-and-datasets">lookup in another public database</a> or one of your <a href="#save-a-method-and-use-it-again">saved methods</a>. After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.</li>
 <li>Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.</li>
 <li>Read the report. Every finding links to the steps behind it. The report lists what isn’t settled and everything that was run, including steps that failed.</li>
 <li>Select a question under <strong>Ask next</strong> to continue, or download the report with the code and results of every step.</li>
 </ol>
 <p>You can leave the page while it works. <strong>Pause task</strong> keeps finished steps, and <strong>Continue</strong> resumes with the step that was interrupted. A task runs up to eight steps and usually takes a few minutes.</p>
-<p><strong>What to check.</strong> Each analysis has its own <a href="#what-the-checks-tell-you">label and checks</a>. Solvio removes statements from the report if their numbers don’t appear in the steps they cite. It can’t check whether the plan was the right one or whether a sentence reads too much into a number. The report counts the p-values it covers, which aren’t adjusted for one another. Treat steps that were added or changed after a result as exploratory.</p>
+<p><strong>What to check.</strong> Each analysis has its own <a href="#what-the-checks-tell-you">label and checks</a>. Solvio removes statements from the report if their numbers don’t appear in the steps they cite. It can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.</p>
+<p><strong>Many tests, some luck.</strong> The more questions a task tests, the more likely one of them looks like an effect by chance. Under <strong>Allowing for the number of tests</strong>, the report lists each question with its original and its corrected p-value, and says which results no longer hold up. Your main question stands on its own and isn’t corrected for the others. Only the tests in this task count, so keep in mind what you tested before. <a href="generated-analysis.html#allowing-for-the-number-of-tests">How it works</a>.</p>
+<h3 id="look-up-genes-drugs-trials-and-datasets">Look up genes, drugs, trials and datasets</h3>
+<p>A goal can ask for more than your file holds. Solvio then adds a step that reads a public database.</p><figure id="shot-lookup" >
+<a class="expand" aria-label="Enlarge screenshot. A research task on synthetic skin proteins, with the six names that its last step looked up in UniProt." href="assets/lookup-desktop.png">
+<img loading="lazy" alt="A research task on synthetic skin proteins, with the six names that its last step looked up in UniProt." width="1340" height="990" src="assets/lookup-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+After the comparison, a step reads what the six proteins normally do. UniProt received only their names.
+</figcaption>
+</figure>
+<blockquote>
+<p>Which proteins differ between psoriasis and healthy skin, and what do the clearest ones normally do?</p>
+</blockquote>
+<blockquote>
+<p>Does metformin lower CRP in these patients, and which registered trials have tested it for inflammation?</p>
+</blockquote>
+<blockquote>
+<p>Which genes change here, and is there a public dataset where I could check this again?</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>What a step can look up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ClinicalTrials.gov</td>
+<td>Registered trials of a treatment in a condition, with status, phase and planned outcomes</td>
+</tr>
+<tr>
+<td>GEO</td>
+<td>Public expression datasets on a condition and a tissue or treatment</td>
+</tr>
+<tr>
+<td>UniProt, NCBI Gene</td>
+<td>What a human protein or gene does</td>
+</tr>
+<tr>
+<td>Ensembl</td>
+<td>Type and position of a human gene</td>
+</tr>
+<tr>
+<td>Reactome</td>
+<td>Human pathways</td>
+</tr>
+<tr>
+<td>Open Targets</td>
+<td>Short descriptions of diseases and drug targets</td>
+</tr>
+<tr>
+<td>ChEMBL</td>
+<td>Type and drug class of a compound</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>What is sent.</strong> Up to six names for each lookup, or up to three that a trial or dataset must all match. The names can come from your results, such as the genes that changed most. The checklist shows them, and the step’s search history shows the exact queries. Your file is never sent.</li>
+<li><strong>Your own codes stay here.</strong> Solvio refuses a file name, a column name with an underscore or a digit, and a label that looks like a code, unless you typed it yourself. Standard gene symbols are allowed, even if a column has the same name.</li>
+<li><strong>How to read it.</strong> A record is background. It doesn’t test your data, and a registered trial is a plan and not a result. Gene, protein and pathway records are for humans, so take care with data from other species.</li>
+<li><strong>Turn it off.</strong> Clear <strong>Search public databases when it helps</strong> on the card. An administrator can also <a href="search.html#configure-retrieval">limit the services</a> for a lab.</li>
+</ul>
 <h2 id="save-a-method-and-use-it-again">Save a method and use it again</h2>
 <p>Save an analysis that you will need again. It then runs on new files with the same columns, without a model.</p><figure id="shot-method" >
 <a class="expand" aria-label="Enlarge screenshot. A saved dose–response method gives new IC50 estimates for a repeat experiment without a model." href="assets/method-desktop.png">
@@ -1620,7 +1685,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0">Release notes for v0.11.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.12.0">Release notes for v0.12.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

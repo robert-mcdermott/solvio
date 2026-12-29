@@ -51,7 +51,7 @@
 <div class="wrap">
 <canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
 <div class="intro">
-<div class="eyebrow"><i></i> Open source · Self-hosted · v0.11.0</div>
+<div class="eyebrow"><i></i> Open source · Self-hosted · v0.12.0</div>
 <h1>An AI assistant for <em>biomedical research</em></h1>
 <p>Ask a question about your data. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there. In the same chat, search papers, trials and grants and read the passages behind each citation.</p>
 <div class="actions"><a class="primary" href="#generated">See what it can do <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
@@ -72,7 +72,7 @@ Claude Sonnet 5.5 wrote this answer. The data are made up.
 </section>
 <nav class="topics wrap" aria-label="On this page">
 <a href="#generated">Your questions</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
-<a href="gallery.html">All 69 screenshots →</a>
+<a href="gallery.html">All 71 screenshots →</a>
 </nav>
 
 
@@ -82,7 +82,7 @@ Claude Sonnet 5.5 wrote this answer. The data are made up.
 <div class="eyebrow">Generated analyses</div>
 <div class="section-head">
 <h2>Ask your own question of your own table</h2>
-<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a> and write a report. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
+<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a>, <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">look up genes, drugs, trials and datasets</a> in public databases and write a report. The report <a href="generated-analysis.html#allowing-for-the-number-of-tests">allows for the number of tests</a>. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
 </div>
 <p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a>.</p>
 <div class="tiles">
@@ -131,6 +131,17 @@ Ask an open question. Solvio plans the analyses, runs them in turn and changes c
 </figcaption>
 </figure>
 
+<figure id="shot-lookup" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. A research task on synthetic skin proteins, with the six names that its last step looked up in UniProt." href="assets/lookup-desktop.png">
+<img loading="lazy" alt="A research task on synthetic skin proteins, with the six names that its last step looked up in UniProt." width="1340" height="990" src="assets/lookup-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">Look up what a finding means <span aria-hidden="true">→</span></a>
+A step can read a public database such as UniProt, GEO or ClinicalTrials.gov. The checklist shows every name that was looked up. Your file is never sent there.
+</figcaption>
+</figure>
+
 <figure id="shot-report" data-category="Generated analyses">
 <a class="expand" aria-label="Enlarge screenshot. The report on the synthetic trial lists its findings, each with a link to the step that supports it." href="assets/report-desktop.png">
 <img loading="lazy" alt="The report on the synthetic trial lists its findings, each with a link to the step that supports it." width="1340" height="990" src="assets/report-desktop.png">
@@ -139,6 +150,17 @@ Ask an open question. Solvio plans the analyses, runs them in turn and changes c
 <figcaption>
 <a href="chat-analysis.html#research-a-question-in-several-steps">Read a report linked to its steps <span aria-hidden="true">→</span></a>
 Every finding links to the step that supports it. The report also says what isn’t settled and lists what was run.
+</figcaption>
+</figure>
+
+<figure id="shot-counted" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. A table in a research report. The south region has p = 0.022, or 0.41 after correction, and doesn’t hold up." href="assets/counted-desktop.png">
+<img loading="lazy" alt="A table in a research report. The south region has p = 0.022, or 0.41 after correction, and doesn’t hold up." width="1340" height="990" src="assets/counted-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="generated-analysis.html#allowing-for-the-number-of-tests">See which results hold up <span aria-hidden="true">→</span></a>
+Test enough subgroups and one looks good by chance. The report corrects p-values for the number of questions tested and says which results hold up.
 </figcaption>
 </figure>
 
@@ -164,28 +186,6 @@ Solvio tests a saved program on made-up data with a known answer. After that it 
 </figcaption>
 </figure>
 
-<figure id="shot-files" data-category="Data Chat">
-<a class="expand" aria-label="Enlarge screenshot. Asking which datasets we have lists five files with their descriptions and columns." href="assets/files-desktop.png">
-<img loading="lazy" alt="Asking which datasets we have lists five files with their descriptions and columns." width="1340" height="990" src="assets/files-desktop.png">
-<span aria-hidden="true">⤢</span>
-</a>
-<figcaption>
-<a href="data-library.html#find-and-manage-datasets-in-chat">Find a dataset <span aria-hidden="true">→</span></a>
-Keep public tables on your own server. Find them by name, column or description, then use one in the chat.
-</figcaption>
-</figure>
-
-<figure id="shot-workers" data-category="Generated analyses">
-<a class="expand" aria-label="Enlarge screenshot. The Tools menu lists two workers. One is ready and the other is not connected." href="assets/workers-desktop.png">
-<img loading="lazy" alt="The Tools menu lists two workers. One is ready and the other is not connected." width="1340" height="990" src="assets/workers-desktop.png">
-<span aria-hidden="true">⤢</span>
-</a>
-<figcaption>
-<a href="chat-analysis.html#see-which-workers-are-connected">See which workers are connected <span aria-hidden="true">→</span></a>
-See whether a server is ready, busy or not connected before you ask.
-</figcaption>
-</figure>
-
 </div>
 </div>
 </section>
@@ -195,7 +195,7 @@ See whether a server is ready, busy or not connected before you ask.
 <div>
 <div class="eyebrow">Checked answers</div>
 <h2 id="checked-title">Can you trust a program nobody has read?</h2>
-<p>Solvio runs it again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
+<p>Solvio runs it again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. In a gene table, it <a href="generated-analysis.html#checks">swaps whole samples</a> between the groups. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
 <p>These checks catch calculation errors. They can’t show that a method suits your study design, so read the method before you use a result.</p>
 <a href="generated-analysis.html#how-well-the-checks-work">See how the checks were tested →</a>
 </div>
@@ -881,6 +881,8 @@ Thirteen of the 16 participants have both measurements. Select a dot to find its
 
 
 
+
+
 <div class="tiles">
 
 <figure id="shot-cohort" data-category="Data Chat">
@@ -919,7 +921,7 @@ Inspect the Python and seed before approving a browser bootstrap. Download the n
 </div>
 
 <details class="more">
-<summary><span>More analysis examples (10)</span><span>Fewer analysis examples</span></summary>
+<summary><span>More analysis examples (11)</span><span>Fewer analysis examples</span></summary>
 <div class="tiles">
 
 <figure id="shot-nfcore" data-category="Data Chat">
@@ -941,6 +943,17 @@ Use /nfcore to compare candidate workflows in chat. The shortlist contains publi
 <figcaption>
 <a href="chat-analysis.html#reuse-a-workflow-across-tables">Compare workflow runs <span aria-hidden="true">→</span></a>
 Map columns in a second table and compare runs side by side. Check missing values, group labels and sample sizes before drawing conclusions.
+</figcaption>
+</figure>
+
+<figure id="shot-files" data-category="Data Chat">
+<a class="expand" aria-label="Enlarge screenshot. Asking which datasets we have lists five files with their descriptions and columns." href="assets/files-desktop.png">
+<img loading="lazy" alt="Asking which datasets we have lists five files with their descriptions and columns." width="1340" height="990" src="assets/files-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="data-library.html#find-and-manage-datasets-in-chat">Find a dataset <span aria-hidden="true">→</span></a>
+Keep public tables on your own server. Find them by name, column or description, then use one in the chat.
 </figcaption>
 </figure>
 
@@ -1078,7 +1091,20 @@ Choose a skill directly or review the question before asking for a suggestion. T
 
 
 
+
+
 <div class="tiles">
+
+<figure id="shot-workers" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. The Tools menu lists two workers. One is ready and the other is not connected." href="assets/workers-desktop.png">
+<img loading="lazy" alt="The Tools menu lists two workers. One is ready and the other is not connected." width="1340" height="990" src="assets/workers-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#see-which-workers-are-connected">See which workers are connected <span aria-hidden="true">→</span></a>
+See whether a server is ready, busy or not connected before you ask.
+</figcaption>
+</figure>
 
 <figure id="shot-library" data-category="Workspace">
 <a class="expand" aria-label="Enlarge screenshot. A project library with two teaching records selected for a question." href="assets/library-desktop.png">
@@ -1113,6 +1139,12 @@ Set the organization name, logo and colors. Researchers can choose light, dark o
 </figcaption>
 </figure>
 
+</div>
+
+<details class="more">
+<summary><span>More workspace examples (1)</span><span>Fewer workspace examples</span></summary>
+<div class="tiles">
+
 <figure id="shot-appearance" data-category="Workspace">
 <a class="expand" aria-label="Enlarge screenshot. The workspace in dark mode with the Violet palette selected." href="assets/appearance-desktop.png">
 <img loading="lazy" alt="The workspace in dark mode with the Violet palette selected." width="1340" height="990" src="assets/appearance-desktop.png">
@@ -1125,6 +1157,7 @@ Use the display settings on this browser or follow the operating system as the l
 </figure>
 
 </div>
+</details>
 
 
 </div>
@@ -1136,7 +1169,7 @@ Use the display settings on this browser or follow the operating system as the l
 </div></section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0">Release notes for v0.11.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.12.0">Release notes for v0.12.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
