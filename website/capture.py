@@ -56,6 +56,16 @@ SCENES = {
         "The report on the synthetic trial lists its findings, each with a link to the step that supports it.",
         "Every finding links to its analysis. The report also lists what isn’t settled and everything that was run.",
     ),
+    "lookup": (
+        "chat-analysis",
+        "A research task on synthetic skin proteins, with the six names that its last step looked up in UniProt.",
+        "After the comparison, a step reads what the six proteins normally do. UniProt received only their names.",
+    ),
+    "counted": (
+        "generated-analysis",
+        "A table in a research report. The south region has p = 0.022, or 0.41 after correction, and doesn’t hold up.",
+        "The drug does nothing in these made-up data. One region looked promising by chance, and the report says that it doesn’t hold up.",
+    ),
     "method": (
         "chat-analysis",
         "A saved dose–response method gives new IC50 estimates for a repeat experiment without a model.",
@@ -537,6 +547,8 @@ ANSWERS = {
     "checks": "trial",
     "task": "task",
     "report": "task",
+    "lookup": "lookup",
+    "counted": "counted",
     "method": "method",
     "genes": "genes",
     "cells": "cells",
@@ -551,16 +563,27 @@ def saved_answer(page, name):
     page.locator(".question").filter(has_text=first["question"]).wait_for()
     # The header must name the model that wrote the answer.
     page.get_by_title("Model and reasoning").filter(has_text=first["model"]).wait_for()
-    if chat == "task":
+    if "task" in first["plan"]:
         task = page.get_by_role("region", name="Research task")
         steps = first["plan"]["task"]["steps"]
         assert task.locator(".research-steps > li[data-state=done]").count() == len(steps)
+        if name == "lookup":
+            # Show the names of the last step rather than the start of the plan.
+            task.locator(".research-steps > li").last.evaluate(
+                "el => el.scrollIntoView({block: 'end'})"
+            )
+            return
         if name == "task":
             page.locator(".transcript").evaluate("el => el.scrollTo(0, 0)")
             return
         task.get_by_role("button", name="Go to the report").click()
         report = page.get_by_role("region", name="Research report")
         report.get_by_role("heading", name="Findings").wait_for()
+        if name == "counted":
+            heading = report.get_by_role("heading", name="Allowing for the number of tests")
+            report.get_by_role("cell", name="Doesn’t hold up").wait_for()
+            heading.evaluate("el => el.scrollIntoView({block: 'start'})")
+            return
         report.evaluate("el => el.scrollIntoView({block: 'start'})")
         return
     result = page.get_by_role("region", name="Result from generated code")

@@ -1,5 +1,5 @@
 {% set tour = ['evidence','review','figure'] %}
-{% set asked = ['workbook','trial','approve','task','report','genes','method','files','workers'] %}
+{% set asked = ['workbook','trial','approve','task','lookup','report','counted','genes','method'] %}
 {% set checked = ['checks','cells'] %}
 {% set notes = {
   'workbook': 'Drop in a workbook and Solvio lists its sheets as tables, with anything it left out. Only the tables you approve are sent.',
@@ -7,6 +7,8 @@
   'workers': 'See whether a server is ready, busy or not connected before you ask.',
   'approve': 'See the question, the files that will be sent, the model and the limits. Nothing is written or run until you approve it.',
   'task': 'Ask an open question. Solvio plans the analyses, runs them in turn and changes course when a result calls for it.',
+  'lookup': 'A step can read a public database such as UniProt, GEO or ClinicalTrials.gov. The checklist shows every name that was looked up. Your file is never sent there.',
+  'counted': 'Test enough subgroups and one looks good by chance. The report corrects p-values for the number of questions tested and says which results hold up.',
   'report': 'Every finding links to the step that supports it. The report also says what isn’t settled and lists what was run.',
   'genes': 'Compare raw RNA-seq counts between conditions with edgeR, DESeq2 or limma-voom. This example has 8,441 simulated genes from six donors.',
   'method': 'Solvio tests a saved program on made-up data with a known answer. After that it runs on new files without a model.',
@@ -72,7 +74,7 @@
 <div class="eyebrow">Generated analyses</div>
 <div class="section-head">
 <h2>Ask your own question of your own table</h2>
-<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a> and write a report. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
+<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a>, <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">look up genes, drugs, trials and datasets</a> in public databases and write a report. The report <a href="generated-analysis.html#allowing-for-the-number-of-tests">allows for the number of tests</a>. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
 </div>
 <p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a>.</p>
 {% with names=asked %}{% include "tiles.html" %}{% endwith %}
@@ -84,7 +86,7 @@
 <div>
 <div class="eyebrow">Checked answers</div>
 <h2 id="checked-title">Can you trust a program nobody has read?</h2>
-<p>Solvio runs it again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
+<p>Solvio runs it again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. In a gene table, it <a href="generated-analysis.html#checks">swaps whole samples</a> between the groups. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
 <p>These checks catch calculation errors. They can’t show that a method suits your study design, so read the method before you use a result.</p>
 <a href="generated-analysis.html#how-well-the-checks-work">See how the checks were tested →</a>
 </div>
