@@ -489,6 +489,22 @@ export function ReportView({
           were checked.
         </p>
       )}
+      {report.doubts && report.doubts.length > 0 && (
+        <div className="data-notes" role="note" aria-label="Check the direction">
+          <strong>Check the direction</strong>
+          <p>
+            A second reading by the model found that these sentences may give a result the wrong way
+            round. Compare them with the numbers in the steps.
+          </p>
+          <ul>
+            {report.doubts.map((d) => (
+              <li key={d.text}>
+                “{d.text}” <strong>{d.why}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {report.findings.length > 0 && (
         <>
           <h3>Findings</h3>
@@ -518,7 +534,7 @@ export function ReportView({
           <p>{report.allowance.summary}</p>
           <details
             className="trace"
-            open={report.allowance.rows.some((r) => r.result === 'lost')}
+            open={report.allowance.rows.some((r) => r.result === 'lost' || r.result === 'split')}
           >
             <summary>
               <ChevronDown size={15} /> Each question and its p-value

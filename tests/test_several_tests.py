@@ -154,6 +154,34 @@ def test_a_p_value_counts_as_corrected_only_if_its_definition_says_so():
     assert (round(row["p"], 4), row["result"]) == (0.0768, "none")
 
 
+def test_a_quoted_corrected_p_value_does_not_make_the_own_one_corrected():
+    # A real run gave 22 uncorrected p-values and quoted each corrected one in the definition.
+    tested = made(*[0.045 + i / 50 for i in range(22)])
+    for t in tested:
+        t["how"] = "Odds per 10 Gy; Holm-adjusted p over 22 measures = 1.000."
+    wide = dict(asks="Is any linked?", main=True, tests=["t1-t22"], corrected=["t1-t22"])
+    row = sort(dict(wide=[wide]), tested)["rows"][0]
+    assert (row["result"], row["tested"]) == ("none", 22) and row["p"] > 0.4
+    assert "1.000" not in several_tests.hidden(tested[0]["how"])
+
+
+@pytest.mark.parametrize(
+    ("p", "how", "corrected"),
+    [
+        (0.986, "Holm-adjusted p over 22 measures = 0.9859.", True),
+        (0.0273, "p is the smallest BH-adjusted p", True),
+        (1.0, "Holm adjustment across six p-values (unadjusted p = 0.97)", True),
+        (0.0012, "Moderated model; adjusted p = 0.0273; p not adjusted", False),
+        (3.5e-12, "Adjusted p (BH) = 2.1e-08", False),
+        (0.0032, "BH q from ols_bh_q = 0.06867.", False),
+        (0.003, "Benjamini-Hochberg adjusted p < 0.05", True),
+    ],
+)
+def test_whether_a_p_value_is_corrected_goes_by_the_quoted_one(p, how, corrected):
+    test = dict(name="Difference", how=how, p=p)
+    assert several_tests.says_corrected(test) is corrected
+
+
 def test_every_test_needs_exactly_one_place():
     tested = made(0.01, 0.02, 0.03)
     found = dict(questions=[asked("a", "t1", again=["t9"]), asked("b", "t1")], checks=["t2"])
@@ -304,5 +332,40 @@ def test_a_report_must_say_which_result_does_not_hold_up(lead, monkeypatch):  # 
     finish(d, block(**SORTED), reported(), reported(unsettled=[honest]))
     assert "doesn't hold up after allowing" in d.sent[-1][2]
     # The corrected p-value isn't in any step, but the report may quote it.
+    turn = Turn.objects.get(pk=look(root)["report"])
+    assert turn.plan["generated"]["report"]["unsettled"] == [honest]
+
+
+def test_a_result_that_another_analysis_does_not_find_is_not_said_to_hold_up():
+    # Before adjusting for how ill people were p was 0.018, and afterwards 0.37.
+    found = dict(questions=[asked("weight", "t1", main=True, again=["t2"])])
+    allowance = sort(found, made(0.018, 0.37))
+    assert results(allowance) == [(True, "split", 0.018)]
+    assert "| 0.018 | 0.018 | The analyses disagree |" in several_tests.as_table(allowance)[-1]
+    told = several_tests.for_writer(allowance)[0]
+    assert (told["after_correction"], told["another_way_gave_p"]) == (
+        "The analyses disagree",
+        "0.37",
+    )
+    # Two analyses that agree, and one without a clear effect to begin with, stay as they were.
+    assert results(sort(found, made(0.018, 0.03)))[0][1] == "holds"
+    assert results(sort(found, made(0.37, 0.018)))[0][1] == "none"
+
+
+@pytest.mark.django_db
+def test_a_report_must_say_that_the_analyses_disagree(lead, monkeypatch):  # noqa: F811
+    d = lead
+    root = d.begin()
+    allowed = several_tests.allow
+
+    def allow(*given):
+        found = allowed(*given)
+        found["rows"][0].update(result="split", verdict="The analyses disagree", other=0.37)
+        return found
+
+    monkeypatch.setattr(several_tests, "allow", allow)
+    honest = "The link was no longer clear after adjusting for illness."
+    finish(d, block(**SORTED), reported(), reported(unsettled=[honest]))
+    assert "must say that the analyses disagree about this" in d.sent[-1][2]
     turn = Turn.objects.get(pk=look(root)["report"])
     assert turn.plan["generated"]["report"]["unsettled"] == [honest]

@@ -178,9 +178,9 @@ Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In
 
 You can leave the page while it works. **Pause task** keeps finished steps, and **Continue** resumes with the step that was interrupted. A task runs up to eight steps and usually takes a few minutes.
 
-**What to check.** Each analysis has its own [label and checks](#what-the-checks-tell-you). Solvio removes statements from the report if their numbers don’t appear in the steps they cite. It can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.
+**What to check.** Each analysis has its own [label and checks](#what-the-checks-tell-you). Solvio removes statements from the report if their numbers don’t appear in the steps they cite. The model also reads the report once more for results that are stated the wrong way round. What it can’t settle is listed under **Check the direction**. Solvio can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.
 
-**Many tests, some luck.** The more questions a task tests, the more likely one of them looks like an effect by chance. Under **Allowing for the number of tests**, the report lists each question with its original and its corrected p-value, and says which results no longer hold up. Your main question stands on its own and isn’t corrected for the others. Only the tests in this task count, so keep in mind what you tested before. [How it works](generated-analysis.md#allowing-for-the-number-of-tests).
+**Many tests, some luck.** The more questions a task tests, the more likely one of them looks like an effect by chance. Under **Allowing for the number of tests**, the report lists each question with its original and its corrected p-value, and says which results no longer hold up or where two analyses disagree. Your main question stands on its own and isn’t corrected for the others. Only the tests in this task count, so keep in mind what you tested before. [How it works](generated-analysis.md#allowing-for-the-number-of-tests).
 
 ### Look up genes, drugs, trials and datasets
 

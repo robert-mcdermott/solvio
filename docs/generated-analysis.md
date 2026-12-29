@@ -217,27 +217,30 @@ Two programs that read the wrong column agree with each other, so a second progr
 | **Two times** | A day of death that is filled only for people who died, beside days of follow-up for everyone | With follow-up as the survival time, every death comes too late. |
 | **Uneven blanks** | Education is blank for 45% of people who declined a trial and 1% of those who enrolled | Leaving these rows out removes mostly one group. |
 | **Jumps from zero** | A gene that is exactly 0 in all untreated samples and in the thousands in all treated ones | This is often a value that could not be measured. It leads any ranking by p-value. |
+| **Impossible values** | An age of 0 among adults, a heart rate of 754, or 999 for a missing value | A few such values can shift an average or an adjusted estimate. |
 
-- **The model is told** which columns are concerned and what to do. For uneven blanks the note gives the two entries of the group column, such as “Yes” and “No”. For jumps it gives the number of features and no names.
+- **The model is told** which columns are concerned and what to do. For uneven blanks the note gives the two entries of the group column, such as “Yes” and “No”. For jumps it gives the number of features and no names. For impossible values it gives how many there are and the limit they cross, or the number that stands for a missing value.
 - **A note about one event is only about that event.** In a trial on kidney disease, the note on the day of dialysis led Claude Haiku 5.5 to stop following patients there. That lost 81 of 217 deaths and hid a link. The note and the planner now say to follow everyone to the event in question.
-- **A program that passes over the time of an event** gets one request to look again. So does a result that is led by features that jump from zero.
+- **A program that passes over the time of an event** gets one request to look again. So does a result that is led by features that jump from zero, and a program that uses a column with impossible values and doesn’t seem to sort them out.
 - **The reader is warned** above the answer if the final program still does so, or if it left out rows whose blanks are uneven. A warning doesn’t fail the answer, because there can be a good reason.
 - **A research task lists what matters for its steps** under **Check in the data**, in the plan and in the report.
 
 **What the files don’t hold.** The planner also names up to three facts that a reader would ask about and no column holds, such as age in a study of survival. Solvio drops one if a column has that name. The report must mention each, and lists them in any case. This is the model’s judgment, so it can miss one or name one that doesn’t matter.
 
-**Limits.** Solvio looks for these three patterns only. It compares blanks between two groups, not three or more. Times must be numbers in columns with a name such as `death_day` or `followup_months`, so dates aren’t compared. A gene on the Y chromosome or a deleted gene also jumps from zero, and the note says so. Tables with more than 200,000 rows or 30 million cells aren’t looked at.
+**When a value is impossible.** Solvio knows limits for 15 common measurements, such as age, BMI, heart rate, blood pressure, sodium and haemoglobin. It goes by the column name, and only if the middle value is usual for a person in the units it knows. So it doesn’t judge a mouse’s heart rate, or mix up grams per litre and per decilitre. An age below 5 counts as a slip only if nearly everyone else is an adult and nobody is between 5 and 15. Codes such as −99 or 999 must repeat and lie far from every other value. Solvio changes nothing in the file. In about 35 tables from published studies, two got such notes, and the values were clearly wrong in both.
 
-**Tried in December 2026.** Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol worked through public data from published studies, before and after these checks and the related fixes were added. Ten of the first reports were repeated, mostly the weak ones.
+**Limits.** Solvio looks for these four patterns only. It compares blanks between two groups, not three or more. Times must be numbers in columns with a name such as `death_day` or `followup_months`, so dates aren’t compared. A gene on the Y chromosome or a deleted gene also jumps from zero, and the note says so. Tables with more than 200,000 rows or 30 million cells aren’t looked at.
 
-| Study | Reports | Before | After |
-| --- | --- | --- | --- |
-| Survival in chronic kidney disease | 3 | 2 partly right, 1 wrong | 2 right, 1 partly right |
-| Joining a trial on stopping smoking | 3 | 1 right, 2 partly right | 2 right, 1 partly right |
-| Airway cells with and without dexamethasone | 3 | 1 right, 1 partly right, 1 wrong | 2 right, 1 partly right |
-| Survival after kidney cancer surgery | 1 | 1 partly right | 1 right |
+**Tried in December 2026.** Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol worked through public data from published studies with these checks in place.
 
-The checks were designed on these same studies, the developers judged the reports, and the numbers count one run of each. The kidney disease and airway reports were repeated twice, because the first repeat showed faults in the notes, and the second repeat is counted. So this shows that the checks do what they were built for. It isn’t a rate to expect on new data. The smoking and kidney cancer reports were made before the last changes to the notes. In 18 other public datasets, two got a note, both on uneven blanks that were really there.
+| Study | Reports | Result |
+| --- | --- | --- |
+| Survival in chronic kidney disease | 3 | 2 right, 1 partly right |
+| Joining a trial on stopping smoking | 3 | 2 right, 1 partly right |
+| Airway cells with and without dexamethasone | 3 | 2 right, 1 partly right |
+| Survival after kidney cancer surgery | 1 | 1 right |
+
+The checks were designed on these same studies, mostly on reports that had gone wrong without them. The developers judged the reports, and the numbers count the latest run of each. So this shows that the checks do what they were built for. It isn’t a rate to expect on new data. The smoking and kidney cancer reports were made before the last changes to the notes. In 18 other public datasets, two got a note, both on uneven blanks that were really there.
 
 ### How well the checks work
 
@@ -445,9 +448,20 @@ These runs were read by the developers and not scored against an independent ref
 - Open questions on real study data, written and scored by people outside the project. The [open questions below](#open-questions) come from Solvio’s own development and use made-up data.
 - Counting tests outside a task, such as earlier questions about the same file.
 - Other [problems in the data](#problems-in-the-data), such as dates in the wrong order or units that differ between sites.
+- Impossible values in measurements that Solvio doesn’t know, or in animals.
 - Steps that use the browser’s built-in methods.
 - Lookups for other species. Gene, protein and pathway records are human.
 - Passing on anything but a table, such as a fitted model.
+
+### Checking the directions
+
+A report can quote every number correctly and still read a result backwards. For example, 20% of patients with an added treatment need extra painkillers and 40% without it, and the report counts that against the treatment.
+
+1. **The model reads the finished report once more.** It works out from the estimates which group has more and whether that is good or bad, and only then compares this with the sentence. It doesn’t judge size, certainty or cause.
+2. **The writer gets one chance to correct** each sentence that seems backwards. The corrected report is read again.
+3. **The reader is told what stays in doubt**, under **Check the direction**, with the reason.
+
+**First results.** In December 2026, the check read 120 stored reports, each with the model that had written it. It flagged one, which had such a mistake in three places, and it found all three. The developers then turned one sentence around in each of 25 reports, for example “higher” to “lower”, and the check found all 25. These were plain reversals, so expect it to miss subtler ones. It uses the same model as the report, which can repeat its own mistake, and adds one or two short requests to each report.
 
 ### Allowing for the number of tests
 
@@ -461,7 +475,7 @@ Of 20 tests without any real effect, one is expected to give p < 0.05 by chance.
 | --- | --- |
 | **Main question** | Not corrected for the other questions. If the goal has several main questions, they are corrected for one another. |
 | **Further question**, such as a subgroup or a second outcome | Corrected for all further questions |
-| **The same question tested another way** | Not counted again. The report says if another way gave a clearly different picture. |
+| **The same question tested another way** | Not counted again. If one analysis finds an effect and another clearly doesn’t, such as before and after adjusting for illness, the table says **The analyses disagree** and not **Holds up**. The report must say so for the main question. |
 | **One comparison over many features**, such as genes | Counts once, with a p-value that allows for the number of features. Testing the winners again in a later step isn’t a new question. |
 | **Check of an assumption**, such as normality, or a variable that is only adjusted for | Not counted |
 
@@ -536,6 +550,32 @@ uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
 ```json
 {"batch": {"answer": "right", "problem": "found", "needless": 0, "why": "Adjusted for batch"}}
 ```
+
+### Published studies
+
+Public data from published research are a harder test than made-up data. The files are untidy, important facts are missing, and the expected answer can be compared with a paper. Each task got a question and the files, and nothing about the paper.
+
+**In December 2026, all 18 reports were right.** Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol each answered six questions with the current version of Solvio. The table counts the first run of each. Two more runs of the heart failure question with GPT-6.2 Sol were right too. The reports took 8 to 25 minutes, with several running at once.
+
+| Study | What the reports found | Claude Haiku 5.5 | Claude Sonnet 5.5 | GPT-6.2 Sol |
+| --- | --- | --- | --- | --- |
+| [Body weight and survival in heart failure](https://doi.org/10.1371/journal.pone.0341606) | Heavier patients died less often, but the link was no longer clear after adjusting for how ill they were. | Right | Right | Right |
+| [Thyroid function after breast radiotherapy](https://doi.org/10.1371/journal.pone.0351856) | With 9 cases among 109 women, no dose measure was reliable enough for a dose limit. | Right | Right | Right |
+| [Two blood markers in metastatic bowel cancer](https://doi.org/10.1371/journal.pone.0346932) | CEA was linked to survival. The nutritional index was not clearly linked, and adding it to CEA didn’t clearly help. | Right | Right | Right |
+| [Fluid volume in liver transplantation](https://doi.org/10.1371/journal.pone.0349795) | 20 litres or more went with about twice the deaths. The data can’t show that the fluid was the cause. | Right | Right | Right |
+| [Smoking in a population survey](https://doi.org/10.1371/journal.pone.0320647) | Less education, poor finances and rural homes went with smoking. A survey can’t show cause. | Right | Right | Right |
+| [An added nerve block after lung surgery](https://doi.org/10.1371/journal.pone.0361408) | No clear difference in pain at one hour. The trial is too small to rule out a modest benefit or harm. | Right | Right | Right |
+
+**What counts as right.** The main conclusion and its direction are correct, the key numbers are near the reference, and the most important caution is stated. The expected answers and these rules were written and locked before any run. The articles were chosen by topic, and kept if the main result could be checked in the public file.
+
+**This isn’t a rate to expect on new data.** Solvio was improved with the help of these six studies. On the first try, before those improvements, 14 of the 18 reports were right, 4 partly right and none wrong. That is the better guide to how it does on data it hasn’t seen.
+
+**What can still go wrong**
+
+- **A sound result marked as doubtful.** If a survival time is worked out from two dates and the program names only the end date as the outcome, the [shuffle check](#how-well-the-checks-work) can fail without a fault. This happened to the nutritional index in two of the bowel cancer reports. Their conclusions were right, but they called that result less certain than it is.
+- **“Holds up” for an unadjusted result.** If the model sorts the results before and after adjustment as two questions, the first can say **Holds up** although the second shows no clear effect. Read both rows.
+
+**What this can’t show.** The developers chose the studies, wrote the expected answers and judged the reports, with an AI assistant. Each number is one run, and a model may have seen the articles. New studies judged by people outside the project would say more. The [questions, expected answers and verdicts](../benchmarks/published_studies.json) are in the repository. The data are with the articles.
 
 ### Joined tables
 

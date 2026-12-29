@@ -49,6 +49,8 @@ export type ResearchReport = DataNotes & {
   unsettled: string[]
   next: string[]
   removed: number
+  // Sentences that a second reading still finds to give a result the wrong way round.
+  doubts?: { text: string; why: string }[]
   tests: number
   // The p-values by question, corrected for how many questions there were. Older reports have none.
   allowance?: {
@@ -63,7 +65,7 @@ export type ResearchReport = DataNotes & {
       many?: boolean
       steps: number[]
       shown: [string, string]
-      result: 'holds' | 'lost' | 'none'
+      result: 'holds' | 'lost' | 'split' | 'none'
       verdict: string
     }[]
   }

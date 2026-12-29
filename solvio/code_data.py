@@ -1,10 +1,11 @@
 """Notice problems in a table that a sound program and a sound check both pass over.
 
 Two programs that read the wrong column agree with each other. So Solvio looks at the file itself, before
-anything is planned, for three patterns:
+anything is planned, for four patterns:
 - a time of an event that stands apart from the time of follow-up
 - blanks that are far more common in one of two groups than in the other
 - features that jump from zero to very high values, with nothing between
+- values that a person can't have, such as an age below zero, and codes for a missing value
 
 The models are told what was found. If a program still passes over it, the reader is told too.
 """
@@ -15,6 +16,7 @@ from array import array
 from math import erfc, sqrt
 
 from .code_contract import MISSING, NUMERAL, Unreadable, number, profile, table
+from .code_tables import words
 
 NAME = "Problems in the data"
 # Larger tables are left alone, so that an upload stays quick.
@@ -25,6 +27,51 @@ SHOWN = 6
 # Entries that say that nothing is known.
 UNKNOWN = {*MISSING, "none", "unknown", "missing", "not known", "not recorded", "not reported"}
 TIME = re.compile(r"(?i)(day|week|month|year|time|durat|follow|surviv)")
+# What a living person can have. A measurement is only judged if its middle value is usual for these
+# units, so that grams per decilitre aren't taken for grams per litre, or a mouse for a person.
+POSSIBLE = (
+    ("age", {"age"}, (18, 100), (0, 120)),
+    ("BMI", {"bmi", "body mass index"}, (15, 45), (7, 200)),
+    ("heart rate", {"heart rate", "pulse", "pulse rate", "hr"}, (50, 150), (10, 350)),
+    ("systolic blood pressure", {"systolic", "sbp"}, (90, 180), (20, 350)),
+    ("diastolic blood pressure", {"diastolic", "dbp"}, (50, 110), (5, 250)),
+    ("oxygen saturation", {"oxygen saturation", "spo", "sao"}, (80, 100), (10, 100)),
+    ("body temperature", {"temperature", "temp"}, (35, 39.5), (20, 46)),
+    ("height", {"height"}, (140, 200), (40, 260)),
+    ("height", {"height"}, (1.4, 2), (0.4, 2.6)),
+    ("weight", {"weight"}, (45, 110), (1, 650)),
+    ("sodium", {"sodium", "na"}, (125, 155), (80, 220)),
+    ("potassium", {"potassium", "k"}, (3, 6), (1, 15)),
+    ("haemoglobin", {"haemoglobin", "hemoglobin", "hb", "hgb"}, (80, 180), (15, 260)),
+    ("haemoglobin", {"haemoglobin", "hemoglobin", "hb", "hgb"}, (8, 18), (1.5, 26)),
+    ("albumin", {"albumin"}, (25, 50), (3, 80)),
+    ("albumin", {"albumin"}, (2.5, 5), (0.3, 8)),
+    ("glucose", {"glucose"}, (4, 12), (0.3, 120)),
+    ("glucose", {"glucose"}, (70, 220), (5, 2200)),
+    ("length of follow-up", {"follow", "followup", "followed", "survival"}, (0, 1e9), (0, None)),
+)
+# A change, a score or a unit of time makes it another measurement.
+OTHER = re.compile(
+    r"\b(change|diff|difference|delta|score|index|z|log|ln|ratio|group|category|sd|se|percentile|loss|gain"
+    r"|rank|day|days|week|weeks|month|months|hour|hours|birth|gestational)\b"
+)
+CODES = {str(sign * int(d * n)) for d in "789" for n in (2, 3, 4, 5) for sign in (1, -1)} | {"-9"}
+MARKS = {float(c) for c in CODES}
+# Symbols that also mean something else, such as K for thousands. They count beside these words only.
+SYMBOLS = {"na", "k"}
+BESIDE = {
+    "baseline",
+    "day",
+    "serum",
+    "plasma",
+    "blood",
+    "admission",
+    "pre",
+    "post",
+    "initial",
+    "mmol",
+    "l",
+}
 # How many features a table needs before a few odd ones stand out.
 FEATURES = 500
 
@@ -150,6 +197,82 @@ def gaps(header, columns, splits):
     return told
 
 
+def outside(name, values):
+    """What a column measures and the lowest and highest value that a person can have, or None."""
+    said = " " + words(name) + " "
+    plain = said.replace("body mass index", "bmi")
+    middle = sorted(values)[len(values) // 2]
+    for what, names, usual, (low, high) in POSSIBLE:
+        if not any(f" {n} " in said for n in names) or not usual[0] <= middle <= usual[1]:
+            continue
+        if (parts := set(said.split())) & names & SYMBOLS and not parts <= SYMBOLS | BESIDE:
+            continue
+        if OTHER.search(plain if high else re.sub(r"days?|weeks?|months?", "", plain)):
+            continue
+        if what == "age" and sum(v >= 18 for v in values) < 0.75 * len(values):
+            # With many small values, these may be months.
+            high = None
+        # Ages near zero among adults, with no child between them, are slips and not infants.
+        if what == "age" and not any(5 <= v < 15 for v in values):
+            few = sum(v < 5 for v in values)
+            if 0 < few <= 0.05 * len(values) and sum(v >= 18 for v in values) >= 0.95 * len(values):
+                low = 5
+        return what, low, high
+    return None
+
+
+def impossible(header, columns):
+    """Values that a person can't have, and numbers that stand for a missing value."""
+    found = []
+    for name, cells in zip(header, columns, strict=True):
+        filled = [c for c in cells if c is not None]
+        said = f" {words(name)} "
+        known = any(f" {n} " in said for _, names, _, _ in POSSIBLE for n in names)
+        codes = {c for c in set(filled) if c.removesuffix(".0") in CODES}
+        if not known and not codes:
+            continue
+        if len(filled) < 30 or not all(re.fullmatch(NUMERAL, c) for c in filled):
+            continue
+        values, left = [float(c) for c in filled], []
+        told, limits = [], []
+        for code in sorted(codes, key=float):
+            # A code is repeated and lies far from every other value.
+            value, rest = float(code), [v for v in values if v != float(code)]
+            rest = [v for v in rest if v not in MARKS] or [value]
+            times = len(values) - sum(v != value for v in values)
+            if times > 1 and min(rest) >= 0 and (value < 0 or value >= 3 * max(rest) > 0):
+                told.append(
+                    f"{number(value)} in {times:,} rows, which is far from every other value"
+                )
+                left.append(value)
+                limits.append(value)
+        values = [v for v in values if v not in left]
+        if len(values) >= 30 and (rule := outside(name, values)):
+            what, low, high = rule
+            under = sum(v < low for v in values)
+            over = sum(v > high for v in values) if high else 0
+            if 0 < under + over <= 0.3 * len(values):
+                few = " and ".join(
+                    f"{n:,} {'value' if n == 1 else 'values'} {side} {number(limit)}"
+                    for n, side, limit in ((under, "below", low), (over, "above", high))
+                    if n
+                )
+                adults = " while nearly everyone else is an adult" * (what == "age" and low == 5)
+                told.append(f"{few}{adults}, which can’t be the {what} of a person")
+                limits += [low] * bool(under) + [high] * bool(over)
+        if told:
+            found.append(
+                dict(
+                    kind="values",
+                    columns=[name],
+                    limits=limits,
+                    text=f"{name} has {', and '.join(told)}. These are most likely slips or stand for "
+                    "a missing value, so they are best read as blank.",
+                )
+            )
+    return found
+
+
 def jumps(labels, zeros, others, lowest, sample):
     """Features that are zero in some samples and among the highest values in all others."""
     if len(labels) < FEATURES or len(sample) < 1000:
@@ -257,6 +380,7 @@ def look(name, data, rows):
     return [
         *found,
         *times(header, columns, splits)[:SHOWN],
+        *impossible(header, columns)[:SHOWN],
         *gaps(header, columns, splits)[:SHOWN],
     ]
 
@@ -273,17 +397,49 @@ def reads(text, name):
     return bool(re.search(r"(?<![\w.])" + re.escape(name) + r"(?![\w])", text))
 
 
+def uses(program, name):
+    """Whether a program names this column, also as an attribute such as d.age or d$age."""
+    return bool(re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", program))
+
+
 def touched(finding, text):
     """Whether a text names the columns that a finding is about."""
     if finding["kind"] == "gaps":
         split, *names = finding["columns"]
         return reads(text, split) and any(reads(text, n) for n in names)
+    if finding["kind"] == "values":
+        return reads(text, finding["columns"][0])
     return finding["kind"] == "jumps" or all(reads(text, c) for c in finding["columns"][:2])
 
 
 def wrong_time(finding, program):
     event, split, total = finding["columns"]
-    return reads(program, split) and reads(program, total) and not reads(program, event)
+    return uses(program, split) and uses(program, total) and not uses(program, event)
+
+
+# A program that sorts values out says so, or compares the column with a number.
+SORTS_OUT = re.compile(
+    r"(?i)impossib|implausib|invalid|not plausible|out[- ]of[- ]range|sentinel|missing code"
+)
+LIMIT = r"[\"'`\])]*(\.(between|where|mask|replace|clip|lt|le|gt|ge)\b|\s*(<|>|==|!=|%in%))"
+
+
+def kept_all(finding, program):
+    """Whether a program reads a column with impossible values and seems to use them."""
+    name = finding["columns"][0]
+    if not uses(program, name) or SORTS_OUT.search(program):
+        return False
+    if re.search(r"(?<!\w)" + re.escape(name) + LIMIT, program):
+        return False
+    # Many programs copy the column first, as in: age <- as.numeric(d$age_years); age[age < 5] <- NA
+    called = [w for w in words(name).split() if len(w) > 2 and w not in BESIDE] or [name]
+    called = "|".join(map(re.escape, called))
+    for limit in finding.get("limits", ()):
+        compared = r"(?:[<>]=?|[=!]=|[:=]|\b(?:lt|le|gt|ge|between)\()\s*" + re.escape(f"{limit:g}")
+        near = rf"(?i)(?:{called})[^\n]{{0,120}}\n?[^\n]{{0,80}}?{compared}(?:\.0*)?(?![\w.])"
+        if re.search(near, program):
+            return False
+    return True
 
 
 def named(finding, result):
@@ -297,8 +453,15 @@ def named(finding, result):
 
 
 def advice(program, files):
-    """Ask the model to look again at a time that it passed over."""
+    """Ask the model to look again at a time or at impossible values that it passed over."""
     return [
+        f"{f['text']} This program reads {f['columns'][0]} and doesn’t seem to leave these values out. "
+        "If the column matters for the result, read them as blank and say how many there were, unless the "
+        "researcher wants them kept. If the program does it already, answer."
+        for file in files
+        for f in file.get("look", ())
+        if f["kind"] == "values" and kept_all(f, program)
+    ] + [
         f"{f['text']} This program doesn’t read {f['columns'][0]}. If it models the time to "
         f"this event, use {f['columns'][0]} for the rows with the event, even if the question names "
         "the other column, and say so in the answer. If it doesn’t, answer."
@@ -328,6 +491,8 @@ def check(program, result, files):
         for f in file.get("look", ()):
             if f["kind"] == "time" and wrong_time(f, program):
                 warnings.append(f"{f['text']} The program doesn’t read {f['columns'][0]}.")
+            elif f["kind"] == "values" and kept_all(f, program):
+                warnings.append(f"{f['text']} The program doesn’t seem to leave them out.")
             elif f["kind"] == "gaps" and touched(f, program):
                 blank = next(c["blank"] for c in file["columns"] if c["name"] == f["columns"][1])
                 if left.get(file["name"], 0) >= max(1, 0.9 * blank):
