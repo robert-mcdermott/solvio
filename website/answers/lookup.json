@@ -1,0 +1,2738 @@
+{
+ "title": "Which proteins differ between psoriasis and healthy skin, by how much, a…",
+ "turns": [
+  {
+   "id": "47cd522e-baab-4048-9461-0bfb2f098807",
+   "question": "Which proteins differ between psoriasis and healthy skin, by how much, and what do the clearest ones normally do?",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "kind": "task",
+     "language": "auto",
+     "attempts": [],
+     "check": true,
+     "requirements": [],
+     "files": [
+      {
+       "input": "597172a4-b44d-42ae-bb54-90b1a8266526",
+       "name": "synthetic-psoriasis-proteins.csv",
+       "original": "synthetic-psoriasis-proteins.csv",
+       "size": 4641,
+       "sha256": "23127d95b69c50dac47c314db7a7bb650d4b4d17718f0bf4f9cfa4a3ada0725c",
+       "rows": 24,
+       "columns": [
+        {
+         "name": "sample",
+         "type": "text",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "diagnosis",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "ACTB",
+         "type": "number",
+         "blank": 0,
+         "distinct": 21
+        },
+        {
+         "name": "GAPDH",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "ALB",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "TTR",
+         "type": "number",
+         "blank": 0,
+         "distinct": 20
+        },
+        {
+         "name": "APOA1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "S100A7",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "DEFB4A",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "IL17A",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "KRT16",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "FLG",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "FLG2",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "KRT5",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "KRT14",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "COL1A1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "COL3A1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "FN1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "VIM",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "ANXA1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "HSPA5",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "ENO1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "PGK1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "LDHA",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "TPI1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "CFL1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "PFN1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "GSTP1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "PRDX1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "SOD1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "CAT",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "TXN",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        }
+       ]
+      }
+     ]
+    },
+    "task": {
+     "state": "done",
+     "review": false,
+     "literature": true,
+     "databases": [
+      "ClinicalTrials.gov",
+      "GEO",
+      "UniProt",
+      "NCBI Gene",
+      "Ensembl",
+      "Reactome",
+      "Open Targets",
+      "ChEMBL"
+     ],
+     "approach": "First compare every protein between psoriasis and healthy skin with a moderated per-feature model at a controlled false discovery rate, reporting effect sizes and intervals for the clearest ones. Then look up what the clearest proteins normally do in UniProt, using names chosen after the comparison.",
+     "steps": [
+      {
+       "id": "s1",
+       "title": "Sample structure check by diagnosis (PCA)",
+       "kind": "analysis",
+       "question": "In synthetic-psoriasis-proteins.csv (one row per sample, column diagnosis with two groups, all other numeric columns except sample are protein abundances), run a PCA on all protein columns on a log scale, standardised per protein. Report variance explained by the first components, whether PC1 or PC2 separate the diagnosis groups, and whether any sample is an outlier. Provide a PCA plot coloured by diagnosis.",
+       "why": "Shows what drives the samples apart and whether the groups separate or any sample is odd before testing",
+       "state": "done",
+       "turn": "554e4309-974e-4b43-9916-0efbb3279e5b",
+       "outcome": "Generated code · checks passed",
+       "finding": "PC1 separates psoriasis from healthy samples, and PC2 does not. PC1 explains 19.5% of the variance and PC2 13.7%, with PC3 to PC5 at 9.0%, 8.4% and 6.7%. The PCA used all 30 protein columns, which were already on a log scale (values 4.8 to 16.6) and so were not logged again, and each protein was standardised."
+      },
+      {
+       "id": "s2",
+       "title": "Protein differences, psoriasis vs healthy skin",
+       "kind": "analysis",
+       "question": "In synthetic-psoriasis-proteins.csv, compare every protein column (all numeric columns, one row per sample) between the two diagnosis groups on a log scale. Use a per-protein linear model or Welch t-test with Benjamini-Hochberg false discovery rate correction across all proteins. Report the number of proteins with FDR below 0.05, and for the clearest ones (up to 10 by adjusted p-value) the log fold change with its fold change (psoriasis relative to healthy), 95% confidence interval and adjusted p-value. Do not use rank or permutation tests, because the groups are small. Also report the group sizes.",
+       "why": "Directly answers which proteins differ and by how much",
+       "state": "done",
+       "turn": "097af61c-f9cb-4973-871f-29795fc14df7",
+       "outcome": "Generated code · checks passed",
+       "finding": "Six of the 30 proteins differ between psoriasis and healthy skin at a Benjamini-Hochberg FDR below 0.05, from Welch t-tests on 12 psoriasis and 12 healthy samples. The values were already on a log scale, so they were not logged again, and I treated that scale as log2 to get fold changes."
+      },
+      {
+       "id": "s3",
+       "title": "What the clearest proteins normally do",
+       "kind": "lookup",
+       "question": "What are the normal functions of KRT16, S100A7, DEFB4A, FLG, IL17A and FLG2, and are they known to relate to skin barrier biology or inflammation?",
+       "why": "Answers what the clearest proteins normally do",
+       "state": "done",
+       "database": "UniProt",
+       "names": [
+        "KRT16",
+        "S100A7",
+        "DEFB4A",
+        "FLG",
+        "IL17A",
+        "FLG2"
+       ],
+       "turn": "10e2d3d6-7add-468e-84be-bfd0e36d2728",
+       "outcome": "6 records from UniProt",
+       "finding": "Search: UniProt entries for KRT16, S100A7, DEFB4A, FLG, IL17A and FLG2, covering normal function and links to skin barrier or inflammation. I received six records, one per gene."
+      }
+     ],
+     "notes": [],
+     "methods": [],
+     "made": 3,
+     "promised": [],
+     "turn": "a9fbf18b-bfbf-4d22-84d6-8ee1b6d2ef0a",
+     "report": "a9fbf18b-bfbf-4d22-84d6-8ee1b6d2ef0a"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 3155,
+     "output": 749,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Plan ready",
+   "answer": "**Plan for this research task.** First compare every protein between psoriasis and healthy skin with a moderated per-feature model at a controlled false discovery rate, reporting effect sizes and intervals for the clearest ones. Then look up what the clearest proteins normally do in UniProt, using names chosen after the comparison.\n\n1. Sample structure check by diagnosis (PCA): In synthetic-psoriasis-proteins.csv (one row per sample, column diagnosis with two groups, all other numeric columns except sample are protein abundances), run a PCA on all protein columns on a log scale, standardised per protein. Report variance explained by the first components, whether PC1 or PC2 separate the diagnosis groups, and whether any sample is an outlier. Provide a PCA plot coloured by diagnosis.\n2. Protein differences, psoriasis vs healthy skin: In synthetic-psoriasis-proteins.csv, compare every protein column (all numeric columns, one row per sample) between the two diagnosis groups on a log scale. Use a per-protein linear model or Welch t-test with Benjamini-Hochberg false discovery rate correction across all proteins. Report the number of proteins with FDR below 0.05, and for the clearest ones (up to 10 by adjusted p-value) the log fold change with its fold change (psoriasis relative to healthy), 95% confidence interval and adjusted p-value. Do not use rank or permutation tests, because the groups are small. Also report the group sizes.\n3. What the clearest proteins normally do: What are the normal functions of the proteins that differ most clearly between psoriasis and healthy skin, and are they known to relate to skin biology or inflammation?",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "554e4309-974e-4b43-9916-0efbb3279e5b",
+   "question": "In synthetic-psoriasis-proteins.csv (one row per sample, column diagnosis with two groups, all other numeric columns except sample are protein abundances), run a PCA on all protein columns on a log scale, standardised per protein. Report variance explained by the first components, whether PC1 or PC2 separate the diagnosis groups, and whether any sample is an outlier. Provide a PCA plot coloured by diagnosis.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "47cd522e-baab-4048-9461-0bfb2f098807",
+     "step": "s1"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "df1bf5b3-eb6b-4220-80fd-f2be838df065",
+      "1612ed13-082e-40ac-8ac7-6537d4d758a9",
+      "797a351c-3540-4824-bcdd-e0a4e84676b7",
+      "0e6dc1a6-ea65-42b8-9306-dda2f5bd9e95"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "597172a4-b44d-42ae-bb54-90b1a8266526",
+       "name": "synthetic-psoriasis-proteins.csv",
+       "original": "synthetic-psoriasis-proteins.csv",
+       "size": 4641,
+       "sha256": "23127d95b69c50dac47c314db7a7bb650d4b4d17718f0bf4f9cfa4a3ada0725c",
+       "rows": 24,
+       "columns": [
+        {
+         "name": "sample",
+         "type": "text",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "diagnosis",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "ACTB",
+         "type": "number",
+         "blank": 0,
+         "distinct": 21
+        },
+        {
+         "name": "GAPDH",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "ALB",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "TTR",
+         "type": "number",
+         "blank": 0,
+         "distinct": 20
+        },
+        {
+         "name": "APOA1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "S100A7",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "DEFB4A",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "IL17A",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "KRT16",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "FLG",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "FLG2",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "KRT5",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "KRT14",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "COL1A1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "COL3A1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "FN1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "VIM",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "ANXA1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "HSPA5",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "ENO1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "PGK1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "LDHA",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "TPI1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "CFL1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "PFN1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "GSTP1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "PRDX1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "SOD1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "CAT",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "TXN",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "Which proteins differ between psoriasis and healthy skin, by how much, and what do the clearest ones normally do?",
+      "earlier": []
+     },
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 2.747,
+       "problems": []
+      },
+      {
+       "text": "Looked at the data",
+       "seconds": 1.632,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 1.642,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 2.908,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "PC1 separates psoriasis from healthy samples, and PC2 does not. PC1 explains 19.5% of the variance and PC2 13.7%, with PC3 to PC5 at 9.0%, 8.4% and 6.7%. The PCA used all 30 protein columns, which were already on a log scale (values 4.8 to 16.6) and so were not logged again, and each protein was standardised. The mean PC1 score for healthy minus psoriasis was -4.57 (95% CI -5.11 to -4.02, Welch t test p = 4e-14), and about 93% of PC1's variance is linked to diagnosis (shuffle p = 0.001); the plot shows the two groups on opposite sides of PC1 with no overlap. The sign of a component is arbitrary, so the negative direction only says which side each group falls on. The mean PC2 difference was -0.02 (95% CI -1.78 to 1.73, p = 0.98) and only about 0.004% of PC2 is linked to diagnosis, so no PC2 separation was found. PC1 is driven mainly by KRT16, DEFB4A, FLG2, FLG, S100A7, IL17A and KRT14. No sample was flagged as an outlier: the largest absolute robust z-score on PC1 to PC5 was 3.04 against a cutoff of 3.5, and the largest squared Mahalanobis distance was 10.6 against a cutoff of 20.5. Three samples sit furthest out on PC2 in the plot but none crossed either cutoff. This is an association in 24 samples (12 per group). No failed checks were reported and I saw no fault in the figure.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "3 of 40 shuffled copies showed an effect at most, across 9 estimates. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "17 of 17 estimates compared. 6 differ slightly. See the table below."
+      }
+     ],
+     "result": {
+      "method": "PCA on 30 protein columns, standardised per protein (mean 0, sd 1). Abundances range 4.8 to 16.6, so they are already on a log scale and were not logged again. Group separation on PC scores by Welch t test; outliers by robust z of PC scores and Mahalanobis distance on the first 5 PCs against a chi-square cutoff. Principal component analysis of 30 features in 24 rows, centred and scaled to equal variance. 1 component explained more variance than any in 10 copies of the table with each feature shuffled.",
+      "rows": [
+       {
+        "file": "synthetic-psoriasis-proteins.csv",
+        "read": 24,
+        "used": 24,
+        "excluded": []
+       }
+      ],
+      "groups": [
+       {
+        "label": "diagnosis: healthy",
+        "file": "synthetic-psoriasis-proteins.csv",
+        "where": {
+         "diagnosis": "healthy"
+        },
+        "n": 12
+       },
+       {
+        "label": "diagnosis: psoriasis",
+        "file": "synthetic-psoriasis-proteins.csv",
+        "where": {
+         "diagnosis": "psoriasis"
+        },
+        "n": 12
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Variance explained by PC1",
+        "value": 19.459043902206442,
+        "unit": "%",
+        "shuffle": [],
+        "how": "Share of the total variance of the analysed features. Each feature is scaled to equal variance first."
+       },
+       {
+        "name": "Variance explained by PC2",
+        "value": 13.65731847818872,
+        "unit": "%",
+        "shuffle": [],
+        "how": "Share of the total variance of the analysed features. Each feature is scaled to equal variance first."
+       },
+       {
+        "name": "Variance explained by PC3",
+        "value": 8.987306885680603,
+        "unit": "%",
+        "shuffle": [],
+        "how": "Share of the total variance of the analysed features. Each feature is scaled to equal variance first."
+       },
+       {
+        "name": "Variance explained by PC4",
+        "value": 8.365435939897184,
+        "unit": "%",
+        "shuffle": [],
+        "how": "Share of the total variance of the analysed features. Each feature is scaled to equal variance first."
+       },
+       {
+        "name": "Variance explained by PC5",
+        "value": 6.650957225966349,
+        "unit": "%",
+        "shuffle": [],
+        "how": "Share of the total variance of the analysed features. Each feature is scaled to equal variance first."
+       },
+       {
+        "name": "Total variance linked to diagnosis",
+        "value": 18.466064132278557,
+        "p": 0.001,
+        "unit": "%",
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Sum of squares between groups of diagnosis over the total, across all features together. Each feature is scaled to equal variance first. Chance alone gives about 4.4%. The p-value comes from 999 shuffles of diagnosis."
+       },
+       {
+        "name": "Largest share of one component linked to diagnosis",
+        "value": 93.2601249021921,
+        "p": 0.001,
+        "unit": "%",
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "This is PC1, the highest of the first 10 components. Each feature is scaled to equal variance first. The p-value allows for choosing the highest."
+       },
+       {
+        "name": "Share of PC1 linked to diagnosis",
+        "value": 93.2601249021921,
+        "p": 0.001,
+        "unit": "%",
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components."
+       },
+       {
+        "name": "Share of PC2 linked to diagnosis",
+        "value": 0.003940084782891821,
+        "p": 0.971,
+        "unit": "%",
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components."
+       },
+       {
+        "name": "Share of PC3 linked to diagnosis",
+        "value": 0.015462686819829253,
+        "p": 0.953,
+        "unit": "%",
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components."
+       },
+       {
+        "name": "Share of PC4 linked to diagnosis",
+        "value": 1.5190348119540702,
+        "p": 0.536,
+        "unit": "%",
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components."
+       },
+       {
+        "name": "Share of PC5 linked to diagnosis",
+        "value": 0.9100685786113436,
+        "p": 0.669,
+        "unit": "%",
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components."
+       },
+       {
+        "name": "Mean PC1 score, healthy minus psoriasis",
+        "value": -4.568332074747374,
+        "low": -5.112339015434101,
+        "high": -4.024325134060648,
+        "level": 95.0,
+        "p": 4.1851126028550756e-14,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -17.44750826086385
+        },
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Difference in mean PCA score between groups (Welch t test); the sign of a component is arbitrary."
+       },
+       {
+        "name": "Mean PC2 score, healthy minus psoriasis",
+        "value": -0.024876221903189298,
+        "low": -1.7802807793983304,
+        "high": 1.7305283355919518,
+        "level": 95.0,
+        "p": 0.9767854455308049,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -0.029442364153914977
+        },
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Difference in mean PCA score between groups (Welch t test); the sign of a component is arbitrary."
+       },
+       {
+        "name": "Samples flagged as outliers",
+        "value": 0.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "Count with robust z >3.5 on any of PC1-PC5 or Mahalanobis distance on PC1-PC5 beyond chi-square 99.9% cutoff."
+       },
+       {
+        "name": "Largest Mahalanobis distance squared (PC1-PC5)",
+        "value": 10.57311941938943,
+        "shuffle": [],
+        "how": "Cutoff is 20.5."
+       },
+       {
+        "name": "Largest absolute robust z of any PC score",
+        "value": 3.0362451439458407,
+        "shuffle": [],
+        "how": "Maximum over samples and PC1-PC5 of |score - median| / scaled MAD."
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "run a PCA on all protein columns on a log scale, standardised per protein",
+        "done": true,
+        "how": "30 protein columns, already log-scale, standardised"
+       },
+       {
+        "asked": "variance explained by the first components",
+        "done": true,
+        "how": "PC1-PC5 percentages reported"
+       },
+       {
+        "asked": "whether PC1 or PC2 separate the diagnosis groups",
+        "done": true,
+        "how": "Welch t test and share of component variance linked to diagnosis"
+       },
+       {
+        "asked": "whether any sample is an outlier",
+        "done": true,
+        "how": "0 flagged"
+       },
+       {
+        "asked": "PCA plot coloured by diagnosis",
+        "done": true,
+        "how": "PCA figure coloured by diagnosis"
+       }
+      ],
+      "assumptions": [
+       "A component is a direction of variation in the data. It doesn't show what causes it."
+      ]
+     },
+     "outputs": [
+      {
+       "name": "pca.png",
+       "size": 35358,
+       "caption": "First two principal components, colored by diagnosis.",
+       "kind": "figure",
+       "width": 873,
+       "height": 687
+      },
+      {
+       "name": "pca_components.csv",
+       "size": 192,
+       "caption": "Variance of each component, and its link to diagnosis.",
+       "kind": "table"
+      },
+      {
+       "name": "pca_loadings.csv",
+       "size": 1658,
+       "caption": "Weight of each feature in each component.",
+       "kind": "table"
+      },
+      {
+       "name": "pca_scores.csv",
+       "size": 1390,
+       "caption": "Component scores of each row.",
+       "kind": "table"
+      }
+     ],
+     "run": "0e6dc1a6-ea65-42b8-9306-dda2f5bd9e95",
+     "tested": [
+      "principal components"
+     ],
+     "image": "sha256:02bc0a8435a2ccdcfb805e82276368c913b91314cfc65a24f27a23ffa3581ae9",
+     "runs": 4,
+     "seconds": 8.9,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "926b72c1-a5b2-42ef-a9b9-431cb70c972e",
+      "rows": [
+       {
+        "name": "Variance explained by PC1",
+        "first": "19.46",
+        "second": "19.35",
+        "differs": ""
+       },
+       {
+        "name": "Variance explained by PC2",
+        "first": "13.66",
+        "second": "13.68",
+        "differs": ""
+       },
+       {
+        "name": "Variance explained by PC3",
+        "first": "8.987",
+        "second": "9.003",
+        "differs": ""
+       },
+       {
+        "name": "Variance explained by PC4",
+        "first": "8.365",
+        "second": "8.406",
+        "differs": ""
+       },
+       {
+        "name": "Variance explained by PC5",
+        "first": "6.651",
+        "second": "6.614",
+        "differs": ""
+       },
+       {
+        "name": "Total variance linked to diagnosis",
+        "first": "18.47 (p = 0.001)",
+        "second": "18.29 (p = 0.001)",
+        "differs": ""
+       },
+       {
+        "name": "Largest share of one component linked to diagnosis",
+        "first": "93.26 (p = 0.001)",
+        "second": "92.66 (p = 0.001)",
+        "differs": ""
+       },
+       {
+        "name": "Share of PC1 linked to diagnosis",
+        "first": "93.26 (p = 0.001)",
+        "second": "92.66 (p = 0.001)",
+        "differs": ""
+       },
+       {
+        "name": "Share of PC2 linked to diagnosis",
+        "first": "0.00394 (p = 0.971)",
+        "second": "0.001217 (p = 0.989)",
+        "differs": "slightly different"
+       },
+       {
+        "name": "Share of PC3 linked to diagnosis",
+        "first": "0.01546 (p = 0.953)",
+        "second": "0.000105 (p = 0.999)",
+        "differs": "slightly different"
+       },
+       {
+        "name": "Share of PC4 linked to diagnosis",
+        "first": "1.519 (p = 0.536)",
+        "second": "1.713 (p = 0.547)",
+        "differs": "slightly different"
+       },
+       {
+        "name": "Share of PC5 linked to diagnosis",
+        "first": "0.9101 (p = 0.669)",
+        "second": "1.069 (p = 0.643)",
+        "differs": "slightly different"
+       },
+       {
+        "name": "Mean PC1 score, healthy minus psoriasis",
+        "first": "-4.568 (-5.112 to -4.024)",
+        "second": "-4.541 (-5.107 to -3.975)",
+        "differs": ""
+       },
+       {
+        "name": "Mean PC2 score, healthy minus psoriasis",
+        "first": "-0.02488 (-1.78 to 1.731)",
+        "second": "0.01384 (-1.743 to 1.77)",
+        "differs": ""
+       },
+       {
+        "name": "Samples flagged as outliers",
+        "first": "0",
+        "second": "0",
+        "differs": ""
+       },
+       {
+        "name": "Largest Mahalanobis distance squared (PC1-PC5)",
+        "first": "10.57",
+        "second": "10.87",
+        "differs": "slightly different"
+       },
+       {
+        "name": "Largest absolute robust z of any PC score",
+        "first": "3.036",
+        "second": "3.112",
+        "differs": "slightly different"
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 6284,
+     "output": 309,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 6764,
+     "output": 457,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 7519,
+     "output": 2143,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 13488,
+     "output": 1444,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 12740,
+     "output": 1135,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck6",
+     "input": 5950,
+     "output": 3150,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** claude-sonnet-5-5 wrote this program for the question. No person has reviewed it.\n\nPC1 separates psoriasis from healthy samples, and PC2 does not. PC1 explains 19.5% of the variance and PC2 13.7%, with PC3 to PC5 at 9.0%, 8.4% and 6.7%. The PCA used all 30 protein columns, which were already on a log scale (values 4.8 to 16.6) and so were not logged again, and each protein was standardised. The mean PC1 score for healthy minus psoriasis was -4.57 (95% CI -5.11 to -4.02, Welch t test p = 4e-14), and about 93% of PC1's variance is linked to diagnosis (shuffle p = 0.001); the plot shows the two groups on opposite sides of PC1 with no overlap. The sign of a component is arbitrary, so the negative direction only says which side each group falls on. The mean PC2 difference was -0.02 (95% CI -1.78 to 1.73, p = 0.98) and only about 0.004% of PC2 is linked to diagnosis, so no PC2 separation was found. PC1 is driven mainly by KRT16, DEFB4A, FLG2, FLG, S100A7, IL17A and KRT14. No sample was flagged as an outlier: the largest absolute robust z-score on PC1 to PC5 was 3.04 against a cutoff of 3.5, and the largest squared Mahalanobis distance was 10.6 against a cutoff of 20.5. Three samples sit furthest out on PC2 in the plot but none crossed either cutoff. This is an association in 24 samples (12 per group). No failed checks were reported and I saw no fault in the figure.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Variance explained by PC1 | 19.46 % |  |  |\n| Variance explained by PC2 | 13.66 % |  |  |\n| Variance explained by PC3 | 8.987 % |  |  |\n| Variance explained by PC4 | 8.365 % |  |  |\n| Variance explained by PC5 | 6.651 % |  |  |\n| Total variance linked to diagnosis | 18.47 % |  | 0.001 |\n| Largest share of one component linked to diagnosis | 93.26 % |  | 0.001 |\n| Share of PC1 linked to diagnosis | 93.26 % |  | 0.001 |\n| Share of PC2 linked to diagnosis | 0.00394 % |  | 0.971 |\n| Share of PC3 linked to diagnosis | 0.01546 % |  | 0.953 |\n| Share of PC4 linked to diagnosis | 1.519 % |  | 0.536 |\n| Share of PC5 linked to diagnosis | 0.9101 % |  | 0.669 |\n| Mean PC1 score, healthy minus psoriasis | -4.568 | -5.112 to -4.024 | <0.0001 |\n| Mean PC2 score, healthy minus psoriasis | -0.02488 | -1.78 to 1.731 | 0.977 |\n| Samples flagged as outliers | 0 |  |  |\n| Largest Mahalanobis distance squared (PC1-PC5) | 10.57 |  |  |\n| Largest absolute robust z of any PC score | 3.036 |  |  |\n\n**Figures, shown in the original chat** · First two principal components, colored by diagnosis.\n\n**Method** · PCA on 30 protein columns, standardised per protein (mean 0, sd 1). Abundances range 4.8 to 16.6, so they are already on a log scale and were not logged again. Group separation on PC scores by Welch t test; outliers by robust z of PC scores and Mahalanobis distance on the first 5 PCs against a chi-square cutoff. Principal component analysis of 30 features in 24 rows, centred and scaled to equal variance. 1 component explained more variance than any in 10 copies of the table with each feature shuffled.\n\n**Solvio’s tested methods** · principal components.\n\n**What the estimates mean** · Variance explained by PC1: Share of the total variance of the analysed features. Each feature is scaled to equal variance first. Variance explained by PC2: Share of the total variance of the analysed features. Each feature is scaled to equal variance first. Variance explained by PC3: Share of the total variance of the analysed features. Each feature is scaled to equal variance first. Variance explained by PC4: Share of the total variance of the analysed features. Each feature is scaled to equal variance first. Variance explained by PC5: Share of the total variance of the analysed features. Each feature is scaled to equal variance first. Total variance linked to diagnosis: Sum of squares between groups of diagnosis over the total, across all features together. Each feature is scaled to equal variance first. Chance alone gives about 4.4%. The p-value comes from 999 shuffles of diagnosis. Largest share of one component linked to diagnosis: This is PC1, the highest of the first 10 components. Each feature is scaled to equal variance first. The p-value allows for choosing the highest. Share of PC1 linked to diagnosis: Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components. Share of PC2 linked to diagnosis: Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components. Share of PC3 linked to diagnosis: Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components. Share of PC4 linked to diagnosis: Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components. Share of PC5 linked to diagnosis: Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components. Mean PC1 score, healthy minus psoriasis: Difference in mean PCA score between groups (Welch t test); the sign of a component is arbitrary. Mean PC2 score, healthy minus psoriasis: Difference in mean PCA score between groups (Welch t test); the sign of a component is arbitrary. Samples flagged as outliers: Count with robust z >3.5 on any of PC1-PC5 or Mahalanobis distance on PC1-PC5 beyond chi-square 99.9% cutoff. Largest Mahalanobis distance squared (PC1-PC5): Cutoff is 20.5. Largest absolute robust z of any PC score: Maximum over samples and PC1-PC5 of |score - median| / scaled MAD.\n\n**Group sizes** · diagnosis: healthy 12, diagnosis: psoriasis 12.\n\n**Rows** · synthetic-psoriasis-proteins.csv: used 24 of 24.\n\n**Also checked** · The model looked at its figures. Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "df1bf5b3-eb6b-4220-80fd-f2be838df065",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v3 import Study\nimport numpy as np\ns = Study()\nd = s.read(\"synthetic-psoriasis-proteins.csv\")\nx = s.numeric(d, skip=[\"sample\"])\nprint(d.shape, len(x), d[\"diagnosis\"].value_counts().to_dict())\nv = d[x]\nprint(v.min().min(), v.max().max(), v.isna().sum().sum())\nprint(v.describe().T[[\"min\",\"50%\",\"max\"]].head(8))\nprint(d.duplicated(\"sample\").sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.747,
+      "stdout": "(24, 32) 30 {'psoriasis': 12, 'healthy': 12}\n4.77 16.62 0\n          min     50%    max\nACTB    10.65  11.560  12.39\nGAPDH    8.14   9.140  10.50\nALB     10.28  11.375  12.04\nTTR     14.16  14.695  15.88\nAPOA1   11.66  12.655  13.82\nS100A7  11.90  13.710  15.74\nDEFB4A   7.27   9.560  11.67\nIL17A    8.51  10.725  12.33\n0\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "1612ed13-082e-40ac-8ac7-6537d4d758a9",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v3 import Study\nimport numpy as np, pandas as pd\nfrom scipy import stats\ns = Study()\nd = s.read(\"synthetic-psoriasis-proteins.csv\")\nx = s.numeric(d, skip=[\"sample\"])\ns.describe(\"PCA on protein abundances that are already on a log scale (range 4.8-16.6, so not logged again), standardised per protein.\")\nr = s.pca(d, x, by=[\"diagnosis\"], components=5)\nprint(r.keys())\nsc = r[\"scores\"]\nprint(sc.head(3)); print(sc.columns.tolist())\nfor k in r:\n    if k not in (\"scores\",):\n        try: print(k, r[k].head(8))\n        except Exception as e: print(k, type(r[k]))\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.632,
+      "stdout": "Share of each component linked to diagnosis: PC1 93%, PC2 0%, PC3 0%, PC4 2%, PC5 1%, PC6 0%\nPC1 is driven by KRT16, DEFB4A, FLG2, FLG, S100A7, IL17A, KRT14, PFN1\nPC2 is driven by GAPDH, PRDX1, SOD1, PGK1, COL1A1, ALB, COL3A1, TXN\nPC3 is driven by LDHA, PFN1, CFL1, APOA1, ENO1, SOD1, ALB, COL1A1\ndict_keys(['scores', 'loadings', 'components'])\n        PC1       PC2       PC3       PC4       PC5\n0  2.854394  0.457774 -3.670030  0.524597  0.675163\n1 -2.694959  1.497233  1.466872 -1.607944 -0.908408\n2  3.354526  0.697456  1.835565  1.877602 -1.038266\n['PC1', 'PC2', 'PC3', 'PC4', 'PC5']\nloadings   feature       PC1       PC2       PC3       PC4       PC5\n0    ACTB  0.074106 -0.140567 -0.135543  0.427064  0.028186\n1   GAPDH -0.087008  0.355895 -0.043370  0.261938  0.015767\n2     ALB  0.003182 -0.285329 -0.248309  0.031091 -0.145609\n3     TTR -0.088613  0.096147 -0.116063  0.079244 -0.082653\n4   APOA1 -0.031577 -0.105060  0.269802 -0.008077 -0.057547\n5  S100A7  0.353410  0.017718  0.120260 -0.101129  0.063077\n6  DEFB4A  0.372399  0.071004  0.065102  0.024365  0.066598\n7   IL17A  0.350166  0.120936 -0.080723 -0.029488  0.032081\ncomponents   component  variance_percent  diagnosis_percent  diagnosis_p\n0       PC1         19.459044          93.260125        0.001\n1       PC2         13.657318           0.003940        0.971\n2       PC3          8.987307           0.015463        0.953\n3       PC4          8.365436           1.519035        0.536\n4       PC5          6.650957           0.910069        0.669\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "797a351c-3540-4824-bcdd-e0a4e84676b7",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v3 import Study\nimport numpy as np, pandas as pd\nfrom scipy import stats\ns = Study()\nd = s.read(\"synthetic-psoriasis-proteins.csv\")\nx = s.numeric(d, skip=[\"sample\"])\nlo, hi = d[x].min().min(), d[x].max().max()\nprint(\"range\", lo, hi, len(x), len(d))\ns.describe(f\"PCA on {len(x)} protein columns, standardised per protein (mean 0, sd 1). Abundances range {lo:.1f} to {hi:.1f}, so they are already on a log scale and were not logged again. Group separation on PC scores by Welch t test; outliers by robust z of PC scores and Mahalanobis distance on the first 5 PCs against a chi-square cutoff.\")\nr = s.pca(d, x, by=[\"diagnosis\"], components=5)\nsc = r[\"scores\"].reset_index(drop=True); comp = r[\"components\"]\nassert len(sc) == len(d)\ng = d[\"diagnosis\"].reset_index(drop=True)\nlabs = sorted(g.unique()); print(labs)\nfor l in labs:\n    s.group(f\"diagnosis {l}\", {\"diagnosis\": l}, int((g == l).sum()))\nfor i in range(3):\n    s.estimate(f\"Variance explained by PC{i+1}\", float(comp[\"variance_percent\"].iloc[i]), unit=\"%\",\n               how=\"Percent of total variance of the standardised log-scale protein matrix.\")\na, b = labs[0], labs[1]\nfor pc in [\"PC1\", \"PC2\"]:\n    xa, xb = sc.loc[g == a, pc], sc.loc[g == b, pc]\n    t = stats.ttest_ind(xa, xb, equal_var=False)\n    ci = t.confidence_interval()\n    s.estimate(f\"Mean {pc} score, {a} minus {b}\", float(xa.mean() - xb.mean()), low=float(ci.low), high=float(ci.high),\n               level=95, p=float(t.pvalue), null=0, statistic=(\"t\", float(t.statistic)), shuffle=[\"diagnosis\"])\n    print(pc, xa.mean(), xb.mean(), t.statistic, t.pvalue)\n# outliers\nZ = sc.values\nmed = np.median(Z, axis=0); mad = stats.median_abs_deviation(Z, axis=0, scale=\"normal\")\nrz = (Z - med) / mad\nmaxz = np.abs(rz).max(axis=1)\ncov = np.cov(Z, rowvar=False); inv = np.linalg.inv(cov)\ndm = Z - Z.mean(0)\nmd2 = np.einsum(\"ij,jk,ik->i\", dm, inv, dm)\ncut = stats.chi2.ppf(0.999, Z.shape[1])\nflag = (maxz > 3.5) | (md2 > cut)\nprint(\"max |robust z| per sample top:\", np.sort(maxz)[-3:], \"md2 top\", np.sort(md2)[-3:], \"cut\", cut)\nprint(\"flagged:\", d[\"sample\"][flag].tolist())\ns.estimate(\"Samples flagged as outliers\", float(flag.sum()), null=0,\n           how=\"Count with robust z >3.5 on any of PC1-PC5 or Mahalanobis distance on PC1-PC5 beyond chi-square 99.9% cutoff.\")\ns.estimate(\"Largest Mahalanobis distance squared (PC1-PC5)\", float(md2.max()), how=f\"Cutoff is {cut:.1f}.\")\ns.estimate(\"Largest absolute robust z of any PC score\", float(maxz.max()))\ns.covers(\"run a PCA on all protein columns on a log scale, standardised per protein\", f\"{len(x)} protein columns, already log-scale, standardised\")\ns.covers(\"variance explained by the first components\", \"PC1-PC3 percentages reported\")\ns.covers(\"whether PC1 or PC2 separate the diagnosis groups\", \"Welch t test of scores by diagnosis\")\ns.covers(\"whether any sample is an outlier\", f\"{int(flag.sum())} flagged\")\ns.covers(\"PCA plot coloured by diagnosis\", \"PCA figure coloured by diagnosis\")\ns.save()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.642,
+      "stdout": "range 4.77 16.62 30 24\nShare of each component linked to diagnosis: PC1 93%, PC2 0%, PC3 0%, PC4 2%, PC5 1%, PC6 0%\nPC1 is driven by KRT16, DEFB4A, FLG2, FLG, S100A7, IL17A, KRT14, PFN1\nPC2 is driven by GAPDH, PRDX1, SOD1, PGK1, COL1A1, ALB, COL3A1, TXN\nPC3 is driven by LDHA, PFN1, CFL1, APOA1, ENO1, SOD1, ALB, COL1A1\n['healthy', 'psoriasis']\nPC1 -2.284166037373685 2.2841660373736885 -17.447508260863835 4.185112602855142e-14\nPC2 -0.012438110951594639 0.012438110951593861 -0.029442364153913995 0.9767854455308057\nmax |robust z| per sample top: [2.56366004 2.59775579 3.03624514] md2 top [ 8.73478894  9.0199692  10.57311942] cut 20.515005652432876\nflagged: []\nVariance explained by PC1: 19.46. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nVariance explained by PC2: 13.66. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nVariance explained by PC3: 8.987. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nVariance explained by PC4: 8.365. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nVariance explained by PC5: 6.651. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nTotal variance linked to diagnosis: 18.47, p = 0.001. Sum of squares between groups of diagnosis over the total, across all features together. Each feature is scaled to equal variance first. Chance alone gives about 4.4%. The p-value comes from 999 shuffles of diagnosis.\nLargest share of one component linked to diagnosis: 93.26, p = 0.001. This is PC1, the highest of the first 10 components. Each feature is scaled to equal variance first. The p-value allows for choosing the highest.\nShare of PC1 linked to diagnosis: 93.26, p = 0.001. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nShare of PC2 linked to diagnosis: 0.00394, p = 0.971. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nShare of PC3 linked to diagnosis: 0.01546, p = 0.953. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nShare of PC4 linked to diagnosis: 1.519, p = 0.536. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nShare of PC5 linked to diagnosis: 0.9101, p = 0.669. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nVariance explained by PC1: 19.46. Percent of total variance of the standardised log-scale protein matrix.\nVariance explained by PC2: 13.66. Percent of total variance of the standardised log-scale protein matrix.\nVariance explained by PC3: 8.987. Percent of total variance of the standardised log-scale protein matrix.\nMean PC1 score, healthy minus psoriasis: -4.568 (-5.112 to -4.024), p = 4.19e-14. \nMean PC2 score, healthy minus psoriasis: -0.02488 (-1.78 to 1.731), p = 0.977. \nSamples flagged as outliers: 0. Count with robust z >3.5 on any of PC1-PC5 or Mahalanobis distance on PC1-PC5 beyond chi-square 99.9% cutoff.\nLargest Mahalanobis distance squared (PC1-PC5): 10.57. Cutoff is 20.5.\nLargest absolute robust z of any PC score: 3.036. \nNote: A component is a direction of variation in the data. It doesn't show what causes it.\nTested methods that ran: pca\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "0e6dc1a6-ea65-42b8-9306-dda2f5bd9e95",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v3 import Study\nimport numpy as np, pandas as pd\nfrom scipy import stats\ns = Study()\nd = s.read(\"synthetic-psoriasis-proteins.csv\")\nx = s.numeric(d, skip=[\"sample\"])\nlo, hi = d[x].min().min(), d[x].max().max()\ns.describe(f\"PCA on {len(x)} protein columns, standardised per protein (mean 0, sd 1). Abundances range {lo:.1f} to {hi:.1f}, so they are already on a log scale and were not logged again. Group separation on PC scores by Welch t test; outliers by robust z of PC scores and Mahalanobis distance on the first 5 PCs against a chi-square cutoff.\")\nr = s.pca(d, x, by=[\"diagnosis\"], components=5)\nsc = r[\"scores\"].reset_index(drop=True)\ng = d[\"diagnosis\"].reset_index(drop=True)\na, b = sorted(g.unique())\nfor pc in [\"PC1\", \"PC2\"]:\n    xa, xb = sc.loc[g == a, pc], sc.loc[g == b, pc]\n    t = stats.ttest_ind(xa, xb, equal_var=False)\n    ci = t.confidence_interval()\n    s.estimate(f\"Mean {pc} score, {a} minus {b}\", float(xa.mean() - xb.mean()), low=float(ci.low), high=float(ci.high),\n               level=95, p=float(t.pvalue), null=0, statistic=(\"t\", float(t.statistic)), shuffle=[\"diagnosis\"],\n               how=\"Difference in mean PCA score between groups (Welch t test); the sign of a component is arbitrary.\")\nZ = sc.values\nmed = np.median(Z, axis=0); mad = stats.median_abs_deviation(Z, axis=0, scale=\"normal\")\nmaxz = np.abs((Z - med) / mad).max(axis=1)\ninv = np.linalg.inv(np.cov(Z, rowvar=False))\ndm = Z - Z.mean(0)\nmd2 = np.einsum(\"ij,jk,ik->i\", dm, inv, dm)\ncut = stats.chi2.ppf(0.999, Z.shape[1])\nflag = (maxz > 3.5) | (md2 > cut)\ns.estimate(\"Samples flagged as outliers\", float(flag.sum()), null=0,\n           how=\"Count with robust z >3.5 on any of PC1-PC5 or Mahalanobis distance on PC1-PC5 beyond chi-square 99.9% cutoff.\")\ns.estimate(\"Largest Mahalanobis distance squared (PC1-PC5)\", float(md2.max()), how=f\"Cutoff is {cut:.1f}.\")\ns.estimate(\"Largest absolute robust z of any PC score\", float(maxz.max()), how=\"Maximum over samples and PC1-PC5 of |score - median| / scaled MAD.\")\ns.covers(\"run a PCA on all protein columns on a log scale, standardised per protein\", f\"{len(x)} protein columns, already log-scale, standardised\")\ns.covers(\"variance explained by the first components\", \"PC1-PC5 percentages reported\")\ns.covers(\"whether PC1 or PC2 separate the diagnosis groups\", \"Welch t test and share of component variance linked to diagnosis\")\ns.covers(\"whether any sample is an outlier\", f\"{int(flag.sum())} flagged\")\ns.covers(\"PCA plot coloured by diagnosis\", \"PCA figure coloured by diagnosis\")\ns.save()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.908,
+      "stdout": "Share of each component linked to diagnosis: PC1 93%, PC2 0%, PC3 0%, PC4 2%, PC5 1%, PC6 0%\nPC1 is driven by KRT16, DEFB4A, FLG2, FLG, S100A7, IL17A, KRT14, PFN1\nPC2 is driven by GAPDH, PRDX1, SOD1, PGK1, COL1A1, ALB, COL3A1, TXN\nPC3 is driven by LDHA, PFN1, CFL1, APOA1, ENO1, SOD1, ALB, COL1A1\nVariance explained by PC1: 19.46. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nVariance explained by PC2: 13.66. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nVariance explained by PC3: 8.987. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nVariance explained by PC4: 8.365. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nVariance explained by PC5: 6.651. Share of the total variance of the analysed features. Each feature is scaled to equal variance first.\nTotal variance linked to diagnosis: 18.47, p = 0.001. Sum of squares between groups of diagnosis over the total, across all features together. Each feature is scaled to equal variance first. Chance alone gives about 4.4%. The p-value comes from 999 shuffles of diagnosis.\nLargest share of one component linked to diagnosis: 93.26, p = 0.001. This is PC1, the highest of the first 10 components. Each feature is scaled to equal variance first. The p-value allows for choosing the highest.\nShare of PC1 linked to diagnosis: 93.26, p = 0.001. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nShare of PC2 linked to diagnosis: 0.00394, p = 0.971. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nShare of PC3 linked to diagnosis: 0.01546, p = 0.953. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nShare of PC4 linked to diagnosis: 1.519, p = 0.536. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nShare of PC5 linked to diagnosis: 0.9101, p = 0.669. Each feature is scaled to equal variance first. The p-value comes from 999 shuffles of diagnosis and is not adjusted for the number of components.\nMean PC1 score, healthy minus psoriasis: -4.568 (-5.112 to -4.024), p = 4.19e-14. Difference in mean PCA score between groups (Welch t test); the sign of a component is arbitrary.\nMean PC2 score, healthy minus psoriasis: -0.02488 (-1.78 to 1.731), p = 0.977. Difference in mean PCA score between groups (Welch t test); the sign of a component is arbitrary.\nSamples flagged as outliers: 0. Count with robust z >3.5 on any of PC1-PC5 or Mahalanobis distance on PC1-PC5 beyond chi-square 99.9% cutoff.\nLargest Mahalanobis distance squared (PC1-PC5): 10.57. Cutoff is 20.5.\nLargest absolute robust z of any PC score: 3.036. Maximum over samples and PC1-PC5 of |score - median| / scaled MAD.\nNote: A component is a direction of variation in the data. It doesn't show what causes it.\nTested methods that ran: pca\n",
+      "stderr": ""
+     },
+     "figures": [
+      "pca.png"
+     ]
+    },
+    {
+     "id": "a1752978-c9f8-4377-9139-51a9070cfc1d",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            data = changed(\n                data, f[\"mark\"], kind, seed, f[\"shuffle\"], f.get(\"key\"), without, samples\n            )\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 18.895,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "926b72c1-a5b2-42ef-a9b9-431cb70c972e",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nfrom scipy import stats\ndf=pd.read_csv('in/synthetic-psoriasis-proteins.csv')\nprint(df.diagnosis.value_counts().to_dict())\nprot=[c for c in df.columns if c not in('sample','diagnosis')]\nX=df[prot].astype(float)\nprint(X.min().min(),X.max().max(),X.isna().sum().sum(),df['sample'].duplicated().sum())\nlogged = X.max().max()>40\nL=np.log2(X) if (X>0).all().all() else np.log2(X+1)\nif not logged: print(\"logged\")\nZ=(L-L.mean())/L.std(ddof=1)\nU,S,Vt=np.linalg.svd(Z.values,full_matrices=False)\nev=S**2/np.sum(S**2)*100\nsc=U*S\ng=df.diagnosis.values\nlabs=sorted(set(g)); print(labs)\nhl=[l for l in labs if 'health' in l.lower() or 'control' in l.lower() or 'normal' in l.lower()]\nh=hl[0]; p=[l for l in labs if l!=h][0]\nmask=(g==h)\ndef r2(v,m):\n    # v: n x k\n    tot=((v-v.mean(0))**2).sum(0)\n    b=m.sum()*(v[m].mean(0)-v.mean(0))**2+(~m).sum()*(v[~m].mean(0)-v.mean(0))**2\n    return b/tot*100\nrng=np.random.default_rng(1)\nK=10\nobs_pc=r2(sc[:,:K],mask)\nobs_all=r2(Z.values,mask); \ntot=((Z.values-Z.values.mean(0))**2).sum()\ndef allr(m):\n    b=m.sum()*((Z.values[m].mean(0)-Z.values.mean(0))**2).sum()+(~m).sum()*((Z.values[~m].mean(0)-Z.values.mean(0))**2).sum()\n    return b/tot*100\nobs_tot=allr(mask)\nB=999\npt=[];pp=[]\nfor _ in range(B):\n    m=rng.permutation(mask)\n    pt.append(allr(m)); pp.append(r2(sc[:,:K],m))\npt=np.array(pt);pp=np.array(pp)\np_tot=(1+(pt>=obs_tot).sum())/(B+1)\np_pc=[(1+(pp[:,i]>=obs_pc[i]).sum())/(B+1) for i in range(K)]\np_max=(1+(pp.max(1)>=obs_pc.max()).sum())/(B+1)\nimax=int(obs_pc.argmax()); print(obs_pc.round(1),imax,p_tot,p_pc[:5],p_max)\nest=[]\nfor i in range(5):\n    est.append({\"name\":f\"Variance explained by PC{i+1}\",\"value\":float(ev[i]),\"unit\":\"%\"})\nest.append({\"name\":\"Total variance linked to diagnosis\",\"value\":float(obs_tot),\"unit\":\"%\",\"p\":float(p_tot),\"null\":0,\"shuffle\":[\"diagnosis\"]})\nest.append({\"name\":\"Largest share of one component linked to diagnosis\",\"value\":float(obs_pc.max()),\"unit\":\"%\",\"p\":float(p_max),\"null\":0,\"shuffle\":[\"diagnosis\"],\"how\":f\"Highest between-group share of score variance among PC1-PC10; it is PC{imax+1}; p allows for choosing the highest.\"})\nfor i in range(5):\n    est.append({\"name\":f\"Share of PC{i+1} linked to diagnosis\",\"value\":float(obs_pc[i]),\"unit\":\"%\",\"p\":float(p_pc[i]),\"null\":0,\"shuffle\":[\"diagnosis\"]})\nfor i in range(2):\n    a=sc[mask,i];b=sc[~mask,i]\n    t=stats.ttest_ind(a,b,equal_var=False)\n    ci=t.confidence_interval(0.95)\n    est.append({\"name\":f\"Mean PC{i+1} score, healthy minus psoriasis\",\"value\":float(a.mean()-b.mean()),\"low\":float(ci.low),\"high\":float(ci.high),\"level\":95,\"p\":float(t.pvalue),\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":float(t.statistic)},\"shuffle\":[\"diagnosis\"]})\n# outliers\nS5=sc[:,:5]\ncov=np.cov(S5,rowvar=False)\nd2=np.einsum('ij,jk,ik->i',S5-S5.mean(0),np.linalg.inv(cov),S5-S5.mean(0))\ncut=stats.chi2.ppf(0.999,5)\nmed=np.median(S5,0);mad=stats.median_abs_deviation(S5,axis=0,scale='normal')\nrz=np.abs(S5-med)/mad\nfl=(d2>cut)|(rz.max(1)>3.5)\nprint(d2.max(),cut,rz.max(),df['sample'][fl].tolist(),np.sort(d2)[-3:])\nest.append({\"name\":\"Samples flagged as outliers\",\"value\":int(fl.sum()),\"null\":0,\"how\":\"Samples with Mahalanobis distance squared on PC1-PC5 above the chi-square(5) 99.9% quantile or any |robust z| above 3.5.\"})\nest.append({\"name\":\"Largest Mahalanobis distance squared (PC1-PC5)\",\"value\":float(d2.max())})\nest.append({\"name\":\"Largest absolute robust z of any PC score\",\"value\":float(rz.max()),\"how\":\"Maximum over samples and PC1-PC5 of |score - median| / scaled MAD.\"})\nres={\"status\":\"answered\",\"method\":\"log2 transform (values already on a log scale were not re-logged), z-score each protein, PCA by SVD. Diagnosis-linked share = between-group sum of squares / total, p from 999 label shuffles; Welch t on PC scores; outliers via Mahalanobis on PC1-PC5 and MAD robust z.\",\n\"rows\":[{\"file\":\"synthetic-psoriasis-proteins.csv\",\"read\":len(df),\"used\":len(df),\"excluded\":[]}],\n\"groups\":[{\"label\":\"healthy\",\"file\":\"synthetic-psoriasis-proteins.csv\",\"where\":{\"diagnosis\":h},\"n\":int(mask.sum())},{\"label\":\"psoriasis\",\"file\":\"synthetic-psoriasis-proteins.csv\",\"where\":{\"diagnosis\":p},\"n\":int((~mask).sum())}],\n\"estimates\":est,\n\"requirements\":[{\"asked\":\"PCA on all protein columns on a log scale, standardised per protein\",\"done\":True,\"how\":\"log2, z-scored, 30 proteins\"},{\"asked\":\"variance explained by the first components\",\"done\":True,\"how\":\"PC1-PC5\"},{\"asked\":\"whether PC1 or PC2 separate the diagnosis groups\",\"done\":True,\"how\":\"Welch t and shuffle shares\"},{\"asked\":\"whether any sample is an outlier\",\"done\":True,\"how\":\"Mahalanobis and robust z\"},{\"asked\":\"PCA plot coloured by diagnosis\",\"done\":False,\"how\":\"figures not requested in this check\"}],\n\"assumptions\":[\"samples independent\",\"PCA linear structure\",\"Mahalanobis cutoff assumes roughly normal scores\"]}\nos.makedirs('out',exist_ok=True)\njson.dump(res,open('out/result.json','w'))\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.712,
+      "stdout": "{'psoriasis': 12, 'healthy': 12}\n4.77 16.62 0 0\nlogged\n['healthy', 'psoriasis']\n[92.7  0.   0.   1.7  1.1  0.1  0.7  0.1  0.9  0.1] 0 0.001 [np.float64(0.001), np.float64(0.989), np.float64(0.999), np.float64(0.547), np.float64(0.643)] 0.001\n10.869288517291405 20.515005652432873 3.1115340066546344 [] [ 8.33826676  8.82453607 10.86928852]\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  },
+  {
+   "id": "097af61c-f9cb-4973-871f-29795fc14df7",
+   "question": "In synthetic-psoriasis-proteins.csv, compare every protein column (all numeric columns, one row per sample) between the two diagnosis groups on a log scale. Use a per-protein linear model or Welch t-test with Benjamini-Hochberg false discovery rate correction across all proteins. Report the number of proteins with FDR below 0.05, and for the clearest ones (up to 10 by adjusted p-value) the log fold change with its fold change (psoriasis relative to healthy), 95% confidence interval and adjusted p-value. Do not use rank or permutation tests, because the groups are small. Also report the group sizes.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "47cd522e-baab-4048-9461-0bfb2f098807",
+     "step": "s2"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "355120e4-07ef-4d7d-818e-79aeca251d19",
+      "b47197de-913d-408d-9d9c-07f6dc212b95"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "597172a4-b44d-42ae-bb54-90b1a8266526",
+       "name": "synthetic-psoriasis-proteins.csv",
+       "original": "synthetic-psoriasis-proteins.csv",
+       "size": 4641,
+       "sha256": "23127d95b69c50dac47c314db7a7bb650d4b4d17718f0bf4f9cfa4a3ada0725c",
+       "rows": 24,
+       "columns": [
+        {
+         "name": "sample",
+         "type": "text",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "diagnosis",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "ACTB",
+         "type": "number",
+         "blank": 0,
+         "distinct": 21
+        },
+        {
+         "name": "GAPDH",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "ALB",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "TTR",
+         "type": "number",
+         "blank": 0,
+         "distinct": 20
+        },
+        {
+         "name": "APOA1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "S100A7",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "DEFB4A",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "IL17A",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "KRT16",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "FLG",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "FLG2",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "KRT5",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "KRT14",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "COL1A1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "COL3A1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "FN1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "VIM",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "ANXA1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "HSPA5",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "ENO1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "PGK1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "LDHA",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "TPI1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "CFL1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "PFN1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "GSTP1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "PRDX1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "SOD1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "CAT",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "TXN",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "Which proteins differ between psoriasis and healthy skin, by how much, and what do the clearest ones normally do?",
+      "earlier": [
+       {
+        "step": 1,
+        "question": "In synthetic-psoriasis-proteins.csv (one row per sample, column diagnosis with two groups, all other numeric columns except sample are protein abundances), run a PCA on all protein columns on a log scale, standardised per protein. Report variance explained by the first components, whether PC1 or PC2 separate the diagnosis groups, and whether any sample is an outlier. Provide a PCA plot coloured by diagnosis.",
+        "answer": "PC1 separates psoriasis from healthy samples, and PC2 does not. PC1 explains 19.5% of the variance and PC2 13.7%, with PC3 to PC5 at 9.0%, 8.4% and 6.7%. The PCA used all 30 protein columns, which were already on a log scale (values 4.8 to 16.6) and so were not logged again, and each protein was standardised. The mean PC1 score for healthy minus psoriasis was -4.57 (95% CI -5.11 to -4.02, Welch t test p = 4e-14), and about 93% of PC1's variance is linked to diagnosis (shuffle p = 0.001); the plot shows the two groups on opposite sides of PC1 with no overlap. The sign of a component is arbitrary, so the negative direction only says which side each group falls on. The mean PC2 difference was -0.02 (95% CI -1.78 to 1.73, p = 0.98) and only about 0.004% of PC2 is linked to diagnosis, so no PC2 separation was found. PC1 is driven mainly by KRT16, DEFB4A, FLG2, FLG, S100A7, IL17A and KRT14. No sample was flagged as an outlier: the largest absolute robust z-score on PC1 to PC5 was 3.04 against a cutoff of 3.5, and the largest squared Mahalanobis distance was 10.6 against a cutoff of 20.5. Three samples sit furthest out on PC2 in the plot but none crossed either cutoff. This is an association in 24 samples (12 per group). No failed checks were reported and I saw no fault in the figure.",
+        "method": "PCA on 30 protein columns, standardised per protein (mean 0, sd 1). Abundances range 4.8 to 16.6, so they are already on a log scale and were not logged again. Group separation on PC scores by Welch t test; outliers by robust z of PC scores and Mahalanobis distance on the first 5 PCs against a chi-square cutoff. Principal component analysis of 30 features in 24 rows, centred and scaled to equal variance. 1 component explained more variance than any in 10 copies of the table with each feature shuffled.",
+        "rows": [
+         {
+          "file": "synthetic-psoriasis-proteins.csv",
+          "read": 24,
+          "used": 24,
+          "excluded": []
+         }
+        ],
+        "assumptions": [
+         "A component is a direction of variation in the data. It doesn't show what causes it."
+        ]
+       }
+      ]
+     },
+     "steps": [
+      {
+       "text": "Checks passed",
+       "seconds": 1.639,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 2.923,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Six of the 30 proteins differ between psoriasis and healthy skin at a Benjamini-Hochberg FDR below 0.05, from Welch t-tests on 12 psoriasis and 12 healthy samples. The values were already on a log scale, so they were not logged again, and I treated that scale as log2 to get fold changes.\n\nFour proteins are higher in psoriasis: DEFB4A (log fold change 2.26, 95% CI 1.79 to 2.74, fold change 4.8, adjusted p = 2.7e-08), S100A7 (2.12, 1.68 to 2.56, fold change 4.3, adjusted p = 2.5e-08), KRT16 (1.92, 1.60 to 2.25, fold change 3.8, adjusted p = 1.1e-09) and IL17A (1.71, 1.22 to 2.20, fold change 3.3, adjusted p = 1.8e-06). Two are lower: FLG (log fold change -1.24, -1.55 to -0.93, fold change 0.42, adjusted p = 1.2e-06) and FLG2 (-1.35, -1.74 to -0.96, fold change 0.39, adjusted p = 3.7e-06).\n\nOf the remaining proteins, KRT14 has the smallest adjusted p-value at 0.089, and PFN1, PGK1 and TTR are higher. None passes 0.05, so no clear difference was found for them. The intervals for these still allow modest changes in either direction. The confidence intervals are unadjusted Welch intervals, while the adjusted p-values account for the 30 tests. These are associations in a small sample. This step did not cover what the proteins normally do, so that was not addressed.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "The effect faded in shuffled copies."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "20 of 31 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Welch two-sample t-test per protein (psoriasis minus healthy) on values already on a log scale (range 4.8 to 16.6, not logged again; assumed log2, so fold change = 2^difference), 95% Welch confidence intervals, Benjamini-Hochberg FDR across all 30 proteins. No rank or permutation tests.",
+      "rows": [
+       {
+        "file": "synthetic-psoriasis-proteins.csv",
+        "read": 24,
+        "used": 24,
+        "excluded": []
+       }
+      ],
+      "groups": [
+       {
+        "label": "psoriasis",
+        "file": "synthetic-psoriasis-proteins.csv",
+        "where": {
+         "diagnosis": "psoriasis"
+        },
+        "n": 12
+       },
+       {
+        "label": "healthy",
+        "file": "synthetic-psoriasis-proteins.csv",
+        "where": {
+         "diagnosis": "healthy"
+        },
+        "n": 12
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Proteins with FDR below 0.05",
+        "value": 6.0,
+        "p": 1.1338962668445075e-09,
+        "null": 0.0,
+        "shuffle": [
+         "diagnosis"
+        ],
+        "how": "Of 30 proteins tested with Welch t-tests; the p-value is the smallest BH-adjusted p-value."
+       },
+       {
+        "name": "KRT16, log fold change, psoriasis minus healthy",
+        "value": 1.9216666666666669,
+        "low": 1.596759354727182,
+        "high": 2.246573978606152,
+        "level": 95.0,
+        "p": 3.779654222815025e-11,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 12.28778475605378
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05."
+       },
+       {
+        "name": "KRT16, fold change, psoriasis relative to healthy",
+        "value": 3.788604827679617,
+        "low": 3.024631436123759,
+        "high": 4.745545645294284,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "KRT16, BH-adjusted p-value",
+        "value": 1.1338962668445075e-09,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "S100A7, log fold change, psoriasis minus healthy",
+        "value": 2.1174999999999997,
+        "low": 1.6751811288469887,
+        "high": 2.5598188711530105,
+        "level": 95.0,
+        "p": 1.652628655748805e-09,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 9.939972707714343
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05."
+       },
+       {
+        "name": "S100A7, fold change, psoriasis relative to healthy",
+        "value": 4.339413300839213,
+        "low": 3.1935944726895955,
+        "high": 5.896336543832225,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "S100A7, BH-adjusted p-value",
+        "value": 2.4789429836232075e-08,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "DEFB4A, log fold change, psoriasis minus healthy",
+        "value": 2.264999999999999,
+        "low": 1.7910668410189439,
+        "high": 2.738933158981054,
+        "level": 95.0,
+        "p": 2.6987034530878363e-09,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 9.954180345095411
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05."
+       },
+       {
+        "name": "DEFB4A, fold change, psoriasis relative to healthy",
+        "value": 4.806544198107399,
+        "low": 3.4607070954827974,
+        "high": 6.675764949456626,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "DEFB4A, BH-adjusted p-value",
+        "value": 2.6987034530878366e-08,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "FLG, log fold change, psoriasis minus healthy",
+        "value": -1.237499999999999,
+        "low": -1.549754753645899,
+        "high": -0.9252452463540989,
+        "level": 95.0,
+        "p": 1.5908601422619117e-07,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -8.339550664791325
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05."
+       },
+       {
+        "name": "FLG, fold change, psoriasis relative to healthy",
+        "value": 0.42410694111432884,
+        "low": 0.34156812304020384,
+        "high": 0.5265909942075648,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "FLG, BH-adjusted p-value",
+        "value": 1.1931451066964339e-06,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "IL17A, log fold change, psoriasis minus healthy",
+        "value": 1.7091666666666647,
+        "low": 1.2220078770726732,
+        "high": 2.1963254562606562,
+        "level": 95.0,
+        "p": 3.0339899444417935e-07,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 7.284320882053138
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05."
+       },
+       {
+        "name": "IL17A, fold change, psoriasis relative to healthy",
+        "value": 3.2697190248891563,
+        "low": 2.332711476078509,
+        "high": 4.583105373877914,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "IL17A, BH-adjusted p-value",
+        "value": 1.820393966665076e-06,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "FLG2, log fold change, psoriasis minus healthy",
+        "value": -1.350833333333333,
+        "low": -1.7406072948064049,
+        "high": -0.9610593718602612,
+        "level": 95.0,
+        "p": 7.377930684823943e-07,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -7.259615321232598
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05."
+       },
+       {
+        "name": "FLG2, fold change, psoriasis relative to healthy",
+        "value": 0.39206551760642044,
+        "low": 0.2992436846009526,
+        "high": 0.5136795795739947,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "FLG2, BH-adjusted p-value",
+        "value": 3.6889653424119714e-06,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "KRT14, log fold change, psoriasis minus healthy",
+        "value": -0.4358333333333366,
+        "low": -0.7967538169448709,
+        "high": -0.0749128497218024,
+        "level": 95.0,
+        "p": 0.02079351263780819,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -2.5467939110761333
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05."
+       },
+       {
+        "name": "KRT14, fold change, psoriasis relative to healthy",
+        "value": 0.739266614132225,
+        "low": 0.5756429656268924,
+        "high": 0.9493994705126862,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "KRT14, BH-adjusted p-value",
+        "value": 0.08911505416203509,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "PFN1, log fold change, psoriasis minus healthy",
+        "value": -0.2908333333333317,
+        "low": -0.6278893528478476,
+        "high": 0.04622268618118419,
+        "level": 95.0,
+        "p": 0.08641424850048297,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -1.817952683771944
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05."
+       },
+       {
+        "name": "PFN1, fold change, psoriasis relative to healthy",
+        "value": 0.8174297562222911,
+        "low": 0.6471224562407362,
+        "high": 1.03255790293431,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "PFN1, BH-adjusted p-value",
+        "value": 0.30608783134116435,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "PGK1, log fold change, psoriasis minus healthy",
+        "value": 0.2958333333333343,
+        "low": -0.05281290449123727,
+        "high": 0.6444795711579059,
+        "level": 95.0,
+        "p": 0.09182634940234931,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 1.7740346233638946
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05."
+       },
+       {
+        "name": "PGK1, fold change, psoriasis relative to healthy",
+        "value": 1.227593858519412,
+        "low": 0.9640548228181932,
+        "high": 1.5631752943979347,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "PGK1, BH-adjusted p-value",
+        "value": 0.30608783134116435,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       },
+       {
+        "name": "TTR, log fold change, psoriasis minus healthy",
+        "value": -0.27333333333333343,
+        "low": -0.7609240614759007,
+        "high": 0.2142573948092339,
+        "level": 95.0,
+        "p": 0.2574017530520872,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -1.1628427723211072
+        },
+        "shuffle": [],
+        "how": "Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05."
+       },
+       {
+        "name": "TTR, fold change, psoriasis relative to healthy",
+        "value": 0.8274056227000127,
+        "low": 0.59011823265257,
+        "high": 1.160106613548156,
+        "level": 95.0,
+        "null": 1.0,
+        "shuffle": [],
+        "how": "2 raised to the log fold change, assuming log2 scale; interval transformed likewise."
+       },
+       {
+        "name": "TTR, BH-adjusted p-value",
+        "value": 0.7698426522757609,
+        "shuffle": [],
+        "how": "Benjamini-Hochberg adjusted p-value across 30 proteins."
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "compare every protein column",
+        "done": true,
+        "how": "Welch t-test on each of the 30 numeric protein columns"
+       },
+       {
+        "asked": "Benjamini-Hochberg false discovery rate correction",
+        "done": true,
+        "how": "BH adjusted p across all 30 proteins"
+       },
+       {
+        "asked": "log scale",
+        "done": true,
+        "how": "values already on log scale, used as is; log2 assumed for fold change"
+       },
+       {
+        "asked": "Report the number of proteins with FDR below 0.05",
+        "done": true,
+        "how": "6 proteins"
+       },
+       {
+        "asked": "up to 10 by adjusted p-value",
+        "done": true,
+        "how": "top 10 by adjusted p reported with log fold change, fold change, CI, adjusted p"
+       },
+       {
+        "asked": "group sizes",
+        "done": true,
+        "how": "psoriasis 12, healthy 12"
+       }
+      ],
+      "assumptions": []
+     },
+     "outputs": [
+      {
+       "name": "volcano_welch.png",
+       "size": 45386,
+       "caption": "Welch t-test per protein; orange points pass BH FDR 0.05.",
+       "kind": "figure",
+       "width": 1011,
+       "height": 717
+      },
+      {
+       "name": "welch_results.csv",
+       "size": 2360,
+       "caption": "Every protein: log fold change, CI, Welch t, p, BH adjusted p, fold change.",
+       "kind": "table"
+      }
+     ],
+     "run": "b47197de-913d-408d-9d9c-07f6dc212b95",
+     "tested": [],
+     "image": "sha256:02bc0a8435a2ccdcfb805e82276368c913b91314cfc65a24f27a23ffa3581ae9",
+     "runs": 2,
+     "seconds": 4.6,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "f4a71368-d28e-4077-b0dd-d553580845ac",
+      "rows": [
+       {
+        "name": "Proteins with FDR below 0.05",
+        "first": "6 (p = 1.13e-09)",
+        "second": "6 (p = 1.13e-09)",
+        "differs": ""
+       },
+       {
+        "name": "KRT16, log fold change, psoriasis minus healthy",
+        "first": "1.922 (1.597 to 2.247)",
+        "second": "1.922 (1.597 to 2.247)",
+        "differs": ""
+       },
+       {
+        "name": "KRT16, fold change, psoriasis relative to healthy",
+        "first": "3.789 (3.025 to 4.746)",
+        "second": "3.789 (3.025 to 4.746)",
+        "differs": ""
+       },
+       {
+        "name": "KRT16, BH-adjusted p-value",
+        "first": "1.134e-09",
+        "second": "1.134e-09",
+        "differs": ""
+       },
+       {
+        "name": "S100A7, log fold change, psoriasis minus healthy",
+        "first": "2.117 (1.675 to 2.56)",
+        "second": "2.117 (1.675 to 2.56)",
+        "differs": ""
+       },
+       {
+        "name": "S100A7, fold change, psoriasis relative to healthy",
+        "first": "4.339 (3.194 to 5.896)",
+        "second": "4.339 (3.194 to 5.896)",
+        "differs": ""
+       },
+       {
+        "name": "S100A7, BH-adjusted p-value",
+        "first": "2.479e-08",
+        "second": "2.479e-08",
+        "differs": ""
+       },
+       {
+        "name": "DEFB4A, log fold change, psoriasis minus healthy",
+        "first": "2.265 (1.791 to 2.739)",
+        "second": "2.265 (1.791 to 2.739)",
+        "differs": ""
+       },
+       {
+        "name": "DEFB4A, fold change, psoriasis relative to healthy",
+        "first": "4.807 (3.461 to 6.676)",
+        "second": "4.807 (3.461 to 6.676)",
+        "differs": ""
+       },
+       {
+        "name": "DEFB4A, BH-adjusted p-value",
+        "first": "2.699e-08",
+        "second": "2.699e-08",
+        "differs": ""
+       },
+       {
+        "name": "FLG, log fold change, psoriasis minus healthy",
+        "first": "-1.237 (-1.55 to -0.9252)",
+        "second": "-1.237 (-1.55 to -0.9252)",
+        "differs": ""
+       },
+       {
+        "name": "FLG, fold change, psoriasis relative to healthy",
+        "first": "0.4241 (0.3416 to 0.5266)",
+        "second": "0.4241 (0.3416 to 0.5266)",
+        "differs": ""
+       },
+       {
+        "name": "FLG, BH-adjusted p-value",
+        "first": "1.193e-06",
+        "second": "1.193e-06",
+        "differs": ""
+       },
+       {
+        "name": "IL17A, log fold change, psoriasis minus healthy",
+        "first": "1.709 (1.222 to 2.196)",
+        "second": "1.709 (1.222 to 2.196)",
+        "differs": ""
+       },
+       {
+        "name": "IL17A, fold change, psoriasis relative to healthy",
+        "first": "3.27 (2.333 to 4.583)",
+        "second": "3.27 (2.333 to 4.583)",
+        "differs": ""
+       },
+       {
+        "name": "IL17A, BH-adjusted p-value",
+        "first": "1.82e-06",
+        "second": "1.82e-06",
+        "differs": ""
+       },
+       {
+        "name": "FLG2, log fold change, psoriasis minus healthy",
+        "first": "-1.351 (-1.741 to -0.9611)",
+        "second": "-1.351 (-1.741 to -0.9611)",
+        "differs": ""
+       },
+       {
+        "name": "FLG2, fold change, psoriasis relative to healthy",
+        "first": "0.3921 (0.2992 to 0.5137)",
+        "second": "0.3921 (0.2992 to 0.5137)",
+        "differs": ""
+       },
+       {
+        "name": "FLG2, BH-adjusted p-value",
+        "first": "3.689e-06",
+        "second": "3.689e-06",
+        "differs": ""
+       },
+       {
+        "name": "KRT14, log fold change, psoriasis minus healthy",
+        "first": "-0.4358 (-0.7968 to -0.07491)",
+        "second": "-0.4358 (-0.7968 to -0.07491)",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 5749,
+     "output": 19,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 7321,
+     "output": 527,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 13664,
+     "output": 2803,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 17995,
+     "output": 1024,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 18741,
+     "output": 586,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck6",
+     "input": 7390,
+     "output": 2275,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** claude-sonnet-5-5 wrote this program for the question. No person has reviewed it.\n\nSix of the 30 proteins differ between psoriasis and healthy skin at a Benjamini-Hochberg FDR below 0.05, from Welch t-tests on 12 psoriasis and 12 healthy samples. The values were already on a log scale, so they were not logged again, and I treated that scale as log2 to get fold changes.\n\nFour proteins are higher in psoriasis: DEFB4A (log fold change 2.26, 95% CI 1.79 to 2.74, fold change 4.8, adjusted p = 2.7e-08), S100A7 (2.12, 1.68 to 2.56, fold change 4.3, adjusted p = 2.5e-08), KRT16 (1.92, 1.60 to 2.25, fold change 3.8, adjusted p = 1.1e-09) and IL17A (1.71, 1.22 to 2.20, fold change 3.3, adjusted p = 1.8e-06). Two are lower: FLG (log fold change -1.24, -1.55 to -0.93, fold change 0.42, adjusted p = 1.2e-06) and FLG2 (-1.35, -1.74 to -0.96, fold change 0.39, adjusted p = 3.7e-06).\n\nOf the remaining proteins, KRT14 has the smallest adjusted p-value at 0.089, and PFN1, PGK1 and TTR are higher. None passes 0.05, so no clear difference was found for them. The intervals for these still allow modest changes in either direction. The confidence intervals are unadjusted Welch intervals, while the adjusted p-values account for the 30 tests. These are associations in a small sample. This step did not cover what the proteins normally do, so that was not addressed.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Proteins with FDR below 0.05 | 6 |  | <0.0001 |\n| KRT16, log fold change, psoriasis minus healthy | 1.922 | 1.597 to 2.247 | <0.0001 |\n| KRT16, fold change, psoriasis relative to healthy | 3.789 | 3.025 to 4.746 |  |\n| KRT16, BH-adjusted p-value | 1.134e-09 |  |  |\n| S100A7, log fold change, psoriasis minus healthy | 2.117 | 1.675 to 2.56 | <0.0001 |\n| S100A7, fold change, psoriasis relative to healthy | 4.339 | 3.194 to 5.896 |  |\n| S100A7, BH-adjusted p-value | 2.479e-08 |  |  |\n| DEFB4A, log fold change, psoriasis minus healthy | 2.265 | 1.791 to 2.739 | <0.0001 |\n| DEFB4A, fold change, psoriasis relative to healthy | 4.807 | 3.461 to 6.676 |  |\n| DEFB4A, BH-adjusted p-value | 2.699e-08 |  |  |\n| FLG, log fold change, psoriasis minus healthy | -1.237 | -1.55 to -0.9252 | <0.0001 |\n| FLG, fold change, psoriasis relative to healthy | 0.4241 | 0.3416 to 0.5266 |  |\n| FLG, BH-adjusted p-value | 1.193e-06 |  |  |\n| IL17A, log fold change, psoriasis minus healthy | 1.709 | 1.222 to 2.196 | <0.0001 |\n| IL17A, fold change, psoriasis relative to healthy | 3.27 | 2.333 to 4.583 |  |\n| IL17A, BH-adjusted p-value | 1.82e-06 |  |  |\n| FLG2, log fold change, psoriasis minus healthy | -1.351 | -1.741 to -0.9611 | <0.0001 |\n| FLG2, fold change, psoriasis relative to healthy | 0.3921 | 0.2992 to 0.5137 |  |\n| FLG2, BH-adjusted p-value | 3.689e-06 |  |  |\n| KRT14, log fold change, psoriasis minus healthy | -0.4358 | -0.7968 to -0.07491 | 0.0208 |\n| KRT14, fold change, psoriasis relative to healthy | 0.7393 | 0.5756 to 0.9494 |  |\n| KRT14, BH-adjusted p-value | 0.08912 |  |  |\n| PFN1, log fold change, psoriasis minus healthy | -0.2908 | -0.6279 to 0.04622 | 0.0864 |\n| PFN1, fold change, psoriasis relative to healthy | 0.8174 | 0.6471 to 1.033 |  |\n| PFN1, BH-adjusted p-value | 0.3061 |  |  |\n| PGK1, log fold change, psoriasis minus healthy | 0.2958 | -0.05281 to 0.6445 | 0.0918 |\n| PGK1, fold change, psoriasis relative to healthy | 1.228 | 0.9641 to 1.563 |  |\n| PGK1, BH-adjusted p-value | 0.3061 |  |  |\n| TTR, log fold change, psoriasis minus healthy | -0.2733 | -0.7609 to 0.2143 | 0.257 |\n| TTR, fold change, psoriasis relative to healthy | 0.8274 | 0.5901 to 1.16 |  |\n| TTR, BH-adjusted p-value | 0.7698 |  |  |\n\n**Figures, shown in the original chat** · Welch t-test per protein; orange points pass BH FDR 0.05.\n\n**Method** · Welch two-sample t-test per protein (psoriasis minus healthy) on values already on a log scale (range 4.8 to 16.6, not logged again; assumed log2, so fold change = 2^difference), 95% Welch confidence intervals, Benjamini-Hochberg FDR across all 30 proteins. No rank or permutation tests.\n\n**What the estimates mean** · Proteins with FDR below 0.05: Of 30 proteins tested with Welch t-tests; the p-value is the smallest BH-adjusted p-value. KRT16, log fold change, psoriasis minus healthy: Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05. KRT16, fold change, psoriasis relative to healthy: 2 raised to the log fold change, assuming log2 scale; interval transformed likewise. KRT16, BH-adjusted p-value: Benjamini-Hochberg adjusted p-value across 30 proteins. S100A7, log fold change, psoriasis minus healthy: Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05. S100A7, fold change, psoriasis relative to healthy: 2 raised to the log fold change, assuming log2 scale; interval transformed likewise. S100A7, BH-adjusted p-value: Benjamini-Hochberg adjusted p-value across 30 proteins. DEFB4A, log fold change, psoriasis minus healthy: Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05. DEFB4A, fold change, psoriasis relative to healthy: 2 raised to the log fold change, assuming log2 scale; interval transformed likewise. DEFB4A, BH-adjusted p-value: Benjamini-Hochberg adjusted p-value across 30 proteins. FLG, log fold change, psoriasis minus healthy: Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05. FLG, fold change, psoriasis relative to healthy: 2 raised to the log fold change, assuming log2 scale; interval transformed likewise. FLG, BH-adjusted p-value: Benjamini-Hochberg adjusted p-value across 30 proteins. IL17A, log fold change, psoriasis minus healthy: Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05. IL17A, fold change, psoriasis relative to healthy: 2 raised to the log fold change, assuming log2 scale; interval transformed likewise. IL17A, BH-adjusted p-value: Benjamini-Hochberg adjusted p-value across 30 proteins. FLG2, log fold change, psoriasis minus healthy: Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05. FLG2, fold change, psoriasis relative to healthy: 2 raised to the log fold change, assuming log2 scale; interval transformed likewise. FLG2, BH-adjusted p-value: Benjamini-Hochberg adjusted p-value across 30 proteins. KRT14, log fold change, psoriasis minus healthy: Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05.\n\n**Group sizes** · psoriasis 12, healthy 12.\n\n**Rows** · synthetic-psoriasis-proteins.csv: used 24 of 24.\n\n**Also checked** · The model looked at its figures. Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "355120e4-07ef-4d7d-818e-79aeca251d19",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v3 import Study\nimport pandas as pd\ns = Study()\nd = s.read(\"synthetic-psoriasis-proteins.csv\")\nprint(d[\"diagnosis\"].value_counts())\nx = s.numeric(d, skip=[\"sample\"])\nprint(len(x), d[x].min().min(), d[x].max().max())\ns.covers(\"compare every protein column\", \"all numeric columns tested one by one\")\nr = s.differential(d, x, \"diagnosis\", high=\"psoriasis\", low=\"healthy\", fdr=0.05)\ns.covers(\"Benjamini-Hochberg false discovery rate correction\", \"BH adjusted p across all proteins\")\ns.save()\nprint(r.keys() if hasattr(r, \"keys\") else type(r))\nfor e in s.estimates[:14]:\n    print({k: e[k] for k in e if k in (\"name\",\"value\",\"low\",\"high\",\"p\")})\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.639,
+      "stdout": "diagnosis\npsoriasis    12\nhealthy      12\nName: count, dtype: int64\n30 4.77 16.62\nFeatures that differ at a 5% false discovery rate: 6, p = 1.6e-16. Of 30 tested. The p-value is the smallest one after adjustment, a test of whether any feature differs.\nHigher in psoriasis: 4. Of the features that differ.\nLower in psoriasis: 2. Of the features that differ.\nDEFB4A, psoriasis minus healthy: 2.265 (1.863 to 2.667), p = 5.32e-18. Difference in means from a linear model. Adjusted p = 1.6e-16. The p-value and interval shown are not adjusted.\nS100A7, psoriasis minus healthy: 2.118 (1.724 to 2.511), p = 4.66e-17. Difference in means from a linear model. Adjusted p = 7e-16. The p-value and interval shown are not adjusted.\nKRT16, psoriasis minus healthy: 1.922 (1.558 to 2.285), p = 1.01e-16. Difference in means from a linear model. Adjusted p = 1e-15. The p-value and interval shown are not adjusted.\nIL17A, psoriasis minus healthy: 1.709 (1.302 to 2.116), p = 1.7e-12. Difference in means from a linear model. Adjusted p = 1.3e-11. The p-value and interval shown are not adjusted.\nFLG2, psoriasis minus healthy: -1.351 (-1.729 to -0.9725), p = 4.6e-10. Difference in means from a linear model. Adjusted p = 2.8e-09. The p-value and interval shown are not adjusted.\nFLG, psoriasis minus healthy: -1.237 (-1.597 to -0.878), p = 1.42e-09. Difference in means from a linear model. Adjusted p = 7.1e-09. The p-value and interval shown are not adjusted.\nKRT14, psoriasis minus healthy: -0.4358 (-0.8063 to -0.06539), p = 0.0217. Difference in means from a linear model. Adjusted p = 0.093. The p-value and interval shown are not adjusted.\nPGK1, psoriasis minus healthy: 0.2958 (-0.0724 to 0.6641), p = 0.114. Difference in means from a linear model. Adjusted p = 0.39. The p-value and interval shown are not adjusted.\nPFN1, psoriasis minus healthy: -0.2908 (-0.6557 to 0.07408), p = 0.117. Difference in means from a linear model. Adjusted p = 0.39. The p-value and interval shown are not adjusted.\nTTR, psoriasis minus healthy: -0.2733 (-0.6805 to 0.1339), p = 0.185. Difference in means from a linear model. Adjusted p = 0.56. The p-value and interval shown are not adjusted.\nNote: Rows are treated as independent. Repeated measurements of one subject need its ID in adjust.\nTested methods that ran: differential\nIndex(['feature', 'mean', 'difference', 'low', 'high', 't', 'p', 'adjusted_p'], dtype='object')\n{'name': 'Features that differ at a 5% false discovery rate', 'value': 6.0, 'low': None, 'high': None, 'p': 1.5963061962811093e-16}\n{'name': 'Higher in psoriasis', 'value': 4.0, 'low': None, 'high': None, 'p': None}\n{'name': 'Lower in psoriasis', 'value': 2.0, 'low': None, 'high': None, 'p': None}\n{'name': 'DEFB4A, psoriasis minus healthy', 'value': 2.265, 'low': 1.8625375834994577, 'high': 2.6674624165005425, 'p': 5.321020654270365e-18}\n{'name': 'S100A7, psoriasis minus healthy', 'value': 2.1175000000000006, 'low': 1.7238773183095497, 'high': 2.5111226816904515, 'p': 4.659435352994295e-17}\n{'name': 'KRT16, psoriasis minus healthy', 'value': 1.9216666666666669, 'low': 1.558470444511562, 'high': 2.2848628888217717, 'p': 1.0149426193035502e-16}\n{'name': 'IL17A, psoriasis minus healthy', 'value': 1.7091666666666665, 'low': 1.3022463075272683, 'high': 2.1160870258060647, 'p': 1.7019597492258686e-12}\n{'name': 'FLG2, psoriasis minus healthy', 'value': -1.3508333333333333, 'low': -1.7291190779127135, 'high': -0.9725475887539531, 'p': 4.602720620912756e-10}\n{'name': 'FLG, psoriasis minus healthy', 'value': -1.2374999999999996, 'low': -1.5969836268602122, 'high': -0.878016373139787, 'p': 1.4198598984609364e-09}\n{'name': 'KRT14, psoriasis minus healthy', 'value': -0.43583333333333385, 'low': -0.8062723644681655, 'high': -0.06539430219850223, 'p': 0.02170807836989924}\n{'name': 'PGK1, psoriasis minus healthy', 'value': 0.29583333333333345, 'low': -0.07240439047140146, 'high': 0.6640710571380684, 'p': 0.11379873151114676}\n{'name': 'PFN1, psoriasis minus healthy', 'value': -0.29083333333333306, 'low': -0.6557462926921612, 'high': 0.07407962602549512, 'p': 0.11665276863362907}\n{'name': 'TTR, psoriasis minus healthy', 'value': -0.2733333333333328, 'low': -0.6805202158999634, 'high': 0.13385354923329773, 'p': 0.1853486199602211}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "b47197de-913d-408d-9d9c-07f6dc212b95",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v3 import Study\nimport numpy as np, pandas as pd\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\n\ns = Study()\nd = s.read(\"synthetic-psoriasis-proteins.csv\")\nx = s.numeric(d, skip=[\"sample\"])\nprint(len(x), d[x].min().min(), d[x].max().max())\np_ = d[d[\"diagnosis\"] == \"psoriasis\"]\nh_ = d[d[\"diagnosis\"] == \"healthy\"]\nn1, n2 = len(p_), len(h_)\nrows = []\nfor c in x:\n    a, b = p_[c].to_numpy(float), h_[c].to_numpy(float)\n    diff = a.mean() - b.mean()\n    v1, v2 = a.var(ddof=1) / len(a), b.var(ddof=1) / len(b)\n    se = np.sqrt(v1 + v2)\n    df = (v1 + v2) ** 2 / (v1 ** 2 / (len(a) - 1) + v2 ** 2 / (len(b) - 1))\n    t = diff / se\n    p = 2 * stats.t.sf(abs(t), df)\n    q = stats.t.ppf(0.975, df)\n    rows.append((c, diff, diff - q * se, diff + q * se, t, df, p))\nr = pd.DataFrame(rows, columns=[\"protein\", \"log_fc\", \"low\", \"high\", \"t\", \"df\", \"p\"])\n# BH\nm = len(r)\no = r[\"p\"].argsort().to_numpy()\nadj = np.empty(m)\nps = r[\"p\"].to_numpy()[o] * m / np.arange(1, m + 1)\nps = np.minimum.accumulate(ps[::-1])[::-1]\nadj[o] = np.minimum(ps, 1)\nr[\"adj_p\"] = adj\nr[\"fold_change\"] = 2 ** r[\"log_fc\"]\nr = r.sort_values(\"p\").reset_index(drop=True)\nnsig = int((r[\"adj_p\"] < 0.05).sum())\nprint(nsig, r.head(10)[[\"protein\", \"log_fc\", \"adj_p\"]])\n\ns.describe(\"Welch two-sample t-test per protein (psoriasis minus healthy) on values already on a log scale (range 4.8 to 16.6, not logged again; assumed log2, so fold change = 2^difference), 95% Welch confidence intervals, Benjamini-Hochberg FDR across all 30 proteins. No rank or permutation tests.\")\ns.group(\"psoriasis\", {\"diagnosis\": \"psoriasis\"}, n1)\ns.group(\"healthy\", {\"diagnosis\": \"healthy\"}, n2)\ns.covers(\"compare every protein column\", \"Welch t-test on each of the 30 numeric protein columns\")\ns.covers(\"Benjamini-Hochberg false discovery rate correction\", \"BH adjusted p across all 30 proteins\")\ns.covers(\"log scale\", \"values already on log scale, used as is; log2 assumed for fold change\")\ns.covers(\"Report the number of proteins with FDR below 0.05\", f\"{nsig} proteins\")\ns.covers(\"up to 10 by adjusted p-value\", \"top 10 by adjusted p reported with log fold change, fold change, CI, adjusted p\")\ns.covers(\"group sizes\", f\"psoriasis {n1}, healthy {n2}\")\ns.estimate(\"Proteins with FDR below 0.05\", float(nsig), p=float(r[\"adj_p\"].min()), null=0,\n           shuffle=[\"diagnosis\"],\n           how=\"Of 30 proteins tested with Welch t-tests; the p-value is the smallest BH-adjusted p-value.\")\nfor _, e in r.head(10).iterrows():\n    pas = \"passes\" if e.adj_p < 0.05 else \"does not pass\"\n    s.estimate(f\"{e.protein}, log fold change, psoriasis minus healthy\", float(e.log_fc), low=float(e.low), high=float(e.high),\n               p=float(e.p), null=0, statistic=(\"t\", float(e.t)),\n               how=f\"Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein {pas} FDR 0.05.\")\n    s.estimate(f\"{e.protein}, fold change, psoriasis relative to healthy\", float(e.fold_change),\n               low=float(2 ** e.low), high=float(2 ** e.high), null=1,\n               how=\"2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\")\n    s.estimate(f\"{e.protein}, BH-adjusted p-value\", float(e.adj_p), how=\"Benjamini-Hochberg adjusted p-value across 30 proteins.\")\ns.csv(r, \"welch_results.csv\", \"Every protein: log fold change, CI, Welch t, p, BH adjusted p, fold change.\")\n\nfig, ax = plt.subplots(figsize=(7, 5))\nsig = r[\"adj_p\"] < 0.05\nax.scatter(r.log_fc[~sig], -np.log10(r.p[~sig]), c=\"#999999\", s=18, label=\"FDR >= 0.05\")\nax.scatter(r.log_fc[sig], -np.log10(r.p[sig]), c=\"#D55E00\", s=22, label=\"FDR < 0.05\")\nfor _, e in r.head(6).iterrows():\n    ax.annotate(e.protein, (e.log_fc, -np.log10(e.p)), fontsize=8, xytext=(3, 3), textcoords=\"offset points\")\nax.axvline(0, c=\"k\", lw=0.5)\nax.set_xlabel(\"Log fold change, psoriasis minus healthy (log-scale abundance)\")\nax.set_ylabel(\"-log10 p (Welch t-test, unadjusted)\")\nax.legend(frameon=False)\ns.figure(fig, \"volcano_welch.png\", \"Welch t-test per protein; orange points pass BH FDR 0.05.\")\ns.save()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.923,
+      "stdout": "30 4.77 16.62\n6   protein    log_fc         adj_p\n0   KRT16  1.921667  1.133896e-09\n1  S100A7  2.117500  2.478943e-08\n2  DEFB4A  2.265000  2.698703e-08\n3     FLG -1.237500  1.193145e-06\n4   IL17A  1.709167  1.820394e-06\n5    FLG2 -1.350833  3.688965e-06\n6   KRT14 -0.435833  8.911505e-02\n7    PFN1 -0.290833  3.060878e-01\n8    PGK1  0.295833  3.060878e-01\n9     TTR -0.273333  7.698427e-01\nProteins with FDR below 0.05: 6, p = 1.13e-09. Of 30 proteins tested with Welch t-tests; the p-value is the smallest BH-adjusted p-value.\nKRT16, log fold change, psoriasis minus healthy: 1.922 (1.597 to 2.247), p = 3.78e-11. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05.\nKRT16, fold change, psoriasis relative to healthy: 3.789 (3.025 to 4.746). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nKRT16, BH-adjusted p-value: 1.134e-09. Benjamini-Hochberg adjusted p-value across 30 proteins.\nS100A7, log fold change, psoriasis minus healthy: 2.117 (1.675 to 2.56), p = 1.65e-09. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05.\nS100A7, fold change, psoriasis relative to healthy: 4.339 (3.194 to 5.896). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nS100A7, BH-adjusted p-value: 2.479e-08. Benjamini-Hochberg adjusted p-value across 30 proteins.\nDEFB4A, log fold change, psoriasis minus healthy: 2.265 (1.791 to 2.739), p = 2.7e-09. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05.\nDEFB4A, fold change, psoriasis relative to healthy: 4.807 (3.461 to 6.676). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nDEFB4A, BH-adjusted p-value: 2.699e-08. Benjamini-Hochberg adjusted p-value across 30 proteins.\nFLG, log fold change, psoriasis minus healthy: -1.237 (-1.55 to -0.9252), p = 1.59e-07. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05.\nFLG, fold change, psoriasis relative to healthy: 0.4241 (0.3416 to 0.5266). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nFLG, BH-adjusted p-value: 1.193e-06. Benjamini-Hochberg adjusted p-value across 30 proteins.\nIL17A, log fold change, psoriasis minus healthy: 1.709 (1.222 to 2.196), p = 3.03e-07. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05.\nIL17A, fold change, psoriasis relative to healthy: 3.27 (2.333 to 4.583). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nIL17A, BH-adjusted p-value: 1.82e-06. Benjamini-Hochberg adjusted p-value across 30 proteins.\nFLG2, log fold change, psoriasis minus healthy: -1.351 (-1.741 to -0.9611), p = 7.38e-07. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein passes FDR 0.05.\nFLG2, fold change, psoriasis relative to healthy: 0.3921 (0.2992 to 0.5137). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nFLG2, BH-adjusted p-value: 3.689e-06. Benjamini-Hochberg adjusted p-value across 30 proteins.\nKRT14, log fold change, psoriasis minus healthy: -0.4358 (-0.7968 to -0.07491), p = 0.0208. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05.\nKRT14, fold change, psoriasis relative to healthy: 0.7393 (0.5756 to 0.9494). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nKRT14, BH-adjusted p-value: 0.08912. Benjamini-Hochberg adjusted p-value across 30 proteins.\nPFN1, log fold change, psoriasis minus healthy: -0.2908 (-0.6279 to 0.04622), p = 0.0864. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05.\nPFN1, fold change, psoriasis relative to healthy: 0.8174 (0.6471 to 1.033). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nPFN1, BH-adjusted p-value: 0.3061. Benjamini-Hochberg adjusted p-value across 30 proteins.\nPGK1, log fold change, psoriasis minus healthy: 0.2958 (-0.05281 to 0.6445), p = 0.0918. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05.\nPGK1, fold change, psoriasis relative to healthy: 1.228 (0.9641 to 1.563). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nPGK1, BH-adjusted p-value: 0.3061. Benjamini-Hochberg adjusted p-value across 30 proteins.\nTTR, log fold change, psoriasis minus healthy: -0.2733 (-0.7609 to 0.2143), p = 0.257. Difference in mean log-scale abundance (assumed log2), Welch 95% CI and unadjusted p; this protein does not pass FDR 0.05.\nTTR, fold change, psoriasis relative to healthy: 0.8274 (0.5901 to 1.16). 2 raised to the log fold change, assuming log2 scale; interval transformed likewise.\nTTR, BH-adjusted p-value: 0.7698. Benjamini-Hochberg adjusted p-value across 30 proteins.\nTested methods that ran: \n",
+      "stderr": ""
+     },
+     "figures": [
+      "volcano_welch.png"
+     ]
+    },
+    {
+     "id": "e9c32819-046e-4ddf-ade7-d578762cdf7a",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            data = changed(\n                data, f[\"mark\"], kind, seed, f[\"shuffle\"], f.get(\"key\"), without, samples\n            )\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 18.854,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "f4a71368-d28e-4077-b0dd-d553580845ac",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nfrom scipy import stats\nfrom statsmodels.stats.multitest import multipletests\ndf=pd.read_csv('in/synthetic-psoriasis-proteins.csv')\nprint(df.diagnosis.value_counts())\nprot=[c for c in df.columns if c not in('sample','diagnosis')]\nlab=df.diagnosis.astype(str)\npso=[v for v in lab.unique() if 'ps' in v.lower()][0]\nhl=[v for v in lab.unique() if v!=pso][0]\nprint(pso,hl, df[prot].min().min(), df[prot].max().max())\na=df[df.diagnosis==pso][prot]; b=df[df.diagnosis==hl][prot]\nrows=[]\nfor p in prot:\n    x,y=a[p].values,b[p].values\n    d=x.mean()-y.mean(); vx,vy=x.var(ddof=1)/len(x),y.var(ddof=1)/len(y)\n    se=np.sqrt(vx+vy); dfw=(vx+vy)**2/(vx**2/(len(x)-1)+vy**2/(len(y)-1))\n    t=d/se; pv=2*stats.t.sf(abs(t),dfw); q=stats.t.ppf(.975,dfw)\n    rows.append((p,d,d-q*se,d+q*se,pv,t))\nr=pd.DataFrame(rows,columns=['p','d','lo','hi','pv','t']).set_index('p')\nr['adj']=multipletests(r.pv,method='fdr_bh')[1]\nprint(r.sort_values('adj').head(10).round(4))\nnsig=int((r.adj<0.05).sum()); print(nsig)\nest=[{\"name\":\"Proteins with FDR below 0.05\",\"value\":nsig,\"null\":0,\"p\":float(r.adj.min()),\"shuffle\":[\"diagnosis\"],\n \"how\":\"Count of the 30 proteins with BH-adjusted Welch p below 0.05; p is the smallest adjusted p-value.\"}]\nfor p in [\"KRT16\",\"S100A7\",\"DEFB4A\",\"FLG\",\"IL17A\",\"FLG2\",\"KRT14\"]:\n    s=r.loc[p]\n    est.append({\"name\":f\"{p}, log fold change, psoriasis minus healthy\",\"value\":s.d,\"low\":s.lo,\"high\":s.hi,\"level\":95,\"p\":s.pv,\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":s.t}})\n    if p==\"KRT14\": break\n    est.append({\"name\":f\"{p}, fold change, psoriasis relative to healthy\",\"value\":2**s.d,\"low\":2**s.lo,\"high\":2**s.hi,\"level\":95,\"p\":s.pv,\"null\":1})\n    est.append({\"name\":f\"{p}, BH-adjusted p-value\",\"value\":s.adj})\nres={\"status\":\"answered\",\n\"method\":\"Per-protein Welch t-test on the log-scale abundances (range 4.8-16.6, already log scale, assumed log2), difference in group means psoriasis minus healthy with Welch-Satterthwaite 95% CI; fold change = 2^difference; Benjamini-Hochberg across all 30 proteins.\",\n\"rows\":[{\"file\":\"synthetic-psoriasis-proteins.csv\",\"read\":len(df),\"used\":len(df),\"excluded\":[]}],\n\"groups\":[{\"label\":\"psoriasis\",\"file\":\"synthetic-psoriasis-proteins.csv\",\"where\":{\"diagnosis\":pso},\"n\":len(a)},\n          {\"label\":\"healthy\",\"file\":\"synthetic-psoriasis-proteins.csv\",\"where\":{\"diagnosis\":hl},\"n\":len(b)}],\n\"estimates\":est,\n\"requirements\":[{\"asked\":\"compare every protein column between the two diagnosis groups on a log scale\",\"done\":True,\"how\":\"30 numeric columns, already log scale, Welch t-tests\"},\n {\"asked\":\"Benjamini-Hochberg false discovery rate correction across all proteins\",\"done\":True,\"how\":\"BH over 30 p-values\"},\n {\"asked\":\"group sizes\",\"done\":True,\"how\":f\"{len(a)} psoriasis, {len(b)} healthy\"}],\n\"assumptions\":[\"samples independent\",\"approximately normal log abundances within groups\",\"values are log2\"]}\nos.makedirs('out',exist_ok=True)\njson.dump(res,open('out/result.json','w'),default=float)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.719,
+      "stdout": "diagnosis\npsoriasis    12\nhealthy      12\nName: count, dtype: int64\npsoriasis healthy 4.77 16.62\n             d      lo      hi      pv        t     adj\np                                                      \nKRT16   1.9217  1.5968  2.2466  0.0000  12.2878  0.0000\nS100A7  2.1175  1.6752  2.5598  0.0000   9.9400  0.0000\nDEFB4A  2.2650  1.7911  2.7389  0.0000   9.9542  0.0000\nFLG    -1.2375 -1.5498 -0.9252  0.0000  -8.3396  0.0000\nIL17A   1.7092  1.2220  2.1963  0.0000   7.2843  0.0000\nFLG2   -1.3508 -1.7406 -0.9611  0.0000  -7.2596  0.0000\nKRT14  -0.4358 -0.7968 -0.0749  0.0208  -2.5468  0.0891\nPGK1    0.2958 -0.0528  0.6445  0.0918   1.7740  0.3061\nPFN1   -0.2908 -0.6279  0.0462  0.0864  -1.8180  0.3061\nCOL1A1 -0.1650 -0.5510  0.2210  0.3849  -0.8866  0.7698\n6\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  },
+  {
+   "id": "10e2d3d6-7add-468e-84be-bfd0e36d2728",
+   "question": "What are the normal functions of KRT16, S100A7, DEFB4A, FLG, IL17A and FLG2, and are they known to relate to skin barrier biology or inflammation?",
+   "mode": "research",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [
+    "UniProt"
+   ],
+   "plan": {
+    "task": {
+     "root": "47cd522e-baab-4048-9461-0bfb2f098807",
+     "step": "s3"
+    },
+    "policy": "a9aacb94132f114c216adabd6659856434681c8a9fd3e0e89c2fc5326f5a5f9a",
+    "fresh": true,
+    "lookups": [
+     {
+      "kind": "UniProt",
+      "terms": [
+       "KRT16"
+      ]
+     },
+     {
+      "kind": "UniProt",
+      "terms": [
+       "S100A7"
+      ]
+     },
+     {
+      "kind": "UniProt",
+      "terms": [
+       "DEFB4A"
+      ]
+     },
+     {
+      "kind": "UniProt",
+      "terms": [
+       "FLG"
+      ]
+     },
+     {
+      "kind": "UniProt",
+      "terms": [
+       "IL17A"
+      ]
+     },
+     {
+      "kind": "UniProt",
+      "terms": [
+       "FLG2"
+      ]
+     }
+    ],
+    "sources": [
+     "UniProt"
+    ],
+    "finished": [
+     "KRT16",
+     "S100A7",
+     "DEFB4A",
+     "FLG",
+     "IL17A",
+     "FLG2"
+    ],
+    "window": {
+     "window": null,
+     "estimate": 4820,
+     "reserve": 16384,
+     "kept": 0,
+     "dropped": 0
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 7895,
+     "output": 277,
+     "usd": null
+    },
+    {
+     "stage": "answer",
+     "input": 4992,
+     "output": 838,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Reviewing sources",
+   "answer": "**Search:** UniProt entries for KRT16, S100A7, DEFB4A, FLG, IL17A and FLG2, covering normal function and links to skin barrier or inflammation. I received six records, one per gene. They are background and say nothing about your data.\n\n- **KRT16:** A structural keratin that pairs with KRT6A and KRT6B in epithelial intermediate filaments. It contributes to the resilience of palm, sole, nail bed and oral mucosa, and is described as regulating epidermal innate immunity and inflammatory signaling after barrier disruption [1].\n- **S100A7:** The record exists but has no function description, so it says nothing about barrier or inflammation [2].\n- **DEFB4A:** The record (titled \"Defensin beta 4A\" and carrying no gene symbol field) describes antimicrobial activity against Gram-negative and Gram-positive bacteria and *C. albicans*. It also acts as a CCR6 ligand that attracts immature dendritic cells and memory T cells [3]. This is host defense and immune-cell recruitment, and the excerpt does not mention skin specifically.\n- **FLG:** Aggregates keratin filaments and promotes disulfide bonding among them during terminal epidermal differentiation [4]. The excerpt does not mention inflammation.\n- **IL17A:** An effector cytokine in antimicrobial defense and tissue integrity that signals through IL17RA–IL17RC to NF-κB and MAPK. It drives neutrophil recruitment and induction of antimicrobial peptides, including beta-defensins. It is also described as helping maintain epithelial barriers, including tight junction formation, though the excerpt names airway epithelium and \"mucosal epithelial cells\" rather than skin [5].\n- **FLG2:** Needed for cell–cell adhesion in the cornified layers and for the integrity and mechanical strength of the stratum corneum [6].\n\n**Left open:** These records give no disease associations, and S100A7 has no functional description here.",
+   "sources": [
+    {
+     "primaryGene": "KRT16",
+     "kind": "UniProt",
+     "service": "UniProt",
+     "key": "P08779",
+     "url": "https://www.uniprot.org/uniprotkb/P08779/entry",
+     "title": "Keratin, type I cytoskeletal 16",
+     "excerpt": "Structural component of intermediate filaments in epithelial keratinocytes. Forms heteropolymers with type II keratins KRT6A and KRT6B, assembling into keratin intermediate filament networks that contribute to cytoskeletal resilience of palm, sole, nail bed and oral mucosa (PubMed:7539673, PubMed:8595410). Regulates epidermal innate immunity and inflammatory signaling in response to barrier disruption. Required for normal palmoplantar epidermal differentiation and nail unit structure (By similarity)",
+     "detail": "Reviewed · Homo sapiens",
+     "authors": "",
+     "doi": "",
+     "type": "Protein function"
+    },
+    {
+     "primaryGene": "S100A7",
+     "kind": "UniProt",
+     "service": "UniProt",
+     "key": "P31151",
+     "url": "https://www.uniprot.org/uniprotkb/P31151/entry",
+     "title": "Protein S100-A7",
+     "excerpt": "This record exists but has no description of the protein's function.",
+     "detail": "Reviewed · Homo sapiens",
+     "authors": "",
+     "doi": "",
+     "type": "Protein function"
+    },
+    {
+     "kind": "UniProt",
+     "service": "UniProt",
+     "key": "O15263",
+     "url": "https://www.uniprot.org/uniprotkb/O15263/entry",
+     "title": "Defensin beta 4A",
+     "excerpt": "Exhibits antimicrobial activity against Gram-negative bacteria and Gram-positive bacteria, with highest activity against Gram-negative bacteria (PubMed:10837369, PubMed:9202117). Antimicrobial activity against P.aeruginosa seems to be salt-sensitive and is reduced with high salt concentrations greater than 25 mM (PubMed:10837369). Also exhibits antimicrobial activity against the yeast C.albicans (PubMed:10837369, PubMed:30050988, PubMed:9202117). Permeabilizes C.albicans cell membranes via targeting plasma membrane lipid phosphatidylinositol 4,5-bisphosphate (PIP2), thereby leading to cell fragmentation and cell death (PubMed:30050988). Acts as a ligand for C-C chemokine receptor CCR6 (PubMed:10521347, PubMed:20068036). Binds to CCR6 and induces chemotactic activity of CCR6-expressing cells, such as immature dendritic cells and memory T cells (PubMed:10521347, PubMed:20068036)",
+     "detail": "Reviewed · Homo sapiens",
+     "authors": "",
+     "doi": "",
+     "type": "Protein function"
+    },
+    {
+     "primaryGene": "FLG",
+     "kind": "UniProt",
+     "service": "UniProt",
+     "key": "P20930",
+     "url": "https://www.uniprot.org/uniprotkb/P20930/entry",
+     "title": "Filaggrin",
+     "excerpt": "Aggregates keratin intermediate filaments and promotes disulfide-bond formation among the intermediate filaments during terminal differentiation of mammalian epidermis",
+     "detail": "Reviewed · Homo sapiens",
+     "authors": "",
+     "doi": "",
+     "type": "Protein function"
+    },
+    {
+     "primaryGene": "IL17A",
+     "kind": "UniProt",
+     "service": "UniProt",
+     "key": "Q16552",
+     "url": "https://www.uniprot.org/uniprotkb/Q16552/entry",
+     "title": "Interleukin-17A",
+     "excerpt": "Effector cytokine of innate and adaptive immune system involved in antimicrobial host defense and maintenance of tissue integrity (PubMed:24120361). Signals via IL17RA-IL17RC heterodimeric receptor complex, triggering homotypic interaction of IL17RA and IL17RC chains with TRAF3IP2 adapter. This leads to downstream TRAF6-mediated activation of NF-kappa-B and MAPkinase pathways ultimately resulting in transcriptional activation of cytokines, chemokines, antimicrobial peptides and matrix metalloproteinases, with potential strong immune inflammation (PubMed:17911633, PubMed:18684971, PubMed:19825828, PubMed:21350122, PubMed:24120361, PubMed:8676080). Plays an important role in connecting T cell-mediated adaptive immunity and acute inflammatory response to destroy extracellular bacteria and fungi. As a signature effector cytokine of T-helper 17 cells (Th17), primarily induces neutrophil activation and recruitment at infection and inflammatory sites (By similarity). In airway epithelium, mediates neutrophil chemotaxis via induction of CXCL1 and CXCL5 chemokines (By similarity). In secondary lymphoid organs, contributes to germinal center formation by regulating the chemotactic response of B cells to CXCL12 and CXCL13, enhancing retention of B cells within the germinal centers, B cell somatic hypermutation rate and selection toward plasma cells (By similarity). Effector cytokine of a subset of gamma-delta T cells that functions as part of an inflammatory circuit downstream IL1B, TLR2 and IL23A-IL12B to promote neutrophil recruitment for efficient bacterial clearance (By similarity). Effector cytokine of innate immune cells including invariant natural killer cell (iNKT) and group 3 innate lymphoid cells that mediate initial neutrophilic inflammation (By similarity). Involved in the maintenance of the integrity of epithelial barriers during homeostasis and pathogen infection (PubMed:21350122). Upon acute injury, has a direct role in epithelial barrier formation by regulating OCLN localization and tight junction biogenesis (By similarity). As part of the mucosal immune response induced by commensal bacteria, enhances host's ability to resist pathogenic bacterial and fungal infections by promoting neutrophil recruitment and antimicrobial peptides release (By similarity). In synergy with IL17F, mediates the production of antimicrobial beta-defensins DEFB1, DEFB103A, and DEFB104A by mucosal epithelial cells, limiting the entry of microbes through the epithelial barriers (By similarity). Involved in antiviral host defense through various mechanisms (By similarity). Enhances immunity against West Nile virus by promoting T cell cytotoxicity (By similarity). May play a beneficial role in influenza A virus (H5N1) infection by enhancing B cell recruitment and immune response in the lung (By similarity). Contributes to influenza A virus (H1N1) clearance by driving the differentiation of B-1a B cells, providing for production of virus-specific IgM antibodies at first line of host defense (By similarity)",
+     "detail": "Reviewed · Homo sapiens",
+     "authors": "",
+     "doi": "",
+     "type": "Protein function"
+    },
+    {
+     "primaryGene": "FLG2",
+     "kind": "UniProt",
+     "service": "UniProt",
+     "key": "Q5D862",
+     "url": "https://www.uniprot.org/uniprotkb/Q5D862/entry",
+     "title": "Filaggrin-2",
+     "excerpt": "Essential for normal cell-cell adhesion in the cornified cell layers (PubMed:29758285). Important for proper integrity and mechanical strength of the stratum corneum of the epidermis (PubMed:29505760)",
+     "detail": "Reviewed · Homo sapiens",
+     "authors": "",
+     "doi": "",
+     "type": "Protein function"
+    }
+   ],
+   "searches": [
+    {
+     "kind": "UniProt",
+     "query": "gene_exact:KRT16 AND organism_id:9606 AND reviewed:true",
+     "service": "UniProt",
+     "time": "2026-12-29T06:22:18.481779+00:00",
+     "count": 1,
+     "kept": 1,
+     "limit": 3,
+     "toolId": "search_uniprot",
+     "toolVersion": 2,
+     "requests": 1,
+     "destination": "rest.uniprot.org",
+     "elapsedMs": 832,
+     "focus": "KRT16",
+     "citations": [
+      1
+     ],
+     "duplicates": 0
+    },
+    {
+     "kind": "UniProt",
+     "query": "gene_exact:S100A7 AND organism_id:9606 AND reviewed:true",
+     "service": "UniProt",
+     "time": "2026-12-29T06:22:19.326287+00:00",
+     "count": 1,
+     "kept": 1,
+     "limit": 3,
+     "toolId": "search_uniprot",
+     "toolVersion": 2,
+     "requests": 1,
+     "destination": "rest.uniprot.org",
+     "elapsedMs": 653,
+     "focus": "S100A7",
+     "citations": [
+      2
+     ],
+     "duplicates": 0
+    },
+    {
+     "kind": "UniProt",
+     "query": "gene_exact:DEFB4A AND organism_id:9606 AND reviewed:true",
+     "service": "UniProt",
+     "time": "2026-12-29T06:22:20.000535+00:00",
+     "count": 1,
+     "kept": 1,
+     "limit": 3,
+     "toolId": "search_uniprot",
+     "toolVersion": 2,
+     "requests": 1,
+     "destination": "rest.uniprot.org",
+     "elapsedMs": 670,
+     "focus": "DEFB4A",
+     "citations": [
+      3
+     ],
+     "duplicates": 0
+    },
+    {
+     "kind": "UniProt",
+     "query": "gene_exact:FLG AND organism_id:9606 AND reviewed:true",
+     "service": "UniProt",
+     "time": "2026-12-29T06:22:20.683524+00:00",
+     "count": 2,
+     "kept": 1,
+     "limit": 3,
+     "toolId": "search_uniprot",
+     "toolVersion": 2,
+     "requests": 1,
+     "destination": "rest.uniprot.org",
+     "elapsedMs": 663,
+     "focus": "FLG",
+     "citations": [
+      4
+     ],
+     "duplicates": 0
+    },
+    {
+     "kind": "UniProt",
+     "query": "gene_exact:IL17A AND organism_id:9606 AND reviewed:true",
+     "service": "UniProt",
+     "time": "2026-12-29T06:22:21.361633+00:00",
+     "count": 1,
+     "kept": 1,
+     "limit": 3,
+     "toolId": "search_uniprot",
+     "toolVersion": 2,
+     "requests": 1,
+     "destination": "rest.uniprot.org",
+     "elapsedMs": 655,
+     "focus": "IL17A",
+     "citations": [
+      5
+     ],
+     "duplicates": 0
+    },
+    {
+     "kind": "UniProt",
+     "query": "gene_exact:FLG2 AND organism_id:9606 AND reviewed:true",
+     "service": "UniProt",
+     "time": "2026-12-29T06:22:22.031657+00:00",
+     "count": 1,
+     "kept": 1,
+     "limit": 3,
+     "toolId": "search_uniprot",
+     "toolVersion": 2,
+     "requests": 1,
+     "destination": "rest.uniprot.org",
+     "elapsedMs": 657,
+     "focus": "FLG2",
+     "citations": [
+      6
+     ],
+     "duplicates": 0
+    }
+   ],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "a9fbf18b-bfbf-4d22-84d6-8ee1b6d2ef0a",
+   "question": "Report on Which proteins differ between psoriasis and healthy skin, by how much, and what do the clearest ones normally do?",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "47cd522e-baab-4048-9461-0bfb2f098807",
+     "step": "report"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "597172a4-b44d-42ae-bb54-90b1a8266526",
+       "name": "synthetic-psoriasis-proteins.csv",
+       "original": "synthetic-psoriasis-proteins.csv",
+       "size": 4641,
+       "sha256": "23127d95b69c50dac47c314db7a7bb650d4b4d17718f0bf4f9cfa4a3ada0725c",
+       "rows": 24,
+       "columns": [
+        {
+         "name": "sample",
+         "type": "text",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "diagnosis",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "ACTB",
+         "type": "number",
+         "blank": 0,
+         "distinct": 21
+        },
+        {
+         "name": "GAPDH",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "ALB",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "TTR",
+         "type": "number",
+         "blank": 0,
+         "distinct": 20
+        },
+        {
+         "name": "APOA1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "S100A7",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "DEFB4A",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "IL17A",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "KRT16",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "FLG",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "FLG2",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "KRT5",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "KRT14",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "COL1A1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "COL3A1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "FN1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "VIM",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "ANXA1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "HSPA5",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "ENO1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "PGK1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "LDHA",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "TPI1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "CFL1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "PFN1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "GSTP1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "PRDX1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        },
+        {
+         "name": "SOD1",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "CAT",
+         "type": "number",
+         "blank": 0,
+         "distinct": 22
+        },
+        {
+         "name": "TXN",
+         "type": "number",
+         "blank": 0,
+         "distinct": 23
+        }
+       ]
+      }
+     ],
+     "kind": "report",
+     "report": {
+      "answer": "Six of the 30 proteins differ between psoriasis and healthy skin at a false discovery rate below 0.05, with 12 samples per group. DEFB4A, S100A7, KRT16 and IL17A are higher in psoriasis, by roughly 3- to 5-fold. FLG and FLG2 are lower, at roughly 0.4 times the healthy level. UniProt, as background, describes KRT16, DEFB4A, IL17A, FLG and FLG2 as involved in epidermal structure, antimicrobial defence or inflammatory signalling; S100A7's record gave no function. These are associations in a small sample, not evidence of cause.",
+      "findings": [
+       {
+        "text": "Four proteins are higher in psoriasis than in healthy skin (log2 scale assumed). DEFB4A: log fold change 2.26 (95% CI 1.79 to 2.74), fold change 4.8, adjusted p = 2.7e-08. S100A7: 2.12 (1.68 to 2.56), fold change 4.3, adjusted p = 2.5e-08. KRT16: 1.92 (1.60 to 2.25), fold change 3.8, adjusted p = 1.1e-09. IL17A: 1.71 (1.22 to 2.20), fold change 3.3, adjusted p = 1.8e-06. The intervals are unadjusted Welch intervals.",
+        "steps": [
+         2
+        ]
+       },
+       {
+        "text": "Two proteins are lower in psoriasis. FLG: log fold change -1.24 (95% CI -1.55 to -0.93), fold change 0.42, adjusted p = 1.2e-06. FLG2: -1.35 (-1.74 to -0.96), fold change 0.39, adjusted p = 3.7e-06. This result holds up after correcting for 30 tests.",
+        "steps": [
+         2
+        ]
+       },
+       {
+        "text": "No other protein passed FDR 0.05. KRT14 was closest, with a log fold change of -0.44 (95% CI -0.80 to -0.07) and an adjusted p of 0.089. PFN1 had an adjusted p of 0.31. These results do not rule out modest differences in either direction.",
+        "steps": [
+         2
+        ]
+       },
+       {
+        "text": "In a PCA of all proteins, PC1 (19.5% of variance) separates the two groups. The mean PC1 difference, healthy minus psoriasis, was -4.57 (95% CI -5.11 to -4.02). PC2 did not separate them (difference -0.02, 95% CI -1.78 to 1.73, p = 0.98). PC1 is driven mainly by KRT16, DEFB4A, FLG2, FLG, S100A7, IL17A and KRT14, the same proteins as in the per-protein comparison. No sample was flagged as an outlier.",
+        "steps": [
+         1
+        ]
+       },
+       {
+        "text": "Background from UniProt, not from the researcher's data: KRT16 is a keratin described as regulating epidermal innate immunity and inflammatory signalling after barrier disruption. DEFB4A has antimicrobial activity and attracts immature dendritic cells and memory T cells. IL17A is an effector cytokine that drives neutrophil recruitment and induction of antimicrobial peptides. FLG aggregates keratin filaments during epidermal differentiation. FLG2 supports cell adhesion and the strength of the stratum corneum. The S100A7 record had no function description.",
+        "steps": [
+         3
+        ]
+       }
+      ],
+      "unsettled": [
+       "The data appeared to be already on a log scale and were assumed to be log2. If the base differs, the reported fold changes change, although the direction and the p-values do not.",
+       "Only 12 samples per group were available, and the data give no information on age, body site, batch or treatment, so confounding cannot be assessed. The differences are associations only.",
+       "UniProt gave no function for S100A7 and no disease associations for any protein, so the functional background is incomplete. It was also not checked whether the lookup names were chosen only after the comparison."
+      ],
+      "next": [
+       "Is the difference in KRT14 between psoriasis and healthy skin clearer when the effect is estimated with a model that also includes PC2 or other sample-level structure?"
+      ],
+      "removed": 0,
+      "tests": 20,
+      "allowance": {
+       "rows": [
+        {
+         "asks": "Which proteins differ between psoriasis and healthy skin, and by how much?",
+         "main": true,
+         "steps": [
+          2
+         ],
+         "p": 1.1338962668445075e-09,
+         "ways": 1,
+         "tested": 30,
+         "corrected": 1.1338962668445075e-09,
+         "result": "holds",
+         "verdict": "Holds up",
+         "shown": [
+          "< 0.0001",
+          "< 0.0001"
+         ]
+        },
+        {
+         "asks": "Do the principal components of the protein data separate psoriasis from healthy skin?",
+         "main": false,
+         "steps": [
+          1
+         ],
+         "p": 0.0033333333333333335,
+         "ways": 3,
+         "tested": 10,
+         "corrected": 0.0033333333333333335,
+         "result": "holds",
+         "verdict": "Holds up",
+         "shown": [
+          "0.0033",
+          "0.0033"
+         ]
+        }
+       ],
+       "checks": 0,
+       "summary": "The main question stands on its own, so its p-value isn’t corrected for the others. It covers 30 comparisons, and its p-value allows for those. One further question was tested, so there was nothing to correct it for."
+      }
+     },
+     "label": "Research report"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 8722,
+     "output": 15,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 3918,
+     "output": 1083,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 7414,
+     "output": 1414,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Report ready",
+   "answer": "**Research report.** claude-sonnet-5-5 planned the steps and wrote this summary. No person has reviewed it.\n\nSix of the 30 proteins differ between psoriasis and healthy skin at a false discovery rate below 0.05, with 12 samples per group. DEFB4A, S100A7, KRT16 and IL17A are higher in psoriasis, by roughly 3- to 5-fold. FLG and FLG2 are lower, at roughly 0.4 times the healthy level. UniProt, as background, describes KRT16, DEFB4A, IL17A, FLG and FLG2 as involved in epidermal structure, antimicrobial defence or inflammatory signalling; S100A7's record gave no function. These are associations in a small sample, not evidence of cause.\n\n**Findings**\n\n- Four proteins are higher in psoriasis than in healthy skin (log2 scale assumed). DEFB4A: log fold change 2.26 (95% CI 1.79 to 2.74), fold change 4.8, adjusted p = 2.7e-08. S100A7: 2.12 (1.68 to 2.56), fold change 4.3, adjusted p = 2.5e-08. KRT16: 1.92 (1.60 to 2.25), fold change 3.8, adjusted p = 1.1e-09. IL17A: 1.71 (1.22 to 2.20), fold change 3.3, adjusted p = 1.8e-06. The intervals are unadjusted Welch intervals. (step 2)\n- Two proteins are lower in psoriasis. FLG: log fold change -1.24 (95% CI -1.55 to -0.93), fold change 0.42, adjusted p = 1.2e-06. FLG2: -1.35 (-1.74 to -0.96), fold change 0.39, adjusted p = 3.7e-06. This result holds up after correcting for 30 tests. (step 2)\n- No other protein passed FDR 0.05. KRT14 was closest, with a log fold change of -0.44 (95% CI -0.80 to -0.07) and an adjusted p of 0.089. PFN1 had an adjusted p of 0.31. These results do not rule out modest differences in either direction. (step 2)\n- In a PCA of all proteins, PC1 (19.5% of variance) separates the two groups. The mean PC1 difference, healthy minus psoriasis, was -4.57 (95% CI -5.11 to -4.02). PC2 did not separate them (difference -0.02, 95% CI -1.78 to 1.73, p = 0.98). PC1 is driven mainly by KRT16, DEFB4A, FLG2, FLG, S100A7, IL17A and KRT14, the same proteins as in the per-protein comparison. No sample was flagged as an outlier. (step 1)\n- Background from UniProt, not from the researcher's data: KRT16 is a keratin described as regulating epidermal innate immunity and inflammatory signalling after barrier disruption. DEFB4A has antimicrobial activity and attracts immature dendritic cells and memory T cells. IL17A is an effector cytokine that drives neutrophil recruitment and induction of antimicrobial peptides. FLG aggregates keratin filaments during epidermal differentiation. FLG2 supports cell adhesion and the strength of the stratum corneum. The S100A7 record had no function description. (step 3)\n\n**Not settled**\n\n- The data appeared to be already on a log scale and were assumed to be log2. If the base differs, the reported fold changes change, although the direction and the p-values do not.\n- Only 12 samples per group were available, and the data give no information on age, body site, batch or treatment, so confounding cannot be assessed. The differences are associations only.\n- UniProt gave no function for S100A7 and no disease associations for any protein, so the functional background is incomplete. It was also not checked whether the lookup names were chosen only after the comparison.\n\n**Everything that was run**\n\n| Step | Origin | Outcome |\n| --- | --- | --- |\n| 1. Sample structure check by diagnosis (PCA) | planned | Generated code · checks passed |\n| 2. Protein differences, psoriasis vs healthy skin | planned | Generated code · checks passed |\n| 3. What the clearest proteins normally do | planned | 6 records from UniProt |\n\n**Allowing for the number of tests**\n\nThe main question stands on its own, so its p-value isn’t corrected for the others. It covers 30 comparisons, and its p-value allows for those. One further question was tested, so there was nothing to correct it for.\n\n| Question | Step | p | Corrected p | After correction |\n| --- | --- | --- | --- | --- |\n| Which proteins differ between psoriasis and healthy skin, and by how much? (main) Covers 30 comparisons. | 2 | < 0.0001 | < 0.0001 | Holds up |\n| Do the principal components of the protein data separate psoriasis from healthy skin? Covers 10 comparisons. | 1 | 0.0033 | 0.0033 | Holds up |",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  }
+ ]
+}

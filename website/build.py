@@ -76,12 +76,22 @@ FEATURES = {
         "research-a-question-in-several-steps",
         "Generated analyses",
     ),
+    "lookup": Feature(
+        "Look up what a finding means",
+        "look-up-genes-drugs-trials-and-datasets",
+        "Generated analyses",
+    ),
+    "counted": Feature(
+        "See which results hold up",
+        "allowing-for-the-number-of-tests",
+        "Generated analyses",
+    ),
     "genes": Feature("Compare sequencing counts", "sequencing-counts", "Generated analyses"),
     "method": Feature(
         "Save a method and use it again", "save-a-method-and-use-it-again", "Generated analyses"
     ),
     "workers": Feature(
-        "See which workers are connected", "see-which-workers-are-connected", "Generated analyses"
+        "See which workers are connected", "see-which-workers-are-connected", "Workspace"
     ),
     "checks": Feature(
         "See how an answer was checked", "what-the-checks-tell-you", "Generated analyses"
