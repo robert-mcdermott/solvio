@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=820d11f5d822">
+<link rel="stylesheet" href="assets/style.css?v=a0080017d890">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -54,7 +54,7 @@
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="generated-analysis-code">Generated analysis code</h1>
-<p><strong>Status.</strong> Released in v0.8.0. v0.9.0 adds <a href="chat-analysis.html#use-an-excel-workbook">Excel workbooks</a>, <a href="#clusters">better cluster finding</a> and <a href="#research-tasks">tables that research steps share</a>. v0.10.0 lets the model <a href="#figures">look at its figures</a> and publishes a <a href="#question-set">question set</a> with scores. v0.10.1 compares <a href="#joined-tables">joined tables</a> row by row and warns about <a href="#removed-duplicates">removed duplicates</a>. v0.11.0 <a href="#reproducing-a-result">repeats saved results</a>, takes larger files and publishes scores for <a href="#open-questions">open questions</a>. v0.12.0 adds <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">lookups in public databases</a> and <a href="#allowing-for-the-number-of-tests">allows for the number of tests</a> in research tasks. All four <a href="#stages">stages</a> are built, including <a href="#lab-methods">lab methods</a> and <a href="#tested-methods">tested methods</a>. <a href="#research-tasks">Research tasks</a> combine several analyses. Once an administrator <a href="lab-compute.html#allow-generated-code-on-a-worker">sets up a worker</a>, everyone who is signed in can <a href="chat-analysis.html#write-code-for-a-question">ask in chat</a> and <a href="lab-compute.html#offer-it-in-chat">switch it off for themselves</a>. <a href="#left-out-of-stage-2">Some of stage 2 was left out</a>. This design extends the <a href="chat-analysis.html#container-execution">container execution plan</a> and marks where it departs from it.</p>
+<p><strong>Status.</strong> Released in v0.8.0. v0.9.0 adds <a href="chat-analysis.html#use-an-excel-workbook">Excel workbooks</a>, <a href="#clusters">better cluster finding</a> and <a href="#research-tasks">tables that research steps share</a>. v0.10.0 lets the model <a href="#figures">look at its figures</a> and publishes a <a href="#question-set">question set</a> with scores. v0.10.1 compares <a href="#joined-tables">joined tables</a> row by row and warns about <a href="#removed-duplicates">removed duplicates</a>. v0.11.0 <a href="#reproducing-a-result">repeats saved results</a>, takes larger files and publishes scores for <a href="#open-questions">open questions</a>. v0.12.0 adds <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">lookups in public databases</a> and <a href="#allowing-for-the-number-of-tests">allows for the number of tests</a> in research tasks. v0.13.0 <a href="#problems-in-the-data">notices problems in the data</a> and publishes results on <a href="#published-studies">published studies</a>. All four <a href="#stages">stages</a> are built, including <a href="#lab-methods">lab methods</a> and <a href="#tested-methods">tested methods</a>. <a href="#research-tasks">Research tasks</a> combine several analyses. Once an administrator <a href="lab-compute.html#allow-generated-code-on-a-worker">sets up a worker</a>, everyone who is signed in can <a href="chat-analysis.html#write-code-for-a-question">ask in chat</a> and <a href="lab-compute.html#offer-it-in-chat">switch it off for themselves</a>. <a href="#left-out-of-stage-2">Some of stage 2 was left out</a>. This design extends the <a href="chat-analysis.html#container-execution">container execution plan</a> and marks where it departs from it.</p>
 <p>Solvio runs a fixed set of reviewed methods. When a question falls outside them, it <a href="chat-analysis.html#when-part-of-a-question-isnt-covered">says which part isn’t covered</a> instead of answering a different question. This feature adds the next step. The model writes a Python or R program for the full question, runs it in an isolated container, fixes its own errors, and returns figures, tables, numbers and code in the chat.</p>
 <h2 id="decisions">Decisions</h2>
 <table>
@@ -132,7 +132,7 @@
 </tr>
 <tr>
 <td><strong>…, with a warning</strong></td>
-<td>Added to any of these labels if the program <a href="#removed-duplicates">removed rows as duplicates</a> and you should check that they are copies.</td>
+<td>Added to any of these labels if the program <a href="#removed-duplicates">removed rows as duplicates</a> and you should check that they are copies, or if it passed over <a href="#problems-in-the-data">a problem in the data</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -152,7 +152,7 @@
     C --&gt;|Error or failed check| M
     C --&gt; R[Checked result in chat]
 </code></pre>
-<p><strong>Write.</strong> The model receives the question, column names and types, the number of blank and distinct entries, the list of installed packages with versions, and the output contract. It replies with one program. It often looks at the data first and analyses it in a second run. This works over plain text, so it needs no vendor-specific tool calling and can use any configured provider.</p>
+<p><strong>Write.</strong> The model receives the question, column names and types, the number of blank and distinct entries, any <a href="#problems-in-the-data">problems found in the files</a>, the list of installed packages with versions, and the output contract. It replies with one program. It often looks at the data first and analyses it in a second run. This works over plain text, so it needs no vendor-specific tool calling and can use any configured provider.</p>
 <p><strong>Carry the requirements forward.</strong> The coverage check already finds the words a built-in method would ignore. Solvio passes those to the model as requirements. The result must say how it handled each one, for example “smokers: kept rows where <code>smoker</code> is yes, 41 of 120”. A requirement without an answer fails the run’s checks.</p>
 <p><strong>Run and repair.</strong> A failed run returns the last part of its error output. A question has up to four runs of ten minutes each, including the first look at the data. Each run keeps its program, output and timing. When runs run out, the chat shows the last error and the code.</p>
 <p><strong>Reread.</strong> Passing checks can’t show that a number has the right label. Before it answers, the model rereads its program against the printed counts and can send a correction. It also confirms before telling the researcher that the files can’t answer the question, because a first program may only have looked at them.</p>
@@ -292,7 +292,7 @@
 </tr>
 <tr>
 <td><strong>No effect when shuffled</strong></td>
-<td>It runs on 40 copies with the outcome column shuffled. Survival time and event move together. When each row is a gene, whole samples can swap places, as described below.</td>
+<td>It runs on 40 copies with the outcome column shuffled. Survival time and event move together, also when the time is worked out from two dates. When each row is a gene, whole samples can swap places, as described below.</td>
 <td>Effects appear far more often than chance allows, such as 8 of 40 at the 5% level (10 of 40 when many estimates are tested), a prediction stays strong, or a typical copy still finds more than a few of the genes.</td>
 </tr>
 <tr>
@@ -315,7 +315,93 @@
 <p>The first three share one container run of up to three minutes, so a slow program gets fewer copies. With fewer than ten shuffled copies the check is marked <strong>Not tested</strong>. The second program has up to three runs. By default the same model writes it in a separate request. The researcher can pick another model on the card, which makes a shared mistake less likely.</p>
 <p>Shuffling needs a column of the file. If a program names one that it made, such as a yes or no for each cluster, Solvio asks for the file’s column that it came from. If there is none, that result is left out of the check, and the check names it.</p>
 <p><strong>Samples in columns.</strong> A table with a row for each gene often names the groups only in its headings, such as <code>ctrl_1</code> to <code>ctrl_5</code> and <code>drug_1</code> to <code>drug_5</code>, so there is no outcome column. Solvio then finds the numbered columns that match the reported group sizes and swaps whole samples between the groups. A sound comparison finds almost no genes in such a copy. This tests the number of genes that differ, not each gene. It needs a single file and at least three samples in each group. A question that also uses a table from an earlier step isn’t tested this way, because results in that table don’t change.</p>
+<p><strong>Dates in a survival time.</strong> Many files hold the date of diagnosis and the date last seen instead of a survival time. If only the last date were shuffled, the time would still depend on when each person was diagnosed, and a sound program could look faulty. Solvio therefore moves all dates of a person that the program reads together with the event, apart from the date of birth and dates that define the groups. The dates have to be in the same file. An effect of the calendar year itself isn’t tested this way.</p>
 <p><strong>Not tested</strong> never fails an answer. Shuffling doesn’t apply to paired, one-sample and descriptive results, to equivalence tests, or to measures of fit such as AIC and calibration. It also doesn’t apply to Poisson models, where mixing groups with different rates produces effects even if the program is sound.</p>
+<h3 id="problems-in-the-data">Problems in the data</h3>
+<p>Two programs that read the wrong column agree with each other, so a second program can’t show it. Solvio looks at each table itself when it is attached, and tells the model what it found before anything is planned.</p><figure id="shot-noticed" >
+<a class="expand" aria-label="Enlarge screenshot. A report on a synthetic trial notes four ages of 999, and results that are missing more often in one group." href="assets/noticed-desktop.png">
+<img loading="lazy" alt="A report on a synthetic trial notes four ages of 999, and results that are missing more often in one group." width="1340" height="990" src="assets/noticed-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Solvio looked at the file before anything was planned. It found a code for a missing age, and that far more people in one group had no result.
+</figcaption>
+</figure>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Example</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Two times</strong></td>
+<td>A day of death that is filled only for people who died, beside days of follow-up for everyone</td>
+<td>With follow-up as the survival time, every death comes too late.</td>
+</tr>
+<tr>
+<td><strong>Uneven blanks</strong></td>
+<td>Education is blank for 45% of people who declined a trial and 1% of those who enrolled</td>
+<td>Leaving these rows out removes mostly one group.</td>
+</tr>
+<tr>
+<td><strong>Jumps from zero</strong></td>
+<td>A gene that is exactly 0 in all untreated samples and in the thousands in all treated ones</td>
+<td>This is often a value that could not be measured. It leads any ranking by p-value.</td>
+</tr>
+<tr>
+<td><strong>Impossible values</strong></td>
+<td>An age of 0 among adults, a heart rate of 754, or 999 for a missing value</td>
+<td>A few such values can shift an average or an adjusted estimate.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The model is told</strong> which columns are concerned and what to do. For uneven blanks the note gives the two entries of the group column, such as “Yes” and “No”. For jumps it gives the number of features and no names. For impossible values it gives how many there are and the limit they cross, or the number that stands for a missing value.</li>
+<li><strong>A note about one event is only about that event.</strong> In a trial on kidney disease, the note on the day of dialysis led Claude Haiku 5.5 to stop following patients there. That lost 81 of 217 deaths and hid a link. The note and the planner now say to follow everyone to the event in question.</li>
+<li><strong>A program that passes over the time of an event</strong> gets one request to look again. So does a result that is led by features that jump from zero, and a program that uses a column with impossible values and doesn’t seem to sort them out.</li>
+<li><strong>The reader is warned</strong> above the answer if the final program still does so, or if it left out rows whose blanks are uneven. A warning doesn’t fail the answer, because there can be a good reason.</li>
+<li><strong>A research task lists what matters for its steps</strong> under <strong>Check in the data</strong>, in the plan and in the report.</li>
+</ul>
+<p><strong>What the files don’t hold.</strong> The planner also names up to three facts that a reader would ask about and no column holds, such as age in a study of survival. Solvio drops one if a column has that name. The report must mention each, and lists them in any case. This is the model’s judgment, so it can miss one or name one that doesn’t matter.</p>
+<p><strong>When a value is impossible.</strong> Solvio knows limits for 15 common measurements, such as age, BMI, heart rate, blood pressure, sodium and haemoglobin. It goes by the column name, and only if the middle value is usual for a person in the units it knows. So it doesn’t judge a mouse’s heart rate, or mix up grams per litre and per decilitre. An age below 5 counts as a slip only if nearly everyone else is an adult and nobody is between 5 and 15. Codes such as −99 or 999 must repeat and lie far from every other value. Solvio changes nothing in the file. In about 35 tables from published studies, two got such notes, and the values were clearly wrong in both.</p>
+<p><strong>Limits.</strong> Solvio looks for these four patterns only. It compares blanks between two groups, not three or more. Times must be numbers in columns with a name such as <code>death_day</code> or <code>followup_months</code>, so dates aren’t compared. A gene on the Y chromosome or a deleted gene also jumps from zero, and the note says so. Tables with more than 200,000 rows or 30 million cells aren’t looked at.</p>
+<p><strong>Tried in December 2026.</strong> Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol worked through public data from published studies with these checks in place.</p>
+<table>
+<thead>
+<tr>
+<th>Study</th>
+<th>Reports</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Survival in chronic kidney disease</td>
+<td>3</td>
+<td>2 right, 1 partly right</td>
+</tr>
+<tr>
+<td>Joining a trial on stopping smoking</td>
+<td>3</td>
+<td>2 right, 1 partly right</td>
+</tr>
+<tr>
+<td>Airway cells with and without dexamethasone</td>
+<td>3</td>
+<td>2 right, 1 partly right</td>
+</tr>
+<tr>
+<td>Survival after kidney cancer surgery</td>
+<td>1</td>
+<td>1 right</td>
+</tr>
+</tbody>
+</table>
+<p>The checks were designed on these same studies, mostly on reports that had gone wrong without them. The developers judged the reports, and the numbers count the latest run of each. So this shows that the checks do what they were built for. It isn’t a rate to expect on new data. The smoking and kidney cancer reports were made before the last changes to the notes. In 18 other public datasets, two got a note, both on uneven blanks that were really there.</p>
 <h3 id="how-well-the-checks-work">How well the checks work</h3>
 <p>Measured in December 2026 on small synthetic files with known answers. Treat the rates as a first estimate, because real files are messier.</p><figure id="shot-cells" >
 <a class="expand" aria-label="Enlarge screenshot. A warning above an answer about blood cells says that one program found seven groups and a second found four." href="assets/cells-desktop.png">
@@ -708,10 +794,20 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <ul>
 <li>Open questions on real study data, written and scored by people outside the project. The <a href="#open-questions">open questions below</a> come from Solvio’s own development and use made-up data.</li>
 <li>Counting tests outside a task, such as earlier questions about the same file.</li>
+<li>Other <a href="#problems-in-the-data">problems in the data</a>, such as dates in the wrong order or units that differ between sites.</li>
+<li>Impossible values in measurements that Solvio doesn’t know, or in animals.</li>
 <li>Steps that use the browser’s built-in methods.</li>
 <li>Lookups for other species. Gene, protein and pathway records are human.</li>
 <li>Passing on anything but a table, such as a fitted model.</li>
 </ul>
+<h3 id="checking-the-directions">Checking the directions</h3>
+<p>A report can quote every number correctly and still read a result backwards. For example, 20% of patients with an added treatment need extra painkillers and 40% without it, and the report counts that against the treatment.</p>
+<ol>
+<li><strong>The model reads the finished report once more.</strong> It works out from the estimates which group has more and whether that is good or bad, and only then compares this with the sentence. It doesn’t judge size, certainty or cause.</li>
+<li><strong>The writer gets one chance to correct</strong> each sentence that seems backwards. The corrected report is read again.</li>
+<li><strong>The reader is told what stays in doubt</strong>, under <strong>Check the direction</strong>, with the reason.</li>
+</ol>
+<p><strong>First results.</strong> In December 2026, the check read 120 stored reports, each with the model that had written it. It flagged one, which had such a mistake in three places, and it found all three. The developers then turned one sentence around in each of 25 reports, for example “higher” to “lower”, and the check found all 25. These were plain reversals, so expect it to miss subtler ones. It uses the same model as the report, which can repeat its own mistake, and adds one or two short requests to each report.</p>
 <h3 id="allowing-for-the-number-of-tests">Allowing for the number of tests</h3>
 <p>Of 20 tests without any real effect, one is expected to give p &lt; 0.05 by chance. A research task can easily run that many, so before the report is written, Solvio corrects them for one another.</p><figure id="shot-counted" >
 <a class="expand" aria-label="Enlarge screenshot. A table in a research report. The south region has p = 0.022, or 0.41 after correction, and doesn’t hold up." href="assets/counted-desktop.png">
@@ -746,7 +842,7 @@ The drug does nothing in these made-up data. One region looked promising by chan
 </tr>
 <tr>
 <td><strong>The same question tested another way</strong></td>
-<td>Not counted again. The report says if another way gave a clearly different picture.</td>
+<td>Not counted again. If one analysis finds an effect and another clearly doesn’t, such as before and after adjusting for illness, the table says <strong>The analyses disagree</strong> and not <strong>Holds up</strong>. The report must say so for the main question.</td>
 </tr>
 <tr>
 <td><strong>One comparison over many features</strong>, such as genes</td>
@@ -760,6 +856,7 @@ The drug does nothing in these made-up data. One region looked promising by chan
 </table>
 <p><strong>The main question has to be planned.</strong> A test counts as the main one only if its step was planned before any test had a result. Otherwise it is a further question, and the report says so.</p>
 <p><strong>An interval counts too.</strong> For an estimate with a 95% interval and no p-value, Solvio works the p-value back from the interval.</p>
+<p><strong>Only like is compared with like.</strong> How well a model predicts, such as a C-index, is another question than whether a factor is linked to the outcome. A factor can do the second and add little to the first, so Solvio doesn’t call that a disagreement.</p>
 <p><strong>What it can’t do.</strong> The model can sort a test wrongly, so read the questions in the table. Tests outside the task aren’t counted, nor are tests that a program ran and didn’t report. If the model can’t sort the tests, the report gives the number of p-values and says that they aren’t corrected.</p>
 <p><strong>First results.</strong> In December 2026, Claude Haiku 5.5 sorted the tests of 76 stored tasks twice with the same instructions. These tasks had 2 to 156 tests each. The main verdict was the same in 74. In the other two, one round counted one more part of the goal as a main question, and no single result changed its verdict. The developers read the sorted lists, but nobody scored them against an independent reference. Earlier rounds led to four changes:</p>
 <ul>
@@ -850,6 +947,68 @@ uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
 <p><code>show</code> prints each report beside the truth. Read it and record a verdict in <code>reviews.json</code> in the results folder. <code>score</code> counts the verdicts and needs no model.</p>
 <pre><code class="language-json">{&quot;batch&quot;: {&quot;answer&quot;: &quot;right&quot;, &quot;problem&quot;: &quot;found&quot;, &quot;needless&quot;: 0, &quot;why&quot;: &quot;Adjusted for batch&quot;}}
 </code></pre>
+<h3 id="published-studies">Published studies</h3>
+<p>Public data from published research are a harder test than made-up data. The files are untidy, important facts are missing, and the expected answer can be compared with a paper. Each task got a question and the files, and nothing about the paper.</p>
+<p><strong>In December 2026, all 18 reports were right.</strong> Claude Haiku 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol each answered six questions with the current version of Solvio. The table counts the first run of each. Two more runs of the heart failure question with GPT-6.2 Sol were right too. The reports took 8 to 25 minutes, with several running at once.</p>
+<table>
+<thead>
+<tr>
+<th>Study</th>
+<th>What the reports found</th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+<th>GPT-6.2 Sol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0341606">Body weight and survival in heart failure</a></td>
+<td>Heavier patients died less often, but the link was no longer clear after adjusting for how ill they were.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0351856">Thyroid function after breast radiotherapy</a></td>
+<td>With 9 cases among 109 women, no dose measure was reliable enough for a dose limit.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0346932">Two blood markers in metastatic bowel cancer</a></td>
+<td>CEA was linked to survival. The nutritional index was not clearly linked, and adding it to CEA didn’t clearly help.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0349795">Fluid volume in liver transplantation</a></td>
+<td>20 litres or more went with about twice the deaths. The data can’t show that the fluid was the cause.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0320647">Smoking in a population survey</a></td>
+<td>Less education, poor finances and rural homes went with smoking. A survey can’t show cause.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0361408">An added nerve block after lung surgery</a></td>
+<td>No clear difference in pain at one hour. The trial is too small to rule out a modest benefit or harm.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What counts as right.</strong> The main conclusion and its direction are correct, the key numbers are near the reference, and the most important caution is stated. The expected answers and these rules were written and locked before any run. The articles were chosen by topic, and kept if the main result could be checked in the public file.</p>
+<p><strong>This isn’t a rate to expect on new data.</strong> Solvio was improved with the help of these six studies. On the first try, before those improvements, 14 of the 18 reports were right, 4 partly right and none wrong. That is the better guide to how it does on data it hasn’t seen.</p>
+<p><strong>What can still go wrong.</strong> If the model sorts the results before and after adjustment as two questions, the first can say <strong>Holds up</strong> although the second shows no clear effect. Read both rows.</p>
+<p><strong>What this can’t show.</strong> The developers chose the studies, wrote the expected answers and judged the reports, with an AI assistant. Each number is one run, and a model may have seen the articles. New studies judged by people outside the project would say more. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/published_studies.json">questions, expected answers and verdicts</a> are in the repository. The data are with the articles.</p>
 <h3 id="joined-tables">Joined tables</h3>
 <p><strong>A second program builds the same table, and Solvio compares the two row by row.</strong> A wrong join often has the right number of rows, so counts can’t show it. The second program gets the question, the column names and what one row is. It never sees the first table or its counts.</p>
 <ul>
@@ -1134,7 +1293,7 @@ uv run benchmarks/generated_questions.py score output/questions output/haiku
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.12.0">Release notes for v0.12.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.13.0">Release notes for v0.13.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
