@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { asksForSteps, latestTask, numbered, partOf, planOf, progressOf, shares, underWay } from '../src/taskSteps.ts'
+import { asksFor, asksForSteps, kindOf, latestTask, numbered, partOf, planOf, progressOf, shares, taskSearches, underWay } from '../src/taskSteps.ts'
 
 const step = (id, state, extra = {}) => ({
   id, title: 'Title ' + id, kind: 'analysis', question: 'q', why: '', state, ...extra,
@@ -68,6 +68,10 @@ test('an open question asks for several steps and a specific one does not', () =
     'Work out in steps which genes respond to interferon',
     'Do this in four steps and explain each one',
     'Which genes respond? Compare them with published work.',
+    'Which proteins differ between psoriasis and healthy skin, and what do the clearest ones normally do?',
+    'Which markers respond, how strongly, and what are they known to do?',
+    'Does metformin lower CRP in these patients, and which registered trials have tested it for inflammation?',
+    'Which genes change here, and is there a public dataset where I could check this again?',
   ])
     assert.ok(asksForSteps(text), text)
   for (const text of [
@@ -78,6 +82,8 @@ test('an open question asks for several steps and a specific one does not', () =
     'How many patients are in each group?',
     'Plot viability for a dose that was raised in steps of 5 mg',
     'Compare the published dose with the measured dose',
+    'Compare the arms and say what the drug does to blood pressure',
+    'Compare the arms and show what you do with missing values',
   ])
     assert.ok(!asksForSteps(text), text)
 })
@@ -90,4 +96,20 @@ test('says which tables a step reads and saves', () => {
   assert.equal(shares(step('s1', 'failed', { saves: 'people.csv' })), '')
   const from = [{ name: 'people.csv', step: 1 }, { name: 'visits.csv', step: 2 }]
   assert.equal(shares(step('s3', 'done', { from })), 'Reads people.csv from step 1 and visits.csv from step 2')
+})
+
+test('a lookup names its database and what it sends there', () => {
+  const lookup = { kind: 'lookup', database: 'UniProt', names: ['IL6', 'CXCL8'] }
+  assert.equal(kindOf(lookup), 'UniProt lookup')
+  assert.equal(kindOf({ kind: 'literature' }), 'PubMed search')
+  assert.equal(asksFor(lookup), 'Looks up IL6, CXCL8')
+  assert.equal(asksFor({ ...lookup, names: [] }), 'Chooses the names from earlier results')
+  assert.equal(asksFor({ ...lookup, names: [], state: 'skipped' }), '')
+  assert.equal(asksFor({ kind: 'analysis' }), '')
+})
+
+test('the approval lists only databases that a task can read', () => {
+  const tools = ['Web search', 'UniProt', 'PubMed', 'NIH RePORTER', 'GEO'].map((name) => ({ name }))
+  assert.deepEqual(taskSearches(tools), ['PubMed', 'GEO', 'UniProt'])
+  assert.deepEqual(taskSearches([{ name: 'Web search' }]), [])
 })

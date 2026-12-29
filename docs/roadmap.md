@@ -5,6 +5,7 @@ Updated December 28, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | Status | Scope |
 | --- | --- |
 | **Published** | [v0.11.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0) [repeats saved results, adds a notebook to each download, takes files of up to 50 MB and makes research tasks more reliable](#released-in-v0110). |
+| **Done on main** | Research tasks can [look up genes, drugs, trials and datasets](chat-analysis.md#look-up-genes-drugs-trials-and-datasets) in eight public databases. Generated answers [swap sample names](generated-analysis.md#checks) when each row of a table is a gene. |
 | **In progress** | [Wave 2 · Tool selection and planning](#wave-2--tool-selection-and-planning). Connect research goals to reviewed searches and browser calculations in chat. |
 | **Awaiting independent evaluation** | [Wave 1 · Complete a task in chat](#wave-1--complete-a-task-in-chat). Validate the analysis, revision and reopening flow with researchers. |
 | **Next release** | Have a person outside the project write [open questions](generated-analysis.md#open-questions) on real studies and score the reports. [Release checks](#next-release) still apply. No tag or date is set. |
@@ -195,6 +196,7 @@ Count a task as complete when a researcher can ask in ordinary language, supply 
 
 **In progress.** Start in the chat composer. Send a question to retrieve evidence or open a calculation plan. Choose [Tools → Plan a task](research.md#plan-a-task-in-chat) in any chat mode for model-assisted routing.
 
+- [x] [Look up genes, drugs, trials and datasets during a research task](chat-analysis.md#look-up-genes-drugs-trials-and-datasets). Read eight public databases with names that a result supplied. Keep file names, column names and lab codes out of the queries, and report the records as background.
 - [x] [Compare two independent cohorts in chat](chat-analysis.md#compare-two-independent-cohorts-in-chat). Plan one common comparison, evaluate differences in the browser and recommend verified R and Python checks for eligible projects. Save both versions and report the sensitivity of each result.
 - [x] [Compare adjusted associations](chat-analysis.md#compare-adjusted-associations). Use a common adjustment set, separate row selection from adjustment, investigate population differences and reproduce estimates and intervals in R. Chromium checks cover a split public air-quality table and two sites of one public lung study.
 - [x] [Test a nonlinear pattern in a second population](chat-analysis.md#test-a-nonlinear-pattern-in-a-second-population). Inspect adjusted linear and logistic predictions in chat, compare five-fold performance with frozen predictions on a second file and check sensitivity to extrapolation. Validate both curves and paired errors with an independent R implementation.

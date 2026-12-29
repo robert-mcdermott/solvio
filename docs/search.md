@@ -24,9 +24,9 @@ Describe the output you need. Solvio can select a reference database when you as
 
 | Request | What to check |
 | --- | --- |
-| “Find public gene expression datasets for human skin with healthy controls. Include accession numbers.” | Check the GEO series descriptions for tissue, organism and comparison groups. Solvio reads dataset metadata. The expression matrix requires a separate analysis. |
+| “Find public gene expression datasets for human skin with healthy controls. Include accession numbers.” | Check the GEO series descriptions for tissue, organism, number of samples and comparison groups. Solvio reads dataset metadata for up to six series. The expression matrix requires a separate analysis. |
 | “Where in the human genome is HBB? Include the assembly and stable ID.” | Look for the Ensembl record, gene symbol, assembly, chromosome, interval and strand. Check that the build matches your data. |
-| “What is the reviewed human protein accession for transthyretin?” | Inspect the UniProt citation and symbol. Search hits can include other proteins that mention the query. |
+| “What is the reviewed human protein accession for transthyretin?” | Inspect the UniProt citation and symbol. A gene symbol such as `TTR` finds the entry for that gene. With a protein name, search hits can include other proteins that mention the query. |
 
 Ask “Which of those include controls?” or “Put those in a table with citations.” When the composer says **Use previous sources**, Solvio sends the retained records to the model with their original numbering. It makes no fresh database request. The answer covers only those records. If the original set is unavailable, reopen the original answer. A new question such as “Find recent papers about this protein” can switch sources in the same chat.
 

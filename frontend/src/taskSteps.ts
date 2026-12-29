@@ -4,7 +4,7 @@ export type StepState = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
 export type ResearchStep = {
   id: string
   title: string
-  kind: 'analysis' | 'literature' | 'method'
+  kind: 'analysis' | 'literature' | 'lookup' | 'method'
   question: string
   why: string
   state: StepState
@@ -17,6 +17,9 @@ export type ResearchStep = {
   planned?: string
   outcome?: string
   finding?: string
+  // The public database that a lookup reads, and the names it sends there.
+  database?: string
+  names?: string[]
   // A table that this step saves for later ones, and those that it read from earlier ones.
   saves?: string
   // Whether the finished step did save it, so that later steps can read it.
@@ -54,6 +57,24 @@ export const planOf = (turn: Turn) =>
   turn.plan.task && 'steps' in turn.plan.task ? (turn.plan.task as ResearchTask) : undefined
 
 export const latestTask = (turns: Turn[]) => [...turns].reverse().find((t) => planOf(t))
+
+const kinds = { analysis: 'Analysis', literature: 'PubMed search', method: 'Saved method' }
+export const kindOf = (step: Pick<ResearchStep, 'kind' | 'database'>) =>
+  step.kind === 'lookup' ? step.database + ' lookup' : kinds[step.kind]
+
+// What leaves the server for a lookup. The names can depend on a result that isn't there yet.
+export function asksFor({ kind, names, state }: Pick<ResearchStep, 'kind' | 'names'> & { state?: StepState }) {
+  if (kind !== 'lookup' || state === 'skipped') return ''
+  if (names?.length) return 'Looks up ' + names.join(', ')
+  return 'Chooses the names from earlier results'
+}
+
+// The databases that a task may read besides PubMed, in the order the server lists them.
+const databases = [
+  'ClinicalTrials.gov', 'GEO', 'UniProt', 'NCBI Gene', 'Ensembl', 'Reactome', 'Open Targets', 'ChEMBL',
+]
+export const taskSearches = (tools: { name: string }[]) =>
+  ['PubMed', ...databases].filter((name) => tools.some((t) => t.name === name))
 
 // How a step passes tables on, in a few words.
 export function shares(step: ResearchStep) {
@@ -122,7 +143,9 @@ export function asksForSteps(text: string) {
     /\b(?:explore|investigate|look into|dig into|get to the bottom|work through|make sense of|characteri[sz]e)\b/i.test(text) ||
     /\b(?:full|complete|thorough|in[- ]depth) (?:analysis|report|investigation|workup)\b/i.test(text) ||
     /\bwhat (?:drives|explains|matters|stands out|is going on|can (?:we|i|you) (?:learn|say|conclude|find)|(?:do|does) (?:this|the|these|my|our) (?:data(?:set)?|table|file|results?) (?:say|show|tell|suggest|mean))\b/i.test(text) ||
-    /\b(?:and|then)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies|what is known)\b/i.test(text) ||
+    /\b(?:and|then)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies|what is known|clinicaltrials\.gov|registered trials?|uniprot|reactome|public (?:databases?|datasets?))\b/i.test(text) ||
+    // What a gene or drug does is in no file, so it takes a lookup after the analysis.
+    /\b(?:and|then)\b[^.?!]*\bwhat\b[^.?!]*\b(?:known (?:to|about|for)\b|(?:do|does)\b[^.?!]*\bdo\s*(?:[.?!]|$))/i.test(text) ||
     /\bcompare\b[^.?!]*\b(?:with|to|against)\b[^.?!]*\b(?:published|literature|pubmed|previous (?:studies|work)|prior (?:studies|work)|other studies)\b/i.test(text)
   )
 }

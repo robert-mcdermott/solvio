@@ -16,6 +16,8 @@ import { labId, type Turn } from './api'
 import { CodeProgress } from './CodeResult'
 import { shown, type GeneratedPlan } from './generatedCode'
 import {
+  asksFor,
+  kindOf,
   numbered,
   progressOf,
   shares,
@@ -25,7 +27,6 @@ import {
   type TaskPart,
 } from './taskSteps'
 
-const kinds = { analysis: 'Analysis', literature: 'PubMed search', method: 'Saved method' }
 const marks = {
   pending: <Circle size={16} />,
   running: <LoaderCircle size={16} className="spin" />,
@@ -100,10 +101,12 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
   const [steps, edit] = useState(
     task.steps.map((s) => ({
       id: s.id, title: s.title, question: s.question, kind: s.kind, saves: s.saves,
+      database: s.database, names: s.names,
     })),
   )
   const change = (i: number, question: string) =>
-    edit((list) => list.map((s, at) => (at === i ? { ...s, question } : s)))
+    // Names that were chosen for another question no longer apply.
+    edit((list) => list.map((s, at) => (at === i ? { ...s, question, names: undefined } : s)))
   const ready = steps.length > 0 && steps.every((s) => s.question.trim().length >= 12)
   return (
     <form
@@ -122,7 +125,7 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
           <li key={s.id || 'new' + i}>
             <span className="row">
               <strong>{s.title || 'New step'}</strong>
-              <small>{kinds[s.kind]}</small>
+              <small>{kindOf(s)}</small>
               <button
                 type="button"
                 className="icon"
@@ -143,6 +146,7 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
               onChange={(e) => change(i, e.target.value)}
             />
             {s.saves && <small>Saves {s.saves} for later steps</small>}
+            {asksFor(s) && <small>{asksFor(s)}</small>}
           </li>
         ))}
       </ol>
@@ -156,7 +160,7 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
             className="subtle"
             disabled={busy}
             onClick={() =>
-              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis', saves: undefined }])
+              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis', saves: undefined, database: undefined, names: undefined }])
             }
           >
             <Plus size={15} /> Add a step
@@ -250,7 +254,7 @@ export function ResearchTaskCard({
                         </strong>
                       )}{' '}
                       <small>
-                        {kinds[step.kind]}
+                        {kindOf(step)}
                         {step.state === 'skipped' && ' · skipped'}
                         {step.outcome && ' · ' + step.outcome}
                       </small>
@@ -262,6 +266,7 @@ export function ResearchTaskCard({
                     )}
                     {step.added && <small className="why">Added · {step.why}</small>}
                     {step.changed && <small className="why">Changed · {step.changed}</small>}
+                    {asksFor(step) && <small className="why">{asksFor(step)}</small>}
                     {shares(step) && <small className="why">{shares(step)}</small>}
                     {step.state === 'skipped' && step.why && (
                       <small className="why">{step.why}</small>

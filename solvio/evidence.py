@@ -59,6 +59,8 @@ from .sources import (
     TRIALS,
     UNIPROT,
     WEB,
+    called,
+    exact_query,
     plain,
     publication_year,
     query_for,
@@ -355,6 +357,7 @@ async def search(
     project_inventory=False,
     named_study=None,
     strict_ids=False,
+    exact=False,
     created=None,
     screen=False,
     screen_pool=False,
@@ -381,6 +384,9 @@ async def search(
             if linked
             else query_for(kind, terminology.expand(terms) if screen else terms, service=service)
         )
+    if exact and terms:
+        if linked or screen or created or published or not (query := exact_query(kind, terms)):
+            raise ValueError("No exact query for this source")
     if intervals:
         if not screen or kind != PUBMED or named_study:
             raise ValueError
@@ -443,8 +449,17 @@ async def search(
     if screen and (key or affiliation or named_study):
         raise ValueError("Incompatible topic screen")
     lookup = PublicSearch(
-        client, kind, service, query, linked=linked, watch=created is not None, screen=screen
+        client,
+        kind,
+        service,
+        query,
+        linked=linked,
+        watch=created is not None,
+        screen=screen,
+        largest=exact and kind == GEO,
     )
+    if lookup.largest:
+        trace["sort"] = "number of samples (largest first)"
     if project_inventory:
         if not linked or kind != REPORTER:
             raise ValueError
@@ -933,7 +948,10 @@ def matches_review(turn, available):
 
 def lookups(plan, *, preview=False):
     """Use the same ordered searches for approval, progress and retrieval."""
-    if "steps" in plan:
+    if "lookups" in plan:
+        for item in plan["lookups"]:
+            yield " and ".join(item["terms"]), item["kind"], item["terms"]
+    elif "steps" in plan:
         order = range(1, len(plan["steps"]) + 1)
         if plan.get("orchestrated") and not preview:
             order = plan["searchOrder"]
@@ -1014,14 +1032,18 @@ def preview_search(plan, available):
             preview["query"] = interval_query(terms, service)
         if not index and "namedStudy" in plan:
             preview["query"] = named_studies.query(kind, service, terms, plan["namedStudy"])
-        if "steps" in plan:
+        if "steps" in plan or "lookups" in plan:
             preview["focus"] = name
+        if "lookups" in plan and (exact := exact_query(kind, terms)):
+            preview.update(query=exact, retry=preview["query"])
         if kind in (PUBMED, PMC) and (scope := plan.get("affiliationSearch")):
             if pubmed_inventory.validate(scope) != terms:
                 raise ValueError
             preview["query"] = pubmed_inventory.affiliation_query(
                 scope, service, full_text=kind == PMC
             )
+        elif "retry" in preview:
+            pass  # A lookup repeats the search in ordinary words, and nothing else.
         elif "steps" in plan and plan["steps"][index].get("designCheck"):
             pass  # Dropping the design would repeat the initial query.
         elif retry := retry_terms(kind, terms, plan.get("optionalTerm")):
@@ -1151,6 +1173,22 @@ async def retrieve(
             attempts.append(relaxed)
             records = records + extra
         return attempts, records
+
+
+async def look_up(kind, terms):
+    """Read the record with this name. Only widen a narrow query that finds nothing."""
+    async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
+        attempts = []
+        if exact_query(kind, terms):
+            trace, records = await search(client, kind, terms, exact=True)
+            attempts.append(trace)
+            if trace["count"] != 0:
+                return attempts, records
+        trace, records = await search(client, kind, terms)
+        if TOOLS[kind].single:
+            records = called(terms[0], records)
+            trace["kept"] = len(records)
+        return [*attempts, trace], records
 
 
 async def prepare(mode, question, previous, tools, route):
@@ -1409,6 +1447,14 @@ async def collect(plan, completed, *, fetch=None, save_batch=None, contrast=()):
                     recovered=bool(plan.get("recovered")),
                 )
             yield kind, ([trace], records)
+        return
+    if "lookups" in plan:
+        for name, kind, terms in lookups(plan):
+            if name not in completed:
+                attempts, records = await (fetch or look_up)(kind, terms)
+                for trace in attempts:
+                    trace["focus"] = name
+                yield name, (attempts, records)
         return
     fetch = fetch or retrieve
     if "steps" in plan:
