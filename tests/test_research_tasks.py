@@ -16,6 +16,7 @@ from solvio import (
     code_contract,
     code_runs,
     code_tables,
+    directions,
     research_tasks,
     worker,
 )
@@ -81,11 +82,19 @@ def lead(desk, monkeypatch):  # noqa: F811
     real = code_chat.generate
 
     async def generate(system, messages, **options):
+        if system == directions.READ and not d.readings:
+            # A report is read once more for its directions. Most tests aren't about that.
+            yield block(read=[])
+            return
+        if system == directions.READ:
+            d.read_back.append(json.loads(messages[0]["content"]))
+            yield d.readings.pop(0)
+            return
         d.systems.append(system)
         async for chunk in real(code_chat.PROMPT, messages, **options):
             yield chunk
 
-    d.systems = []
+    d.systems, d.readings, d.read_back = [], [], []
     monkeypatch.setattr(code_chat, "generate", generate)
 
     def step():

@@ -16,7 +16,12 @@ from .code_checks import counted
 from .code_contract import BadReply, Estimate, Loose, cut, number
 
 LEVEL = 0.05
-VERDICTS = dict(holds="Holds up", lost="Doesn’t hold up", none="No clear effect")
+VERDICTS = dict(
+    holds="Holds up",
+    lost="Doesn’t hold up",
+    split="The analyses disagree",
+    none="No clear effect",
+)
 
 SORT = """You sort the statistical tests of a finished piece of research, so that Solvio can allow for how
 many questions were tested. You receive the researcher's goal, the steps and their tests. You don't see
@@ -141,6 +146,31 @@ SAYS_SO = re.compile(
 )
 
 
+# A test may quote its corrected p-value beside its own, such as “Holm-adjusted p over 22 measures = 1.000”.
+STATED = re.compile(
+    r"(?i)((?:\b(?:bh|holm|bonferroni|benjamini|hochberg|tukey|dunnett|[sš]id[aá]k|fdr)\b[^.;,=<>]{0,30}?"
+    r"|\b(?:adjusted|corrected)[ -])\bp(?:[- ]?values?)?\b[^.;=<>]{0,60}?|\b(?:q|fdr|bh)\b[^.;,=<>]{0,30}?)"
+    r"(=|\bis\b|\bwas\b|:)(\s*)(\d+(?:\.\d+)?(?:e[-−–]?\d+)?)"
+)
+
+
+def rounded(p, text):
+    """Whether a number in a text is this p-value, allowing for how it was rounded."""
+    places = len(text.partition(".")[2]) if "e" not in text.lower() else 0
+    near = 0.5001 * 10**-places if places > 1 else 0.001 if float(text) == 0 else 0
+    return math.isclose(p, float(text), rel_tol=0.06, abs_tol=near)
+
+
+def says_corrected(test):
+    """Whether a test's own p-value is corrected, by what its name and definition say."""
+    text = f"{test['name']}. {test['how']}"
+    if not SAYS_SO.search(text):
+        return False
+    stated = [re.sub("[−–]", "-", m[4]) for m in STATED.finditer(text)]
+    # A corrected p-value that differs from the test's own shows that its own is not corrected.
+    return not stated or any(rounded(test["p"], p) for p in stated)
+
+
 def hidden(text):
     """The text without p-values. Cut-offs such as 0.05 stay, as they say how a test was used."""
 
@@ -148,7 +178,7 @@ def hidden(text):
         cutoff = "=" not in m[2] and m[3].rstrip(".,") in ("0.05", "0.1", "0.10", "0.01")
         return m[0] if cutoff else m[1] + m[2] + "…"
 
-    return QUOTED.sub(keep, text)
+    return STATED.sub(r"\1\2\3…", QUOTED.sub(keep, text))
 
 
 def shown(tests, steps):
@@ -209,11 +239,7 @@ def placed(found, tests, last=False):
     for q in found.wide:
         if lead := take(q.tests):
             named = set(spread(q.corrected))
-            corrected = {
-                t["id"]
-                for t in lead
-                if t["id"] in named and SAYS_SO.search(f"{t['name']}. {t['how']}")
-            }
+            corrected = {t["id"] for t in lead if t["id"] in named and says_corrected(t)}
             raw = [t for t in lead if t["id"] not in corrected and not t["count"]]
             # The same comparison may be listed twice, with its own and with its corrected p-value.
             tested = max(q.tested, len(raw)) or len(lead)
@@ -321,13 +347,16 @@ def allow(questions, checks, open_steps):
         for row, value in zip(own, holm([r["p"] for r in own]), strict=True):
             row["corrected"] = value
             result = "none" if row["p"] >= LEVEL else "holds" if value < LEVEL else "lost"
+            if result == "holds" and "other" in row:
+                # Another analysis of the same question, often a fuller one, found no clear effect.
+                result = "split"
             row.update(
                 result=result,
                 verdict=VERDICTS[result],
                 shown=[p_text(row["p"]), p_text(value)],
             )
     # What a reader should see first: the main question, then what doesn't hold up.
-    order = ("lost", "holds", "none")
+    order = ("lost", "split", "holds", "none")
     rows.sort(key=lambda r: (not r["main"], order.index(r["result"]), r["p"]))
     return dict(rows=rows, checks=len(checks), **({"late": True} if late else {}))
 

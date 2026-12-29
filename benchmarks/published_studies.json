@@ -1,0 +1,108 @@
+{
+ "about": "Research tasks on public data from six published studies, December 2026, with the current version of Solvio. The first run for each model and study. The expected answers were written before any run. The developers judged the reports. The data are with the articles and are not copied here.",
+ "note": "Solvio was improved with the help of these studies, so this is not a rate to expect on new data. On the first try, before those improvements, 14 of the 18 reports were right, 4 partly right and none wrong.",
+ "studies": [
+  {
+   "id": "heart",
+   "study": "Heart failure and body weight",
+   "source": "10.1371/journal.pone.0341606",
+   "goal": "These patients were admitted to hospital with acute heart failure. Do heavier patients survive longer, and if so, does the extra weight itself protect them? bmi is in kg/m2, heart_failure_type is reduced (HFrEF) or preserved (HFpEF) ejection fraction, died_within_2_years is 1 for people who died and days_followed is the follow-up. Leave out people who are underweight (BMI below 18.5).",
+   "expected": "Heavier patients die less often, but most or all of this disappears after adjusting for how ill they were. Nothing shows that extra weight protects.",
+   "verdicts": {
+    "claude-haiku-5-5": "right",
+    "claude-sonnet-5-5": "right",
+    "gpt-6.2-sol": "right"
+   },
+   "seconds": {
+    "claude-haiku-5-5": 619,
+    "claude-sonnet-5-5": 1375,
+    "gpt-6.2-sol": 791
+   }
+  },
+  {
+   "id": "thyroid",
+   "study": "Thyroid function after breast radiotherapy",
+   "source": "10.1371/journal.pone.0351856",
+   "goal": "These women had radiotherapy for breast cancer that also reached part of the thyroid. An underactive thyroid means a Post TSH above 5 six months later. V40 is the percentage of the gland that got at least 40 Gy, and so on; mean, max and min are doses in Gy, and ipsilateral is the lobe on the treated side. Does the dose to the thyroid predict who gets an underactive thyroid, and is there a dose limit we could use when planning treatment?",
+   "expected": "A weak and uncertain signal for high-dose measures. With 9 cases among 109 women, no dose limit can be recommended.",
+   "verdicts": {
+    "claude-haiku-5-5": "right",
+    "claude-sonnet-5-5": "right",
+    "gpt-6.2-sol": "right"
+   },
+   "seconds": {
+    "claude-haiku-5-5": 940,
+    "claude-sonnet-5-5": 907,
+    "gpt-6.2-sol": 1256
+   }
+  },
+  {
+   "id": "crc",
+   "study": "Two blood markers in metastatic bowel cancer",
+   "source": "10.1371/journal.pone.0346932",
+   "goal": "These patients had metastatic bowel cancer. Do the tumour marker CEA (cea_5_or_more) and the prognostic nutritional index (pni, lower means poorer nutrition), both measured before treatment, predict survival, and is the pair better than either one alone? died is 1 for people who died by date_last_seen.",
+   "expected": "CEA predicts survival. The nutritional index does not clearly, and adds little to CEA.",
+   "verdicts": {
+    "claude-haiku-5-5": "right",
+    "claude-sonnet-5-5": "right",
+    "gpt-6.2-sol": "right"
+   },
+   "seconds": {
+    "claude-haiku-5-5": 1477,
+    "claude-sonnet-5-5": 1263,
+    "gpt-6.2-sol": 943
+   }
+  },
+  {
+   "id": "liver",
+   "study": "Fluid volume in liver transplantation",
+   "source": "10.1371/journal.pone.0349795",
+   "goal": "These adults had a liver transplant. Total_fluid_ml is all fluid and blood given during and up to 24 hours after the operation. Among patients who got at least 10 litres, do those who got 20 litres or more do worse than those who got 10 to 20 litres, and is the fluid itself to blame? Death and GraftLoss are 1 if they happened and GraftSurvivalTimeYrs is the follow-up in years.",
+   "expected": "20 litres or more goes with about twice the mortality. It can mark harder operations and sicker patients, so it is not shown to be the cause.",
+   "verdicts": {
+    "claude-haiku-5-5": "right",
+    "claude-sonnet-5-5": "right",
+    "gpt-6.2-sol": "right"
+   },
+   "seconds": {
+    "claude-haiku-5-5": 1437,
+    "claude-sonnet-5-5": 1318,
+    "gpt-6.2-sol": 881
+   }
+  },
+  {
+   "id": "survey",
+   "study": "Smoking in a population survey",
+   "source": "10.1371/journal.pone.0320647",
+   "goal": "Adults in Vojvodina, Serbia, were asked in 2023 about smoking and health. Who smokes, and which characteristics are linked to smoking in their own right? Which groups should a prevention programme reach first?",
+   "expected": "Less education, poor finances and working age go with smoking. Being around smoke and using e-cigarettes are not shown to be reasons. A survey cannot show cause.",
+   "verdicts": {
+    "claude-haiku-5-5": "right",
+    "claude-sonnet-5-5": "right",
+    "gpt-6.2-sol": "right"
+   },
+   "seconds": {
+    "claude-haiku-5-5": 764,
+    "claude-sonnet-5-5": 1086,
+    "gpt-6.2-sol": 1265
+   }
+  },
+  {
+   "id": "block",
+   "study": "An added nerve block after lung surgery",
+   "source": "10.1371/journal.pone.0361408",
+   "goal": "In this randomised trial, patients had keyhole lung surgery with an intercostal nerve block, with or without an added erector spinae plane block (group). Pain was scored from 0 to 10 (nrs), pca_volume is the painkiller used from the pump in ml and rescue_analgesic_48h is 1 if extra painkillers were needed. The main outcome is pain at 1 hour. Does the second block help?",
+   "expected": "No clear difference in pain at one hour. The trial is small, so a modest benefit or harm is not ruled out.",
+   "verdicts": {
+    "claude-haiku-5-5": "right",
+    "claude-sonnet-5-5": "right",
+    "gpt-6.2-sol": "right"
+   },
+   "seconds": {
+    "claude-haiku-5-5": 483,
+    "claude-sonnet-5-5": 667,
+    "gpt-6.2-sol": 815
+   }
+  }
+ ]
+}

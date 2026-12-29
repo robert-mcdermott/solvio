@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
-from . import code_data, code_files, code_runs, lab_methods, several_tests
+from . import code_data, code_files, code_runs, directions, lab_methods, several_tests
 from .access import body, error, limited, owned, scope, workspace_transaction
 from .audit import record
 from .catalog import routes
@@ -168,6 +168,8 @@ so no step needs to look for repeats or allow for them.
 3. Fix the outcome, the groups and the method now, before anyone has seen a result. You see column
 names, types and counts, not the entries. Never state a label, a level or a time point as if you had
 seen it, or how an ID is built, such as its length. Say what to match, and let the program look.
+What the goal says about a column is true. Never make a step wait until the file confirms it, and never
+plan a weaker analysis in case it doesn't.
 You can't see whether values are logged already. Ask for a log scale and never for a logarithm.
 4. Match the method to the design. Repeated measurements of a subject are not independent. Counts,
 survival times, proportions and dose-response data each need their own kind of model.
@@ -175,6 +177,17 @@ Adjust only for what the exposure or treatment cannot have changed. If the files
 covariate was measured, plan the main estimate without it and treat the adjusted one as a second view.
 Never adjust an effect for something that is measured after the treatment starts, not even as a second
 view, unless the goal asks how the effect comes about.
+If nobody was assigned to the groups by chance, and the goal asks whether something protects, harms, is to
+blame or is linked in its own right, plan an estimate that adjusts for whatever else could explain the
+link. Age and sex are rarely enough. Look through all columns for how ill people were at the start, such as
+severity scores, laboratory values and other illnesses, and for their circumstances. Education, work,
+income and how people see their finances are circumstances. They belong in the main model, and not in a
+later one with health and habits. Too many columns make an estimate unstable: with a yes or no outcome or
+a time to an event, adjust for at most one column for every ten events. If the data allow fewer than you
+would like, take those that matter most, prefer one severity score to the values it is made of, and leave
+out columns that say nearly the same. If they allow more, use the room. A grade of symptoms doesn't
+replace a laboratory marker of how severe the same illness is, so take both. Name each column in the question, tell the program to drop the last
+ones if there are too few events, and give the estimate before and after in the same rows.
 5. Plan at most one step that tests how much the main result depends on a choice.
 A table with a column for each gene, protein or marker needs steps that treat them together: a PCA to
 see what drives the samples apart, including batch, a comparison of every feature at a false discovery
@@ -194,7 +207,8 @@ event that the goal asks about, or the end of follow-up. Don't censor at another
 start of a treatment, unless the goal asks for that, and say so in the approach if you do. If blanks go
 with the outcome, ask the step that uses the column how many rows are lost in each group, and for a
 second estimate with the blanks imputed or kept as a category. If features jump from zero, ask for the
-clearest others first. Never plan a step that is only about those features, or one that counts again
+clearest others first. If a column holds values that can't be right, ask the steps that use it to read
+those as blank and to say how many there were. Never plan a step that is only about those features, or one that counts again
 what a note has counted.
 {DATA}"""
 
@@ -233,6 +247,9 @@ search subgroups that the goal does not mention. A result with no clear effect i
 Never add a step to settle a side result that can't change the answer, such as a tipping point or a second
 way of testing the same effect. Report what is uncertain about it.
 Drop a planned check that couldn't succeed with so few samples, whatever the data hold.
+If a step couldn't answer because the files leave a detail open, such as what a time measures, ask again
+with the most likely reading, taken from the goal and the column names, and have it stated as an
+assumption. What the goal says about a column is true and needs no proof. Don't fall back on unadjusted numbers when the columns allow more.
 5. If two results disagree, find out why before going on.
 6. Guidance from the researcher comes before the plan. When "new_guidance" is present, add "reply"
 beside "next": one or two plain sentences that tell the researcher what you will do about it. If these
@@ -240,6 +257,8 @@ files cannot answer it, for example because no column holds what they ask about,
 over guidance in silence, and never test something similar in its place without saying so.
 7. Choose the report once the goal is answered as well as these files allow. Do not fill the steps left.
 If the goal asks how much or how strongly, the report needs a step that gives the sizes with intervals.
+If it asks whether something protects, harms or is to blame and nobody was assigned by chance, the report
+needs an estimate that adjusts for how ill people were at the start, if any column holds that.
 8. "files_made" lists the tables that finished steps saved. If a step needs one, list it in "files", and
 name it in the question if you write one. If the checks of the step that made a table failed, use the
 table only if the failure can't affect it. Build a table again only if it is wrong, and then under a
@@ -285,7 +304,9 @@ empty if there are none.
 8. "number_of_tests" lists the questions that were tested, with p-values corrected for how many there
 were. A result that "Doesn't hold up" may be chance. Say so in its finding, and never give it in the
 answer as an effect. If a question has "another_way_gave_p", say that the ways of testing it disagree,
-and explain why if the steps show it. Use the corrected p-values only to say whether a result holds up.
+and explain why if the steps show it. "The analyses disagree" means that one found an effect and another
+didn't. Lead with the one that allows for more of what could explain the link, and never call the result
+settled. Use the corrected p-values only to say whether a result holds up.
 A question with "comparisons" covers that many, and "p_for_all_comparisons" already allows for them, as in
 the step's own correction. "corrected_p" then also allows for the other questions of this task, so it can
 be larger. That is not a disagreement: both are right, and "corrected_p" decides.
@@ -1371,6 +1392,13 @@ HELD = re.compile(
 )
 
 
+DIFFER = re.compile(
+    r"(?i)disagree|contradict|different (answer|picture|result)|depends? on"
+    r"|(after|once|when|with) .{0,60}(adjust|account)|(adjust|account)\w* for|no longer|weaken|fade"
+    r"|disappear|attenuat|not (hold|robust|consistent|stable)"
+)
+
+
 def published(turns):
     return " ".join(t.answer for t in turns if "generated" not in t.plan)
 
@@ -1404,12 +1432,16 @@ def check_report(report, root, turns, last, allowance=None):
         problems.append("The answer has numbers that no step reported: " + ", ".join(strays[:6]))
         answer, removed = without_strays(answer, whole, context, unreported)
     unsettled = [t for t in report.unsettled if not unreported(t, whole, context)]
-    lost = [r["asks"] for r in allowance["rows"] if r["result"] == "lost"] if allowance else []
+    rows = allowance["rows"] if allowance else []
+    lost = [r["asks"] for r in rows if r["result"] == "lost"]
+    split = [r["asks"] for r in rows if r["result"] == "split" and r["main"]]
     if lost and not HELD.search(" ".join([answer, *(f.text for f in kept), *unsettled])):
         problems.append(
             f"The report must say that this doesn't hold up after allowing for the number of tests: "
             f"{lost[0]}"
         )
+    if split and not DIFFER.search(" ".join([answer, *(f.text for f in kept), *unsettled])):
+        problems.append(f"The report must say that the analyses disagree about this: {split[0]}")
     said = " ".join([answer, *(f.text for f in kept), *unsettled])
     if quiet := [
         a["name"] for a in root.plan["task"].get("absent", ()) if not mentions(said, a["name"])
@@ -1462,6 +1494,22 @@ async def count_tests(turn, call, root, turns):
     return several_tests.allow(*placed, before_results(task, {t["step"] for t in tests}))
 
 
+async def read_back(turn, call, payload, report):
+    """The sentences of a report that seem to give a result backwards. Nothing if that can't be told."""
+    asked = directions.payload(payload["goal"], payload["steps"], report)
+    if not asked["steps"]:
+        return []
+    messages = [{"role": "user", "content": json.dumps(asked, ensure_ascii=False)}]
+
+    def parse(raw, last):
+        return directions.wrong(read(raw, directions.Read), report)
+
+    try:
+        return await converse(turn, call, messages, directions.STAGE, parse)
+    except (ProviderError, TimeoutError):
+        return []
+
+
 @sync_to_async
 def programs(task, turns):
     """The questions of the finished steps and the programs behind their results."""
@@ -1499,10 +1547,24 @@ async def write_report(turn, call):
         payload["number_of_tests"] = several_tests.for_writer(allowance)
 
     def parse(raw, last):
-        return check_report(read(raw, Report), root, turns, last, allowance)
+        return check_report(read(raw, Report), root, turns, last, allowance), raw
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
-    report = await converse(turn, call, messages, "Writing the report", parse)
+    report, raw = await converse(turn, call, messages, "Writing the report", parse)
+    reading = partial(read_back, turn, partial(call, system=directions.READ), payload)
+    if doubts := await reading(report):
+        messages += [
+            {"role": "assistant", "content": raw[-12_000:]},
+            {"role": "user", "content": directions.request(doubts)},
+        ]
+        try:
+            report, _ = await converse(turn, call, messages, "Correcting the report", parse)
+            doubts = await reading(report)
+        except (ProviderError, TimeoutError):
+            # The first report stands, and the reader sees what is in doubt.
+            pass
+        if doubts:
+            report["doubts"] = doubts
     done = [turns[s["turn"]] for s in task["steps"] if s["state"] == "done"]
     results = [t.plan["generated"]["result"] for t in done if t.plan.get("generated")]
     report["tests"] = sum(e.get("p") is not None for r in results for e in r["estimates"])
@@ -1518,6 +1580,12 @@ async def write_report(turn, call):
             answer=report_text(report, task, root.model, turn.model),
         )
     )
+
+
+DOUBTFUL = (
+    "A second reading by the model found that these sentences may give a result the wrong way round. "
+    "Compare them with the numbers in the steps."
+)
 
 
 def standing(step):
@@ -1536,6 +1604,9 @@ def report_text(report, task, planner, writer):
         report["answer"]
         or "The summary quoted numbers that no step reported, so it was left out. See the findings.",
     ]
+    if doubts := report.get("doubts"):
+        lines += ["", "**Check the direction**", "", DOUBTFUL, ""]
+        lines += [f"- “{d['text']}” {d['why']}" for d in doubts]
     if report["findings"]:
         lines += ["", "**Findings**", ""]
         for f in report["findings"]:

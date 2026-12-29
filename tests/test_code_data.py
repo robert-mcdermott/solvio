@@ -135,6 +135,92 @@ def test_a_result_led_by_unmeasured_features_is_sent_back_once_and_then_warned_a
     assert code_data.check("", answer("G5", "FTL2"), files) is None
 
 
+def people(**columns):
+    """A table of 200 adults. Each column gives its odd values and a rule for the others."""
+    made = {
+        n: [*odd, *(rule(i) for i in range(200 - len(odd)))] for n, (odd, rule) in columns.items()
+    }
+    return table(list(made), zip(*made.values(), strict=True))
+
+
+def test_values_that_a_person_cannot_have_are_found():
+    data = people(
+        age_years=([-0.2, 0.4, 0], lambda i: 30 + i % 60),
+        heart_rate=([754], lambda i: 60 + i % 50),
+        BaselineNa=([0, 0], lambda i: 132 + i % 14),
+        crp=([], lambda i: i % 90),
+    )
+    seen = found("h.csv", data)
+    assert [f["columns"][0] for f in seen] == ["age_years", "heart_rate", "BaselineNa"]
+    assert {f["kind"] for f in seen} == {"values"}
+    assert "has 3 values below 5 while nearly everyone else is an adult" in seen[0]["text"]
+    assert "has 1 value above 350, which can’t be the heart rate of a person" in seen[1]["text"]
+    assert "has 2 values below 80" in seen[2]["text"]
+    # Models get the count and the limit, and not the entry.
+    assert "754" not in json.dumps(columns_of(code_data.described("h.csv", data)))
+
+
+def test_codes_for_a_missing_value_are_found():
+    data = people(
+        sleep_hours=([99] * 9, lambda i: 4 + i % 6),
+        crp=([-9, -9, -9], lambda i: 0.1 * i),
+        # One of these may be real, and 999 isn't far from 867.
+        dose=([99], lambda i: i % 10),
+        creatinine=([999, 999, 867], lambda i: 60 + i),
+        change=([-9, -9], lambda i: i % 20 - 10),
+    )
+    seen = found("s.csv", data)
+    assert [f["columns"][0] for f in seen] == ["sleep_hours", "crp"]
+    assert "99 in 9 rows, which is far from every other value" in seen[0]["text"]
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        # Infants among children, and a mouse's heart rate and weight in grams.
+        dict(age=([0, 1, 2], lambda i: 3 + i % 80)),
+        dict(age=([130, 156], lambda i: 1 + i % 60)),
+        dict(heart_rate=([], lambda i: 450 + i), weight=([], lambda i: 18 + i % 9)),
+        # Other units and other measurements.
+        dict(height=([], lambda i: 1.5 + 0.002 * i), haemoglobin=([], lambda i: 9 + 0.03 * i)),
+        dict(age_days=([200, 300], lambda i: 40 + i % 60), bmi_change=([-9.5], lambda i: i % 30)),
+        dict(wbc_k=([22, 0.4], lambda i: 5), huge=(["1e999", 99, 99], lambda i: i)),
+        dict(weight_loss=([-3], lambda i: 50 + i % 9), days_followed=([0, 0], lambda i: 700 - i)),
+    ],
+)
+def test_possible_values_raise_nothing(columns):
+    assert not found("t.csv", people(**columns))
+
+
+def test_a_program_that_uses_impossible_values_is_questioned_and_the_reader_told():
+    data = people(age=([-1, 0], lambda i: 40 + i % 50), y=([], lambda i: i % 2))
+    files = [dict(name="h.csv", **code_data.described("h.csv", data))]
+    uses = "fit(d[['age', 'y']])"
+    assert "doesn’t seem to leave these values out" in code_data.advice(uses, files)[0]
+    warned = code_data.check(uses, answer("Odds ratio", file="h.csv"), files)
+    assert not warned["problems"] and "2 values below 5" in warned["warning"]
+    for fine in (
+        "d.loc[d['age'] < 5, 'age'] = np.nan; fit(d[['age', 'y']])",
+        "d <- d |> filter(age >= 18)",
+        "d.loc[d.age < 5, 'age'] = np.nan; fit(d[['age', 'y']])",
+        "d$age[d$age < 5] <- NA",
+        "Age <- as.numeric(d$age)\nmiss <- is.na(Age) | Age < 5",
+        "x = d['age']\nd.loc[x.lt(5), 'age'] = None",
+        "lowest = {'age': 5}\nfor c, v in lowest.items(): d.loc[d[c] < v, c] = np.nan",
+        "fit(d['age'].where(ok))  # implausible ages are blank",
+        "d['y'].mean()",
+    ):
+        assert not code_data.advice(fine, files), fine
+        assert code_data.check(fine, answer("Odds ratio", file="h.csv"), files) is None
+
+
+def test_an_unrelated_comparison_does_not_count_as_leaving_values_out():
+    data = people(age=([-1, 0], lambda i: 40 + i % 50), y=([], lambda i: i % 2))
+    files = [dict(name="h.csv", **code_data.described("h.csv", data))]
+    for uses in ("fit(d.age, d.y)", "fit(d['age'])\n\n\nif events < 5:\n    stop()"):
+        assert code_data.advice(uses, files), uses
+
+
 def test_ordinary_tables_raise_nothing():
     rows = [[i, "AB"[i % 2], round(PICK.gauss(5, 1), 2), i % 7] for i in range(400)]
     assert not found("t.csv", table(["id", "arm", "change", "visit_day"], rows))
