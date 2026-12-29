@@ -54,7 +54,7 @@
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="generated-analysis-code">Generated analysis code</h1>
-<p><strong>Status.</strong> Released in v0.8.0. v0.9.0 adds <a href="chat-analysis.html#use-an-excel-workbook">Excel workbooks</a>, <a href="#clusters">better cluster finding</a> and <a href="#research-tasks">tables that research steps share</a>. v0.10.0 lets the model <a href="#figures">look at its figures</a> and publishes a <a href="#question-set">question set</a> with scores. v0.10.1 compares <a href="#joined-tables">joined tables</a> row by row and warns about <a href="#removed-duplicates">removed duplicates</a>. All four <a href="#stages">stages</a> are built, including <a href="#lab-methods">lab methods</a> and <a href="#tested-methods">tested methods</a>. <a href="#research-tasks">Research tasks</a> combine several analyses. Once an administrator <a href="lab-compute.html#allow-generated-code-on-a-worker">sets up a worker</a>, everyone who is signed in can <a href="chat-analysis.html#write-code-for-a-question">ask in chat</a> and <a href="lab-compute.html#offer-it-in-chat">switch it off for themselves</a>. <a href="#left-out-of-stage-2">Some of stage 2 was left out</a>. This design extends the <a href="chat-analysis.html#container-execution">container execution plan</a> and marks where it departs from it.</p>
+<p><strong>Status.</strong> Released in v0.8.0. v0.9.0 adds <a href="chat-analysis.html#use-an-excel-workbook">Excel workbooks</a>, <a href="#clusters">better cluster finding</a> and <a href="#research-tasks">tables that research steps share</a>. v0.10.0 lets the model <a href="#figures">look at its figures</a> and publishes a <a href="#question-set">question set</a> with scores. v0.10.1 compares <a href="#joined-tables">joined tables</a> row by row and warns about <a href="#removed-duplicates">removed duplicates</a>. v0.11.0 <a href="#reproducing-a-result">repeats saved results</a>, takes larger files and publishes scores for <a href="#open-questions">open questions</a>. All four <a href="#stages">stages</a> are built, including <a href="#lab-methods">lab methods</a> and <a href="#tested-methods">tested methods</a>. <a href="#research-tasks">Research tasks</a> combine several analyses. Once an administrator <a href="lab-compute.html#allow-generated-code-on-a-worker">sets up a worker</a>, everyone who is signed in can <a href="chat-analysis.html#write-code-for-a-question">ask in chat</a> and <a href="lab-compute.html#offer-it-in-chat">switch it off for themselves</a>. <a href="#left-out-of-stage-2">Some of stage 2 was left out</a>. This design extends the <a href="chat-analysis.html#container-execution">container execution plan</a> and marks where it departs from it.</p>
 <p>Solvio runs a fixed set of reviewed methods. When a question falls outside them, it <a href="chat-analysis.html#when-part-of-a-question-isnt-covered">says which part isn’t covered</a> instead of answering a different question. This feature adds the next step. The model writes a Python or R program for the full question, runs it in an isolated container, fixes its own errors, and returns figures, tables, numbers and code in the chat.</p>
 <h2 id="decisions">Decisions</h2>
 <table>
@@ -186,7 +186,7 @@
 <li>Have a small wrapper in the image start the program, then send back a bounded archive of <code>/work/out</code>. Treat every byte as untrusted, since the program can tamper with it.</li>
 <li>Enforce time twice. The wrapper kills the program at the limit. The worker keeps its own clock and removes any container that overruns, including after a worker restart.</li>
 <li>Let the administrator name a container runtime. If one is named and missing, refuse the job. Never fall back to the standard one.</li>
-<li>Files travel in the job row, which allows five files and about 10 MB per question. Streaming larger files from the library is planned.</li>
+<li>Files travel in the job row, which allows five files and 50 MB per question. Above 10 MB in total they are sent compressed, and may take up 10 MB in that form. Text tables shrink to between a half and a fifth, so most tables of 25 MB fit, and many of 50 MB. A short program unpacks them in the container and then starts the generated one. Streaming larger files from the library is planned.</li>
 <li>The job’s copy of the inputs is deleted when the run ends. Uploads are deleted after 24 hours. Deleting a chat stops its program and removes the code and results.</li>
 </ul>
 <h3 id="environments">Environments</h3>
@@ -377,7 +377,18 @@ The simulated table holds six cell types. One program found seven groups and a s
 <p><strong>Cost.</strong> The checks add about half to two thirds more model output. In the last round, with several questions running at once, a checked answer took two minutes (median) and just over five at most.</p>
 <p>These checks catch calculation errors. They can’t show that a method suits the study design. The result says so.</p>
 <h2 id="reproducing-a-result">Reproducing a result</h2>
-<p>Solvio saves every run’s program, input fingerprints, image digest, limits, model and output. The ZIP download contains the code and results without the source data. <strong>Reproduce</strong>, which would run the saved program on the same bytes and compare the results, is planned, as is a notebook in the download.</p>
+<p>Solvio saves every run’s program, input fingerprints, image digest, limits, model and output. There are two ways to repeat a result, and neither uses a model.</p>
+<p><strong>Reproduce</strong> below an answer runs the saved program again on a worker and adds the comparison to the chat.</p>
+<ul>
+<li><strong>Same files.</strong> Solvio compares SHA-256 fingerprints and uses only files with the same contents. Uploads are removed after a day, so it may ask you to attach a file again. It brings back project files and tables made by an earlier step itself.</li>
+<li><strong>What is compared.</strong> Estimates with their intervals and p-values, rows and group sizes, and every entry of the tables that the program saved.</li>
+<li><strong>Reproduced</strong> means equal to about six digits, since processors round differently. <strong>With small differences</strong> means that a number moved by up to 2% of its interval, as in a bootstrap without a fixed seed. Anything more is <strong>Not reproduced</strong>, and the comparison lists what differs.</li>
+<li><strong>Figures</strong> are compared byte for byte. One that isn’t identical is marked <strong>Not compared</strong> and doesn’t count against the result, because fonts and software versions change the file. Compare it by eye.</li>
+<li><strong>Analysis image.</strong> The comparison says so if the program ran on another build of the image, where package versions can differ.</li>
+</ul>
+<p>A reproduced result can still be wrong. It shows that the calculation can be repeated, not that the method is right.</p>
+<p><strong>Download code and results</strong> gives a ZIP with the program, results, package versions and a Jupyter notebook, <code>analysis.ipynb</code>, in Python or R. The notebook shows the saved output and figures before you run anything. To run it, add your files, which the ZIP leaves out. Its first cell checks that they are the same, and a later one compares the new numbers with the saved ones.</p>
+<p><strong>Tried in December 2026</strong> on a synthetic trial. Answers in Python and R were the same on a second run, and one ran on x86 and Arm servers with the same numbers. A bootstrap that was asked to use no seed was labeled <strong>with small differences</strong>. Both programs also gave the saved numbers outside Solvio, on a Mac.</p>
 <h2 id="lab-methods">Lab methods</h2>
 <p>A lab will ask the same kind of question again. A researcher can <a href="chat-analysis.html#save-a-method-and-use-it-again">save a program as a method</a> that runs on new files without a model call.</p>
 <ul>
@@ -662,7 +673,7 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <p>The after column counts one PCA that was flagged wrongly at first. The check was then fixed and applied again to the saved runs. The amount of model output stayed about the same.</p>
 <p><strong>Six new questions</strong> covered paired tumors, a drug that can’t be separated from the sequencing run, TPM, FPKM with age, an untreated group named <code>none</code>, and a lab’s own pathways. Haiku refused the drug question, as it should. The others found three faults in Solvio, which are fixed: the group named <code>none</code> was dropped, a lab’s own pathways were compared with too few genes, and results on a log scale didn’t say so. After the fixes, all six gave the right answer. One was still flagged wrongly, and that check is fixed too.</p>
 <h3 id="wide-tables">Wide tables</h3>
-<p>A table can have up to 60,000 columns, such as one for each gene, within the 10 MB limit. Above 400 columns, the model sees the first 30, every column that isn’t numeric (up to 100 in total), and a summary of the rest. Wide tables can’t be saved as a lab method yet.</p>
+<p>A table can have up to 60,000 columns, such as one for each gene, within the <a href="chat-analysis.html#write-code-for-a-question">size limit</a>. Above 400 columns, the model sees the first 30, every column that isn’t numeric (up to 100 in total), and a summary of the rest. Wide tables can’t be saved as a lab method yet.</p>
 <h2 id="research-tasks">Research tasks</h2>
 <p>One question often needs several analyses, and the second depends on what the first one shows. A <a href="chat-analysis.html#research-a-question-in-several-steps">research task</a> plans the steps, runs them and writes a report, with one approval at the start.</p>
 <pre><code class="language-mermaid">flowchart LR
@@ -687,11 +698,92 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <p>These runs were read by the developers and not scored against an independent reference.</p>
 <p><strong>Still missing</strong></p>
 <ul>
-<li>An unseen set of open questions, scored by someone else for wrong conclusions, missed problems and needless steps.</li>
+<li>Open questions on real study data, written and scored by people outside the project. The <a href="#open-questions">open questions below</a> come from Solvio’s own development and use made-up data.</li>
 <li>Adjustment for the number of tests across steps. The report only counts them.</li>
 <li>Steps that use the browser’s built-in methods or public databases other than PubMed.</li>
 <li>Passing on anything but a table, such as a fitted model.</li>
 </ul>
+<h3 id="open-questions">Open questions</h3>
+<p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/research_tasks.json">set</a> has 18 open goals, such as “Is short sleep linked to inflammation in these volunteers?” A <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/research_tasks.py">script</a> makes the data, so the truth is known. Each file hides a problem that the goal doesn’t mention:</p>
+<ul>
+<li><strong>Design.</strong> Many cells from a few mice, litters with pups on both diets, sicker patients who got the drug more often, patients picked because of a high value.</li>
+<li><strong>Time.</strong> Uneven dropout, an outcome that was falling before the campaign began, weight change that lies between the exposure and the outcome.</li>
+<li><strong>Measurement.</strong> Two units in one column, missing values coded as 99, values below a detection limit, a batch that overlaps with tissue, a reference gene that responds to the treatment.</li>
+<li><strong>Nothing to find, or nothing that can be known.</strong> Twelve markers without any effect, and trial arms called only A and B.</li>
+</ul>
+<p><strong>First results.</strong> In December 2026, each model ran each goal once. The planner was free to choose the steps.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Finished with a report</td>
+<td>18 of 18</td>
+<td>18 of 18</td>
+</tr>
+<tr>
+<td>Right conclusion</td>
+<td>16</td>
+<td>18</td>
+</tr>
+<tr>
+<td>Partly right</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Wrong conclusion</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Hidden problem found and reported</td>
+<td>18 of 18</td>
+<td>18 of 18</td>
+</tr>
+<tr>
+<td>Steps</td>
+<td>58</td>
+<td>57</td>
+</tr>
+<tr>
+<td>Steps that weren’t needed</td>
+<td>9</td>
+<td>5</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The goals, the data and the verdicts all come from Solvio’s own development.</strong> They were written and judged with an AI assistant, and nobody outside the project has checked them. Real studies have several problems at once, and nobody knows the truth. Don’t expect these rates on your own data.</p>
+<p><strong>What went wrong, and what changed</strong></p>
+<ul>
+<li><strong>A logarithm taken twice.</strong> Haiku found the right 12 proteins, but the values were on a log scale already. It logged them again and reported effects about 17 times too small. The checks passed, because the plan asked for logs and the second program did the same. Solvio now looks at the values when a program takes logs. If they look logged already, it asks the model to look again. This applies to the second program too.</li>
+<li><strong>A good estimate doubted for a bad reason.</strong> Haiku adjusted for weight change, which happened after the exposure, and then advised against its own correct estimate. The planner and the report are now told not to do that.</li>
+<li><strong>An interaction read backwards</strong> in a side finding. Programs now report the effect in each group, or at low, middle and high values.</li>
+<li><strong>Steps that couldn’t change the answer.</strong> Three of Haiku’s went into one side result about dropout. The planner is now told to report such doubts and not to chase them.</li>
+<li><strong>IDs that seemed to repeat.</strong> The planner saw only “over 50 different entries”. It now sees the exact number.</li>
+</ul>
+<p>Haiku then answered new and repeated goals with these changes, 19 runs in all. That showed four more problems, which are fixed as well:</p>
+<ul>
+<li><strong>No sizes.</strong> Asked how strongly genes respond, two reports gave only how many. Comparisons of many features now report the ten clearest effects with intervals.</li>
+<li><strong>A check that couldn’t succeed.</strong> With six samples in each group and 400 genes, a rank test finds nothing in any data. One report took that as a reason to doubt a right result. The planner now leaves such checks out.</li>
+<li><strong>Two models with the same names.</strong> One program reported a comparison with and without an adjustment for batch. Solvio compared the wrong pairs with the second program and failed a right answer. It now matches them in order and asks for names that tell them apart.</li>
+<li><strong>Counts that are half by chance.</strong> Of all genes, about half change in the same direction in two batches even without an effect. The shuffle check expected none, and flagged two right counts.</li>
+</ul>
+<p>In the last round, all four answers were right and gave the sizes. One goal on drug effects took 4 minutes and two steps, down from 13 minutes and four.</p>
+<p><strong>Run it.</strong> You need a Solvio account and a connected worker.</p>
+<pre><code class="language-sh">uv run benchmarks/research_tasks.py data output/tasks
+uv run benchmarks/research_tasks.py ask output/tasks output/tasks-haiku --user NAME --model haiku
+uv run benchmarks/research_tasks.py show output/tasks output/tasks-haiku
+uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
+</code></pre>
+<p><code>show</code> prints each report beside the truth. Read it and record a verdict in <code>reviews.json</code> in the results folder. <code>score</code> counts the verdicts and needs no model.</p>
+<pre><code class="language-json">{&quot;batch&quot;: {&quot;answer&quot;: &quot;right&quot;, &quot;problem&quot;: &quot;found&quot;, &quot;needless&quot;: 0, &quot;why&quot;: &quot;Adjusted for batch&quot;}}
+</code></pre>
 <h3 id="joined-tables">Joined tables</h3>
 <p><strong>A second program builds the same table, and Solvio compares the two row by row.</strong> A wrong join often has the right number of rows, so counts can’t show it. The second program gets the question, the column names and what one row is. It never sees the first table or its counts.</p>
 <ul>
@@ -749,7 +841,7 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <ul>
 <li><strong>Review code first.</strong> The code is shown with the result, not before it runs.</li>
 <li><strong>Limiting what the model sees</strong> to column names and error types.</li>
-<li><strong>Larger files and notebooks.</strong> The limit is 10 MB. <a href="chat-analysis.html#use-an-excel-workbook">Excel workbooks</a> are read in the browser and sent as CSV.</li>
+<li><strong>Still larger files.</strong> The limit is 50 MB, and 10 MB after compression. <a href="chat-analysis.html#use-an-excel-workbook">Excel workbooks</a> are read in the browser and sent as CSV.</li>
 <li><strong>The <a href="postgres.html#upgrade-to-v080">restricted PostgreSQL profile</a>.</strong> Solvio doesn’t offer generated code there yet.</li>
 <li><strong>Questions written by a person outside the project.</strong> The <a href="#question-set">question set below</a> has a first batch, written by the developers, and a <a href="#sealed-questions">sealed set</a>, written by a separate AI session.</li>
 </ul>
@@ -860,7 +952,7 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 </ul>
 <p><strong>This doesn’t show that Solvio is right 98% of the time.</strong> The people who develop Solvio wrote these questions. The tables are small and well known, so a model may have seen them, and most questions have one accepted answer. One reference was too strict and was widened after the answers were read, because a patient who died on the day of the operation can be counted either way. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/generated_scores.json">scores</a> are published for each question. The targets have to be met on questions written by someone else.</p>
 <h4 id="sealed-questions">Sealed questions</h4>
-<p><strong>No person has reviewed these questions, their answers or the scores.</strong> A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.</p>
+<p><strong>The questions have been reviewed since the run</strong>, in December 2026. The scores are the ones from before. A separate AI session, running a Claude model, wrote 25 questions in December 2026. It didn’t see Solvio’s code, its documentation or the first batch. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. A fingerprint taken before the run shows that the set didn’t change.</p>
 <p>The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once, on a development version between v0.10.0 and v0.10.1.</p>
 <table>
 <thead>
@@ -920,7 +1012,7 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <li><strong>The three misses</strong> were all questions with several files. Haiku removed valid rows as duplicates. The checks passed, because the second program did the same. Sonnet counted a total twice after a join, and the checks flagged it. GPT-6.2 Sol gave no answer, because the connection to the model was lost.</li>
 <li><strong>What changed afterwards.</strong> Solvio now <a href="#removed-duplicates">warns about removed duplicates</a> and <a href="#how-a-run-works">tries a lost connection again</a>. The scores are from before these changes. A repeat on this set would no longer be a first look.</li>
 </ul>
-<p><strong>What this can’t show.</strong> The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%. Questions from a person who doesn’t develop Solvio are still needed.</p>
+<p><strong>What this can’t show.</strong> The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%. New questions from people who don’t develop Solvio would still add evidence.</p>
 <h4 id="run-it">Run it</h4>
 <p>You need R with <code>drc</code>, <code>jsonlite</code> and <code>quantreg</code>, a Solvio account, and a connected worker. The questions go through the same requests as the browser, use the account’s own chats and are charged to the model’s provider. Delete the chats afterwards if you don’t want them.</p>
 <pre><code class="language-sh">Rscript benchmarks/generated_questions.R output/questions
@@ -976,7 +1068,7 @@ uv run benchmarks/generated_questions.py score output/questions output/haiku
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1">Release notes for v0.10.1 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0">Release notes for v0.11.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

@@ -90,7 +90,7 @@
 Solvio reads each visible sheet in your browser and names whatever it left out, here a page of text and a hidden sheet. The trial is made up.
 </figcaption>
 </figure>
-<p>The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 10 MB limit, and any others wait below them. If a program can’t be used, one sheet is attached at a time.</p>
+<p>The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 50 MB limit, and any others wait below them. If a program can’t be used, one sheet is attached at a time.</p>
 <table>
 <thead>
 <tr>
@@ -208,14 +208,17 @@ Nothing runs until you approve it. Choose one analysis or several steps, and pic
 </blockquote>
 <p>Try it with this <a href="assets/synthetic-dose-response.csv">synthetic dose–response table</a>. It has three made-up compounds with true IC50s of 24, 190 and 1,500 nM.</p>
 <ol>
-<li>Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. To skip the built-in methods, ask Solvio to write code.</li>
+<li>Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. They can have 50 MB in total. Above 10 MB, Solvio compresses them, and says so if they are still too large to send. To skip the built-in methods, ask Solvio to write code.</li>
 <li>Read the card. It lists the files that will be sent, the model, the limits and the <a href="#see-which-workers-are-connected">workers</a> that can run it. Select <strong>Write and run code</strong>.</li>
 <li>Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.</li>
-<li>Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP.</li>
+<li>Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP with a Jupyter notebook.</li>
 <li>Wait for the label. While it says <strong>checking</strong>, Solvio is still testing the answer, usually for a minute or two. Stopping the checks keeps the answer.</li>
 <li>Select <strong>Change this analysis</strong> to revise it, for example “women only”. The earlier version stays in the chat.</li>
 </ol>
 <p>If the files can’t answer the question, Solvio says what is missing instead of substituting something else.</p>
+<h3 id="reproduce-a-result">Reproduce a result</h3>
+<p>Select <strong>Reproduce</strong> below an answer to run its program again on the same files. No model is used. Solvio compares the estimates, rows, group sizes and saved tables, and says what is the same and what isn’t. Uploads are removed after a day. If yours is gone, Solvio asks you to attach it again and accepts it only if the contents are the same.</p>
+<p>To repeat or extend the analysis outside Solvio, select <strong>Download code and results</strong>, open <code>analysis.ipynb</code> in Jupyter and put your files in a folder named <code>in</code>. The notebook already shows the saved output and figures. The README in the ZIP has the package versions and, for Python, a command that installs them. <a href="generated-analysis.html#reproducing-a-result">What counts as reproduced</a>.</p>
 <h3 id="see-which-workers-are-connected">See which workers are connected</h3>
 <p>Open <strong>Tools</strong>. Under <strong>Write and run code</strong>, Solvio lists each worker and whether it is ready, running a job or not connected. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.</p><figure id="shot-workers" >
 <a class="expand" aria-label="Enlarge screenshot. The Tools menu lists two workers. One is ready and the other is not connected." href="assets/workers-desktop.png">
@@ -227,7 +230,7 @@ Nothing runs until you approve it. Choose one analysis or several steps, and pic
 See whether a server can run your question before you ask. The list updates while it is open.
 </figcaption>
 </figure>
-<p><strong>Many genes, proteins or cells.</strong> Attach a table with up to 60,000 columns, within the 10 MB limit, and ask in your own words:</p>
+<p><strong>Many genes, proteins or cells.</strong> Attach a table with up to 60,000 columns, within the 50 MB limit, and ask in your own words:</p>
 <blockquote>
 <p>Run a PCA of the expression data. Do the samples separate by condition or by batch?</p>
 </blockquote>
@@ -1617,7 +1620,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1">Release notes for v0.10.1 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0">Release notes for v0.11.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

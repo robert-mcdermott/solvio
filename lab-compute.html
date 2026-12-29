@@ -577,7 +577,7 @@ uv run manage.py code_run cancel RUN_ID
 <p><strong>What leaves the browser.</strong> The files go to Solvio and the worker. The configured model receives the question, column names and types, and whatever the program prints, reports or <a href="generated-analysis.html#figures">draws</a>.</p>
 </li>
 <li>
-<p><strong>Limits.</strong> A question can use five files, about 10 MB in total and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.</p>
+<p><strong>Limits.</strong> A question can use five files, up to 50 MB in total (10 MB after compression), and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.</p>
 </li>
 <li>
 <p><strong>Research tasks and saved methods.</strong> The same switch and worker cover <a href="chat-analysis.html#research-a-question-in-several-steps">research in several steps</a> and <a href="chat-analysis.html#save-a-method-and-use-it-again">saved methods</a>. A task runs up to eight steps, one after another, and counts as one question in progress. The limits above apply to each step. Unless the researcher clears <strong>Search PubMed when it helps</strong>, PubMed also receives search terms that the model writes.</p>
@@ -590,7 +590,7 @@ uv run manage.py code_run cancel RUN_ID
 </li>
 </ul>
 <h4 id="limits-and-recovery">Limits and recovery</h4>
-<p><strong>Limits.</strong> Each program gets its own container with no network, a read-only root and an unprivileged user. A run accepts up to 20 inputs of about 10 MB in total and returns up to 20 files and 12 MB from the top level of <code>out/</code>. Links, folders and unusual names are listed and left behind. The last 20,000 characters of output and errors are kept.</p>
+<p><strong>Limits.</strong> Each program gets its own container with no network, a read-only root and an unprivileged user. A run accepts up to 20 inputs of 50 MB in total (10 MB after compression) and returns up to 20 files and 12 MB from the top level of <code>out/</code>. Links, folders and unusual names are listed and left behind. The last 20,000 characters of output and errors are kept.</p>
 <p><strong>Stopping.</strong> The container stops the program at its limit. The agent also removes any container that runs a minute past it, including after an agent restart. If a worker loses a run, Solvio reports it and never starts the program again.</p>
 <p><strong>Stronger isolation.</strong> <a href="generated-analysis.html#gvisor-strongly-recommended">gVisor</a> is strongly recommended and not required. After installing it, add <code>&quot;runtime&quot;: &quot;runsc&quot;</code> to the <code>code</code> section and repeat step 2 with <code>--runtime runsc</code>. If the named runtime is missing, the job stops.</p>
 <p><strong>Upgrading.</strong> Deploy the new agent before enabling generated code. This release also fixes a fault in Podman workers, where checking or stopping a running job waited for its container to end.</p>
@@ -689,7 +689,7 @@ The extended pilot ran the following checks through Chromium on two physical Lin
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1">Release notes for v0.10.1 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0">Release notes for v0.11.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

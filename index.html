@@ -51,7 +51,7 @@
 <div class="wrap">
 <canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
 <div class="intro">
-<div class="eyebrow"><i></i> Open source · Self-hosted · v0.10.1</div>
+<div class="eyebrow"><i></i> Open source · Self-hosted · v0.11.0</div>
 <h1>An AI assistant for <em>biomedical research</em></h1>
 <p>Ask a question about your data. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there. In the same chat, search papers, trials and grants and read the passages behind each citation.</p>
 <div class="actions"><a class="primary" href="#generated">See what it can do <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
@@ -82,7 +82,7 @@ Claude Sonnet 5.5 wrote this answer. The data are made up.
 <div class="eyebrow">Generated analyses</div>
 <div class="section-head">
 <h2>Ask your own question of your own table</h2>
-<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a> and write a report. You get the figures, estimates and code.</p>
+<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a> and write a report. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
 </div>
 <p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a>.</p>
 <div class="tiles">
@@ -254,13 +254,14 @@ These simulated cells come from six types. One program found seven groups and a 
 <tr><th scope="row">Unanswerable questions declined</th><td>7 of 8</td><td>8 of 8</td><td>8 of 8</td></tr>
 </tbody>
 <tbody>
-<tr class="set"><th scope="rowgroup" colspan="4">25 sealed questions written by a separate AI session · not reviewed by a person</th></tr>
+<tr class="set"><th scope="rowgroup" colspan="4">25 sealed questions written by a separate AI session</th></tr>
 <tr><th scope="row">Answers right in full</th><td>19 of 20</td><td>19 of 20</td><td>19 of 20</td></tr>
 <tr><th scope="row">Unanswerable questions declined</th><td>5 of 5</td><td>5 of 5</td><td>5 of 5</td></tr>
 </tbody>
 </table>
 </div>
-<p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> No person has reviewed the sealed questions, their answers or the scores, and no one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="generated-analysis.html#sealed-questions">Read about the misses</a>.</p>
+<p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="generated-analysis.html#sealed-questions">Read about the misses</a>.</p>
+<p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="generated-analysis.html#open-questions">See what went wrong and what changed</a>.</p>
 </div>
 </section>
 
@@ -1135,7 +1136,7 @@ Use the display settings on this browser or follow the operating system as the l
 </div></section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.10.1">Release notes for v0.10.1 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.11.0">Release notes for v0.11.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
