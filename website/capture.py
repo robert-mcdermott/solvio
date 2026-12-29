@@ -66,6 +66,11 @@ SCENES = {
         "A table in a research report. The south region has p = 0.022, or 0.41 after correction, and doesn’t hold up.",
         "The drug does nothing in these made-up data. One region looked promising by chance, and the report says that it doesn’t hold up.",
     ),
+    "noticed": (
+        "generated-analysis",
+        "A report on a synthetic trial notes four ages of 999, and results that are missing more often in one group.",
+        "Solvio looked at the file before anything was planned. It found a code for a missing age, and that far more people in one group had no result.",
+    ),
     "method": (
         "chat-analysis",
         "A saved dose–response method gives new IC50 estimates for a repeat experiment without a model.",
@@ -549,6 +554,7 @@ ANSWERS = {
     "report": "task",
     "lookup": "lookup",
     "counted": "counted",
+    "noticed": "noticed",
     "method": "method",
     "genes": "genes",
     "cells": "cells",
@@ -566,7 +572,8 @@ def saved_answer(page, name):
     if "task" in first["plan"]:
         task = page.get_by_role("region", name="Research task")
         steps = first["plan"]["task"]["steps"]
-        assert task.locator(".research-steps > li[data-state=done]").count() == len(steps)
+        ended = task.locator(".research-steps > li:is([data-state=done], [data-state=skipped])")
+        assert ended.count() == len(steps)
         if name == "lookup":
             # Show the names of the last step rather than the start of the plan.
             task.locator(".research-steps > li").last.evaluate(
@@ -579,6 +586,21 @@ def saved_answer(page, name):
         task.get_by_role("button", name="Go to the report").click()
         report = page.get_by_role("region", name="Research report")
         report.get_by_role("heading", name="Findings").wait_for()
+        if name == "noticed":
+            notes = report.get_by_role("note", name="Check in the data")
+            notes.get_by_text("999").wait_for()
+            # The button above scrolls smoothly, so let it arrive before moving on.
+            page.wait_for_function(
+                """() => {
+                    const list = document.querySelector('.transcript')
+                    const still = window.lastTop === list.scrollTop
+                    window.lastTop = list.scrollTop
+                    return still
+                }""",
+                polling=250,
+            )
+            notes.evaluate("el => el.scrollIntoView({block: 'center'})")
+            return
         if name == "counted":
             heading = report.get_by_role("heading", name="Allowing for the number of tests")
             report.get_by_role("cell", name="Doesn’t hold up").wait_for()

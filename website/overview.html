@@ -1,6 +1,6 @@
 {% set tour = ['evidence','review','figure'] %}
 {% set asked = ['workbook','trial','approve','task','lookup','report','counted','genes','method'] %}
-{% set checked = ['checks','cells'] %}
+{% set checked = ['noticed','checks','cells'] %}
 {% set notes = {
   'workbook': 'Drop in a workbook and Solvio lists its sheets as tables, with anything it left out. Only the tables you approve are sent.',
   'trial': 'Join tables by asking. This program matched patient numbers that two sheets write differently, and listed the rows it left out.',
@@ -13,6 +13,7 @@
   'genes': 'Compare raw RNA-seq counts between conditions with edgeR, DESeq2 or limma-voom. This example has 8,441 simulated genes from six donors.',
   'method': 'Solvio tests a saved program on made-up data with a known answer. After that it runs on new files without a model.',
   'files': 'Keep public tables on your own server. Find them by name, column or description, then use one in the chat.',
+  'noticed': 'Solvio looks at each table before anything is planned. It points out codes such as 999, values a person can’t have and blanks that pile up in one group.',
   'checks': 'Open the list to see each check, what wasn’t tested, and how the estimates compare with those of the second program.',
   'cells': 'These simulated cells come from six types. One program found seven groups and a second found four, so the answer is marked “checks failed”.',
   'gwas': 'Select a variant in the Manhattan plot to find it in the Q–Q plot, with its alleles, estimate and p-value.',
@@ -86,7 +87,7 @@
 <div>
 <div class="eyebrow">Checked answers</div>
 <h2 id="checked-title">Can you trust a program nobody has read?</h2>
-<p>Solvio runs it again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. In a gene table, it <a href="generated-analysis.html#checks">swaps whole samples</a> between the groups. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
+<p>Solvio first looks for <a href="generated-analysis.html#problems-in-the-data">problems in the data</a> that would mislead even a sound program. It then runs the program again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. In a gene table, it <a href="generated-analysis.html#checks">swaps whole samples</a> between the groups. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
 <p>These checks catch calculation errors. They can’t show that a method suits your study design, so read the method before you use a result.</p>
 <a href="generated-analysis.html#how-well-the-checks-work">See how the checks were tested →</a>
 </div>
@@ -110,7 +111,7 @@
 <div class="eyebrow">Accuracy</div>
 <div class="section-head">
 <h2 id="accuracy-title">How often were the answers right?</h2>
-<p>Three models each answered two sets of questions once. The reference answers were worked out in R or Python, without Solvio. Some questions can’t be answered from the files, and the right response is to say so. <a href="generated-analysis.html#question-set">See how the answers were scored</a>.</p>
+<p>Three models each answered three sets of questions. The reference answers were worked out in R or Python, without Solvio. Some questions can’t be answered from the files, and the right response is to say so. <a href="generated-analysis.html#question-set">See how the answers were scored</a>.</p>
 </div>
 <div class="scores" role="region" aria-label="Accuracy scores" tabindex="0">
 <table>
@@ -125,9 +126,14 @@
 <tr><th scope="row">Answers right in full</th><td>19 of 20</td><td>19 of 20</td><td>19 of 20</td></tr>
 <tr><th scope="row">Unanswerable questions declined</th><td>5 of 5</td><td>5 of 5</td><td>5 of 5</td></tr>
 </tbody>
+<tbody>
+<tr class="set"><th scope="rowgroup" colspan="4">6 questions on public data from published studies</th></tr>
+<tr><th scope="row">Research reports with the right conclusion</th><td>6 of 6</td><td>6 of 6</td><td>6 of 6</td></tr>
+</tbody>
 </table>
 </div>
 <p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="generated-analysis.html#sealed-questions">Read about the misses</a>.</p>
+<p class="sample-note"><strong>Published studies.</strong> The six studies are about heart failure, breast and bowel cancer, liver transplantation, smoking and pain after lung surgery. The expected answers were written before any run, and the developers judged the reports. Solvio was improved with the help of these studies. On the first try, 14 of the 18 reports were right and 4 partly right, which is the better guide for new data. <a href="generated-analysis.html#published-studies">See each study and result</a>.</p>
 <p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="generated-analysis.html#open-questions">See what went wrong and what changed</a>.</p>
 </div>
 </section>

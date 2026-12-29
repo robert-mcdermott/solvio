@@ -17,7 +17,7 @@ from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent / "answers"
 # Oldest first. The last one tops the list of recent chats.
-ORDER = ("method", "cells", "genes", "trial", "counted", "lookup", "task", "curves")
+ORDER = ("method", "cells", "genes", "trial", "counted", "noticed", "lookup", "task", "curves")
 # Files in the demo's library, from docs/examples.
 LIBRARY = {
     "synthetic-air-quality.csv": "Ozone in parts per billion and temperature in °C at 16 stations",
