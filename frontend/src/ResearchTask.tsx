@@ -21,6 +21,7 @@ import {
   numbered,
   progressOf,
   shares,
+  type DataNotes,
   type ResearchReport,
   type ResearchTask,
   type TaskAction,
@@ -93,6 +94,28 @@ function Guidance({
         {children}
       </div>
     </form>
+  )
+}
+
+// Problems in the files that can mislead even a sound analysis.
+function DataNotice({ look = [], absent = [] }: DataNotes) {
+  if (!look.length && !absent.length) return null
+  return (
+    <div className="data-notes" role="note" aria-label="Check in the data">
+      <strong>Check in the data</strong>
+      <ul>
+        {absent.map((a) => (
+          <li key={a.name}>
+            <strong>{a.name}</strong> isn’t in these files. {a.why}
+          </li>
+        ))}
+        {look.map((f) => (
+          <li key={f.text}>
+            {f.text} <small>{f.file}</small>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -225,6 +248,7 @@ export function ResearchTaskCard({
             {task.steps.length > 0 && <small>{progressOf(task)}</small>}
           </header>
           {task.approach && <p>{task.approach}</p>}
+          {!task.report && <DataNotice look={task.look} absent={task.absent} />}
           {task.state === 'ready' && act ? (
             <>
               <p>
@@ -487,6 +511,7 @@ export function ReportView({
           </ul>
         </>
       )}
+      <DataNotice look={report.look} absent={report.absent} />
       {report.allowance && (
         <>
           <h3>Allowing for the number of tests</h3>
@@ -523,6 +548,7 @@ export function ReportView({
                         {(r.tested ?? 0) > 1 && (
                           <small> Covers {r.tested!.toLocaleString('en')} comparisons.</small>
                         )}
+                        {r.many && <small> Covers many comparisons.</small>}
                       </td>
                       <td>{r.steps.join(', ')}</td>
                       <td>{r.shown[0]}</td>

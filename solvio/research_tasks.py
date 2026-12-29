@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
-from . import code_files, code_runs, lab_methods, several_tests
+from . import code_data, code_files, code_runs, lab_methods, several_tests
 from .access import body, error, limited, owned, scope, workspace_transaction
 from .audit import record
 from .catalog import routes
@@ -60,14 +60,16 @@ from .code_contract import (
     json_blocks,
     number,
     profile,
+    rounded,
     sentences_of,
     stray_numbers,
     without_strays,
+    words,
 )
 from .code_files import MAX_INPUT
 from .gene_symbols import is_public
 from .labs import permits, reserve_request
-from .models import CodeInput, Conversation, Lab, Turn
+from .models import CodeInput, CodeRun, Conversation, Lab, Turn
 from .providers import IncompleteResponse, ProviderError
 from .search_policy import enabled_services, signature
 from .sources import (
@@ -143,8 +145,14 @@ Reply with exactly one ```json block and nothing else:
   {{"title": "Change in pain by arm", "kind": "analysis", "question": "In trial.csv, does the change in
     pain from baseline to week 12 differ between the two arms? Use ANCOVA adjusted for baseline pain.",
     "why": "Answers the main question"}}
- ]
+ ],
+ "absent": [{{"name": "Age", "why": "Older patients have more pain and may get another dose."}}]
 }}
+"absent" lists up to three facts that no column holds, although a reader in this field would ask about
+them first, because they could change the answer. If the rows are people, check for age first, then for
+sex: list either one if no column holds it and it could matter. Look through the columns of every file
+before you list one. Leave it empty for experiments on cells, for randomised comparisons and if nothing
+important is missing.
 A step that builds a table for later steps also has "saves", such as "saves": "patients.csv".
 If the goal cannot be planned without a choice that only the researcher can make, reply with
 {{"ask": "one short question"}} instead. Use this rarely.
@@ -179,7 +187,16 @@ doesn't survive the correction for many features, so it would find nothing in an
 table. Name it in "saves", with plain letters and digits and ending in .csv. Say in the question what
 one row is and which columns it holds, and ask for the counts that show the join is right. Later steps name that file and read it. They can read no other
 table that a step makes. Do this only for a table that later steps need.
-8. Titles have at most 60 characters. {DATA}"""
+8. Titles have at most 60 characters.
+9. A file may come with "data_problems" that Solvio found in it. Plan for those that touch the goal. Use
+the time to the event that one names, never the time that it warns about. Follow everyone until the
+event that the goal asks about, or the end of follow-up. Don't censor at another event, such as the
+start of a treatment, unless the goal asks for that, and say so in the approach if you do. If blanks go
+with the outcome, ask the step that uses the column how many rows are lost in each group, and for a
+second estimate with the blanks imputed or kept as a category. If features jump from zero, ask for the
+clearest others first. Never plan a step that is only about those features, or one that counts again
+what a note has counted.
+{DATA}"""
 
 DECIDE = f"""You lead a piece of research that is under way. You receive the goal, the finished steps
 with their results, the steps still planned, and any guidance from the researcher. Decide what happens
@@ -228,7 +245,9 @@ name it in the question if you write one. If the checks of the step that made a 
 table only if the failure can't affect it. Build a table again only if it is wrong, and then under a
 new name. "tables_missing" lists tables that a step was to save and did not. Change or skip the planned
 steps that need one.
-9. {DATA}"""
+9. A file may come with "data_problems" that Solvio found in it. If a finished step passed over one that
+can change the answer, say so and change or add a step. Never add one to check the note itself.
+10. {DATA}"""
 
 REPORT = f"""You write the report of a piece of research for the scientist who asked for it. You receive
 the goal and every step with its result.
@@ -270,7 +289,11 @@ and explain why if the steps show it. Use the corrected p-values only to say whe
 A question with "comparisons" covers that many, and "p_for_all_comparisons" already allows for them, as in
 the step's own correction. "corrected_p" then also allows for the other questions of this task, so it can
 be larger. That is not a disagreement: both are right, and "corrected_p" decides.
-9. No headings or markup inside the text. {DATA}"""
+9. "data_problems" lists what Solvio found in columns that the steps use. If one can change a finding, say so
+with that finding or in "unsettled". Don't lead the answer with features that jump from zero.
+"absent" lists facts that the files don't hold. Name each in "unsettled" and say how it could change the
+answer. An estimate can't be called adjusted for it or independent of it.
+10. No headings or markup inside the text. {DATA}"""
 
 
 PROMPTS = dict(task=PLAN, next=DECIDE, report=REPORT)
@@ -306,9 +329,16 @@ class Step(Filled):
     saves: Annotated[str, cut(80)] = ""
 
 
+class Absent(Loose):
+    name: Annotated[str, cut(60)] = Field(min_length=2)
+    why: Annotated[str, cut(240)] = ""
+
+
 class Plan(Loose):
     approach: Annotated[str, cut(600)] = ""
     steps: list[Step] = Field(min_length=1, max_length=PLANNED)
+    # What the files don't hold and a reader would ask about.
+    absent: list[Absent] = Field(default_factory=list, max_length=8)
 
 
 class Skip(Loose):
@@ -411,7 +441,7 @@ def described(files):
 
 def brief_estimate(e):
     kept = {k: e[k] for k in ("name", "value", "low", "high", "p", "unit") if e.get(k) is not None}
-    return {k: float(f"{v:.4g}") if isinstance(v, float) else v for k, v in kept.items()}
+    return {k: rounded(v) if isinstance(v, float) else v for k, v in kept.items()}
 
 
 def digest(turn):
@@ -518,7 +548,7 @@ def tables_made(root, turns):
                 continue
             data = item.content()
             try:
-                about = profile(item.name, data)
+                about = code_data.described(item.name, data)
             except Unreadable:
                 continue
             name = wanted if item.name == kept else simple_name(item.name, taken)
@@ -918,9 +948,12 @@ async def plan_task(turn, call):
     task.pop("asked", None)
     for note in task["notes"][:seen]:
         note["used"] = True
+    planned = " ".join([turn.question, found.approach, *(s.question for s in found.steps)])
     task.update(
         approach=found.approach,
         steps=[as_step(s, task) for s in found.steps],
+        absent=not_held(found.absent, files),
+        look=[without_plain(f) for f in code_data.relevant(files, planned)],
         promised=[s.saves for s in found.steps if s.saves],
         state="ready" if task["review"] else "running",
     )
@@ -929,6 +962,22 @@ async def plan_task(turn, call):
             status="complete", stage="Plan ready", plan=turn.plan, answer=plan_text(task), notice=""
         )
     )
+
+
+def not_held(absent, files):
+    """The facts that a plan calls missing, without any that a column seems to hold."""
+    held = [set(words(c["name"])) for f in files for c in f["columns"]]
+    return [a.model_dump() for a in absent if not any(set(words(a.name)) <= h for h in held)][:3]
+
+
+def without_plain(finding):
+    return dict(file=finding["file"], text=finding["text"])
+
+
+def mentions(text, name):
+    """Whether a text speaks of a missing fact, in whatever form."""
+    said = words(text)
+    return any(s.startswith(w[:6]) for w in words(name) if len(w) > 2 for s in said)
 
 
 def databases_for(task):
@@ -946,7 +995,17 @@ def earlier_result(root):
 def plan_text(task):
     lines = ["**Plan for this research task.** " + task["approach"], ""]
     lines += [f"{n}. {s['title']}: {s['question']}" for n, s in numbered(task).items()]
+    if known := data_text(task):
+        lines += ["", "**Check in the data**", "", *known]
     return "\n".join(lines)
+
+
+def data_text(found):
+    """What the files show and don't hold, as a list."""
+    return [
+        *(f"- {f['file']}: {f['text']}" for f in found.get("look", ())),
+        *(f"- Not in the files: {a['name']}. {a['why']}".rstrip() for a in found.get("absent", ())),
+    ]
 
 
 async def decide(turn, call):
@@ -1351,6 +1410,11 @@ def check_report(report, root, turns, last, allowance=None):
             f"The report must say that this doesn't hold up after allowing for the number of tests: "
             f"{lost[0]}"
         )
+    said = " ".join([answer, *(f.text for f in kept), *unsettled])
+    if quiet := [
+        a["name"] for a in root.plan["task"].get("absent", ()) if not mentions(said, a["name"])
+    ]:
+        problems.append(f"Say in “unsettled” that the files don't hold this: {', '.join(quiet)}.")
     if problems and not last:
         raise BadReply(" ".join(problems) + " Use only numbers from the steps you cite.")
     return dict(
@@ -1398,15 +1462,30 @@ async def count_tests(turn, call, root, turns):
     return several_tests.allow(*placed, before_results(task, {t["step"] for t in tests}))
 
 
+@sync_to_async
+def programs(task, turns):
+    """The questions of the finished steps and the programs behind their results."""
+    done = [turns[s["turn"]] for s in task["steps"] if s["state"] == "done"]
+    runs = [r for t in done if (r := t.plan.get("generated", {}).get("run"))]
+    found = CodeRun.objects.filter(pk__in=runs).values_list("program", flat=True)
+    return " ".join([*(t.question for t in done), *found])
+
+
 async def write_report(turn, call):
     root, turns = await view(turn)
     task = root.plan["task"]
+    problems = code_data.relevant(root.plan["generated"]["files"], await programs(task, turns))
     payload = dict(
         goal=root.question,
         your_approach=task["approach"],
         files=described(root.plan["generated"]["files"]),
         steps=finished_steps(task, turns),
+        data_problems=[f["plain"] for f in problems],
+        absent=task.get("absent", []),
     )
+    for file in payload["files"]:
+        # Only those that touch a step, which are listed above.
+        file.pop("data_problems", None)
     payload["skipped_steps"] = [
         dict(title=s["title"], why=s["why"]) for s in task["steps"] if s["state"] == "skipped"
     ]
@@ -1427,6 +1506,7 @@ async def write_report(turn, call):
     done = [turns[s["turn"]] for s in task["steps"] if s["state"] == "done"]
     results = [t.plan["generated"]["result"] for t in done if t.plan.get("generated")]
     report["tests"] = sum(e.get("p") is not None for r in results for e in r["estimates"])
+    report.update(look=[without_plain(f) for f in problems], absent=task.get("absent", []))
     if allowance:
         report["allowance"] = dict(allowance, summary=several_tests.summary(allowance))
     turn.plan["generated"].update(report=report, label="Research report")
@@ -1465,6 +1545,8 @@ def report_text(report, task, planner, writer):
             lines.append(f"- {f['text']} ({cited})")
     if report["unsettled"]:
         lines += ["", "**Not settled**", "", *(f"- {t}" for t in report["unsettled"])]
+    if known := data_text(report):
+        lines += ["", "**Check in the data**", "", *known]
     cell = lambda text: str(text).replace("|", "/")  # noqa: E731
     lines += [
         "",

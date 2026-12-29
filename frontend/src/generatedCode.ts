@@ -151,6 +151,8 @@ export function keepsDataLocal(text: string) {
 export function shown(value: number) {
   if (Number.isInteger(value) && Math.abs(value) < 1e9) return value.toLocaleString('en-US')
   const size = Math.abs(value)
+  // Four digits, but never fewer than the whole number has.
+  if (size >= 1000 && size < 1e6) return Math.round(value).toLocaleString('en-US')
   return size >= 1e6 || size < 1e-4
     ? value.toExponential(2).replace('e+', 'e')
     : String(Number(value.toPrecision(4)))

@@ -168,6 +168,8 @@ def headerless(name, data):
 def columns_of(file):
     """What a model is told about a file: its columns, how it was read and which step made it."""
     said = dict(notes=file["notes"]) if file.get("notes") else {}
+    if file.get("look"):
+        said["data_problems"] = [f["text"] for f in file["look"]]
     if made := file.get("made"):
         where = "an earlier task in this chat" if made.get("before") else "this research"
         said["made_by"] = f"step {made['step']} of {where}, “{made['title']}”"
@@ -410,9 +412,16 @@ def png_size(data):
     return (width, height) if 0 < width <= 12000 and 0 < height <= 12000 else None
 
 
+def rounded(value):
+    """Four digits, but never fewer than the whole number has. A count must stay exact."""
+    if 1000 <= abs(value) < 1e9:
+        return round(value)
+    return float(f"{value:.4g}")
+
+
 def number(value):
-    if value == int(value) and abs(value) < 1e9:
-        return f"{int(value):,}"
+    if value == int(value) and abs(value) < 1e9 or 1000 <= abs(value) < 1e9:
+        return f"{round(value):,}"
     return f"{value:.4g}"
 
 

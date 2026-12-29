@@ -1,6 +1,6 @@
 # Solvio roadmap
 
-Updated December 28, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.12.0...main) · [Design and verification criteria](product.md)
+Updated December 29, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.12.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
@@ -350,6 +350,7 @@ These areas have shipped and still need independent checks.
 | Area | What works now | What to check |
 | --- | --- | --- |
 | [Removed duplicates](generated-analysis.md#removed-duplicates) | The model is told when rows count as copies, and a warning appears if removing them changes the result. | Real files with repeated readings. Solvio relies on the program to report what it removed. The trial was small and used made-up doses. |
+| [Problems in the data](generated-analysis.md#problems-in-the-data) | Solvio notices a wrong survival time, blanks that go with the outcome and values that jump from zero, and a report names important facts that the files lack. | More real files. The patterns come from three public datasets, and the repeated reports used those same studies. |
 | [Figure check](generated-analysis.md#figures) | A model that can see images looks at the figures its program drew and can redraw them. | Real figures and crowded plots. The published rates come from ten figures with faults that are easy to see. |
 | [OpenAI models](models.md#configure-multiple-providers) | Turn on models by ID. GPT-6.2 Sol was tried in chat, PubMed research and generated analyses. | Every other OpenAI model, long reasoning, and use through other gateways. |
 | [Excel workbooks in chat](chat-analysis.md#use-an-excel-workbook) | Attach a workbook and Solvio reads each visible sheet as a table. It names whatever it changed or left out. | Files saved by Excel, Google Sheets and R. Development used files from three other writers and hand-made ones. |

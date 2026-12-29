@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from . import (
     code_checks,
+    code_data,
     code_duplicates,
     code_files,
     code_runs,
@@ -202,6 +203,14 @@ Print the range of measurements before you take logs. Expression or abundance va
 about 0 and 40 are on a log scale already. Never log them again, even if the question asks for logs.
 When you join files, first compare how each one spells the keys and look for keys that repeat. Print
 the number of rows before and after. Rows without a partner count as excluded.
+A file may come with "data_problems" that Solvio found in it. Act on those that touch this question,
+and say in the answer what you did. If one gives the time to an event, use that time, even if the
+question names another column. If blanks go with the outcome, dropping those rows can bias the result: lead
+with what was asked, then add the main estimate again with the blanks imputed or as a category of their
+own. Among features that jump from zero, list no more than three, after the ten clearest others. Solvio
+counted them in the file, so don't count them again.
+Ordinary RNA sequencing doesn't measure small RNAs well, such as MIR, SNORD and RNU genes. They often have
+extreme changes. Unless the study is about them, give the ten clearest other genes first and say so.
 9. Save figures as PNG at 150 dpi or more. Label axes with units, and keep text readable. Use
 colors that remain distinct for color-blind readers. Save tables as CSV. In this Matplotlib version
 boxplot takes tick_labels, not labels.
@@ -298,6 +307,8 @@ class Seen:
     declined: str = ""
     # What to say about rows removed as duplicates.
     duplicates: dict | None = None
+    # What to say about problems in the data that the program passed over.
+    data: dict | None = None
     # A result file was present but did not follow the contract.
     unreadable: bool = False
 
@@ -332,8 +343,11 @@ def examine(run, plan, contents=None):
     seen.advice = advice(seen.result, plan["files"], contents)
     seen.advice += code_duplicates.advice(seen.result, contents)
     seen.scales = code_scales.advice(run.program, contents)
+    seen.scales += code_data.advice(run.program, plan["files"])
+    seen.advice += code_data.leading(seen.result, plan["files"])
     seen.advice += seen.scales
     seen.duplicates = code_duplicates.check(seen.result, contents)
+    seen.data = code_data.check(run.program, seen.result, plan["files"])
     for name, item in outputs.items():
         if name.lower().endswith(".png") and not png_size(item.content()):
             seen.problems.append(f"{name} is not a readable PNG.")
@@ -505,8 +519,9 @@ def feedback(seen, runs, left):
     report["failed_checks" if seen.result else "problems"] = seen.problems
     if seen.advice:
         report["advice"] = seen.advice[:6]
-    if seen.duplicates and "warning" in seen.duplicates and not seen.advice:
-        report["shown_to_the_reader"] = seen.duplicates["warning"]
+    told = [c["warning"] for c in (seen.duplicates, seen.data) if c and "warning" in c]
+    if told and not seen.advice:
+        report["shown_to_the_reader"] = " ".join(told)
     report["files_written"] = [f.name for f in reply.files]
     if reply.rejected:
         report["files_left_behind"] = [dict(name=r.name, why=r.why) for r in reply.rejected]
@@ -840,7 +855,7 @@ async def second(turn, prior, runs, call, final):
             if made and not seen.declined:
                 faults = code_tables.lacking(plan["saves"], made, table_of(runs[-1], plan))
             if len(runs) == 1 and not seen.declined:
-                # Asked once, because the logarithm may be of something else.
+                # Asked once, because the logarithm or the time may be of something else.
                 faults = faults + seen.scales
             if not faults or not left:
                 return None
@@ -1065,9 +1080,9 @@ def answered(turn, seen, runs, prose, removed):
             entry["kind"] = "table" if name.lower().endswith(".csv") else "file"
         shown.append(entry)
     checks.append(dict(name="Every number in the answer comes from the result", problems=[]))
-    # Someone reviewed how a lab method treats duplicates.
-    if seen.duplicates and "method" not in turn.plan["generated"]:
-        checks.append(seen.duplicates)
+    # Someone reviewed how a lab method treats duplicates and gaps.
+    if "method" not in turn.plan["generated"]:
+        checks += [c for c in (seen.duplicates, seen.data) if c]
     turn.plan["generated"].update(
         passed=not any(c["problems"] for c in checks),
         prose=prose,
@@ -1278,7 +1293,7 @@ def inputs(request):
         return error("Use a file of up to 50 MB.", 413)
     try:
         data = storage.read(version) if version else upload.read()
-        described_as = profile(name, data)
+        described_as = code_data.described(name, data)
     except storage.ERRORS:
         return error("File unavailable or checksum mismatch.", 503)
     except Unreadable as exc:
