@@ -154,6 +154,7 @@ Checks look for wrong answers that run without errors. In a small trial of model
 - Rows read match the file as Solvio reads it. Rows used and excluded add up.
 - Each group’s size matches a count that Solvio makes in the file itself. This was added after a test program read a table sideways and reported counts of women and men as counts of the two arms. The odds ratio was right, so nothing else caught it. Rows with a blank outcome or covariate may be left out of one group and kept in another. Solvio then counts the filled-in rows of the columns that the program lists under `without_blanks_in`, or else of those that the group’s name or the estimates mention, where the number must fit exactly. A group that column values can’t define, such as age over 60, is not counted.
 - Numbers are finite, intervals contain their estimate and p-values lie between 0 and 1.
+- The interval of a Hodges-Lehmann difference is as wide as it says. Programs often write this formula by hand, and a common slip halves the margin, so that a “95%” interval covers about 67%. A second program can make the same slip, so Solvio tests the interval on the values in the file and sends the program back with the right formula. It needs two groups of at least five that column values define, and one outcome column. With many equal values, a halved margin can end on the right values or only just inside them, and then it isn’t reported.
 - Estimates, test statistics and stated directions agree in sign.
 - Every requirement has an answer. Every number in the answer is in the result.
 
