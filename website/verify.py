@@ -6,7 +6,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
-from capture import SCENES, SIZES
+from capture import SCENES, SIZES, WORKERS
 from playwright.sync_api import expect, sync_playwright
 from social import ALT, DESCRIPTIONS, SITE
 
@@ -173,7 +173,10 @@ def verify(folder):
                         return [img.naturalWidth, img.naturalHeight]
                     })
                 )""")
-                assert all(tuple(size) == SIZES["desktop"] for size in dimensions)
+                names = shots.evaluate_all("items => items.map(item => item.id.slice(5))")
+                for name, size in zip(names, dimensions, strict=True):
+                    # The Workers scenes show only their dialog.
+                    assert name in WORKERS or tuple(size) == SIZES["desktop"]
                 categories = ("Generated analyses", "Workspace", "Evidence", "Data Chat", "Plots")
                 for category in categories:
                     page.get_by_role("button", name=category, exact=True).click()

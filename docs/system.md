@@ -123,10 +123,11 @@ Existing chats, projects, saved methods and research tasks stay as they are. [Sa
 
 ### From v0.8.0 or later
 
-Migrations 0051 and 0052 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.
+Migrations 0051 to 0053 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.
 
 | Release | What to check |
 | --- | --- |
+| v0.16.0 | Run migration 0053. Your workers keep working and appear on the new [Workers page](workers.md). The build script now calls the `worker` image `builtin`. The old name still works. |
 | v0.15.0 | Run migration 0052. With the [restricted PostgreSQL profile](postgres.md#upgrade-an-older-profile), also apply `study_records.sql`. In a project, the approval card now offers to [use earlier answers](chat-analysis.md#continue-a-study-over-several-chats). Chats that are already in a project count from the start. |
 | v0.14.0 | Run migration 0051. A research task can use up to three job slots. If people wait too long, [adjust the number of slots](architecture.md#workspace-scheduling) or [add a worker](workers.md#add-a-worker). Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF. |
 | v0.13.0 | Attach a file again to have it checked for [problems in the data](generated-analysis.md#problems-in-the-data). |

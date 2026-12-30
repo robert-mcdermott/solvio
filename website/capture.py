@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -44,7 +45,17 @@ SCENES = {
     "fleet": (
         "workers",
         "The Workers page lists three workers. One is ready, one is being set up and one is not connected.",
-        "Administrators add a worker with one command and follow its setup on this page. These workers are examples.",
+        "Administrators see every worker here, and add one with the button at the bottom. These workers are examples.",
+    ),
+    "addworker": (
+        "workers",
+        "The form for a new worker asks for its name, how it reaches Solvio, its SSH login and what it runs.",
+        "This worker connects over SSH, for a Solvio that runs on your own computer. The name and login are examples.",
+    ),
+    "workercommand": (
+        "workers",
+        "Three steps to set up the new worker, with one command to copy and a line that says Solvio is waiting for it.",
+        "The code in the command works once. This one is an example. The page follows the setup until the worker is ready.",
     ),
     "checks": (
         "chat-analysis",
@@ -566,6 +577,18 @@ def compare_workflow_runs(page, button, start):
     start(".workflow-review .workflow-estimates")
 
 
+# The scenes on the Workers page, which only administrators can open.
+WORKERS = ("fleet", "addworker", "workercommand")
+
+
+def around(dialog):
+    """Show only the dialog, so that its text can be read at the width of a guide."""
+    box = dialog.bounding_box()
+    return dict(
+        x=box["x"] - 24, y=box["y"] - 24, width=box["width"] + 48, height=box["height"] + 48
+    )
+
+
 # The scenes that show a saved answer, with the chat each one opens.
 ANSWERS = {
     "curves": "curves",
@@ -672,7 +695,7 @@ def scene(page, name):
     def start(selector):
         page.locator(selector).first.evaluate("el=>el.scrollIntoView({block:'start'})")
 
-    if name == "fleet":
+    if name in WORKERS:
         page.get_by_role("button", name="New chat").first.click()
         page.get_by_text("What are you researching?").wait_for()
         button("Tools").click()
@@ -681,6 +704,25 @@ def scene(page, name):
         dialog.get_by_text("Checking containment", exact=False).wait_for()
         for state in ("Ready", "Setting up", "Not connected"):
             assert dialog.get_by_text(state, exact=True).count() == 1
+        if name == "fleet":
+            return
+        dialog.get_by_role("button", name="Add a worker").click()
+        dialog.get_by_label("Name").fill("lab-server-2")
+        dialog.get_by_label("SSH login of the worker").fill("me@lab-server-2")
+        if name == "addworker":
+            return
+
+        def example(route):
+            """Show the usual port and a code that is plainly an example."""
+            if route.request.method != "POST":
+                return route.continue_()
+            answer = route.fetch()
+            text = re.sub(r"--code [0-9a-f]{32}", "--code " + "0123456789abcdef" * 2, answer.text())
+            route.fulfill(response=answer, body=re.sub(r" --port \d+", "", text))
+
+        page.route("**/api/workers", example)
+        dialog.get_by_role("button", name="Get the setup command").click()
+        dialog.get_by_text("Waiting for the setup command").wait_for()
         return
     if name == "branding":
         page.get_by_role("button", name="Appearance").click()
@@ -1861,6 +1903,7 @@ def capture(names):
                     "watches": 5,
                     "sitecontext": 6,
                     "branding": 9,
+                    "workercommand": 10,
                 }
                 for name in sorted(names, key=lambda item: order.get(item, 0)):
                     images = {}
@@ -1886,7 +1929,7 @@ def capture(names):
                                     "url": origin,
                                     "name": "solvio_session",
                                     "value": admin_session
-                                    if name in ("branding", "fleet")
+                                    if name in ("branding", *WORKERS)
                                     else session,
                                 }
                             ]
@@ -1906,6 +1949,7 @@ def capture(names):
                             path=path,
                             animations="disabled",
                             caret="hide",
+                            clip=around(page.get_by_role("dialog")) if name in WORKERS else None,
                         )
                         if name == "donorchat":
                             page.route(

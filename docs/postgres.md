@@ -66,7 +66,7 @@ The checks inspect the login, selected privileges, policy names, target role, ac
 
 ## Upgrade an older profile
 
-Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs only `study_records`. Follow the [general upgrade steps](system.md#back-up-and-upgrade), run the Django migrations as the migration owner and repeat both role checks.
+Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs only `study_records`. One from v0.15.0 needs no new script. Follow the [general upgrade steps](system.md#back-up-and-upgrade), run the Django migrations as the migration owner and repeat both role checks.
 
 For an older profile, do the following.
 
