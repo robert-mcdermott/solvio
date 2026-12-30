@@ -46,6 +46,7 @@ import { builtInReference } from './builtInReference'
 import type { AskAgain } from './StudyRecord'
 import type { RepeatRequest } from './projectStudy'
 import { RepeatFinding, type RepeatChoice } from './RepeatFinding'
+import { Workers } from './Workers'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer } from './TableComposer'
 import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
@@ -239,6 +240,7 @@ const labels: Record<Panel, string> = {
   runs: 'Research activity',
   skills: 'Research skills',
   methods: 'Saved methods',
+  workers: 'Workers',
   context: 'Chat context',
   compact: 'Compact chat history',
   notifications: 'Notifications',
@@ -3749,9 +3751,9 @@ function App() {
     const lab = ws.lab?.id
     const { generatedCode: now } = await api<Pick<Workspace, 'generatedCode'>>('code/settings')
     setWs((w) => {
-      if (w.lab?.id !== lab || !w.generatedCode) return w
+      if (w.lab?.id !== lab) return w
       // The switch may have changed while this was on its way.
-      const next = now && { ...now, enabled: w.generatedCode.enabled }
+      const next = now && { ...now, enabled: w.generatedCode?.enabled ?? now.enabled }
       return JSON.stringify(next) === JSON.stringify(w.generatedCode) ? w : { ...w, generatedCode: next }
     })
   }
@@ -4659,6 +4661,7 @@ function App() {
           change: on => void switchCode(on),
           refresh: checkWorkers,
         } : undefined}
+        manageWorkers={ws.canManageWorkers ? () => show('workers') : undefined}
         researchTable={codeWorker && target?.version ? () => {
           if (tableBlocked)
             return report('Finish the current request or remove the active file before opening a table.')
@@ -6527,7 +6530,9 @@ function App() {
           ) : panel === 'appearance' ? (
             <Appearance settings={appearance} canBrand={ws.canBrand} />
           ) : panel === 'account' ? (
-            <Account ws={ws} failed={signinFailed} />
+            <Account ws={ws} failed={signinFailed} workers={() => show('workers')} />
+          ) : panel === 'workers' ? (
+            <Workers changed={() => void checkWorkers()} />
           ) : panel === 'edit' ? (
             <form
               className="stack"

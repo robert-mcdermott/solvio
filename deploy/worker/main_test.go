@@ -128,6 +128,35 @@ func TestCodeNeedsLocalPermission(t *testing.T) {
 	}
 }
 
+func TestCodeOnlyWorkerAndPrivateSocket(t *testing.T) {
+	k, h := strings.Repeat("a", 32), strings.Repeat("0", 64)
+	c := codeConfig()
+	c.Image = ""
+	if !c.valid() {
+		t.Fatal("a worker for generated programs only was refused")
+	}
+	if _, err := c.execute("submit", k, h, "cpu", "numeric", nil); err == nil {
+		t.Fatal("built-in analysis accepted without its image")
+	}
+	c.Code = nil
+	if c.valid() {
+		t.Fatal("accepted a worker that can run nothing")
+	}
+	c = codeConfig()
+	c.Server, c.Socket = "http://127.0.0.1", "/home/a/.solvio-worker/solvio.sock"
+	if !c.valid() {
+		t.Fatal("private socket refused")
+	}
+	c.Socket = "solvio.sock"
+	if c.valid() {
+		t.Fatal("relative socket accepted")
+	}
+	c.Server, c.Socket = "https://example.org", "/a/solvio.sock"
+	if c.valid() {
+		t.Fatal("socket accepted beside a network address")
+	}
+}
+
 // Record the exact container command without a container engine.
 func TestCodeContainerLimits(t *testing.T) {
 	root := t.TempDir()

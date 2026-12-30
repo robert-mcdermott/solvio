@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import httpx
-from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.db.models import Q
@@ -27,6 +26,7 @@ from . import (
     storage_trials,
     stream_clinical,
     stream_jobs,
+    worker_pool,
 )
 from .access import FileInspection, body, error, projects, visible_threads
 from .analysis_records import (
@@ -271,7 +271,7 @@ def coverage(request, project):
         pin = FileInspection.model_validate(data.get("inspection"))
         with transaction.atomic():
             lab = workspace(request, project, True)
-            if str(lab.pk) not in settings.COMPUTE_LABS:
+            if str(lab.pk) not in worker_pool.labs():
                 raise Http404
             source = storage_source(project, pin)
         try:
@@ -609,7 +609,7 @@ def collection(request, project):
     try:
         with transaction.atomic():
             lab = workspace(request, project, True)
-            if str(lab.pk) not in settings.COMPUTE_LABS:
+            if str(lab.pk) not in worker_pool.labs():
                 return error("This lab has no shared analysis runner enabled.", 403)
             prior = history(project).filter(origin=origin, author=request.user).first()
             if prior:
@@ -760,7 +760,7 @@ def publish(request, project, origin, sources, workflow, plan, inputs, data):
     if (
         [(v.pk, v.file.name) for v in current] != [(v.pk, v.file.name) for v in sources]
         or selection != workflow
-        or str(lab.pk) not in settings.COMPUTE_LABS
+        or str(lab.pk) not in worker_pool.labs()
     ):
         raise Http404
     if plan.get("confirmation"):
@@ -882,7 +882,7 @@ def detail(request, project, pk):
     elif action == "pause" and run.state in service.ACTIVE and run.state != "cancelling":
         service.change(run, "paused", "Paused. An accepted step may finish on the runner.")
     elif action == "resume" and run.state in ("paused", "blocked"):
-        if str(lab.pk) not in settings.COMPUTE_LABS or not service.eligible(run, lab):
+        if str(lab.pk) not in worker_pool.labs() or not service.eligible(run, lab):
             return error("Restore access to the original project and runner before resuming.", 409)
         if full(lab):
             return error("The lab queue is full. Try again after a run finishes.", 429)
@@ -1161,7 +1161,7 @@ def register_validation(request, project, origin, version):
     )
     proposal(request, project, lab, origin)
     if (
-        str(lab.pk) not in settings.COMPUTE_LABS
+        str(lab.pk) not in worker_pool.labs()
         or not service.eligible(parent, lab)
         or not parent.plan.get("predictions", {}).get("hypotheses")
     ):
@@ -1247,7 +1247,7 @@ def validate_cohort(request, project):
             )
             if run.state != "registered":
                 return JsonResponse({"run": describe(run, request.user)}, headers=PRIVATE)
-            if str(lab.pk) not in settings.COMPUTE_LABS or not service.eligible(run, lab):
+            if str(lab.pk) not in worker_pool.labs() or not service.eligible(run, lab):
                 raise ValueError
         parent = run.discovery_run
         backend = reviewed_backend(str(lab.pk), run.plan["environment"])
@@ -1289,7 +1289,7 @@ def validate_cohort(request, project):
             if current.state != "registered":
                 return JsonResponse({"run": describe(current, request.user)}, headers=PRIVATE)
             if (
-                str(lab.pk) not in settings.COMPUTE_LABS
+                str(lab.pk) not in worker_pool.labs()
                 or current.plan != run.plan
                 or not service.eligible(current, lab)
                 or current.source.file.name != ticket[2]
@@ -1331,7 +1331,7 @@ def save_dataset(request, project, pk, index):
 
     def current():
         lab = workspace(request, project, True)
-        if str(lab.pk) not in settings.COMPUTE_LABS:
+        if str(lab.pk) not in worker_pool.labs():
             raise Http404
         run = get_object_or_404(
             history(project), pk=pk, state="complete", plan__stream__isnull=False

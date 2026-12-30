@@ -149,13 +149,8 @@ def launch(args):
             env.update(SOLVIO_BOOTSTRAP_PILOT="1", SOLVIO_ANNDATA_PILOT="1")
         elif args.runner is False:
             env.update(SOLVIO_BOOTSTRAP_PILOT="0", SOLVIO_ANNDATA_PILOT="0")
-        if config.get("SOLVIO_COMPUTE_LABS") and (
-            enabled
-            or (
-                args.runner is None
-                and (config.get("SOLVIO_WORKER_CONFIG") or config.get("SOLVIO_COMPUFAB_CONFIG"))
-            )
-        ):
+        if args.runner is not False:
+            # An administrator can add a worker at any time, so this doesn't wait for one.
             services.append(stack.enter_context(child("manage", ["lab_compute"], env)))
         web = stack.enter_context(
             child(
@@ -172,6 +167,9 @@ def launch(args):
                 env,
             )
         )
+        if args.workers:
+            ssh = ["connect_worker", "--port", str(args.port)]
+            stack.enter_context(child("manage", ssh, env))
         while web.poll() is None:
             if services and any(p.poll() is not None for p in services):
                 print(
@@ -192,6 +190,11 @@ def main():
     )
     parser.add_argument("--connection", help="Rootless Podman connection for --runner")
     parser.add_argument("--port", type=int, default=8430)
+    parser.add_argument(
+        "--workers",
+        action="store_true",
+        help="Also connect the workers that were added for SSH",
+    )
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:

@@ -80,7 +80,7 @@
 <h2>Ask your own question of your own table</h2>
 <p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a>, <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">look up genes, drugs, trials and datasets</a> in public databases and write a report that you can share as Word or PDF. The report says <a href="generated-analysis.html#how-certain-the-answer-is">how certain the answer is</a> and <a href="generated-analysis.html#allowing-for-the-number-of-tests">allows for the number of tests</a>. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
 </div>
-<p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a>.</p>
+<p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="workers.html#add-a-worker">worker server</a>.</p>
 {% with names=asked %}{% include "tiles.html" %}{% endwith %}
 </div>
 </section>
@@ -227,5 +227,5 @@
 
 <section class="paths"><div class="wrap">
 <div><div class="eyebrow">For researchers</div><h2>Try a synthetic cohort</h2><p>Run the paired fatigue example in your browser on a local installation. The calculation requires no model or account.</p><a href="research.html#measure-within-person-change">Follow the researcher guide →</a></div>
-<div><div class="eyebrow">For administrators</div><h2>Set up a workspace</h2><p>Start with SQLite and local accounts. Add a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a> to run generated programs, and PostgreSQL or OpenID Connect sign-in if you need them.</p><a href="system.html">Read the system guide →</a></div>
+<div><div class="eyebrow">For administrators</div><h2>Set up a workspace</h2><p>Start with SQLite and local accounts. Add a <a href="workers.html#add-a-worker">worker server</a> to run generated programs, and PostgreSQL or OpenID Connect sign-in if you need them.</p><a href="system.html">Read the system guide →</a></div>
 </div></section>

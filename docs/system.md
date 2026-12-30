@@ -119,7 +119,7 @@ Existing chats, projects, saved methods and research tasks stay as they are. [Sa
 ### After every upgrade
 
 - **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the new checkout, configure the new image IDs and restart the runners. The runner checks the exact lockfile, which changes with every release. Browser-only analysis needs no image.
-- **Remote workers.** Keep the agent and both images if they were built from v0.8.0 or later. If they are older, [rebuild them](lab-compute.md#build-the-worker-images) and update the image IDs in the worker policy.
+- **Workers.** Open the Workers page. If a worker needs an update, the page [shows the command](workers.md#look-after-your-workers). Workers that were set up by hand keep working if their images were built from v0.8.0 or later. If they are older, [replace the images](workers.md#replace-an-image).
 
 ### From v0.8.0 or later
 
@@ -128,7 +128,7 @@ Migrations 0051 and 0052 are the only database changes. None of these releases n
 | Release | What to check |
 | --- | --- |
 | v0.15.0 | Run migration 0052. With the [restricted PostgreSQL profile](postgres.md#upgrade-an-older-profile), also apply `study_records.sql`. In a project, the approval card now offers to [use earlier answers](chat-analysis.md#continue-a-study-over-several-chats). Chats that are already in a project count from the start. |
-| v0.14.0 | Run migration 0051. A research task can use up to three job slots. If people wait too long, [adjust the number of slots](architecture.md#workspace-scheduling) or add a [second agent](lab-compute.md#solvio-remote-workers). Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF. |
+| v0.14.0 | Run migration 0051. A research task can use up to three job slots. If people wait too long, [adjust the number of slots](architecture.md#workspace-scheduling) or [add a worker](workers.md#add-a-worker). Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF. |
 | v0.13.0 | Attach a file again to have it checked for [problems in the data](generated-analysis.md#problems-in-the-data). |
 | v0.12.0 | With the checkbox on the approval card, research tasks can send names, such as genes and drugs, to [eight databases besides PubMed](chat-analysis.md#look-up-genes-drugs-trials-and-datasets). If your server or a lab shouldn’t reach some of them, [limit the services](search.md#configure-retrieval). |
 | v0.11.0 | Files for generated code can be up to 50 MB together. If a proxy in front of Solvio limits the size of requests, raise its limit. |
@@ -139,7 +139,7 @@ Migrations 0051 and 0052 are the only database changes. None of these releases n
 Run all migrations. On restricted PostgreSQL, also apply every [policy script](postgres.md#upgrade-an-older-profile) that your profile lacks. Without the scripts for v0.8.0, deleting a chat or signing in from a guest session fails.
 
 - **Data library.** Files are stored under `.solvio/` unless you [configure private or S3-compatible storage](data-library.md#configure-storage). Add that storage to your backups.
-- **Generated code.** It needs a [worker with its own image](lab-compute.md#allow-generated-code-on-a-worker). It stays off until you set one up, and then appears for everyone who is signed in.
+- **Generated code.** It needs a [worker](workers.md#add-a-worker). It stays off until you add one, and then appears for everyone who is signed in.
 - **Pipelines.** Every lab starts with no approved pipeline configurations. Review the [additional grants](postgres.md#optional-features) for any project pilot that you enable.
 
 ## Troubleshoot

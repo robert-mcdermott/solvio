@@ -1138,6 +1138,7 @@ export type Workspace = {
   staff?: boolean
   canBrand?: boolean
   canManageRunners?: boolean
+  canManageWorkers?: boolean
   unread: number
   lab: Lab | null
   labs: Pick<Lab, 'id' | 'name'>[]

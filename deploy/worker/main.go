@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -40,6 +41,7 @@ type codePolicy struct {
 }
 type config struct {
 	Server string
+	Socket string // The private end of an SSH connection, used instead of the network.
 	Token  string
 	Image  string
 	Engine string
@@ -82,7 +84,11 @@ func (c config) valid() bool {
 	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")) {
 		return false
 	}
-	return sha.MatchString(c.Token) && image(c.Image) && c.Code.valid(c.Image) && (c.Engine == "docker" || c.Engine == "podman") && (c.GPU == nil || (*c.GPU >= 0 && *c.GPU < 64))
+	if c.Socket != "" && (!filepath.IsAbs(c.Socket) || u.Scheme != "http") {
+		return false
+	}
+	// A worker can run generated programs only, and then has no image for built-in ones.
+	return sha.MatchString(c.Token) && (image(c.Image) || c.Image == "" && c.Code != nil) && c.Code.valid(c.Image) && (c.Engine == "docker" || c.Engine == "podman") && (c.GPU == nil || (*c.GPU >= 0 && *c.GPU < 64))
 }
 func (c config) execute(action, key, hash, device, kind string, input []byte) (message, error) {
 	if !job.MatchString(key) || !sha.MatchString(hash) || (action != "submit" && action != "lookup" && action != "cancel") {
@@ -96,6 +102,9 @@ func (c config) execute(action, key, hash, device, kind string, input []byte) (m
 	args := []string{"-c", driver, "driver.sh", c.Engine, c.Image, action, key, hash, device}
 	switch kind {
 	case "numeric":
+		if c.Image == "" {
+			return message{}, errors.New("built-in analyses are not enabled on this worker")
+		}
 	case "code":
 		if c.Code == nil {
 			log.Print("generated code is not enabled on this worker")
@@ -279,7 +288,13 @@ func main() {
 		log.Fatal("agent state already in use")
 	}
 	defer lock.Close()
-	if exec.Command(c.Engine, "image", "inspect", c.Image).Run() != nil {
+	if c.Socket != "" {
+		dialer := &net.Dialer{Timeout: 10 * time.Second}
+		client.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "unix", c.Socket)
+		}}
+	}
+	if c.Image != "" && exec.Command(c.Engine, "image", "inspect", c.Image).Run() != nil {
 		log.Fatal("install the approved image before starting")
 	}
 	if c.Code != nil {

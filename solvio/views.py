@@ -50,6 +50,8 @@ from . import (
     variant_review,
     visit_pilot,
     watch_reads,
+    worker_pool,
+    worker_setup,
 )
 from .access import (
     Attachment,
@@ -165,13 +167,14 @@ def workspace(request):
             "canManageRunners": request.user.is_staff
             and request.user.is_superuser
             and not settings.PRODUCTION,
+            "canManageWorkers": worker_setup.may_manage(request.user) and code_runs.supported(),
             "canBrand": request.user.is_staff and request.user.is_superuser,
             "anndataPilot": anndata_pilot.available(request),
             "visitPilot": visit_pilot.available(request),
             "datasets": datasets.catalog(lab) if settings.GUESTS or allowed(request.user) else [],
             "bootstrapPilot": bootstrap_pilot.available(request),
             "labInvestigations": library_pilot.shared_available(lab),
-            "labCompute": bool(lab and str(lab.pk) in settings.COMPUTE_LABS),
+            "labCompute": bool(lab and str(lab.pk) in worker_pool.labs()),
             "scatterPilot": scatter_pilot.available(request),
             "generatedCode": code_runs.available(request.user, lab),
             "entraSession": "entra_binding" in request.session,

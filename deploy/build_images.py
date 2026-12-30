@@ -3,7 +3,10 @@
 On a worker:             python3 deploy/build_images.py code
 From another computer:   uv run deploy/build_images.py code --host USER@NODE --host USER@OTHER
 
-`code` runs generated programs. `worker` runs the built-in verified analyses.
+The Workers page in Solvio does all of this for you. Use this script to build by hand.
+
+`code` runs the programs that a model writes. `builtin` runs Solvio's own analyses, which
+are checked in both R and Python.
 A new image replaces the :local tag only after its checks pass. The image it
 replaces stays as :previous, so a worker set to its ID keeps running.
 Uses the standard library only, so that a worker needs nothing but Python 3.9.
@@ -32,6 +35,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ["deploy/analysis", "deploy/build_images.py", "deploy/code", "deploy/worker"]
 SOURCES += ["solvio/methods"]
 REPORT = "solvio-report "
+PURPOSE = {
+    "solvio-code": "the environment for generated programs",
+    "solvio-base": "the base for built-in analyses",
+    "solvio-builtin": "the environment for built-in analyses",
+}
 TESTERS = ["pytest==9.2.0", "pytest-xdist==3.9.0"]
 METHOD_TESTS = """
 set -e
@@ -105,14 +113,14 @@ def image_id(engine, name):
 
 def build(engine, name, recipe, context, *extra):
     """Build under a temporary tag, so that the installed image stays in place."""
-    say(f"Building {name}. The first build downloads packages and can take several minutes.")
+    say(f"Building {PURPOSE[name]}. The first time, this downloads packages for several minutes.")
     started = time.monotonic()
     tag = f"localhost/{name}:new"
     run([engine, "build", *extra, "-f", recipe, "-t", tag, context], f"Building {name}")
     built = image_id(engine, tag)
     if not built:
         raise Failed(f"{engine} built {name}, but the image can't be found.")
-    say(f"Built {name} in {time.monotonic() - started:.0f} s.")
+    say(f"Built {PURPOSE[name]} in {time.monotonic() - started:.0f} s.")
     return built
 
 
@@ -148,7 +156,23 @@ def check_code(engine, image):
     return {"containment": contained, "methods": tested}
 
 
-def check_worker(engine, image):
+def build_agent(engine, target):
+    """Compile the agent in a container and take the program out."""
+    say("Building the worker program.")
+    tag = "localhost/solvio-agent:new"
+    recipe = "deploy/worker/agent.Containerfile"
+    extra = ["--http-proxy=false"] if engine == "podman" else []
+    run([engine, "build", *extra, "-f", recipe, "-t", tag, "deploy/worker"], "Building the program")
+    container = run([engine, "create", tag, "none"], "Opening the build").splitlines()[-1]
+    try:
+        run([engine, "cp", f"{container}:/solvio-agent", str(target)], "Copying the program")
+    finally:
+        run([engine, "rm", container], "Closing the build")
+        run([engine, "rmi", tag], "Removing the temporary tag")
+    return {"path": str(target)}
+
+
+def check_builtin(engine, image):
     """Send one survival analysis through the driver, as the agent does."""
     say("Checking a survival analysis through the worker driver.")
     key = uuid.uuid4().hex
@@ -185,7 +209,7 @@ def check_worker(engine, image):
     return {"r_version": reply["r_version"]}
 
 
-def build_here(images, engine, fresh):
+def build_here(images, engine, fresh, agent=None):
     if sys.platform != "linux":
         raise Failed("Run this on the Linux worker, or name it with --host USER@NODE.")
     needed = [engine, "bash", "flock", "gzip", "sha256sum"]
@@ -198,11 +222,14 @@ def build_here(images, engine, fresh):
     extra += ["--http-proxy=false"] if engine == "podman" else []
     results = {}
     for kind in images:
+        if kind == "agent":
+            results[kind] = build_agent(engine, agent)
+            continue
         if kind == "code":
             name, checks = "solvio-code", check_code
             built = build(engine, name, "deploy/code/Containerfile", "deploy/code", *extra)
         else:
-            name, checks = "solvio-worker", check_worker
+            name, checks = "solvio-builtin", check_builtin
             recipe = "deploy/analysis/Containerfile"
             options = [*extra, "--build-arg", "WITH_R=1"]
             base = build(engine, "solvio-base", recipe, "deploy/analysis", *options)
@@ -215,7 +242,7 @@ def build_here(images, engine, fresh):
                 f"{exc}\nlocalhost/{name}:local is unchanged. "
                 f"The failed image is localhost/{name}:new."
             ) from None
-        if kind == "worker":
+        if kind == "builtin":
             install(engine, "solvio-base", base)
         replaced = install(engine, name, built)
         say(f"Installed localhost/{name}:local.")
@@ -264,20 +291,22 @@ def summary(results):
                 lines.append(f"{place}: replaced {found['replaced']}, kept as :previous")
             else:
                 lines.append(f"{place}: no other image was replaced")
-    for kind, setting in (("worker", "images"), ("code", "code_images")):
+    for kind, setting in (("builtin", "images"), ("code", "code_images")):
         ids = sorted({r[kind]["image"] for r in results.values() if kind in r})
         if ids:
             lines += ["", f"Worker policy on the Solvio server, {setting}: {json.dumps(ids)}"]
-    versions = sorted({r["worker"]["r_version"] for r in results.values() if "worker" in r})
+    versions = sorted({r["builtin"]["r_version"] for r in results.values() if "builtin" in r})
     if versions:
         lines.append(f"Worker policy on the Solvio server, r_version: {', '.join(versions)}")
-    kinds = {kind for images in results.values() for kind in images}
+    kinds = {kind for images in results.values() for kind in images} - {"agent"}
+    if not kinds:
+        return "\n".join(lines)
     lines += ["", "Add the new IDs to the policy first and remove the old ones last. In between:"]
     if "code" in kinds:
         lines.append("- code: put each node's own ID in its private file and restart the agent.")
-    if "worker" in kinds:
-        lines.append("- worker: enroll each node again. An enrollment is tied to one image.")
-    lines.append("See docs/lab-compute.md, Build the worker images.")
+    if "builtin" in kinds:
+        lines.append("- builtin: enroll each node again. An enrollment is tied to one image.")
+    lines.append("See docs/workers.md, Set up a worker by hand.")
     return "\n".join(lines)
 
 
@@ -285,13 +314,19 @@ def main(argv=None):
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("images", nargs="+", choices=["code", "worker"], help="image to build")
+    # "worker" is the earlier name of "builtin".
+    kinds = ["code", "builtin", "worker", "agent"]
+    p.add_argument("images", nargs="+", choices=kinds, metavar="IMAGE", help="code or builtin")
+    p.add_argument("--agent", type=Path, help="where to put the worker program, built by agent")
     p.add_argument("--host", action="append", default=[], help="build there over SSH. Repeatable.")
     p.add_argument("--engine", choices=["docker", "podman"], default="docker")
     p.add_argument("--fresh", action="store_true", help="ignore cached layers")
     p.add_argument("--report", action="store_true", help=argparse.SUPPRESS)
     options = p.parse_args(argv)
-    images, hosts = list(dict.fromkeys(options.images)), list(dict.fromkeys(options.host))
+    images = list(dict.fromkeys("builtin" if n == "worker" else n for n in options.images))
+    hosts = list(dict.fromkeys(options.host))
+    if "agent" in images and (hosts or not options.agent):
+        p.error("agent needs --agent PATH and can't be combined with --host")
     if any(not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.@:-]*", host) for host in hosts):
         p.error("--host takes a name such as worker-a or user@worker-a")
     results, failed = {}, False
@@ -312,7 +347,7 @@ def main(argv=None):
                     failed = True
                     say(f"FAILED on {host}. {exc}")
         else:
-            results["here"] = build_here(images, options.engine, options.fresh)
+            results["here"] = build_here(images, options.engine, options.fresh, options.agent)
     except Failed as exc:
         say(f"FAILED. {exc}")
         return 1

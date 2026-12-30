@@ -9,7 +9,6 @@ import re
 from datetime import timedelta
 from typing import Annotated, Literal
 
-from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 from pydantic import Field, model_validator
@@ -83,14 +82,12 @@ class Reply(Contract):
 
 
 def enabled(lab, config):
-    return bool(
-        config.code_images and config.lab == str(lab.pk) and str(lab.pk) in settings.COMPUTE_LABS
-    )
+    return bool(config.programs and config.lab == str(lab.pk))
 
 
 def workspace_allowed(user, lab, config):
     """Whether this person may ask for generated code in this workspace."""
-    if not config.code_images or config.lab not in settings.COMPUTE_LABS:
+    if not config.programs:
         return False
     if not user.is_active or is_guest(user):
         return False
@@ -115,15 +112,15 @@ def available(user, lab):
 
     It is on wherever a worker can run it. Each person can switch it off for themselves.
     """
-    from .worker_pool import load
+    from .worker_pool import policy
 
-    if not settings.WORKER_CONFIG or not user.is_authenticated:
+    if not user.is_authenticated:
         return None
     try:
-        config = load(settings.WORKER_CONFIG)
+        config = policy()
     except PolicyError:
         return None
-    if not workspace_allowed(user, lab, config) or not supported():
+    if not config or not workspace_allowed(user, lab, config) or not supported():
         return None
     # A worker that hasn't connected for a day no longer counts as available.
     now = timezone.now()
@@ -131,7 +128,7 @@ def available(user, lab):
         ComputeAgent.objects.filter(
             lab_id=config.lab,
             enabled=True,
-            code_image__in=config.code_images,
+            code_image__in=config.programs,
             seen__gt=now - timedelta(days=1),
         )
         .defer("output")
@@ -144,6 +141,8 @@ def available(user, lab):
             name=agent.alias,
             state="offline"
             if agent.seen <= now - timedelta(seconds=60)
+            else "paused"
+            if agent.paused
             else "busy"
             if agent.run_id or agent.code_run_id
             else "ready",
@@ -151,7 +150,7 @@ def available(user, lab):
         for agent in agents
     ]
     return dict(
-        online=any(w["state"] != "offline" for w in workers),
+        online=any(w["state"] in ("ready", "busy") for w in workers),
         workers=sorted(workers, key=lambda w: w["name"]),
         seconds=CHAT_SECONDS,
         enabled=not Preference.objects.filter(user=user, generated_code=False).exists(),
@@ -187,15 +186,15 @@ def allowed(run, lab, config):
         and run.author.is_active
         and not is_guest(run.author)
         and role_for(lab, run.author_id) in ("owner", "editor")
-        and all(f["sha256"] in config.public_sources for f in run.plan["files"])
+        and all(config.permits(f["sha256"]) for f in run.plan["files"])
     )
 
 
 def submit(user, lab, language, program, files, *, seconds=600, turn=None, purpose=""):
     """Queue one program with named input files. The caller has the researcher's approval."""
-    from .worker_pool import load
+    from .worker_pool import current
 
-    config = load(settings.WORKER_CONFIG)
+    config = current()
     if language not in ("python", "r") or not 10 <= seconds <= MAX_SECONDS:
         raise PolicyError("Choose Python or R and a limit from 10 seconds to one hour.")
     if not program.strip() or len(program) > 200_000:
@@ -275,9 +274,9 @@ def close(run, state, note, *, output=b""):
 
 def submit_chat(turn, language, program, purpose="", extra=None):
     """Queue the next program for a question the researcher approved."""
-    from .worker_pool import load
+    from .worker_pool import current
 
-    config = load(settings.WORKER_CONFIG)
+    config = current()
     pinned = turn.plan["generated"]["files"]
     inputs = CodeInput.objects.in_bulk([f["input"] for f in pinned])
     files = {}
@@ -373,7 +372,9 @@ def release(agent):
 
 def claim(agent, lab, config, image):
     """Give an idle worker the oldest permitted run it is able to execute."""
-    if not enabled(lab, config) or image not in config.code_images or not agent.multipart:
+    if not enabled(lab, config) or image not in config.programs or not agent.multipart:
+        return False
+    if agent.paused or agent.draining:
         return False
     for run in (
         CodeRun.objects.select_for_update(of=("self",))
@@ -405,14 +406,14 @@ def exchange(request, agent, lab):
     """One poll about generated code. Return nothing to continue with other work."""
     from django.http import HttpResponse
 
-    from .worker_pool import TERMINAL, load, reply, transfer_part
+    from .worker_pool import TERMINAL, current, reply, transfer_part
 
-    image = request.headers.get("X-Solvio-Code", "")
+    image = agent.code_image
     key = request.headers.get("X-Solvio-Key")
     if agent.run_id or (key and not agent.code_run_id):
         return None
     try:
-        config = load(settings.WORKER_CONFIG)
+        config = current()
     except PolicyError:
         return HttpResponse(status=503)
     if not agent.code_run_id and not claim(agent, lab, config, image):
@@ -448,7 +449,7 @@ def exchange(request, agent, lab):
     if agent.phase == "running":
         return send(reply("lookup", agent, checksum=target["checksum"]))
     bind_workspace(run.author_id, lab.pk)
-    if not allowed(run, lab, config) or image != target["image"] or image not in config.code_images:
+    if not allowed(run, lab, config) or image != target["image"] or image not in config.programs:
         # Delivery may already have finished, so ask the worker to stop it.
         run.plan["cancel_requested"] = True
         run.save(update_fields=["plan", "updated"])

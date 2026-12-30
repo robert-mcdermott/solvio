@@ -98,9 +98,9 @@ def test_an_unchanged_image_does_not_push_out_the_previous_one(script, linux, mo
     assert engine.tags == tags
 
 
-def test_the_worker_image_uses_the_base_built_with_it(script, linux, monkeypatch, capsys):
+def test_the_builtin_image_uses_the_base_built_with_it(script, linux, monkeypatch, capsys):
     engine = linux({"localhost/solvio-base:local": OLD}, prefix="")
-    monkeypatch.setattr(script, "check_worker", lambda *_: {"r_version": "4.2.2"})
+    monkeypatch.setattr(script, "check_builtin", lambda *_: {"r_version": "4.2.2"})
     assert script.main(["worker", "--engine", "podman", "--fresh"]) == 0
     base, worker = [c for c in engine.calls if c[1] == "build"]
     assert "WITH_R=1" in base and "BASE=localhost/solvio-base:new" in worker

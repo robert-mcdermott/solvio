@@ -41,7 +41,7 @@ export type CodeOutput = {
   width?: number
   height?: number
 }
-export type CodeWorker = { name: string; state: 'ready' | 'busy' | 'offline' }
+export type CodeWorker = { name: string; state: 'ready' | 'busy' | 'paused' | 'offline' }
 export type CodeCheck = {
   name: string
   problems: string[]
@@ -214,4 +214,4 @@ export function checkCounts(checks: CodeCheck[]) {
 }
 
 export const workerState = (state: CodeWorker['state']) =>
-  ({ ready: 'ready', busy: 'running a job', offline: 'not connected' })[state]
+  ({ ready: 'ready', busy: 'running a job', paused: 'paused', offline: 'not connected' })[state]

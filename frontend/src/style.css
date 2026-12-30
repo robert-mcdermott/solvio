@@ -548,7 +548,7 @@ textarea::placeholder {
 .workers li[data-state='busy']::before {
   background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
 }
-.workers li[data-state='offline']::before {
+.workers li:is([data-state='offline'], [data-state='paused'])::before {
   background: transparent;
   border-color: var(--muted);
 }

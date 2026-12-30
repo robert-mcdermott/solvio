@@ -1,6 +1,6 @@
 # How generated code is contained
 
-A [generated analysis](generated-analysis.md) runs a program that a model wrote and nobody has read. It runs on a [Solvio remote worker](lab-compute.md#solvio-remote-workers), in a container without a network. This page is for administrators. To set it up, follow [Allow generated code on a worker](lab-compute.md#allow-generated-code-on-a-worker).
+A [generated analysis](generated-analysis.md) runs a program that a model wrote and nobody has read. It runs on a [worker](workers.md), in a container without a network. This page is for administrators. To set it up, [add a worker](workers.md#add-a-worker).
 
 **Public, non-sensitive data only.** This limit applies to all of Solvio’s analysis runners and doesn’t depend on the container runtime.
 
@@ -35,7 +35,7 @@ Add gVisor to any server that runs generated code, especially one shared by seve
 
 - An administrator installs it once with root access and restarts Docker. The restart stops running containers unless live restore is on.
 - Name the runtime in the worker’s private file. If it is missing, the worker refuses the job and never falls back to the standard one. Nothing else in Solvio changes.
-- After installing it, repeat the [containment checks](lab-compute.md#allow-generated-code-on-a-worker), and see that process and memory limits still hold.
+- After installing it, repeat the [containment checks](workers.md#1-build-the-images), and see that process and memory limits still hold.
 
 ## Files and retention
 
