@@ -207,6 +207,7 @@ export function ResearchTaskCard({
   act,
   answerBelow,
   jump,
+  openChat,
 }: {
   turn: Turn
   task: ResearchTask
@@ -220,7 +221,10 @@ export function ResearchTaskCard({
   // The message box already takes the answer to Solvio's question.
   answerBelow?: boolean
   jump: (id: string) => void
+  // Open the chat that holds an earlier answer.
+  openChat?: (chat: string, run: string) => void
 }) {
+  const builtOn = task.study?.read ?? []
   const [busy, setBusy] = useState(false)
   const planning = task.state === 'planning'
   const send: Act = async (action) => {
@@ -255,6 +259,29 @@ export function ResearchTaskCard({
             {task.steps.length > 0 && <small>{progressOf(task)}</small>}
           </header>
           {task.approach && <p>{task.approach}</p>}
+          {builtOn.length > 0 && (
+            <details className="trace">
+              <summary>
+                <ChevronDown size={15} /> The plan could use{' '}
+                {builtOn.length === 1
+                  ? 'an earlier answer in this project'
+                  : builtOn.length + ' earlier answers in this project'}
+              </summary>
+              <ul className="built-on">
+                {builtOn.map((e) => (
+                  <li key={e.id}>
+                    {openChat ? (
+                      <button className="link" onClick={() => openChat(e.thread, e.id)}>
+                        {e.asked}
+                      </button>
+                    ) : (
+                      e.asked
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {!task.report && <DataNotice look={task.look} absent={task.absent} />}
           {task.state === 'ready' && act ? (
             <>
@@ -467,6 +494,8 @@ export function NextStep({ turn, progress }: { turn: Turn; progress: string }) {
   return <p>{turn.answer || turn.notice || 'Stopped before the next step was chosen.'}</p>
 }
 
+const fits = { agrees: 'Agrees', differs: 'Differs', adds: 'Adds to it' }
+
 export function ReportView({
   turn,
   report,
@@ -476,6 +505,7 @@ export function ReportView({
   progress,
   jump,
   ask,
+  openChat,
 }: {
   turn: Turn
   report?: ResearchReport
@@ -487,6 +517,8 @@ export function ReportView({
   jump: (id: string) => void
   // Run one of the suggested questions on the same files.
   ask?: (question: string) => void
+  // Open the chat that holds an earlier answer.
+  openChat?: (chat: string, run: string) => void
 }) {
   const [copied, setCopied] = useState(false)
   if (!report)
@@ -619,6 +651,25 @@ export function ReportView({
           </ul>
         </>
       )}
+      {report.earlier && report.earlier.length > 0 && (
+        <>
+          <h3>Compared with earlier answers</h3>
+          <ul>
+            {report.earlier.map((e) => (
+              <li key={e.id}>
+                <strong>{fits[e.fit]}.</strong> {e.text}{' '}
+                {openChat ? (
+                  <button className="link" onClick={() => openChat(e.thread, e.id)}>
+                    {e.asked}
+                  </button>
+                ) : (
+                  <span>“{e.asked}”</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <DataNotice look={report.look} absent={report.absent} />
       {record && record.steps.length > 0 && (
         <details className="trace">
@@ -722,6 +773,12 @@ export function ReportView({
               </table>
             </div>
           </details>
+        </>
+      )}
+      {report.study?.text && (
+        <>
+          <h3>Across this project</h3>
+          <p>{report.study.text}</p>
         </>
       )}
       {task && (

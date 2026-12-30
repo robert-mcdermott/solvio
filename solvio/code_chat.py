@@ -452,6 +452,11 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE):
             "it over the rows analysed, not over equal groups, unless the question says otherwise.\n"
             + json.dumps(background, ensure_ascii=False)
         )
+    if rules := plan.get("instructions"):
+        text += (
+            "\n\nThe researcher set these rules for the project. Follow those that concern the analysis, "
+            "unless the question says otherwise:\n" + json.dumps(rules, ensure_ascii=False)
+        )
     if prior:
         text += (
             "\n\nThe researcher is changing an earlier analysis. Its question was: "
@@ -1427,6 +1432,8 @@ class Start(BaseModel):
     check: bool = True
     second: Second | None = None
     reference: code_checks.Reference | None = None
+    # Follow the project's instructions. A task also reads this person's earlier answers in it.
+    remember: bool = True
 
 
 class Refused(Exception):
@@ -1672,6 +1679,8 @@ def start(request):
             plan = dict(version=1, language=data.language, attempts=[], check=data.check)
             if data.check and data.reference:
                 plan["reference"] = data.reference.model_dump(exclude_none=True)
+            if project and data.remember and (rules := project.instructions.strip()):
+                plan["instructions"] = rules
             gather_files(request, lab, thread, data, plan)
             plan["requirements"] = list(
                 dict.fromkeys(" ".join(r.split()) for r in data.requirements if r.strip())

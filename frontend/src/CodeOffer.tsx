@@ -25,6 +25,8 @@ export type CodeOptions = {
   language: CodeLanguage
   check: boolean
   second?: ResearchModel
+  // Use the project's instructions and, for several steps, its earlier answers.
+  remember: boolean
   // Work through several steps instead of one analysis.
   steps?: { literature: boolean; databases: boolean; review: boolean }
 }
@@ -64,6 +66,7 @@ export function CodeOffer({
   const [several, setSeveral] = useState(!!offer.steps)
   const [search, setSearch] = useState(true)
   const [review, setReview] = useState(false)
+  const [remember, setRemember] = useState(true)
   const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
   const one = offer.files.length === 1
@@ -80,6 +83,7 @@ export function CodeOffer({
             language,
             check,
             second,
+            remember,
             steps: several
               ? {
                   literature: search && searches.includes('PubMed'),
@@ -183,6 +187,29 @@ export function CodeOffer({
             <strong>Search public databases when it helps</strong> · {listed(searches)} can receive
             search terms that the model writes. These can include gene or drug names from your
             results, never your file.
+          </span>
+        </label>
+      )}
+      {offer.project && (
+        <label className="code-check">
+          <input
+            type="checkbox"
+            checked={remember}
+            disabled={busy}
+            onChange={(e) => setRemember(e.target.checked)}
+          />
+          <span>
+            {several ? (
+              <>
+                <strong>Build on this project</strong> · {model.model} also receives the project’s
+                instructions and up to 10 of your earlier questions and answers from its chats.
+              </>
+            ) : (
+              <>
+                <strong>Follow the project’s instructions</strong> · {model.model}
+                {second && ' and ' + second.model} also {second ? 'receive' : 'receives'} them, if there are any.
+              </>
+            )}
           </span>
         </label>
       )}
