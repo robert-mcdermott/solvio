@@ -36,6 +36,7 @@ from . import (
     code_files,
     code_runs,
     directions,
+    interval_ends,
     lab_methods,
     report_files,
     research_report,
@@ -55,6 +56,7 @@ from .code_chat import (
     enter,
     gather_files,
     keep_table,
+    misread,
     model_for,
     pack,
     pinned,
@@ -322,6 +324,9 @@ Reply with exactly one ```json block and nothing else:
 Rules
 1. Use only numbers that appear in the steps you cite, rounded correctly to two or three digits. Give the interval or
 p-value with an estimate. Never calculate a new number, and never compare numbers by dividing them.
+For what an interval still allows, use "interval_ends". Take the line that starts with the group you write
+about, and decide whether lower is good or bad before you call an end a benefit or a harm. The answer of a
+step may have this the wrong way round.
 2. The answer has at most 70 words. Give the main estimate with its interval there and no other statistics,
 and say in everyday words what it means. Leave p-values, methods and other numbers to the findings.
 Each finding cites the steps it rests on. Give two to five findings of at most 50 words, one point each,
@@ -579,6 +584,7 @@ def digest(turn):
             ],
             groups={g["label"]: g["n"] for g in result["groups"][:20]},
             estimates=[brief_estimate(e) for e in result["estimates"][:25]],
+            interval_ends=interval_ends.lines(result["estimates"][:25]),
             assumptions=result["assumptions"][:6],
         )
     else:
@@ -1706,7 +1712,20 @@ async def write_report(turn, call):
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     report, raw = await converse(turn, call, messages, "Writing the report", parse)
-    reading = partial(read_back, turn, partial(call, system=directions.READ), payload)
+    reported = [
+        e
+        for s in task["steps"]
+        if s["state"] == "done" and (made := turns[s["turn"]].plan.get("generated"))
+        for e in made.get("result", {}).get("estimates", [])
+    ]
+
+    async def reading(report):
+        """What seems to be the wrong way round, in the results and in the ends of intervals."""
+        found = await read_back(turn, partial(call, system=directions.READ), payload, report)
+        texts = [text for text, _ in directions.sentences(report)]
+        swapped = await misread(turn, call, root.question, texts, reported)
+        return found + [s for s in swapped if not any(s["text"] in d["text"] for d in found)]
+
     if doubts := await reading(report):
         messages += [
             {"role": "assistant", "content": raw[-12_000:]},
