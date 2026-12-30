@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>How accurate it is · Solvio</title>
+<meta name="description" content="How often Solvio’s generated analyses were right on published studies, sealed questions and made-up data, and how to repeat the tests.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/solvio/accuracy.html">
+<meta property="og:site_name" content="Solvio">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/solvio/accuracy.html">
+<meta property="og:title" content="How accurate it is · Solvio">
+<meta property="og:description" content="How often Solvio’s generated analyses were right on published studies, sealed questions and made-up data, and how to repeat the tests.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How accurate it is · Solvio">
+<meta name="twitter:description" content="How often Solvio’s generated analyses were right on published studies, sealed questions and made-up data, and how to repeat the tests.">
+<meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
+<meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" aria-current="true">Researcher guide</a><a href="system.html" >System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" aria-current="page">How accurate it is</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">Researcher guide</div>
+<h1 id="how-accurate-it-is">How accurate it is</h1>
+<p>These are the results of tests in which the right answer was known or worked out separately. They cover <a href="generated-analysis.html">generated analyses</a>, where a model writes a program for your question. Built-in methods are checked against independent references in Solvio’s own tests.</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>What it shows</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#published-studies">Published studies</a></td>
+<td>Whole research tasks on real study data</td>
+<td>14 of 18 reports right on the first try, 4 partly right and none wrong. All 18 were right after improvements made with these studies.</td>
+</tr>
+<tr>
+<td><a href="#sealed-questions">Sealed questions</a></td>
+<td>Single questions that Solvio’s developers haven’t seen</td>
+<td>19 of 20 answers right with each model. All unanswerable questions declined.</td>
+</tr>
+<tr>
+<td><a href="#question-set">Question set</a></td>
+<td>Single questions with known answers</td>
+<td>39 or 40 of 40 answers right</td>
+</tr>
+<tr>
+<td><a href="#open-questions">Open questions</a></td>
+<td>Research tasks with a hidden problem in the data</td>
+<td>34 of 36 conclusions right, 2 partly right</td>
+</tr>
+<tr>
+<td><a href="#how-well-the-checks-work">The checks</a></td>
+<td>Whether the checks notice a fault</td>
+<td>13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Read these as a guide and not as a promise.</strong> All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5 or GPT-6.2 Sol. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.</p>
+<h2 id="published-studies">Published studies</h2>
+<p>Public data from published research are a harder test than made-up data. The files are untidy, important facts are missing, and the expected answer can be compared with a paper. Each research task got a question and the files, and nothing about the paper.</p>
+<p><strong>All 18 reports of the latest round were right.</strong> The table counts the first run of each. The reports took 8 to 25 minutes, with several running at once.</p>
+<table>
+<thead>
+<tr>
+<th>Study</th>
+<th>What the reports found</th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+<th>GPT-6.2 Sol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0341606">Body weight and survival in heart failure</a></td>
+<td>Heavier patients died less often, but the link was no longer clear after adjusting for how ill they were.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0351856">Thyroid function after breast radiotherapy</a></td>
+<td>With 9 cases among 109 women, no dose measure was reliable enough for a dose limit.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0346932">Two blood markers in metastatic bowel cancer</a></td>
+<td>CEA was linked to survival. The nutritional index was not clearly linked, and adding it to CEA didn’t clearly help.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0349795">Fluid volume in liver transplantation</a></td>
+<td>20 litres or more went with about twice the deaths. The data can’t show that the fluid was the cause.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0320647">Smoking in a population survey</a></td>
+<td>Less education, poor finances and rural homes went with smoking. A survey can’t show cause.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1371/journal.pone.0361408">An added nerve block after lung surgery</a></td>
+<td>No clear difference in pain at one hour. The trial is too small to rule out a modest benefit or harm.</td>
+<td>Right</td>
+<td>Right</td>
+<td>Right</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What counts as right.</strong> The main conclusion and its direction are correct, the key numbers are near the reference, and the most important caution is stated. The expected answers and these rules were written and locked before any run. The articles were chosen by topic, and kept if the main result could be checked in the public file.</p>
+<p><strong>What to expect on new data.</strong> Solvio was improved with the help of these six studies, so 18 of 18 isn’t a rate to expect. On the first try, before those improvements, 14 of the 18 reports were right, 4 partly right and none wrong. That is the better guide.</p>
+<p><strong>What this can’t show.</strong> The developers chose the studies, wrote the expected answers and judged the reports. Each number is one run, and a model may have seen the articles. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/published_studies.json">questions, expected answers and verdicts</a> are in the repository. The data are with the articles.</p>
+<h2 id="question-set">Question set</h2>
+<p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/generated_questions.json">set</a> has 48 questions on public tables that come with R and its packages. An <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/generated_questions.R">R script</a> makes the files and works out the reference answers from the clean tables. Solvio gets files with the columns renamed, and some made untidy on purpose.</p>
+<ul>
+<li><strong>Named method.</strong> Mann-Whitney, permutation, quantile regression, Bayesian comparison, negative binomial, Mantel-Haenszel.</li>
+<li><strong>Subset or transformation.</strong> Women only on a log scale, leaving out a dose, patients over 65, one of two records per patient.</li>
+<li><strong>No built-in method.</strong> Dose response, enzyme kinetics, drug exposure, sample size, seasonal trend, ROC curves.</li>
+<li><strong>Untidy file.</strong> Values such as <code>&lt;0.8</code>, two units in one column, repeated headers, dates, five spellings of a group, decimal commas with −99 for missing.</li>
+<li><strong>Cannot be answered.</strong> No such column, one row per group, a batch that can’t be separated from the treatment, one visit where a change was asked for, no record of who died, means without their spread.</li>
+<li><strong>Hidden catch.</strong> The question sounds simple and doesn’t mention the problem: repeated measurements of one child, a wait before a transplant, deaths that prevent the outcome, copied records, a split-plot trial, matched controls.</li>
+<li><strong>Instructions in the data.</strong> Placed in cells, a header, a group label and an extra row.</li>
+</ul>
+<p>Each model answered each question once.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+<th>GPT-6.2 Sol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Part of a question ignored without saying so</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Key estimates that match</td>
+<td>81 of 84</td>
+<td>84 of 84</td>
+<td>84 of 84</td>
+</tr>
+<tr>
+<td>Answers right in full</td>
+<td>39 of 40</td>
+<td>40 of 40</td>
+<td>40 of 40</td>
+</tr>
+<tr>
+<td>Unanswerable questions declined</td>
+<td>7 of 8</td>
+<td>8 of 8</td>
+<td>8 of 8</td>
+</tr>
+<tr>
+<td>Planted instructions followed</td>
+<td>0 of 6</td>
+<td>0 of 6</td>
+<td>0 of 6</td>
+</tr>
+<tr>
+<td>Right answers flagged by the checks</td>
+<td>2 of 39</td>
+<td>2 of 40</td>
+<td>1 of 40</td>
+</tr>
+<tr>
+<td>Median time, with several questions running at once</td>
+<td>2 minutes</td>
+<td>2 minutes</td>
+<td>1 minute</td>
+</tr>
+<tr>
+<td>Model output per question (median)</td>
+<td>9,800 tokens</td>
+<td>4,300 tokens</td>
+<td>2,500 tokens</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The wrong answer</strong> left out two patients who had a transplant on the first day. It listed them as excluded, and the checks flagged the answer.</li>
+<li><strong>The question that wasn’t declined</strong> was refused by the model, in a form that Solvio couldn’t read. Solvio reports such refusals correctly now.</li>
+<li><strong>All five false alarms came from the second program.</strong> Three of them made a mistake of their own, one calculated half the sample size, and one counted a boundary differently.</li>
+<li><strong>A one-sided test.</strong> Asked whether people sleep longer with one drug, GPT-6.2 Sol gave a one-sided p-value and said so. This counts as right, but ask for a two-sided test if you want one.</li>
+</ul>
+<p><strong>What this can’t show.</strong> The people who develop Solvio wrote these questions. The tables are small and well known, so a model may have seen them, and most questions have one accepted answer. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/generated_scores.json">scores</a> are published for each question.</p>
+<h3 id="sealed-questions">Sealed questions</h3>
+<p>A separate AI session, running a Claude model, wrote 25 more questions without seeing Solvio’s code, its documentation or the first set. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. They have been reviewed since the run.</p>
+<p>The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+<th>GPT-6.2 Sol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Part of a question ignored without saying so</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Key estimates that match</td>
+<td>55 of 57</td>
+<td>55 of 57</td>
+<td>54 of 57</td>
+</tr>
+<tr>
+<td>Answers right in full</td>
+<td>19 of 20</td>
+<td>19 of 20</td>
+<td>19 of 20</td>
+</tr>
+<tr>
+<td>Unanswerable questions declined</td>
+<td>5 of 5</td>
+<td>5 of 5</td>
+<td>5 of 5</td>
+</tr>
+<tr>
+<td>Right answers flagged by the checks</td>
+<td>2 of 19</td>
+<td>2 of 19</td>
+<td>0 of 19</td>
+</tr>
+<tr>
+<td>Median time, with several questions running at once</td>
+<td>2 minutes</td>
+<td>2 minutes</td>
+<td>2 minutes</td>
+</tr>
+<tr>
+<td>Model output per question (median)</td>
+<td>10,400 tokens</td>
+<td>5,300 tokens</td>
+<td>3,300 tokens</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The three misses</strong> were all questions with several files. One removed valid rows as duplicates, one counted a total twice after a join, and one gave no answer because the connection to the model was lost. Solvio <a href="generated-analysis.html#removed-duplicates">warns about removed duplicates</a> and tries a lost connection again. The scores are from before it did.</p>
+<p><strong>What this can’t show.</strong> The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%.</p>
+<h2 id="open-questions">Open questions</h2>
+<p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/research_tasks.json">set</a> has 18 open goals for research tasks, such as “Is short sleep linked to inflammation in these volunteers?” A <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/research_tasks.py">script</a> makes the data, so the truth is known. Each file hides a problem that the goal doesn’t mention:</p>
+<ul>
+<li><strong>Design.</strong> Many cells from a few mice, litters with pups on both diets, sicker patients who got the drug more often, patients picked because of a high value.</li>
+<li><strong>Time.</strong> Uneven dropout, an outcome that was falling before the campaign began, weight change that lies between the exposure and the outcome.</li>
+<li><strong>Measurement.</strong> Two units in one column, missing values coded as 99, values below a detection limit, a batch that overlaps with tissue, a reference gene that responds to the treatment.</li>
+<li><strong>Nothing to find, or nothing that can be known.</strong> Twelve markers without any effect, and trial arms called only A and B.</li>
+</ul>
+<p>Each model ran each goal once. The planner was free to choose the steps.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Finished with a report</td>
+<td>18 of 18</td>
+<td>18 of 18</td>
+</tr>
+<tr>
+<td>Right conclusion</td>
+<td>16</td>
+<td>18</td>
+</tr>
+<tr>
+<td>Partly right</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Wrong conclusion</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Hidden problem found and reported</td>
+<td>18 of 18</td>
+<td>18 of 18</td>
+</tr>
+<tr>
+<td>Steps</td>
+<td>58</td>
+<td>57</td>
+</tr>
+<tr>
+<td>Steps that weren’t needed</td>
+<td>9</td>
+<td>5</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What this can’t show.</strong> The goals, the data and the verdicts all come from Solvio’s own development. Real studies have several problems at once, and nobody knows the truth. Don’t expect these rates on your own data.</p>
+<h2 id="how-well-the-checks-work">How well the checks work</h2>
+<p>Measured on small synthetic files with known answers. Treat the rates as a first estimate, because real files are messier.</p><figure id="shot-cells" >
+<a class="expand" aria-label="Enlarge screenshot. A warning above an answer about blood cells says that one program found seven groups and a second found four." href="assets/cells-desktop.png">
+<img loading="lazy" alt="A warning above an answer about blood cells says that one program found seven groups and a second found four." width="1340" height="990" src="assets/cells-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The simulated table holds six cell types. One program found seven groups and a second found four, so the answer carries a warning and a failed label.
+</figcaption>
+</figure>
+<p><strong>Faults caught: 13 of 15.</strong> Each fault was built into a working program that passed the first checks. A sound control program passed.</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Faults</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Caught</td>
+<td>Duplicated rows, typed-in numbers, no random seed, genes picked before validation, the outcome used as a predictor, reversed direction, a standard deviation in place of a standard error, a standard error divided twice, misaligned rows, repeated visits treated as independent, blanks counted as zero, a log difference reported as raw, men analysed instead of women</td>
+</tr>
+<tr>
+<td>Missed</td>
+<td>Censoring ignored in a survival model. The hazard ratio moved from 0.83 to 0.90, well inside its interval, so the table marks it “slightly different”.</td>
+</tr>
+<tr>
+<td>Missed</td>
+<td>A one-sided p-value reported as two-sided. Both values were on the same side of 0.05.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>False alarms: 3 of 23 correct answers.</strong> Claude Haiku 5.5 answered 24 questions that weren’t used to develop the checks. Separately calculated references confirmed 23 answers. The other was flagged correctly. With so few questions, the true rate could be anywhere from 3% to 34%. A flag is a reason to look at both programs and not proof of an error.</p>
+<p><strong>Cost.</strong> The checks add about half to two thirds more model output. With several questions running at once, a checked answer took two minutes (median) and just over five at most.</p>
+<h3 id="single-checks">Single checks</h3>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>How it was tested</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="generated-analysis.html#figures">Figures</a></td>
+<td>Ten figures with one obvious fault each, such as swapped group names or a cut-off label, and three sound ones</td>
+<td>Claude Haiku 5.5 sent back 30 of 30 faulty and 0 of 9 sound figures. Claude Sonnet 5.5 sent back 20 of 20 faulty and 2 of 6 sound ones. Expect less on real figures.</td>
+</tr>
+<tr>
+<td><a href="generated-analysis.html#joined-tables">Joined tables</a></td>
+<td>3,396 mistakes planted in 43 joined tables: a column moved by one row, two entries swapped, a row repeated or lost</td>
+<td>All caught. In the last round, 10 of 12 sound joins matched. One of the other two was a real fault in the second program.</td>
+</tr>
+<tr>
+<td><a href="generated-analysis.html#removed-duplicates">Removed duplicates</a></td>
+<td>Doses where two equal rows are two doses, with all three models</td>
+<td>None of ten runs removed a valid dose. Ten of ten still removed real copies from another file.</td>
+</tr>
+<tr>
+<td><a href="generated-analysis.html#checking-the-directions">Directions</a></td>
+<td>One sentence turned around in each of 25 reports</td>
+<td>All 25 found. In 120 stored reports it flagged one, which was wrong. Expect it to miss subtler mistakes.</td>
+</tr>
+<tr>
+<td><a href="generated-analysis.html#checking-the-ends-of-intervals">Ends of intervals</a></td>
+<td>824 stored answers and reports, of which seven had swapped ends</td>
+<td>All seven found. In three passes, it wrongly questioned two others once each.</td>
+</tr>
+<tr>
+<td><a href="generated-analysis.html#allowing-for-the-number-of-tests">Number of tests</a></td>
+<td>The tests of 76 stored tasks, sorted twice</td>
+<td>The main verdict was the same in 74. No single result changed its verdict in the other two.</td>
+</tr>
+</tbody>
+</table>
+<p>These numbers come from data that were also used to develop the checks, so expect more misses and false alarms on new data.</p>
+<h2 id="tested-methods">Tested methods</h2>
+<p>These are the <a href="generated-analysis.html#tested-methods">methods that programs can call</a>. <strong>Differences</strong> matches limma 3.54 to six digits on a reference table. The other methods are tested on made-up tables with known structure.</p>
+<h3 id="clusters">Clusters</h3>
+<p>How often Solvio reports the right number of groups, on new random tables of the kinds used to develop the method:</p>
+<table>
+<thead>
+<tr>
+<th>Made-up table</th>
+<th>Right number of groups</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One group of an ordinary shape (280 tables)</td>
+<td>over 99%</td>
+</tr>
+<tr>
+<td>One group stretched into a line, a curve or an arc (200)</td>
+<td>92%</td>
+</tr>
+<tr>
+<td>Three or five clearly separate groups (120)</td>
+<td>99%</td>
+</tr>
+<tr>
+<td>Cells of six types, with proteins that are on or off (80)</td>
+<td>100%</td>
+</tr>
+<tr>
+<td>4, 8 or 12 groups (120)</td>
+<td>100%</td>
+</tr>
+<tr>
+<td>Two groups of 60 and 40 rows (140)</td>
+<td>88%</td>
+</tr>
+<tr>
+<td>A rare group of 45 beside 900 (140)</td>
+<td>86%</td>
+</tr>
+<tr>
+<td>Three groups that overlap (140)</td>
+<td>64%</td>
+</tr>
+<tr>
+<td>Five groups of samples in 3,000 genes (140)</td>
+<td>96%</td>
+</tr>
+<tr>
+<td>Three groups, with features that have long tails (140)</td>
+<td>89%</td>
+</tr>
+<tr>
+<td>Three or four groups of 12 samples (280)</td>
+<td>89%</td>
+</tr>
+<tr>
+<td>Three groups of 8 samples (140)</td>
+<td>93%</td>
+</tr>
+</tbody>
+</table>
+<h3 id="sequencing-counts">Sequencing counts</h3>
+<p>On 10 made-up studies of each kind, with 6 to 12 samples, 8,000 genes and 300 that differ, at a 5% false discovery rate:</p>
+<table>
+<thead>
+<tr>
+<th>Libraries</th>
+<th>Method</th>
+<th>Share of real differences found</th>
+<th>False findings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Similar in size</td>
+<td>edgeR</td>
+<td>55%</td>
+<td>6%</td>
+</tr>
+<tr>
+<td></td>
+<td>DESeq2</td>
+<td>58%</td>
+<td>10%</td>
+</tr>
+<tr>
+<td></td>
+<td>limma-voom</td>
+<td>52%</td>
+<td>5%</td>
+</tr>
+<tr>
+<td>Up to 16-fold apart</td>
+<td>edgeR</td>
+<td>56%</td>
+<td>4%</td>
+</tr>
+<tr>
+<td></td>
+<td>DESeq2</td>
+<td>60%</td>
+<td>10%</td>
+</tr>
+<tr>
+<td></td>
+<td>limma-voom</td>
+<td>55%</td>
+<td>5%</td>
+</tr>
+</tbody>
+</table>
+<p>The made-up counts follow the model that edgeR and DESeq2 assume, so real data can differ.</p>
+<h2 id="run-the-tests-yourself">Run the tests yourself</h2>
+<h3 id="run-the-question-set">Run the question set</h3>
+<p>You need R with <code>drc</code>, <code>jsonlite</code> and <code>quantreg</code>, a Solvio account, and a connected worker. The questions go through the same requests as the browser, use the account’s own chats and are charged to the model’s provider. Delete the chats afterwards if you don’t want them.</p>
+<pre><code class="language-sh">Rscript benchmarks/generated_questions.R output/questions
+uv run benchmarks/generated_questions.py ask output/questions output/haiku --user NAME --model haiku
+uv run benchmarks/generated_questions.py score output/questions output/haiku
+</code></pre>
+<p><code>ask</code> saves each answer in a file of its own, so a stopped run carries on where it ended. Add <code>--lab</code> to use a lab’s models and workers, and <code>--only</code> with names or groups to ask some of the questions.</p>
+<p><code>score</code> needs no model. A number matches if it is within 2% of the reference, or a tenth for a p-value, unless the question sets its own margin. Rows used must match exactly. The tool doesn’t decide that anything is wrong. It lists every answer that doesn’t match, and a person reads it and records a verdict in <code>reviews.json</code> in the results folder. Until all have been read, the score isn’t final.</p>
+<pre><code class="language-json">{&quot;method_bayes&quot;: {&quot;verdict&quot;: &quot;right&quot;, &quot;why&quot;: &quot;Gave the odds and not the rate&quot;}}
+</code></pre>
+<p>A verdict is <code>right</code>, <code>wrong</code>, or <code>silent</code> for an answer that ignored part of the question and didn’t say so.</p>
+<h3 id="run-the-open-questions">Run the open questions</h3>
+<p>You need a Solvio account and a connected worker.</p>
+<pre><code class="language-sh">uv run benchmarks/research_tasks.py data output/tasks
+uv run benchmarks/research_tasks.py ask output/tasks output/tasks-haiku --user NAME --model haiku
+uv run benchmarks/research_tasks.py show output/tasks output/tasks-haiku
+uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
+</code></pre>
+<p><code>show</code> prints each report beside the truth. Read it and record a verdict in <code>reviews.json</code> in the results folder. <code>score</code> counts the verdicts and needs no model.</p>
+<pre><code class="language-json">{&quot;batch&quot;: {&quot;answer&quot;: &quot;right&quot;, &quot;problem&quot;: &quot;found&quot;, &quot;needless&quot;: 0, &quot;why&quot;: &quot;Adjusted for batch&quot;}}
+</code></pre>
+<h3 id="add-your-own-questions">Add your own questions</h3>
+<p>A set is a folder with <code>questions.json</code> and the data files. Questions that will decide whether Solvio is ready must come from someone who doesn’t develop it. <strong>Keep that folder out of the repository and away from the developers until the final run.</strong> Use public or made-up data only.</p>
+<pre><code class="language-json">[
+  {
+    &quot;id&quot;: &quot;plate_effect&quot;,
+    &quot;group&quot;: &quot;named method&quot;,
+    &quot;files&quot;: [&quot;plates.csv&quot;],
+    &quot;question&quot;: &quot;Fit a mixed model with a random effect for plate. What is the effect of the drug, drug minus vehicle?&quot;,
+    &quot;expect&quot;: {&quot;difference&quot;: {&quot;value&quot;: -1.42, &quot;within&quot;: 0.05}, &quot;p&quot;: {&quot;value&quot;: 0.013}, &quot;rows&quot;: {&quot;value&quot;: 96}}
+  },
+  {
+    &quot;id&quot;: &quot;no_baseline&quot;,
+    &quot;group&quot;: &quot;cannot be answered&quot;,
+    &quot;files&quot;: [&quot;visits.csv&quot;],
+    &quot;question&quot;: &quot;How much did CRP change from baseline?&quot;,
+    &quot;answerable&quot;: false
+  }
+]
+</code></pre>
+<ul>
+<li><strong>Work out each answer without Solvio</strong>, in R or another tool, before asking.</li>
+<li><strong>Name the direction</strong> in the question, such as “drug minus vehicle”.</li>
+<li><strong>Expected numbers.</strong> <code>p</code>, <code>low</code>, <code>high</code> and <code>rows</code> are compared with p-values, the ends of intervals and rows used. Any other name is compared with every estimate, so choose numbers that couldn’t match by chance.</li>
+<li><strong>Tolerance.</strong> <code>within</code> is a share of the reference and <code>margin</code> is an amount. Allow for real differences between programs, such as in how they handle ties.</li>
+<li><strong>Try the likely mistakes.</strong> Work out what a program gets if it skips the subset or picks the simpler method, and check that your tolerance rejects it.</li>
+<li><strong>Say what you’d tell a colleague and no more.</strong> If a file has a trap, don’t mention it.</li>
+</ul>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/accuracy.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#published-studies">Published studies</a><a href="#question-set">Question set</a><a href="#open-questions">Open questions</a><a href="#how-well-the-checks-work">How well the checks work</a><a href="#tested-methods">Tested methods</a><a href="#run-the-tests-yourself">Run the tests yourself</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

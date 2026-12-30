@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=a0080017d890">
+<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,15 +46,15 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
 
 <h2>System guide</h2>
-<a href="system.html" aria-current="page">Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" aria-current="page">Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">System guide</div>
 <h1 id="install-solvio">Install Solvio</h1>
-<p>Start with a single machine, SQLite and local accounts. The local research preview is for public, non-sensitive material. Keep the development service on loopback. Review outbound data flows and institutional requirements before considering a shared installation.</p>
+<p>Start with a single machine, SQLite and local accounts. Use Solvio for public, non-sensitive material. Keep the development service on loopback. Review outbound data flows and institutional requirements before considering a shared installation.</p>
 <p>For personal and project files, <a href="data-library.html#configure-storage">configure private filesystem or S3-compatible storage</a>. Include both metadata and stored files in backups.</p>
 <h2 id="run-locally">Run locally</h2>
 <p>Install Git, uv and Node.js 22.12 or later with npm. For the default model, start Ollama and sign in for cloud access. If needed, run <code>ollama pull ergo:cloud</code>. The default model uses cloud inference through the local Ollama service. The built-in sample analysis works without a model.</p>
@@ -81,8 +81,8 @@ An example configuration offers several model routes. The selected route determi
 </figure>
 <p><a href="models.html">Models and reasoning</a> covers Ollama, OpenAI-compatible endpoints, Anthropic and AWS Bedrock. Use the toolbar to select a configured model and supported reasoning level. Restart both web and worker processes after configuration changes. <a href="search.html#configure-retrieval">Configure retrieval</a> separately to control public database requests.</p>
 <h2 id="accounts-and-labs">Accounts and labs</h2>
-<p>Local sign-in works without an identity provider. Development enables guests and self-registration by default. Use <code>uv run manage.py createsuperuser</code> for the first administrator, then open <a href="http://127.0.0.1:8430/admin/">the local admin</a>. Production defaults to administrator-created accounts. <a href="oidc.html">OpenID Connect</a> and <a href="entra.html">Entra ID</a> are optional. Live identity-provider testing is pending.</p>
-<p>Review <a href="architecture.html#lab-preview">lab roles and policies</a>, <a href="activity.html">activity</a> and <a href="retention.html">retention</a> before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.</p>
+<p>Local sign-in works without an identity provider. Development enables guests and self-registration by default. Use <code>uv run manage.py createsuperuser</code> for the first administrator, then open <a href="http://127.0.0.1:8430/admin/">the local admin</a>. Production defaults to administrator-created accounts. <a href="oidc.html">OpenID Connect</a> and <a href="entra.html">Entra ID</a> are optional. They have been tested with simulated providers only, so check yours on a staging server first.</p>
+<p>Review <a href="architecture.html#labs-and-access">lab roles and policies</a>, <a href="activity.html">activity</a> and <a href="retention.html">retention</a> before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.</p>
 <p>Staff can open <strong>Administration</strong> from the account menu in the sidebar. The console at <code>/admin/</code> shows the records that their account may manage, including users and groups. Lab owners manage membership and research policies in <strong>Workspaces</strong>. That role alone does not grant access to the deployment console. For local Nextflow pilots, superusers can open <strong>Account → Runner dashboard</strong> to <a href="hpc-testing.html#monitor-runners-and-launch-decisions">inspect availability, resource use and blocked launches</a>. Use <a href="hpc-testing.html#review-a-pipeline-configuration">Workspaces → Pipelines</a> to review exact pipeline configurations for a lab.</p>
 <h2 id="workspace-appearance">Workspace appearance</h2>
 <p>Open <strong>Appearance</strong> near the bottom of the sidebar. <strong>System</strong> follows the computer’s display setting. Choose <strong>Light</strong> or <strong>Dark</strong> to keep one mode throughout the day. Select <strong>Cobalt</strong>, <strong>Violet</strong>, <strong>Copper</strong> or <strong>Solvio teal</strong>, or choose <strong>Default</strong> to follow your organization’s palette.</p><figure id="shot-appearance" >
@@ -113,9 +113,9 @@ Check the contrast of each accent before applying organization defaults to the w
 <li>Upload a horizontal wordmark for each background, or use one for both. Use a still PNG, JPEG or WebP up to 2 MiB and 2400 × 1200 pixels. Solvio stores a PNG up to 640 × 160 pixels. Check that lettering on transparent logos stays legible in both previews.</li>
 <li><strong>Save</strong> and reload the workspace. Choose <strong>Default</strong> to see the organization colors if you previously picked a palette. A wordmark replaces the sidebar name. The organization name remains in the tab title and image description.</li>
 </ol>
-<p>The branding settings and logo files are part of the database backup. For installations using restricted PostgreSQL roles, apply the <a href="postgres.html#upgrade-for-organization-branding">branding upgrade</a> before starting the updated web service.</p>
+<p>The branding settings and logo files are part of the database backup. For installations using restricted PostgreSQL roles, <code>branding.sql</code> must be <a href="postgres.html#install-or-upgrade-a-dedicated-staging-database">installed</a> before the web service starts.</p>
 <h2 id="database-and-workers">Database and workers</h2>
-<p>Development stores the SQLite database and generated secret in <code>.solvio/</code>. For PostgreSQL, create the target database, configure <code>DATABASE_URL</code> and run migrations against it. Changing the URL does not move existing data. The <a href="postgres.html">restricted database profile</a> has additional staged setup and upgrade steps.</p>
+<p>Development stores the SQLite database and generated secret in <code>.solvio/</code>. For PostgreSQL, create the target database, configure <code>DATABASE_URL</code> and run migrations against it. Changing the URL does not move existing data. The <a href="postgres.html">restricted database profile</a> has additional setup and upgrade steps.</p>
 <p>The web process runs a worker by default in development. For <a href="architecture.html#running-separate-processes">separate processes</a>, set <code>SOLVIO_INLINE_WORKER=0</code> and start <code>uv run manage.py worker</code> alongside the web service. Use the same database, session secret and model configuration. Read the <a href="architecture.html#deployment">deployment notes</a> before exposing the service.</p>
 <h2 id="optional-python-runners">Optional Python runners</h2>
 <p>Browser calculations work without a container. For optional Python pilots, an administrator builds <strong>one shared analysis image</strong> from the repository's <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/Containerfile">Containerfile</a>. This is the Dockerfile for both engines. It uses a pinned base and installs the <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/pyproject.toml">analysis dependencies</a> from a frozen uv lockfile. The model and web service cannot build images or install packages.</p>
@@ -126,9 +126,9 @@ Check the contrast of each accent before applying organization defaults to the w
 image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' localhost/solvio-analysis:dev)
 env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m benchmarks.containers --connection podman-machine --image &quot;$image_id&quot;
 </code></pre>
-<p>Look for three <code>&quot;verified&quot;: true</code> results for visits, scatter and bootstrap. <a href="anndata.html#enable-data-chat">AnnData inspection</a> has a separate check using a public or synthetic file.</p>
+<p>Look for three <code>&quot;verified&quot;: true</code> results for visits, scatter and bootstrap. To <a href="bootstrap-pilot.html#add-base-r">check regressions and comparisons in R</a>, add <code>--build-arg WITH_R=1</code> to the build. <a href="anndata.html#enable-data-chat">AnnData inspection</a> has a separate check using a public or synthetic file.</p>
 <h3 id="build-with-rootless-docker-on-linux">Build with rootless Docker on Linux</h3>
-<p>For visits, scatter and bootstrap, the <a href="execution-portability.html#rootless-docker">Docker preview</a> uses the same build context. Check the socket, controller and isolation requirements there first. Verification against a real Linux Docker daemon is pending. AnnData and the optional Seaborn image builder require Podman.</p>
+<p>For visits, scatter and bootstrap, <a href="execution-portability.html#rootless-docker">rootless Docker</a> uses the same build context. Check the socket, controller and isolation requirements there first. This path hasn’t been verified against a real Linux Docker daemon. AnnData and the optional Seaborn image builder require Podman.</p>
 <pre><code class="language-sh">socket=&quot;${XDG_RUNTIME_DIR:?Set XDG_RUNTIME_DIR}/docker.sock&quot;
 docker --host &quot;unix://$socket&quot; build --file deploy/analysis/Containerfile --tag solvio-analysis:dev deploy/analysis
 id=$(docker --host &quot;unix://$socket&quot; image inspect --format '{{.Id}}' solvio-analysis:dev)
@@ -173,65 +173,57 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <p>Solvio requires no cluster account. To evaluate pipeline recovery, follow the <a href="hpc-testing.html">Nextflow and Slurm developer guide</a>. It uses the optional Seaborn image and a disposable single-node scheduler in Podman. The command-line tests use synthetic data. An <a href="hpc-testing.html#launch-the-synthetic-workflow-from-chat">optional chat pilot</a> supports one synthetic launch per runner startup by default. A local superuser and the runner operator can <a href="hpc-testing.html#configure-repeat-runs">allow repeat runs</a>. It requires the separate <code>deploy.nextflow.runner</code> process. Set <code>SOLVIO_NEXTFLOW_PILOT_USER_ID</code> to the designated local account’s numeric ID on the web service and worker. Leave it unset on shared systems. No institutional scheduler is connected.</p>
 <p>For your own public numeric column, <a href="hpc-testing.html#enable-the-measurement-runner">enable project measurements</a> with a separate offline Nextflow service. Set <code>SOLVIO_MEASUREMENT_USER_ID</code> on web and worker. An optional <code>SOLVIO_MEASUREMENT_LAB_ID</code> restricts the account to that lab instead of personal projects. The default is review only. Project members can download saved inputs, so include them in backup and retention planning.</p>
 <h2 id="back-up-and-upgrade">Back up and upgrade</h2>
-<p><strong>Upgrading from v0.13.0 to v0.14.0.</strong> There is one new migration, 0051. There are no new settings or PostgreSQL scripts. Let research tasks finish or pause them, and stop the services. Then update the checkout, repeat the dependency, build and migration commands above, and restart. Existing chats, saved methods and research tasks stay as they are.</p>
-<ul>
-<li><strong>Reports written before the upgrade.</strong> They keep their text, without a certainty or a chart. You can download them as Word or PDF.</li>
-<li><strong>More work at once.</strong> A research task can use up to three job slots. If other people wait longer than before, <a href="architecture.html#workspace-scheduling">adjust the number of slots</a> or add a <a href="lab-compute.html#solvio-remote-workers">second agent</a>.</li>
-<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.14.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
-<li><strong>Remote workers.</strong> Keep the agent and both images. They haven’t changed since v0.8.0.</li>
-</ul>
-<p><strong>Upgrading from v0.12.0 to v0.13.0.</strong> There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.</p>
-<ul>
-<li><strong>Files attached before the upgrade.</strong> Attach a file again to have it checked for <a href="generated-analysis.html#problems-in-the-data">problems in the data</a>.</li>
-<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.13.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
-<li><strong>Remote workers.</strong> Keep the agent and both images. They haven’t changed since v0.8.0.</li>
-</ul>
-<p><strong>Upgrading from v0.11.0 to v0.12.0.</strong> There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are. Reports written before the upgrade stay uncorrected.</p>
-<ul>
-<li><strong>Public databases in research tasks.</strong> Research tasks could only search PubMed. With the same checkbox on the approval card, they can now also send names, such as genes and drugs, to <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">eight more databases</a>. If your server or a lab shouldn’t reach some of them, <a href="search.html#configure-retrieval">limit the services</a>.</li>
-<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.12.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
-<li><strong>Remote workers.</strong> Keep the agent and both images. They haven’t changed since v0.8.0.</li>
-</ul>
-<p><strong>Upgrading from v0.10.1 to v0.11.0.</strong> There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.</p>
-<ul>
-<li><strong>Larger files.</strong> Uploads can now be up to 50 MB. If a proxy in front of Solvio limits the size of requests, raise its limit.</li>
-<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.11.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
-<li><strong>Remote workers.</strong> Keep the agent and both images. They haven’t changed since v0.8.0.</li>
-</ul>
-<p><strong>Upgrading from v0.10.0 to v0.10.1.</strong> There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.</p>
-<ul>
-<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.10.1 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
-<li><strong>Remote workers.</strong> Keep the agent and both images. They haven’t changed since v0.8.0.</li>
-</ul>
-<p><strong>Upgrading from v0.9.0 to v0.10.0.</strong> There are no new migrations or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.</p>
-<ul>
-<li><strong>Figures now go to the model.</strong> When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, <a href="models.html#models-that-can-see-figures">turn this off for a model</a>.</li>
-<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.10.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
-<li><strong>Remote workers.</strong> Keep the agent and both images. They haven’t changed since v0.8.0. If the image for generated code is older than that, <a href="lab-compute.html#build-the-worker-images">rebuild it</a>.</li>
-</ul>
-<p><strong>Upgrading from v0.8.0 to v0.9.0.</strong> There are no new migrations or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.</p>
-<ul>
-<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.9.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.</li>
-<li><strong>Remote workers.</strong> Keep the agent and both images from v0.8.0. If the image for generated code is older than that, <a href="lab-compute.html#build-the-worker-images">rebuild it</a> to get UMAP and the sequencing methods.</li>
-</ul>
-<p><strong>Upgrading from alpha.4 to v0.8.0.</strong> Run the 16 migrations from <code>0035_research_library</code> through <code>0050_lab_methods</code>. They add tables for the data library, project computations, remote workers, study releases and generated analyses. Existing chats and projects stay as they are.</p>
-<ul>
-<li><strong>Data library.</strong> Files are stored under <code>.solvio/</code> unless you <a href="data-library.html#configure-storage">configure private or S3-compatible storage</a>. Add that storage to your backups.</li>
-<li><strong>Restricted PostgreSQL.</strong> Apply <code>library.sql</code>, <code>study_releases.sql</code> and <code>generated_code.sql</code> <a href="postgres.html#upgrade-to-v080">in that order</a>. Without them, deleting a chat or signing in from a guest session fails.</li>
-<li><strong>Local analysis runners.</strong> <a href="#build-with-rootless-podman">Rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the v0.8.0 checkout, then configure the new image IDs. The runner checks the exact lockfile.</li>
-<li><strong>Generated code.</strong> It needs a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker with its own image</a>. It stays off until you set one up, and then appears for everyone who is signed in.</li>
-<li><strong>Workers from a development build.</strong> Rebuild both images and the Go agent from v0.8.0, then update the image IDs in the worker policy.</li>
-</ul>
-<p><strong>Upgrading from alpha.3 to alpha.4.</strong> Run migrations <code>0031_pipeline_policy</code> for lab approvals, <code>0032_pipeline_execution_policy</code> for local runner controls, <code>0033_runner_events</code> for operational history and <code>0034_measurement_runner</code> for the project measurement event category. Restart any local runner processes after upgrading. Apply these migrations with the migration step below on SQLite or PostgreSQL. All labs start with zero approved configurations. Restricted PostgreSQL deployments must also <a href="postgres.html#upgrade-for-runner-controls">update the web and worker grants</a>. Review the additional grants for any enabled project pilots.</p>
-<p>If you use the optional local analysis runners, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the alpha.4 checkout. The runner checks the exact lockfile. Configure the new image IDs before restarting. Browser-only analysis needs no image.</p>
-<p><strong>Upgrading from alpha.2 to alpha.3.</strong> No new Django migration or PostgreSQL policy script is required for this update. If you use the optional local runners, finish pending jobs and save important exports first. <a href="#build-with-rootless-podman">Rebuild the shared analysis image</a> from the alpha.3 checkout because the runner checks the exact lockfile. Rebuild the <a href="analysis-environments.html">Seaborn extension</a> if installed and restart the runners with the new image IDs. The bootstrap runner updates its private queue on startup. Browser-only analysis needs no image.</p>
-<p><a href="chat-analysis.html#save-to-a-project">Saved analyses</a> include full tables in the database. Include them in backup planning. The optional restricted PostgreSQL profile needs <a href="postgres.html#upgrade-for-saved-analyses">artifact policies</a> after migration 0019.</p>
 <ol>
-<li>Record the running commit and configuration. Stop new submissions, let jobs finish and stop the web and worker processes.</li>
-<li>For SQLite, back up the stopped installation’s <code>.solvio/</code> directory and protect it like the research data. For PostgreSQL, take a database backup using your deployment’s backup process. Keep configuration and secrets separately protected. Test a restore on an isolated instance.</li>
-<li>Review the changes and database policy upgrades for your target revision. Update the checkout, repeat the dependency, build, migration and check commands above, then restart the services. Verify sign-in and a sample calculation before reopening access.</li>
+<li>Record the running commit and configuration. Stop new submissions, let jobs finish or pause them, and stop the web and worker processes.</li>
+<li>For SQLite, back up the stopped installation’s <code>.solvio/</code> directory and protect it like the research data. For PostgreSQL, take a database backup using your deployment’s backup process. If you use <a href="data-library.html#configure-storage">separate file storage</a>, back that up too. Keep configuration and secrets separately protected. Test a restore on an isolated instance.</li>
+<li>Read the notes below for every release between yours and the target. Update the checkout, repeat the dependency, build, migration and check commands <a href="#run-locally">above</a>, then restart the services. Verify sign-in and a sample calculation before reopening access.</li>
 <li>If rollback is necessary, restore the matching database backup, application version and configuration together. A source checkout alone cannot reverse a database migration.</li>
 </ol>
+<p>Existing chats, projects, saved methods and research tasks stay as they are. <a href="chat-analysis.html#save-to-a-project">Saved analyses</a> include full tables in the database, so allow for them in the size of your backups.</p>
+<h3 id="after-every-upgrade">After every upgrade</h3>
+<ul>
+<li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the new checkout, configure the new image IDs and restart the runners. The runner checks the exact lockfile, which changes with every release. Browser-only analysis needs no image.</li>
+<li><strong>Remote workers.</strong> Keep the agent and both images if they were built from v0.8.0 or later. If they are older, <a href="lab-compute.html#build-the-worker-images">rebuild them</a> and update the image IDs in the worker policy.</li>
+</ul>
+<h3 id="from-v080-or-later">From v0.8.0 or later</h3>
+<p>Migration 0051 in v0.14.0 is the only database change. None of these releases needs a PostgreSQL script or a new setting. Apply the notes for every release newer than yours.</p>
+<table>
+<thead>
+<tr>
+<th>Release</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>v0.14.0</td>
+<td>Run migration 0051. A research task can use up to three job slots. If people wait too long, <a href="architecture.html#workspace-scheduling">adjust the number of slots</a> or add a <a href="lab-compute.html#solvio-remote-workers">second agent</a>. Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF.</td>
+</tr>
+<tr>
+<td>v0.13.0</td>
+<td>Attach a file again to have it checked for <a href="generated-analysis.html#problems-in-the-data">problems in the data</a>.</td>
+</tr>
+<tr>
+<td>v0.12.0</td>
+<td>With the checkbox on the approval card, research tasks can send names, such as genes and drugs, to <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">eight databases besides PubMed</a>. If your server or a lab shouldn’t reach some of them, <a href="search.html#configure-retrieval">limit the services</a>.</td>
+</tr>
+<tr>
+<td>v0.11.0</td>
+<td>Files for generated code can be up to 50 MB together. If a proxy in front of Solvio limits the size of requests, raise its limit.</td>
+</tr>
+<tr>
+<td>v0.10.0</td>
+<td>When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, <a href="models.html#models-that-can-see-figures">turn this off for a model</a>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="from-before-v080">From before v0.8.0</h3>
+<p>Run all migrations. On restricted PostgreSQL, also apply every <a href="postgres.html#upgrade-an-older-profile">policy script</a> that your profile lacks. Without the scripts for v0.8.0, deleting a chat or signing in from a guest session fails.</p>
+<ul>
+<li><strong>Data library.</strong> Files are stored under <code>.solvio/</code> unless you <a href="data-library.html#configure-storage">configure private or S3-compatible storage</a>. Add that storage to your backups.</li>
+<li><strong>Generated code.</strong> It needs a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker with its own image</a>. It stays off until you set one up, and then appears for everyone who is signed in.</li>
+<li><strong>Pipelines.</strong> Every lab starts with no approved pipeline configurations. Review the <a href="postgres.html#optional-features">additional grants</a> for any project pilot that you enable.</li>
+</ul>
 <h2 id="troubleshoot">Troubleshoot</h2>
 <ul>
 <li><strong>No interface or old assets.</strong> Rebuild the frontend from the repository root and reload the page.</li>

@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=a0080017d890">
+<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,15 +46,15 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" aria-current="page">Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" aria-current="page">Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="inspect-an-anndata-file">Inspect an AnnData file</h1>
-<p>Before comparing cohorts, check whether observations can be linked to donors, samples and visits. The Data Chat and command-line pilots use the same local rootless Podman runner. It accepts <strong>public or synthetic data only</strong>. Use v0.7.0-alpha.3 or later and build the analysis image from the same checkout.</p>
+<p>Before comparing cohorts, check whether observations can be linked to donors, samples and visits. You can inspect a file in Data Chat or from the command line. Both use a local rootless Podman runner and accept <strong>public or synthetic data only</strong>. Inspection in Data Chat is optional, off by default and limited to personal workspaces on a single-user local installation. It is not available in labs or production. Build the analysis image from the checkout that you run.</p>
 <h2 id="what-is-a-donor">What is a donor?</h2>
 <p>A <strong>donor</strong> is the individual whose cells or tissue were sampled. In a human study this is usually a participant or patient. For example, a study of immune cells might record fluorescence in blood samples collected from the same participants at two visits.</p>
 <table>
@@ -122,7 +122,7 @@ Nine of ten paired donors in Cohort A had usable measurements. In Cohort B, all 
 <p>For “Which annotation fields have missing values?” choose <strong>Run annotation check in browser</strong>. This ranks fields by missing observations using the existing inventory. It requires no second upload. Download the results before editing the question, plan or mapping, since edits clear temporary results.</p>
 <p>These checks cover the entire file. They cannot select a subset of observations, list individual donors, evaluate expression or execute generated code.</p>
 <h2 id="summarize-donor-medians">Summarize donor medians</h2>
-<p>Try “Plot donor medians of fluorescence by cohort and visit.” Use the updated <a href="#try-a-synthetic-cohort">synthetic cohort</a> and <a href="#enable-data-chat">rebuild the local analysis image</a> if you have the earlier inspector.</p>
+<p>Try “Plot donor medians of fluorescence by cohort and visit.” Use the <a href="#try-a-synthetic-cohort">synthetic cohort</a>.</p>
 <ol>
 <li>Inspect the file and select <strong>Try donor summaries</strong> or plan your own question. You can also select <strong>Summarize donor medians</strong> in a grouped plan. Choose <strong>Condition and visit</strong> to keep visits separate. Selecting just one dimension pools observations across the other.</li>
 <li>Check the donor, condition and visit mappings. Under <strong>Measurement</strong>, select <code>fluorescence</code> (AU). Confirm that the field measures the same quantity on the same scale across groups. Never choose identifiers or category codes as measurements. Solvio offers recorded numeric observation columns, including nullable integers. The inspector excludes booleans, text and categoricals. Measurement magnitudes must be at most 10¹⁰⁰ and integers must fall within ±(2⁵³ − 1).</li>
@@ -131,7 +131,7 @@ Nine of ten paired donors in Cohort A had usable measurements. In Cohort B, all 
 <li>The <strong>Donor medians</strong> figure shows the median across donors as a dot and the middle 50% as a line. The table adds the mean and sample standard deviation of the donor medians. Quartiles use linear interpolation between sorted donor medians at zero-based rank (n − 1)p. <strong>Summary JSON</strong> retains full precision. Use <strong>Figure SVG</strong>, <strong>Printable report</strong> or a <a href="#export-and-verify-a-bundle">reproducibility bundle</a> for sharing.</li>
 </ol>
 <p>For the example, Cohort A at week 4 has 10 recorded donors. Nine have usable measurements. The median of their medians is 126 AU, with quartiles of 118 and 134 AU. Cohort B has no observations at week 8. An empty group has no estimate.</p>
-<p>The distribution describes the donors available in each group. <strong>Check every visit</strong> adds a coverage check and leaves these summaries unchanged. Visit-to-visit differences can reflect which donors contributed. For change within participants, use the paired analysis below. The pilot does not test hypotheses or read expression matrix values.</p>
+<p>The distribution describes the donors available in each group. <strong>Check every visit</strong> adds a coverage check and leaves these summaries unchanged. Visit-to-visit differences can reflect which donors contributed. For change within participants, use the paired analysis below. These checks do not test hypotheses or read expression matrix values.</p>
 <h2 id="compare-two-visits">Compare two visits</h2>
 <p>Try “Plot changes in cell fluorescence within each participant from week 0 to week 4 by cohort.” The following command creates a fictional longitudinal dataset with unequal cell counts and incomplete follow-up.</p>
 <pre><code class="language-sh">uv run --locked --with anndata==0.13.5 docs/examples/synthetic_anndata.py --longitudinal longitudinal.h5ad
@@ -146,7 +146,7 @@ Nine of ten paired donors in Cohort A had usable measurements. In Cohort B, all 
 <p>When condition is mapped, the runner matches IDs within each named condition and excludes missing condition labels from pairing. With visit alone, it matches IDs across the file. Missing visit labels are always excluded from pairing. Other visits are irrelevant to eligibility. Single-visit summaries still include all available observations.</p>
 <p>The selected visit labels and direction are recorded in the report, saved review and reproducibility bundle. A reusable workflow contains the paired step and field mappings. Choose both labels again for each new file.</p>
 <h2 id="resume-a-paired-analysis">Resume a paired analysis</h2>
-<p>If you need to check the visit schedule with a colleague, save your progress before choosing the two visits. Sign in to a personal workspace with the <a href="#enable-data-chat">local AnnData pilot</a> enabled. Only use public or synthetic data.</p>
+<p>If you need to check the visit schedule with a colleague, save your progress before choosing the two visits. Sign in to a personal workspace with <a href="#enable-data-chat">AnnData inspection</a> enabled. Only use public or synthetic data.</p>
 <ol>
 <li>In <a href="#compare-two-visits">Compare two visits</a>, finish the donor summary. At <strong>Choose two visits for paired change</strong>, choose <strong>Save checkpoint</strong>, select or create a personal project and save the review. Wait for the saved confirmation before closing or refreshing the tab.</li>
 <li>In any chat, attach the unchanged <code>.h5ad</code> file and choose <strong>Resume from project</strong>. Select the project and review. An existing donor summary or paired result also works if the summary includes at least two recorded visits. The browser checks the original file fingerprint before uploading anything.</li>
@@ -181,7 +181,7 @@ Nine of ten paired donors in Cohort A had usable measurements. In Cohort B, all 
 <li>Read <code>report.html</code> offline or print it. A figure plan also includes the selected view as <code>figure.svg</code>.</li>
 <li>Check <code>methods.txt</code> against your study design before using it in a manuscript. The rules in the quality review flag issues such as empty groups and incomplete visits. Each entry in <code>review.json</code> points to the supporting aggregate in <code>summary.json</code>. These checks cannot establish that the groups are suitable for statistical comparison.</li>
 <li>Use <code>workflow.json</code> with <a href="#reuse-a-workflow">Load workflow</a> to review the same steps on a new file.</li>
-<li>Keep <code>manifest.json</code> and <code>SHA256SUMS</code> with the results. The inspector source, dependency lock and license appear under <code>runner/</code> only when both source and lock fingerprints match the recorded run. Older saved reviews may omit these reference files.</li>
+<li>Keep <code>manifest.json</code> and <code>SHA256SUMS</code> with the results. The inspector source, dependency lock and license appear under <code>runner/</code> only when both source and lock fingerprints match the recorded run. Otherwise the ZIP leaves these reference files out.</li>
 </ul>
 <p>From the repository root, replace <code>review.zip</code> with the downloaded path. The first command checks the archive checksums and consistency of the recorded results, workflow and environment. The second also checks the fingerprint of the separate <a href="#try-a-synthetic-cohort">synthetic cohort</a> file. Both work without the runner.</p>
 <pre><code class="language-sh">uv run --locked -m solvio.verify_anndata review.zip
@@ -209,13 +209,13 @@ uv run --locked -m solvio.verify_anndata review.zip --input cohort-visits.h5ad
 </code></pre>
 <p>Drop the file into Data Chat. Map <code>donor_id</code>, <code>sample_id</code>, <code>condition</code> and <code>visit</code> to their corresponding roles. Expect 724 observations and 22 distinct donors. One observation lacks both identifiers and one lacks a visit. Eight donors in Cohort A appear at weeks 0, 4 and 8. Cohort B has no week 8 observations.</p>
 <h2 id="enable-data-chat">Enable Data Chat</h2>
-<p>Follow <a href="system.html#build-with-rootless-podman">the Podman build instructions</a> first. From the same shell, start a dedicated runner with the verified image ID. Replace <code>podman-machine</code> with your trusted local rootless connection.</p>
+<p><a href="bootstrap-pilot.html#managed-local-startup">Managed local startup</a> builds the image, starts this runner and enables AnnData inspection for you. To start the runner yourself, follow <a href="system.html#build-with-rootless-podman">the Podman build instructions</a> first. From the same shell, start a dedicated runner with the verified image ID. Replace <code>podman-machine</code> with your trusted local rootless connection.</p>
 <pre><code class="language-sh">env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.inspect_anndata --connection podman-machine --image &quot;$image_id&quot; --serve
 </code></pre>
-<p>In a second terminal at the repository root, restart the web service with the pilot enabled. Retain any other web flags you already use.</p>
+<p>In a second terminal at the repository root, restart the web service with AnnData inspection enabled. Retain any other web flags you already use.</p>
 <pre><code class="language-sh">SOLVIO_CLOUD_ONLY=1 SOLVIO_ANNDATA_PILOT=1 uv run --locked uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log --no-proxy-headers
 </code></pre>
-<p>Refresh <a href="http://127.0.0.1:8430">Solvio</a> and inspect a known synthetic file. Check the SHA-256 and counts against the command-line inventory below. One inspection runs at a time. The pilot uses a private Unix socket and has no queue. Keep the installation on loopback without proxies or tunnels. Local guests have access if guest access is enabled. The pilot is unavailable in production and lab workspaces. To disable it, stop the runner and restart the web service without the flag.</p>
+<p>Refresh <a href="http://127.0.0.1:8430">Solvio</a> and inspect a known synthetic file. Check the SHA-256 and counts against the command-line inventory below. One inspection runs at a time. The runner uses a private Unix socket and has no queue. Keep the installation on loopback without proxies or tunnels. Local guests have access if guest access is enabled. AnnData inspection is unavailable in production and lab workspaces. To disable it, stop the runner and restart the web service without the flag.</p>
 <h2 id="run-the-inspection">Run the inspection</h2>
 <p>Start with <a href="system.html#run-locally">local setup</a>. Use a trusted local rootless Podman connection with seccomp and cgroups v2. Replace <code>podman-machine</code> with that connection's name. The file is streamed to the selected engine, so do not choose a remote host. The build needs access to the pinned base image and packages.</p>
 <pre><code class="language-sh">export SOLVIO_CLOUD_ONLY=1
@@ -240,7 +240,7 @@ visit (week)   1 missing   3 distinct   1 repeated
 <h2 id="scope-and-limits">Scope and limits</h2>
 <p>The host checks the image against the inspector and lockfile before sending any file bytes. The container receives the file through standard input with no host file mount, no network, a read-only root filesystem, one CPU, 512 MiB of memory and a 20-second runtime limit. Output is capped at 192,000 bytes. The command uses no chat session, application database or model. Keep inventories private because field names, unit labels and fingerprints may identify a study.</p>
 <p>The initial inventory supports a subset of the <a href="https://anndata.scverse.org/en/stable/fileformat-prose.html">AnnData on-disk format</a>, including dense arrays, CSR and CSC matrices, version 0.2.0 data frames, categorical columns and nullable annotations. It reads observation annotations for counts and inspects matrix shapes without loading expression values. It omits row identifiers, individual annotation values and feature names. The separately approved report includes condition and visit labels and any requested aggregate measurement statistics. Other groups such as embeddings, raw matrices and unstructured metadata are outside the inspection.</p>
-<p>Limits include 32 MiB per file, 100,000 entries per axis, 64 columns per annotation table, two million observation annotation entries and 16 layers. The pilot restricts labels to 80 characters and rejects unsupported encodings and external storage on inspected paths. For a rejected file, check its format, size and annotations with the data provider. Do not convert unknown uploads on the application host.</p>
+<p>Limits include 32 MiB per file, 100,000 entries per axis, 64 columns per annotation table, two million observation annotation entries and 16 layers. Labels can have up to 80 characters. The inspector rejects unsupported encodings and external storage on inspected paths. For a rejected file, check its format, size and annotations with the data provider. Do not convert unknown uploads on the application host.</p>
 <h2 id="verify-with-synthetic-data">Verify with synthetic data</h2>
 <p>From the repository root, run the optional format tests and the host checks. This uses an ephemeral AnnData test dependency. The tests generate their own files.</p>
 <pre><code class="language-sh">uv run --locked --with anndata==0.13.5 python -m pytest -q deploy/analysis/test_h5ad.py tests/test_inspect_anndata.py tests/test_anndata_pilot.py

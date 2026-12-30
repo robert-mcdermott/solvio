@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 
 <title>Synthetic 3D plots · Solvio</title>
-<meta name="description" content="Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman pilot.">
+<meta name="description" content="Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman runner.">
 <link rel="canonical" href="https://robert-mcdermott.github.io/solvio/scatter-pilot.html">
 <meta property="og:site_name" content="Solvio">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://robert-mcdermott.github.io/solvio/scatter-pilot.html">
 <meta property="og:title" content="Synthetic 3D plots · Solvio">
-<meta property="og:description" content="Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman pilot.">
+<meta property="og:description" content="Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman runner.">
 <meta property="og:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -19,11 +19,11 @@
 <meta property="og:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Synthetic 3D plots · Solvio">
-<meta name="twitter:description" content="Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman pilot.">
+<meta name="twitter:description" content="Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman runner.">
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=a0080017d890">
+<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,25 +46,26 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" aria-current="page">Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" aria-current="page">Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="run-a-synthetic-3d-scatter-plot-in-chat">Run a synthetic 3D scatter plot in chat</h1>
-<p>This v0.6 development pilot lets the model write a small NumPy program. You can inspect and edit the code before approving a local run. Solvio renders the returned coordinates in chat. The pilot is off by default and restricted to a single-user, loopback development server. Use synthetic data only.</p>
+<p>With this optional feature, the model writes a small NumPy program. You can inspect and edit the code before approving a local run. Solvio renders the returned coordinates in chat. The feature is off by default and works only on a single-user installation on loopback. It is not available in labs or production. Use synthetic data only.</p>
+<p>To have a model write a program for other questions, including questions about your own tables, see <a href="chat-analysis.html#write-code-for-a-question">write code for a question</a>. That feature has its own workers and doesn’t need this runner.</p>
 <h2 id="try-it">Try it</h2>
 <ol>
 <li>In a personal workspace, open a new chat and ask “Simulate 1,000 fluorescent bead positions in a 3D scatter plot for an imaging calibration demo. Use seed 42, independent standard normal X and Y, and Z = 0.65 X plus Gaussian noise with SD 0.7. Use arbitrary units.” Alternatively, choose <strong>Tools → Data → Example datasets → Try a 3D scatter plot</strong> in an empty composer. This synthetic imaging example illustrates a tilted reference plane with noise. It does not calibrate an instrument.</li>
-<li>Look for <strong>3D Python pilot</strong> before sending. <strong>Skip pilot</strong> keeps the ordinary conversation mode. Solvio also recognizes these requests in <strong>Auto</strong> without explicit sources or plan review. For a new plot, the pilot sends the current question to the selected model without chat history, project context, files or public searches.</li>
+<li>Look for <strong>3D Python pilot</strong> before sending. <strong>Skip pilot</strong> keeps the ordinary conversation mode. Solvio also recognizes these requests in <strong>Auto</strong> without explicit sources or plan review. For a new plot, Solvio sends the current question to the selected model without chat history, project context, files or public searches.</li>
 <li>Check the proposed count, seed and distributions. Choose <strong>Review code</strong> to validate the exact program and see the execution environment. This step does not start a container job. Choose <strong>Approve &amp; run</strong> to submit it. Editing the program clears the review. A review expires after ten minutes.</li>
 <li>Drag the plot or use the arrow keys to rotate. Hover over a point to read its row and coordinates. Change <strong>Color by</strong> or reset the view without recomputing. Each axis spans its own observed range, so apparent distances do not preserve the original units.</li>
 <li>Save the current projection as <strong>SVG</strong>, coordinates as <strong>CSV</strong>, or the executed <strong>Python</strong>. <strong>Run JSON</strong> includes the code, seed, points, code digest, timestamps and runner profile. The Python program produces the coordinates. Solvio draws the figure separately.</li>
 <li>Choose <strong>Edit &amp; rerun</strong> and replace the Y line with <code>y = 0.5 * x + rng.normal(0, 0.1, n)</code>. Check the change and approve again. Switch between completed runs in the same chat. The original draft remains in the transcript and its Markdown export.</li>
 </ol>
-<p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/scatter.py">program format</a> accepts seven statements with an integer point count from 2 to 2,000, an unsigned 32-bit seed, a uniform or normal draw for each axis, and a final column stack. A draw can include a numeric multiple of one earlier axis. Keep the displayed variable names and use plain decimal literals. Other imports, arbitrary expressions, file access, custom plotting code and package installs are outside this pilot. Check that a valid draft represents what you asked for.</p>
+<p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/scatter.py">program format</a> accepts seven statements with an integer point count from 2 to 2,000, an unsigned 32-bit seed, a uniform or normal draw for each axis, and a final column stack. A draw can include a numeric multiple of one earlier axis. Keep the displayed variable names and use plain decimal literals. Other imports, arbitrary expressions, file access, custom plotting code and package installs are rejected. Check that a valid draft represents what you asked for.</p>
 <h2 id="revise-a-plot-in-chat">Revise a plot in chat</h2>
 <p>In the same chat, try “Reduce the Z noise standard deviation to 0.2 and keep the same tilt” or “Change the seed to 71.” Check the <strong>3D Python pilot</strong> hint before sending. Solvio uses the selected run in <strong>Plot history</strong> on the latest plot card, including any changes made before running it. If there are no runs, it uses the original draft. Finish or discard unsaved edits first.</p>
 <p>Revisions send the selected NumPy program and the requested change to the same model. The program becomes part of the new chat turn. Generated coordinates stay out of the model request. Check the new draft, especially the point count, distributions and seed, then choose <strong>Review code → Approve &amp; run</strong>. The new card keeps its own history.</p>
@@ -84,15 +85,15 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <pre><code class="language-sh">npm run build --prefix frontend
 SOLVIO_CLOUD_ONLY=1 SOLVIO_SCATTER_PILOT=1 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-proxy-headers --no-access-log
 </code></pre>
-<p>Refresh <a href="http://127.0.0.1:8430">Solvio</a> after startup. The <a href="visit-pilot.html">repeated visits pilot</a> has a separate flag, socket and queue. To disable synthetic runs, restart the web service without <code>SOLVIO_SCATTER_PILOT</code> and stop the scatter runner. Rebuild the image and restart the runner after changing the execution bundle.</p>
+<p>Refresh <a href="http://127.0.0.1:8430">Solvio</a> after startup. The <a href="visit-pilot.html">repeated visits runner</a> has a separate flag, socket and queue. To disable synthetic runs, restart the web service without <code>SOLVIO_SCATTER_PILOT</code> and stop the scatter runner. Rebuild the image and restart the runner after changing the execution bundle.</p>
 <h2 id="scope-and-recovery">Scope and recovery</h2>
 <ul>
-<li>Keep this installation on loopback with no forwarding, reverse proxy or tunnel. Local guests can make requests when guest access is enabled. Lab and production workspaces cannot use this pilot. This is a development path for bounded programs on a trusted machine.</li>
+<li>Keep this installation on loopback with no forwarding, reverse proxy or tunnel. Local guests can make requests when guest access is enabled. Lab and production workspaces cannot use it. It is meant for bounded programs on a trusted machine.</li>
 <li>Review binds the code, owner, chat turn, job ID and runner profile. The web process and worker never execute the generated Python. A separate process launches a fresh non-root container with no host volumes or network, a read-only root, 32 MiB of temporary space, one CPU, 512 MiB of memory, 64 processes and a 20-second deadline. The runner checks the output shape, finite values, seed and code digest. The coordinates stay out of model context.</li>
 <li>Reopen the conversation after a disconnect to check existing runs before retrying. Guest access requires the same browser session. The private runner queue at <code>.solvio/scatter.sqlite3</code> permits one active job, eight waiting and 50 retained jobs per turn. Cancel pending work or delete a finished run with the trash button. Interrupted jobs require another review.</li>
 <li>Runs expire 24 hours after submission. Cleanup occurs while the runner is active and on startup. Removing a conversation cuts off access to its runs. Delete the runs first if you want to remove their records immediately. Downloads and backups have independent lifetimes.</li>
 </ul>
-<p>For data-backed analyses and the browser execution roadmap, see <a href="chat-analysis.html#2-run-reviewed-python">analysis in chat</a>.</p>
+<p>For analyses of your own data, see <a href="chat-analysis.html#run-reviewed-python">analysis in chat</a>.</p>
 
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/scatter-pilot.md">View Markdown on GitHub ↗</a></div>
 </article>

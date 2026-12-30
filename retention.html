@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=a0080017d890">
+<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,10 +46,10 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" aria-current="page">Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" aria-current="page">Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">System guide</div>
@@ -61,7 +61,7 @@
 <h2 id="review-a-batch">Review a batch</h2>
 <ol>
 <li>Open <strong>Workspaces → Limits → Chat retention</strong> in the intended lab. Enter 1 to 36,500 whole days and save. Clear the field and save to disable cleanup.</li>
-<li>Choose <strong>Preview cleanup</strong>. Solvio counts the oldest 100 eligible chats, their turns and attachments. The preview reveals no titles, author list, questions, answers or attachment names. It includes private lab chats of current and former members, even when project access has changed. Deleting a chat also removes its <a href="search.html#shared-project-chats">shared version</a>. This version does not add a separate chat to the count. Private follow-ups have their own retention clocks. Independent project screening copies and resolutions remain until removed separately.</li>
+<li>Choose <strong>Preview cleanup</strong>. Solvio counts the oldest 100 eligible chats, their turns and attachments. The preview reveals no titles, author list, questions, answers or attachment names. It includes private lab chats of current and former members, even when project access has changed. Deleting a chat also removes its <a href="search.html#shared-project-chats">shared version</a>, which isn’t counted as a separate chat. Private follow-ups have their own retention clocks. Independent project screening copies and resolutions remain until removed separately.</li>
 <li>Review the lab name, UTC cutoff and counts. <strong>Cancel</strong> discards the preview. To proceed, type <code>DELETE</code> and select the button showing the number of chats. Solvio has no undo. Preview each subsequent batch separately.</li>
 <li>Review the aggregate event in <strong>Activity</strong>. If the connection drops during confirmation, check Activity and preview again before taking further action.</li>
 </ol>
@@ -88,6 +88,10 @@
 <td>Removed from the active database, including attachments, captured project context, answers, retrieved excerpts, review and per-turn usage</td>
 </tr>
 <tr>
+<td>Generated programs and their results</td>
+<td>Removed by the worker soon after the chat. A program that is still running is stopped first. Uploaded files are removed after 24 hours</td>
+</tr>
+<tr>
 <td>Other labs and personal workspaces</td>
 <td>Unchanged</td>
 </tr>
@@ -105,9 +109,9 @@
 </tr>
 </tbody>
 </table>
-<p>This feature does not erase accounts, shared artifacts or guest data or guarantee physical erasure. Keep the preview limited to public research. Before rollout, review your organization's rules for holds, preservation, backup restoration and record disposal.</p>
+<p>This feature does not erase accounts, shared artifacts or guest data or guarantee physical erasure. Keep Solvio limited to public research. Before rollout, review your organization's rules for holds, preservation, backup restoration and record disposal.</p>
 <h2 id="deployment">Deployment</h2>
-<p>Run all Django migrations. Deployments using the optional restricted PostgreSQL roles also need the <a href="postgres.html#upgrade-existing-profiles-for-notifications">current profile upgrade</a>. Run the management command from the release directory with the web service's database settings and credentials. Use the same configuration as the web service. Keep the inference worker and migration owner credentials out of scheduled tasks.</p>
+<p>Run all Django migrations. Deployments using the optional restricted PostgreSQL roles also need <a href="postgres.html#install-or-upgrade-a-dedicated-staging-database">every profile script</a>. Run the management command from the release directory with the web service's database settings and credentials. Use the same configuration as the web service. Keep the inference worker and migration owner credentials out of scheduled tasks.</p>
 <p>Preview currently due labs without making changes.</p>
 <pre><code class="language-sh">uv run manage.py run_retention
 </code></pre>

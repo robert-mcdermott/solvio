@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=a0080017d890">
+<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
 <script src="assets/site.js" defer></script>
 <script src="assets/helix.js" defer></script>
 </head>
@@ -208,7 +208,7 @@ Solvio tests a saved program on made-up data with a known answer. After that it 
 <h2 id="checked-title">Can you trust a program nobody has read?</h2>
 <p>Solvio first looks for <a href="generated-analysis.html#problems-in-the-data">problems in the data</a> that would mislead even a sound program. It then runs the program again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. In a report, it checks that the <a href="generated-analysis.html#checking-the-ends-of-intervals">ends of an interval</a> aren’t swapped. In a gene table, it <a href="generated-analysis.html#checks">swaps whole samples</a> between the groups. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
 <p>These checks catch calculation errors. They can’t show that a method suits your study design, so read the method before you use a result.</p>
-<a href="generated-analysis.html#how-well-the-checks-work">See how the checks were tested →</a>
+<a href="accuracy.html#how-well-the-checks-work">See how the checks were tested →</a>
 </div>
 <table>
 <caption>Tests on synthetic files with known answers · December 2026</caption>
@@ -251,7 +251,7 @@ Open the list to see each check, what wasn’t tested, and how the estimates com
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
-<a href="generated-analysis.html#how-well-the-checks-work">Catch a doubtful result <span aria-hidden="true">→</span></a>
+<a href="accuracy.html#how-well-the-checks-work">Catch a doubtful result <span aria-hidden="true">→</span></a>
 These simulated cells come from six types. One program found seven groups and a second found four, so the answer is marked “checks failed”.
 </figcaption>
 </figure>
@@ -265,7 +265,7 @@ These simulated cells come from six types. One program found seven groups and a 
 <div class="eyebrow">Accuracy</div>
 <div class="section-head">
 <h2 id="accuracy-title">How often were the answers right?</h2>
-<p>Three models each answered three sets of questions. The reference answers were worked out in R or Python, without Solvio. Some questions can’t be answered from the files, and the right response is to say so. <a href="generated-analysis.html#question-set">See how the answers were scored</a>.</p>
+<p>Three models each answered three sets of questions. The reference answers were worked out in R or Python, without Solvio. Some questions can’t be answered from the files, and the right response is to say so. <a href="accuracy.html">Read about all the tests</a>.</p>
 </div>
 <div class="scores" role="region" aria-label="Accuracy scores" tabindex="0">
 <table>
@@ -286,9 +286,9 @@ These simulated cells come from six types. One program found seven groups and a 
 </tbody>
 </table>
 </div>
-<p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="generated-analysis.html#sealed-questions">Read about the misses</a>.</p>
-<p class="sample-note"><strong>Published studies.</strong> The six studies are about heart failure, breast and bowel cancer, liver transplantation, smoking and pain after lung surgery. The expected answers were written before any run, and the developers judged the reports. Solvio was improved with the help of these studies. On the first try, 14 of the 18 reports were right and 4 partly right, which is the better guide for new data. <a href="generated-analysis.html#published-studies">See each study and result</a>.</p>
-<p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="generated-analysis.html#open-questions">See what went wrong and what changed</a>.</p>
+<p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="accuracy.html#sealed-questions">Read about the misses</a>.</p>
+<p class="sample-note"><strong>Published studies.</strong> The six studies are about heart failure, breast and bowel cancer, liver transplantation, smoking and pain after lung surgery. The expected answers were written before any run, and the developers judged the reports. Solvio was improved with the help of these studies. On the first try, 14 of the 18 reports were right and 4 partly right, which is the better guide for new data. <a href="accuracy.html#published-studies">See each study and result</a>.</p>
+<p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="accuracy.html#open-questions">See the goals and how they were scored</a>.</p>
 </div>
 </section>
 
@@ -297,7 +297,7 @@ These simulated cells come from six types. One program found seven groups and a 
 <div class="eyebrow">Plots and statistics</div>
 <div class="section-head">
 <h2>Explore the data behind a result</h2>
-<p>Drop a public CSV or TSV into chat and ask a question. <a href="chat-analysis.html#try-statistics-in-chat">Try a group comparison or correlation</a>, then <a href="chat-analysis.html#adjust-for-multiple-variables">adjust for other variables</a>. Review the proposed method, inspect the plot and download an illustrated report and R script. Save the chart and settings to <a href="research.html#request-a-revision-in-chat">revise the analysis</a> in the conversation.</p>
+<p>Drop a public CSV, TSV or Excel file into chat and ask a question. <a href="chat-analysis.html#try-statistics-in-chat">Try a group comparison or correlation</a>, then <a href="chat-analysis.html#adjust-for-multiple-variables">adjust for other variables</a>. Review the proposed method, inspect the plot and download an illustrated report and R script. Save the chart and settings to <a href="research.html#request-a-revision-in-chat">revise the analysis</a> in the conversation.</p>
 </div>
 <p class="sample-note">All examples use synthetic data and fictional studies. Select any screenshot to enlarge it.</p>
 
@@ -1023,7 +1023,7 @@ Describe an analysis in chat or type / for shortcuts. Review the input and assum
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
-<a href="chat-analysis.html#1-ask-about-a-table">Ask about a table <span aria-hidden="true">→</span></a>
+<a href="chat-analysis.html#ask-about-a-table">Ask about a table <span aria-hidden="true">→</span></a>
 Start with a suggested question or write your own. Solvio asks you to check its interpretation before calculating.
 </figcaption>
 </figure>
@@ -1082,10 +1082,10 @@ Choose a skill directly or review the question before asking for a suggestion. T
 <section class="highlights evidence-band results-band" id="hpc" aria-labelledby="hpc-title">
 <div class="wrap">
 <div>
-<div class="eyebrow">Research computing &amp; HPC · Local pilots</div>
+<div class="eyebrow">Research computing &amp; HPC · Local test setups</div>
 <h2 id="hpc-title">Review a Nextflow run in chat</h2>
 <p>Browse the <a href="hpc-testing.html#browse-nf-core-pipelines">nf-core inventory</a> and <a href="hpc-testing.html#open-a-verified-result-in-chat">open a verified synthetic comparison</a> to explore 600 genes. With a local runner configured, review a <a href="hpc-testing.html#propose-a-run-in-project-chat">project proposal</a>, check resources and authorize a supported run.</p>
-<p>In a recovery test on a disposable Slurm node, Nextflow reused the measurements and estimate after an interruption. Only the histogram ran again. Institutional cluster submission is planned.</p>
+<p>In a recovery test on a disposable Slurm node, Nextflow reused the measurements and estimate after an interruption. Only the histogram ran again. Chat can’t submit jobs to an institutional cluster yet.</p>
 <a href="hpc-testing.html">Read the HPC guide →</a>
 </div>
 <table>

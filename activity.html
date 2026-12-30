@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=a0080017d890">
+<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -46,10 +46,10 @@
 <aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
 
 <h2>Researcher guide</h2>
-<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" aria-current="page">Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" aria-current="page">Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">System guide</div>
@@ -79,7 +79,7 @@
 </tr>
 <tr>
 <td>Project export prepared</td>
-<td>The server checked current membership and project access, then prepared Markdown notes for the requested revision or citation metadata for the current library. The browser formats the RIS file. Stale selections require a reload.</td>
+<td>The server checked current membership and project access, then prepared the download. This covers notes in Markdown, citation metadata for the library, an evidence table, the checks of a PubMed watch, and shared pipeline results and figures. The browser formats the RIS file. Stale selections require a reload.</td>
 </tr>
 <tr>
 <td>Cohort assessed</td>
@@ -98,17 +98,24 @@
 <td>The project and version IDs identify a read-only copy. Replacement records withdrawal and publication separately. Project data events count search matches or identify the opened version. Private follow-ups record the version with the queued run.</td>
 </tr>
 <tr>
+<td>Generated code approved, Research task approved, Lab method run</td>
+<td>The run ID and the number of files. An approval also records the model route.</td>
+</tr>
+<tr>
+<td>Names starting with <code>library.</code> or <code>compute.</code></td>
+<td>Changes to stored project files and shared computations, with project, file or run IDs.</td>
+</tr>
+<tr>
 <td>Other events</td>
-<td>The full history also includes changes to membership, project grants, shared materials and lab policies, as well as other queued runs and related term requests.</td>
+<td>The full history also includes changes to membership, project grants, shared materials, lab policies, retention and watches, dataset imports, other queued runs and related term requests.</td>
 </tr>
 </tbody>
 </table>
 <p>Project loads, refreshes and context pickers can fetch many items in one request. These events cannot establish which items a researcher read or whether a download reached disk. Copying text, private chat and bookmark exports, personal workspaces, rejected requests and sign-in attempts fall outside this history. Previously delivered material cannot be recalled.</p>
-<p>The log excludes project titles, prompts, answers, generated queries, note text, filenames and excerpts. The panel matches project IDs to current names in the owner's workspace. After deletion, earlier entries remain under <strong>All projects</strong> with the project ID. New access events begin with this release. There is no automatic event expiry or tamper-proof archive.</p>
+<p>The log excludes project titles, prompts, answers, generated queries, note text, filenames and excerpts. The panel matches project IDs to current names in the owner's workspace. After deletion, earlier entries remain under <strong>All projects</strong> as <strong>Unavailable project</strong> with the start of the project ID. There is no automatic event expiry or tamper-proof archive.</p>
 <h2 id="api">API</h2>
 <p><code>GET /api/lab/activity</code> uses the active session and the <code>X-Solvio-Lab</code> header. Only the owner can read it. Optional parameters are <code>kind</code> (<code>all</code>, <code>access</code> or <code>exports</code>), <code>project</code> (UUID) and <code>before</code> (the previous response's <code>next</code> cursor). Keep filters unchanged when paging. Each page returns <code>events</code> in descending ID order and <code>next</code>, which is null on the last page. Refresh to start a new review. The export is a snapshot of the browser's loaded pages.</p>
 <p>Shared project downloads use <code>POST /api/projects/&lt;id&gt;/export</code> with the same session, lab header and CSRF protection as other lab changes. Send <code>format</code> equal to <code>markdown</code> with the current integer <code>revision</code>, or <code>ris</code> with the complete array of displayed record IDs in <code>papers</code>. The latter returns only the fields used for citation formatting. A changed revision or library returns HTTP 409. Removed access returns HTTP 404.</p>
-<p>This release uses the existing lab event table and PostgreSQL policies. No new migration or grants are needed for activity reporting.</p>
 
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/activity.md">View Markdown on GitHub ↗</a></div>
 </article>
