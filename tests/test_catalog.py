@@ -218,6 +218,46 @@ def test_enable_claude_from_environment(tmp_path, monkeypatch):
             load_routes(None, "", anthropic_models=invalid)
 
 
+def test_enable_bedrock_from_environment(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    ids = "us.anthropic.claude-haiku-5-5, global.anthropic.claude-sonnet-4-5-20250929-v1:0"
+    options = load_routes(None, "us-east-1", bedrock_models=ids)
+    # The AWS name goes to Bedrock unchanged. Only Solvio's own ID leaves out the colon.
+    assert {key: route.model for key, route in options.items()} == {
+        "bedrock-us.anthropic.claude-haiku-5-5": "us.anthropic.claude-haiku-5-5",
+        "bedrock-global.anthropic.claude-sonnet-4-5-20250929-v1-0": (
+            "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
+        ),
+    }
+    for route in options.values():
+        assert (route.provider, route.region, route.api_key) == ("bedrock", "us-east-1", "")
+        assert route.cloud and route.images
+    # A model already in the file stays there, under its own ID.
+    file = tmp_path / "routes.toml"
+    file.write_text(
+        '[[models]]\nid="bedrock-haiku"\nprovider="bedrock"\nmodel="us.anthropic.claude-haiku-5-5"\n'
+    )
+    assert set(load_routes(file, "", bedrock_models="us.anthropic.claude-sonnet-5-5")) == {
+        "bedrock-haiku",
+        "bedrock-us.anthropic.claude-sonnet-5-5",
+    }
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "claude-haiku-5-5",
+        "us.anthropic.claude-haiku-5-5,",
+        "us.anthropic.claude-haiku-5-5,us.anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:us-west-2:000000000000:inference-profile/us.anthropic.claude-haiku-5-5",
+        "us.anthropic." + "a" * 60,
+    ],
+)
+def test_reject_unusable_bedrock_names(invalid):
+    with pytest.raises(ImproperlyConfigured):
+        load_routes(None, "", bedrock_models=invalid)
+
+
 @pytest.mark.parametrize(
     ("route", "expected"),
     [

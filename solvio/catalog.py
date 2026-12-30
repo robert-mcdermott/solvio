@@ -218,34 +218,40 @@ def make_route(
     )
 
 
-# Settings that enable models at a provider's own endpoint, and the IDs each one takes.
+# Settings that enable models by name alone, and the IDs each one takes. Bedrock IDs start with a
+# vendor or a routing prefix. Longer ones, such as ARNs, go in the TOML catalog.
 ENABLED = {
     "anthropic": r"claude-[a-z0-9][a-z0-9.-]{0,46}",
     "openai": r"(?:gpt-|o)\d[a-z0-9.-]{0,46}",
+    "bedrock": r"(?=.{1,56}$)[a-z0-9-]+\.[a-z0-9][a-z0-9.:-]*",
 }
 
 
-def load_routes(path, region, *, anthropic_models="", openai_models=""):
-    """Add explicitly enabled Claude and OpenAI models to any operator-managed routes."""
+def load_routes(path, region, *, anthropic_models="", openai_models="", bedrock_models=""):
+    """Add explicitly enabled Claude, OpenAI and Bedrock models to any operator-managed routes."""
     items = []
     if path:
         with Path(path).open("rb") as f:
             items.extend(tomllib.load(f)["models"])
-    enabled = {"anthropic": anthropic_models, "openai": openai_models}
+    enabled = {
+        "anthropic": anthropic_models,
+        "openai": openai_models,
+        "bedrock": bedrock_models,
+    }
     for provider, names in enabled.items():
         for value in names.split(",") if names.strip() else ():
             model = value.strip()
             if not re.fullmatch(ENABLED[provider], model):
                 name = f"SOLVIO_{provider.upper()}_MODELS"
                 raise ImproperlyConfigured(f"Check the model IDs in {name}.")
-            items.append(
-                {
-                    "id": f"{provider}-{model}",
-                    "model": model,
-                    "provider": provider,
-                    "api_key_env": f"{provider.upper()}_API_KEY",
-                }
-            )
+            item = {
+                "id": f"{provider}-{model}".replace(":", "-"),
+                "model": model,
+                "provider": provider,
+            }
+            if provider != "bedrock":  # Bedrock uses the AWS credentials.
+                item["api_key_env"] = f"{provider.upper()}_API_KEY"
+            items.append(item)
     routes = {}
     for item in items:
         key_name = item.pop("api_key_env", None)
