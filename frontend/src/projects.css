@@ -753,3 +753,15 @@ input[type='checkbox']:disabled {
 .study-rules {
   white-space: pre-wrap;
 }
+.study-repeat .link {
+  height: auto;
+  font-size: inherit;
+}
+.study-repeat [data-verdict='repeated'] {
+  color: var(--text);
+}
+@media (max-width: 640px) {
+  .study-list li:has(.study-actions .subtle) {
+    flex-wrap: wrap;
+  }
+}

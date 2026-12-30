@@ -133,7 +133,12 @@ def estimates_png(chart):
         top = center - (len(name) * STEP + 40) / 2
         for i, text in enumerate(name):
             draw.text((EDGE, top + i * STEP), text, font=face, fill=INK)
-        draw.text((EDGE, top + len(name) * STEP + 2), f"Step {r['step']}", font=small, fill=MUTED)
+        draw.text(
+            (EDGE, top + len(name) * STEP + 2),
+            r.get("source") or f"Step {r['step']}",
+            font=small,
+            fill=MUTED,
+        )
         for i, text in enumerate(shown):
             at = center + (i - len(shown) / 2) * STEP
             draw.text((PLOT[1] + 50, at), text, font=face, fill=INK)

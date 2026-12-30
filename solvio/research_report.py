@@ -119,7 +119,7 @@ def scale(e):
     null = e.get("null")
     kind = ""
     if null == 1:
-        named = RATIO.search(e["name"])
+        named = RATIO.search(e.get("measure") or e["name"])
         kind = (
             named and (SHORT.get((named[2] or "").upper()) or (named[1] or "").lower()) or "ratio"
         )
@@ -319,6 +319,8 @@ def blocks(report, task, planner, writer):
         + "wrote this summary. No person has reviewed it.",
         "Research report.",
     )
+    if again := report.get("repeat"):
+        yield "p", again["text"], f"{again['label']}."
     yield (
         "p",
         report["answer"]
@@ -337,6 +339,9 @@ def blocks(report, task, planner, writer):
         yield "list", [f"“{d['text']}” {d['why']}" for d in doubts]
     for figure in shown_figures(report):
         yield "image", figure
+    if again:
+        yield "h", "The first result and the new one"
+        yield repeat_table(again)
     if report["findings"]:
         yield "h", "Findings"
         yield "list", [f"{f['text']} ({cited(f['steps'])})" for f in report["findings"]]
@@ -349,6 +354,8 @@ def blocks(report, task, planner, writer):
     if known := data_text(report):
         yield "h", "Check in the data"
         yield "list", known
+    if again:
+        yield from repeat_plan(again)
     done = report.get("record") or dict(steps=[], summary="")
     if done["steps"]:
         yield "h", "What was analysed"
@@ -400,6 +407,30 @@ def blocks(report, task, planner, writer):
         if s["state"] == "skipped"
     ]
     yield "table", ["Step", "Origin", "Outcome"], rows, [44, 14, 42]
+
+
+def repeat_table(again):
+    """Both results side by side."""
+    rows = [
+        [r["source"], ", ".join(files), f"{used:,}", r["shown"]]
+        for r, files, used in zip(again["rows"], again["files"], again["used"], strict=False)
+    ]
+    return "table", ["", "Files", "Rows used", again["name"]], rows, [16, 30, 16, 38]
+
+
+def repeat_plan(again):
+    """How the repeat was set up before it ran."""
+    yield "h", "The plan of the repeat"
+    yield (
+        "p",
+        " ".join([f"Fixed on {again['fixed'][:16].replace('T', ' at ')} UTC.", again["rule"]]),
+        "",
+    )
+    differs = [f"Differs from the first analysis: {d}" for d in again["differs"]]
+    if notes := [*differs, *again["notes"]]:
+        yield "list", notes
+    rows = [[c["first"] or "Not used", c["now"], c["note"]] for c in again["columns"]]
+    yield "table", ["Column at first", "Column now", "Note"], rows, [32, 32, 36]
 
 
 def shown_figures(report):

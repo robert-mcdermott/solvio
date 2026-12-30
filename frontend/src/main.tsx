@@ -44,6 +44,8 @@ import { asksForSteps, latestTask, partOf, planOf, refreshed, stagesOf, taskSear
 import { readColumns, suggest, type LabMethod } from './methodMatch'
 import { builtInReference } from './builtInReference'
 import type { AskAgain } from './StudyRecord'
+import type { RepeatRequest } from './projectStudy'
+import { RepeatFinding, type RepeatChoice } from './RepeatFinding'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer } from './TableComposer'
 import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
@@ -376,6 +378,7 @@ function App() {
   const [methodOffer, offerMethod] = useState<MethodRequest & { another?: () => void }>()
   const [saveOffer, offerSave] = useState<SaveRequest>()
   const [repeatOffer, offerRepeat] = useState<ReproduceRequest>()
+  const [findingOffer, offerFinding] = useState<RepeatRequest>()
   const [openedMethod, openMethod] = useState<string>()
   // The question that someone chose to answer without the suggested method.
   const withoutMethod = useRef('')
@@ -1512,6 +1515,7 @@ function App() {
     offerMethod(undefined)
     offerSave(undefined)
     offerRepeat(undefined)
+    offerFinding(undefined)
     setPartial(undefined)
     setComputeStatus('')
     setWorkflowCheck(undefined)
@@ -1696,6 +1700,12 @@ function App() {
       question, parts: [], language: 'auto', files: from.files, project: from.project,
       parent: { id: from.entry, question, answered: false },
     })
+  }
+  // Offer a finding for a repeat, in the place of the message box.
+  function repeatFinding(request: RepeatRequest) {
+    setError('')
+    offerCode(undefined)
+    offerFinding(request)
   }
   function pick(p: (typeof prompts)[number]) {
     setDataset(undefined)
@@ -3868,6 +3878,7 @@ function App() {
     offerMethod(undefined)
     offerSave(undefined)
     offerRepeat(undefined)
+    offerFinding(undefined)
     localInput.current = undefined
     setProjectHome('')
     setThread(accepted.thread)
@@ -3953,6 +3964,20 @@ function App() {
         second: second && { route: second.id, version: second.version },
       })
     }, destination, !!parent)
+  }
+
+  // Plans the repeat of a finding in a new chat. Nothing runs until its plan is fixed.
+  function runFinding({ files, finding, check, remember }: RepeatChoice) {
+    if (!findingOffer || !target?.version || busy || pending || calculating) return
+    const { project: destination, entry } = findingOffer
+    void submitCode(async current => {
+      const ids = await sendFiles(files.map(file => ({ name: file.name, size: file.size, file })), current)
+      return ids && api<AcceptedCode>('code/tasks', 'POST', {
+        question: finding.estimate, route, reasoning, modelVersion: target.version,
+        thread: null, project: destination, files: ids, check, remember,
+        repeat: { entry, step: finding.step, estimate: finding.estimate },
+      })
+    }, destination, true)
   }
 
   // Finds the one table that holds every column a built-in method needs.
@@ -4343,6 +4368,18 @@ function App() {
       run={(question, options) => void runCode(question, options)}
       cancel={() => { offerCode(undefined); setError(''); focus() }}
     />
+  ) : findingOffer && target && codeWorker ? (
+    <RepeatFinding
+      key={findingOffer.entry}
+      offer={findingOffer}
+      model={target}
+      worker={codeWorker}
+      refresh={checkWorkers}
+      busy={calculating}
+      status={computeStatus}
+      run={runFinding}
+      cancel={() => { offerFinding(undefined); setError('') }}
+    />
   ) : repeatOffer && target && codeWorker ? (
     <ReproduceOffer
       key={repeatOffer.turn}
@@ -4585,7 +4622,7 @@ function App() {
             : undefined
         }
         guide={codeWorker && editable ? research
-          ? {
+          ? planOf(research)?.repeat ? undefined : {
               label: 'Guide the next step',
               placeholder: 'Guide the next step, for example: look at women separately',
               send: note => actOnTask(research.id, { action: 'note', text: note }),
@@ -5243,6 +5280,7 @@ function App() {
               deleted={() => deleteProject(project.id)}
               usePapers={chooseContext}
               askQuestion={askAgain}
+              repeatFinding={repeatFinding}
             />
           </ResultBridge.Provider>
         ) : !workingInChat && home ? (

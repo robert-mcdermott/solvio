@@ -393,6 +393,11 @@ def load(turn):
                     errors=output.stderr[-LOG:] if output else "",
                 ),
             )
+    if again := plan.get("repeats"):
+        from . import repeats
+
+        # The program that is to be repeated on other data.
+        turn.first_program = repeats.programs_of(again["first"])[0]
     return runs, prior, [r for r in every if "purpose" in r.plan]
 
 
@@ -422,7 +427,7 @@ def sound(runs, plan):
     return None
 
 
-def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE):
+def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE, first=True):
     plan = turn.plan["generated"]
     language = plan["language"]
     payload = dict(
@@ -452,6 +457,14 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE):
             "it over the rows analysed, not over equal groups, unless the question says otherwise.\n"
             + json.dumps(background, ensure_ascii=False)
         )
+    if again := plan.get("repeats"):
+        from . import repeats
+
+        wanted = {k: again["first"][k] for k in ("name", "unit", "null") if k in again["first"]}
+        text += repeats.WRITE + json.dumps(wanted, ensure_ascii=False)
+        # A second program is written without this one.
+        if first and (made := getattr(turn, "first_program", None)):
+            text += repeats.FOLLOW + fence(made["language"], made["program"])
     if rules := plan.get("instructions"):
         text += (
             "\n\nThe researcher set these rules for the project. Follow those that concern the analysis, "
@@ -984,7 +997,7 @@ def second_task(turn, prior, made=None):
     """The same question and files. The first program and its numbers stay out."""
     plan = turn.plan["generated"]
     # Leave out the tested methods, so that the two programs share as little as possible.
-    text = task(turn, None, SECOND_RUNS, guide="")
+    text = task(turn, None, SECOND_RUNS, guide="", first=False)
     if prior:
         text += "\n\nIt changes an earlier question, which was: " + prior["question"]
     result = saved_result(plan)

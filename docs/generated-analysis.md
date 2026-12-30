@@ -342,6 +342,29 @@ Three chats with one test each carry the same risk as one chat with three. In a 
 
 **What it can’t do.** It doesn’t know what you tested outside Solvio or in chats that you deleted. It can miss a repeat, or take two questions for one, so read the list. A result that holds up can still be wrong for other reasons.
 
+### Repeating a finding
+
+A [repeat on new data](chat-analysis.md#repeat-a-finding-on-new-data) runs one analysis by a plan that can’t change once it is fixed. The report gives the time when that happened.
+
+**The rule.** Solvio applies it to the 95% interval of the new estimate. The value for no effect is 0 for a difference and 1 for a ratio.
+
+| New interval | Verdict |
+| --- | --- |
+| Leaves out no effect, on the same side as at first | Repeated |
+| The same, but not after correcting for other questions tested on these data | Not certain |
+| Leaves out no effect, on the other side | Not repeated |
+| Includes no effect and doesn’t reach the limit | Not repeated |
+| Includes no effect and reaches the limit | Unclear |
+
+- **The limit** is the smallest effect that the first data had a one in three chance to show. The plan states it as a number, such as “below 1.58” for an odds ratio. Solvio doesn’t use the first estimate itself, because first results are often too large and a real but smaller effect would then count as not repeated.
+- **Size.** The report also says if the new effect is clearly larger or smaller than the first one. If the two results have different units, it says that their sizes can’t be compared.
+- **Before you fix the plan**, Solvio estimates how likely the new data are to show an effect as large as the first one. It uses only the number of rows, so take it as a rough guide. First results are often too large.
+- **The same data.** Solvio refuses a file that the finding came from, and a table if at least half of its rows are in the first data. It compares rows if at least three columns have the same names, and says so if it can’t.
+- **Data you used before.** The plan says if you already tested a question on the new files in this project, or already repeated this finding on them. The first repeat is the one that counts.
+- **Running it again.** You can run the same plan again only if it gave no result.
+
+**What it can’t do.** It knows only about work in this project. If you or someone else looked at the new data elsewhere, the plan wasn’t really made beforehand. One repeat isn’t proof either, and both studies can share the same weakness.
+
 ### Joined tables
 
 A wrong join often has the right number of rows, so counts can’t show it. A second program therefore builds the same table, and Solvio compares the two row by row. The second program gets the question, the column names and what one row is. It never sees the first table or its counts.

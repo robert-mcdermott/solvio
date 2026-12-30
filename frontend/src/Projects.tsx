@@ -4,6 +4,7 @@ import type { Accepted } from './api'
 import { IndependentScreening } from './IndependentScreening'
 import { LiteratureWatches } from './LiteratureWatches'
 import { ProjectArtifacts, type OpenArtifact } from './ProjectArtifacts'
+import type { RepeatRequest } from './projectStudy'
 import { StudyRecord, type AskAgain } from './StudyRecord'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -454,11 +455,13 @@ export function ProjectPage({
   deleted,
   usePapers,
   askQuestion,
+  repeatFinding,
 }: {
   id: string
   ws: Workspace
   // Ask a question again with an earlier answer's files, or write it in the composer.
   askQuestion: (question: string, from?: AskAgain) => void
+  repeatFinding: (request: RepeatRequest) => void
   openArtifact: OpenArtifact
   linkRecovered?: LinkRecovered
   watchTarget?: string
@@ -624,6 +627,15 @@ export function ProjectPage({
                 ? (question, from) => {
                     askQuestion(question, from)
                     if (!from) setTab('Chats')
+                  }
+                : undefined
+            }
+            repeat={
+              editable
+                ? (request) => {
+                    // The form takes the place of the message box, which is on that tab.
+                    repeatFinding(request)
+                    setTab('Chats')
                   }
                 : undefined
             }

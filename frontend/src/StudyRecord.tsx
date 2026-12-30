@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Plus, Settings2, X } from 'lucide-react'
 import { api } from './api'
 import type { Project, ProjectDetail } from './api'
-import { again, foundIn, type Study, type StudyQuestion } from './projectStudy'
+import { again, foundIn, type RepeatRequest, type Study, type StudyQuestion } from './projectStudy'
 
 export type AskAgain = {
   project: string
@@ -17,12 +17,15 @@ export function StudyRecord({
   editInstructions,
   open,
   ask,
+  repeat,
 }: {
   project: ProjectDetail | (Project & { instructions: string })
   shared: boolean
   editInstructions?: () => void
   open: (chat: string, run?: string) => void
   ask?: (question: string, from?: AskAgain) => void
+  // Test a finding again on other data.
+  repeat?: (request: RepeatRequest) => void
 }) {
   const [study, setStudy] = useState<Study>()
   const [error, setError] = useState('')
@@ -160,6 +163,14 @@ export function StudyRecord({
                 </button>
                 <p>{e.answer || 'The answer isn’t shown because its numbers didn’t match.'}</p>
                 <small>{foundIn(e)}</small>
+                {e.repeats?.map((r) => (
+                  <small key={r.entry} className="study-repeat">
+                    <strong data-verdict={r.verdict}>{r.label}</strong> in {r.files.join(', ')} · {r.name}{' '}
+                    <button className="link" onClick={() => open(r.thread, r.entry)}>
+                      Open
+                    </button>
+                  </small>
+                ))}
                 {e.aside !== undefined && (
                   <small>
                     Set aside{e.aside && ': ' + e.aside}. New research doesn’t read this answer. Its
@@ -194,6 +205,22 @@ export function StudyRecord({
               </div>
               {aside?.id !== e.id && (
                 <div className="study-actions">
+                  {repeat && e.findings && e.aside === undefined && (
+                    <button
+                      className="subtle"
+                      onClick={() =>
+                        repeat({
+                          project: project.id,
+                          entry: e.id,
+                          asked: e.asked,
+                          files: e.files.map((f) => f.name),
+                          findings: e.findings!,
+                        })
+                      }
+                    >
+                      Repeat on new data
+                    </button>
+                  )}
                   <button
                     className="link"
                     disabled={pending}
