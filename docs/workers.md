@@ -10,11 +10,24 @@ This page is for administrators. (Solvio’s own background process is also call
 
 You need to be a Solvio administrator. That is an account made with `uv run manage.py createsuperuser`, or one with **Superuser status** under **Administration**.
 
-1. In Solvio, open **Tools → Workers**, or choose **Workers** in the account menu. Then choose **Add a worker**.
-2. Give it a name and choose **Get the setup command**. The standard choices suit most people.
-3. Copy the command and run it where the page says. When the page shows **Ready**, the worker is in use.
+### Step 1. Open the Workers page
 
-The command does the rest. It checks the server, builds what the worker needs, tests it and starts it. The first time takes about 10 to 20 minutes, mostly downloads. The page shows each step as it happens. If something is missing, the command says what to fix. Run the same command again and it continues.
+In Solvio, open **Tools → Workers**, or choose **Workers** in the account menu. Then choose **Add a worker**.
+
+### Step 2. Fill in the form
+
+Give the worker a name and say how it reaches Solvio. The other choices suit most people as they are. Then choose **Get the setup command**.
+
+- **Name.** Anyone who is offered generated programs can see it, so choose one that is fine to show.
+- **How it reaches this Solvio.** Choose **Over SSH from this computer** if Solvio runs on your own computer, and enter the login that you use with `ssh`. Choose **Directly, at Solvio’s web address** if Solvio has an address that starts with `https://`. See [which one to choose](#where-to-run-the-command).
+- **What it runs.** Leave **Generated programs** selected. Add **Built-in lab analyses** only if a lab needs them. See [the difference](#what-a-worker-runs).
+- **Limits for each generated program.** Open this to change how much of the server one program may use. The standard limits are 4 CPUs, 8 GB of memory and 10 minutes.
+
+### Step 3. Run the command
+
+The page now shows one command. Copy it and run it where the page says. When the page shows **Ready**, the worker is in use.
+
+The command checks the server, builds what the worker needs, tests it and starts it. The first time takes about 10 to 20 minutes, mostly downloads. The page shows each step as it happens. If something is missing, the command says what to fix. Run the same command again and it continues.
 
 ### What the server needs
 
@@ -73,7 +86,7 @@ The Workers page shows the state of each one.
 | **Setup stopped** or **Setup failed** | Run the same command again to continue |
 
 - **Pause** a worker before maintenance. It finishes the job it has.
-- **Settings** changes what a worker runs, and how much of the server one program may use. The standard limits are 4 CPUs, 8 GB of memory and 10 minutes. The page then shows a command that applies the change.
+- **Settings** changes what a worker runs, and how much of the server one program may use. The page then shows a command that applies the change.
 - **Update.** After you install a new version of Solvio, the page may say that a worker is out of date and show a command. It builds the new version beside the old one, waits for the current job to finish, then switches over. If the new version fails its tests, the old one stays in use.
 - **Set up again** gives you a new command for the same worker, for example after you replace the machine.
 - **Remove** stops Solvio from accepting the worker. To delete its files as well, run this on the worker:

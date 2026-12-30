@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 import tempfile
 import tomllib
 from html.parser import HTMLParser
@@ -102,7 +103,9 @@ FEATURES = {
     "workers": Feature(
         "See which workers are connected", "see-which-workers-are-connected", "Workspace"
     ),
-    "fleet": Feature("Add and manage workers", "add-a-worker", "Workspace"),
+    "fleet": Feature("Manage your workers", "step-1-open-the-workers-page", "Workspace"),
+    "addworker": Feature("Add a worker", "step-2-fill-in-the-form", "Workspace"),
+    "workercommand": Feature("Set it up with one command", "step-3-run-the-command", "Workspace"),
     "record": Feature(
         "Build on what you already found",
         "continue-a-study-over-several-chats",
@@ -195,6 +198,14 @@ EXTRA_SHOTS = {
     "system": {"models": "configure-providers"},
 }
 ENV = Environment(loader=FileSystemLoader(HERE), autoescape=True)
+
+
+def picture_size(name):
+    """The width and height in the header of a captured PNG."""
+    return struct.unpack(">II", (CACHE / f"{name}-desktop.png").read_bytes()[16:24])
+
+
+ENV.globals["picture_size"] = picture_size
 MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 
