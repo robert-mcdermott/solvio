@@ -94,7 +94,24 @@ Restart Solvio after you change `.env`. The model’s name appears above the cha
 
 ### Offer more than one model
 
-The model above is the default. You can [add others](models.md#configure-multiple-providers), from any provider, and choose between them in the toolbar. Added Claude and OpenAI models take their keys from `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`, while the default model uses `SOLVIO_API_KEY`.
+The model above is the default. You can add others and choose between them in the toolbar.
+
+List their names in `.env`, separated by commas, for any of these providers:
+
+```dotenv
+ANTHROPIC_API_KEY=your-key
+SOLVIO_ANTHROPIC_MODELS=claude-haiku-5-5,claude-sonnet-5-5
+
+OPENAI_API_KEY=your-key
+SOLVIO_OPENAI_MODELS=gpt-6.2-sol
+
+AWS_REGION=us-west-2
+SOLVIO_BEDROCK_MODELS=us.anthropic.claude-haiku-5-5,us.anthropic.claude-sonnet-5-5
+```
+
+Added Claude and OpenAI models take their keys from `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`, while the default model uses `SOLVIO_API_KEY`. Bedrock models use your AWS credentials.
+
+To add Ollama models or OpenAI-compatible services, or to set reasoning levels, prices or a region for one model, use a [models file](models.md#configure-multiple-providers). Most installations don’t need one.
 
 [The environment example](../.env.example) lists every setting. To rule out models on this machine, set `SOLVIO_CLOUD_ONLY=1`. Ollama’s cloud models still go through the Ollama app.
 

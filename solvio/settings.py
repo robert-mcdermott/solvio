@@ -142,6 +142,7 @@ EXTRA_MODELS = load_routes(
     AWS_REGION,
     anthropic_models=os.getenv("SOLVIO_ANTHROPIC_MODELS", ""),
     openai_models=os.getenv("SOLVIO_OPENAI_MODELS", ""),
+    bedrock_models=os.getenv("SOLVIO_BEDROCK_MODELS", ""),
 )
 REASONING_LEVELS = None
 if "SOLVIO_REASONING_LEVELS" in os.environ:
