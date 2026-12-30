@@ -339,8 +339,33 @@ class Statistic(Loose):
     value: Number
 
 
+FEW, VISITS = 6, 60
+UNIT = r"(?:hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mo|m|years?|yrs?|y|visits?|v|time|t)"
+MOMENT = re.compile(
+    rf"(?<![a-z])(?:baseline|screening|pre|post|{UNIT}[ _.-]?\d+|\d+[ _.-]?{UNIT}|\d+)(?![a-z0-9])"
+    r"|\d+"
+)
+
+
+def one_measurement(columns):
+    """Whether the names differ only in a number or a point in time, such as pain_1h and pain_24h."""
+    names = {" ".join(c.casefold().split()) for c in columns}
+    stems = {MOMENT.sub("#", name) for name in names}
+    return len(names) > 1 and len(stems) == 1 and "#" in min(stems)
+
+
+def over_time(columns):
+    """Whether these names also mention time. S1 to S12 or T001 to T012 can be samples."""
+    names = [" ".join(c.casefold().split()) for c in columns]
+    if not one_measurement(names):
+        return False
+    alone = MOMENT.sub("", names[0]).strip(" _.-") == ""
+    kinds = [m[0] for name in names for m in MOMENT.finditer(name) if not m[0].isdigit()]
+    return any(not alone or len(re.sub(r"[^a-z]", "", kind)) > 1 for kind in kinds)
+
+
 def few(columns):
-    if len(columns) > 6:
+    if len(columns) > (VISITS if one_measurement(columns) else FEW):
         raise ValueError(
             f"names {len(columns):,} columns. If many features were tested together, list the group "
             "column instead."
@@ -432,7 +457,7 @@ def set_aside(data):
         data["missing"] = [str(e.get("name", "an estimate")) for e in empty][:80]
 
 
-def read_result(raw):
+def read_result(raw, contents=None):
     """Return the result, or say what the program must change."""
     try:
         if len(raw) > 400_000:
@@ -445,7 +470,9 @@ def read_result(raw):
         return None, ["out/result.json is not valid: " + str(exc)[:200]]
     set_aside(data)
     try:
-        return Result.model_validate(data), []
+        result = Result.model_validate(data)
+        problems = numbered(result, [table(n, d)[0] for n, d in (contents or {}).items()])
+        return None if problems else result, problems
     except ValidationError as exc:
         lines = [
             "result.json " + ".".join(map(str, e["loc"])) + ": " + e["msg"] for e in exc.errors()
@@ -558,6 +585,26 @@ def not_in_files(result, files, contents=None):
         for e in result.estimates
         if (c := next((c for c in e.shuffle if c not in known), ""))
     ]
+
+
+def people(result, header):
+    """Whether values in the rows of this table define the groups, so that a row is no gene."""
+    return any(column in header for g in result.groups for column in g.where)
+
+
+def numbered(result, headers):
+    """Long lists of columns that could be samples, such as S1 to S12, with a gene in each row."""
+    for e in result.estimates:
+        if len(e.shuffle) <= FEW or over_time(e.shuffle):
+            continue
+        holds = [h for h in headers if set(e.shuffle) & set(h)]
+        if holds and not any(people(result, h) for h in holds):
+            return [
+                f"“{e.name[:60]}”: shuffle names {len(e.shuffle)} numbered columns. If they are samples, "
+                "leave shuffle out. If they are repeated measurements of one person, define the "
+                "groups in where."
+            ]
+    return []
 
 
 def same_names(result):

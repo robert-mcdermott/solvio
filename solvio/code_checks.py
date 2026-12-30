@@ -18,12 +18,14 @@ from pydantic import BaseModel, Field, ValidationError
 
 from . import methods
 from .code_contract import (
+    MOMENT,
     Loose,
     Number,
     cut,
     decoded,
     not_in_files,
     number,
+    over_time,
     sentences_of,
     strict,
     table,
@@ -180,6 +182,22 @@ def together(result, columns, dates=()):
     return [sorted(s) for s in sets]
 
 
+def visits(sets):
+    """Within each set, the columns that hold one measurement at three or more times.
+
+    People swap their rows as a whole, which keeps a rise or fall over time in place. The values of
+    each person therefore change places as well, so that an effect of time disappears too. Columns
+    that are only numbered stay where they are, because they can be different markers.
+    """
+    found = []
+    for columns in sets:
+        alike = {}
+        for c in columns:
+            alike.setdefault(MOMENT.sub("#", " ".join(c.casefold().split())), []).append(c)
+        found += [a for a in alike.values() if len(a) > 2 and over_time(a)]
+    return found
+
+
 BLANK = {"", "na", "n/a", "nan", "null", "none"}
 
 
@@ -317,11 +335,13 @@ def repeat_job(run, seconds, plan, result, contents):
         tables[name] = header, rows if len(plan["files"]) > 1 else []
     halves = linked(tables)
     _, samples = swapped(result, {name: contents[name] for name in tables})
+    sets = {name: together(result, header, dates[name]) for name, (header, _) in tables.items()}
     files = [
         dict(
             name=name,
             mark=decoded(name, contents[name])[1],
-            shuffle=together(result, header, dates[name]),
+            shuffle=sets[name],
+            visits=visits(sets[name]),
             **(dict(samples=samples) if samples else {}),
             **halves[name],
         )

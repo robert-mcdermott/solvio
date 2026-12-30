@@ -19,6 +19,7 @@ from pathlib import Path
 
 COMMANDS = {"python": ("program.py", ["python"]), "r": ("program.R", ["Rscript", "--vanilla"])}
 KEPT = ("name", "value", "low", "high", "p")
+BLANK = {"", "na", "n/a", "nan", "null", "none"}
 
 
 def opened(data, mark):
@@ -50,11 +51,12 @@ def left_out(files, seed):
     return set(random.Random(seed).sample(sorted(found), len(found) // 2))
 
 
-def changed(data, mark, kind, seed, together, key=None, without=(), samples=()):
+def changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):
     """Return a table with half of its rows, or with each set of columns shuffled as one.
 
     samples are the places of columns that swap their contents as a whole. The names stay in place,
-    so this also works for a program that finds its columns by position.
+    so this also works for a program that finds its columns by position. visits are sets of columns
+    with one measurement at several times, which also change places within each row.
     """
     head, header, body, encoding = opened(data, mark)
     pick = random.Random(seed)
@@ -70,6 +72,14 @@ def changed(data, mark, kind, seed, together, key=None, without=(), samples=()):
             moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]
             for row, cells in zip(body, moved, strict=True):
                 for p, cell in zip(places, cells, strict=True):
+                    row[p] = cell
+        for columns in visits:
+            places = [header.index(c) for c in columns]
+            for row in body:
+                # A blank keeps its place. Someone who left early has no later values.
+                kept = [p for p in places if row[p].strip().casefold() not in BLANK]
+                cells = pick.sample([row[p] for p in kept], len(kept))
+                for p, cell in zip(kept, cells, strict=True):
                     row[p] = cell
         if samples:
             order = pick.sample(samples, len(samples))
@@ -109,9 +119,8 @@ def attempt(spec, kind, seed, end):
         if (kind == "half" and not f.get("whole")) or (
             kind == "shuffle" and (f["shuffle"] or samples)
         ):
-            data = changed(
-                data, f["mark"], kind, seed, f["shuffle"], f.get("key"), without, samples
-            )
+            sets = f["shuffle"], f.get("key"), without, samples, f.get("visits", [])
+            data = changed(data, f["mark"], kind, seed, *sets)
         (folder / "in" / f["name"]).write_bytes(data)
     for name_kept in spec.get("beside", []):
         shutil.copy(Path("in") / name_kept, folder / "in" / name_kept)
