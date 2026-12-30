@@ -433,6 +433,31 @@ Because later answers start from that table, [a second program builds it too](#j
 
 **Limits.** Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.
 
+**The report is made to be shared.** On screen, in Word and in PDF it says the same, in this order:
+
+| Part | Where it comes from |
+| --- | --- |
+| Answer in two or three sentences | The model. Solvio checks the numbers. |
+| [Certainty](#how-certain-the-answer-is) | The model, lowered by Solvio if it knows a reason |
+| Chart of the main estimates | The model picks two to eight estimates. **Solvio draws them** from the saved results, with the names that the programs gave them. |
+| Up to two more figures | Drawn by the programs of the steps, picked by the model |
+| Findings and what isn’t settled | The model. Solvio checks the numbers. |
+| Who was analysed, and how | The saved runs: rows used and left out, group sizes, methods, assumptions and package versions |
+| Correction for the number of tests, and everything that was run | Solvio |
+
+The estimates in the chart share one axis, so they have to be of one kind, such as hazard ratios. Solvio leaves out any that aren’t, and any from a step with failed checks. An interval far wider than the others is cut off with an arrow. Fonts in the PDF cover Latin, Greek and Cyrillic letters. For other scripts, use the Word file.
+
+### How certain the answer is
+
+The model calls the answer high, moderate or low in certainty and says why. Solvio lowers that, and lists its reasons, in these cases:
+
+| Lowered to | If |
+| --- | --- |
+| **Low** | A step behind the main answer has failed checks, a sentence may [give a result the wrong way round](#checking-the-directions), or no main effect holds up after [correcting for the number of tests](#allowing-for-the-number-of-tests) |
+| **Moderate** | The files don’t hold something that could change the answer, such as age, a step behind the answer has a warning, or only some of the main effects hold up |
+
+Solvio never raises it. The level is about these data and doesn’t say whether other studies agree. It is a judgement and not a probability, and it hasn’t been tested against known answers.
+
 **First results.** In December 2026, eight open questions on small synthetic files ran from start to report with Claude Haiku 5.5. One of them had its plan reviewed and was guided along the way. They took three to six minutes, with up to three running at once. Two examples of adapting: a failed survival model led to two narrower steps, and a single `<1.5` among numeric values led to an added sensitivity analysis. A question about correlated cytokines, asked of a file with only one, was reported as unanswerable.
 
 What the researcher knows can change the result. In a made-up trial, the treatment difference was 1.90 without adjustment and 0.09 after adjusting for age, sex and CRP. When told that CRP was measured after treatment started, Solvio estimated the difference again without it (1.88) and marked the earlier estimates as not valid for this question. The first plan should have raised that risk, so the planner now adjusts only for what the treatment can't have changed, and says so when the timing is unknown.

@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from solvio.code_chat import provenance, writer
-from solvio.research_tasks import report_text
+from solvio.research_report import blocks, markdown
 
 
 def asked(reviewer=None, **plan):
@@ -38,7 +38,7 @@ def test_the_text_of_an_answer_names_the_model():
 def test_a_report_names_who_planned_and_who_wrote():
     report = dict(answer="B did better.", findings=[], unsettled=[], next=[], tests=0, removed=0)
     task = dict(steps=[], notes=[], approach="")
-    same = report_text(report, task, "model-a", "model-a")
+    same = markdown(blocks(report, task, "model-a", "model-a"))
     assert "model-a planned the steps and wrote this summary." in same
-    two = report_text(report, task, "model-a", "model-b")
+    two = markdown(blocks(report, task, "model-a", "model-b"))
     assert "model-a planned the steps and model-b wrote this summary." in two

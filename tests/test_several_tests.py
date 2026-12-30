@@ -11,6 +11,11 @@ from tests.test_code_chat import desk, native_pool, shared  # noqa: F401
 from tests.test_research_tasks import GOAL, MAIN, ROBUST, block, lead, look, reported  # noqa: F401
 
 
+def as_table(allowance):
+    header, rows, _ = several_tests.table_of(allowance)
+    return ["| " + " | ".join(row) + " |" for row in (header, *rows)]
+
+
 def estimate(name, p=None, **more):
     return dict(name=name, value=1.0, p=p, null=0, **more)
 
@@ -64,7 +69,7 @@ def test_the_main_question_is_not_corrected_and_the_others_are():
     assert "main question stands on its own" in text and "3 further questions" in text
     assert "This result doesn’t hold up" in text and "effect of sex" in text
     assert allowance["checks"] == 1
-    table = "\n".join(several_tests.as_table(allowance))
+    table = "\n".join(as_table(allowance))
     assert "| Is there an effect of the drug? (main) | 1 | 0.03 | 0.03 | Holds up |" in table
     assert "| Is there an effect of sex? | 1 | 0.03 | 0.06 | Doesn’t hold up |" in table
 
@@ -141,9 +146,7 @@ def test_an_uncorrected_p_value_never_stands_for_a_wide_comparison():
     row = allowance["rows"][1]
     assert (row["p"], row["tested"], row["result"]) == (0.047, 2, "holds")
     assert several_tests.for_writer(allowance)[1]["comparisons"] == 2
-    assert "Which outcomes differ? Covers 2 comparisons." in "\n".join(
-        several_tests.as_table(allowance)
-    )
+    assert "Which outcomes differ? Covers 2 comparisons." in "\n".join(as_table(allowance))
 
 
 def test_a_p_value_counts_as_corrected_only_if_its_definition_says_so():
@@ -268,7 +271,7 @@ def test_the_number_of_features_is_not_made_up():
     for said, shown in ((10, "many comp"), (None, "many comp"), (19434, "19,434 comp")):
         allowance = sort(dict(wide=[dict(wide, tested=said)]), tested)
         assert shown in several_tests.summary(allowance)
-        assert f"Covers {shown}" in "\n".join(several_tests.as_table(allowance))
+        assert f"Covers {shown}" in "\n".join(as_table(allowance))
         assert ("tested" in allowance["rows"][0]) is (said == 19434)
     assert several_tests.for_writer(allowance)[0]["comparisons"] == 19434
 
@@ -341,7 +344,7 @@ def test_a_result_that_another_analysis_does_not_find_is_not_said_to_hold_up():
     found = dict(questions=[asked("weight", "t1", main=True, again=["t2"])])
     allowance = sort(found, made(0.018, 0.37))
     assert results(allowance) == [(True, "split", 0.018)]
-    assert "| 0.018 | 0.018 | The analyses disagree |" in several_tests.as_table(allowance)[-1]
+    assert "| 0.018 | 0.018 | The analyses disagree |" in as_table(allowance)[-1]
     told = several_tests.for_writer(allowance)[0]
     assert (told["after_correction"], told["another_way_gave_p"]) == (
         "The analyses disagree",

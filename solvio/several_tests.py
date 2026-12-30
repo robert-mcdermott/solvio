@@ -452,29 +452,20 @@ def quoted(allowance):
     )
 
 
-def as_table(allowance):
-    """The correction in Markdown, for downloads and follow-up questions."""
-    cell = lambda text: str(text).replace("|", "/")  # noqa: E731
-    lines = [
-        "**Allowing for the number of tests**",
-        "",
-        summary(allowance),
-        "",
-        "| Question | Step | p | Corrected p | After correction |",
-        "| --- | --- | --- | --- | --- |",
-    ]
-    rows = allowance["rows"]
+def table_of(allowance):
+    """The correction as a header and rows, and a sentence on those that were left out."""
+    header = ["Question", "Step", "p", "Corrected p", "After correction"]
+    lines, rows = [], allowance["rows"]
     # A long list is mostly questions without a clear effect.
     kept = [r for r in rows if r["main"] or r["result"] != "none"][:40] if len(rows) > 25 else rows
     for r in kept:
-        name = cell(r["asks"]) + (" (main)" if r["main"] else "")
+        name = r["asks"] + (" (main)" if r["main"] else "")
         if r.get("tested", 0) > 1:
             name += f" Covers {number(r['tested'])} comparisons."
         elif r.get("many"):
             name += " Covers many comparisons."
         steps = ", ".join(map(str, r["steps"]))
         p, corrected = r["shown"]
-        lines.append(f"| {name} | {steps} | {p} | {corrected} | {r['verdict']} |")
-    if left := len(rows) - len(kept):
-        lines += ["", f"{number(left)} more questions were tested."]
-    return lines
+        lines.append([name, steps, p, corrected, r["verdict"]])
+    left = len(rows) - len(kept)
+    return header, lines, f"{number(left)} more questions were tested." if left else ""

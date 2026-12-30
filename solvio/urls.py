@@ -130,6 +130,10 @@ urlpatterns = [
     path("api/code/tasks", research_tasks.start),
     path("api/code/tasks/<uuid:pk>", research_tasks.act),
     path("api/code/tasks/<uuid:pk>/bundle.zip", research_tasks.bundle),
+    *(
+        path(f"api/code/tasks/<uuid:pk>/{name}", research_tasks.export, dict(name=name))
+        for name in ("report.docx", "report.pdf", "estimates.png")
+    ),
     path("api/code/reproduce", reproduce.start),
     path("api/code/methods", lab_methods.methods),
     path("api/code/methods/prepare", lab_methods.prepare_method),

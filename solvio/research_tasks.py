@@ -12,16 +12,27 @@ import zipfile
 from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from asgiref.sync import sync_to_async
 from django.db import IntegrityError, transaction
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_POST
 from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 
-from . import code_data, code_files, code_runs, directions, lab_methods, several_tests
+from . import (
+    code_data,
+    code_files,
+    code_runs,
+    directions,
+    lab_methods,
+    report_files,
+    research_report,
+    several_tests,
+)
 from .access import body, error, limited, owned, scope, workspace_transaction
 from .audit import record
 from .catalog import routes
@@ -58,7 +69,6 @@ from .code_contract import (
     columns_of,
     cut,
     json_blocks,
-    number,
     profile,
     rounded,
     sentences_of,
@@ -71,6 +81,7 @@ from .gene_symbols import is_public
 from .labs import permits, reserve_request
 from .models import CodeInput, CodeRun, Conversation, Lab, Turn
 from .providers import IncompleteResponse, ProviderError
+from .research_report import blocks, data_text, markdown, numbered
 from .search_policy import enabled_services, signature
 from .sources import (
     CHEMBL,
@@ -165,6 +176,8 @@ Rules
 the files give a reason, such as mixed types, many blanks, repeated subjects or an unclear format.
 "distinct" counts the different entries of a column. An ID with as many as there are rows never repeats,
 so no step needs to look for repeats or allow for them.
+End the question of the main analysis with the one figure that would show its result best, such as
+survival curves by group, the single values by group or a curve through the data points.
 3. Fix the outcome, the groups and the method now, before anyone has seen a result. You see column
 names, types and counts, not the entries. Never state a label, a level or a time point as if you had
 seen it, or how an ID is built, such as its length. Say what to match, and let the program look.
@@ -269,21 +282,29 @@ can change the answer, say so and change or add a step. Never add one to check t
 10. {DATA}"""
 
 REPORT = f"""You write the report of a piece of research for the scientist who asked for it. You receive
-the goal and every step with its result.
+the goal and every step with its result. A busy colleague from another field should understand the answer,
+and a statistician should find what they need in the findings.
 
 Reply with exactly one ```json block and nothing else:
 {{
- "answer": "Two to five plain sentences that answer the goal. Lead with the finding.",
+ "title": "What was studied, in at most 90 characters, without the result",
+ "answer": "Two or three short plain sentences that answer the goal. Lead with the finding.",
+ "certainty": {{"level": "moderate", "why": "One sentence on what the level rests on."}},
+ "figures": [{{"step": 1, "file": "survival.png"}}],
+ "chart": [{{"step": 1, "estimate": "The exact name of an estimate"}}],
  "findings": [{{"text": "One finding with its size and uncertainty.", "steps": [2]}}],
  "unsettled": ["What these results leave open, or a reason to doubt them."],
  "next": ["A question worth asking next, written so that it can be run as it is."]
 }}
 
 Rules
-1. Use only numbers that appear in the steps you cite, rounded if you like. Give the interval or
+1. Use only numbers that appear in the steps you cite, rounded correctly to two or three digits. Give the interval or
 p-value with an estimate. Never calculate a new number, and never compare numbers by dividing them.
-2. Each finding cites the steps it rests on. Give two to six findings. Include results that show no clear
-effect and results that disagree.
+2. The answer has at most 70 words. Give the main estimate with its interval there and no other statistics,
+and say in everyday words what it means. Leave p-values, methods and other numbers to the findings.
+Each finding cites the steps it rests on. Give two to five findings of at most 50 words, one point each,
+the most important first. Don't repeat the answer word for word, and don't list every estimate, as
+readers can open the step. Include results that show no clear effect and results that disagree.
 3. Do not let a finding sound stronger than its step. An association is not a cause unless the design
 shows it. A large p-value does not show that there is no effect. A step with failed checks supports a
 finding only if you say that its checks failed. If a step has a warning, say so where you use it.
@@ -314,7 +335,18 @@ be larger. That is not a disagreement: both are right, and "corrected_p" decides
 with that finding or in "unsettled". Don't lead the answer with features that jump from zero.
 "absent" lists facts that the files don't hold. Name each in "unsettled" and say how it could change the
 answer. An estimate can't be called adjusted for it or independent of it.
-10. No headings or markup inside the text. {DATA}"""
+10. "certainty" says how well these data support the answer as you worded it. Use "high" if a suitable
+design, a narrow interval and passed checks leave little room for another answer, "moderate" if the
+finding is clear but something named could change it, and "low" if the data are too few or the analyses
+too shaky to rely on. A link that nobody assigned by chance is "moderate" at best. "No clear effect" is
+"high" only if the interval rules out every effect that would matter.
+11. "figures" has at most two figures from the steps, the ones that show the answer best. Use the names
+under "figures" of a step. Leave out figures that only check a method, and any that draw the same
+estimates as "chart". "chart" names two to eight
+estimates that a reader should compare at a glance, in reading order. Solvio draws them with their intervals
+on one axis, so they must be of one kind and unit, such as all odds ratios for the same outcome. Copy each
+name exactly, and take only estimates with an interval. Leave either list empty if nothing suits it.
+12. No headings or markup inside the text. {DATA}"""
 
 
 PROMPTS = dict(task=PLAN, next=DECIDE, report=REPORT)
@@ -394,7 +426,26 @@ class Finding(Loose):
     )
 
 
+class Certainty(Loose):
+    level: str = ""
+    why: Annotated[str, cut(400)] = ""
+
+
+class FigurePick(Loose):
+    step: int
+    file: Annotated[str, cut(200)]
+
+
+class EstimatePick(Loose):
+    step: int
+    estimate: Annotated[str, cut(200)]
+
+
 class Report(Loose):
+    title: Annotated[str, cut(140)] = ""
+    certainty: Certainty = Field(default_factory=Certainty)
+    figures: list[FigurePick] = Field(default_factory=list, max_length=8)
+    chart: list[EstimatePick] = Field(default_factory=list, max_length=20)
     answer: Annotated[str, cut(2500)] = Field(min_length=20)
     findings: list[Finding] = Field(default_factory=list, max_length=8)
     unsettled: list[Annotated[str, cut(500)]] = Field(default_factory=list, max_length=6)
@@ -507,11 +558,6 @@ def digest(turn):
             details=plan.get("problems"),
         )
     return {k: v for k, v in found.items() if v}
-
-
-def numbered(task):
-    """Steps by the number that people and models use for them. Skipped steps have none."""
-    return {i: s for i, s in enumerate((s for s in task["steps"] if s["state"] != "skipped"), 1)}
 
 
 def looks_up(step):
@@ -1017,16 +1063,8 @@ def plan_text(task):
     lines = ["**Plan for this research task.** " + task["approach"], ""]
     lines += [f"{n}. {s['title']}: {s['question']}" for n, s in numbered(task).items()]
     if known := data_text(task):
-        lines += ["", "**Check in the data**", "", *known]
+        lines += ["", "**Check in the data**", "", *(f"- {k}" for k in known)]
     return "\n".join(lines)
-
-
-def data_text(found):
-    """What the files show and don't hold, as a list."""
-    return [
-        *(f"- {f['file']}: {f['text']}" for f in found.get("look", ())),
-        *(f"- Not in the files: {a['name']}. {a['why']}".rstrip() for a in found.get("absent", ())),
-    ]
 
 
 async def decide(turn, call):
@@ -1447,15 +1485,29 @@ def check_report(report, root, turns, last, allowance=None):
         a["name"] for a in root.plan["task"].get("absent", ()) if not mentions(said, a["name"])
     ]:
         problems.append(f"Say in “unsettled” that the files don't hold this: {', '.join(quiet)}.")
+    figures, wrong = research_report.chosen_figures(report.figures, sources)
+    chart, unfit = research_report.chosen_estimates(report.chart, sources)
+    problems += [*wrong, *unfit][:4]
+    if len(report.answer.split()) > LONGEST_ANSWER:
+        problems.append("Shorten the answer to at most 70 words.")
     if problems and not last:
         raise BadReply(" ".join(problems) + " Use only numbers from the steps you cite.")
+    why = "" if unreported(report.certainty.why, whole, context) else report.certainty.why
     return dict(
+        title="" if unreported(report.title, whole, context) else report.title.rstrip("."),
         answer=answer,
+        certainty=dict(level=report.certainty.level.strip().casefold(), why=why),
+        figures=figures,
+        **(dict(chart=chart) if chart else {}),
         findings=[f.model_dump() for f in kept],
         unsettled=unsettled,
         next=report.next[:3],
         removed=removed + len(report.findings) - len(kept),
     )
+
+
+# A little over what is asked for. A second try takes time, so it has to be worth it.
+LONGEST_ANSWER = 100
 
 
 def before_results(task, tested):
@@ -1519,6 +1571,14 @@ def programs(task, turns):
     return " ".join([*(t.question for t in done), *found])
 
 
+def recorded(task, turns):
+    """What the runs say about who was analysed and how."""
+    runs = [r for t in turns.values() if (r := t.plan.get("generated", {}).get("run"))]
+    found = CodeRun.objects.filter(pk__in=runs).values_list("pk", "language", "program")
+    programs = {str(pk): (language, program) for pk, language, program in found}
+    return research_report.record(task, turns, programs)
+
+
 async def write_report(turn, call):
     root, turns = await view(turn)
     task = root.plan["task"]
@@ -1534,6 +1594,14 @@ async def write_report(turn, call):
     for file in payload["files"]:
         # Only those that touch a step, which are listed above.
         file.pop("data_problems", None)
+    steps = numbered(task)
+    for step in payload["steps"]:
+        # The writer can put these in the report.
+        made_by = turns.get(steps[step["step"]].get("turn"))
+        if shown := made_by and research_report.figures_of(made_by):
+            step["result"]["figures"] = [
+                dict(file=f["name"], shows=f["caption"][:300]) for f in shown
+            ]
     payload["skipped_steps"] = [
         dict(title=s["title"], why=s["why"]) for s in task["steps"] if s["state"] == "skipped"
     ]
@@ -1571,77 +1639,26 @@ async def write_report(turn, call):
     report.update(look=[without_plain(f) for f in problems], absent=task.get("absent", []))
     if allowance:
         report["allowance"] = dict(allowance, summary=several_tests.summary(allowance))
+    plans = {
+        n: turns[s["turn"]].plan["generated"]
+        for n, s in numbered(task).items()
+        if s["state"] == "done" and turns[s["turn"]].plan.get("generated")
+    }
+    said = report.pop("certainty")
+    if sure := research_report.certainty(
+        said["level"], said["why"], report, allowance, report["absent"], plans
+    ):
+        report["certainty"] = sure
+    report["record"] = await sync_to_async(recorded)(task, turns)
     turn.plan["generated"].update(report=report, label="Research report")
     return Outcome(
         fields=dict(
             status="complete",
             stage="Report ready",
             plan=turn.plan,
-            answer=report_text(report, task, root.model, turn.model),
+            answer=markdown(blocks(report, task, root.model, turn.model)),
         )
     )
-
-
-DOUBTFUL = (
-    "A second reading by the model found that these sentences may give a result the wrong way round. "
-    "Compare them with the numbers in the steps."
-)
-
-
-def standing(step):
-    """How a step came about and how it ended, in a few words."""
-    origin = "added" if step.get("added") else "changed" if step.get("changed") else "planned"
-    return origin, step.get("outcome") or dict(skipped="Skipped").get(step["state"], "Not run")
-
-
-def report_text(report, task, planner, writer):
-    """The report for follow-up questions, copies and downloads."""
-    lines = [
-        f"**Research report.** {planner} planned the steps and "
-        + (f"{writer} " if writer != planner else "")
-        + "wrote this summary. No person has reviewed it.",
-        "",
-        report["answer"]
-        or "The summary quoted numbers that no step reported, so it was left out. See the findings.",
-    ]
-    if doubts := report.get("doubts"):
-        lines += ["", "**Check the direction**", "", DOUBTFUL, ""]
-        lines += [f"- “{d['text']}” {d['why']}" for d in doubts]
-    if report["findings"]:
-        lines += ["", "**Findings**", ""]
-        for f in report["findings"]:
-            cited = ("step " if len(f["steps"]) == 1 else "steps ") + ", ".join(
-                map(str, f["steps"])
-            )
-            lines.append(f"- {f['text']} ({cited})")
-    if report["unsettled"]:
-        lines += ["", "**Not settled**", "", *(f"- {t}" for t in report["unsettled"])]
-    if known := data_text(report):
-        lines += ["", "**Check in the data**", "", *known]
-    cell = lambda text: str(text).replace("|", "/")  # noqa: E731
-    lines += [
-        "",
-        "**Everything that was run**",
-        "",
-        "| Step | Origin | Outcome |",
-        "| --- | --- | --- |",
-    ]
-    for n, s in numbered(task).items():
-        origin, outcome = standing(s)
-        lines.append(f"| {n}. {cell(s['title'])} | {origin} | {cell(outcome)} |")
-    for s in task["steps"]:
-        if s["state"] == "skipped":
-            lines.append(f"| {cell(s['title'])} | {standing(s)[0]} | Skipped. {cell(s['why'])} |")
-    if allowance := report.get("allowance"):
-        lines += ["", *several_tests.as_table(allowance)]
-    elif report["tests"] > 1:
-        lines += [
-            "",
-            f"These steps report {number(report['tests'])} p-values, which are not adjusted for "
-            "one another. Treat steps that were added or changed after seeing results as "
-            "exploratory.",
-        ]
-    return "\n".join(lines)
 
 
 # Moving from one step to the next
@@ -2066,28 +2083,118 @@ def stopped_by_person(turn):
         move_on(turn.thread_id, stop=PAUSED)
 
 
-@require_GET
-@workspace_transaction
-def bundle(request, pk):
-    """The report with every program, result and figure, except the data."""
+def task_of(request, pk):
+    # A link or an image can't send the workspace header, so accept it in the address.
     if "lab" in request.GET and "HTTP_X_SOLVIO_LAB" not in request.META:
         request.META["HTTP_X_SOLVIO_LAB"] = request.GET["lab"]
         request.__dict__.pop("headers", None)
         request.__dict__.pop("workspace_lab", None)
-    root = get_object_or_404(Turn, pk=pk, thread__in=owned(request), plan__generated__kind="task")
+    return get_object_or_404(Turn, pk=pk, thread__in=owned(request), plan__generated__kind="task")
+
+
+def report_of(root):
+    """The finished report of a task, if it has one."""
+    found = root.plan["task"].get("report")
+    turn = found and root.thread.turns.filter(pk=found, status="complete").first()
+    return turn if turn and turn.plan.get("generated", {}).get("report") else None
+
+
+def zone_of(request):
+    """The reader's time zone, so that a report written in the evening isn't dated tomorrow."""
+    try:
+        return ZoneInfo(request.GET.get("tz") or "UTC")
+    except (KeyError, ValueError, OSError):  # An unknown name is a KeyError.
+        return ZoneInfo("UTC")
+
+
+def paper(root, turn, turns, zone):
+    """What goes into a file: the title, the lines below it, the report and its figures."""
+    task, report = root.plan["task"], dict(turn.plan["generated"]["report"])
+    # Reports from before this was saved with them.
+    report.setdefault("record", recorded(task, turns))
+    goal = " ".join(root.question.split())
+    title = report.get("title") or headline(goal, 120)
+    made = timezone.localtime(turn.started or turn.created, zone)
+    front = [(f"{made:%B} {made.day}, {made.year}", ""), (goal, "Goal.")]
+    images = {}
+    for n, figure in enumerate(research_report.shown_figures(report), 1):
+        if chart := figure.get("chart"):
+            images[n] = report_files.estimates_png(chart), report_files.described(chart)
+        else:
+            images[n] = report_files.safe_png(saved_file(turns.get(figure["turn"]), figure["name"]))
+            images[n] = images[n], figure["caption"]
+    return title, front, list(blocks(report, task, root.model, turn.model)), images
+
+
+def saved_file(turn, name):
+    run = turn and CodeRun.objects.filter(pk=turn.plan["generated"].get("run"), turn=turn).first()
+    result = run and code_runs.result(run)
+    item = next((f for f in result.files if f.name == name), None) if result else None
+    return item.content() if item else b""
+
+
+FILES = {
+    "report.docx": (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        report_files.word,
+    ),
+    "report.pdf": ("application/pdf", report_files.pdf),
+}
+
+
+@require_GET
+@workspace_transaction
+def export(request, pk, name):
+    """The report as a Word or PDF file, or the chart of its main estimates."""
+    root = task_of(request, pk)
+    turn = report_of(root)
+    if not turn:
+        raise Http404
+    if name == "estimates.png":
+        chart = turn.plan["generated"]["report"].get("chart")
+        if not chart:
+            raise Http404
+        kind, data, saved = "image/png", report_files.estimates_png(chart), "estimates.png"
+    else:
+        kind, write = FILES[name]
+        title, *rest = paper(root, turn, turns_of(root), zone_of(request))
+        data = write(title, *rest)
+        # Named after the report, so that several can be told apart in one folder.
+        plain = re.sub(r"[^\w]+", "-", title).strip("-")[:70].strip("-") or "report"
+        saved = plain + name[name.rindex(".") :]
+    shown = name.endswith(".png") and "download" not in request.GET
+    return HttpResponse(
+        data,
+        content_type=kind,
+        headers={
+            "Cache-Control": "private, max-age=3600" if shown else "no-store",
+            "Content-Disposition": content_disposition_header(not shown, saved),
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        },
+    )
+
+
+@require_GET
+@workspace_transaction
+def bundle(request, pk):
+    """The report with every program, result and figure, except the data."""
+    root = task_of(request, pk)
     task, turns = root.plan["task"], turns_of(root)
-    report = task.get("report") and root.thread.turns.filter(pk=task["report"]).first()
+    report = report_of(root)
     packed = io.BytesIO()
     with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
-        text = [
-            f"# {' '.join(root.question.split())[:300]}",
-            "",
-            f"Planned by {root.model}.",
-            "",
-            root.answer,
-        ]
+        goal = " ".join(root.question.split())
+        text = [f"# {goal[:300]}", "", f"Planned by {root.model}.", "", root.answer]
         if report:
-            text += ["", report.answer]
+            title, front, parts, images = paper(root, report, turns, zone_of(request))
+            paths = {n: f"figures/figure-{n}.png" for n, (data, _) in images.items() if data}
+            for n, path in paths.items():
+                archive.writestr(path, images[n][0])
+            text += ["", markdown(parts, paths)]
+            archive.writestr("REPORT.docx", report_files.word(title, front, parts, images))
+            archive.writestr("REPORT.pdf", report_files.pdf(title, front, parts, images))
         archive.writestr("REPORT.md", "\n".join(text) + "\n")
         for n, step in numbered(task).items():
             turn = turns.get(step.get("turn"))
